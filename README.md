@@ -25,6 +25,11 @@ The [execution semantics](docs/design/execution.md) specify how continuous
 processes, discrete events and simultaneous decisions interact. A funding
 example shows when a loan arriving at a deadline counts towards payment.
 
+The [performance and Rust architecture rules](docs/design/performance.md)
+are binding from the first prototype. They define how to separate model
+analysis from execution, scale to large populations and verify performance
+without changing economic outcomes.
+
 The project is in the design phase. The simulation engine will run headlessly.
 A separate client in any language should be able to explore the graph, replay
 events and compare experiments through a versioned interface.

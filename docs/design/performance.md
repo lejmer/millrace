@@ -1,0 +1,210 @@
+# Performance and Rust architecture
+
+**Binding design rules** · Applies from the first prototype.
+
+CPU cost, memory growth and allocation behaviour are part of correctness.
+A change that computes the right answer by making the intended workload
+infeasible is incomplete. A speedup that changes the economics is incorrect.
+
+These rules govern implementation choices. The [axioms](axioms.md) and
+[execution semantics](execution.md) govern observable behaviour. Preserve
+both. The rules apply to the Rust engine, its compiler, analysis tools and
+client interface. No particular crate, allocator, scheduler or GUI toolkit
+is required.
+
+## Architectural boundaries
+
+Use the following ownership boundaries, even when several live in one crate.
+
+| Component | Owns | Produces |
+| --- | --- | --- |
+| Model | Typed graph, expressions, scopes, units and assumption catalogue | Versioned model definitions |
+| Analysis | Symbolic reasoning, interventions and proof obligations | Conditional results with references to definitions |
+| Compiler | Binding, validation, dependency analysis, layout and scheduling decisions | An immutable execution plan and a mapping back to the model |
+| Runtime | Per-run state, events, drivers, solver history and reusable work buffers | Atomic commits, checkpoints and replay evidence |
+| Client interface | Authorised projections, commands and format versions | Language-neutral snapshots, ordered changes and diagnostics |
+
+The compiler and analysis tools consume the same definitions. The runtime
+can execute a validated plan without invoking the symbolic analyser or
+loading a GUI. An experiment can share the immutable plan across runs while
+each run owns its mutable state. A topology change can publish a new plan
+revision at a validated boundary. Other runs retain their own revisions.
+
+## Rules
+
+### P01. Account for work and storage separately
+
+For each performance-sensitive operation, identify the quantities that drive
+its cost. State the expected and worst-case work, peak live memory, retained
+capacity and allocation count. Include temporary copies, per-worker scratch,
+queues, indexes, caches and trace buffers. Distinguish construction, first
+use, steady execution and teardown.
+
+For a sparse activation, distinguish total population $N$, active instances
+$A$, affected links $E_a$ and queued events $Q$. An operation described as
+constant time per entity still costs $O(N)$ if it visits every entity. State
+the assumptions behind amortised bounds and account for growth spikes.
+
+### P02. Compile once per applicable model revision
+
+Resolve names, types, units, permissions, expression dependencies, scheduling
+constraints and static assumptions before repeated evaluation. Lower repeated
+work to typed operations over validated bindings. Keep the
+[expression graph](expressions.md) and [assumption catalogue](assumptions.md)
+available for explanation outside the numerical loop.
+
+Evaluate dynamic guards, eligibility, time-varying inputs and access rules
+when their dependencies require it. Track which revisions a cached result
+depends on. Reuse an unaffected plan across parameter sweeps. Revalidate or
+rebuild affected parts when a premise, binding or topology changes. Document
+any case where correctness requires a global rebuild.
+
+**Reject** per-agent parsing, symbolic simplification, string-based lookup
+or graph reconstruction on every event.
+
+### P03. Lay out data for the operations that consume it
+
+Store large homogeneous populations in bulk. Keep frequently accessed values
+close together and separate them from names, source text, GUI labels and
+other rarely accessed metadata. Use dense typed indices inside a plan and
+stable identities at its boundaries. Validate stale handles after deletion,
+compaction, migration or replacement.
+
+For example, a balance check across accounts can read a contiguous cash
+column without touching each account's disclosure history. A matching kernel
+that always reads price and quantity together may benefit from storing those
+fields together. Choose the layout from the access pattern and measure it.
+
+**Reject** designs that require a separate heap object, lock or reference
+count for each ordinary entity or link. Share immutable definitions across
+instances.
+
+### P04. Keep repeated work free of avoidable allocations
+
+A fixed-capacity workload must be able to repeat its core numerical and
+event-processing operations without per-entity, per-expression or per-event
+heap allocations after warm-up. Reserve bulk storage and reuse buffers for
+proposals, reductions, solver trials and queue entries.
+
+Separate required growth from temporary churn. A new population, extra
+pending events or durable evidence can require more storage. Grow in
+accounted batches and expose high-water marks. A single oversized batch
+must not silently pin unbounded scratch capacity for the life of a service.
+Measure allocation calls and bytes as well as deallocations and retained
+capacity. A flat memory graph can conceal substantial allocator traffic.
+
+### P05. Scale with the work the model actually requires
+
+Schedule affected mechanisms and follow relevant dependencies. A sparse
+event must not trigger a scan, clone, reset or serialisation of the entire
+economy. Include guard discovery and invalidation in this requirement.
+A market-wide auction, dense solve or global invariant may genuinely require
+global work. Identify the mechanism and account for that cost explicitly.
+
+Represent tentative effects with a bounded working set appropriate to the
+update. A failed transfer must be reversible without copying every account.
+Preserve the atomic commits, simultaneous dependencies, pending claims and
+observation times defined in the [graph specification](graph.md).
+
+Symbolic searches can have exponential worst cases. Expose budgets,
+cancellation and incomplete coverage. Exhausting a budget cannot establish
+a proof or silently remove an admissible scenario.
+
+### P06. Dispatch at the coarsest useful boundary
+
+Keep extension selection outside repeated scalar work. Resolve a mechanism
+implementation when building the plan and group compatible instances where
+their scheduling and information rules permit it. A dynamically selected
+kernel can consume an entire batch.
+
+Avoid virtual calls, boxing and synchronisation per scalar or edge when a
+typed loop can do the same work. If the modelling interface requires fine
+dispatch, compare it with a batched alternative on a representative workload.
+Preserve the extension's declared inputs, effects and analytical limitations.
+
+### P07. Make parallel execution reproducible
+
+Separate independent evaluation from conflict resolution and publication.
+Give workers disjoint output ranges or reusable local buffers. Bound scratch
+memory as worker count grows. Avoid global locks and shared counters on
+every operation. Measure serial performance before claiming parallel speedup.
+
+Economic priority, driver identity, reduction order where significant and
+solution selection must survive scheduling changes. Under exact replay,
+compare committed events and values with a single-worker reference in the
+declared environment. Diagnose the first divergence. Never trade away an
+accounting invariant, observation boundary or discrete decision to improve
+a benchmark. Other replay contracts retain their declared acceptance tests.
+
+### P08. Keep observation independent of execution
+
+The Rust engine runs headlessly. An external GUI must use a versioned,
+language-neutral interface. Keep presentation types, rendering, network
+encoding and per-frame work outside numerical kernels. A headless run
+with no subscribers must skip GUI-specific work.
+
+Expose filtered snapshots and incremental changes with sequence positions.
+Bound client queues. A slow viewer can resynchronise from a consistent
+snapshot. It cannot change simulation time, event ordering, random draws or
+the completeness of required replay evidence.
+
+Account separately for optional observation and mandatory audit data.
+Retain required evidence or the means to reconstruct it. If durable storage
+cannot keep up, apply explicit backpressure at a safe boundary or stop with
+a diagnostic. Never silently lose an economic event.
+
+### P09. Require evidence for performance-sensitive changes
+
+A change is performance-sensitive when it alters repeated work, scheduling,
+state layout, allocation, indexing, compilation, search, checkpointing or
+data transfer at scale. Record the evidence below in the change description
+or a linked benchmark note. This applies to direct commits on `main` too.
+
+- **Workload and baseline.** Identify the affected operation, model, input
+  sizes, activity pattern, horizon, seed or driver history and baseline
+  revision. For new work, establish the first reproducible baseline.
+- **Cost.** Explain scaling in CPU work, live and retained memory, allocation
+  calls and bytes. State what is precomputed, shared, copied or invalidated.
+- **Measurement.** Compare optimised builds under the same conditions. Give
+  the command, toolchain, hardware, worker count, warm-up, repetitions and
+  variation. Separate compilation and initialisation from steady-state cost.
+  Report throughput or latency, peak memory and allocation behaviour for
+  the affected phase. Include tail latency for latency-sensitive work.
+- **Correctness.** Run the same economic workload, check invariants and verify
+  the declared replay guarantee. Include failed or rejected work in the
+  accounting. Explain any change in the amount of work performed.
+- **Decision.** State the trade-off and the workload it serves. Investigate
+  material regressions. Document any accepted regression, the evidence for
+  accepting it and the bound on its impact. Do not mask a regression by
+  changing model resolution, tracing obligations or numerical tolerances.
+
+If a measurement is unavailable, name the gap and limit the claim. A
+correctness-only test does not establish performance. Documentation-only
+changes do not require runtime measurements.
+
+## Workloads that expose violations
+
+Use the relevant probes as each component becomes executable. These are
+design targets. No throughput or capacity result has been established yet.
+
+| Probe | Hold fixed | Vary | Inspect |
+| --- | --- | --- | --- |
+| Sparse settlement | One transfer, fixed affected links and queue depth | 1,000 to 1,000,000 accounts | Visits, bytes copied, allocations and latency per transfer |
+| Dense revaluation | Same formula and fields per position | Population and batch size | Time and bytes per position, throughput, peak scratch |
+| Repeated execution | Model, capacity and population | Number of batches after warm-up | Allocation calls, retained memory and queue growth |
+| Parallel replay | Initial state, plan, drivers and workload | Worker count and task order | Commit equivalence, speedup and memory per worker |
+| Experiment sweep | Same topology and expressions | Run count and changed parameters | Shared plan bytes, invalidations and per-run state |
+| External viewer | Same simulation and audit contract | No viewer, live viewer, stalled viewer | Replay equivalence, queue bound and recovery cost |
+
+For the sparse probe, a million accounts require storage proportional to
+the population. A transfer between two of them should touch only the
+relevant accounts, claim, indexes and scheduled effects. Instrumenting the
+number of visits catches a hidden full scan even when a small benchmark
+appears fast.
+
+## Keeping the rules binding
+
+Use the rule IDs in design decisions, tests and review notes. If a proposed
+architecture cannot satisfy a rule, identify the conflict explicitly and
+resolve it before treating the design as compliant. A change to a rule
+requires an explicit rationale and a review of the affected workloads.
