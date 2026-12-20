@@ -1,0 +1,14 @@
+case_id,wealth_ore,weight_a_bp,weight_b_bp,return_a_num,return_a_den,price_b_ore,shares_per_lot,venue_open,expected_adjustment_ore,expected_buy_lots,expected_buy_shares
+no_move,10000000,4000,3000,0,1,2500,1,true,0,0,0
+negative,10000000,4000,3000,-1,250,2500,1,true,-4800,0,0
+below,10000000,4000,3000,1,500,2500,1,true,2400,0,0
+one_ore_below,10000000,4000,3000,833,400000,2500,1,true,2499,0,0
+exact,10000000,4000,3000,1,480,2500,1,true,2500,1,1
+one_ore_above,10000000,4000,3000,2501,1200000,2500,1,true,2501,1,1
+open,10000000,4000,3000,1,250,2500,1,true,4800,1,1
+closed,10000000,4000,3000,1,250,2500,1,false,4800,0,0
+two_share_grid,10000000,4000,3000,1,250,2500,2,true,4800,0,0
+exact_two_share_grid,10000000,4000,3000,1,240,2500,2,true,5000,1,2
+two_lots,10000000,4000,3000,1,200,2500,1,true,6000,2,2
+same_shares,10000000,4000,3000,1,200,2500,2,true,6000,1,2
+other_fund,8000000,2500,5000,1,200,2000,2,true,5000,1,2

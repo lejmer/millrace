@@ -22,6 +22,9 @@ Treat CPU work, memory growth and allocation behaviour as part of correctness.
 - If a design conflicts with a rule, call out the conflict and resolve it
   explicitly. Keep the detailed rules in their design document.
 
+Use the [implementation plan](docs/implementation.md) to identify the next
+unfinished step and its acceptance checks. Update it when a milestone ships.
+
 During the initial proof of concept, commit directly to `main` when asked
 to publish changes. Introduce feature branches and pull requests after the
 proof of concept. Leave CI for a later stage.

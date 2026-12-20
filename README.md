@@ -4,6 +4,10 @@ Millrace is a proposed Rust framework for simulating economies and markets.
 The research question is how local decisions, contracts and constraints interact
 across markets to produce observable behaviour.
 
+The [implementation plan](docs/implementation.md) starts with one fund
+decision and defines three milestones for the proof of concept. It includes
+[acceptance cases](docs/fixtures/rebalance.csv) for the first Rust example.
+
 Start with the [design axioms](docs/design/axioms.md). They define what a model
 must declare, what a run must preserve and how a researcher can trace a result
 back to its assumptions.
