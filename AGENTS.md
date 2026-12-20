@@ -1,10 +1,14 @@
 # Working on Millrace
 
-Read the [performance and Rust architecture rules](docs/design/performance.md)
-before designing, implementing or reviewing code. P01–P09 are binding from
-the first prototype. Treat CPU work, memory growth and allocation behaviour
-as part of correctness.
+Read the [architecture contract](docs/design/architecture.md) and
+[performance rules](docs/design/performance.md) before designing, implementing
+or reviewing code. AR01–AR09 and P01–P09 are binding from the first prototype.
+Treat CPU work, memory growth and allocation behaviour as part of correctness.
 
+- Keep Model IR, backend-independent Execution IR and mutable run state
+  separate. Implement the vectorised bytecode VM first. A future native
+  backend must consume the same plan through the same kernel contract.
+  The runtime alone controls scheduling, random draws and economic commits.
 - Preserve the [framework axioms](docs/design/axioms.md) and
   [execution semantics](docs/design/execution.md). Consult the relevant
   [graph](docs/design/graph.md), [expression](docs/design/expressions.md)

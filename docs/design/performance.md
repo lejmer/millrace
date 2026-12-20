@@ -14,6 +14,8 @@ is required.
 
 ## Architectural boundaries
 
+The [architecture contract](architecture.md) defines the Rust layers,
+the VM and native backend boundary, and their acceptance criteria.
 Use the following ownership boundaries, even when several live in one crate.
 
 | Component | Owns | Produces |

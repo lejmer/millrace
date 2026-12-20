@@ -25,6 +25,11 @@ The [execution semantics](docs/design/execution.md) specify how continuous
 processes, discrete events and simultaneous decisions interact. A funding
 example shows when a loan arriving at a deadline counts towards payment.
 
+The [architecture contract](docs/design/architecture.md) defines the Rust
+implementation boundaries. A strongly typed Model IR compiles to a shared
+execution plan. The first backend is a vectorised bytecode VM. A future
+native backend consumes the same plan under the same runtime rules.
+
 The [performance and Rust architecture rules](docs/design/performance.md)
 are binding from the first prototype. They define how to separate model
 analysis from execution, scale to large populations and verify performance
