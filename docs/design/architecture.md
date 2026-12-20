@@ -349,11 +349,13 @@ No encoding or transport is mandated by this contract.
 
 ## AR08. Rust workspace boundaries
 
-The following names describe logical modules and candidate crates. Start
-with the fewest crates that enforce useful boundaries. Splitting a module
-later must preserve ownership and dependency direction.
+Each component below owns its implementation from the first milestone
+that uses it. Create its crate under `crates/` with the first working code.
+Leave future crates absent. Temporary consolidation across these boundaries
+is prohibited. If ownership needs to change, revise this contract and the
+[implementation plan](../implementation.md) together.
 
-| Module or candidate crate | Responsibility |
+| Crate | Responsibility |
 | --- | --- |
 | `millrace-core` | Typed identities, dimensions, quantities, clocks and shared diagnostics |
 | `millrace-expressions` | Typed expression definitions, operators and use sites |
@@ -374,8 +376,13 @@ later must preserve ownership and dependency direction.
 | `millrace` | Public Rust API and assembly of compatible implementations |
 | `millrace-cli` | Command-line operations through the same public contracts |
 
-The following dependency rules apply even inside a single crate.
+The following dependency rules apply to the workspace.
 
+- Keep `millrace` focused on re-exports, assembly, examples and integration
+  tests. Inner crates never depend on it. Put the model builder in
+  `millrace-model` and the compiler entry point in `millrace-compiler`.
+  The model and plan must each build independently of the compiler and
+  of each other.
 - Keep common IDs and value types below the components that use them. Put
   cross-references between expressions and assumptions behind typed IDs.
   Resolve them in model validation. Avoid cyclic crate dependencies.

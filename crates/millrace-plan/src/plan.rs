@@ -1,13 +1,4 @@
-use std::error::Error;
-use std::fmt;
-
-use crate::{InputId, QuantityType, RootId};
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Input {
-    pub id: InputId,
-    pub quantity: QuantityType,
-}
+use millrace_core::{InputId, QuantityType, RootId};
 
 /// Dense index into the originating plan's input table.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -38,27 +29,23 @@ pub struct ExecutionPlan {
 }
 
 impl ExecutionPlan {
-    /// Assign slots in first-use order, independent of declaration order.
-    pub fn try_subtract(root: RootId, left: Input, right: Input) -> Result<Self, TypeMismatch> {
-        if left.quantity != right.quantity {
-            return Err(TypeMismatch { root, left, right });
-        }
-
-        let inputs: Box<[InputId]> = if left.id == right.id {
-            Box::new([left.id])
+    /// One shared quantity fixes both operands and the result to the same type.
+    /// Slots follow first use, independent of input declaration order.
+    pub fn subtract(root: RootId, left: InputId, right: InputId, quantity: QuantityType) -> Self {
+        let (inputs, right_slot): (Box<[InputId]>, InputSlot) = if left == right {
+            (Box::new([left]), InputSlot(0))
         } else {
-            Box::new([left.id, right.id])
+            (Box::new([left, right]), InputSlot(1))
         };
-        let operation = Operation::Subtract {
-            left: InputSlot(0),
-            right: InputSlot(inputs.len() - 1),
-            quantity: left.quantity,
-        };
-        Ok(Self {
+        Self {
             root,
             inputs,
-            operation,
-        })
+            operation: Operation::Subtract {
+                left: InputSlot(0),
+                right: right_slot,
+                quantity,
+            },
+        }
     }
 
     pub fn root(&self) -> RootId {
@@ -73,22 +60,3 @@ impl ExecutionPlan {
         self.operation
     }
 }
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct TypeMismatch {
-    pub root: RootId,
-    pub left: Input,
-    pub right: Input,
-}
-
-impl fmt::Display for TypeMismatch {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "{:?} cannot subtract {:?} ({:?}) from {:?} ({:?})",
-            self.root, self.right.id, self.right.quantity, self.left.id, self.left.quantity
-        )
-    }
-}
-
-impl Error for TypeMismatch {}

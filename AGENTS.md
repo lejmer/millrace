@@ -5,6 +5,9 @@ Read the [architecture contract](docs/design/architecture.md) and
 or reviewing code. AR01–AR09 and P01–P09 are binding from the first prototype.
 Treat CPU work, memory growth and allocation behaviour as part of correctness.
 
+- Follow AR08 from the first implementation. Put each capability in its
+  designated crate as soon as it has working code. Do not combine components
+  temporarily or create empty crates for future work.
 - Put Rust packages under `crates/`. Keep `lib.rs` and parent modules thin.
   Use `name.rs` with `name/child.rs` for nested modules. Avoid `mod.rs`.
   Use the repository toolchain pin and inherit workspace package settings.

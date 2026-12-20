@@ -18,9 +18,14 @@ cargo run --release -p millrace --example subtraction
 ```
 
 The example compiles `target_B - current_B` and prints the typed operation
-and its input IDs. It stops before numerical evaluation. The [Rust API](crates/millrace)
-builds the model and resolves its bindings. [millrace-plan](crates/millrace-plan)
-validates quantities and owns the immutable, backend-independent plan.
+and its input IDs. It stops before numerical evaluation.
+
+The [Rust API](crates/millrace) re-exports the workspace types and functions.
+A [model](crates/millrace-model) can bind inputs once and define several
+named [expressions](crates/millrace-expressions). Call `compile(&model, root)`
+to select a result. The [compiler](crates/millrace-compiler) resolves its
+inputs, checks quantities and builds an immutable [plan](crates/millrace-plan).
+Both sides use the same [IDs and quantity types](crates/millrace-core).
 
 ## Design
 

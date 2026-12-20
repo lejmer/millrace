@@ -9,14 +9,15 @@ infeasible is incomplete. A speedup that changes the economics is incorrect.
 These rules govern implementation choices. The [axioms](axioms.md) and
 [execution semantics](execution.md) govern observable behaviour. Preserve
 both. The rules apply to the Rust engine, its compiler, analysis tools and
-client interface. No particular crate, allocator, scheduler or GUI toolkit
-is required.
+client interface. The choice of allocator, scheduler and GUI toolkit remains open.
 
 ## Architectural boundaries
 
 The [architecture contract](architecture.md) defines the Rust layers,
 the VM and native backend boundary, and their acceptance criteria.
-Use the following ownership boundaries, even when several live in one crate.
+These responsibilities span the crates defined by
+[AR08](architecture.md#ar08-rust-workspace-boundaries). Account for work
+and storage across crate boundaries.
 
 | Component | Owns | Produces |
 | --- | --- | --- |

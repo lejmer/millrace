@@ -1,9 +1,5 @@
-//! Shared quantity types and validated, backend-independent execution plans.
+//! Immutable, backend-independent execution plans and input provenance.
 
-mod identity;
 mod plan;
-mod quantity;
 
-pub use identity::{InputId, InstrumentId, RootId};
-pub use plan::{ExecutionPlan, Input, InputSlot, Operation, TypeMismatch};
-pub use quantity::{Currency, NumberDomain, QuantityType, Unit};
+pub use plan::{ExecutionPlan, InputSlot, Operation};

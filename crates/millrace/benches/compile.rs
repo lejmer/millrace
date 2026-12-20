@@ -3,8 +3,12 @@
 use std::hint::black_box;
 use std::time::Instant;
 
-use millrace::{Currency, ExecutionPlan, InputId, Model, NumberDomain, QuantityType, RootId, Unit};
+use millrace::{
+    Currency, ExecutionPlan, Expression, InputId, Model, NumberDomain, QuantityType, RootId, Unit,
+    compile,
+};
 
+const RESULT: RootId = RootId(1);
 const WARMUP: usize = 10_000;
 const ITERATIONS: usize = 500_000;
 const REPETITIONS: usize = 7;
@@ -13,7 +17,7 @@ fn measure(label: &str, model: &Model) {
     let run = |count| {
         let start = Instant::now();
         for _ in 0..count {
-            let _ = black_box(black_box(model).compile());
+            let _ = black_box(compile(black_box(model), RESULT));
         }
         start.elapsed().as_secs_f64() * 1e9 / count as f64
     };
@@ -31,6 +35,20 @@ fn measure(label: &str, model: &Model) {
     );
 }
 
+fn subtraction() -> Model {
+    let mut model = Model::new();
+    model
+        .define(
+            RESULT,
+            Expression::Subtract {
+                left: InputId(42),
+                right: InputId(17),
+            },
+        )
+        .unwrap();
+    model
+}
+
 fn main() {
     let sek = QuantityType {
         domain: NumberDomain::Rational,
@@ -40,10 +58,10 @@ fn main() {
         unit: Unit::Money(Currency::EUR),
         ..sek
     };
-    let mut valid = Model::subtract(RootId(1), InputId(42), InputId(17));
+    let mut valid = subtraction();
     valid.bind(InputId(42), sek).unwrap();
     valid.bind(InputId(17), sek).unwrap();
-    let plan = valid.compile().unwrap();
+    let plan = compile(&valid, RESULT).unwrap();
     println!(
         "Plan size {} bytes inline, {} bytes of input IDs",
         size_of::<ExecutionPlan>(),
@@ -52,7 +70,7 @@ fn main() {
     drop(plan);
     measure("valid", &valid);
 
-    let mut invalid = Model::subtract(RootId(1), InputId(42), InputId(17));
+    let mut invalid = subtraction();
     invalid.bind(InputId(42), sek).unwrap();
     measure("unbound", &invalid);
     invalid.bind(InputId(17), eur).unwrap();

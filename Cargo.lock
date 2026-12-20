@@ -6,9 +6,45 @@ version = 4
 name = "millrace"
 version = "0.1.0"
 dependencies = [
+ "millrace-compiler",
+ "millrace-core",
+ "millrace-expressions",
+ "millrace-model",
  "millrace-plan",
+]
+
+[[package]]
+name = "millrace-compiler"
+version = "0.1.0"
+dependencies = [
+ "millrace-core",
+ "millrace-expressions",
+ "millrace-model",
+ "millrace-plan",
+]
+
+[[package]]
+name = "millrace-core"
+version = "0.1.0"
+
+[[package]]
+name = "millrace-expressions"
+version = "0.1.0"
+dependencies = [
+ "millrace-core",
+]
+
+[[package]]
+name = "millrace-model"
+version = "0.1.0"
+dependencies = [
+ "millrace-core",
+ "millrace-expressions",
 ]
 
 [[package]]
 name = "millrace-plan"
 version = "0.1.0"
+dependencies = [
+ "millrace-core",
+]

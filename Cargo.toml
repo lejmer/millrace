@@ -1,5 +1,12 @@
 [workspace]
-members = ["crates/millrace", "crates/millrace-plan"]
+members = [
+    "crates/millrace",
+    "crates/millrace-compiler",
+    "crates/millrace-core",
+    "crates/millrace-expressions",
+    "crates/millrace-model",
+    "crates/millrace-plan",
+]
 resolver = "3"
 
 [workspace.package]
@@ -9,6 +16,10 @@ rust-version = "1.100"
 publish = false
 
 [workspace.dependencies]
+millrace-compiler = { path = "crates/millrace-compiler" }
+millrace-core = { path = "crates/millrace-core" }
+millrace-expressions = { path = "crates/millrace-expressions" }
+millrace-model = { path = "crates/millrace-model" }
 millrace-plan = { path = "crates/millrace-plan" }
 
 [workspace.lints.rust]

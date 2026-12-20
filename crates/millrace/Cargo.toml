@@ -9,6 +9,10 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+millrace-compiler.workspace = true
+millrace-core.workspace = true
+millrace-expressions.workspace = true
+millrace-model.workspace = true
 millrace-plan.workspace = true
 
 [[bench]]

@@ -1,11 +1,9 @@
-//! Author and compile economic models without selecting an execution backend.
+//! Public Rust API for authoring and compiling economic models.
 
-mod compiler;
-mod model;
-
-pub use compiler::CompileError;
-pub use millrace_plan::{
-    Currency, ExecutionPlan, Input, InputId, InputSlot, InstrumentId, NumberDomain, Operation,
-    QuantityType, RootId, TypeMismatch, Unit,
+pub use millrace_compiler::{CompileError, TypeMismatch, compile};
+pub use millrace_core::{
+    Currency, InputId, InstrumentId, NumberDomain, QuantityType, RootId, Unit,
 };
-pub use model::{DuplicateInput, Model};
+pub use millrace_expressions::Expression;
+pub use millrace_model::{DuplicateInput, DuplicateRoot, Input, Model};
+pub use millrace_plan::{ExecutionPlan, InputSlot, Operation};

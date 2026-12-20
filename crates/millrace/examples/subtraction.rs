@@ -1,6 +1,9 @@
 use std::error::Error;
 
-use millrace::{Currency, InputId, Model, NumberDomain, Operation, QuantityType, RootId, Unit};
+use millrace::{
+    Currency, Expression, InputId, Model, NumberDomain, Operation, QuantityType, RootId, Unit,
+    compile,
+};
 
 fn main() -> Result<(), Box<dyn Error>> {
     let target_b = InputId(42);
@@ -11,10 +14,17 @@ fn main() -> Result<(), Box<dyn Error>> {
         unit: Unit::Money(Currency::SEK),
     };
 
-    let mut model = Model::subtract(adjustment_b, target_b, current_b);
+    let mut model = Model::new();
     model.bind(target_b, sek)?;
     model.bind(current_b, sek)?;
-    let plan = model.compile()?;
+    model.define(
+        adjustment_b,
+        Expression::Subtract {
+            left: target_b,
+            right: current_b,
+        },
+    )?;
+    let plan = compile(&model, adjustment_b)?;
 
     let Operation::Subtract {
         left,
