@@ -8,6 +8,10 @@ Start with the [design axioms](docs/design/axioms.md). They define what a model
 must declare, what a run must preserve and how a researcher can trace a result
 back to its assumptions.
 
+The [executable graph specification](docs/design/graph.md) defines mechanisms,
+typed ports, state changes and information delivery. Its settlement example
+shows how event ordering can change a fund's ability to pay.
+
 The project is in the design phase. The simulation engine will run headlessly.
 A separate client in any language should be able to explore the graph, replay
 events and compare experiments through a versioned interface.
