@@ -21,6 +21,10 @@ model rules, detect contradictions and find minimal sets of premises for a
 claim. It uses the same order to distinguish a necessary condition from a
 premise used in one derivation.
 
+The [execution semantics](docs/design/execution.md) specify how continuous
+processes, discrete events and simultaneous decisions interact. A funding
+example shows when a loan arriving at a deadline counts towards payment.
+
 The project is in the design phase. The simulation engine will run headlessly.
 A separate client in any language should be able to explore the graph, replay
 events and compare experiments through a versioned interface.

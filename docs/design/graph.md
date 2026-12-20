@@ -177,7 +177,8 @@ A model can use different calendars and local clocks if it defines their
 mapping to this order. A replay sequence number identifies committed records
 without introducing additional economic priority.
 
-For each batch the engine must produce the following semantics.
+The [execution semantics](execution.md) specify how to find the next instant,
+resolve competing effects and reproduce a run. Each batch follows these rules.
 
 1. Advance continuous state to the next activation time and freeze the
    pre-batch state. Deliver observations due at this instant.
