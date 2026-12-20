@@ -1,6 +1,6 @@
 # Millrace implementation plan
 
-**Status** · Planning complete. Start with M1.1. No Rust milestone has shipped yet.
+**Status** · M1.1 complete. Next is M1.2, extending the expression compiler.
 
 The first proof of concept answers one question. **Can Millrace derive when
 a return in asset A triggers an order for asset B, execute the model, then
@@ -113,6 +113,57 @@ compiler error cannot make two backends agree on a wrong answer.
 independent adapter pass the same assertions through the same runtime.
 Changing a runtime input reuses the plan. Clearing scratch between runs
 does not change outputs. Refuse unsupported capabilities explicitly.
+
+### M1.1 verification
+
+[Implementation a8b8c567](https://github.com/lejmer/millrace/commit/a8b8c56743f43f67a162e836951ff833514e3a99)
+uses Rust 1.100.1. Run these commands from the workspace root.
+
+```sh
+cargo run --release -p millrace --example subtraction
+cargo test --workspace
+cargo test --release --workspace
+cargo tree --workspace
+cargo bench -p millrace --bench compile
+```
+
+The example shows the rational SEK subtraction for root 1. Slots 0 and 1
+map to input IDs 42 (target) and 17 (current). All six integration tests
+passed in both profiles. They check operand order, shared inputs, rejected
+duplicate declarations, missing inputs, and type errors including SEK minus
+EUR. Errors name the offending inputs and root. The only dependency is
+`millrace` on `millrace-plan`. Numerical evaluation starts in M1.3.
+
+#### P09 compilation baseline
+
+The parent revision `c04f7c67` had no compiler. This first baseline
+measures compilation and dropping its result on one thread with an Intel
+Core Ultra 9 275HX, Windows x86-64 MSVC and the optimised Cargo bench
+profile. Each case uses a prebuilt model, 10,000 warm-up calls and seven
+samples of 500,000 calls. The table gives nanoseconds per call across
+sample means. Diagnostic formatting and model construction are excluded.
+
+| Subtraction | Minimum | Median | Maximum |
+| --- | ---: | ---: | ---: |
+| SEK minus SEK | 45.0 | 48.4 | 67.0 |
+| Right input missing | 7.3 | 7.7 | 8.0 |
+| SEK minus EUR | 11.9 | 13.5 | 15.5 |
+
+A separate run of the same benchmark executable observed a process peak
+working set of 3,981,312 bytes, including startup and all three cases.
+This is a small compiler probe. Runtime throughput, replay and driver
+history do not apply yet.
+
+For N declarations the model retains O(N) space in a B-tree, with
+O(log(N + 1)) work per insertion. Compiling one subtraction makes at most
+two lookups with the same worst-case bound and uses O(1) extra space.
+The tree stays in the model. The successful plan occupies 64 bytes inline
+on this target. It owns one dense input table so its lifetime is independent
+of the builder. The table uses one allocation of 16 bytes for distinct IDs
+or 8 bytes for a shared ID, freed on drop. Both error paths return inline
+before allocation. These counts follow from the code and measured type
+sizes. Allocator traffic, allocator overhead and isolated peak scratch
+were not instrumented. Changing the bindings requires recompilation.
 
 ## M2. Transactions, time and replay
 
