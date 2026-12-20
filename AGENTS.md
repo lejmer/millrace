@@ -5,6 +5,9 @@ Read the [architecture contract](docs/design/architecture.md) and
 or reviewing code. AR01–AR09 and P01–P09 are binding from the first prototype.
 Treat CPU work, memory growth and allocation behaviour as part of correctness.
 
+- Put Rust packages under `crates/`. Keep `lib.rs` and parent modules thin.
+  Use `name.rs` with `name/child.rs` for nested modules. Avoid `mod.rs`.
+  Use the repository toolchain pin and inherit workspace package settings.
 - Keep Model IR, backend-independent Execution IR and mutable run state
   separate. Implement the vectorised bytecode VM first. A future native
   backend must consume the same plan through the same kernel contract.

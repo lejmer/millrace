@@ -1,12 +1,28 @@
 # Millrace
 
-Millrace is a proposed Rust framework for simulating economies and markets.
+Millrace is a Rust framework in early development for simulating economies and markets.
 The research question is how local decisions, contracts and constraints interact
 across markets to produce observable behaviour.
 
 The [implementation plan](docs/implementation.md) starts with one fund
 decision and defines three milestones for the proof of concept. It includes
 [acceptance cases](docs/fixtures/rebalance.csv) for the first Rust example.
+
+## Run the first example
+
+The workspace pins Rust 1.100.1. From the repository root, run
+
+```sh
+cargo test --workspace
+cargo run --release -p millrace --example subtraction
+```
+
+The example compiles `target_B - current_B` and prints the typed operation
+and its input IDs. It stops before numerical evaluation. The [Rust API](crates/millrace)
+builds the model and resolves its bindings. [millrace-plan](crates/millrace-plan)
+validates quantities and owns the immutable, backend-independent plan.
+
+## Design
 
 Start with the [design axioms](docs/design/axioms.md). They define what a model
 must declare, what a run must preserve and how a researcher can trace a result
@@ -39,6 +55,6 @@ are binding from the first prototype. They define how to separate model
 analysis from execution, scale to large populations and verify performance
 without changing economic outcomes.
 
-The project is in the design phase. The simulation engine will run headlessly.
+The simulation engine will run headlessly.
 A separate client in any language should be able to explore the graph, replay
 events and compare experiments through a versioned interface.
