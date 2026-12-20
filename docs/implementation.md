@@ -11,8 +11,7 @@ claim about fills, price impact or a trading edge.
 
 The [architecture contract](design/architecture.md) and [performance
 rules](design/performance.md) apply from the first commit. This plan orders
-the work. If the proposed packaging proves awkward, preserve the contracts
-and explain the change here.
+the work. Follow AR08 for crate ownership from the first implementation.
 
 ## Milestones
 
@@ -75,21 +74,26 @@ future models.
 
 ### Initial workspace
 
-Use four packages to enforce the most important dependency boundary. Add
-each when it first contains working code. Keep the remaining AR08 components
-as modules until a separate crate buys isolation or reuse.
+M1.1 uses six crates under `crates/`. The milestone sets the scope of each
+capability. [AR08](design/architecture.md#ar08-rust-workspace-boundaries)
+determines where the code lives. Create each subsequent crate with its first
+working implementation. Keep the dependency table current as features ship.
 
-| Package | Initial contents | Allowed direct workspace dependencies |
+| Crate | M1.1 contents | Direct workspace dependencies |
 | --- | --- | --- |
-| `millrace-plan` | Shared value types, typed slots, immutable Execution IR, validation, provenance map and backend traits | None |
-| `millrace-vm` | Bytecode preparation, verification, registers and vector execution | `millrace-plan` |
-| `millrace-runtime` | Population columns, selections, reusable workspace, activation and commit | `millrace-plan` |
-| `millrace` | Rust builders, Model IR, compiler, assembly, example and integration tests | The three packages above |
+| `millrace-core` | Stable IDs, number domains, units and quantities | None |
+| `millrace-expressions` | Authored expressions and operand references | `millrace-core` |
+| `millrace-model` | Declarations, named results and Rust builder | `millrace-core`, `millrace-expressions` |
+| `millrace-plan` | Typed slots, immutable operations and source mappings | `millrace-core` |
+| `millrace-compiler` | Binding resolution, type checks, diagnostics and lowering | `millrace-core`, `millrace-expressions`, `millrace-model`, `millrace-plan` |
+| `millrace` | Public re-exports, example, integration tests and compile probe | All five above |
 
-Keep the public crate's compiler independent of the concrete VM. Only
-assembly chooses a backend. The test adapter belongs in integration tests.
-Neither the runtime nor plan package can import `millrace-vm`. Use
-`cargo tree --workspace` to check this as packages appear.
+Add `millrace-assumptions` for assumption binding in M1.2. In M1.3,
+`millrace-backend` owns the kernel contract and `millrace-vm` implements it.
+Keep the test adapter in integration tests. In M1.4, `millrace-storage`
+owns the population columns and `millrace-runtime` owns activation and commit.
+Only assembly chooses a backend. Check the dependencies with
+`cargo tree --workspace` as crates appear.
 
 ### Build sequence
 
@@ -98,7 +102,7 @@ next step. Keep the workspace buildable after every change.
 
 | Step | Implement | Demonstrate before continuing |
 | --- | --- | --- |
-| M1.1 | Create the workspace, `millrace-plan` and `millrace`. Provide typed IDs, quantity and unit checks, a small Rust builder and a validated plan for one subtraction. | Compile `target_B - current_B` to a typed operation with both source references. Reject SEK minus EUR and an unbound input, naming the offending IDs. No backend dependency. |
+| M1.1 | Create the six-crate workspace above. Provide typed IDs, quantity and unit checks, a Rust builder with named results and a validated plan for one subtraction. | Compile `target_B - current_B` to a typed operation with both source references. Reject SEK minus EUR and an unbound input, naming the offending IDs. No backend dependency. |
 | M1.2 | Add the general arithmetic, comparison, branch, lot rounding and output operations used by the full expression. Bind instance columns, assumptions and guards. | Inspect one reusable plan. Check dimensions, invalid lot sizes, access violations and an unsupported operation before execution. Preserve the guard in provenance. |
 | M1.3 | Add the AR04 backend boundary, a test-only scalar adapter and the verified vector bytecode VM. | Evaluate the same plan with both adapters. Compare against the fixture, including the exact threshold and its two neighbours. Reject malformed register reads and verify a guarded, inactive division by zero never executes. |
 | M1.4 | Add `millrace-runtime`, borrowed batch views, reusable scratch and a single logical batch with staged requests. Assemble the headless example. | Match dense, partial, empty and reordered sparse selections. Force failure in the last block and publish no earlier proposals. Reuse one prepared model for two independent runs. |
@@ -116,8 +120,9 @@ does not change outputs. Refuse unsupported capabilities explicitly.
 
 ### M1.1 verification
 
-[Implementation a8b8c567](https://github.com/lejmer/millrace/commit/a8b8c56743f43f67a162e836951ff833514e3a99)
-uses Rust 1.100.1. Run these commands from the workspace root.
+The [initial implementation](https://github.com/lejmer/millrace/commit/a8b8c56743f43f67a162e836951ff833514e3a99)
+and [six-crate refactor](https://github.com/lejmer/millrace/commit/a2e5611efb3e7a6d36dcac42a1d5ca58a591f71b)
+use Rust 1.100.1. Run these commands from the workspace root.
 
 ```sh
 cargo run --release -p millrace --example subtraction
@@ -128,11 +133,18 @@ cargo bench -p millrace --bench compile
 ```
 
 The example shows the rational SEK subtraction for root 1. Slots 0 and 1
-map to input IDs 42 (target) and 17 (current). All six integration tests
+map to input IDs 42 (target) and 17 (current). All nine integration tests
 passed in both profiles. They check operand order, shared inputs, rejected
 duplicate declarations, missing inputs, and type errors including SEK minus
-EUR. Errors name the offending inputs and root. The only dependency is
-`millrace` on `millrace-plan`. Numerical evaluation starts in M1.3.
+EUR. Errors name the offending inputs and root. Three tests cover independent
+results, duplicate definitions and unknown roots. Cargo confirmed the six
+workspace crates have no external dependencies. Numerical evaluation starts
+in M1.3.
+
+Use `Model::new()`, bind the inputs and call `model.define(root, expression)`
+for each result. The compiler entry point `compile(&model, root)` checks
+the selected result only. Other results may still have unresolved inputs.
+This replaces `Model::subtract` and `model.compile()`.
 
 #### P09 compilation baseline
 
@@ -154,16 +166,42 @@ working set of 3,981,312 bytes, including startup and all three cases.
 This is a small compiler probe. Runtime throughput, replay and driver
 history do not apply yet.
 
-For N declarations the model retains O(N) space in a B-tree, with
-O(log(N + 1)) work per insertion. Compiling one subtraction makes at most
-two lookups with the same worst-case bound and uses O(1) extra space.
-The tree stays in the model. The successful plan occupies 64 bytes inline
+The initial model stored N declarations in a B-tree. Compiling one subtraction
+required at most two lookups. The successful plan occupies 64 bytes inline
 on this target. It owns one dense input table so its lifetime is independent
 of the builder. The table uses one allocation of 16 bytes for distinct IDs
 or 8 bytes for a shared ID, freed on drop. Both error paths return inline
 before allocation. These counts follow from the code and measured type
 sizes. Allocator traffic, allocator overhead and isolated peak scratch
 were not instrumented. Changing the bindings requires recompilation.
+
+#### P09 comparison after the AR08 split
+
+We rebuilt the same probe for the six-crate workspace and compared it with
+the executable from `677b3d1c` using the settings above. Six alternating
+rounds ran the original, the split with ordinary accessors and the split
+with `#[inline]` on `Model::input` and `Model::expression`. The table shows
+the range of the six run medians in nanoseconds per compilation.
+
+| Subtraction | Original | Split, ordinary accessors | Split, inline hints retained |
+| --- | ---: | ---: | ---: |
+| SEK minus SEK | 40.9–50.8 | 43.1–45.5 | 35.6–37.8 |
+| Right input missing | 6.7–7.8 | 9.1–10.5 | 6.8–7.6 |
+| SEK minus EUR | 9.7–12.6 | 14.6–17.1 | 6.8–8.3 |
+
+The two hints let the compiler inline the lookups across crates. We kept
+them because both rejection paths were slower without them. Separate
+working-set runs observed 3,981,312 bytes for each of the original and
+final processes. Timings varied under monitoring. These measurements cover
+one named result and do not predict performance on larger models.
+
+The model now owns separate B-trees for N inputs and R roots. They retain
+O(N + R) space including tree nodes. Each insertion is logarithmic in its
+own table and may allocate nodes during a split. Compiling one result adds
+one root lookup to the two input lookups at most. Worst-case work is
+O(log(R + 1) + log(N + 1)) with O(1) temporary space. Neither tree is
+copied. The plan size, allocation pattern and measurement gaps above still
+apply. An unknown root fails before input lookup or plan allocation.
 
 ## M2. Transactions, time and replay
 
