@@ -16,6 +16,11 @@ The [mathematical expression specification](docs/design/expressions.md)
 defines how to evaluate and analyse those mechanisms. It derives the return
 in one asset that triggers a whole-lot order in another.
 
+The [assumption system](docs/design/assumptions.md) defines how to resolve
+model rules, detect contradictions and find minimal sets of premises for a
+claim. It uses the same order to distinguish a necessary condition from a
+premise used in one derivation.
+
 The project is in the design phase. The simulation engine will run headlessly.
 A separate client in any language should be able to explore the graph, replay
 events and compare experiments through a versioned interface.

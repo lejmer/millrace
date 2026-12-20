@@ -166,6 +166,9 @@ Neither identity nor independence follows from matching distributions.
 
 ## 4. Symbolic reasoning
 
+The [assumption system](assumptions.md) defines how to resolve the premises
+of a derivation and check whether a different set also supports its conclusion.
+
 ### Rewriting under assumptions
 
 Record a rewrite as a conditional equivalence under a set of assumptions

@@ -1,0 +1,370 @@
+# Assumptions and conditional reasoning
+
+**Design draft · v0.1** · [Axioms](axioms.md) · [Graph](graph.md) · [Expressions](expressions.md)
+
+Suppose a fund submits an order for B after the price of A rises. Did the
+order require a one-share lot? The trace can show which lot size the fund
+used. To answer whether it was necessary, we must specify which other lot
+sizes, returns and policies were admissible.
+
+Millrace keeps three questions separate.
+
+- **Applicability.** Which declarations govern this instance at this instant?
+- **Entailment.** What follows in every admissible case under stated premises?
+- **Intervention.** What changes if we replace a rule or input and rerun the model?
+
+This document specifies the catalogue, the reasoning queries and the evidence
+required for each answer. It leaves the storage format and choice of solver open.
+
+## 1. One catalogue for code and data
+
+An **assumption** is an identifiable premise used to construct, execute or
+analyse a model. The catalogue also indexes definitions, observations and
+derived results so the inspector can distinguish their roles. A framework
+axiom such as accounting consistency governs every run. A fund's mandate or
+a venue's lot schedule belongs to a particular economy.
+
+A named Rust declaration and a declaration loaded from model data must expose
+the same information. A researcher can list all declarations, find the active
+ones for a run and follow references in either direction without reading Rust.
+
+| Field | Meaning |
+| --- | --- |
+| Identity | Stable ID, immutable revision and a human-readable name |
+| Category | Definition, accounting identity, physical constraint, contract, institutional rule, behaviour, stochastic law, empirical estimate or numerical approximation |
+| Content | Typed value, expression, predicate, distribution, mechanism reference or explicitly unresolved obligation |
+| Scope | Target IDs or selector, bound indices, effective interval and applicability guard |
+| Origin | Source location, rationale, evidence or calibration reference, data vintage and availability when relevant |
+| Dependencies | Referenced declarations, driver IDs, graph bindings and consuming roots |
+| Variation | Admissible alternatives, units, bounds and whether a replacement needs a different model definition |
+| Access | Who can inspect the declaration, its inputs, its resolved value and its evidence |
+
+A revision changes when the meaning, value, scope or provenance changes.
+An instantiated reference includes the revision and the bound entity IDs.
+A shared definition can therefore govern several venues without conflating
+their instances. Never merge IDs because two values happen to agree.
+
+For example, the following is an illustrative catalogue record. Its value
+is a scenario choice, with no claim about an actual exchange.
+
+```yaml
+id: venue.B.lot_size
+revision: 1
+name: Whole shares per trading lot
+category: institutional_rule
+target: venue.B.order_grid
+scope:
+  instrument: B
+  phase: continuous
+  effective: {from_inclusive: session.open, until_exclusive: session.close}
+content:
+  value: 1
+  unit: shares_of_B_per_lot
+alternatives: [1, 2]
+origin: examples.cross_asset.scenario
+rationale: Compare two order grids for the same desired purchase.
+access: public_in_scenario
+```
+
+Here the effective interval includes the opening instant and excludes the
+closing instant. The catalogue derives the reverse reference from the order
+root that reads this binding. The two alternatives define the intervention
+domain. Only one value applies to a particular order.
+
+## 2. Resolution in space and time
+
+A declaration may be global, local to a subsystem or bound to specific
+entities, instruments, venues, sessions and logical instants. Use the
+[graph's logical time](graph.md), including the batch within a timestamp.
+
+For declaration $a$, instance $i$ and instant $\tau$, let $S_a(i)$ be the
+scope match, $I_a$ its effective interval and $g_a$ its guard. Applicability
+is the conjunction
+
+$$
+\operatorname{active}(a,i,\tau)
+= S_a(i) \land (\tau\in I_a) \land g_a(i,\tau).
+$$
+
+Evaluate guards against the declared snapshot and information view. Membership
+in an index, a regime switch and a session phase are dependencies. If a
+guard remains unresolved, retain both feasible branches for analysis. A
+concrete activation must resolve every guard needed for its effects.
+
+Resolve declarations in this order.
+
+1. Pin the model revision and eligible data vintages. Bind targets, units
+   and effective intervals. Reject dangling references and ill-typed guards.
+2. Select applicable declarations. Reject circular applicability unless a
+   declared joint rule resolves it. A guard cannot establish itself.
+3. For each single-valued binding require one effective producer. An override
+   explicitly names the displaced revision and scope. Preserve both in the
+   manifest. Reject competing assignments without a unique resolution.
+4. Conjoin all applicable constraints. A local rule cannot silently weaken a
+   second applicable constraint. Report incompatible constraints together
+   with the scope and time at which they overlap.
+5. Freeze the resolved inputs for the activation. Record defaults, overrides,
+   guard outcomes and source references. Re-evaluate time-varying bindings
+   at their declared activation points.
+
+For example, a two-share auction lot and a one-share continuous lot can
+coexist. If both assign the same venue's lot size during continuous trading,
+report the binding conflict even if one declaration was loaded later.
+
+An effective instant and a disclosure instant serve different purposes. A
+venue can enforce a rule before a participant receives the notice. The
+participant's belief and the venue's validation rule then use different
+bindings. A corrected estimate published tomorrow cannot replace the
+researcher's observation in yesterday's decision.
+
+## 3. What a reasoning query means
+
+A query fixes the target claim $H$, its quantifiers, instance scope,
+horizon, observer, arithmetic interpretation and admissible domain. It also
+partitions premises into a **background** $B$ and a finite set of **candidate
+premises** $C$. Here $B$ denotes the background theory, distinct from the
+instrument named B in the example.
+
+The background fixes the meanings of variables, identities, mechanism
+equations and every premise held constant for this query. Candidate premises
+are individually selectable restrictions. The partition is part of the
+answer. A policy fixed in the background has not been tested for necessity.
+
+For a set $S\subseteq C$, define the set of admissible cases
+
+$$
+\Omega(S)=\left\{\omega\in\Omega_B:
+       \bigwedge_{a\in S}\phi_a(\omega)\right\}.
+$$
+
+Here $\Omega_B$ is the domain satisfying the background and $\phi_a$ is the
+predicate contributed by the bound declaration. A conditional rule contributes
+$g_a\Rightarrow p_a$. To ask what follows **when it applies**, require $g_a$
+in the query domain and check that this domain is inhabited.
+
+Removing a candidate relaxes a restriction. It must leave the symbols defined.
+For example, abstract a lot size to a positive variable over its allowed values
+before asking whether a specific value is needed. Deleting its producer from
+an executable graph would instead leave an unbound input.
+
+### Consistency before inference
+
+Write $T_S$ for the conjunction of the background and selected predicates.
+First establish that $T_S$ has a model and that $H$ is defined throughout
+the queried domain. Report ill-typed inputs, undefined operations and missing
+bindings as diagnostics. A failed computation is never a counterexample.
+
+For a total Boolean claim, check the following two queries.
+
+| $T_S\land H$ | $T_S\land\neg H$ | Conclusion |
+| --- | --- | --- |
+| Satisfiable | Unsatisfiable | $H$ is entailed |
+| Unsatisfiable | Satisfiable | $\neg H$ is entailed |
+| Satisfiable | Satisfiable | Contingent. Return a witness for each outcome. |
+| Unsatisfiable | Unsatisfiable | Inconsistent premises. Block inference and explain the conflict. |
+
+If evidence is insufficient to classify a query, return **unknown** with the
+remaining obligation, unsupported operation or exhausted budget. Preserve any
+witness already found. A single valid counterexample defeats a universal
+claim even if the opposite universal claim remains open.
+
+For a contradiction, return the conflicting IDs and bindings. An
+inclusion-minimal conflict is inconsistent and becomes consistent after
+any single member is removed, with the background fixed. If the background
+alone is inconsistent, diagnose it first. Label partial reductions as such.
+
+A stochastic query must say whether a case is a realised trajectory or a
+probability law. A path predicate, an almost-sure statement and an expectation
+bound have different quantifiers. One exceptional path can refute a claim
+about every path while having zero probability under a specified law.
+Finite simulations provide estimates and uncertainty under their sampling
+assumptions. They do not prove a universal law.
+
+## 4. Which assumptions matter?
+
+Define $S\Vdash H$ to mean that $\Omega(S)$ is nonempty and every case in
+it satisfies $H$, under the fixed query above. Answer the following questions
+independently.
+
+| Question | Evidence required |
+| --- | --- |
+| Was an entry used? | A reference in the actual trace or derivation |
+| Is $S$ sufficient? | $S\Vdash H$ |
+| Is $S$ inclusion-minimal? | $S\Vdash H$ and a counterexample to $H$ after removing each member separately |
+| Is an ID indispensable in the current set $S$? | $S\Vdash H$ and removing that ID admits a counterexample |
+| Is a condition $P$ necessary for $H$ in the background? | A witness for $B\land H$ and a proof that $B\land H\land\neg P$ is unsatisfiable |
+| Does changing a rule alter the outcome? | A specified intervention, its comparison baseline and an argument or paired evaluation |
+
+An inclusion-minimal support may be larger than another support. A minimum
+cardinality claim requires ruling out every smaller size. If $B$ alone
+entails the claim and is consistent, the empty set is a valid support.
+
+### Finding one support
+
+Start with a consistent, sufficient set and a fixed ordering of candidate IDs.
+The following deletion procedure applies to **conjunctive restrictions with
+fixed meanings**. For this search require a total claim on the relaxed
+background domain.
+
+```text
+S = initial support
+for a in ordered candidates of S
+    trial = S without a
+    check trial together with the negation of H under B
+    if unsatisfiable
+        S = trial
+    if satisfiable
+        retain a and save the counterexample
+    if unknown
+        retain a and record the open obligation
+return S and its evidence
+```
+
+Every deletion enlarges the admissible set, so consistency survives and
+a saved counterexample remains valid through later deletions. The final
+set is sufficient. Certify minimality only when every remaining member has
+a valid deletion witness. The order can select different supports.
+
+To find **all** supports in a finite catalogue, one reference procedure
+enumerates subsets in increasing size, skipping supersets of a known support
+and supersets of a known conflict. For a candidate
+support, certify minimality by checking its single deletions. Report the unexplored frontier on interruption.
+A claim of completeness requires every subset to be decided or soundly pruned.
+The worst case is exponential.
+
+Changing a policy, activating a default on removal or rebinding a driver can
+change the meaning of the remaining declarations. Use an intervention for
+those questions. The deletion argument does not apply.
+
+## 5. Worked example — two explanations for one order
+
+Use the [cross-asset threshold](expressions.md) with initial wealth
+SEK 100,000, target weights 0.4 and 0.3, and a B price of SEK 25 per share.
+Keep the initial allocation, absence of other flows, information, valuation
+and whole-lot order policy fixed. Let $r$ be the simple return of A in
+$[0,0.01]$ and let $L$ be the number of shares per lot, either 1 or 2.
+
+Extend the example with an explicit access condition $e$. When the venue
+accepts submissions, the policy sends the computed buy order if positive.
+When closed, the policy sends nothing. Both states are admissible at the
+decision under study. The claim $H$ is that the fund submits at least one
+buy lot of B at that decision.
+
+$$
+H \iff e \land
+\left\lfloor\frac{12000r}{25L}\right\rfloor\ge1
+\iff e\land r\ge\frac{L}{480}.
+$$
+
+The catalogue exposes the following candidate restrictions. The short names
+are local to this example.
+
+| Symbol | ID | Predicate |
+| --- | --- | --- |
+| $E$ | `access.open` | $e$ |
+| $R$ | `shock.lower_bound` | $r\ge1/480$ |
+| $S$ | `venue.B.one_share` | $L=1$ |
+| $T$ | `shock.stronger_bound` | $r\ge1/240$ |
+
+The predicate `venue.B.one_share` restricts the existing `venue.B.lot_size`
+binding. It does not create another producer. The two return bounds are
+restrictions on the same variable.
+
+### Complete set of minimal supports
+
+With the venue open, the following partition exhausts the two possible
+lot sizes and three distinct return regions for the Boolean claim.
+
+| Return region | One share per lot | Two shares per lot |
+| --- | --- | --- |
+| $0\le r<1/480$ | No order | No order |
+| $1/480\le r<1/240$ | Order | No order |
+| $1/240\le r\le0.01$ | Order | Order |
+
+With the venue closed every cell yields no order. Therefore
+
+$$
+H\iff E\land\bigl(T\lor(R\land S)\bigr).
+$$
+
+There are exactly two inclusion-minimal sufficient sets, $\{E,T\}$ and
+$\{E,R,S\}$. Without $E$ a closed venue defeats any set. Without $T$, omitting $R$
+admits a zero return, and omitting $S$ admits a two-share lot at the lower
+threshold. Both defeat a guarantee.
+
+| Support | Removed ID | Counterexample satisfying the remaining premises |
+| --- | --- | --- |
+| Both | $E$ | Closed, $r=1/240$, $L=1$ |
+| $\{E,T\}$ | $T$ | Open, $r=0$, $L=1$ |
+| $\{E,R,S\}$ | $R$ | Open, $r=0$, $L=1$ |
+| $\{E,R,S\}$ | $S$ | Open, $r=1/480$, $L=2$ |
+
+**The ID $R$ is dispensable in the presence of $T$, yet the condition
+$r\ge1/480$ is necessary for every order.** The stronger bound implies the
+weaker one. Intersecting the sets of IDs would miss that necessary condition.
+Conversely, an open venue and a return of exactly $1/240$ permit an order
+with $L=2$, disproving necessity of the one-share rule.
+
+The supported domain matters. If the lot-size domain admits three shares,
+$E$ and $T$ no longer suffice. At $r=1/240$ the fund wants SEK 50 of B and
+the smallest order costs SEK 75. Invalidate the deduction that depended on
+the old domain, even though neither selected premise changed.
+
+With $L$ in $\{1,2,3\}$ and the same candidate IDs, the minimal supports
+are now $\{E,R,S\}$ and $\{E,T,S\}$. This makes the one-share ID necessary
+to obtain a guarantee **using this catalogue**. An order with a two-share lot is
+still possible, so the one-share condition remains unnecessary for the outcome.
+
+### A different question about a particular decision
+
+Hold $e$ true and $r=0.004$ fixed. The desired purchase is SEK 48.
+Replacing the one-share lot with a two-share lot changes the order from one
+lot to zero. At $r=0.005$, the same replacement changes the order from two
+lots to one. In the second case the submitted **share count** stays at two
+and $H$ stays true. The intervention result depends on the chosen observable.
+
+The derivation concerns submission. It supplies no prediction about fills
+or subsequent returns without additional mechanisms and observable evidence.
+
+## 6. Evidence, invalidation and inspection
+
+Each answer must expose enough information to reconstruct and challenge it
+from a non-Rust client.
+
+- **Query.** Claim and expression revisions, quantifiers, observer, horizon,
+  domain, background IDs, candidate IDs and any guarded cases.
+- **Resolution.** Bound instances, effective values, sources, overrides,
+  visibility, units and guards evaluated or left open.
+- **Evidence.** Status, derivation steps, counterexamples, conflicts, support
+  sets, outstanding obligations and search coverage. Mark numerical estimates
+  with their uncertainty, method and run references.
+- **Interventions.** Baseline and replacement revisions, held-fixed inputs,
+  driver coupling, recomputed outputs and the first divergent event when
+  traces are comparable.
+
+Index cached answers by their complete semantic dependencies. Include
+background domains, rejected alternatives that influenced resolution,
+numerical interpretation and scope membership. Invalidate transitively
+when a dependency changes. Adding a candidate can change the completeness
+of a support search while leaving an existing sufficiency proof intact.
+Keep historical answers addressable under their original revisions.
+
+Enforce access restrictions on IDs, resolved values, proof steps and witnesses.
+A privileged explanation can reveal a hidden holding through a bound. If a
+view cannot disclose the evidence, mark it restricted and keep it out of
+participant decisions and point-in-time research features.
+
+## 7. Minimum conformance checks
+
+| Case | Expected result |
+| --- | --- |
+| Two assignments compete for one lot-size binding | Report both revisions and the overlap. Loading order cannot select a winner. |
+| Require $L=1$ and $L=2$ as simultaneous constraints | Return an inconsistent context and the conflicting predicates. Derive no order claim. |
+| A rule applies only to auctions, but the query excludes auctions | Mark the auction branch unreachable. Do not present an auction prediction. |
+| A required guard depends on an unresolved policy | Preserve the open obligation. Block affected execution if the activation requires it. |
+| No restrictions beyond the worked background | Return a case with an order and a case without one. |
+| Search all 16 subsets of the four example IDs | Return exactly the two minimal supports and deletion witnesses above. |
+| Stop after proving only one support | Report partial coverage. Certify minimality only with its deletion evidence. |
+| Extend the lot domain to include three shares | Withdraw the two-premise guarantee and show the SEK 50 counterexample. |
+| Change the lot size at a 0.50% return | Distinguish changed lots, unchanged shares and unchanged order presence. |
+| Inspect an old run after a rule revision | Recover the original effective declaration and restrict its evidence to authorised observers. |
