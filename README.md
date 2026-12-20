@@ -12,6 +12,10 @@ The [executable graph specification](docs/design/graph.md) defines mechanisms,
 typed ports, state changes and information delivery. Its settlement example
 shows how event ordering can change a fund's ability to pay.
 
+The [mathematical expression specification](docs/design/expressions.md)
+defines how to evaluate and analyse those mechanisms. It derives the return
+in one asset that triggers a whole-lot order in another.
+
 The project is in the design phase. The simulation engine will run headlessly.
 A separate client in any language should be able to explore the graph, replay
 events and compare experiments through a versioned interface.
