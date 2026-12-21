@@ -1,6 +1,6 @@
 # Millrace implementation plan
 
-**Status** · M1.1 complete. Next is M1.2, extending the expression compiler.
+**Status** · M1.2 complete. Next is M1.3, the reference adapter and bytecode VM.
 
 The first proof of concept answers one question. **Can Millrace derive when
 a return in asset A triggers an order for asset B, execute the model, then
@@ -79,21 +79,24 @@ future models.
 
 ### Initial workspace
 
-M1.1 uses six crates under `crates/`. The milestone sets the scope of each
+M1.2 uses seven crates under `crates/`. The milestone sets the scope of each
 capability. [AR08](design/architecture.md#ar08-rust-workspace-boundaries)
 determines where the code lives. Create each subsequent crate with its first
 working implementation. Keep the dependency table current as features ship.
 
-| Crate | M1.1 contents | Direct workspace dependencies |
+| Crate | M1.2 contents | Direct workspace dependencies |
 | --- | --- | --- |
-| `millrace-core` | Stable IDs, number domains, units and quantities | None |
-| `millrace-expressions` | Authored expressions and operand references | `millrace-core` |
-| `millrace-model` | Declarations, named results and Rust builder | `millrace-core`, `millrace-expressions` |
-| `millrace-plan` | Typed slots, immutable operations and source mappings | `millrace-core` |
+| `millrace-core` | Stable IDs, value types, bindings and input domains | None |
+| `millrace-assumptions` | Catalogue, premise metadata and revision resolution | `millrace-core` |
+| `millrace-expressions` | Authored expressions, operand references and operator signatures | `millrace-core` |
+| `millrace-model` | Declarations, named results and Rust builder | `millrace-core`, `millrace-expressions`, `millrace-assumptions` |
+| `millrace-plan` | Typed dependencies, input validation, provenance and output destinations | `millrace-core`, `millrace-expressions` |
 | `millrace-compiler` | Binding resolution, type checks, diagnostics and lowering | `millrace-core`, `millrace-expressions`, `millrace-model`, `millrace-plan` |
-| `millrace` | Public re-exports, example, integration tests and compile probe | All five above |
+| `millrace` | Public re-exports, examples, integration tests and compile probe | All six above |
 
-Add `millrace-assumptions` for assumption binding in M1.2. In M1.3,
+The plan shares the expression crate's primitive signatures and operand
+identities for diagnostics. It remains independent of the model, compiler,
+assumption catalogue and backend. In M1.3,
 `millrace-backend` owns the kernel contract and `millrace-vm` implements it.
 Keep the test adapter in integration tests. In M1.4, `millrace-storage`
 owns the population columns and `millrace-runtime` owns activation and commit.
@@ -207,6 +210,84 @@ one root lookup to the two input lookups at most. Worst-case work is
 O(log(R + 1) + log(N + 1)) with O(1) temporary space. Neither tree is
 copied. The plan size, allocation pattern and measurement gaps above still
 apply. An unknown root fails before input lookup or plan allocation.
+
+### M1.2 verification
+
+[Implementation 740bfdd3](https://github.com/lejmer/millrace/commit/740bfdd3b8f71fe2be8a3779434e8ce1536b1062)
+adds the [fund definition](../crates/millrace/examples/rebalance/fund.rs).
+Run from the workspace root with Rust 1.100.1.
+
+```sh
+cargo run --release -p millrace --example rebalance
+cargo test --workspace
+cargo test --release --workspace
+cargo tree --workspace
+cargo bench -p millrace --bench compile
+```
+
+The compiler emits 18 shared definitions and three output destinations.
+Seven instance columns supply wealth, weights, A's return, price, lot size
+and venue access. B's zero return and zero net flows are separate fixed
+premises. Each binding retains its catalogue ID and revision. The catalogue
+currently selects one revision per ID for the model. Time-dependent scope
+resolution and competing declarations remain future work.
+
+The original subtraction now uses `Expression::binary` with typed operand
+references. Inspect `inputs()`, `steps()` and `outputs()` on the plan.
+Start evaluation from the requested outputs. A branch demands its guard
+and the selected arm for each lane. Walking the step table eagerly would
+violate the [expression rules](design/expressions.md). The venue guard is
+the input to the branch producing lots. Submitted shares consume that
+result. The adjustment alone has no venue dependency.
+
+All 22 tests passed in both profiles. One compiled schema accepted the
+input fields of the 13 fixture rows. The tests reject incompatible units
+and instruments, invalid fixed or per-instance grids, conflicting columns,
+forbidden reads even in an inactive arm, invalid guards, cycles, unknown
+premises and unsupported operations. A 10,000-definition graph with repeated
+operands emits each definition once. M1.3 must verify numerical outputs,
+overflow behaviour and inactive-lane safety. No expected values enter the
+plan. The instance check covers representation and binding domains, with
+joint constraints such as the weight sum left to the scenario.
+
+#### P09 compilation measurements
+
+The release probe compiles and drops a plan from an existing model on one
+thread. Rust 1.100.1, Windows x86-64 MSVC, Intel Core Ultra 9 275HX.
+Each case has 10,000 warm-up calls and seven samples of 500,000 calls
+for subtraction or 50,000 for the fund. Entries give minimum, median and
+maximum sample means in nanoseconds. The baseline uses the original
+subtraction benchmark at `1a1e72a5`. No simulation, I/O, formatting,
+random draws or replay are timed.
+
+| Workload | M1.1 | M1.2 |
+| --- | ---: | ---: |
+| Valid subtraction | 47.8 / 50.6 / 52.8 | 267.6 / 282.6 / 289.4 |
+| Unbound input | 9.0 / 9.7 / 10.6 | 199.7 / 203.2 / 207.4 |
+| Currency mismatch | 9.3 / 9.7 / 11.7 | 255.2 / 262.1 / 272.6 |
+| Full fund | Unavailable | 1,821.1 / 1,850.5 / 2,090.5 |
+
+The single-operation regression includes graph traversal, cycle and column
+checks, richer input metadata and building three tables. Even rejected
+requests allocate compiler scratch. Initial M1.2 medians were 516.9 ns for
+valid subtraction and 2,923.4 ns for the fund. Keeping eight index entries
+inline, bounding initial input and step reservations at 32 each and trimming
+finished tables reduced overhead. We accept the remaining cost once per
+compiled model revision. Avoid recompilation per instance and revisit
+reusable compiler scratch before running large hypothesis searches.
+
+For V reachable definitions, E operand uses, I inputs, O requested outputs
+and N total declarations, lookup and lowering take at most
+O((V + E + I + O) log(N + 2)) work for valid models. Compiler indexes
+and the explicit traversal stack use O(V + E + I + O) space. The plan
+retains O(V + I + O) space. On this target the plan holds 48 bytes inline
+and three boxed tables totalling 272 bytes for subtraction or 2,280 bytes
+for the fund. The latter comprises 792 input bytes, 1,440 step bytes and
+48 output bytes. Validating one row scans bound inputs without allocating
+inside the plan. Separate runs observed peak process working sets of
+3,989,504 bytes for the old probe and 4,100,096 for the new probe, which
+also includes the fund. Allocator call counts, transient allocation bytes
+and isolated compiler peak memory were not instrumented.
 
 ## M2. Transactions, time and replay
 
