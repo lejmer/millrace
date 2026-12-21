@@ -14,13 +14,46 @@ pub enum Currency {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Unit {
+    Scalar,
     Money(Currency),
+    Price(Currency, InstrumentId),
+    SharesPerLot(InstrumentId),
+    CostPerLot(Currency, InstrumentId),
+    Lots(InstrumentId),
     Shares(InstrumentId),
 }
 
-/// Subtraction preserves the domain and unit. Conversions must be explicit.
+/// Numerical representation and economic dimension.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct QuantityType {
     pub domain: NumberDomain,
     pub unit: Unit,
+}
+
+impl QuantityType {
+    pub const fn integer(unit: Unit) -> Self {
+        Self {
+            domain: NumberDomain::Integer,
+            unit,
+        }
+    }
+
+    pub const fn rational(unit: Unit) -> Self {
+        Self {
+            domain: NumberDomain::Rational,
+            unit,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ValueType {
+    Quantity(QuantityType),
+    Boolean,
+}
+
+impl From<QuantityType> for ValueType {
+    fn from(quantity: QuantityType) -> Self {
+        Self::Quantity(quantity)
+    }
 }

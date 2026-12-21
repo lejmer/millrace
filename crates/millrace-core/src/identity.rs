@@ -8,3 +8,12 @@ pub struct RootId(pub u64);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct InstrumentId(pub u64);
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct ColumnId(pub u64);
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct AssumptionId(pub u64);
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct OperationId(pub u64);

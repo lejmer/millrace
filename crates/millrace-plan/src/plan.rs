@@ -1,8 +1,11 @@
-use millrace_core::{InputId, QuantityType, RootId};
+use millrace_core::{
+    AssumptionRef, Binding, ColumnId, DomainError, InputId, QuantityType, RootId, Scalar, Source,
+    ValueType,
+};
+use millrace_expressions::BinaryOp;
 
-/// Dense index into the originating plan's input table.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct InputSlot(usize);
+pub struct InputSlot(pub(crate) usize);
 
 impl InputSlot {
     pub fn index(self) -> usize {
@@ -11,52 +14,121 @@ impl InputSlot {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct StepId(pub(crate) usize);
+
+impl StepId {
+    pub fn index(self) -> usize {
+        self.0
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Value {
+    Input(InputSlot),
+    Result(StepId),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PlanInput {
+    pub id: InputId,
+    pub binding: Binding,
+    pub assumption: Option<AssumptionRef>,
+}
+
+/// A dependency graph, not an eager instruction stream. Begin at each
+/// output. Branches demand the guard and only the selected arm per lane.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Operation {
-    /// Both operands and the result have the same quantity type.
-    Subtract {
-        left: InputSlot,
-        right: InputSlot,
-        quantity: QuantityType,
+    Zero(QuantityType),
+    One,
+    Binary {
+        op: BinaryOp,
+        left: Value,
+        right: Value,
+    },
+    Floor(Value),
+    Branch {
+        guard: Value,
+        when_true: Value,
+        when_false: Value,
     },
 }
 
-/// A single result. Stable source identities live outside the operation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Step {
+    pub source: RootId,
+    pub operation: Operation,
+    pub ty: ValueType,
+}
+
+/// Publish the named value to this logical destination after evaluation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Output {
+    pub root: RootId,
+    pub value: StepId,
+}
+
 #[derive(Debug, Eq, PartialEq)]
 pub struct ExecutionPlan {
-    root: RootId,
-    inputs: Box<[InputId]>,
-    operation: Operation,
+    pub(crate) inputs: Box<[PlanInput]>,
+    pub(crate) steps: Box<[Step]>,
+    pub(crate) outputs: Box<[Output]>,
 }
 
 impl ExecutionPlan {
-    /// One shared quantity fixes both operands and the result to the same type.
-    /// Slots follow first use, independent of input declaration order.
-    pub fn subtract(root: RootId, left: InputId, right: InputId, quantity: QuantityType) -> Self {
-        let (inputs, right_slot): (Box<[InputId]>, InputSlot) = if left == right {
-            (Box::new([left]), InputSlot(0))
-        } else {
-            (Box::new([left, right]), InputSlot(1))
-        };
-        Self {
-            root,
-            inputs,
-            operation: Operation::Subtract {
-                left: InputSlot(0),
-                right: right_slot,
-                quantity,
-            },
-        }
+    /// Retained heap capacity of the plan tables, excluding allocator metadata.
+    pub fn allocated_bytes(&self) -> usize {
+        size_of_val(self.inputs()) + size_of_val(self.steps()) + size_of_val(self.outputs())
     }
 
-    pub fn root(&self) -> RootId {
-        self.root
-    }
-
-    pub fn inputs(&self) -> &[InputId] {
+    pub fn inputs(&self) -> &[PlanInput] {
         &self.inputs
     }
 
-    pub fn operation(&self) -> Operation {
-        self.operation
+    pub fn steps(&self) -> &[Step] {
+        &self.steps
+    }
+
+    pub fn outputs(&self) -> &[Output] {
+        &self.outputs
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum InstanceError {
+    MissingColumn {
+        input: InputId,
+        column: ColumnId,
+    },
+    InvalidValue {
+        input: InputId,
+        column: ColumnId,
+        reason: DomainError,
+    },
+}
+
+impl ExecutionPlan {
+    /// Check a candidate row at binding time. No evaluation or materialisation.
+    pub fn validate_instance(
+        &self,
+        mut read: impl FnMut(ColumnId) -> Option<Scalar>,
+    ) -> Result<(), InstanceError> {
+        for input in &self.inputs {
+            if let Source::Column(column) = input.binding.source {
+                let value = read(column).ok_or(InstanceError::MissingColumn {
+                    input: input.id,
+                    column,
+                })?;
+                input
+                    .binding
+                    .check_value(value)
+                    .map_err(|reason| InstanceError::InvalidValue {
+                        input: input.id,
+                        column,
+                        reason,
+                    })?;
+            }
+        }
+        Ok(())
     }
 }

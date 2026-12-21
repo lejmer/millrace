@@ -3,19 +3,21 @@ use std::collections::btree_map::Entry;
 use std::error::Error;
 use std::fmt;
 
-use millrace_core::{InputId, QuantityType, RootId};
+use millrace_assumptions::Catalogue;
+use millrace_core::{AssumptionId, Binding, ColumnId, InputId, QuantityType, RootId};
 use millrace_expressions::Expression;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Input {
-    pub id: InputId,
-    pub quantity: QuantityType,
+pub enum Input {
+    Direct(Binding),
+    Assumption(AssumptionId),
 }
 
 /// Input declarations and named results may be supplied in either order.
 #[derive(Debug, Default)]
 pub struct Model {
-    inputs: BTreeMap<InputId, QuantityType>,
+    pub assumptions: Catalogue,
+    inputs: BTreeMap<InputId, Input>,
     roots: BTreeMap<RootId, Expression>,
 }
 
@@ -24,11 +26,23 @@ impl Model {
         Self::default()
     }
 
-    /// Reject a second declaration without overwriting the first one.
+    pub fn input_count(&self) -> usize {
+        self.inputs.len()
+    }
+
+    pub fn definition_count(&self) -> usize {
+        self.roots.len()
+    }
+
+    /// Bind an ordinary quantity column with the same stable number as its input.
     pub fn bind(&mut self, id: InputId, quantity: QuantityType) -> Result<(), DuplicateInput> {
+        self.declare(id, Input::Direct(Binding::column(ColumnId(id.0), quantity)))
+    }
+
+    pub fn declare(&mut self, id: InputId, input: Input) -> Result<(), DuplicateInput> {
         match self.inputs.entry(id) {
             Entry::Vacant(entry) => {
-                entry.insert(quantity);
+                entry.insert(input);
                 Ok(())
             }
             Entry::Occupied(_) => Err(DuplicateInput(id)),
@@ -48,7 +62,7 @@ impl Model {
 
     #[inline]
     pub fn input(&self, id: InputId) -> Option<Input> {
-        self.inputs.get(&id).map(|&quantity| Input { id, quantity })
+        self.inputs.get(&id).copied()
     }
 
     #[inline]

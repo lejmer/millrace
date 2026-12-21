@@ -1,7 +1,9 @@
-//! Shared stable identities and quantity types.
+//! Shared stable identities, quantity types and binding contracts.
 
+mod binding;
 mod identity;
 mod quantity;
 
-pub use identity::{InputId, InstrumentId, RootId};
-pub use quantity::{Currency, NumberDomain, QuantityType, Unit};
+pub use binding::{Access, AssumptionRef, Binding, DomainError, Scalar, Source};
+pub use identity::{AssumptionId, ColumnId, InputId, InstrumentId, OperationId, RootId};
+pub use quantity::{Currency, NumberDomain, QuantityType, Unit, ValueType};
