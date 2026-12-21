@@ -107,7 +107,7 @@ fn one_schema_accepts_all_fixture_instances_and_rejects_bad_lot_columns() {
     for row in fixture.lines().skip(1) {
         let fields: Vec<_> = row.split(',').collect();
         let number = |i: usize| fields[i].parse::<i64>().unwrap();
-        // Expected results are reserved for M1.3. Never bind them as inputs.
+        // The reference tests assert expected results separately from binding.
         let values = [
             ScalarValue::Integer(number(1)),
             ScalarValue::Ratio {

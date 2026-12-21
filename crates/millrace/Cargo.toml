@@ -21,6 +21,10 @@ millrace-symbols.workspace = true
 millrace-type-checker.workspace = true
 millrace-value-analysis.workspace = true
 
+[dev-dependencies]
+millrace-backend.workspace = true
+millrace-numerics.workspace = true
+
 [[bench]]
 name = "compile"
 harness = false

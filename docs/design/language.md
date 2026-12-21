@@ -28,6 +28,13 @@ program regardless of how it was authored.
 | Execution lowering | Translate a validated selection into typed operations, dependencies, guards and outputs. |
 | Runtime | Preserve numerical, ordering and effect rules and trace outcomes back to model identities. |
 
+The [numerical rules](expressions.md#numerical-semantics) belong to the
+language. Frontends preserve economic units, numerical domains, explicit
+rounding, conversion points and lazy branch selection. Future complex
+values can have exact rational or approximate real components. Each
+operator needs a valid signature for those components. A backend's choice
+of register bank or vector width cannot change which programs are legal.
+
 ### One language across frontends
 
 The future parser owns lexing and produces syntax with source spans. The

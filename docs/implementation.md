@@ -1,6 +1,6 @@
 # Millrace implementation plan
 
-**Status** · M1.2.1 complete. Next is M1.3, the reference adapter and bytecode VM.
+**Status** · M1.3.1 complete. Next is M1.3.2, the typed bytecode instruction set.
 
 The first proof of concept answers one question. **Can Millrace derive when
 a return in asset A triggers an order for asset B, execute the model, then
@@ -90,7 +90,9 @@ compilation and backends. Symbols own type representation. All frontends
 must converge before semantic checks. Execution lowering takes a validated
 selection and emits immutable Execution IR.
 
-M1.3 introduces `millrace-backend`, `millrace-bytecode`,
+M1.3.1 introduces `millrace-backend` for the borrowed batch and worker
+contracts and `millrace-numerics` for bounded exact primitives.
+M1.3.2–M1.3.5 introduce `millrace-bytecode`,
 `millrace-bytecode-emitter`, `millrace-bytecode-verifier` and `millrace-vm`
 with the first working code for each. The independent adapter stays in
 integration tests. Shared code generation needs a demonstrated common
@@ -107,8 +109,13 @@ next step. Keep the workspace buildable after every change.
 | M1.1 | Establish the initial Rust workspace. Provide typed IDs, quantity and unit checks, a Rust builder with named results and a validated plan for one subtraction. | Compile `target_B - current_B` to a typed operation with both source references. Reject SEK minus EUR and an unbound input, naming the offending IDs. No backend dependency. |
 | M1.2 | Add the general arithmetic, comparison, branch, lot rounding and output operations used by the full expression. Bind instance columns, assumptions and guards. | Inspect one reusable plan. Check dimensions, invalid lot sizes, access violations and an unsupported operation before execution. Preserve the guard in provenance. |
 | M1.2.1 | Separate symbols, semantic representations, analyses, orchestration and execution lowering. Give expressions and output uses separate identities. | Validate direct IR and builder models identically. Share a definition across roots. Inspect positive lot cost and its premises. Reject unchecked lowering. |
-| M1.3 | Add the AR04 backend boundary, a test-only scalar adapter and the verified vector bytecode VM. | Evaluate the same plan with both adapters. Compare against the fixture, including the exact threshold and its two neighbours. Reject malformed register reads and verify a guarded, inactive division by zero never executes. |
-| M1.4 | Add `millrace-runtime`, borrowed batch views, reusable scratch and a single logical batch with staged requests. Assemble the headless example. | Match dense, partial, empty and reordered sparse selections. Force failure in the last block and publish no earlier proposals. Reuse one prepared model for two independent runs. |
+| M1.3.1 | Define numerical semantics, the backend contract and a scalar reference adapter in integration tests. | Check all 13 fund rows, bounded arithmetic against arbitrary precision, lazy failures, source identities and safe retries. |
+| M1.3.2 | Define typed bytecode instructions, register banks, scalar and vector operands, structured control flow and source maps. | Represent the fund kernel, mixed domains, broadcasts and nested guards without model-specific instructions. |
+| M1.3.3 | Emit guarded bytecode from the shared plan and allocate registers by liveness. | Inspect register reuse, bounded scratch, shared uses and a guarded quotient that cannot be hoisted. |
+| M1.3.4 | Verify bytecode before execution. | Reject wrong types, malformed scopes, out-of-bounds slots and reads of lanes lacking a definite write. |
+| M1.3.5 | Implement the vectorised VM behind the worker contract. | Run dense, partial, empty and sparse blocks. Inactive division by zero must remain unevaluated. |
+| M1.3.6 | Compare both adapters and measure the VM. | Match the independent fixture, thresholds, selected failures and provenance across widths. Record P09 throughput, allocations and memory. |
+| M1.4 | Add `millrace-storage` and `millrace-runtime`. Supply batch views, reuse workers and stage requests across one logical batch. Assemble the headless example. | Match dense, partial, empty and reordered sparse selections. Force failure in the last block and publish no earlier proposals. Reuse one prepared model for two independent runs. |
 | M1.5 | Expose a versioned result projection, source references and an explanation for a selected decision. Add the first release probes. | Trace the SEK 48 adjustment through the one-share, two-share and closed-venue cases. Show the effective assumptions and the branch taken. Record P09 evidence. |
 
 Run `cargo test --workspace` throughout development. By the end of M1,
@@ -364,6 +371,75 @@ and 2,280 bytes for the fund, plus 48 inline bytes each. Separate runs
 observed process working-set peaks of 4,104,192 and 4,141,056 bytes
 respectively for the old and new probes. This includes process overhead.
 Isolated peak scratch and allocator calls and traffic were not measured.
+
+### M1.3.1 verification
+
+The [backend contract](design/architecture.md#ar04-a-replaceable-kernel-backend)
+and [numerical rules](design/expressions.md#numerical-semantics) are
+executable through a [test adapter](../crates/millrace/tests/reference).
+Use the following commands at the implementation revision.
+
+```sh
+git log -1 --format=%H --fixed-strings --grep="Implement M1.3.1 exact arithmetic, backend contracts and scalar reference evaluation"
+cargo test --locked --workspace
+cargo test --locked --workspace --release
+cargo test --locked --release -p millrace --test reference measure_reference -- --ignored --nocapture
+```
+
+Debug and release each passed 38 tests including two doctests. The release
+probe runs separately. The scalar adapter evaluates the compiled plan
+directly. The bytecode emitter, verifier, VM, runtime and economic replay
+are still pending.
+
+- All 13 rows match the independent CSV for adjustment, lots and shares.
+  At 2,499, 2,500 and 2,501 öre the one-share threshold produces zero,
+  one and one lots respectively. A separate closed-venue case preserves
+  a half-öre adjustment and skips an overflowing cost calculation.
+- A guarded division checks active and inactive zero divisors. A failure
+  in the last selected row preserves destinations and reports instance,
+  root and expression. Retries reuse scratch. Fresh workers agree.
+  Reordered selections, empty batches, invalid inputs, short outputs,
+  invalid plans and a 20,001-step shared graph are covered.
+- The [arithmetic oracle](../crates/millrace-numerics/tests/exact.rs)
+  uses test-only arbitrary precision for 5,929 ordered operand pairs,
+  including signed endpoints, negative floor, cancellation and overflow.
+  The production dependency graph remains free of external crates.
+
+#### P09 scalar baseline
+
+The parent revision `12325fc3` stopped at plan inspection. These are first
+measurements for the reference evaluator, with no speedup claim. Rust
+1.100.1, Windows x86-64 MSVC, Intel Core Ultra 9 275HX, one worker.
+Cycle the 13 fixture rows in one dense batch, including closed venues.
+Use one warm-up and seven timed calls. Verify all three outputs after
+every call outside the timer. No random drivers, formatting, model
+construction, input parsing or commits enter the timed loop. Preparation
+and worker construction are single observations. Each timing triple
+gives minimum, median and maximum mean nanoseconds per row.
+
+| Rows | Prepare (µs) | Worker (µs) | Scratch bytes | ns/row |
+| ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 6.2 | 24.5 | 72,792 | 716.3 / 814.1 / 950.8 |
+| 10,000 | 2.9 | 209.7 | 720,792 | 689.2 / 721.2 / 787.1 |
+| 100,000 | 3.6 | 1,764.8 | 7,200,792 | 694.5 / 711.2 / 742.2 |
+| 1,000,000 | 11.0 | 18,928.1 | 72,000,792 | 671.9 / 708.7 / 726.6 |
+
+A separate run gave 925.7 ns per row at one million, so host load matters.
+The table run reached a process working set of 239,030,272 bytes including
+the fixture, expected values, results, scratch and test harness. Isolated
+allocator traffic and failing-call latency were not instrumented.
+
+For V steps, I inputs, R roots and B maximum lanes, preparation scans the
+steps and indexes columns and roots in O(V + I log(I+2) + R log(R+2))
+work. For A selected rows the adapter takes O(I + R + A(V + I + R))
+worst-case work at fixed precision. Each row clears V cache entries.
+Only demanded operations run. Failed calls stop at the first fault and
+skip the destination copy. The program borrows the plan and retains O(I)
+binding metadata. Worker buffers reserve O(V + I + BR) payload once.
+The explicit stack cannot exceed V entries. Repeated evaluation has no
+allocation sites. The fund uses 792 fixed bytes and 72 bytes per lane
+for staged values. This cost buys atomic test outputs for a whole call.
+Use bounded blocks when comparing with the VM.
 
 ## M2. Transactions, time and replay
 

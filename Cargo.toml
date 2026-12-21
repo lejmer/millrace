@@ -3,6 +3,7 @@ members = [
     "crates/millrace",
     "crates/millrace-assumption-ir",
     "crates/millrace-assumption-resolver",
+    "crates/millrace-backend",
     "crates/millrace-compilation",
     "crates/millrace-core",
     "crates/millrace-dependency-analysis",
@@ -12,6 +13,7 @@ members = [
     "crates/millrace-lowering",
     "crates/millrace-model",
     "crates/millrace-model-ir",
+    "crates/millrace-numerics",
     "crates/millrace-symbols",
     "crates/millrace-type-checker",
     "crates/millrace-value-analysis",
@@ -27,6 +29,7 @@ publish = false
 [workspace.dependencies]
 millrace-assumption-ir = { path = "crates/millrace-assumption-ir" }
 millrace-assumption-resolver = { path = "crates/millrace-assumption-resolver" }
+millrace-backend = { path = "crates/millrace-backend" }
 millrace-compilation = { path = "crates/millrace-compilation" }
 millrace-core = { path = "crates/millrace-core" }
 millrace-dependency-analysis = { path = "crates/millrace-dependency-analysis" }
@@ -36,6 +39,7 @@ millrace-expression-ir = { path = "crates/millrace-expression-ir" }
 millrace-lowering = { path = "crates/millrace-lowering" }
 millrace-model = { path = "crates/millrace-model" }
 millrace-model-ir = { path = "crates/millrace-model-ir" }
+millrace-numerics = { path = "crates/millrace-numerics" }
 millrace-symbols = { path = "crates/millrace-symbols" }
 millrace-type-checker = { path = "crates/millrace-type-checker" }
 millrace-value-analysis = { path = "crates/millrace-value-analysis" }

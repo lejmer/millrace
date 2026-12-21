@@ -167,32 +167,56 @@ must not change the result.
 
 ## AR04. A replaceable kernel backend
 
-The runtime depends on a small backend contract. A backend prepares a
-validated plan once, declares its scratch requirements and supplies
-batch evaluators. Selection happens outside scalar loops. The following
-Rust sketch illustrates ownership and dispatch.
+[The backend contract](../../crates/millrace-backend/src/kernel.rs) prepares
+one kernel per immutable plan in M1.3.1. The target sets a nonzero maximum
+lane count. The prepared program may borrow the plan. Each worker borrows
+its program and owns all its scratch, so a caller cannot accidentally pair
+a program with another revision's buffers.
 
 ```rust
 pub trait Backend {
-    fn prepare(
+    fn prepare<'p>(
         &self,
-        plan: &ExecutionPlan,
-        target: &Target,
-    ) -> Result<Box<dyn PreparedProgram>, PrepareError>;
+        plan: &'p ExecutionPlan,
+        target: Target,
+    ) -> Result<Box<dyn PreparedProgram + 'p>, PrepareError>;
 }
 
 pub trait PreparedProgram: Send + Sync {
-    fn scratch_layout(&self, kernel: KernelId) -> ScratchLayout;
+    fn scratch_layout(&self) -> ScratchLayout;
+    fn create_worker(&self) -> Box<dyn KernelWorker + '_>;
+}
 
+pub trait KernelWorker: Send {
     fn evaluate(
-        &self,
-        kernel: KernelId,
+        &mut self,
         inputs: BatchInputs<'_>,
-        outputs: BatchOutputs<'_>,
-        scratch: &mut Scratch,
+        outputs: BatchOutputs<'_, '_>,
     ) -> Result<(), EvalError>;
 }
 ```
+
+Preparation resolves the distinct input columns in first-use order and
+checks fixed bindings. A batch supplies one immutable typed slice per
+column, a parallel slice of stable instance IDs and a dense range or sparse
+list of row indices. Integer columns may supply rational quantities exactly.
+Every selected instance must satisfy its declared input domains even if a
+guard skips an operation. Unselected rows need no domain scan.
+
+Output slices follow plan root order. Lane *i* writes position *i* of
+each slice and identifies the instance at the selected source row. An
+empty selection writes nothing. Check capacity, IDs, physical types and
+dynamic bounds. An arithmetic failure identifies the instance, demanding
+root, failing source expression and reason. Follow the source expression
+to its operands and assumptions. The scalar adapter stages the entire
+call before copying results. The runtime still owns atomicity across calls.
+
+The [reference adapter](../../crates/millrace/tests/reference/adapter.rs)
+is confined to integration tests. It starts at the roots in order and
+evaluates operands left to right with a bounded explicit stack. Cache a
+shared result once per instance. Evaluate the guard before demanding
+either arm. Keep fixture assertions and the arbitrary-precision arithmetic
+oracle independent of this evaluator.
 
 The boxed program is allocated at preparation. The runtime can select a
 backend at a coarse boundary and issue one call per kernel batch without
@@ -204,7 +228,7 @@ program can be shared across simulations. A call receives the following.
 
 | Boundary | Contract |
 | --- | --- |
-| Kernel ID | Plan-local identity, validated against the prepared program's plan revision |
+| Kernel identity | The worker identifies the single prepared kernel in M1. A multi-kernel plan will require plan-local kernel IDs. |
 | Inputs | Borrowed typed views of permitted state, parameters, observations, trial values, supplied innovations and a dense range or sparse selection |
 | Outputs | Exclusive, bounded destinations for provisional values, effect proposals and provenance references |
 | Scratch | Reusable worker-local storage sized for the selected kernel and maximum batch width |
@@ -224,6 +248,50 @@ select another compatible backend and must be recorded in the manifest.
 A silent change in precision or behaviour is forbidden.
 
 ### First backend — vectorised bytecode
+
+**Planned for M1.3.2–M1.3.6.** The following decisions constrain the
+emitter, verifier and interpreter. The scalar adapter has its own execution
+strategy.
+
+- Specialise instructions by [numerical domain](expressions.md#numerical-semantics)
+  and operand shape. Dispatch once per instruction per block. Run a
+  statically specialised loop for each combination. A single kernel can
+  mix domains. Keep tagged binding values out of the VM's inner loops.
+- Treat plan results as virtual registers. Schedule uses under their
+  guards, then allocate physical slots by linear scan with a free list
+  per typed bank. Reuse a slot after its last live use. Reuse an input
+  as a destination only if the instruction supports that alias and the
+  old value is dead on all affected paths.
+- Store integer and rational vectors contiguously in separate worker
+  banks. Pack masks into words. Read constants and scalar registers
+  directly. Broadcast by reading a scalar across active lanes without
+  filling a temporary vector. Evaluate a scalar inside a guarded region
+  only when at least one lane demands it.
+- Start with structured branches. Split parent mask $M$ by guard $C$
+  into $M \land C$ and $M \land \neg C$. Each arm writes only its lanes
+  of the result. Restore $M$ at the join. Skip empty masks, use dense
+  loops for full masks and iterate set bits for partial masks. Mask out
+  unused tail bits. An eager computation followed by a select can expose
+  failures from an untaken arm.
+- Verify that every read mask is a subset of the lanes initialised for
+  that definition. Track writes through nested scopes and both incoming
+  arms. Recycled slots carry no initialisation proof for a new definition.
+  Reject reads with insufficient coverage, including reads from a slot
+  written on just one arm.
+- A shared expression may have several guarded uses. Initially allow
+  separate evaluations under the respective guards while preserving
+  source and use identities. Later, combine demand by union only when
+  the guards can be evaluated first without introducing a cycle,
+  changing diagnostic order or expanding the expression's domain.
+  For example, if one guard depends on the shared quotient, computing
+  every guard before the quotient is impossible.
+
+For block width $B$ and peak live vector counts $I$, $Q$ and $M$ in the
+integer, rational and mask banks, the initial payload estimate in bytes
+is $8BI + 16BQ + 8M \lceil B/64 \rceil$. Account separately for scalars,
+temporaries, staging and alignment. Compare widths 64, 128, 256, 512
+and 1024 before selecting a default. Hardware SIMD and fusion remain
+later optimisations.
 
 Lower a kernel into verified instructions over typed registers. A register
 can represent a scalar, a broadcast value, a mask or a bounded vector of
@@ -310,13 +378,13 @@ changing economic identity or priority.
 ### Ownership within a simulation
 
 ```rust
-pub struct PreparedModel {
-    plan: ExecutionPlan,
-    program: Box<dyn PreparedProgram>,
+pub struct PreparedModel<'plan> {
+    plan: &'plan ExecutionPlan,
+    program: Box<dyn PreparedProgram + 'plan>,
 }
 
-pub struct Simulation {
-    model: std::sync::Arc<PreparedModel>,
+pub struct Simulation<'plan> {
+    model: std::sync::Arc<PreparedModel<'plan>>,
     state: SimulationState,
     workspace: Workspace,
 }
@@ -418,6 +486,8 @@ is prohibited. If ownership needs to change, revise this contract and the
 | `millrace-execution-ir` | Immutable plans, structural checks, logical destinations and input contracts |
 | `millrace-lowering` | Execution lowering of a validated semantic selection |
 | `millrace-compilation` | Compilation entry points and pass orchestration, eventually compilation units, caching and invalidation |
+| `millrace-numerics` | Checked exact rational primitives and arithmetic failures. Future numerical methods, solver kernels and convergence diagnostics. |
+| `millrace-backend` | Preparation and worker contracts, typed borrowed batch views, scratch requirements and kernel errors |
 | `millrace` | Public Rust API, assembly, examples and integration tests |
 
 ### Planned components
@@ -442,10 +512,8 @@ Add each crate with its first implementation. No empty packages are required.
 | `millrace-bytecode-emitter` | Bytecode-specific instruction selection and emission |
 | `millrace-bytecode-verifier` | Register initialisation, bounds, types and control-flow verification |
 | `millrace-hypotheses` | Generation and transformation of candidate mechanisms and testable claims |
-| `millrace-backend` | Preparation and kernel contracts, typed batch views and scratch requirements |
 | `millrace-vm` | Backend adapter, preparation and vector execution of verified programs |
 | `millrace-storage` | Columns, relationship indexes, slots, active sets and update buffers |
-| `millrace-numerics` | Numerical methods, solver kernels and convergence diagnostics |
 | `millrace-stochastic` | Driver realisations, coupling, refinement and stochastic integration |
 | `millrace-runtime` | Clock, scheduler, solver coordination, atomic commits, replay and checkpoints |
 | `millrace-accounting` | Ledger definitions, posting rules and reconciliation checks |

@@ -33,7 +33,7 @@ pub use millrace_compilation::{
     compile_output, compile_outputs, lower_to_execution_plan, validate_outputs,
 };
 pub use millrace_core::{
-    AssumptionId, ColumnId, ExpressionId, InputId, InstrumentId, OperationId, RootId,
+    AssumptionId, ColumnId, ExpressionId, InputId, InstanceId, InstrumentId, OperationId, RootId,
 };
 pub use millrace_diagnostics::{BindingError, CompileError, SemanticError};
 pub use millrace_execution_ir::{

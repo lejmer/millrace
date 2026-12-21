@@ -29,7 +29,27 @@ The [fund example](crates/millrace/examples/rebalance/fund.rs) compiles
 one plan for the signed adjustment, submitted lots and submitted shares.
 It prints the input columns, [assumptions](crates/millrace-assumption-ir),
 typed steps, venue guard and output destinations. The smaller subtraction
-example shows one operation. Both stop before numerical evaluation (M1.3).
+example shows one operation. Both examples currently inspect plans.
+
+## Check numerical execution
+
+M1.3.1 adds the [backend contract](crates/millrace-backend) and
+[checked arithmetic](crates/millrace-numerics). A test-only scalar
+interpreter evaluates the same compiled fund plan against all 13 cases.
+Run the checks from the workspace root.
+
+```sh
+cargo test --locked -p millrace --test reference
+cargo test --locked -p millrace-numerics
+```
+
+The [numerical specification](docs/design/expressions.md#numerical-semantics)
+covers exact integers and ratios today, with floating-point and complex
+domains planned. The [VM design](docs/design/architecture.md#ar04-a-replaceable-kernel-backend)
+describes typed registers, broadcasting and lazy masked branches.
+M1.3.2 will introduce bytecode. The scalar adapter stays in tests.
+
+## Build and analyse a plan
 
 The [Rust builder](crates/millrace-model) `ModelBuilder` constructs
 [`ModelIr`](crates/millrace-model-ir). Use `model.define_expression(id, expression)`

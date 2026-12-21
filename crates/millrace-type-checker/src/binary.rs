@@ -3,7 +3,7 @@ use millrace_symbols::{NumberDomain, QuantityType, Unit, ValueType};
 
 /// Resolve a signature without evaluating either operand. Division
 /// produces an exact ratio and retains a guarded nonzero obligation.
-pub(crate) fn binary_result_type(
+pub fn binary_result_type(
     op: BinaryOperator,
     left: ValueType,
     right: ValueType,

@@ -121,6 +121,55 @@ Use literals for mathematical structure. An economic choice such as a
 minimum order, a target weight or a day-count convention must resolve to a
 named catalogue entry even if it is constant in one build.
 
+### Numerical semantics
+
+Separate the economic unit and identities, the mathematical number system
+and the representation of its components. A backend can specialise storage
+and instructions while preserving the declared range, rounding and failures.
+The Rust API, future written language and generated programs share these
+rules. An execution plan can mix domains.
+
+| Domain | Component representation | M1.3.1 |
+| --- | --- | --- |
+| Integer | Signed 64-bit integer | Supported |
+| Rational | Reduced pair of signed 64-bit integers | Supported |
+| Approximate real | Binary64 | Planned |
+| Complex with approximate components | Two binary64 components | Planned |
+| Complex with exact components | Two bounded rational components | Planned |
+
+The type checker owns the valid signatures. Complex arithmetic and equality
+will require compatible components and units. Complex values have no
+canonical ordering. Reject direct `Greater`, `Max` and `Floor` on them.
+A model can explicitly choose a real projection if the intended operation
+is defined there. Conversions between exact and approximate domains must
+state their precision and rounding. An overflowing exact operation cannot
+silently switch to floating point.
+
+**M1 bounded exact arithmetic.** Integers and rational numerators range
+from $-2^{63}$ through $2^{63}-1$. Input denominators must lie between 1
+and $2^{63}-1$. Reduce ratios to coprime components with positive denominator.
+Represent zero as $0/1$. Exact integer inputs to a rational binding use
+denominator 1. Booleans have a separate type.
+
+- Check integer sums, differences and products. Multiplication with a
+  rational operand produces a rational. Division always produces a rational
+  and fails for an active zero divisor. Compare by exact cross products.
+- Reduce each rational primitive before checking its result against the
+  component bounds. Use signed 128-bit intermediates, factor out the common
+  denominator divisor for sums and cross-cancel products and quotients.
+  Preserve the original operation order. A later cancellation cannot rescue
+  an earlier primitive whose reduced result overflowed.
+- Floor rounds towards negative infinity, so floor of $-1/2$ is $-1$.
+  Preserve sub-öre amounts up to explicit rounding. Comparisons and lot
+  thresholds use no tolerance.
+- Validate declarations and input domains independently of expression
+  demand. Check arithmetic failures only on demanded paths. Preserve the
+  [backend failure identities](architecture.md#ar04-a-replaceable-kernel-backend).
+
+The [exact primitives](../../crates/millrace-numerics) expose canonical
+rationals to the backend. Arbitrary precision is reserved for differential
+tests of these bounded operations.
+
 ### Compile-time facts
 
 The [type checker](../../crates/millrace-type-checker) computes operand
