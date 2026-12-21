@@ -8,9 +8,10 @@ gives each quantity its own expression and records the assumptions connecting
 them. This lets a researcher follow a result from a formula through a decision
 rule and identify exactly where a prediction changes.
 
-This specification defines a small mathematical language and the obligations
-of an implementation. The notation is illustrative. Rust syntax, storage,
-solver choice and the client encoding remain open.
+This specification defines the expression semantics of the
+[Millrace language](language.md) for all frontends. The notation is
+illustrative. Concrete source syntax, storage, solver choice and the
+client encoding remain open.
 
 ## 1. Expressions inside mechanisms
 

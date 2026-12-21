@@ -1,0 +1,84 @@
+# Millrace as a programming language for economic systems
+
+**Design contract under [AR02](architecture.md#ar02-one-language-many-frontends).**
+The Rust API is the first way to write a Millrace program. A textual
+language is part of the intended system. The [proof of concept](../implementation.md)
+develops its semantics before choosing a grammar or building a parser.
+
+A researcher should be able to take a mechanism proposed by the hypothesis
+generator, read its assumptions, change one rule in source and rerun the
+experiment. The resulting explanation should identify the changed rule
+and the first economic decision it affected.
+
+## What belongs to the language
+
+The [graph](graph.md) defines mechanisms, ports, relationships and state
+ownership. [Expressions](expressions.md) define typed calculations.
+[Assumptions](assumptions.md) identify premises and their scope.
+[Execution semantics](execution.md) govern time, information, random
+draws, conflicts and committed effects. These specifications apply to every
+program regardless of how it was authored.
+
+| Layer | Responsibility |
+| --- | --- |
+| Frontend | Turn source names, Rust builder calls, editor selections or generated definitions into Model IR. Retain the origin of each use. |
+| Model IR | Represent economic meaning as inspectable, versioned data with stable identities. Support reusable definitions, distinct instances and explicit parameter bindings. |
+| Compiler and analysis | Resolve declarations, check types, units, scope and permissions, and reason about the same definitions. Keep derivations linked to their premises. |
+| Execution plan and runtime | Preserve the declared numerical, ordering and effect rules through optimisation and execution. Map outcomes back to model identities. |
+
+Modules and imports should let authors reuse a mechanism without copying
+its equations. Keep the identity and revision of a referenced definition
+distinct from its local name and each instance's bindings. Module syntax,
+package distribution and file formats remain open.
+
+## Review every model feature now
+
+1. **Can a second frontend express it?** Identify the declarations, typed
+   operands, dependencies, guards and permitted effects in Model IR. Rust
+   helpers may construct this data. A closure, a Rust type name or a hidden
+   read of host state cannot supply missing economic meaning. External
+   primitives follow the versioned operation contract in AR02.
+2. **Where is its meaning defined?** Specify evaluation order, units,
+   rounding, failures and access rules where relevant. Enforce them on
+   every path into execution. A Rust builder must not silently choose an
+   economic default that another frontend cannot inspect or vary.
+3. **Can a diagnostic find the original use?** Preserve stable definition
+   and use identities through lowering and optimisation. Associate textual
+   uses with a source revision and span, visual uses with editor elements,
+   and generated uses with their derivation and parent references. A model
+   with no source file must still produce useful diagnostics by ID.
+4. **Can a generator edit it?** Keep independently variable assumptions
+   addressable even when their current values agree. A transformation
+   should operate on Model IR and pass through the same checks as a human
+   edit. Retain the original definition and record the intervention.
+
+These are design checks for the capability being introduced. The early
+Rust milestones can test them using model IDs and typed data alone.
+
+## From a generated hypothesis to editable source
+
+For the [fund example](expressions.md), a generator may predict a purchase
+when the return of A crosses a threshold and the venue is open. The
+researcher must be able to inspect the target calculation, the lot rule
+and the venue guard separately. Emitting only the simplified threshold
+would lose the ability to change one of those premises and derive it again.
+
+Emit the model and intervention using the same source constructs available
+to a human author. Keep the query, derivation, evidence and run manifest
+linked to the program. Preserve references to required data and versioned
+external operations. Diagnose unavailable dependencies explicitly.
+Reproducing the model's decision establishes a simulation result. Empirical
+claims still require the [falsifiability checks](axioms.md#a14-falsifiability).
+
+## Acceptance checks
+
+Apply these as the textual frontend becomes executable. Compare meaning
+under the same model dependencies and run contract. Formatting, source
+offsets and private execution slots may differ.
+
+| Case | Expected evidence |
+| --- | --- |
+| Author the M1.1 subtraction in Rust and text | Both resolve target and current B in the same order with the same quantity and result identity. SEK minus EUR fails in both. The textual diagnostic locates both operands. |
+| Share one expression across two named results | A diagnostic identifies the failing use and its shared definition. Reformatting source cannot change which economic inputs the result reads. |
+| Emit and reparse a generated fund model | Compare bindings, units, guards, assumptions and effect permissions. Reproduce the original decision and its explanation under the declared replay guarantee. |
+| Edit the venue guard in source | Closing the venue blocks submission while leaving the desired adjustment intact. The explanation links the changed decision to the edited guard. |

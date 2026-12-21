@@ -1,8 +1,15 @@
 # Millrace
 
-Millrace is a Rust framework in early development for simulating economies and markets.
-The research question is how local decisions, contracts and constraints interact
-across markets to produce observable behaviour.
+Millrace is developing a **programming language for economic systems** and a
+headless Rust engine for analysing and simulating them. The research question
+is how local decisions, contracts and constraints interact across markets to
+produce observable behaviour.
+
+Today, models are written through the Rust API. The [language design](docs/design/language.md)
+calls for a textual language in which researchers can read, edit and run
+the same models that a visual editor or hypothesis generator produces.
+All frontends share one model representation and one set of economic rules.
+The textual frontend is planned after the proof of concept.
 
 The [implementation plan](docs/implementation.md) starts with one fund
 decision and defines three milestones for the proof of concept. It includes

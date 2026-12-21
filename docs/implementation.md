@@ -13,6 +13,11 @@ The [architecture contract](design/architecture.md) and [performance
 rules](design/performance.md) apply from the first commit. This plan orders
 the work. Follow AR08 for crate ownership from the first implementation.
 
+Apply the [language design checks](design/language.md#review-every-model-feature-now)
+throughout M1–M3. Use Rust to build inspectable definitions that a future
+textual frontend can also express. Keep syntax design, parsing and source
+emission outside these milestones.
+
 ## Milestones
 
 | ID | Depends on | Demonstration |
@@ -292,6 +297,10 @@ target unverified.
 
 ## After the proof of concept
 
+- Build the textual frontend against the existing Model IR. Start with
+  the M1.1 subtraction and its diagnostics, then express the fund model
+  and verify that a generated program can be read, edited and rerun.
+  Use the [frontend acceptance checks](design/language.md#acceptance-checks).
 - Replace the scheduled funding trigger with continuous guard detection.
   Compare against the same deadline and replay checks. Add explicit drivers,
   shared shocks, interval refinement and retry tests before stochastic sweeps.

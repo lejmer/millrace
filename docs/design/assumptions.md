@@ -24,9 +24,10 @@ derived results so the inspector can distinguish their roles. A framework
 axiom such as accounting consistency governs every run. A fund's mandate or
 a venue's lot schedule belongs to a particular economy.
 
-A named Rust declaration and a declaration loaded from model data must expose
-the same information. A researcher can list all declarations, find the active
-ones for a run and follow references in either direction without reading Rust.
+Declarations from the Rust API, [textual programs](language.md), model data
+and generated hypotheses must expose the same information. A researcher
+can list all declarations, find the active ones for a run and follow
+references in either direction without reading Rust.
 
 | Field | Meaning |
 | --- | --- |

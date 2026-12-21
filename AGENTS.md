@@ -5,6 +5,12 @@ Read the [architecture contract](docs/design/architecture.md) and
 or reviewing code. AR01–AR09 and P01–P09 are binding from the first prototype.
 Treat CPU work, memory growth and allocation behaviour as part of correctness.
 
+- Apply [AR02](docs/design/architecture.md#ar02-one-language-many-frontends)
+  and the [language design](docs/design/language.md) to every model feature.
+  Keep the semantics expressible as Model IR through any frontend. Preserve
+  the identities of definitions and individual uses for diagnostics and
+  generated programs. The Rust API is the first frontend. Syntax and parser
+  work are outside M1–M3.
 - Follow AR08 from the first implementation. Put each capability in its
   designated crate as soon as it has working code. Do not combine components
   temporarily or create empty crates for future work.
