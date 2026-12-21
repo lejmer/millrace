@@ -1,7 +1,8 @@
-//! Hand-authored format examples. No bytecode emitter or interpreter.
+//! Hand-authored bytecode fixtures and structural checks of emitted programs.
 #[path = "../../examples/rebalance/fund.rs"]
 mod fund;
 
+mod emission;
 mod guards;
 mod rebalance;
 

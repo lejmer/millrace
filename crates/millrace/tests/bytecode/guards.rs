@@ -152,6 +152,26 @@ fn nested_masks_keep_a_shared_predicate_and_its_two_output_identities() {
             ),
         ],
     );
+    check_nested_guards(&code, roots);
+    let emitted = millrace_bytecode_emitter::emit_bytecode(&plan, 32).unwrap();
+    check_nested_guards(&emitted, roots);
+    // The outer predicate survives two nested branches for its second store.
+    assert_eq!(emitted.registers().booleans.vectors, 2);
+    let stored: Vec<_> = emitted
+        .instructions()
+        .iter()
+        .filter_map(|instruction| {
+            if let StoreBoolean { value, .. } = instruction {
+                return Some(*value);
+            }
+            None
+        })
+        .collect();
+    assert_eq!(stored, [positive_x.into(), positive_x.into()]);
+}
+
+fn check_nested_guards(code: &millrace_bytecode::BytecodeProgram<'_>, roots: [RootId; 3]) {
+    let plan = code.plan();
     let mut stack = Vec::new();
     let mut uses = Vec::new();
     for (&instruction, &source) in code.instructions().iter().zip(code.sources()) {

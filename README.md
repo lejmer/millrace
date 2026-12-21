@@ -28,8 +28,8 @@ cargo run --release -p millrace --example subtraction
 The [fund example](crates/millrace/examples/rebalance/fund.rs) compiles
 one plan for the signed adjustment, submitted lots and submitted shares.
 It prints the input columns, [assumptions](crates/millrace-assumption-ir),
-typed steps, venue guard and output destinations. The smaller subtraction
-example shows one operation. Both examples currently inspect plans.
+typed steps, venue guard, output destinations and register counts.
+The smaller subtraction example shows one plan operation.
 
 ## Check numerical execution
 
@@ -49,25 +49,30 @@ domains planned. The [VM design](docs/design/architecture.md#ar04-a-replaceable-
 describes typed registers, broadcasting and lazy masked branches.
 The scalar adapter stays in tests.
 
-## Inspect the bytecode format
+## Emit and inspect bytecode
 
-M1.3.2 defines [typed instructions and register banks](crates/millrace-bytecode).
-The [fund table](crates/millrace/tests/bytecode/rebalance.rs) maps 26
-hand-written instructions to the compiled plan. The signed adjustment is
-stored before the venue guard. Only the open arm computes the cost per lot,
-divides and rounds down. A [second table](crates/millrace/tests/bytecode/guards.rs)
-shows nested guards and two distinct outputs sharing a predicate.
+The [emitter](crates/millrace-bytecode-emitter) turns a checked execution
+plan into [typed bytecode](crates/millrace-bytecode). Inspect the fund
+instructions alongside their expression and root identities.
 
 ```sh
-cargo test --locked -p millrace-bytecode
+cargo run --locked --release -p millrace --example rebalance -- --bytecode
 cargo test --locked -p millrace --test bytecode
-cargo test --locked --release -p millrace --test bytecode measure_tables -- --ignored --nocapture
+cargo test --locked --release -p millrace --test bytecode measure_emission -- --ignored --nocapture
 ```
 
-The last command prints the instruction list, source identities and
-storage costs. The tables demonstrate what the format can express.
-[Automatic emission, verification and execution](docs/implementation.md#build-sequence)
-follow in M1.3.3–M1.3.5.
+Call `millrace_bytecode_emitter::emit_bytecode(&plan, instruction_limit)`
+with a budget for one kernel. The limit includes conversions, control
+markers and stores. An exhausted budget reports the step and demanding
+output. The example uses 1,024 instructions as its limit.
+
+The [fund test](crates/millrace/tests/bytecode/rebalance.rs) compares
+all 26 emitted opcodes and source records with a hand-written table.
+At 256 lanes, allocating registers by last use reduces the register
+payload from 63,512 to 20,504 bytes. The [guard tests](crates/millrace/tests/bytecode/emission.rs)
+show why a shared division may need separate instructions on different
+paths. Emitted programs are unverified. [Verification and VM execution](docs/implementation.md#build-sequence)
+follow in M1.3.4 and M1.3.5.
 
 ## Build and analyse a plan
 

@@ -11,11 +11,18 @@ pub enum BytecodeShape {
 
 /// A physical slot in the bank selected by T and shape. A Boolean
 /// vector names a packed mask. Different banks can reuse the same index.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Eq, PartialEq)]
 pub struct BytecodeRegister<T> {
     pub shape: BytecodeShape,
     pub index: u32,
     domain: PhantomData<T>,
+}
+
+// The instruction already identifies the domain. Keep register dumps compact.
+impl<T> std::fmt::Debug for BytecodeRegister<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:?}({})", self.shape, self.index)
+    }
 }
 
 impl<T> BytecodeRegister<T> {

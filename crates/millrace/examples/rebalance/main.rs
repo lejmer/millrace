@@ -1,8 +1,11 @@
-//! Inspect the reusable plan. Numerical evaluation starts with M1.3.
+//! Inspect the reusable plan and the emitted, unverified bytecode.
 
 mod fund;
 
 use std::error::Error;
+use std::num::NonZeroUsize;
+
+use millrace_bytecode_emitter::emit_bytecode;
 
 use millrace::{OperandIr, analyze_values, lower_to_execution_plan, validate_outputs};
 
@@ -45,6 +48,31 @@ fn main() -> Result<(), Box<dyn Error>> {
         .zip(plan.outputs())
     {
         println!("  {label}  {output:?}");
+    }
+    // Example policy only. The emitter has no implicit instruction limit.
+    let program = emit_bytecode(&plan, 1024)?;
+    println!(
+        "Unverified bytecode ({} instructions)",
+        program.instructions().len()
+    );
+    println!("  {:?}", program.registers());
+    let width = NonZeroUsize::new(256).unwrap();
+    let bytes = program
+        .registers()
+        .payload_bytes(width)
+        .ok_or("register size overflow")?;
+    println!("  {bytes} register bytes at {width} lanes");
+    if std::env::args().any(|arg| arg == "--bytecode") {
+        for (pc, (instruction, source)) in program
+            .instructions()
+            .iter()
+            .zip(program.sources())
+            .enumerate()
+        {
+            let expression = plan.steps()[source.step.index()].source;
+            let root = plan.outputs()[source.demand.0 as usize].root;
+            println!("  {pc:02} {expression:?} {root:?} {instruction:?}");
+        }
     }
     Ok(())
 }

@@ -12,6 +12,7 @@ use millrace_bytecode::{
     BytecodeBank, BytecodeConstants, BytecodeInstruction, BytecodeOperand, BytecodeOutputSlot,
     BytecodeProgram, BytecodeRegister, BytecodeRegisters, BytecodeShape, BytecodeSource,
 };
+use millrace_bytecode_emitter::{BytecodeEmissionError, emit_bytecode};
 use millrace_numerics::Rational;
 
 use super::{binary, column, fund, fund_plan, program};
@@ -221,6 +222,42 @@ fn fund_table_preserves_all_steps_the_venue_guard_and_each_output_use() {
             (fund::OUTPUTS[1], fund::LOTS),
             (fund::OUTPUTS[2], fund::SHARES),
         ]
+    );
+}
+
+#[test]
+fn emitted_fund_keeps_the_hand_written_schedule_with_fewer_vector_slots() {
+    let plan = fund_plan();
+    let reference = fund_program(&plan);
+    let count = reference.instructions().len();
+    let code = emit_bytecode(&plan, count).unwrap();
+    assert_eq!(code.sources(), reference.sources());
+    assert_eq!(code.constants(), reference.constants());
+    for (actual, expected) in code.instructions().iter().zip(reference.instructions()) {
+        assert_eq!(
+            std::mem::discriminant(actual),
+            std::mem::discriminant(expected)
+        );
+    }
+    assert_eq!(
+        code.instructions(),
+        emit_bytecode(&plan, count).unwrap().instructions()
+    );
+    assert!(code.registers().integers.vectors <= 2);
+    assert!(code.registers().rationals.vectors <= 4);
+    for width in [1, 64, 128, 256, 512, 1024] {
+        let lanes = NonZeroUsize::new(width).unwrap();
+        let original = reference.registers().payload_bytes(lanes).unwrap();
+        let emitted = code.registers().payload_bytes(lanes).unwrap();
+        assert_eq!(original, 24 + 248 * width);
+        assert!(emitted <= 24 + 80 * width);
+    }
+    assert_eq!(
+        emit_bytecode(&plan, count - 1).unwrap_err(),
+        BytecodeEmissionError::InstructionLimit {
+            limit: count - 1,
+            source: reference.sources()[count - 1]
+        }
     );
 }
 

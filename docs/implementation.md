@@ -1,6 +1,6 @@
 # Millrace implementation plan
 
-**Status** · M1.3.2 complete. Next is M1.3.3, guarded emission and register allocation.
+**Status** · M1.3.3 complete. Next is M1.3.4, bytecode verification.
 
 The first proof of concept answers one question. **Can Millrace derive when
 a return in asset A triggers an order for asset B, execute the model, then
@@ -92,8 +92,9 @@ selection and emits immutable Execution IR.
 
 M1.3.1 introduces `millrace-backend` for the borrowed batch and worker
 contracts and `millrace-numerics` for bounded exact primitives.
-M1.3.2 adds `millrace-bytecode` for the format. M1.3.3–M1.3.5 introduce
-`millrace-bytecode-emitter`, `millrace-bytecode-verifier` and `millrace-vm`
+M1.3.2 adds `millrace-bytecode` for the format. M1.3.3 adds
+`millrace-bytecode-emitter` for scheduling, allocation and instruction
+selection. M1.3.4 and M1.3.5 introduce `millrace-bytecode-verifier` and `millrace-vm`
 with the first working code for each. The independent adapter stays in
 integration tests. Shared code generation needs a demonstrated common
 responsibility. M1.4 introduces `millrace-storage` for columns and
@@ -388,8 +389,7 @@ cargo test --locked --release -p millrace --test reference measure_reference -- 
 
 Debug and release each passed 38 tests including two doctests. The release
 probe runs separately. The scalar adapter evaluates the compiled plan
-directly. The bytecode emitter, verifier, VM, runtime and economic replay
-are still pending.
+directly. This milestone covered the scalar path only.
 
 - All 13 rows match the independent CSV for adjustment, lots and shares.
   At 2,499, 2,500 and 2,501 öre the one-share threshold produces zero,
@@ -471,8 +471,8 @@ directly against the execution plan.
   broadcasts, packed mask tails and register size overflow. A compile-fail
   example rejects an integer destination for a Boolean comparison.
 
-M1.3.3 will select instructions for arbitrary supported plans and assign
-physical slots. M1.3.4 must reject invalid programs before M1.3.5 can
+M1.3.3 selects instructions from supported plans and assigns physical
+slots. M1.3.4 must reject invalid programs before M1.3.5 can
 execute them. The current source checks alone do not certify bytecode.
 
 #### P09 bytecode storage baseline
@@ -512,8 +512,94 @@ The probe sizes the payload without allocating a worker.
 | 512 | 127,000 |
 | 1,024 | 253,976 |
 
-This excludes branch stack, alignment and staging. Compare against
-liveness-based allocation in M1.3.3 before measuring VM throughput.
+This excludes branch stack, alignment and staging. The next section
+compares this baseline with liveness-based allocation.
+
+### M1.3.3 verification
+
+The [emitter](../crates/millrace-bytecode-emitter) implements
+[guarded scheduling and allocation](design/architecture.md#guarded-emission-and-register-allocation).
+The fund example displays the generated program with `--bytecode`.
+Use the following commands at the implementation revision.
+
+```sh
+git log -1 --format=%H --fixed-strings --grep="Implement M1.3.3 guarded bytecode emission and register allocation"
+cargo test --locked --workspace
+cargo test --locked --release --workspace
+cargo run --locked --release -p millrace --example rebalance -- --bytecode
+cargo test --locked --release -p millrace --test bytecode measure_emission -- --ignored --nocapture
+cargo tree --locked -p millrace-bytecode-emitter --no-dedupe
+```
+
+Debug and release each passed 54 tests. The three release measurements
+ran separately. The [fund test](../crates/millrace/tests/bytecode/rebalance.rs)
+compares the sequence of opcodes, constant pools and source records
+with the M1.3.2 table. The program still has 26 instructions and 1,168
+bytes of table payload. Re-emission gives the same instructions.
+
+The [emission tests](../crates/millrace/tests/bytecode/emission.rs) put
+one quotient under two different guards, then demand it twice outside
+both branches. The code contains three divisions. The last output reuses
+the first unconditional evaluation. Other cases exercise repeated operands,
+two writes to a branch destination, scalar and vector arms, exact
+promotion, column aliases, constant interning and incompatible physical
+signatures. A shared chain of 20,001 steps uses two scalar registers and
+an explicit work stack. A 64-level graph with shared arms stops at the
+512-instruction budget and returns no program.
+
+The scalar adapter still passes all fund cases independently. Comparing
+the numerical behaviour of generated code requires the verifier in
+M1.3.4 and the interpreter in M1.3.5.
+
+#### P09 emission and register storage
+
+For the same fund plan, the [M1.3.2 baseline](https://github.com/lejmer/millrace/commit/d9abbba80b0bc83328b98a328e0cbae98a6b9795)
+used 14 rational vectors and three integer vectors. The emitter uses
+four and two respectively. Both versions use one scalar of each domain.
+The register payload falls from $24 + 248B$ to $24 + 80B$ bytes, where
+$B$ is the block width. At 256 lanes this saves 43,008 bytes per worker
+(67.7%). Branch masks saved by the interpreter, alignment and staging
+are outside these figures.
+
+| Lanes | Hand-written bytes | Emitted bytes |
+| ---: | ---: | ---: |
+| 64 | 15,896 | 5,144 |
+| 128 | 31,768 | 10,264 |
+| 256 | 63,512 | 20,504 |
+| 512 | 127,000 | 40,984 |
+| 1,024 | 253,976 | 81,944 |
+
+First emission measurements on Rust 1.100.1, Windows x86-64 MSVC,
+Intel Core Ultra 9 275HX, one thread, release profile. Each call emits
+and drops a program from a prebuilt plan or rejects a budget overrun.
+Warm up for one tenth of the listed calls, then take seven samples.
+The final column gives minimum, median and maximum mean microseconds
+per call. No model compilation, random draws, numerical evaluation
+or replay are included.
+
+| Plan | Calls per sample | Retained table bytes | µs per call |
+| --- | ---: | ---: | ---: |
+| Fund | 10,000 | 1,168 | 1.77 / 1.84 / 1.95 |
+| 100 shared maxima | 2,000 | 4,504 | 5.18 / 6.13 / 8.34 |
+| 10,000 shared maxima | 20 | 440,104 | 1,081 / 1,345 / 1,882 |
+| Shared arms, limit reached | 500 | 0 | 6.03 / 6.43 / 7.52 |
+
+The hand-written fixture only assembles preselected instructions. Its
+construction time excludes scheduling and allocation decisions. The
+storage comparison makes no claim about VM speed. Peak process working
+set was 9,281,536 bytes including the harness, prebuilt plans and a
+retained sample. Transient allocator calls and isolated peak memory
+were not instrumented.
+
+For V steps, I inputs, R roots and K scheduled instructions, preparation
+uses ordered maps for columns, roots and constants. With C distinct
+constants, worst-case work is O(V + (I + R) log(I + R + 2) +
+K log(C + 2)). The allocation scan itself is linear in K. Each operand
+list has bounded length. Working storage is O(V + I + R + K) with bulk
+vectors for instructions, source records, temporary values, scopes and
+free lists. The finished program owns O(K + C) table payload and borrows
+the plan. K can grow exponentially with nested shared arms, so callers
+bound it explicitly. No scheduling or allocation occurs per lane.
 
 ## M2. Transactions, time and replay
 

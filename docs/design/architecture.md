@@ -290,19 +290,59 @@ diagnostics can look up the referenced definitions. The array can still
 contain invalid instructions or a misleading source association. Only
 the future verifier can certify a program for execution.
 
-#### Emission, verification and execution
+#### Guarded emission and register allocation
 
-M1.3.3–M1.3.6 implement the following decisions.
+M1.3.3 implements [emission](../../crates/millrace-bytecode-emitter)
+for plans produced by execution lowering. The emitter trusts semantic
+unit checking and checks physical signatures when selecting instructions.
+The plan remains immutable. The backend-independent IR has no dependency
+on bytecode.
+
+1. Resolve columns in first-use order, sharing a slot for repeated column
+   identities. Intern fixed values and literals by domain and canonical
+   value. The original bindings and assumptions remain in the plan.
+2. Visit roots in order using an explicit work stack. Evaluate binary
+   operands left to right. Schedule the guard first, then open a scope
+   for each arm. Values already available on entry remain available
+   inside. Roll back each arm's new definitions before leaving it.
+3. Give every scheduled result a fresh identity. Both arm copies write
+   one result. It needs a vector if the guard or either arm varies.
+   Finish the shape decision before physical allocation. Scalar values
+   inside a varying branch remain local to the active lanes.
+4. Record the last read of each scheduled value, including stores.
+   Scan forward and allocate from a free list for each domain and shape.
+   Reserve the destination before releasing dying inputs. This avoids
+   relying on in-place operation support. A repeated operand releases
+   its slot once. The result of a branch stays live across both writes.
+5. Produce typed instructions and the parallel source map. The demanding
+   root is the one that first required that particular evaluation. Every
+   output has its own store even when it reuses another root's value.
+
+For example, suppose one output needs a quotient only under guard A
+and another only under guard B. It is unsafe to evaluate the quotient
+before both guards or to assume A produced it for every lane in B.
+The emitter schedules it in each demanding arm. If a preceding output
+already demanded it unconditionally, both arms can read that value.
+No global guard union or speculation is required.
+
+Separate arm schedules can expand exponentially on shared graphs.
+The caller supplies an instruction limit, independent of lane width.
+Every emitted operation counts, including conversions and control
+markers. On exhaustion return `BytecodeEmissionError::InstructionLimit`
+with the attempted source and discard the unfinished program. Never
+truncate the calculation or hoist an operation to fit the budget.
+
+#### Verification and execution
+
+M1.3.4–M1.3.6 build on these guarantees.
 
 - Specialise instructions by [numerical domain](expressions.md#numerical-semantics)
   and operand shape. Dispatch once per instruction per block. Run a
   statically specialised loop for each combination. A single kernel can
   mix domains. Keep tagged binding values out of the VM's inner loops.
-- Treat plan results as virtual registers. Schedule uses under their
-  guards, then allocate physical slots by linear scan with a free list
-  per typed bank. Reuse a slot after its last live use. Reuse an input
-  as a destination only if the instruction supports that alias and the
-  old value is dead on all affected paths.
+- Reuse an input as a destination in a future optimisation only if
+  the instruction supports that alias and the old value is dead on all
+  affected paths.
 - Store integer and rational vectors contiguously in separate worker
   banks. Pack masks into words. Read constants and scalar registers
   directly. Broadcast by reading a scalar across active lanes without
@@ -319,13 +359,9 @@ M1.3.3–M1.3.6 implement the following decisions.
   arms. Recycled slots carry no initialisation proof for a new definition.
   Reject reads with insufficient coverage, including reads from a slot
   written on just one arm.
-- A shared expression may have several guarded uses. Initially allow
-  separate evaluations under the respective guards while preserving
-  source and use identities. Later, combine demand by union only when
-  the guards can be evaluated first without introducing a cycle,
-  changing diagnostic order or expanding the expression's domain.
-  For example, if one guard depends on the shared quotient, computing
-  every guard before the quotient is impossible.
+- Combine demand across guards in a future optimisation only when the
+  guards can be evaluated first without introducing a cycle, changing
+  diagnostic order or expanding the expression's domain.
 
 For block width $B$ and peak live vector counts $I$, $Q$ and $M$ in the
 integer, rational and mask banks, the initial payload estimate in bytes
@@ -528,6 +564,7 @@ is prohibited. If ownership needs to change, revise this contract and the
 | `millrace-numerics` | Checked exact rational primitives and arithmetic failures. Future numerical methods, solver kernels and convergence diagnostics. |
 | `millrace-backend` | Preparation and worker contracts, typed borrowed batch views, scratch requirements and kernel errors |
 | `millrace-bytecode` | Typed instructions, physical register layouts, immutable program tables and source maps |
+| `millrace-bytecode-emitter` | Guarded scheduling, typed instruction selection, liveness and physical register allocation |
 | `millrace` | Public Rust API, assembly, examples and integration tests |
 
 ### Planned components
@@ -548,7 +585,6 @@ Add each crate with its first implementation. No empty packages are required.
 | `millrace-symbolic-analysis` | Transformations, mathematical reasoning and sensitivity analysis |
 | `millrace-optimizer` | Justified plan transformations and specialisation |
 | `millrace-codegen` | Code generation work demonstrated to be common to backends |
-| `millrace-bytecode-emitter` | Bytecode-specific instruction selection and emission |
 | `millrace-bytecode-verifier` | Register initialisation, bounds, types and control-flow verification |
 | `millrace-hypotheses` | Generation and transformation of candidate mechanisms and testable claims |
 | `millrace-vm` | Backend adapter, preparation and vector execution of verified programs |

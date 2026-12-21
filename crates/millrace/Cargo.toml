@@ -24,6 +24,7 @@ millrace-value-analysis.workspace = true
 [dev-dependencies]
 millrace-backend.workspace = true
 millrace-bytecode.workspace = true
+millrace-bytecode-emitter.workspace = true
 millrace-numerics.workspace = true
 
 [[bench]]
