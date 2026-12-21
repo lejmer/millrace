@@ -16,6 +16,13 @@ This document defines the semantics a Rust implementation and an external
 client must agree on. It leaves storage layout, numerical methods, stochastic
 laws and the wire format open.
 
+Model IR owns the economic structure. Equations and guards reference
+Expression IR, and premises have identities in Assumption IR. Keep
+control flow within one calculation distinct from the economic dependency
+graph across mechanisms and time. A delayed feedback edge can be legal
+even when an instantaneous expression cycle would be rejected. See
+[semantic validation](architecture.md#semantic-validation).
+
 ## 1. Structure at an instant
 
 A graph snapshot at logical instant $\tau$ is a directed multigraph with ports.

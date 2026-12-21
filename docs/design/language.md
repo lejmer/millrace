@@ -21,10 +21,44 @@ program regardless of how it was authored.
 
 | Layer | Responsibility |
 | --- | --- |
-| Frontend | Turn source names, Rust builder calls, editor selections or generated definitions into Model IR. Retain the origin of each use. |
-| Model IR | Represent economic meaning as inspectable, versioned data with stable identities. Support reusable definitions, distinct instances and explicit parameter bindings. |
-| Compiler and analysis | Resolve declarations, check types, units, scope and permissions, and reason about the same definitions. Keep derivations linked to their premises. |
-| Execution plan and runtime | Preserve the declared numerical, ordering and effect rules through optimisation and execution. Map outcomes back to model identities. |
+| Frontend | Retain each authored use and its origin. Text goes through lexing and parsing, binding and semantic lowering. Builders can construct semantic IR directly. |
+| Symbols | Represent declarations and structural types, including quantities with no named declaration. |
+| Semantic IR | Model IR connects definitions and result uses. Expression IR describes pure computations. Assumption IR records the premises they depend on. |
+| Analysis | Validate those representations and store inferred types, conditions, value facts and proofs separately. |
+| Execution lowering | Translate a validated selection into typed operations, dependencies, guards and outputs. |
+| Runtime | Preserve numerical, ordering and effect rules and trace outcomes back to model identities. |
+
+### One language across frontends
+
+The future parser owns lexing and produces syntax with source spans. The
+binder resolves declarations, imports and references into symbols and a
+bound tree. Semantic lowering translates this tree into the same data a
+Rust builder creates. Binding may leave type or value relationships open
+when resolving them requires analysis of the lowered program.
+
+```mermaid
+flowchart TD
+    P["Parser and lexer"] --> S["Syntax tree"]
+    S --> B["Binder"]
+    B --> T["Bound tree"]
+    B --> Y["Symbols"]
+    T --> L["Semantic lowering"]
+    Y --> L
+    L --> I["Shared semantic IR"]
+    R["Rust builder"] --> I
+    G["Generated model"] --> I
+    I --> A["Analysis"]
+    A --> V["Validated selection"]
+    V --> E["Execution lowering"]
+    A --> F["Value facts"]
+```
+
+An assumption predicate, an access guard and an order formula use the
+same expression vocabulary and typing rules. For instance, dividing
+money by a share price can yield a share quantity with no source type
+declaration. Symbols can describe that result. The type checker derives
+it using currency and instrument identities. See the [two lowering
+stages](architecture.md#two-lowering-stages) for the phase boundary.
 
 Modules and imports should let authors reuse a mechanism without copying
 its equations. Keep the identity and revision of a referenced definition
@@ -34,7 +68,7 @@ package distribution and file formats remain open.
 ## Review every model feature now
 
 1. **Can a second frontend express it?** Identify the declarations, typed
-   operands, dependencies, guards and permitted effects in Model IR. Rust
+   operands, dependencies, guards and permitted effects in semantic IR. Rust
    helpers may construct this data. A closure, a Rust type name or a hidden
    read of host state cannot supply missing economic meaning. External
    primitives follow the versioned operation contract in AR02.
@@ -49,7 +83,7 @@ package distribution and file formats remain open.
    with no source file must still produce useful diagnostics by ID.
 4. **Can a generator edit it?** Keep independently variable assumptions
    addressable even when their current values agree. A transformation
-   should operate on Model IR and pass through the same checks as a human
+   should operate on semantic IR and pass through the same checks as a human
    edit. Retain the original definition and record the intervention.
 
 These are design checks for the capability being introduced. The early

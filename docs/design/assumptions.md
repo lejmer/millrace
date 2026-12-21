@@ -18,6 +18,17 @@ required for each answer. It leaves the storage format and choice of solver open
 
 ## 1. One catalogue for code and data
 
+Assumption IR stores declarations and revisions. The resolver selects
+applicable declarations. The planned proof solver determines what follows
+from them and reports unknown when evidence is incomplete. Predicates
+and constraints must reference the shared [Expression IR](expressions.md)
+with the same types and evaluation rules as mechanism expressions.
+
+The current implementation resolves fixed values and instance columns
+for a single model snapshot. It validates binding domains. General
+predicate declarations, time-dependent resolution and proof search below
+are design requirements for subsequent milestones.
+
 An **assumption** is an identifiable premise used to construct, execute or
 analyse a model. The catalogue also indexes definitions, observations and
 derived results so the inspector can distinguish their roles. A framework

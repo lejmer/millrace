@@ -7,7 +7,7 @@ Treat CPU work, memory growth and allocation behaviour as part of correctness.
 
 - Apply [AR02](docs/design/architecture.md#ar02-one-language-many-frontends)
   and the [language design](docs/design/language.md) to every model feature.
-  Keep the semantics expressible as Model IR through any frontend. Preserve
+  Keep the semantics expressible as shared semantic IR through any frontend. Preserve
   the identities of definitions and individual uses for diagnostics and
   generated programs. The Rust API is the first frontend. Syntax and parser
   work are outside M1–M3.
@@ -17,8 +17,14 @@ Treat CPU work, memory growth and allocation behaviour as part of correctness.
 - Put Rust packages under `crates/`. Keep `lib.rs` and parent modules thin.
   Use `name.rs` with `name/child.rs` for nested modules. Avoid `mod.rs`.
   Use the repository toolchain pin and inherit workspace package settings.
-- Keep Model IR, backend-independent Execution IR and mutable run state
-  separate. Implement the vectorised bytecode VM first. A future native
+- Keep Model IR, Expression IR and Assumption IR independent of the passes
+  that analyse them. Symbols own type representation. The type checker
+  owns compatibility. Perform semantic analysis on lowered semantic IR
+  and keep derived facts in separate tables linked to the authored premises
+  and guards. Preserve separate expression and output identities.
+- Follow the [two lowering stages](docs/design/architecture.md#two-lowering-stages).
+  Execution lowering accepts validated selections only. Keep the plan and
+  mutable run state separate. Implement the vectorised bytecode VM first. A future native
   backend must consume the same plan through the same kernel contract.
   The runtime alone controls scheduling, random draws and economic commits.
 - Preserve the [framework axioms](docs/design/axioms.md) and
@@ -36,6 +42,8 @@ Treat CPU work, memory growth and allocation behaviour as part of correctness.
 
 Use the [implementation plan](docs/implementation.md) to identify the next
 unfinished step and its acceptance checks. Update it when a milestone ships.
+Keep AR08, the README, examples and affected design documents in sync
+with workspace ownership, public APIs and implemented capabilities.
 
 During the initial proof of concept, commit directly to `main` when asked
 to publish changes. Introduce feature branches and pull requests after the

@@ -17,43 +17,52 @@ that crosses these boundaries must explain why and update the contract
 explicitly. Examples illustrate the requirements. Crate names, concrete data
 structures and method signatures may evolve within them.
 
-## AR01. One model, three representations
+## AR01. Semantic IR, execution IR and runtime state
+
+Millrace has one language. Its **semantic intermediate representation (IR)**
+combines Model IR, Expression IR and Assumption IR. Each describes a
+different part of the same program. New semantic analyses must consume
+this shared representation, including analyses requested by the GUI.
 
 | Representation | Authoritative for | Lifetime |
 | --- | --- | --- |
-| Model IR | Economic definitions, stable identities, typed relationships, equations, assumptions and sources | Versioned and shared by frontends, compiler and analysis |
-| Execution IR | Validated operations, bindings, scheduling constraints, state layout and provenance mapping | Immutable execution plan, reusable across compatible runs and backends |
-| Runtime state | Actual populations, relationships, clocks, pending work, observations, balances and driver state | Mutable and private to one run |
+| Model IR | Economic definitions, inputs, relationships and result uses | Shared model revision |
+| Expression IR | Pure expressions, operand identities and guarded alternatives | Shared model revision |
+| Assumption IR | Named premises, scope, revisions, evidence and admissible variation | Shared model revision |
+| Analysis results | Resolved bindings, inferred types, control flow, value facts and proofs | Selected roots and the premises and revisions each result depends on |
+| Execution IR | Typed operations, slots, outputs, scheduling constraints and source mappings | Immutable plan shared across compatible runs and backends |
+| Runtime state | Populations, relationships, clocks, pending work, observations, balances and driver state | Private to one run |
 
-IR means intermediate representation. A backend may derive bytecode, native
-code or other private artefacts from the plan. These are disposable. No model,
-checkpoint or client command may depend on their instruction addresses.
+Symbols represent declared and structural types. An inferred type lives
+in a separate analysis table keyed by expression identity. A backend may
+derive bytecode or native code from the plan. No model, checkpoint or
+client command may depend on instruction addresses.
 
 ```mermaid
 flowchart TD
-    F["Rust API"] --> M["Model IR"]
-    L["Textual source"] --> B["Parse and bind names"]
-    B --> M
-    E["Visual editor"] --> M
-    H["Hypothesis generator"] --> M
-    M --> A["Symbolic analysis"]
-    M --> C["Compiler"]
-    C --> P["Execution IR"]
-    P --> V["Bytecode VM"]
-    P --> N["Future native backend"]
-    P --> R["Runtime"]
-    V --> K["Prepared kernel interface"]
+    F["Rust builders"] --> S["Semantic IR"]
+    T["Textual frontend"] --> S
+    G["Visual editor"] --> S
+    H["Generated models"] --> S
+    S --> A["Analysis tables"]
+    S --> V["Validated selection"]
+    A --> V
+    A --> Q["Research queries"]
+    V --> L["Execution lowering"]
+    L --> P["Execution IR"]
+    P --> B["Bytecode VM"]
+    P --> N["Native backend"]
+    B --> K["Prepared kernels"]
     N --> K
-    K --> R
-    R --> S["Run state and commits"]
-    S --> T["Trace and snapshots"]
-    T --> A
-    T --> U["External clients"]
+    K --> R["Runtime"]
+    P --> R
+    R --> X["Traces"]
+    X --> Q
 ```
 
-The arrows show data and artefacts. Rust dependency direction is specified
-in AR08. A run selects a prepared implementation. It does not need both
-backends present.
+This diagram shows information flow, including future components. AR08
+defines crate boundaries. The [implementation plan](../implementation.md)
+records the subset that runs today.
 
 ## AR02. One language, many frontends
 
@@ -61,7 +70,7 @@ backends present.
 The [language design](language.md) applies from the first Rust implementation.
 Rust builders, textual programs, imported definitions, a visual editor and
 generated hypotheses must express the same [economic graph](graph.md) in
-Model IR. All frontends use the same semantic checks, analysis and compiler.
+semantic IR. All frontends use the same semantic checks, analysis and compiler.
 The textual frontend may diagnose syntax and resolve names, but a model
 built directly through the Rust API must face the same economic validation.
 
@@ -90,23 +99,48 @@ the semantics through Rust before work begins on syntax and parsing.
 
 ## AR03. Compile economic structure into an immutable plan
 
-The compiler takes a pinned model revision, its structural assumptions and an
-execution contract. Its result is a validated plan or diagnostics tied to
-model IDs. Compilation must account for the following work.
+### Two lowering stages
 
-1. Bind names, declarations, scopes and port endpoints. Check units, economic
-   identities, access, effect authority and required model capabilities.
-2. Build instantaneous and delayed dependencies. Identify joint problems,
-   event triggers, read and write sets, resource conflicts and opportunities
-   for independent evaluation. Reject unresolved instantaneous cycles.
-3. Choose storage layouts, typed slots, active-set indexes and relationship
-   access paths. Record when a layout or index must be rebuilt.
-4. Lower expressions into typed operations with explicit operands, guards,
-   output destinations and domain checks. Preserve lazy branches, arithmetic
-   rules, reduction order and declared failures.
-5. Precompute invariant work, share equivalent calculations and group
-   compatible instances. Record the premises behind each optimisation and
-   map operations and results back to all relevant model uses.
+1. **Semantic lowering** converts a bound tree into semantic IR. The future
+   binder creates symbols, resolves names and records what is already known.
+   Keep unresolved type relationships as explicit operands or obligations
+   for analysis. Rust builders and generated definitions can construct
+   semantic IR directly. No frontend needs to recreate a textual syntax tree.
+2. **Execution lowering** accepts only a validated selection of that IR.
+   It assigns dense slots and maps each operation and output back to the
+   authored definitions and uses. It must preserve branch laziness,
+   numerical domains, failure conditions and access restrictions.
+
+### Semantic validation
+
+All semantic work that requires more than binding and symbol creation
+runs on lowered semantic IR. Resolve references, scopes, permissions and
+assumption revisions. Check operator signatures, dimensions and economic
+identities. Build instantaneous and delayed dependencies. Reject unresolved
+instantaneous cycles and identify joint problems, event triggers, read and
+write sets and effect authority. A guarded calculation must be valid in its
+declared domain. Retain any required execution checks on the guarded path.
+
+**Representations and transformations have separate ownership.** IR crates
+own data, structural invariants, identities and inspection. Passes own
+inference, semantic validation, proofs, optimisation and translation.
+Analysis borrows an immutable snapshot. Keep its facts in separate tables
+and preserve each deduction's premises, guards and source references.
+An analysis can return unknown. A required safety obligation must be
+discharged, preserved as a permitted dynamic check or rejected.
+
+For example, the positive domains of price and shares per lot establish a
+positive product on successful evaluation. The result depends on both
+input declarations. A fact confined to an open venue cannot justify
+unconditional evaluation. See [value analysis](expressions.md#compile-time-facts).
+
+### Plan construction
+
+The compiler takes a pinned revision, structural premises and an execution
+contract. After validation, choose layouts, active sets and relationship
+indexes. Record invalidation conditions. Precompute invariants and share
+equivalent operations only when their premises and uses remain recoverable.
+The runtime retains responsibility for validating and committing effects.
 
 The plan describes **what** a kernel computes and the legal dependencies
 between kernels. VM register numbers, byte offsets, CPU features and machine
@@ -366,17 +400,50 @@ Leave future crates absent. Temporary consolidation across these boundaries
 is prohibited. If ownership needs to change, revise this contract and the
 [implementation plan](../implementation.md) together.
 
+### Implemented components
+
 | Crate | Responsibility |
 | --- | --- |
-| `millrace-core` | Typed identities, dimensions, quantities, clocks and shared diagnostics |
-| `millrace-expressions` | Typed expression definitions, operators and use sites |
-| `millrace-assumptions` | Catalogue, scope resolution and effective bindings |
-| `millrace-model` | Graph, model definitions and Rust builders |
-| `millrace-analysis` | Symbolic transformations, proof obligations, interventions and hypothesis analysis |
-| `millrace-plan` | Backend-independent Execution IR, validation contracts, layouts and model mappings |
-| `millrace-compiler` | Binding, dependency analysis, optimisation and lowering into plans |
+| `millrace-core` | Stable identity types and shared indexing primitives |
+| `millrace-symbols` | Structural and named type representation, units, domains and binding symbols |
+| `millrace-diagnostics` | Shared error classifications and references to failing definitions and uses |
+| `millrace-expression-ir` | Pure operators, operands, branches and expression data |
+| `millrace-assumption-ir` | Premise declarations, metadata and catalogue storage |
+| `millrace-model-ir` | Economic model data, declarations and root-to-expression associations |
+| `millrace-model` | Rust builders for the shared semantic IR |
+| `millrace-dependency-analysis` | Reachable definitions, first uses, topological order and cycle detection |
+| `millrace-assumption-resolver` | Effective bindings and premise identities for a selected model snapshot |
+| `millrace-type-checker` | Operator signatures, compatibility, units, access and the validated semantic selection |
+| `millrace-value-analysis` | Conservative value facts and access to their operands and premises |
+| `millrace-execution-ir` | Immutable plans, structural checks, logical destinations and input contracts |
+| `millrace-lowering` | Execution lowering of a validated semantic selection |
+| `millrace-compilation` | Compilation entry points and pass orchestration, eventually compilation units, caching and invalidation |
+| `millrace` | Public Rust API, assembly, examples and integration tests |
+
+### Planned components
+
+Add each crate with its first implementation. No empty packages are required.
+
+| Crate | Responsibility |
+| --- | --- |
+| `millrace-source` | Source storage, revision identities and spans |
+| `millrace-syntax` | Tokens and syntax tree structures |
+| `millrace-parser` | Lexical analysis and parsing in one crate |
+| `millrace-binder` | Name resolution, scopes, imports, declarations and symbol creation |
+| `millrace-bound-tree` | Resolved syntax with symbol references and binding information |
+| `millrace-semantic-lowering` | Bound tree to semantic IR with source mappings |
+| `millrace-control-flow` | Reachability, control dependencies and path conditions |
+| `millrace-assumption-solver` | Consistency, satisfiability, entailment, proof obligations and unknown outcomes |
+| `millrace-expression-evaluator` | Pure expression and constant evaluation independent of simulation |
+| `millrace-symbolic-analysis` | Transformations, mathematical reasoning and sensitivity analysis |
+| `millrace-optimizer` | Justified plan transformations and specialisation |
+| `millrace-codegen` | Code generation work demonstrated to be common to backends |
+| `millrace-bytecode` | Bytecode instruction and program representations |
+| `millrace-bytecode-emitter` | Bytecode-specific instruction selection and emission |
+| `millrace-bytecode-verifier` | Register initialisation, bounds, types and control-flow verification |
+| `millrace-hypotheses` | Generation and transformation of candidate mechanisms and testable claims |
 | `millrace-backend` | Preparation and kernel contracts, typed batch views and scratch requirements |
-| `millrace-vm` | Verified vector bytecode, register allocation and execution |
+| `millrace-vm` | Backend adapter, preparation and vector execution of verified programs |
 | `millrace-storage` | Columns, relationship indexes, slots, active sets and update buffers |
 | `millrace-numerics` | Numerical methods, solver kernels and convergence diagnostics |
 | `millrace-stochastic` | Driver realisations, coupling, refinement and stochastic integration |
@@ -384,27 +451,39 @@ is prohibited. If ownership needs to change, revise this contract and the
 | `millrace-accounting` | Ledger definitions, posting rules and reconciliation checks |
 | `millrace-experiments` | Run construction, parameter sweeps, paired experiments and comparison |
 | `millrace-protocol` | Versioned language-neutral command, observation and result schemas |
-| `millrace` | Public Rust API and assembly of compatible implementations |
 | `millrace-cli` | Command-line operations through the same public contracts |
 
-The following dependency rules apply to the workspace.
+### Dependency rules
 
+- Symbol data must be usable without syntax, binding or checking. Represent
+  structural quantities even when no declaration names the type. All type
+  relationships are checked by the type checker.
+- The binder may inspect syntax and construct symbols. The bound tree is a
+  textual frontend representation. The semantic passes have no dependency
+  on it. Keep the lexer inside the parser crate.
 - Keep `millrace` focused on re-exports, assembly, examples and integration
   tests. Inner crates never depend on it. Put the model builder in
-  `millrace-model` and the compiler entry point in `millrace-compiler`.
+  `millrace-model` and the compiler entry point in `millrace-compilation`.
   The model and plan must each build independently of the compiler and
   of each other.
 - Keep common IDs and value types below the components that use them. Put
   cross-references between expressions and assumptions behind typed IDs.
   Resolve them in model validation. Avoid cyclic crate dependencies.
 - Keep parsing, syntax trees and source emission in the textual frontend.
-  Declare its crate ownership here when that work begins. The model,
-  analysis, compiler, plan and runtime must build without the parser.
+  The model, analysis, compiler, plan and runtime must build without
+  the parser.
   Resolve source locations through shared identifiers outside numerical
   kernels.
 - The compiler consumes the model and produces the plan. Analysis may
   supply justified transformations. The runtime can execute a prepared
   plan without a compiler or symbolic analyser in its evaluation loop.
+- Keep the pure expression evaluator independent of the VM, mutable run
+  state and scheduling. Share numerical semantics across implementations
+  and test them against independent examples. Separate control-flow checks
+  on guarded paths from economic dependencies across mechanisms and time.
+- Each backend owns its instruction selection. Keep the bytecode format,
+  emitter, verifier and interpreter independently consumable. Introduce
+  shared code generation only for responsibilities common to backends.
 - The runtime and VM both depend on the backend contract. The contract
   depends on plan types and narrow borrowed views. Neither the runtime
   nor the plan depends on a concrete VM, native code generator or GUI.
@@ -423,6 +502,7 @@ requirements for the implementation, not measured results.
 
 | Change or test | Required evidence |
 | --- | --- |
+| Change semantic analysis | Compare direct IR and builder diagnostics. Verify shared expression identities, independent selections and the premises behind derived facts. |
 | Add a frontend | Equivalent definitions yield the same bindings, equations, assumptions, dependencies and economic diagnostics, each tied to its own sources |
 | Add textual input and output | Emit a generated model, read it back, compare its meaning and reproduce the decision under the same run contract. Apply the [language checks](language.md#acceptance-checks). |
 | Prepare a backend | Reject incompatible plans and unsupported modes before execution, with stable source references |

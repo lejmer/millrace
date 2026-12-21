@@ -6,29 +6,48 @@ version = 4
 name = "millrace"
 version = "0.1.0"
 dependencies = [
- "millrace-assumptions",
- "millrace-compiler",
+ "millrace-assumption-ir",
+ "millrace-compilation",
  "millrace-core",
- "millrace-expressions",
+ "millrace-diagnostics",
+ "millrace-execution-ir",
+ "millrace-expression-ir",
  "millrace-model",
- "millrace-plan",
+ "millrace-model-ir",
+ "millrace-symbols",
+ "millrace-type-checker",
+ "millrace-value-analysis",
 ]
 
 [[package]]
-name = "millrace-assumptions"
+name = "millrace-assumption-ir"
 version = "0.1.0"
 dependencies = [
  "millrace-core",
+ "millrace-symbols",
 ]
 
 [[package]]
-name = "millrace-compiler"
+name = "millrace-assumption-resolver"
 version = "0.1.0"
 dependencies = [
  "millrace-core",
- "millrace-expressions",
- "millrace-model",
- "millrace-plan",
+ "millrace-diagnostics",
+ "millrace-model-ir",
+ "millrace-symbols",
+]
+
+[[package]]
+name = "millrace-compilation"
+version = "0.1.0"
+dependencies = [
+ "millrace-core",
+ "millrace-dependency-analysis",
+ "millrace-diagnostics",
+ "millrace-execution-ir",
+ "millrace-lowering",
+ "millrace-model-ir",
+ "millrace-type-checker",
 ]
 
 [[package]]
@@ -36,25 +55,97 @@ name = "millrace-core"
 version = "0.1.0"
 
 [[package]]
-name = "millrace-expressions"
+name = "millrace-dependency-analysis"
 version = "0.1.0"
 dependencies = [
  "millrace-core",
+ "millrace-diagnostics",
+ "millrace-expression-ir",
+ "millrace-model-ir",
+]
+
+[[package]]
+name = "millrace-diagnostics"
+version = "0.1.0"
+dependencies = [
+ "millrace-core",
+ "millrace-expression-ir",
+ "millrace-symbols",
+]
+
+[[package]]
+name = "millrace-execution-ir"
+version = "0.1.0"
+dependencies = [
+ "millrace-core",
+ "millrace-expression-ir",
+ "millrace-symbols",
+]
+
+[[package]]
+name = "millrace-expression-ir"
+version = "0.1.0"
+dependencies = [
+ "millrace-core",
+ "millrace-symbols",
+]
+
+[[package]]
+name = "millrace-lowering"
+version = "0.1.0"
+dependencies = [
+ "millrace-core",
+ "millrace-execution-ir",
+ "millrace-expression-ir",
+ "millrace-type-checker",
 ]
 
 [[package]]
 name = "millrace-model"
 version = "0.1.0"
 dependencies = [
- "millrace-assumptions",
+ "millrace-assumption-ir",
  "millrace-core",
- "millrace-expressions",
+ "millrace-expression-ir",
+ "millrace-model-ir",
+ "millrace-symbols",
 ]
 
 [[package]]
-name = "millrace-plan"
+name = "millrace-model-ir"
+version = "0.1.0"
+dependencies = [
+ "millrace-assumption-ir",
+ "millrace-core",
+ "millrace-expression-ir",
+ "millrace-symbols",
+]
+
+[[package]]
+name = "millrace-symbols"
 version = "0.1.0"
 dependencies = [
  "millrace-core",
- "millrace-expressions",
+]
+
+[[package]]
+name = "millrace-type-checker"
+version = "0.1.0"
+dependencies = [
+ "millrace-assumption-resolver",
+ "millrace-core",
+ "millrace-dependency-analysis",
+ "millrace-diagnostics",
+ "millrace-expression-ir",
+ "millrace-symbols",
+]
+
+[[package]]
+name = "millrace-value-analysis"
+version = "0.1.0"
+dependencies = [
+ "millrace-core",
+ "millrace-expression-ir",
+ "millrace-symbols",
+ "millrace-type-checker",
 ]

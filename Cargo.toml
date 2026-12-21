@@ -1,12 +1,20 @@
 [workspace]
 members = [
-    "crates/millrace-assumptions",
     "crates/millrace",
-    "crates/millrace-compiler",
+    "crates/millrace-assumption-ir",
+    "crates/millrace-assumption-resolver",
+    "crates/millrace-compilation",
     "crates/millrace-core",
-    "crates/millrace-expressions",
+    "crates/millrace-dependency-analysis",
+    "crates/millrace-diagnostics",
+    "crates/millrace-execution-ir",
+    "crates/millrace-expression-ir",
+    "crates/millrace-lowering",
     "crates/millrace-model",
-    "crates/millrace-plan",
+    "crates/millrace-model-ir",
+    "crates/millrace-symbols",
+    "crates/millrace-type-checker",
+    "crates/millrace-value-analysis",
 ]
 resolver = "3"
 
@@ -17,12 +25,20 @@ rust-version = "1.100"
 publish = false
 
 [workspace.dependencies]
-millrace-assumptions = { path = "crates/millrace-assumptions" }
-millrace-compiler = { path = "crates/millrace-compiler" }
+millrace-assumption-ir = { path = "crates/millrace-assumption-ir" }
+millrace-assumption-resolver = { path = "crates/millrace-assumption-resolver" }
+millrace-compilation = { path = "crates/millrace-compilation" }
 millrace-core = { path = "crates/millrace-core" }
-millrace-expressions = { path = "crates/millrace-expressions" }
+millrace-dependency-analysis = { path = "crates/millrace-dependency-analysis" }
+millrace-diagnostics = { path = "crates/millrace-diagnostics" }
+millrace-execution-ir = { path = "crates/millrace-execution-ir" }
+millrace-expression-ir = { path = "crates/millrace-expression-ir" }
+millrace-lowering = { path = "crates/millrace-lowering" }
 millrace-model = { path = "crates/millrace-model" }
-millrace-plan = { path = "crates/millrace-plan" }
+millrace-model-ir = { path = "crates/millrace-model-ir" }
+millrace-symbols = { path = "crates/millrace-symbols" }
+millrace-type-checker = { path = "crates/millrace-type-checker" }
+millrace-value-analysis = { path = "crates/millrace-value-analysis" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

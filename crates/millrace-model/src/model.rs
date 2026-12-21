@@ -1,24 +1,16 @@
-use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 use std::error::Error;
 use std::fmt;
 
-use millrace_assumptions::Catalogue;
-use millrace_core::{AssumptionId, Binding, ColumnId, InputId, QuantityType, RootId};
-use millrace_expressions::Expression;
+use millrace_assumption_ir::{Assumption, DuplicateAssumption};
+use millrace_core::{ColumnId, ExpressionId, InputId, RootId};
+use millrace_expression_ir::Expression;
+use millrace_model_ir::{Input, ModelIr};
+use millrace_symbols::{Binding, QuantityType};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Input {
-    Direct(Binding),
-    Assumption(AssumptionId),
-}
-
-/// Input declarations and named results may be supplied in either order.
 #[derive(Debug, Default)]
 pub struct Model {
-    pub assumptions: Catalogue,
-    inputs: BTreeMap<InputId, Input>,
-    roots: BTreeMap<RootId, Expression>,
+    ir: ModelIr,
 }
 
 impl Model {
@@ -26,21 +18,24 @@ impl Model {
         Self::default()
     }
 
-    pub fn input_count(&self) -> usize {
-        self.inputs.len()
+    pub fn ir(&self) -> &ModelIr {
+        &self.ir
     }
 
-    pub fn definition_count(&self) -> usize {
-        self.roots.len()
+    pub fn into_ir(self) -> ModelIr {
+        self.ir
     }
 
-    /// Bind an ordinary quantity column with the same stable number as its input.
+    pub fn assume(&mut self, premise: Assumption) -> Result<(), DuplicateAssumption> {
+        self.ir.assumptions.insert(premise)
+    }
+
     pub fn bind(&mut self, id: InputId, quantity: QuantityType) -> Result<(), DuplicateInput> {
         self.declare(id, Input::Direct(Binding::column(ColumnId(id.0), quantity)))
     }
 
     pub fn declare(&mut self, id: InputId, input: Input) -> Result<(), DuplicateInput> {
-        match self.inputs.entry(id) {
+        match self.ir.inputs.entry(id) {
             Entry::Vacant(entry) => {
                 entry.insert(input);
                 Ok(())
@@ -49,25 +44,28 @@ impl Model {
         }
     }
 
-    /// Register a named result without replacing any existing definition.
-    pub fn define(&mut self, root: RootId, expression: Expression) -> Result<(), DuplicateRoot> {
-        match self.roots.entry(root) {
+    pub fn define(
+        &mut self,
+        id: ExpressionId,
+        expression: Expression,
+    ) -> Result<(), DuplicateExpression> {
+        match self.ir.expressions.entry(id) {
+            Entry::Vacant(entry) => {
+                entry.insert(expression);
+                Ok(())
+            }
+            Entry::Occupied(_) => Err(DuplicateExpression(id)),
+        }
+    }
+
+    pub fn output(&mut self, root: RootId, expression: ExpressionId) -> Result<(), DuplicateRoot> {
+        match self.ir.roots.entry(root) {
             Entry::Vacant(entry) => {
                 entry.insert(expression);
                 Ok(())
             }
             Entry::Occupied(_) => Err(DuplicateRoot(root)),
         }
-    }
-
-    #[inline]
-    pub fn input(&self, id: InputId) -> Option<Input> {
-        self.inputs.get(&id).copied()
-    }
-
-    #[inline]
-    pub fn expression(&self, root: RootId) -> Option<&Expression> {
-        self.roots.get(&root)
     }
 }
 
@@ -92,3 +90,14 @@ impl fmt::Display for DuplicateRoot {
 }
 
 impl Error for DuplicateRoot {}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct DuplicateExpression(pub ExpressionId);
+
+impl fmt::Display for DuplicateExpression {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "duplicate expression {:?}", self.0)
+    }
+}
+
+impl Error for DuplicateExpression {}

@@ -4,16 +4,24 @@ mod fund;
 
 use std::error::Error;
 
-use millrace::compile_outputs;
+use millrace::{Operand, analyze, analyze_values, lower};
 
 fn main() -> Result<(), Box<dyn Error>> {
     let model = fund::model()?;
-    let plan = compile_outputs(&model, &fund::OUTPUTS)?;
+    let checked = analyze(model.ir(), &fund::OUTPUTS)?;
+    let facts = analyze_values(&checked);
+    let cost = facts.get(Operand::Expression(fund::COST)).unwrap();
+    println!("Lot cost on valid inputs: {cost:?}");
+    for operand in facts.premises(fund::COST).unwrap() {
+        println!("  {operand:?}");
+    }
+    let plan = lower(&checked);
     println!("Inputs");
     for (slot, input) in plan.inputs().iter().enumerate() {
         let premise = model
+            .ir()
             .assumptions
-            .resolve(input.assumption.unwrap().id)
+            .get(input.assumption.unwrap().id)
             .unwrap();
         println!(
             "  {slot}  {} {:?}  {:?}  {:?}",

@@ -1,5 +1,5 @@
-//! Model definitions and their Rust builder.
+//! Rust authoring API for the semantic model.
 
 mod model;
 
-pub use model::{DuplicateInput, DuplicateRoot, Input, Model};
+pub use model::{DuplicateExpression, DuplicateInput, DuplicateRoot, Model};

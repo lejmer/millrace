@@ -9,14 +9,14 @@ use millrace::{
 #[test]
 fn one_plan_preserves_the_three_outputs_and_the_venue_guard() {
     let model = fund::model().unwrap();
-    let plan = compile_outputs(&model, &fund::OUTPUTS).unwrap();
-    assert_eq!(plan, compile_outputs(&model, &fund::OUTPUTS).unwrap());
+    let plan = compile_outputs(model.ir(), &fund::OUTPUTS).unwrap();
+    assert_eq!(plan, compile_outputs(model.ir(), &fund::OUTPUTS).unwrap());
     assert_eq!(plan.outputs().len(), 3);
     let output = |index: usize| {
         let out = plan.outputs()[index];
         assert_eq!(out.root, fund::OUTPUTS[index]);
         let step = plan.steps()[out.value.index()];
-        assert_eq!(out.root, step.source);
+        assert_eq!(model.ir().roots[&out.root], step.source);
         step
     };
     let adjustment = output(0);
@@ -44,7 +44,7 @@ fn one_plan_preserves_the_three_outputs_and_the_venue_guard() {
     let input = plan.inputs()[guard.index()];
     assert_eq!(input.id, fund::OPEN);
     let reference = input.assumption.unwrap();
-    let premise = model.assumptions.resolve(reference.id).unwrap();
+    let premise = model.ir().assumptions.get(reference.id).unwrap();
     assert_eq!(premise.name, "access.open");
     assert_eq!(reference, premise.reference);
     assert!(matches!(
@@ -88,7 +88,7 @@ fn one_plan_preserves_the_three_outputs_and_the_venue_guard() {
             .count(),
         1
     );
-    let desired = compile(&model, fund::ADJUSTMENT).unwrap();
+    let desired = compile(model.ir(), fund::OUTPUTS[0]).unwrap();
     for input in desired.inputs() {
         assert!(![fund::OPEN, fund::PRICE, fund::LOT_SIZE].contains(&input.id));
     }
@@ -97,7 +97,7 @@ fn one_plan_preserves_the_three_outputs_and_the_venue_guard() {
 #[test]
 fn one_schema_accepts_all_fixture_instances_and_rejects_bad_lot_columns() {
     let model = fund::model().unwrap();
-    let plan = compile_outputs(&model, &fund::OUTPUTS).unwrap();
+    let plan = compile_outputs(model.ir(), &fund::OUTPUTS).unwrap();
     let fixture = include_str!("../../../docs/fixtures/rebalance.csv");
     let mut count = 0;
     for row in fixture.lines().skip(1) {

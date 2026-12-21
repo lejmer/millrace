@@ -21,11 +21,17 @@ and storage across crate boundaries.
 
 | Component | Owns | Produces |
 | --- | --- | --- |
-| Model | Typed graph, expressions, scopes, units and assumption catalogue | Versioned model definitions |
-| Analysis | Symbolic reasoning, interventions and proof obligations | Conditional results with references to definitions |
-| Compiler | Binding, validation, dependency analysis, layout and scheduling decisions | An immutable execution plan and a mapping back to the model |
+| Semantic IR and symbols | Economic structure, expressions, premises and type representations | Inspectable program definitions |
+| Analysis | Dependencies, binding resolution, type checks, value facts and proofs | Separate tables linked to definitions, uses and premises |
+| Compilation and execution lowering | Pass orchestration, layout and scheduling constraints | An immutable execution plan and a mapping back to the model |
 | Runtime | Per-run state, events, drivers, solver history and reusable work buffers | Atomic commits, checkpoints and replay evidence |
 | Client interface | Authorised projections, commands and format versions | Language-neutral snapshots, ordered changes and diagnostics |
+
+Measure semantic validation, optional analyses and execution lowering
+separately. Charge retained side tables and dependency indexes to the
+analyses that own them. Reuse requires matching revisions, selection and
+premises. Keep transitive provenance reconstructible without copying the
+entire upstream graph into every fact.
 
 The compiler and analysis tools consume the same definitions. The runtime
 can execute a validated plan without invoking the symbolic analyser or

@@ -1,9 +1,9 @@
-//! Shared stable identities, quantity types and binding contracts.
+//! Stable identities and shared indexing primitives.
 
-mod binding;
 mod identity;
-mod quantity;
+mod index;
 
-pub use binding::{Access, AssumptionRef, Binding, DomainError, Scalar, Source};
-pub use identity::{AssumptionId, ColumnId, InputId, InstrumentId, OperationId, RootId};
-pub use quantity::{Currency, NumberDomain, QuantityType, Unit, ValueType};
+pub use identity::{
+    AssumptionId, ColumnId, ExpressionId, InputId, InstrumentId, OperationId, RootId,
+};
+pub use index::Index;

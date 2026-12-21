@@ -1,9 +1,10 @@
 use millrace::{
-    BinaryOp, CompileError, Currency, DuplicateInput, DuplicateRoot, Expression, InputId,
-    InstrumentId, Model, NumberDomain, Operand, Operation, PlanError, QuantityType, RootId, Unit,
-    Value, compile,
+    BinaryOp, CompileError, Currency, DuplicateInput, DuplicateRoot, Expression, ExpressionId,
+    InputId, InstrumentId, Model, NumberDomain, Operand, Operation, QuantityType, RootId,
+    SemanticError, Unit, Value, compile,
 };
 
+const DIFFERENCE: ExpressionId = ExpressionId(99);
 const ADJUSTMENT_B: RootId = RootId(1);
 const TARGET_B: InputId = InputId(42);
 const CURRENT_B: InputId = InputId(17);
@@ -18,9 +19,10 @@ const EUR: QuantityType = QuantityType {
 
 fn subtraction(left: InputId, right: InputId) -> Model {
     let mut model = Model::new();
+    model.output(ADJUSTMENT_B, DIFFERENCE).unwrap();
     model
         .define(
-            ADJUSTMENT_B,
+            DIFFERENCE,
             Expression::binary(
                 BinaryOp::Subtract,
                 Operand::Input(left),
@@ -38,7 +40,7 @@ fn subtraction_preserves_operand_order_quantity_and_sources() {
     model.bind(InputId(99), EUR).unwrap();
     model.bind(TARGET_B, SEK).unwrap();
 
-    let plan = compile(&model, ADJUSTMENT_B).unwrap();
+    let plan = compile(model.ir(), ADJUSTMENT_B).unwrap();
     let step = plan.steps()[plan.outputs()[0].value.index()];
     let Operation::Binary {
         op: BinaryOp::Subtract,
@@ -48,7 +50,7 @@ fn subtraction_preserves_operand_order_quantity_and_sources() {
     else {
         panic!("expected subtraction of two input slots");
     };
-    assert_eq!(step.source, ADJUSTMENT_B);
+    assert_eq!(step.source, DIFFERENCE);
     assert_eq!(step.ty, SEK.into());
     assert_eq!(plan.inputs().len(), 2);
     assert_eq!(plan.inputs()[left.index()].id, TARGET_B);
@@ -57,14 +59,14 @@ fn subtraction_preserves_operand_order_quantity_and_sources() {
     let mut reordered = subtraction(TARGET_B, CURRENT_B);
     reordered.bind(TARGET_B, SEK).unwrap();
     reordered.bind(CURRENT_B, SEK).unwrap();
-    assert_eq!(compile(&reordered, ADJUSTMENT_B).unwrap(), plan);
+    assert_eq!(compile(reordered.ir(), ADJUSTMENT_B).unwrap(), plan);
 }
 
 #[test]
 fn two_uses_of_one_input_share_a_slot() {
     let mut model = subtraction(TARGET_B, TARGET_B);
     model.bind(TARGET_B, SEK).unwrap();
-    let plan = compile(&model, ADJUSTMENT_B).unwrap();
+    let plan = compile(model.ir(), ADJUSTMENT_B).unwrap();
     let Operation::Binary {
         left: Value::Input(left),
         right: Value::Input(right),
@@ -83,13 +85,14 @@ fn currency_mismatch_identifies_the_root_and_both_typed_inputs() {
     let mut model = subtraction(TARGET_B, CURRENT_B);
     model.bind(TARGET_B, SEK).unwrap();
     model.bind(CURRENT_B, EUR).unwrap();
-    let error = compile(&model, ADJUSTMENT_B).unwrap_err();
+    let error = compile(model.ir(), ADJUSTMENT_B).unwrap_err();
     assert_eq!(
         error,
         CompileError::Invalid {
             root: ADJUSTMENT_B,
-            assumption: None,
-            reason: PlanError::TypeMismatch {
+            expression: DIFFERENCE,
+
+            reason: SemanticError::TypeMismatch {
                 op: BinaryOp::Subtract,
                 left: (Operand::Input(TARGET_B), SEK.into()),
                 right: (Operand::Input(CURRENT_B), EUR.into())
@@ -106,11 +109,12 @@ fn currency_mismatch_identifies_the_root_and_both_typed_inputs() {
 fn missing_inputs_are_reported_in_operand_order_and_can_be_bound_later() {
     let mut model = subtraction(TARGET_B, CURRENT_B);
     for input in [TARGET_B, CURRENT_B] {
-        let error = compile(&model, ADJUSTMENT_B).unwrap_err();
+        let error = compile(model.ir(), ADJUSTMENT_B).unwrap_err();
         assert_eq!(
             error,
             CompileError::UnboundInput {
                 root: ADJUSTMENT_B,
+                expression: DIFFERENCE,
                 input
             }
         );
@@ -119,7 +123,7 @@ fn missing_inputs_are_reported_in_operand_order_and_can_be_bound_later() {
         assert!(message.contains("RootId(1)"));
         model.bind(input, SEK).unwrap();
     }
-    compile(&model, ADJUSTMENT_B).unwrap();
+    compile(model.ir(), ADJUSTMENT_B).unwrap();
 }
 
 #[test]
@@ -128,7 +132,7 @@ fn duplicate_declaration_keeps_the_first_type() {
     model.bind(TARGET_B, SEK).unwrap();
     assert_eq!(model.bind(TARGET_B, EUR), Err(DuplicateInput(TARGET_B)));
     model.bind(CURRENT_B, SEK).unwrap();
-    compile(&model, ADJUSTMENT_B).unwrap();
+    compile(model.ir(), ADJUSTMENT_B).unwrap();
 }
 
 #[test]
@@ -150,9 +154,9 @@ fn subtraction_checks_dimension_instrument_and_number_domain() {
         model.bind(TARGET_B, left).unwrap();
         model.bind(CURRENT_B, right).unwrap();
         assert!(matches!(
-            compile(&model, ADJUSTMENT_B),
+            compile(model.ir(), ADJUSTMENT_B),
             Err(CompileError::Invalid {
-                reason: PlanError::TypeMismatch { .. },
+                reason: SemanticError::TypeMismatch { .. },
                 ..
             })
         ));
@@ -167,7 +171,7 @@ fn results_share_declarations_and_compile_independently() {
     model.bind(CURRENT_B, SEK).unwrap();
     model
         .define(
-            reverse,
+            ExpressionId(102),
             Expression::binary(
                 BinaryOp::Subtract,
                 Operand::Input(CURRENT_B),
@@ -177,7 +181,7 @@ fn results_share_declarations_and_compile_independently() {
         .unwrap();
     model
         .define(
-            RootId(3),
+            ExpressionId(103),
             Expression::binary(
                 BinaryOp::Subtract,
                 Operand::Input(InputId(101)),
@@ -186,8 +190,10 @@ fn results_share_declarations_and_compile_independently() {
         )
         .unwrap();
 
-    let forward_plan = compile(&model, ADJUSTMENT_B).unwrap();
-    let reverse_plan = compile(&model, reverse).unwrap();
+    model.output(reverse, ExpressionId(102)).unwrap();
+    model.output(RootId(3), ExpressionId(103)).unwrap();
+    let forward_plan = compile(model.ir(), ADJUSTMENT_B).unwrap();
+    let reverse_plan = compile(model.ir(), reverse).unwrap();
     assert_eq!(forward_plan.outputs()[0].root, ADJUSTMENT_B);
     assert_eq!(
         forward_plan
@@ -207,9 +213,10 @@ fn results_share_declarations_and_compile_independently() {
         [CURRENT_B, TARGET_B]
     );
     assert_eq!(
-        compile(&model, RootId(3)),
+        compile(model.ir(), RootId(3)),
         Err(CompileError::UnboundInput {
             root: RootId(3),
+            expression: ExpressionId(103),
             input: InputId(101),
         })
     );
@@ -220,7 +227,7 @@ fn unknown_root_is_distinct_from_an_unbound_input() {
     let model = subtraction(TARGET_B, CURRENT_B);
     let unknown = RootId(9);
     assert_eq!(
-        compile(&model, unknown),
+        compile(model.ir(), unknown),
         Err(CompileError::UnknownRoot(unknown))
     );
 }
@@ -234,11 +241,16 @@ fn duplicate_root_preserves_the_original_expression() {
         Operand::Input(TARGET_B),
     );
     assert_eq!(
-        model.define(ADJUSTMENT_B, replacement),
+        model.output(ADJUSTMENT_B, ExpressionId(200)),
         Err(DuplicateRoot(ADJUSTMENT_B))
     );
+    assert_eq!(model.ir().roots.get(&ADJUSTMENT_B), Some(&DIFFERENCE));
     assert_eq!(
-        model.expression(ADJUSTMENT_B),
+        model.define(DIFFERENCE, replacement),
+        Err(millrace::DuplicateExpression(DIFFERENCE))
+    );
+    assert_eq!(
+        model.ir().expressions.get(&DIFFERENCE),
         Some(&Expression::binary(
             BinaryOp::Subtract,
             Operand::Input(TARGET_B),

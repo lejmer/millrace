@@ -9,12 +9,17 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-millrace-assumptions.workspace = true
-millrace-compiler.workspace = true
+millrace-assumption-ir.workspace = true
+millrace-compilation.workspace = true
 millrace-core.workspace = true
-millrace-expressions.workspace = true
+millrace-diagnostics.workspace = true
+millrace-execution-ir.workspace = true
+millrace-expression-ir.workspace = true
 millrace-model.workspace = true
-millrace-plan.workspace = true
+millrace-model-ir.workspace = true
+millrace-symbols.workspace = true
+millrace-type-checker.workspace = true
+millrace-value-analysis.workspace = true
 
 [[bench]]
 name = "compile"

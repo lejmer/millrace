@@ -1,6 +1,6 @@
 # Millrace implementation plan
 
-**Status** · M1.2 complete. Next is M1.3, the reference adapter and bytecode VM.
+**Status** · M1.2.1 complete. Next is M1.3, the reference adapter and bytecode VM.
 
 The first proof of concept answers one question. **Can Millrace derive when
 a return in asset A triggers an order for asset B, execute the model, then
@@ -77,31 +77,25 @@ moves a buy threshold violates the test. This bounded arithmetic choice is
 local to the example. It does not settle the numerical representation for all
 future models.
 
-### Initial workspace
+### Workspace and compiler boundaries
 
-M1.2 uses seven crates under `crates/`. The milestone sets the scope of each
-capability. [AR08](design/architecture.md#ar08-rust-workspace-boundaries)
-determines where the code lives. Create each subsequent crate with its first
-working implementation. Keep the dependency table current as features ship.
+[AR08](design/architecture.md#ar08-rust-workspace-boundaries) is the
+authoritative list of crate responsibilities. Its implemented section
+tracks the Cargo workspace. Its planned section reserves ownership of
+future work. Create each crate with its first implementation.
 
-| Crate | M1.2 contents | Direct workspace dependencies |
-| --- | --- | --- |
-| `millrace-core` | Stable IDs, value types, bindings and input domains | None |
-| `millrace-assumptions` | Catalogue, premise metadata and revision resolution | `millrace-core` |
-| `millrace-expressions` | Authored expressions, operand references and operator signatures | `millrace-core` |
-| `millrace-model` | Declarations, named results and Rust builder | `millrace-core`, `millrace-expressions`, `millrace-assumptions` |
-| `millrace-plan` | Typed dependencies, input validation, provenance and output destinations | `millrace-core`, `millrace-expressions` |
-| `millrace-compiler` | Binding resolution, type checks, diagnostics and lowering | `millrace-core`, `millrace-expressions`, `millrace-model`, `millrace-plan` |
-| `millrace` | Public re-exports, examples, integration tests and compile probe | All six above |
+Use `cargo tree --workspace --no-dedupe` to inspect direct and transitive
+dependencies. Keep the semantic IR crates independent of analysis,
+compilation and backends. Symbols own type representation. All frontends
+must converge before semantic checks. Execution lowering takes a validated
+selection and emits immutable Execution IR.
 
-The plan shares the expression crate's primitive signatures and operand
-identities for diagnostics. It remains independent of the model, compiler,
-assumption catalogue and backend. In M1.3,
-`millrace-backend` owns the kernel contract and `millrace-vm` implements it.
-Keep the test adapter in integration tests. In M1.4, `millrace-storage`
-owns the population columns and `millrace-runtime` owns activation and commit.
-Only assembly chooses a backend. Check the dependencies with
-`cargo tree --workspace` as crates appear.
+M1.3 introduces `millrace-backend`, `millrace-bytecode`,
+`millrace-bytecode-emitter`, `millrace-bytecode-verifier` and `millrace-vm`
+with the first working code for each. The independent adapter stays in
+integration tests. Shared code generation needs a demonstrated common
+responsibility. M1.4 introduces `millrace-storage` for columns and
+`millrace-runtime` for activation and commit. Only assembly chooses a backend.
 
 ### Build sequence
 
@@ -110,8 +104,9 @@ next step. Keep the workspace buildable after every change.
 
 | Step | Implement | Demonstrate before continuing |
 | --- | --- | --- |
-| M1.1 | Create the six-crate workspace above. Provide typed IDs, quantity and unit checks, a Rust builder with named results and a validated plan for one subtraction. | Compile `target_B - current_B` to a typed operation with both source references. Reject SEK minus EUR and an unbound input, naming the offending IDs. No backend dependency. |
+| M1.1 | Establish the initial Rust workspace. Provide typed IDs, quantity and unit checks, a Rust builder with named results and a validated plan for one subtraction. | Compile `target_B - current_B` to a typed operation with both source references. Reject SEK minus EUR and an unbound input, naming the offending IDs. No backend dependency. |
 | M1.2 | Add the general arithmetic, comparison, branch, lot rounding and output operations used by the full expression. Bind instance columns, assumptions and guards. | Inspect one reusable plan. Check dimensions, invalid lot sizes, access violations and an unsupported operation before execution. Preserve the guard in provenance. |
+| M1.2.1 | Separate symbols, semantic representations, analyses, orchestration and execution lowering. Give expressions and output uses separate identities. | Validate direct IR and builder models identically. Share a definition across roots. Inspect positive lot cost and its premises. Reject unchecked lowering. |
 | M1.3 | Add the AR04 backend boundary, a test-only scalar adapter and the verified vector bytecode VM. | Evaluate the same plan with both adapters. Compare against the fixture, including the exact threshold and its two neighbours. Reject malformed register reads and verify a guarded, inactive division by zero never executes. |
 | M1.4 | Add `millrace-runtime`, borrowed batch views, reusable scratch and a single logical batch with staged requests. Assemble the headless example. | Match dense, partial, empty and reordered sparse selections. Force failure in the last block and publish no earlier proposals. Reuse one prepared model for two independent runs. |
 | M1.5 | Expose a versioned result projection, source references and an explanation for a selected decision. Add the first release probes. | Trace the SEK 48 adjustment through the one-share, two-share and closed-venue cases. Show the effective assumptions and the branch taken. Record P09 evidence. |
@@ -126,7 +121,7 @@ independent adapter pass the same assertions through the same runtime.
 Changing a runtime input reuses the plan. Clearing scratch between runs
 does not change outputs. Refuse unsupported capabilities explicitly.
 
-### M1.1 verification
+### M1.1 verification (historical)
 
 The [initial implementation](https://github.com/lejmer/millrace/commit/a8b8c56743f43f67a162e836951ff833514e3a99)
 and [six-crate refactor](https://github.com/lejmer/millrace/commit/a2e5611efb3e7a6d36dcac42a1d5ca58a591f71b)
@@ -146,13 +141,12 @@ passed in both profiles. They check operand order, shared inputs, rejected
 duplicate declarations, missing inputs, and type errors including SEK minus
 EUR. Errors name the offending inputs and root. Three tests cover independent
 results, duplicate definitions and unknown roots. Cargo confirmed the six
-workspace crates have no external dependencies. Numerical evaluation starts
+workspace crates had no external dependencies. Numerical evaluation starts
 in M1.3.
 
-Use `Model::new()`, bind the inputs and call `model.define(root, expression)`
-for each result. The compiler entry point `compile(&model, root)` checks
-the selected result only. Other results may still have unresolved inputs.
-This replaces `Model::subtract` and `model.compile()`.
+The original API attached an expression directly to a result. For the
+current API see [M1.2.1](#m121-verification) and the [subtraction
+example](../crates/millrace/examples/subtraction.rs).
 
 #### P09 compilation baseline
 
@@ -211,7 +205,7 @@ O(log(R + 1) + log(N + 1)) with O(1) temporary space. Neither tree is
 copied. The plan size, allocation pattern and measurement gaps above still
 apply. An unknown root fails before input lookup or plan allocation.
 
-### M1.2 verification
+### M1.2 verification (historical)
 
 [Implementation 740bfdd3](https://github.com/lejmer/millrace/commit/740bfdd3b8f71fe2be8a3779434e8ce1536b1062)
 adds the [fund definition](../crates/millrace/examples/rebalance/fund.rs).
@@ -232,7 +226,7 @@ premises. Each binding retains its catalogue ID and revision. The catalogue
 currently selects one revision per ID for the model. Time-dependent scope
 resolution and competing declarations remain future work.
 
-The original subtraction now uses `Expression::binary` with typed operand
+The M1.2 subtraction used `Expression::binary` with typed operand
 references. Inspect `inputs()`, `steps()` and `outputs()` on the plan.
 Start evaluation from the requested outputs. A branch demands its guard
 and the selected arm for each lane. Walking the step table eagerly would
@@ -288,6 +282,85 @@ inside the plan. Separate runs observed peak process working sets of
 3,989,504 bytes for the old probe and 4,100,096 for the new probe, which
 also includes the fund. Allocator call counts, transient allocation bytes
 and isolated compiler peak memory were not instrumented.
+
+### M1.2.1 verification
+
+This milestone implements the [semantic validation boundary](design/architecture.md#semantic-validation).
+The first command identifies the implementation commit in a checkout
+with the project history. Run the checks with Rust 1.100.1.
+
+```sh
+git log -1 --format=%H --fixed-strings --grep="Implement M1.2.1 compiler boundaries and align the design contracts"
+cargo test --workspace --locked
+cargo test --release --workspace --locked
+cargo run --release -p millrace --example rebalance
+cargo bench -p millrace --bench compile
+```
+
+1. Build `ModelIr` directly or borrow it from the Rust builder with
+   `model.ir()`. Use `model.define(expression_id, expression)` and
+   `model.output(root_id, expression_id)`. The example uses roots 101, 102
+   and 103 for expressions 6, 13 and 14.
+2. `analyze(model.ir(), &roots)` selects dependencies, resolves bindings
+   and checks permissions, types and units. Its `Validated` result borrows
+   this snapshot. Unselected definitions need not be complete. Multiple
+   analyses can coexist without rewriting the model.
+3. `analyze_values(&checked)` optionally derives facts. Inspect the positive
+   lot cost and follow its price and lot-size operands to both premise
+   revisions. Fixed values and unconditional positivity are supported.
+   Path-sensitive reasoning, proof search and persistent incremental
+   caches remain future work.
+4. `lower(&checked)` emits the plan. `compile_outputs(model.ir(), &roots)`
+   combines validation and lowering. A single result uses
+   `compile(model.ir(), root)`. Execution IR checks slot structure. Its
+   structural constructor alone provides no semantic certificate.
+
+All 26 integration tests and one compile-fail doctest passed in debug
+and release. [Semantic tests](../crates/millrace/tests/semantic.rs)
+exercise shared definitions, diagnostics from two authoring routes,
+separate root selections, premises and branch-local knowledge. The doctest
+rejects lowering a raw expression. Comparing the release example with
+M1.2 after mapping source IDs and removing the new value report preserved
+all 18 operations, nine bindings and three destinations. Numerical
+execution and replay remain outside this milestone.
+
+#### P09 analysis and lowering costs
+
+Compared the M1.2 executable at `dba8c02d` with the refactor on the same
+Intel Core Ultra 9 275HX, Windows x86-64 MSVC, Rust 1.100.1, one thread,
+optimised bench profile. The same models were built before timing. Each
+case uses 10,000 warm-up calls and seven samples of 500,000 subtraction
+or 50,000 fund calls, including result teardown. Each cell gives minimum,
+median and maximum sample means in ns per call.
+
+| Operation | M1.2 | M1.2.1 |
+| --- | ---: | ---: |
+| Valid subtraction | 232.5 / 254.0 / 255.9 | 430.8 / 439.5 / 455.9 |
+| Unbound input | 154.2 / 183.7 / 197.1 | 239.6 / 274.7 / 285.6 |
+| Currency mismatch | 211.7 / 221.5 / 272.8 | 278.2 / 295.0 / 321.8 |
+| Fund compilation | 1,527.3 / 1,568.1 / 1,635.3 | 1,701.0 / 1,853.2 / 1,959.9 |
+| Fund semantic validation | Combined | 1,263.4 / 1,428.8 / 1,588.7 |
+| Optional fund value analysis | Unavailable | 146.1 / 153.8 / 166.9 |
+| Fund execution lowering | Combined | 329.1 / 387.3 / 421.2 |
+
+The last two probes reuse a validated selection. Ordinary compilation
+skips value analysis. Timings are independent and vary with host load.
+The extra cost includes root lookup, separate analysis tables and a
+structural pass over the emitted plan. Inlining cross-crate accessors
+reduced the observed fund median from 2,194.0 to 1,853.2 ns in these
+runs. We accept the remaining overhead per compilation for independently
+inspectable analyses. Revisit temporary table reuse before large searches.
+
+The preceding asymptotic bounds still apply. For V reachable definitions,
+I inputs and O outputs, validation retains ordered definitions, input uses,
+indexes, resolved bindings and types in O(V + I + O) space. The work stack
+is released after dependency analysis. Value analysis adds one vector of
+V facts, with dependencies read from the borrowed graph. Lowering retains
+three boxed tables of exactly the prior sizes, 272 bytes for subtraction
+and 2,280 bytes for the fund, plus 48 inline bytes each. Separate runs
+observed process working-set peaks of 4,104,192 and 4,141,056 bytes
+respectively for the old and new probes. This includes process overhead.
+Isolated peak scratch and allocator calls and traffic were not measured.
 
 ## M2. Transactions, time and replay
 
@@ -378,7 +451,7 @@ target unverified.
 
 ## After the proof of concept
 
-- Build the textual frontend against the existing Model IR. Start with
+- Build the textual frontend against the shared semantic IR. Start with
   the M1.1 subtraction and its diagnostics, then express the fund model
   and verify that a generated program can be read, edited and rerun.
   Use the [frontend acceptance checks](design/language.md#acceptance-checks).

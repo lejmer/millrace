@@ -1,12 +1,19 @@
-use millrace::Operand::{Input as Read, Result as FromRoot};
+use millrace::Operand::{Expression as Ref, Input as Read};
 use millrace::{
-    Access, AssumptionId, BinaryOp, Binding, ColumnId, CompileError, Currency, DomainError,
-    Expression, Input, InputId, InstrumentId, Model, Operation, OperationId, PlanError,
-    QuantityType, RootId, Scalar, Source, Unit, Value, ValueType, compile, compile_outputs,
+    Access, AssumptionId, BinaryOp, Binding, BindingError, ColumnId, CompileError, Currency,
+    DomainError, Expression, ExpressionId, Input, InputId, InstrumentId, Model, Operation,
+    OperationId, QuantityType, RootId, Scalar, SemanticError, Source, Unit, Value, ValueType,
+    compile, compile_outputs,
 };
 
 const X: InputId = InputId(1);
 const Y: InputId = InputId(2);
+const EXPR: ExpressionId = ExpressionId(101);
+fn with_result() -> Model {
+    let mut model = Model::new();
+    model.output(OUT, EXPR).unwrap();
+    model
+}
 const OUT: RootId = RootId(1);
 const RATIO: QuantityType = QuantityType::rational(Unit::Scalar);
 
@@ -32,7 +39,7 @@ fn rejects_zero_negative_and_fractional_fixed_lot_sizes() {
             },
         ),
     ] {
-        let mut model = Model::new();
+        let mut model = with_result();
         model
             .declare(
                 X,
@@ -43,13 +50,15 @@ fn rejects_zero_negative_and_fractional_fixed_lot_sizes() {
                 }),
             )
             .unwrap();
-        model.define(OUT, Expression::Floor(Read(X))).unwrap();
+        model.define(EXPR, Expression::Floor(Read(X))).unwrap();
         assert_eq!(
-            compile(&model, OUT),
-            Err(CompileError::Invalid {
+            compile(model.ir(), OUT),
+            Err(CompileError::InvalidBinding {
+                input: X,
                 root: OUT,
+                expression: EXPR,
                 assumption: None,
-                reason: PlanError::InvalidInput(X, DomainError::InvalidLotSize)
+                reason: BindingError::InvalidValue(DomainError::InvalidLotSize)
             })
         );
     }
@@ -64,16 +73,16 @@ fn rejects_cross_instrument_cost_and_currency_mismatch() {
         (price, BinaryOp::Multiply, grid),
         (cash, BinaryOp::Divide, price),
     ] {
-        let mut model = Model::new();
+        let mut model = with_result();
         model.bind(X, a).unwrap();
         model.bind(Y, b).unwrap();
         model
-            .define(OUT, Expression::binary(op, Read(X), Read(Y)))
+            .define(EXPR, Expression::binary(op, Read(X), Read(Y)))
             .unwrap();
         assert!(matches!(
-            compile(&model, OUT),
+            compile(model.ir(), OUT),
             Err(CompileError::Invalid {
-                reason: PlanError::TypeMismatch { .. },
+                reason: SemanticError::TypeMismatch { .. },
                 ..
             })
         ));
@@ -82,7 +91,7 @@ fn rejects_cross_instrument_cost_and_currency_mismatch() {
 
 #[test]
 fn an_inactive_branch_cannot_hide_a_restricted_read() {
-    let mut model = Model::new();
+    let mut model = with_result();
     model
         .declare(
             X,
@@ -103,21 +112,22 @@ fn an_inactive_branch_cannot_hide_a_restricted_read() {
             }),
         )
         .unwrap();
-    model.define(RootId(2), Expression::One).unwrap();
+    model.define(ExpressionId(2), Expression::One).unwrap();
     model
         .define(
-            OUT,
+            EXPR,
             Expression::If {
                 guard: Read(X),
                 when_true: Read(Y),
-                when_false: FromRoot(RootId(2)),
+                when_false: Ref(ExpressionId(2)),
             },
         )
         .unwrap();
     assert!(matches!(
-        compile(&model, OUT),
-        Err(CompileError::Invalid {
-            reason: PlanError::AccessDenied(Y),
+        compile(model.ir(), OUT),
+        Err(CompileError::InvalidBinding {
+            input: Y,
+            reason: BindingError::AccessDenied,
             ..
         })
     ));
@@ -125,18 +135,18 @@ fn an_inactive_branch_cannot_hide_a_restricted_read() {
 
 #[test]
 fn guard_and_both_alternatives_are_checked() {
-    let mut model = Model::new();
+    let mut model = with_result();
     model.bind(X, RATIO).unwrap();
     model.bind(Y, RATIO).unwrap();
-    model.define(OUT, branch()).unwrap();
+    model.define(EXPR, branch()).unwrap();
     assert!(matches!(
-        compile(&model, OUT),
+        compile(model.ir(), OUT),
         Err(CompileError::Invalid {
-            reason: PlanError::InvalidGuard(..),
+            reason: SemanticError::InvalidGuard(..),
             ..
         })
     ));
-    let mut model = Model::new();
+    let mut model = with_result();
     model
         .declare(
             X,
@@ -146,7 +156,7 @@ fn guard_and_both_alternatives_are_checked() {
     model.bind(Y, RATIO).unwrap();
     model
         .define(
-            OUT,
+            EXPR,
             Expression::If {
                 guard: Read(X),
                 when_true: Read(X),
@@ -155,9 +165,9 @@ fn guard_and_both_alternatives_are_checked() {
         )
         .unwrap();
     assert!(matches!(
-        compile(&model, OUT),
+        compile(model.ir(), OUT),
         Err(CompileError::Invalid {
-            reason: PlanError::BranchTypes(..),
+            reason: SemanticError::BranchTypes(..),
             ..
         })
     ));
@@ -165,16 +175,16 @@ fn guard_and_both_alternatives_are_checked() {
 
 #[test]
 fn division_obligation_is_local_to_the_positive_arm() {
-    let mut model = Model::new();
+    let mut model = with_result();
     model.bind(X, RATIO).unwrap();
-    let zero = RootId(2);
-    let positive = RootId(3);
-    let quotient = RootId(4);
+    let zero = ExpressionId(2);
+    let positive = ExpressionId(3);
+    let quotient = ExpressionId(4);
     model.define(zero, Expression::Zero(RATIO)).unwrap();
     model
         .define(
             positive,
-            Expression::binary(BinaryOp::Greater, Read(X), FromRoot(zero)),
+            Expression::binary(BinaryOp::Greater, Read(X), Ref(zero)),
         )
         .unwrap();
     model
@@ -185,15 +195,15 @@ fn division_obligation_is_local_to_the_positive_arm() {
         .unwrap();
     model
         .define(
-            OUT,
+            EXPR,
             Expression::If {
-                guard: FromRoot(positive),
-                when_true: FromRoot(quotient),
-                when_false: FromRoot(zero),
+                guard: Ref(positive),
+                when_true: Ref(quotient),
+                when_false: Ref(zero),
             },
         )
         .unwrap();
-    let plan = compile(&model, OUT).unwrap();
+    let plan = compile(model.ir(), OUT).unwrap();
     let Operation::Branch {
         guard: Value::Result(g),
         when_true: Value::Result(t),
@@ -211,11 +221,11 @@ fn division_obligation_is_local_to_the_positive_arm() {
 
 #[test]
 fn unsupported_operations_and_dangling_premises_fail_before_execution() {
-    let mut model = Model::new();
+    let mut model = with_result();
     let id = OperationId(55);
     model
         .define(
-            OUT,
+            EXPR,
             Expression::Custom {
                 id,
                 version: 3,
@@ -224,9 +234,10 @@ fn unsupported_operations_and_dangling_premises_fail_before_execution() {
         )
         .unwrap();
     assert_eq!(
-        compile(&model, OUT),
+        compile(model.ir(), OUT),
         Err(CompileError::Unsupported {
             root: OUT,
+            expression: EXPR,
             id,
             version: 3
         })
@@ -234,11 +245,15 @@ fn unsupported_operations_and_dangling_premises_fail_before_execution() {
     model
         .declare(X, Input::Assumption(AssumptionId(90)))
         .unwrap();
-    model.define(RootId(2), Expression::Floor(Read(X))).unwrap();
+    model.output(RootId(2), ExpressionId(2)).unwrap();
+    model
+        .define(ExpressionId(2), Expression::Floor(Read(X)))
+        .unwrap();
     assert_eq!(
-        compile(&model, RootId(2)),
+        compile(model.ir(), RootId(2)),
         Err(CompileError::UnknownAssumption {
             root: RootId(2),
+            expression: ExpressionId(2),
             input: X,
             id: AssumptionId(90)
         })
@@ -247,21 +262,22 @@ fn unsupported_operations_and_dangling_premises_fail_before_execution() {
 
 #[test]
 fn cyclic_dependencies_and_ambiguous_destinations_are_rejected() {
-    let mut model = Model::new();
+    let mut model = with_result();
     model
-        .define(OUT, Expression::Floor(FromRoot(RootId(2))))
+        .define(EXPR, Expression::Floor(Ref(ExpressionId(2))))
         .unwrap();
     model
-        .define(RootId(2), Expression::Floor(FromRoot(OUT)))
+        .define(ExpressionId(2), Expression::Floor(Ref(EXPR)))
         .unwrap();
-    assert_eq!(compile(&model, OUT), Err(CompileError::Cycle(OUT)));
-    model.define(RootId(3), Expression::One).unwrap();
+    assert_eq!(compile(model.ir(), OUT), Err(CompileError::Cycle(EXPR)));
+    model.output(RootId(3), ExpressionId(3)).unwrap();
+    model.define(ExpressionId(3), Expression::One).unwrap();
     assert_eq!(
-        compile_outputs(&model, &[]),
+        compile_outputs(model.ir(), &[]),
         Err(CompileError::EmptyOutputs)
     );
     assert_eq!(
-        compile_outputs(&model, &[RootId(3), RootId(3)]),
+        compile_outputs(model.ir(), &[RootId(3), RootId(3)]),
         Err(CompileError::DuplicateOutput(RootId(3)))
     );
 }
@@ -269,14 +285,19 @@ fn cyclic_dependencies_and_ambiguous_destinations_are_rejected() {
 #[test]
 fn deep_shared_graph_visits_each_definition_once() {
     let mut model = Model::new();
-    model.define(OUT, Expression::One).unwrap();
+    model.output(RootId(10_000), ExpressionId(10_000)).unwrap();
+    model.output(RootId(5_000), ExpressionId(5_000)).unwrap();
+    model.define(ExpressionId(1), Expression::One).unwrap();
     for i in 2..=10_000 {
-        let child = FromRoot(RootId(i - 1));
+        let child = Ref(ExpressionId(i - 1));
         model
-            .define(RootId(i), Expression::binary(BinaryOp::Add, child, child))
+            .define(
+                ExpressionId(i),
+                Expression::binary(BinaryOp::Add, child, child),
+            )
             .unwrap();
     }
-    let plan = compile_outputs(&model, &[RootId(10_000), RootId(5_000)]).unwrap();
+    let plan = compile_outputs(model.ir(), &[RootId(10_000), RootId(5_000)]).unwrap();
     assert_eq!(plan.steps().len(), 10_000);
 }
 
@@ -295,10 +316,13 @@ fn a_column_has_one_type_even_across_independent_results() {
         model
             .declare(input, Input::Direct(Binding::column(column, ty)))
             .unwrap();
-        model.define(root, Expression::Floor(Read(input))).unwrap();
+        model.output(root, ExpressionId(root.0)).unwrap();
+        model
+            .define(ExpressionId(root.0), Expression::Floor(Read(input)))
+            .unwrap();
     }
     assert_eq!(
-        compile_outputs(&model, &[OUT, RootId(2)]),
+        compile_outputs(model.ir(), &[OUT, RootId(2)]),
         Err(CompileError::ConflictingColumn {
             column,
             first: X,
@@ -309,7 +333,7 @@ fn a_column_has_one_type_even_across_independent_results() {
 
 #[test]
 fn a_shared_arm_still_records_the_guard() {
-    let mut model = Model::new();
+    let mut model = with_result();
     model
         .declare(
             X,
@@ -317,8 +341,8 @@ fn a_shared_arm_still_records_the_guard() {
         )
         .unwrap();
     model.bind(Y, RATIO).unwrap();
-    model.define(OUT, branch()).unwrap();
-    let plan = compile(&model, OUT).unwrap();
+    model.define(EXPR, branch()).unwrap();
+    let plan = compile(model.ir(), OUT).unwrap();
     let Operation::Branch {
         guard: Value::Input(slot),
         when_true,

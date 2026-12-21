@@ -13,6 +13,12 @@ external input history and realisation of the random drivers. An implementation
 may use other algorithms if it meets the declared replay contract. The design
 does not prescribe a Rust scheduler, solver library or transport.
 
+[Execution lowering](architecture.md#two-lowering-stages) preserves the
+guards and source identities of a validated selection. The runtime
+evaluates dynamic conditions on the permitted snapshot. A compile-time
+fact valid on one path cannot grant authority to evaluate another path,
+draw a random value or publish a proposed effect.
+
 ## 1. Time and state
 
 Use the graph's logical instant $\tau=(t,k)$, ordered lexicographically.

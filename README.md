@@ -8,7 +8,7 @@ produce observable behaviour.
 Today, models are written through the Rust API. The [language design](docs/design/language.md)
 calls for a textual language in which researchers can read, edit and run
 the same models that a visual editor or hypothesis generator produces.
-All frontends share one model representation and one set of economic rules.
+All frontends share one semantic IR and one set of economic rules.
 The textual frontend is planned after the proof of concept.
 
 The [implementation plan](docs/implementation.md) starts with one fund
@@ -27,17 +27,33 @@ cargo run --release -p millrace --example subtraction
 
 The [fund example](crates/millrace/examples/rebalance/fund.rs) compiles
 one plan for the signed adjustment, submitted lots and submitted shares.
-It prints the input columns, [assumptions](crates/millrace-assumptions),
+It prints the input columns, [assumptions](crates/millrace-assumption-ir),
 typed steps, venue guard and output destinations. The smaller subtraction
 example shows one operation. Both stop before numerical evaluation (M1.3).
 
-The [Rust API](crates/millrace) re-exports the workspace types and functions.
-A [model](crates/millrace-model) can bind inputs once and define several
-named [expressions](crates/millrace-expressions). Call `compile(&model, root)`
-for one result or `compile_outputs(&model, &roots)` to share work across
-results. The [compiler](crates/millrace-compiler) resolves their
-inputs, checks quantities and builds an immutable [plan](crates/millrace-plan).
-Both sides use the same [IDs and quantity types](crates/millrace-core).
+The [Rust builder](crates/millrace-model) constructs [Model IR](crates/millrace-model-ir).
+Define an [expression](crates/millrace-expression-ir) with `model.define(id, expression)`
+and expose it with `model.output(root, id)`. Multiple roots can use the same
+expression. Call `compile(model.ir(), root)` for one output or
+`compile_outputs(model.ir(), &roots)` for several.
+
+To inspect the calculation before execution lowering, use the staged API
+shown in the [fund example](crates/millrace/examples/rebalance/main.rs).
+
+```rust
+let checked = analyze(model.ir(), &fund::OUTPUTS)?;
+let facts = analyze_values(&checked);
+let cost = facts.get(Operand::Expression(fund::COST));
+let plan = lower(&checked);
+```
+
+The fund's lot cost is positive on valid inputs because the price and lot
+size must both be positive. The [value analysis](crates/millrace-value-analysis)
+records that fact separately from the model. The [type checker](crates/millrace-type-checker)
+uses the types defined by [symbols](crates/millrace-symbols).
+[Compilation](crates/millrace-compilation) coordinates the passes and
+[execution lowering](crates/millrace-lowering) builds the immutable
+[plan](crates/millrace-execution-ir).
 
 ## Design
 
@@ -63,7 +79,7 @@ processes, discrete events and simultaneous decisions interact. A funding
 example shows when a loan arriving at a deadline counts towards payment.
 
 The [architecture contract](docs/design/architecture.md) defines the Rust
-implementation boundaries. A strongly typed Model IR compiles to a shared
+implementation boundaries. Validated semantic IR lowers to a shared
 execution plan. The first backend is a vectorised bytecode VM. A future
 native backend consumes the same plan under the same runtime rules.
 

@@ -42,6 +42,13 @@ invalid.
 
 ### Identity and scope
 
+In Rust, `ExpressionId` identifies a definition in Expression IR. Each
+`RootId` in Model IR names an output use pointing to one `ExpressionId`.
+Other expressions refer directly to the definition through
+`Operand::Expression`. The ordered operands distinguish two uses even in
+`x - x`. Several output roots may share one lowered step. A `StepId` is
+local to a plan and cannot identify the original definition across builds.
+
 | Identity | What it distinguishes |
 | --- | --- |
 | Definition ID and revision | The authored equation and its history |
@@ -113,6 +120,25 @@ currency, valuation instant and treatment of missing constituents.
 Use literals for mathematical structure. An economic choice such as a
 minimum order, a target weight or a day-count convention must resolve to a
 named catalogue entry even if it is constant in one build.
+
+### Compile-time facts
+
+The [type checker](../../crates/millrace-type-checker) computes operand
+compatibility and result types over semantic IR. The optional
+[value pass](../../crates/millrace-value-analysis) borrows the same
+validated selection. It tracks exact literals and fixed inputs, positivity
+from binding domains, and positive sums and products. A branch retains
+only facts justified on both arms. Unselected expressions have no table
+entry. A selected expression with insufficient evidence has an unknown
+value. Neither case establishes a contradiction.
+
+Follow direct operand edges, including each guard and both arms, to the
+typed bindings and their assumption revisions. These are conservative
+dependencies. Finding a minimal proof requires separate reasoning. A fact
+holds on successful evaluation and cannot by itself justify eliminating
+an overflow check or forcing an inactive arm. Future conditional facts must
+record the path on which they hold. Intervals, finite sets, symbolic
+relations and contradictions are planned extensions.
 
 ### Partial functions and missing observations
 

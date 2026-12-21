@@ -1,0 +1,18 @@
+[package]
+name = "millrace-compilation"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+millrace-core.workspace = true
+millrace-dependency-analysis.workspace = true
+millrace-diagnostics.workspace = true
+millrace-execution-ir.workspace = true
+millrace-lowering.workspace = true
+millrace-model-ir.workspace = true
+millrace-type-checker.workspace = true

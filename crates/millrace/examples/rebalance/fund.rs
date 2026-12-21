@@ -3,11 +3,11 @@
 use std::error::Error;
 
 use millrace::BinaryOp::{Add, Divide, Max, Multiply, Subtract};
-use millrace::Operand::{Input as Read, Result as FromRoot};
+use millrace::Operand::{Expression as Ref, Input as Read};
 use millrace::{
     Access, Assumption, AssumptionId, AssumptionRef, Binding, Category, ColumnId, Currency,
-    Expression, Input, InputId, InstrumentId, Model, QuantityType, RootId, Scalar, Source, Unit,
-    ValueType,
+    Expression, ExpressionId, Input, InputId, InstrumentId, Model, QuantityType, RootId, Scalar,
+    Source, Unit, ValueType,
 };
 
 pub const WEALTH: InputId = InputId(1);
@@ -21,25 +21,25 @@ const RETURN_B: InputId = InputId(8);
 const FLOWS: InputId = InputId(9);
 pub const B: InstrumentId = InstrumentId(2);
 
-const INITIAL_A: RootId = RootId(1);
-const GAIN_A: RootId = RootId(2);
-const MARKED_WEALTH: RootId = RootId(3);
-const TARGET_B: RootId = RootId(4);
-const CURRENT_B: RootId = RootId(5);
-pub const ADJUSTMENT: RootId = RootId(6);
-const ZERO_MONEY: RootId = RootId(7);
-const PURCHASE: RootId = RootId(8);
-const COST: RootId = RootId(9);
-const FRACTIONAL_LOTS: RootId = RootId(10);
-const WHOLE_LOTS: RootId = RootId(11);
-const ZERO_LOTS: RootId = RootId(12);
-pub const LOTS: RootId = RootId(13);
-pub const SHARES: RootId = RootId(14);
-const INITIAL_B: RootId = RootId(15);
-const GAIN_B: RootId = RootId(16);
-const AFTER_A: RootId = RootId(17);
-const AFTER_B: RootId = RootId(18);
-pub const OUTPUTS: [RootId; 3] = [ADJUSTMENT, LOTS, SHARES];
+const INITIAL_A: ExpressionId = ExpressionId(1);
+const GAIN_A: ExpressionId = ExpressionId(2);
+const MARKED_WEALTH: ExpressionId = ExpressionId(3);
+const TARGET_B: ExpressionId = ExpressionId(4);
+const CURRENT_B: ExpressionId = ExpressionId(5);
+pub const ADJUSTMENT: ExpressionId = ExpressionId(6);
+const ZERO_MONEY: ExpressionId = ExpressionId(7);
+const PURCHASE: ExpressionId = ExpressionId(8);
+pub const COST: ExpressionId = ExpressionId(9);
+const FRACTIONAL_LOTS: ExpressionId = ExpressionId(10);
+const WHOLE_LOTS: ExpressionId = ExpressionId(11);
+const ZERO_LOTS: ExpressionId = ExpressionId(12);
+pub const LOTS: ExpressionId = ExpressionId(13);
+pub const SHARES: ExpressionId = ExpressionId(14);
+const INITIAL_B: ExpressionId = ExpressionId(15);
+const GAIN_B: ExpressionId = ExpressionId(16);
+const AFTER_A: ExpressionId = ExpressionId(17);
+const AFTER_B: ExpressionId = ExpressionId(18);
+pub const OUTPUTS: [RootId; 3] = [RootId(101), RootId(102), RootId(103)];
 
 pub fn model() -> Result<Model, Box<dyn Error>> {
     let mut model = Model::new();
@@ -137,7 +137,7 @@ pub fn model() -> Result<Model, Box<dyn Error>> {
         ),
     ] {
         let id = AssumptionId(input.0);
-        model.assumptions.insert(Assumption {
+        model.assume(Assumption {
             reference: AssumptionRef { id, revision: 1 },
             name: name.into(),
             category,
@@ -156,51 +156,36 @@ pub fn model() -> Result<Model, Box<dyn Error>> {
 
     let binary = Expression::binary;
     model.define(INITIAL_A, binary(Multiply, Read(WEALTH), Read(WEIGHT_A)))?;
-    model.define(
-        GAIN_A,
-        binary(Multiply, FromRoot(INITIAL_A), Read(RETURN_A)),
-    )?;
+    model.define(GAIN_A, binary(Multiply, Ref(INITIAL_A), Read(RETURN_A)))?;
     model.define(INITIAL_B, binary(Multiply, Read(WEALTH), Read(WEIGHT_B)))?;
-    model.define(
-        GAIN_B,
-        binary(Multiply, FromRoot(INITIAL_B), Read(RETURN_B)),
-    )?;
-    model.define(AFTER_A, binary(Add, Read(WEALTH), FromRoot(GAIN_A)))?;
-    model.define(AFTER_B, binary(Add, FromRoot(AFTER_A), FromRoot(GAIN_B)))?;
-    model.define(MARKED_WEALTH, binary(Add, FromRoot(AFTER_B), Read(FLOWS)))?;
+    model.define(GAIN_B, binary(Multiply, Ref(INITIAL_B), Read(RETURN_B)))?;
+    model.define(AFTER_A, binary(Add, Read(WEALTH), Ref(GAIN_A)))?;
+    model.define(AFTER_B, binary(Add, Ref(AFTER_A), Ref(GAIN_B)))?;
+    model.define(MARKED_WEALTH, binary(Add, Ref(AFTER_B), Read(FLOWS)))?;
     model.define(
         TARGET_B,
-        binary(Multiply, FromRoot(MARKED_WEALTH), Read(WEIGHT_B)),
+        binary(Multiply, Ref(MARKED_WEALTH), Read(WEIGHT_B)),
     )?;
-    model.define(
-        CURRENT_B,
-        binary(Add, FromRoot(INITIAL_B), FromRoot(GAIN_B)),
-    )?;
-    model.define(
-        ADJUSTMENT,
-        binary(Subtract, FromRoot(TARGET_B), FromRoot(CURRENT_B)),
-    )?;
+    model.define(CURRENT_B, binary(Add, Ref(INITIAL_B), Ref(GAIN_B)))?;
+    model.define(ADJUSTMENT, binary(Subtract, Ref(TARGET_B), Ref(CURRENT_B)))?;
 
     model.define(ZERO_MONEY, Expression::Zero(money))?;
-    model.define(
-        PURCHASE,
-        binary(Max, FromRoot(ZERO_MONEY), FromRoot(ADJUSTMENT)),
-    )?;
+    model.define(PURCHASE, binary(Max, Ref(ZERO_MONEY), Ref(ADJUSTMENT)))?;
     model.define(COST, binary(Multiply, Read(PRICE), Read(LOT_SIZE)))?;
-    model.define(
-        FRACTIONAL_LOTS,
-        binary(Divide, FromRoot(PURCHASE), FromRoot(COST)),
-    )?;
-    model.define(WHOLE_LOTS, Expression::Floor(FromRoot(FRACTIONAL_LOTS)))?;
+    model.define(FRACTIONAL_LOTS, binary(Divide, Ref(PURCHASE), Ref(COST)))?;
+    model.define(WHOLE_LOTS, Expression::Floor(Ref(FRACTIONAL_LOTS)))?;
     model.define(ZERO_LOTS, Expression::Zero(lots))?;
     model.define(
         LOTS,
         Expression::If {
             guard: Read(OPEN),
-            when_true: FromRoot(WHOLE_LOTS),
-            when_false: FromRoot(ZERO_LOTS),
+            when_true: Ref(WHOLE_LOTS),
+            when_false: Ref(ZERO_LOTS),
         },
     )?;
-    model.define(SHARES, binary(Multiply, FromRoot(LOTS), Read(LOT_SIZE)))?;
+    model.define(SHARES, binary(Multiply, Ref(LOTS), Read(LOT_SIZE)))?;
+    for (root, expression) in OUTPUTS.into_iter().zip([ADJUSTMENT, LOTS, SHARES]) {
+        model.output(root, expression)?;
+    }
     Ok(model)
 }

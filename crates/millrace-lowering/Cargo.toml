@@ -1,0 +1,15 @@
+[package]
+name = "millrace-lowering"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+millrace-core.workspace = true
+millrace-execution-ir.workspace = true
+millrace-expression-ir.workspace = true
+millrace-type-checker.workspace = true
