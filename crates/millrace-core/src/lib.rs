@@ -6,4 +6,4 @@ mod index;
 pub use identity::{
     AssumptionId, ColumnId, ExpressionId, InputId, InstrumentId, OperationId, RootId,
 };
-pub use index::Index;
+pub use index::InlineIndex;

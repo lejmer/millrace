@@ -2,4 +2,4 @@
 
 mod model;
 
-pub use model::{Input, ModelIr};
+pub use model::{InputIr, ModelIr};

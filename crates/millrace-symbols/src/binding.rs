@@ -8,90 +8,90 @@ pub struct AssumptionRef {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Access {
+pub enum InputAccess {
     Readable,
     Restricted,
 }
 
 /// Exact input representation. The unit comes from the declaration.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Scalar {
+pub enum ScalarValue {
     Boolean(bool),
     Integer(i64),
     Ratio { numerator: i64, denominator: i64 },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Source {
+pub enum BindingSource {
     Column(ColumnId),
-    Fixed(Scalar),
+    Fixed(ScalarValue),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Binding {
+pub struct InputBinding {
     pub ty: ValueType,
-    pub source: Source,
-    pub access: Access,
+    pub source: BindingSource,
+    pub access: InputAccess,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum DomainError {
+pub enum InputDomainError {
     WrongType,
     NonPositiveDenominator,
     InvalidLotSize,
     NonPositivePrice,
 }
 
-impl Binding {
+impl InputBinding {
     pub fn column(column: ColumnId, ty: impl Into<ValueType>) -> Self {
         Self {
             ty: ty.into(),
-            source: Source::Column(column),
-            access: Access::Readable,
+            source: BindingSource::Column(column),
+            access: InputAccess::Readable,
         }
     }
 
     /// Check declarations during compilation, including any fixed value.
     #[inline]
-    pub fn validate(self) -> Result<(), DomainError> {
+    pub fn validate(self) -> Result<(), InputDomainError> {
         if let ValueType::Quantity(q) = self.ty
             && matches!(q.unit, Unit::SharesPerLot(_))
             && q.domain != NumberDomain::Integer
         {
-            return Err(DomainError::InvalidLotSize);
+            return Err(InputDomainError::InvalidLotSize);
         }
-        if let Source::Fixed(value) = self.source {
+        if let BindingSource::Fixed(value) = self.source {
             self.check_value(value)?;
         }
         Ok(())
     }
 
     /// Apply the same domain rules to a future instance value before execution.
-    pub fn check_value(self, value: Scalar) -> Result<(), DomainError> {
+    pub fn check_value(self, value: ScalarValue) -> Result<(), InputDomainError> {
         let ValueType::Quantity(quantity) = self.ty else {
             return match value {
-                Scalar::Boolean(_) => Ok(()),
-                _ => Err(DomainError::WrongType),
+                ScalarValue::Boolean(_) => Ok(()),
+                _ => Err(InputDomainError::WrongType),
             };
         };
         let numerator = match value {
-            Scalar::Integer(n) => n,
-            Scalar::Ratio {
+            ScalarValue::Integer(n) => n,
+            ScalarValue::Ratio {
                 numerator,
                 denominator,
             } if quantity.domain == NumberDomain::Rational => {
                 if denominator <= 0 {
-                    return Err(DomainError::NonPositiveDenominator);
+                    return Err(InputDomainError::NonPositiveDenominator);
                 }
                 numerator
             }
-            _ => return Err(DomainError::WrongType),
+            _ => return Err(InputDomainError::WrongType),
         };
         match quantity.unit {
             Unit::SharesPerLot(_) if numerator <= 0 || quantity.domain != NumberDomain::Integer => {
-                Err(DomainError::InvalidLotSize)
+                Err(InputDomainError::InvalidLotSize)
             }
-            Unit::Price(_, _) if numerator <= 0 => Err(DomainError::NonPositivePrice),
+            Unit::Price(_, _) if numerator <= 0 => Err(InputDomainError::NonPositivePrice),
             _ => Ok(()),
         }
     }

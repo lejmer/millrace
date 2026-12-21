@@ -1,78 +1,79 @@
 use millrace_core::{ColumnId, ExpressionId, InputId, RootId};
-use millrace_expression_ir::BinaryOp;
+use millrace_expression_ir::BinaryOperator;
 use millrace_symbols::{
-    AssumptionRef, Binding, DomainError, QuantityType, Scalar, Source, ValueType,
+    AssumptionRef, BindingSource, InputBinding, InputDomainError, QuantityType, ScalarValue,
+    ValueType,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct InputSlot(pub usize);
+pub struct PlanInputSlot(pub usize);
 
-impl InputSlot {
+impl PlanInputSlot {
     pub fn index(self) -> usize {
         self.0
     }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct StepId(pub usize);
+pub struct PlanStepId(pub usize);
 
-impl StepId {
+impl PlanStepId {
     pub fn index(self) -> usize {
         self.0
     }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Value {
-    Input(InputSlot),
-    Result(StepId),
+pub enum PlanOperand {
+    Input(PlanInputSlot),
+    Result(PlanStepId),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PlanInput {
     pub id: InputId,
-    pub binding: Binding,
+    pub binding: InputBinding,
     pub assumption: Option<AssumptionRef>,
 }
 
 /// A dependency graph, not an eager instruction stream. Begin at each
 /// output. Branches demand the guard and only the selected arm per lane.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Operation {
+pub enum PlanOperation {
     Zero(QuantityType),
     One,
     Binary {
-        op: BinaryOp,
-        left: Value,
-        right: Value,
+        op: BinaryOperator,
+        left: PlanOperand,
+        right: PlanOperand,
     },
-    Floor(Value),
+    Floor(PlanOperand),
     Branch {
-        guard: Value,
-        when_true: Value,
-        when_false: Value,
+        guard: PlanOperand,
+        when_true: PlanOperand,
+        when_false: PlanOperand,
     },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Step {
+pub struct PlanStep {
     pub source: ExpressionId,
-    pub operation: Operation,
+    pub operation: PlanOperation,
     pub ty: ValueType,
 }
 
 /// Publish the named value to this logical destination after evaluation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Output {
+pub struct PlanOutput {
     pub root: RootId,
-    pub value: StepId,
+    pub step: PlanStepId,
 }
 
 #[derive(Debug, Eq, PartialEq)]
 pub struct ExecutionPlan {
     inputs: Box<[PlanInput]>,
-    steps: Box<[Step]>,
-    outputs: Box<[Output]>,
+    steps: Box<[PlanStep]>,
+    outputs: Box<[PlanOutput]>,
 }
 
 impl ExecutionPlan {
@@ -80,22 +81,22 @@ impl ExecutionPlan {
     /// refer to earlier definitions. Economic validation precedes lowering.
     pub fn from_parts(
         inputs: Box<[PlanInput]>,
-        steps: Box<[Step]>,
-        outputs: Box<[Output]>,
+        steps: Box<[PlanStep]>,
+        outputs: Box<[PlanOutput]>,
     ) -> Option<Self> {
-        if outputs.is_empty() || outputs.iter().any(|out| out.value.index() >= steps.len()) {
+        if outputs.is_empty() || outputs.iter().any(|out| out.step.index() >= steps.len()) {
             return None;
         }
         for (index, step) in steps.iter().enumerate() {
             let valid = |v| match v {
-                Value::Input(slot) => slot.index() < inputs.len(),
-                Value::Result(id) => id.index() < index,
+                PlanOperand::Input(slot) => slot.index() < inputs.len(),
+                PlanOperand::Result(id) => id.index() < index,
             };
             let ok = match step.operation {
-                Operation::Zero(_) | Operation::One => true,
-                Operation::Binary { left, right, .. } => valid(left) && valid(right),
-                Operation::Floor(value) => valid(value),
-                Operation::Branch {
+                PlanOperation::Zero(_) | PlanOperation::One => true,
+                PlanOperation::Binary { left, right, .. } => valid(left) && valid(right),
+                PlanOperation::Floor(value) => valid(value),
+                PlanOperation::Branch {
                     guard,
                     when_true,
                     when_false,
@@ -121,17 +122,17 @@ impl ExecutionPlan {
         &self.inputs
     }
 
-    pub fn steps(&self) -> &[Step] {
+    pub fn steps(&self) -> &[PlanStep] {
         &self.steps
     }
 
-    pub fn outputs(&self) -> &[Output] {
+    pub fn outputs(&self) -> &[PlanOutput] {
         &self.outputs
     }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum InstanceError {
+pub enum InstanceValidationError {
     MissingColumn {
         input: InputId,
         column: ColumnId,
@@ -139,7 +140,7 @@ pub enum InstanceError {
     InvalidValue {
         input: InputId,
         column: ColumnId,
-        reason: DomainError,
+        reason: InputDomainError,
     },
 }
 
@@ -147,22 +148,21 @@ impl ExecutionPlan {
     /// Check a candidate row at binding time. No evaluation or materialisation.
     pub fn validate_instance(
         &self,
-        mut read: impl FnMut(ColumnId) -> Option<Scalar>,
-    ) -> Result<(), InstanceError> {
+        mut read: impl FnMut(ColumnId) -> Option<ScalarValue>,
+    ) -> Result<(), InstanceValidationError> {
         for input in &self.inputs {
-            if let Source::Column(column) = input.binding.source {
-                let value = read(column).ok_or(InstanceError::MissingColumn {
+            if let BindingSource::Column(column) = input.binding.source {
+                let value = read(column).ok_or(InstanceValidationError::MissingColumn {
                     input: input.id,
                     column,
                 })?;
-                input
-                    .binding
-                    .check_value(value)
-                    .map_err(|reason| InstanceError::InvalidValue {
+                input.binding.check_value(value).map_err(|reason| {
+                    InstanceValidationError::InvalidValue {
                         input: input.id,
                         column,
                         reason,
-                    })?;
+                    }
+                })?;
             }
         }
         Ok(())

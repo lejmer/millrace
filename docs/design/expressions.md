@@ -45,8 +45,8 @@ invalid.
 In Rust, `ExpressionId` identifies a definition in Expression IR. Each
 `RootId` in Model IR names an output use pointing to one `ExpressionId`.
 Other expressions refer directly to the definition through
-`Operand::Expression`. The ordered operands distinguish two uses even in
-`x - x`. Several output roots may share one lowered step. A `StepId` is
+`OperandIr::Expression`. The ordered operands distinguish two uses even in
+`x - x`. Several output roots may share one lowered step. A `PlanStepId` is
 local to a plan and cannot identify the original definition across builds.
 
 | Identity | What it distinguishes |

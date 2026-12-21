@@ -182,7 +182,7 @@ were not instrumented. Changing the bindings requires recompilation.
 We rebuilt the same probe for the six-crate workspace and compared it with
 the executable from `677b3d1c` using the settings above. Six alternating
 rounds ran the original, the split with ordinary accessors and the split
-with `#[inline]` on `Model::input` and `Model::expression`. The table shows
+with `#[inline]` on the original input and expression accessors. The table shows
 the range of the six run medians in nanoseconds per compilation.
 
 | Subtraction | Original | Split, ordinary accessors | Split, inline hints retained |
@@ -226,7 +226,7 @@ premises. Each binding retains its catalogue ID and revision. The catalogue
 currently selects one revision per ID for the model. Time-dependent scope
 resolution and competing declarations remain future work.
 
-The M1.2 subtraction used `Expression::binary` with typed operand
+The subtraction example now uses `ExpressionIr::binary` with typed operand
 references. Inspect `inputs()`, `steps()` and `outputs()` on the plan.
 Start evaluation from the requested outputs. A branch demands its guard
 and the selected arm for each lane. Walking the step table eagerly would
@@ -297,23 +297,26 @@ cargo run --release -p millrace --example rebalance
 cargo bench -p millrace --bench compile
 ```
 
-1. Build `ModelIr` directly or borrow it from the Rust builder with
-   `model.ir()`. Use `model.define(expression_id, expression)` and
-   `model.output(root_id, expression_id)`. The example uses roots 101, 102
-   and 103 for expressions 6, 13 and 14.
-2. `analyze(model.ir(), &roots)` selects dependencies, resolves bindings
-   and checks permissions, types and units. Its `Validated` result borrows
-   this snapshot. Unselected definitions need not be complete. Multiple
-   analyses can coexist without rewriting the model.
-3. `analyze_values(&checked)` optionally derives facts. Inspect the positive
-   lot cost and follow its price and lot-size operands to both premise
-   revisions. Fixed values and unconditional positivity are supported.
-   Path-sensitive reasoning, proof search and persistent incremental
-   caches remain future work.
-4. `lower(&checked)` emits the plan. `compile_outputs(model.ir(), &roots)`
-   combines validation and lowering. A single result uses
-   `compile(model.ir(), root)`. Execution IR checks slot structure. Its
-   structural constructor alone provides no semantic certificate.
+The following examples use the current [compiler names](design/architecture.md#compiler-naming-rules).
+
+1. Build `ModelIr` directly or borrow it from a `ModelBuilder` with
+   `model.as_ir()`. Use `model.define_expression(expression_id, expression)` and
+   `model.declare_output(root_id, expression_id)`. The example uses roots
+   101, 102 and 103 for expressions 6, 13 and 14.
+2. `validate_outputs(model.as_ir(), &roots)` selects dependencies, resolves
+   bindings and checks permissions, types and units. Its `ValidatedModelSelection`
+   borrows this snapshot. Unselected definitions need not be complete.
+   Multiple selections can coexist without rewriting the model.
+3. `analyze_values(&selection)` optionally builds a `ValueFactTable`.
+   Use `facts.direct_operands(fund::COST)` to follow the positive lot cost
+   to its price and lot-size inputs and their premise revisions. Fixed values
+   and unconditional positivity are supported. Path-sensitive reasoning,
+   proof search and persistent incremental caches remain future work.
+4. `lower_to_execution_plan(&selection)` produces the plan.
+   `compile_outputs(model.as_ir(), &roots)` combines validation and lowering.
+   A single output uses `compile_output(model.as_ir(), root)`. Execution IR
+   checks slot structure. Its structural constructor alone provides no
+   semantic certificate.
 
 All 26 integration tests and one compile-fail doctest passed in debug
 and release. [Semantic tests](../crates/millrace/tests/semantic.rs)

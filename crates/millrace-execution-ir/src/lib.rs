@@ -3,5 +3,6 @@
 mod plan;
 
 pub use plan::{
-    ExecutionPlan, InputSlot, InstanceError, Operation, Output, PlanInput, Step, StepId, Value,
+    ExecutionPlan, InstanceValidationError, PlanInput, PlanInputSlot, PlanOperand, PlanOperation,
+    PlanOutput, PlanStep, PlanStepId,
 };

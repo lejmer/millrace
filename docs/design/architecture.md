@@ -453,6 +453,41 @@ Add each crate with its first implementation. No empty packages are required.
 | `millrace-protocol` | Versioned language-neutral command, observation and result schemas |
 | `millrace-cli` | Command-line operations through the same public contracts |
 
+### Compiler naming rules
+
+A reader importing two compiler stages into one module must be able to
+identify each representation from its type name. Apply these rules to
+public APIs, internal pass boundaries, examples and tests. The planned
+names below guide future work. Introduce them with the relevant feature.
+
+| Role | Naming rule | Examples |
+| --- | --- | --- |
+| Rust authoring | Name the object being built and end with `Builder` | `ModelBuilder` |
+| Syntax (planned) | End a syntax node with `Syntax` | `ExpressionSyntax`, `BinaryExpressionSyntax` |
+| Symbols | End declaration symbols with `Symbol`. Name structural types by meaning | `InputSymbol` (planned), `QuantityType`, `ValueType` |
+| Bound tree (planned) | Start a bound node with `Bound` | `BoundExpression`, `BoundBinaryExpression` |
+| Semantic IR | End a semantic node with `Ir` | `ModelIr`, `ExpressionIr`, `OperandIr`, `InputIr`, `AssumptionIr` |
+| Analysis | Name the subject and the scope of any guarantee | `ExpressionDependencyGraph`, `ResolvedInput`, `ValidatedModelSelection`, `ValueFactTable` |
+| Compilation (planned) | Reserve `Compilation` for the session coordinating passes | `Compilation`, `CompilationUnit` |
+| Execution IR | Use `ExecutionPlan` for the aggregate and `Plan` for its parts | `PlanStep`, `PlanOperation`, `PlanOperand`, `PlanOutput` |
+| Bytecode (planned) | Start backend-specific types with `Bytecode` | `BytecodeProgram`, `BytecodeInstruction` |
+
+- Qualifiers such as `Validated` need a subject. `ValidatedModelSelection`
+  covers only the requested roots and their reachable definitions. A
+  different selection from the same `ModelIr` may fail validation.
+- Keep shared identities and concepts stable across passes. A `PlanStep`
+  retains its source `ExpressionId`. Its `PlanStepId` is local to one plan.
+  Use `BinaryOperator` wherever the operator has the same meaning.
+- Name functions with a verb and subject. Use `resolve_input`,
+  `validate_outputs`, `analyze_values` and `compile_output`. Name the
+  destination of each lowering, such as `lower_to_semantic_ir` (planned)
+  and `lower_to_execution_plan`. Keep transformation names distinct from
+  queries such as `selection.expression_type(id)`.
+- Let a typed receiver supply context for conventional methods such as
+  `ModelBuilder::new`, `ExpressionIr::binary` and `ValueFactTable::get`.
+  Keep the representation visible in imports and re-exports. Avoid
+  shortening distinct types to a common `Expression` or `Value`.
+
 ### Dependency rules
 
 - Symbol data must be usable without syntax, binding or checking. Represent

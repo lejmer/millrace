@@ -2,4 +2,6 @@
 
 mod graph;
 
-pub use graph::{Definition, Dependencies, InputUse, dependencies};
+pub use graph::{
+    ExpressionDefinition, ExpressionDependencyGraph, FirstInputUse, collect_expression_dependencies,
+};

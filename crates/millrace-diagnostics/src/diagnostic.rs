@@ -2,25 +2,25 @@ use std::error::Error;
 use std::fmt;
 
 use millrace_core::{AssumptionId, ColumnId, ExpressionId, InputId, OperationId, RootId};
-use millrace_expression_ir::{BinaryOp, Operand};
-use millrace_symbols::{AssumptionRef, DomainError, QuantityType, ValueType};
+use millrace_expression_ir::{BinaryOperator, OperandIr};
+use millrace_symbols::{AssumptionRef, InputDomainError, QuantityType, ValueType};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BindingError {
     AccessDenied,
-    InvalidValue(DomainError),
+    InvalidValue(InputDomainError),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SemanticError {
-    InvalidGuard(Operand, ValueType),
+    InvalidGuard(OperandIr, ValueType),
     BranchTypes(ValueType, ValueType),
     InvalidFloor(ValueType),
     InvalidZero(QuantityType),
     TypeMismatch {
-        op: BinaryOp,
-        left: (Operand, ValueType),
-        right: (Operand, ValueType),
+        op: BinaryOperator,
+        left: (OperandIr, ValueType),
+        right: (OperandIr, ValueType),
     },
 }
 

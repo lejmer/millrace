@@ -3,4 +3,4 @@
 mod binary;
 mod check;
 
-pub use check::{Validated, check};
+pub use check::{ValidatedModelSelection, type_check_selection};

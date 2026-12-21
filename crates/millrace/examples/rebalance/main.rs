@@ -4,22 +4,22 @@ mod fund;
 
 use std::error::Error;
 
-use millrace::{Operand, analyze, analyze_values, lower};
+use millrace::{OperandIr, analyze_values, lower_to_execution_plan, validate_outputs};
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let model = fund::model()?;
-    let checked = analyze(model.ir(), &fund::OUTPUTS)?;
-    let facts = analyze_values(&checked);
-    let cost = facts.get(Operand::Expression(fund::COST)).unwrap();
+    let model = fund::build_model()?;
+    let selection = validate_outputs(model.as_ir(), &fund::OUTPUTS)?;
+    let facts = analyze_values(&selection);
+    let cost = facts.get(OperandIr::Expression(fund::COST)).unwrap();
     println!("Lot cost on valid inputs: {cost:?}");
-    for operand in facts.premises(fund::COST).unwrap() {
+    for operand in facts.direct_operands(fund::COST).unwrap() {
         println!("  {operand:?}");
     }
-    let plan = lower(&checked);
+    let plan = lower_to_execution_plan(&selection);
     println!("Inputs");
     for (slot, input) in plan.inputs().iter().enumerate() {
         let premise = model
-            .ir()
+            .as_ir()
             .assumptions
             .get(input.assumption.unwrap().id)
             .unwrap();

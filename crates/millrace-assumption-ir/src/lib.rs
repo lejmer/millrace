@@ -2,4 +2,4 @@
 
 mod catalogue;
 
-pub use catalogue::{Assumption, Catalogue, Category, DuplicateAssumption};
+pub use catalogue::{AssumptionCatalogue, AssumptionCategory, AssumptionIr, DuplicateAssumption};

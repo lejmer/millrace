@@ -2,4 +2,4 @@
 
 mod lower;
 
-pub use lower::lower;
+pub use lower::lower_to_execution_plan;

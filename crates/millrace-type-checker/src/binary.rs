@@ -1,17 +1,23 @@
-use millrace_expression_ir::BinaryOp;
+use millrace_expression_ir::BinaryOperator;
 use millrace_symbols::{NumberDomain, QuantityType, Unit, ValueType};
 
 /// Resolve a signature without evaluating either operand. Division
 /// produces an exact ratio and retains a guarded nonzero obligation.
-pub(crate) fn result_type(op: BinaryOp, left: ValueType, right: ValueType) -> Option<ValueType> {
+pub(crate) fn binary_result_type(
+    op: BinaryOperator,
+    left: ValueType,
+    right: ValueType,
+) -> Option<ValueType> {
     let (ValueType::Quantity(a), ValueType::Quantity(b)) = (left, right) else {
         return None;
     };
     match op {
-        BinaryOp::Add | BinaryOp::Subtract | BinaryOp::Max => (a == b).then_some(left),
-        BinaryOp::Greater => (a == b).then_some(ValueType::Boolean),
-        BinaryOp::Multiply => {
-            let unit = product(a.unit, b.unit).or_else(|| product(b.unit, a.unit))?;
+        BinaryOperator::Add | BinaryOperator::Subtract | BinaryOperator::Max => {
+            (a == b).then_some(left)
+        }
+        BinaryOperator::Greater => (a == b).then_some(ValueType::Boolean),
+        BinaryOperator::Multiply => {
+            let unit = product_unit(a.unit, b.unit).or_else(|| product_unit(b.unit, a.unit))?;
             let domain = if a.domain == NumberDomain::Integer && b.domain == NumberDomain::Integer {
                 NumberDomain::Integer
             } else {
@@ -19,11 +25,13 @@ pub(crate) fn result_type(op: BinaryOp, left: ValueType, right: ValueType) -> Op
             };
             Some(QuantityType { domain, unit }.into())
         }
-        BinaryOp::Divide => Some(QuantityType::rational(quotient(a.unit, b.unit)?).into()),
+        BinaryOperator::Divide => {
+            Some(QuantityType::rational(quotient_unit(a.unit, b.unit)?).into())
+        }
     }
 }
 
-fn product(a: Unit, b: Unit) -> Option<Unit> {
+fn product_unit(a: Unit, b: Unit) -> Option<Unit> {
     match (a, b) {
         (Unit::Scalar, unit) => Some(unit),
         (Unit::Price(currency, i), Unit::Shares(j)) if i == j => Some(Unit::Money(currency)),
@@ -36,7 +44,7 @@ fn product(a: Unit, b: Unit) -> Option<Unit> {
     }
 }
 
-fn quotient(a: Unit, b: Unit) -> Option<Unit> {
+fn quotient_unit(a: Unit, b: Unit) -> Option<Unit> {
     match (a, b) {
         (unit, Unit::Scalar) => Some(unit),
         (Unit::Money(c), Unit::Price(d, i)) if c == d => Some(Unit::Shares(i)),

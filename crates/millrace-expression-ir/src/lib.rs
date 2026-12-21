@@ -2,4 +2,4 @@
 
 mod expression;
 
-pub use expression::{BinaryOp, Expression, Operand};
+pub use expression::{BinaryOperator, ExpressionIr, OperandIr};

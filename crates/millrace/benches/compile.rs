@@ -7,8 +7,9 @@ use std::hint::black_box;
 use std::time::Instant;
 
 use millrace::{
-    BinaryOp, Currency, ExecutionPlan, Expression, ExpressionId, InputId, Model, NumberDomain,
-    Operand, QuantityType, RootId, Unit, analyze, analyze_values, compile_outputs, lower,
+    BinaryOperator, Currency, ExecutionPlan, ExpressionId, ExpressionIr, InputId, ModelBuilder,
+    NumberDomain, OperandIr, QuantityType, RootId, Unit, analyze_values, compile_outputs,
+    lower_to_execution_plan, validate_outputs,
 };
 
 const RESULT: RootId = RootId(1);
@@ -16,9 +17,9 @@ const WARMUP: usize = 10_000;
 const ITERATIONS: usize = 500_000;
 const REPETITIONS: usize = 7;
 
-fn measure(label: &str, model: &Model, roots: &[RootId], iterations: usize) {
+fn measure(label: &str, model: &ModelBuilder, roots: &[RootId], iterations: usize) {
     sample(label, iterations, || {
-        let _ = black_box(compile_outputs(black_box(model.ir()), roots));
+        let _ = black_box(compile_outputs(black_box(model.as_ir()), roots));
     });
 }
 
@@ -44,16 +45,16 @@ fn sample(label: &str, iterations: usize, work: impl Fn()) {
     );
 }
 
-fn subtraction() -> Model {
-    let mut model = Model::new();
-    model.output(RESULT, ExpressionId(101)).unwrap();
+fn build_subtraction_model() -> ModelBuilder {
+    let mut model = ModelBuilder::new();
+    model.declare_output(RESULT, ExpressionId(101)).unwrap();
     model
-        .define(
+        .define_expression(
             ExpressionId(101),
-            Expression::binary(
-                BinaryOp::Subtract,
-                Operand::Input(InputId(42)),
-                Operand::Input(InputId(17)),
+            ExpressionIr::binary(
+                BinaryOperator::Subtract,
+                OperandIr::Input(InputId(42)),
+                OperandIr::Input(InputId(17)),
             ),
         )
         .unwrap();
@@ -69,35 +70,35 @@ fn main() {
         unit: Unit::Money(Currency::EUR),
         ..sek
     };
-    let mut valid = subtraction();
-    valid.bind(InputId(42), sek).unwrap();
-    valid.bind(InputId(17), sek).unwrap();
+    let mut valid = build_subtraction_model();
+    valid.bind_quantity_column(InputId(42), sek).unwrap();
+    valid.bind_quantity_column(InputId(17), sek).unwrap();
     report(&valid, &[RESULT]);
     measure("valid", &valid, &[RESULT], ITERATIONS);
 
-    let mut invalid = subtraction();
-    invalid.bind(InputId(42), sek).unwrap();
+    let mut invalid = build_subtraction_model();
+    invalid.bind_quantity_column(InputId(42), sek).unwrap();
     measure("unbound", &invalid, &[RESULT], ITERATIONS);
-    invalid.bind(InputId(17), eur).unwrap();
+    invalid.bind_quantity_column(InputId(17), eur).unwrap();
     measure("mismatched", &invalid, &[RESULT], ITERATIONS);
 
-    let fund = fund::model().unwrap();
+    let fund = fund::build_model().unwrap();
     report(&fund, &fund::OUTPUTS);
     measure("fund", &fund, &fund::OUTPUTS, 50_000);
-    let checked = analyze(fund.ir(), &fund::OUTPUTS).unwrap();
+    let selection = validate_outputs(fund.as_ir(), &fund::OUTPUTS).unwrap();
     sample("fund validation", 50_000, || {
-        let _ = black_box(analyze(black_box(fund.ir()), &fund::OUTPUTS));
+        let _ = black_box(validate_outputs(black_box(fund.as_ir()), &fund::OUTPUTS));
     });
     sample("fund value analysis", 50_000, || {
-        black_box(analyze_values(black_box(&checked)));
+        black_box(analyze_values(black_box(&selection)));
     });
     sample("fund lowering", 50_000, || {
-        black_box(lower(black_box(&checked)));
+        black_box(lower_to_execution_plan(black_box(&selection)));
     });
 }
 
-fn report(model: &Model, roots: &[RootId]) {
-    let plan = compile_outputs(model.ir(), roots).unwrap();
+fn report(model: &ModelBuilder, roots: &[RootId]) {
+    let plan = compile_outputs(model.as_ir(), roots).unwrap();
     println!(
         "Plan size {} bytes inline, {} bytes of inputs, {} bytes of steps, {} bytes of outputs, {} allocated bytes",
         size_of::<ExecutionPlan>(),

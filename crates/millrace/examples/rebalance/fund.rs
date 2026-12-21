@@ -2,12 +2,11 @@
 
 use std::error::Error;
 
-use millrace::BinaryOp::{Add, Divide, Max, Multiply, Subtract};
-use millrace::Operand::{Expression as Ref, Input as Read};
+use millrace::BinaryOperator::{Add, Divide, Max, Multiply, Subtract};
 use millrace::{
-    Access, Assumption, AssumptionId, AssumptionRef, Binding, Category, ColumnId, Currency,
-    Expression, ExpressionId, Input, InputId, InstrumentId, Model, QuantityType, RootId, Scalar,
-    Source, Unit, ValueType,
+    AssumptionCategory, AssumptionId, AssumptionIr, AssumptionRef, BindingSource, ColumnId,
+    Currency, ExpressionId, ExpressionIr, InputAccess, InputBinding, InputId, InputIr,
+    InstrumentId, ModelBuilder, OperandIr, QuantityType, RootId, ScalarValue, Unit, ValueType,
 };
 
 pub const WEALTH: InputId = InputId(1);
@@ -41,8 +40,8 @@ const AFTER_A: ExpressionId = ExpressionId(17);
 const AFTER_B: ExpressionId = ExpressionId(18);
 pub const OUTPUTS: [RootId; 3] = [RootId(101), RootId(102), RootId(103)];
 
-pub fn model() -> Result<Model, Box<dyn Error>> {
-    let mut model = Model::new();
+pub fn build_model() -> Result<ModelBuilder, Box<dyn Error>> {
+    let mut model = ModelBuilder::new();
     let money = QuantityType::rational(Unit::Money(Currency::SEK));
     let ratio = QuantityType::rational(Unit::Scalar);
     let price = QuantityType::rational(Unit::Price(Currency::SEK, B));
@@ -51,13 +50,13 @@ pub fn model() -> Result<Model, Box<dyn Error>> {
 
     // The logical columns use exact amounts in ore, unit fractions for weights,
     // a signed ratio for A's return, whole shares per lot and a Boolean guard.
-    let fixed_zero = Source::Fixed(Scalar::Integer(0));
-    let column = |input: InputId| Source::Column(ColumnId(input.0));
+    let fixed_zero = BindingSource::Fixed(ScalarValue::Integer(0));
+    let column = |input: InputId| BindingSource::Column(ColumnId(input.0));
     for (input, name, category, statement, rationale, ty, source) in [
         (
             WEALTH,
             "fund.initial",
-            Category::InitialCondition,
+            AssumptionCategory::InitialCondition,
             "Start at target weights",
             "Set both initial positions",
             money.into(),
@@ -66,7 +65,7 @@ pub fn model() -> Result<Model, Box<dyn Error>> {
         (
             WEIGHT_A,
             "fund.weights.A",
-            Category::Behaviour,
+            AssumptionCategory::Behaviour,
             "Maintain A weight",
             "Determine exposure to A",
             ratio.into(),
@@ -75,7 +74,7 @@ pub fn model() -> Result<Model, Box<dyn Error>> {
         (
             WEIGHT_B,
             "fund.weights.B",
-            Category::Behaviour,
+            AssumptionCategory::Behaviour,
             "Maintain B weight",
             "Set the target after revaluation",
             ratio.into(),
@@ -84,7 +83,7 @@ pub fn model() -> Result<Model, Box<dyn Error>> {
         (
             RETURN_A,
             "shock.A",
-            Category::Scenario,
+            AssumptionCategory::Scenario,
             "Simple return on A",
             "Vary the cross-asset shock",
             ratio.into(),
@@ -93,7 +92,7 @@ pub fn model() -> Result<Model, Box<dyn Error>> {
         (
             PRICE,
             "venue.B.price",
-            Category::Observation,
+            AssumptionCategory::Observation,
             "Positive B mark per share",
             "Value the lot at decision time",
             price.into(),
@@ -102,7 +101,7 @@ pub fn model() -> Result<Model, Box<dyn Error>> {
         (
             LOT_SIZE,
             "venue.B.lot_size",
-            Category::InstitutionalRule,
+            AssumptionCategory::InstitutionalRule,
             "Positive whole shares per lot",
             "Quantise submitted demand",
             grid.into(),
@@ -111,7 +110,7 @@ pub fn model() -> Result<Model, Box<dyn Error>> {
         (
             OPEN,
             "access.open",
-            Category::InstitutionalRule,
+            AssumptionCategory::InstitutionalRule,
             "Venue permits submission",
             "Gate orders independently of desired trades",
             ValueType::Boolean,
@@ -120,7 +119,7 @@ pub fn model() -> Result<Model, Box<dyn Error>> {
         (
             RETURN_B,
             "shock.B",
-            Category::Scenario,
+            AssumptionCategory::Scenario,
             "B earns zero",
             "Isolate the move in A",
             ratio.into(),
@@ -129,7 +128,7 @@ pub fn model() -> Result<Model, Box<dyn Error>> {
         (
             FLOWS,
             "fund.flows",
-            Category::Scenario,
+            AssumptionCategory::Scenario,
             "No cash interest, fees or external flows",
             "Isolate revaluation",
             money.into(),
@@ -137,7 +136,7 @@ pub fn model() -> Result<Model, Box<dyn Error>> {
         ),
     ] {
         let id = AssumptionId(input.0);
-        model.assume(Assumption {
+        model.declare_assumption(AssumptionIr {
             reference: AssumptionRef { id, revision: 1 },
             name: name.into(),
             category,
@@ -145,47 +144,137 @@ pub fn model() -> Result<Model, Box<dyn Error>> {
             rationale: rationale.into(),
             scope: "fund rebalance decision".into(),
             origin: file!().into(),
-            binding: Binding {
+            binding: InputBinding {
                 ty,
                 source,
-                access: Access::Readable,
+                access: InputAccess::Readable,
             },
         })?;
-        model.declare(input, Input::Assumption(id))?;
+        model.declare_input(input, InputIr::Assumption(id))?;
     }
 
-    let binary = Expression::binary;
-    model.define(INITIAL_A, binary(Multiply, Read(WEALTH), Read(WEIGHT_A)))?;
-    model.define(GAIN_A, binary(Multiply, Ref(INITIAL_A), Read(RETURN_A)))?;
-    model.define(INITIAL_B, binary(Multiply, Read(WEALTH), Read(WEIGHT_B)))?;
-    model.define(GAIN_B, binary(Multiply, Ref(INITIAL_B), Read(RETURN_B)))?;
-    model.define(AFTER_A, binary(Add, Read(WEALTH), Ref(GAIN_A)))?;
-    model.define(AFTER_B, binary(Add, Ref(AFTER_A), Ref(GAIN_B)))?;
-    model.define(MARKED_WEALTH, binary(Add, Ref(AFTER_B), Read(FLOWS)))?;
-    model.define(
-        TARGET_B,
-        binary(Multiply, Ref(MARKED_WEALTH), Read(WEIGHT_B)),
+    let binary = ExpressionIr::binary;
+    model.define_expression(
+        INITIAL_A,
+        binary(
+            Multiply,
+            OperandIr::Input(WEALTH),
+            OperandIr::Input(WEIGHT_A),
+        ),
     )?;
-    model.define(CURRENT_B, binary(Add, Ref(INITIAL_B), Ref(GAIN_B)))?;
-    model.define(ADJUSTMENT, binary(Subtract, Ref(TARGET_B), Ref(CURRENT_B)))?;
+    model.define_expression(
+        GAIN_A,
+        binary(
+            Multiply,
+            OperandIr::Expression(INITIAL_A),
+            OperandIr::Input(RETURN_A),
+        ),
+    )?;
+    model.define_expression(
+        INITIAL_B,
+        binary(
+            Multiply,
+            OperandIr::Input(WEALTH),
+            OperandIr::Input(WEIGHT_B),
+        ),
+    )?;
+    model.define_expression(
+        GAIN_B,
+        binary(
+            Multiply,
+            OperandIr::Expression(INITIAL_B),
+            OperandIr::Input(RETURN_B),
+        ),
+    )?;
+    model.define_expression(
+        AFTER_A,
+        binary(Add, OperandIr::Input(WEALTH), OperandIr::Expression(GAIN_A)),
+    )?;
+    model.define_expression(
+        AFTER_B,
+        binary(
+            Add,
+            OperandIr::Expression(AFTER_A),
+            OperandIr::Expression(GAIN_B),
+        ),
+    )?;
+    model.define_expression(
+        MARKED_WEALTH,
+        binary(Add, OperandIr::Expression(AFTER_B), OperandIr::Input(FLOWS)),
+    )?;
+    model.define_expression(
+        TARGET_B,
+        binary(
+            Multiply,
+            OperandIr::Expression(MARKED_WEALTH),
+            OperandIr::Input(WEIGHT_B),
+        ),
+    )?;
+    model.define_expression(
+        CURRENT_B,
+        binary(
+            Add,
+            OperandIr::Expression(INITIAL_B),
+            OperandIr::Expression(GAIN_B),
+        ),
+    )?;
+    model.define_expression(
+        ADJUSTMENT,
+        binary(
+            Subtract,
+            OperandIr::Expression(TARGET_B),
+            OperandIr::Expression(CURRENT_B),
+        ),
+    )?;
 
-    model.define(ZERO_MONEY, Expression::Zero(money))?;
-    model.define(PURCHASE, binary(Max, Ref(ZERO_MONEY), Ref(ADJUSTMENT)))?;
-    model.define(COST, binary(Multiply, Read(PRICE), Read(LOT_SIZE)))?;
-    model.define(FRACTIONAL_LOTS, binary(Divide, Ref(PURCHASE), Ref(COST)))?;
-    model.define(WHOLE_LOTS, Expression::Floor(Ref(FRACTIONAL_LOTS)))?;
-    model.define(ZERO_LOTS, Expression::Zero(lots))?;
-    model.define(
+    model.define_expression(ZERO_MONEY, ExpressionIr::Zero(money))?;
+    model.define_expression(
+        PURCHASE,
+        binary(
+            Max,
+            OperandIr::Expression(ZERO_MONEY),
+            OperandIr::Expression(ADJUSTMENT),
+        ),
+    )?;
+    model.define_expression(
+        COST,
+        binary(
+            Multiply,
+            OperandIr::Input(PRICE),
+            OperandIr::Input(LOT_SIZE),
+        ),
+    )?;
+    model.define_expression(
+        FRACTIONAL_LOTS,
+        binary(
+            Divide,
+            OperandIr::Expression(PURCHASE),
+            OperandIr::Expression(COST),
+        ),
+    )?;
+    model.define_expression(
+        WHOLE_LOTS,
+        ExpressionIr::Floor(OperandIr::Expression(FRACTIONAL_LOTS)),
+    )?;
+    model.define_expression(ZERO_LOTS, ExpressionIr::Zero(lots))?;
+    model.define_expression(
         LOTS,
-        Expression::If {
-            guard: Read(OPEN),
-            when_true: Ref(WHOLE_LOTS),
-            when_false: Ref(ZERO_LOTS),
+        ExpressionIr::If {
+            guard: OperandIr::Input(OPEN),
+            when_true: OperandIr::Expression(WHOLE_LOTS),
+            when_false: OperandIr::Expression(ZERO_LOTS),
         },
     )?;
-    model.define(SHARES, binary(Multiply, Ref(LOTS), Read(LOT_SIZE)))?;
+    model.define_expression(
+        SHARES,
+        binary(
+            Multiply,
+            OperandIr::Expression(LOTS),
+            OperandIr::Input(LOT_SIZE),
+        ),
+    )?;
     for (root, expression) in OUTPUTS.into_iter().zip([ADJUSTMENT, LOTS, SHARES]) {
-        model.output(root, expression)?;
+        model.declare_output(root, expression)?;
     }
     Ok(model)
 }

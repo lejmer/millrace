@@ -1,8 +1,8 @@
 use std::error::Error;
 
 use millrace::{
-    BinaryOp, Currency, Expression, ExpressionId, InputId, Model, NumberDomain, Operand,
-    QuantityType, RootId, Unit, compile,
+    BinaryOperator, Currency, ExpressionId, ExpressionIr, InputId, ModelBuilder, NumberDomain,
+    OperandIr, QuantityType, RootId, Unit, compile_output,
 };
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -14,20 +14,20 @@ fn main() -> Result<(), Box<dyn Error>> {
         unit: Unit::Money(Currency::SEK),
     };
 
-    let mut model = Model::new();
-    model.bind(target_b, sek)?;
-    model.bind(current_b, sek)?;
+    let mut model = ModelBuilder::new();
+    model.bind_quantity_column(target_b, sek)?;
+    model.bind_quantity_column(current_b, sek)?;
     let difference = ExpressionId(100);
-    model.output(adjustment_b, difference)?;
-    model.define(
+    model.declare_output(adjustment_b, difference)?;
+    model.define_expression(
         difference,
-        Expression::binary(
-            BinaryOp::Subtract,
-            Operand::Input(target_b),
-            Operand::Input(current_b),
+        ExpressionIr::binary(
+            BinaryOperator::Subtract,
+            OperandIr::Input(target_b),
+            OperandIr::Input(current_b),
         ),
     )?;
-    let plan = compile(model.ir(), adjustment_b)?;
+    let plan = compile_output(model.as_ir(), adjustment_b)?;
 
     println!("target_B - current_B");
     for input in plan.inputs() {

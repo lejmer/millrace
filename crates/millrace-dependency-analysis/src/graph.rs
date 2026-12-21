@@ -1,18 +1,18 @@
-use millrace_core::{ExpressionId, Index, InputId, RootId};
+use millrace_core::{ExpressionId, InlineIndex, InputId, RootId};
 use millrace_diagnostics::CompileError;
-use millrace_expression_ir::{Expression, Operand};
+use millrace_expression_ir::{ExpressionIr, OperandIr};
 use millrace_model_ir::ModelIr;
 
 #[derive(Clone, Copy, Debug)]
-pub struct Definition<'a> {
+pub struct ExpressionDefinition<'a> {
     pub id: ExpressionId,
-    pub expression: &'a Expression,
+    pub expression: &'a ExpressionIr,
     /// First selected use, for deterministic diagnostics.
     pub root: RootId,
 }
 
 #[derive(Clone, Copy, Debug)]
-pub struct InputUse {
+pub struct FirstInputUse {
     pub id: InputId,
     pub expression: ExpressionId,
     pub root: RootId,
@@ -20,29 +20,29 @@ pub struct InputUse {
 
 /// A topological view of the selected roots, borrowing exactly one model.
 /// The expression operands retain every edge, including repeated uses.
-pub struct Dependencies<'a> {
+pub struct ExpressionDependencyGraph<'a> {
     model: &'a ModelIr,
-    nodes: Vec<Definition<'a>>,
-    reads: Vec<InputUse>,
+    nodes: Vec<ExpressionDefinition<'a>>,
+    reads: Vec<FirstInputUse>,
     roots: Vec<(RootId, ExpressionId)>,
     // None marks an open definition on the active dependency path.
-    positions: Index<ExpressionId, Option<usize>>,
-    inputs: Index<InputId, usize>,
+    positions: InlineIndex<ExpressionId, Option<usize>>,
+    inputs: InlineIndex<InputId, usize>,
 }
 
-impl<'a> Dependencies<'a> {
+impl<'a> ExpressionDependencyGraph<'a> {
     #[inline]
-    pub fn model(&self) -> &'a ModelIr {
+    pub fn model_ir(&self) -> &'a ModelIr {
         self.model
     }
 
     #[inline]
-    pub fn definitions(&self) -> &[Definition<'a>] {
+    pub fn definitions(&self) -> &[ExpressionDefinition<'a>] {
         &self.nodes
     }
 
     #[inline]
-    pub fn reads(&self) -> &[InputUse] {
+    pub fn first_input_uses(&self) -> &[FirstInputUse] {
         &self.reads
     }
 
@@ -52,7 +52,7 @@ impl<'a> Dependencies<'a> {
     }
 
     #[inline]
-    pub fn position(&self, id: ExpressionId) -> Option<usize> {
+    pub fn expression_index(&self, id: ExpressionId) -> Option<usize> {
         self.positions.get(id).flatten()
     }
 
@@ -62,30 +62,31 @@ impl<'a> Dependencies<'a> {
     }
 }
 
-enum Task<'a> {
+enum TraversalTask<'a> {
     Visit(ExpressionId),
     Read(ExpressionId, InputId),
-    Finish(Definition<'a>),
+    Finish(ExpressionDefinition<'a>),
 }
 
-pub fn dependencies<'a>(
+/// Walk the selected outputs in order and reject missing definitions or cycles.
+pub fn collect_expression_dependencies<'a>(
     model: &'a ModelIr,
     roots: &[RootId],
-) -> Result<Dependencies<'a>, CompileError> {
+) -> Result<ExpressionDependencyGraph<'a>, CompileError> {
     if roots.is_empty() {
         return Err(CompileError::EmptyOutputs);
     }
     // Bound initial reservations for sparse queries over large models.
     const INITIAL: usize = 32;
-    let mut graph = Dependencies {
+    let mut graph = ExpressionDependencyGraph {
         model,
         nodes: Vec::with_capacity(model.expressions.len().min(INITIAL)),
         reads: Vec::with_capacity(model.inputs.len().min(INITIAL)),
         roots: Vec::with_capacity(roots.len()),
-        positions: Index::default(),
-        inputs: Index::default(),
+        positions: InlineIndex::default(),
+        inputs: InlineIndex::default(),
     };
-    let mut outputs = Index::default();
+    let mut outputs = InlineIndex::default();
     let mut work = Vec::new();
     for &root in roots {
         if outputs.get(root).is_some() {
@@ -97,10 +98,10 @@ pub fn dependencies<'a>(
             .get(&root)
             .ok_or(CompileError::UnknownRoot(root))?;
         graph.roots.push((root, id));
-        work.push(Task::Visit(id));
+        work.push(TraversalTask::Visit(id));
         while let Some(task) = work.pop() {
             match task {
-                Task::Visit(id) => {
+                TraversalTask::Visit(id) => {
                     match graph.positions.get(id) {
                         Some(Some(_)) => continue,
                         Some(None) => return Err(CompileError::Cycle(id)),
@@ -115,29 +116,29 @@ pub fn dependencies<'a>(
                                 expression: id,
                             })?;
                     graph.positions.insert(id, None);
-                    work.push(Task::Finish(Definition {
+                    work.push(TraversalTask::Finish(ExpressionDefinition {
                         id,
                         root,
                         expression,
                     }));
                     for operand in expression.operands().rev() {
                         work.push(match operand {
-                            Operand::Input(input) => Task::Read(id, input),
-                            Operand::Expression(child) => Task::Visit(child),
+                            OperandIr::Input(input) => TraversalTask::Read(id, input),
+                            OperandIr::Expression(child) => TraversalTask::Visit(child),
                         });
                     }
                 }
-                Task::Read(expression, id) => {
+                TraversalTask::Read(expression, id) => {
                     if graph.inputs.get(id).is_none() {
                         graph.inputs.insert(id, graph.reads.len());
-                        graph.reads.push(InputUse {
+                        graph.reads.push(FirstInputUse {
                             root,
                             expression,
                             id,
                         });
                     }
                 }
-                Task::Finish(node) => {
+                TraversalTask::Finish(node) => {
                     graph.positions.insert(node.id, Some(graph.nodes.len()));
                     graph.nodes.push(node);
                 }

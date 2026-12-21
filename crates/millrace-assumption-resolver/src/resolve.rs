@@ -1,17 +1,17 @@
 use millrace_core::{ExpressionId, InputId, RootId};
 use millrace_diagnostics::CompileError;
-use millrace_model_ir::{Input, ModelIr};
-use millrace_symbols::{AssumptionRef, Binding};
+use millrace_model_ir::{InputIr, ModelIr};
+use millrace_symbols::{AssumptionRef, InputBinding};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ResolvedInput {
     pub id: InputId,
-    pub binding: Binding,
+    pub binding: InputBinding,
     pub assumption: Option<AssumptionRef>,
 }
 
 #[inline]
-pub fn resolve(
+pub fn resolve_input(
     model: &ModelIr,
     root: RootId,
     expression: ExpressionId,
@@ -23,8 +23,8 @@ pub fn resolve(
         input,
     })?;
     let (binding, assumption) = match *declaration {
-        Input::Direct(binding) => (binding, None),
-        Input::Assumption(id) => {
+        InputIr::Direct(binding) => (binding, None),
+        InputIr::Assumption(id) => {
             let premise = model
                 .assumptions
                 .get(id)

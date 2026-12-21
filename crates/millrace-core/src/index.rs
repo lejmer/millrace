@@ -4,12 +4,12 @@ use std::collections::BTreeMap;
 // inline, with a bounded scan even for a very large generated model.
 const INLINE: usize = 8;
 
-pub struct Index<K, V> {
+pub struct InlineIndex<K, V> {
     local: [Option<(K, V)>; INLINE],
     overflow: BTreeMap<K, V>,
 }
 
-impl<K: Copy, V: Copy> Default for Index<K, V> {
+impl<K: Copy, V: Copy> Default for InlineIndex<K, V> {
     fn default() -> Self {
         Self {
             local: [None; INLINE],
@@ -18,7 +18,7 @@ impl<K: Copy, V: Copy> Default for Index<K, V> {
     }
 }
 
-impl<K: Copy + Ord, V: Copy> Index<K, V> {
+impl<K: Copy + Ord, V: Copy> InlineIndex<K, V> {
     pub fn get(&self, key: K) -> Option<V> {
         for entry in &self.local {
             let (id, value) = (*entry)?;

@@ -2,23 +2,24 @@ use std::collections::btree_map::Entry;
 use std::error::Error;
 use std::fmt;
 
-use millrace_assumption_ir::{Assumption, DuplicateAssumption};
+use millrace_assumption_ir::{AssumptionIr, DuplicateAssumption};
 use millrace_core::{ColumnId, ExpressionId, InputId, RootId};
-use millrace_expression_ir::Expression;
-use millrace_model_ir::{Input, ModelIr};
-use millrace_symbols::{Binding, QuantityType};
+use millrace_expression_ir::ExpressionIr;
+use millrace_model_ir::{InputIr, ModelIr};
+use millrace_symbols::{InputBinding, QuantityType};
 
+/// Rust authoring interface for a model whose references may still be unresolved.
 #[derive(Debug, Default)]
-pub struct Model {
+pub struct ModelBuilder {
     ir: ModelIr,
 }
 
-impl Model {
+impl ModelBuilder {
     pub fn new() -> Self {
         Self::default()
     }
 
-    pub fn ir(&self) -> &ModelIr {
+    pub fn as_ir(&self) -> &ModelIr {
         &self.ir
     }
 
@@ -26,15 +27,23 @@ impl Model {
         self.ir
     }
 
-    pub fn assume(&mut self, premise: Assumption) -> Result<(), DuplicateAssumption> {
+    pub fn declare_assumption(&mut self, premise: AssumptionIr) -> Result<(), DuplicateAssumption> {
         self.ir.assumptions.insert(premise)
     }
 
-    pub fn bind(&mut self, id: InputId, quantity: QuantityType) -> Result<(), DuplicateInput> {
-        self.declare(id, Input::Direct(Binding::column(ColumnId(id.0), quantity)))
+    /// Declare a quantity input backed by the column with the same numeric ID.
+    pub fn bind_quantity_column(
+        &mut self,
+        id: InputId,
+        quantity: QuantityType,
+    ) -> Result<(), DuplicateInput> {
+        self.declare_input(
+            id,
+            InputIr::Direct(InputBinding::column(ColumnId(id.0), quantity)),
+        )
     }
 
-    pub fn declare(&mut self, id: InputId, input: Input) -> Result<(), DuplicateInput> {
+    pub fn declare_input(&mut self, id: InputId, input: InputIr) -> Result<(), DuplicateInput> {
         match self.ir.inputs.entry(id) {
             Entry::Vacant(entry) => {
                 entry.insert(input);
@@ -44,10 +53,10 @@ impl Model {
         }
     }
 
-    pub fn define(
+    pub fn define_expression(
         &mut self,
         id: ExpressionId,
-        expression: Expression,
+        expression: ExpressionIr,
     ) -> Result<(), DuplicateExpression> {
         match self.ir.expressions.entry(id) {
             Entry::Vacant(entry) => {
@@ -58,7 +67,12 @@ impl Model {
         }
     }
 
-    pub fn output(&mut self, root: RootId, expression: ExpressionId) -> Result<(), DuplicateRoot> {
+    /// Expose an expression under a distinct output root. Several roots can share it.
+    pub fn declare_output(
+        &mut self,
+        root: RootId,
+        expression: ExpressionId,
+    ) -> Result<(), DuplicateRoot> {
         match self.ir.roots.entry(root) {
             Entry::Vacant(entry) => {
                 entry.insert(expression);

@@ -1,21 +1,22 @@
 use millrace_execution_ir::{
-    ExecutionPlan, InputSlot, Operation, Output, PlanInput, Step, StepId, Value,
+    ExecutionPlan, PlanInput, PlanInputSlot, PlanOperand, PlanOperation, PlanOutput, PlanStep,
+    PlanStepId,
 };
-use millrace_expression_ir::{Expression, Operand};
-use millrace_type_checker::Validated;
+use millrace_expression_ir::{ExpressionIr, OperandIr};
+use millrace_type_checker::ValidatedModelSelection;
 
 /// Preserve the validated dependency order, branch edges and every output use.
 ///
-/// ```compile_fail
-/// use millrace_lowering::lower;
-/// use millrace_expression_ir::Expression;
-/// let unchecked = Expression::One;
-/// let _ = lower(&unchecked);
+/// ```compile_fail,E0308
+/// use millrace_lowering::lower_to_execution_plan;
+/// use millrace_expression_ir::ExpressionIr;
+/// let unchecked = ExpressionIr::One;
+/// let _ = lower_to_execution_plan(&unchecked);
 /// ```
-pub fn lower(checked: &Validated<'_>) -> ExecutionPlan {
-    let graph = checked.graph();
-    let inputs = checked
-        .bindings()
+pub fn lower_to_execution_plan(selection: &ValidatedModelSelection<'_>) -> ExecutionPlan {
+    let graph = selection.dependencies();
+    let inputs = selection
+        .resolved_inputs()
         .iter()
         .map(|input| PlanInput {
             id: input.id,
@@ -23,39 +24,39 @@ pub fn lower(checked: &Validated<'_>) -> ExecutionPlan {
             assumption: input.assumption,
         })
         .collect();
-    let step = |id| StepId(graph.position(id).expect("validated expression"));
-    let value = |operand| match operand {
-        Operand::Input(id) => {
-            Value::Input(InputSlot(graph.input_index(id).expect("validated input")))
-        }
-        Operand::Expression(id) => Value::Result(step(id)),
+    let plan_step_id = |id| PlanStepId(graph.expression_index(id).expect("validated expression"));
+    let plan_operand = |operand| match operand {
+        OperandIr::Input(id) => PlanOperand::Input(PlanInputSlot(
+            graph.input_index(id).expect("validated input"),
+        )),
+        OperandIr::Expression(id) => PlanOperand::Result(plan_step_id(id)),
     };
     let steps = graph
         .definitions()
         .iter()
-        .zip(checked.types())
+        .zip(selection.expression_types())
         .map(|(node, &ty)| {
             let operation = match *node.expression {
-                Expression::Zero(quantity) => Operation::Zero(quantity),
-                Expression::One => Operation::One,
-                Expression::Floor(input) => Operation::Floor(value(input)),
-                Expression::Binary { op, left, right } => Operation::Binary {
+                ExpressionIr::Zero(quantity) => PlanOperation::Zero(quantity),
+                ExpressionIr::One => PlanOperation::One,
+                ExpressionIr::Floor(input) => PlanOperation::Floor(plan_operand(input)),
+                ExpressionIr::Binary { op, left, right } => PlanOperation::Binary {
                     op,
-                    left: value(left),
-                    right: value(right),
+                    left: plan_operand(left),
+                    right: plan_operand(right),
                 },
-                Expression::If {
+                ExpressionIr::If {
                     guard,
                     when_true,
                     when_false,
-                } => Operation::Branch {
-                    guard: value(guard),
-                    when_true: value(when_true),
-                    when_false: value(when_false),
+                } => PlanOperation::Branch {
+                    guard: plan_operand(guard),
+                    when_true: plan_operand(when_true),
+                    when_false: plan_operand(when_false),
                 },
-                Expression::Custom { .. } => unreachable!("unsupported in validated models"),
+                ExpressionIr::Custom { .. } => unreachable!("unsupported in validated models"),
             };
-            Step {
+            PlanStep {
                 source: node.id,
                 operation,
                 ty,
@@ -65,9 +66,9 @@ pub fn lower(checked: &Validated<'_>) -> ExecutionPlan {
     let outputs = graph
         .roots()
         .iter()
-        .map(|&(root, id)| Output {
+        .map(|&(root, id)| PlanOutput {
             root,
-            value: step(id),
+            step: plan_step_id(id),
         })
         .collect();
     ExecutionPlan::from_parts(inputs, steps, outputs)

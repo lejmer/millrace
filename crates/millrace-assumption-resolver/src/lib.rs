@@ -2,4 +2,4 @@
 
 mod resolve;
 
-pub use resolve::{ResolvedInput, resolve};
+pub use resolve::{ResolvedInput, resolve_input};

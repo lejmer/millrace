@@ -1,20 +1,51 @@
 //! Public Rust API for authoring, analysing and compiling economic models.
+//!
+//! Validation covers only the requested outputs and their dependencies.
+//!
+//! ```
+//! use millrace::{
+//!     CompileError, ExecutionPlan, ExpressionId, ExpressionIr, ModelBuilder, ModelIr, RootId,
+//!     ValidatedModelSelection, lower_to_execution_plan, validate_outputs,
+//! };
+//!
+//! let mut builder = ModelBuilder::new();
+//! let ready = RootId(1);
+//! let pending = RootId(2);
+//! builder.define_expression(ExpressionId(10), ExpressionIr::One)?;
+//! builder.declare_output(ready, ExpressionId(10))?;
+//! builder.declare_output(pending, ExpressionId(20))?;
+//!
+//! let model: ModelIr = builder.into_ir();
+//! let selection: ValidatedModelSelection<'_> = validate_outputs(&model, &[ready])?;
+//! let plan: ExecutionPlan = lower_to_execution_plan(&selection);
+//! assert_eq!(plan.outputs()[0].root, ready);
+//! assert!(matches!(
+//!     validate_outputs(&model, &[ready, pending]),
+//!     Err(CompileError::UnknownExpression { root: RootId(2), expression: ExpressionId(20) })
+//! ));
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 
-pub use millrace_assumption_ir::{Assumption, Catalogue, Category, DuplicateAssumption};
-pub use millrace_compilation::{analyze, compile, compile_outputs, lower};
+pub use millrace_assumption_ir::{
+    AssumptionCatalogue, AssumptionCategory, AssumptionIr, DuplicateAssumption,
+};
+pub use millrace_compilation::{
+    compile_output, compile_outputs, lower_to_execution_plan, validate_outputs,
+};
 pub use millrace_core::{
     AssumptionId, ColumnId, ExpressionId, InputId, InstrumentId, OperationId, RootId,
 };
 pub use millrace_diagnostics::{BindingError, CompileError, SemanticError};
 pub use millrace_execution_ir::{
-    ExecutionPlan, InputSlot, InstanceError, Operation, Output, PlanInput, Step, StepId, Value,
+    ExecutionPlan, InstanceValidationError, PlanInput, PlanInputSlot, PlanOperand, PlanOperation,
+    PlanOutput, PlanStep, PlanStepId,
 };
-pub use millrace_expression_ir::{BinaryOp, Expression, Operand};
-pub use millrace_model::{DuplicateExpression, DuplicateInput, DuplicateRoot, Model};
-pub use millrace_model_ir::{Input, ModelIr};
+pub use millrace_expression_ir::{BinaryOperator, ExpressionIr, OperandIr};
+pub use millrace_model::{DuplicateExpression, DuplicateInput, DuplicateRoot, ModelBuilder};
+pub use millrace_model_ir::{InputIr, ModelIr};
 pub use millrace_symbols::{
-    Access, AssumptionRef, Binding, Currency, DomainError, NumberDomain, QuantityType, Scalar,
-    Source, Unit, ValueType,
+    AssumptionRef, BindingSource, Currency, InputAccess, InputBinding, InputDomainError,
+    NumberDomain, QuantityType, ScalarValue, Unit, ValueType,
 };
-pub use millrace_type_checker::Validated;
-pub use millrace_value_analysis::{Knowledge, ValueFacts, analyze_values};
+pub use millrace_type_checker::ValidatedModelSelection;
+pub use millrace_value_analysis::{ValueFact, ValueFactTable, analyze_values};

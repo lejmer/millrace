@@ -31,21 +31,28 @@ It prints the input columns, [assumptions](crates/millrace-assumption-ir),
 typed steps, venue guard and output destinations. The smaller subtraction
 example shows one operation. Both stop before numerical evaluation (M1.3).
 
-The [Rust builder](crates/millrace-model) constructs [Model IR](crates/millrace-model-ir).
-Define an [expression](crates/millrace-expression-ir) with `model.define(id, expression)`
-and expose it with `model.output(root, id)`. Multiple roots can use the same
-expression. Call `compile(model.ir(), root)` for one output or
-`compile_outputs(model.ir(), &roots)` for several.
+The [Rust builder](crates/millrace-model) `ModelBuilder` constructs
+[`ModelIr`](crates/millrace-model-ir). Use `model.define_expression(id, expression)`
+to add an [`ExpressionIr`](crates/millrace-expression-ir) and
+`model.declare_output(root, id)` to expose it. Multiple roots can share a
+definition. Call `compile_output(model.as_ir(), root)` for one output or
+`compile_outputs(model.as_ir(), &roots)` for several.
 
 To inspect the calculation before execution lowering, use the staged API
 shown in the [fund example](crates/millrace/examples/rebalance/main.rs).
 
 ```rust
-let checked = analyze(model.ir(), &fund::OUTPUTS)?;
-let facts = analyze_values(&checked);
-let cost = facts.get(Operand::Expression(fund::COST));
-let plan = lower(&checked);
+let model = fund::build_model()?;
+let selection = validate_outputs(model.as_ir(), &fund::OUTPUTS)?;
+let facts = analyze_values(&selection);
+let cost = facts.get(OperandIr::Expression(fund::COST));
+let plan = lower_to_execution_plan(&selection);
 ```
+
+The resulting `ValidatedModelSelection` covers the requested outputs and
+their dependencies. Other definitions may still be incomplete. The
+[compiler naming rules](docs/design/architecture.md#compiler-naming-rules)
+distinguish semantic IR, analysis results and execution plans.
 
 The fund's lot cost is positive on valid inputs because the price and lot
 size must both be positive. The [value analysis](crates/millrace-value-analysis)

@@ -1,20 +1,27 @@
 use millrace_core::RootId;
-use millrace_dependency_analysis::dependencies;
+use millrace_dependency_analysis::collect_expression_dependencies;
 use millrace_diagnostics::CompileError;
 use millrace_execution_ir::ExecutionPlan;
-use millrace_lowering::lower;
+use millrace_lowering::lower_to_execution_plan;
 use millrace_model_ir::ModelIr;
-use millrace_type_checker::{Validated, check};
+use millrace_type_checker::{ValidatedModelSelection, type_check_selection};
 
-/// Validate only reachable semantic IR. No execution plan is built here.
-pub fn analyze<'a>(model: &'a ModelIr, roots: &[RootId]) -> Result<Validated<'a>, CompileError> {
-    check(dependencies(model, roots)?)
+/// Validate the requested outputs and their transitive dependencies.
+/// Unreachable definitions can remain incomplete. Both arms of a reachable
+/// branch must type-check even when only one arm will run.
+pub fn validate_outputs<'a>(
+    model: &'a ModelIr,
+    roots: &[RootId],
+) -> Result<ValidatedModelSelection<'a>, CompileError> {
+    type_check_selection(collect_expression_dependencies(model, roots)?)
 }
 
-pub fn compile(model: &ModelIr, root: RootId) -> Result<ExecutionPlan, CompileError> {
+/// Validate and lower a single output with its dependencies.
+pub fn compile_output(model: &ModelIr, root: RootId) -> Result<ExecutionPlan, CompileError> {
     compile_outputs(model, &[root])
 }
 
+/// Validate and lower several outputs together, sharing common definitions.
 pub fn compile_outputs(model: &ModelIr, roots: &[RootId]) -> Result<ExecutionPlan, CompileError> {
-    Ok(lower(&analyze(model, roots)?))
+    Ok(lower_to_execution_plan(&validate_outputs(model, roots)?))
 }

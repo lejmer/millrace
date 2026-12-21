@@ -4,10 +4,10 @@ use std::error::Error;
 use std::fmt;
 
 use millrace_core::AssumptionId;
-use millrace_symbols::{AssumptionRef, Binding};
+use millrace_symbols::{AssumptionRef, InputBinding};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Category {
+pub enum AssumptionCategory {
     InitialCondition,
     Behaviour,
     Scenario,
@@ -16,26 +16,26 @@ pub enum Category {
 }
 
 #[derive(Debug)]
-pub struct Assumption {
+pub struct AssumptionIr {
     pub reference: AssumptionRef,
     pub name: String,
-    pub category: Category,
+    pub category: AssumptionCategory,
     pub statement: String,
     pub scope: String,
     pub origin: String,
     pub rationale: String,
-    pub binding: Binding,
+    pub binding: InputBinding,
 }
 
 /// One effective revision per premise for this model. Dynamic values may
 /// vary by instance without changing the declaration or its revision.
 #[derive(Debug, Default)]
-pub struct Catalogue {
-    entries: BTreeMap<AssumptionId, Assumption>,
+pub struct AssumptionCatalogue {
+    entries: BTreeMap<AssumptionId, AssumptionIr>,
 }
 
-impl Catalogue {
-    pub fn insert(&mut self, assumption: Assumption) -> Result<(), DuplicateAssumption> {
+impl AssumptionCatalogue {
+    pub fn insert(&mut self, assumption: AssumptionIr) -> Result<(), DuplicateAssumption> {
         let id = assumption.reference.id;
         match self.entries.entry(id) {
             Entry::Vacant(entry) => {
@@ -46,11 +46,11 @@ impl Catalogue {
         }
     }
 
-    pub fn get(&self, id: AssumptionId) -> Option<&Assumption> {
+    pub fn get(&self, id: AssumptionId) -> Option<&AssumptionIr> {
         self.entries.get(&id)
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = &Assumption> {
+    pub fn iter(&self) -> impl Iterator<Item = &AssumptionIr> {
         self.entries.values()
     }
 }

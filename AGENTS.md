@@ -14,6 +14,9 @@ Treat CPU work, memory growth and allocation behaviour as part of correctness.
 - Follow AR08 from the first implementation. Put each capability in its
   designated crate as soon as it has working code. Do not combine components
   temporarily or create empty crates for future work.
+- Apply the [compiler naming rules](docs/design/architecture.md#compiler-naming-rules).
+  Make the representation and scope of each guarantee visible at call
+  sites. Name pass functions by their action and subject or destination.
 - Put Rust packages under `crates/`. Keep `lib.rs` and parent modules thin.
   Use `name.rs` with `name/child.rs` for nested modules. Avoid `mod.rs`.
   Use the repository toolchain pin and inherit workspace package settings.

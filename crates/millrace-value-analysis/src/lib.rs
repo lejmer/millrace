@@ -2,4 +2,4 @@
 
 mod facts;
 
-pub use facts::{Knowledge, ValueFacts, analyze_values};
+pub use facts::{ValueFact, ValueFactTable, analyze_values};

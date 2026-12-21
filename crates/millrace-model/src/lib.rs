@@ -2,4 +2,4 @@
 
 mod model;
 
-pub use model::{DuplicateExpression, DuplicateInput, DuplicateRoot, Model};
+pub use model::{DuplicateExpression, DuplicateInput, DuplicateRoot, ModelBuilder};

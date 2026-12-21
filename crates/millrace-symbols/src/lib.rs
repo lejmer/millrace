@@ -3,5 +3,7 @@
 mod binding;
 mod quantity;
 
-pub use binding::{Access, AssumptionRef, Binding, DomainError, Scalar, Source};
+pub use binding::{
+    AssumptionRef, BindingSource, InputAccess, InputBinding, InputDomainError, ScalarValue,
+};
 pub use quantity::{Currency, NumberDomain, QuantityType, Unit, ValueType};

@@ -2,7 +2,7 @@ use millrace_core::{ExpressionId, InputId, OperationId};
 use millrace_symbols::QuantityType;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum BinaryOp {
+pub enum BinaryOperator {
     Add,
     Subtract,
     Multiply,
@@ -13,41 +13,41 @@ pub enum BinaryOp {
 
 /// Named expressions form a graph. A reference never embeds a copy of its subtree.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Operand {
+pub enum OperandIr {
     Input(InputId),
     Expression(ExpressionId),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Expression {
+pub enum ExpressionIr {
     Zero(QuantityType),
     One,
     Binary {
-        op: BinaryOp,
-        left: Operand,
-        right: Operand,
+        op: BinaryOperator,
+        left: OperandIr,
+        right: OperandIr,
     },
-    Floor(Operand),
+    Floor(OperandIr),
     If {
-        guard: Operand,
-        when_true: Operand,
-        when_false: Operand,
+        guard: OperandIr,
+        when_true: OperandIr,
+        when_false: OperandIr,
     },
     Custom {
         id: OperationId,
         version: u32,
-        argument: Operand,
+        argument: OperandIr,
     },
 }
 
-impl Expression {
-    pub fn binary(op: BinaryOp, left: Operand, right: Operand) -> Self {
+impl ExpressionIr {
+    pub fn binary(op: BinaryOperator, left: OperandIr, right: OperandIr) -> Self {
         Self::Binary { op, left, right }
     }
 
     /// The order also determines first use and diagnostic order.
     #[inline]
-    pub fn operands(self) -> impl DoubleEndedIterator<Item = Operand> {
+    pub fn operands(self) -> impl DoubleEndedIterator<Item = OperandIr> {
         match self {
             Self::Zero(_) | Self::One => [None; 3],
             Self::Binary { left, right, .. } => [Some(left), Some(right), None],
