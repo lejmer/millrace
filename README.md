@@ -47,7 +47,27 @@ The [numerical specification](docs/design/expressions.md#numerical-semantics)
 covers exact integers and ratios today, with floating-point and complex
 domains planned. The [VM design](docs/design/architecture.md#ar04-a-replaceable-kernel-backend)
 describes typed registers, broadcasting and lazy masked branches.
-M1.3.2 will introduce bytecode. The scalar adapter stays in tests.
+The scalar adapter stays in tests.
+
+## Inspect the bytecode format
+
+M1.3.2 defines [typed instructions and register banks](crates/millrace-bytecode).
+The [fund table](crates/millrace/tests/bytecode/rebalance.rs) maps 26
+hand-written instructions to the compiled plan. The signed adjustment is
+stored before the venue guard. Only the open arm computes the cost per lot,
+divides and rounds down. A [second table](crates/millrace/tests/bytecode/guards.rs)
+shows nested guards and two distinct outputs sharing a predicate.
+
+```sh
+cargo test --locked -p millrace-bytecode
+cargo test --locked -p millrace --test bytecode
+cargo test --locked --release -p millrace --test bytecode measure_tables -- --ignored --nocapture
+```
+
+The last command prints the instruction list, source identities and
+storage costs. The tables demonstrate what the format can express.
+[Automatic emission, verification and execution](docs/implementation.md#build-sequence)
+follow in M1.3.3–M1.3.5.
 
 ## Build and analyse a plan
 

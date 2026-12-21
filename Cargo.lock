@@ -14,6 +14,7 @@ version = "0.1.0"
 dependencies = [
  "millrace-assumption-ir",
  "millrace-backend",
+ "millrace-bytecode",
  "millrace-compilation",
  "millrace-core",
  "millrace-diagnostics",
@@ -53,6 +54,14 @@ dependencies = [
  "millrace-execution-ir",
  "millrace-numerics",
  "millrace-symbols",
+]
+
+[[package]]
+name = "millrace-bytecode"
+version = "0.1.0"
+dependencies = [
+ "millrace-execution-ir",
+ "millrace-numerics",
 ]
 
 [[package]]

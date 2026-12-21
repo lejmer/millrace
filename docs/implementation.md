@@ -1,6 +1,6 @@
 # Millrace implementation plan
 
-**Status** · M1.3.1 complete. Next is M1.3.2, the typed bytecode instruction set.
+**Status** · M1.3.2 complete. Next is M1.3.3, guarded emission and register allocation.
 
 The first proof of concept answers one question. **Can Millrace derive when
 a return in asset A triggers an order for asset B, execute the model, then
@@ -92,7 +92,7 @@ selection and emits immutable Execution IR.
 
 M1.3.1 introduces `millrace-backend` for the borrowed batch and worker
 contracts and `millrace-numerics` for bounded exact primitives.
-M1.3.2–M1.3.5 introduce `millrace-bytecode`,
+M1.3.2 adds `millrace-bytecode` for the format. M1.3.3–M1.3.5 introduce
 `millrace-bytecode-emitter`, `millrace-bytecode-verifier` and `millrace-vm`
 with the first working code for each. The independent adapter stays in
 integration tests. Shared code generation needs a demonstrated common
@@ -440,6 +440,80 @@ The explicit stack cannot exceed V entries. Repeated evaluation has no
 allocation sites. The fund uses 792 fixed bytes and 72 bytes per lane
 for staged values. This cost buys atomic test outputs for a whole call.
 Use bounded blocks when comparing with the VM.
+
+### M1.3.2 verification
+
+The [bytecode representation](../crates/millrace-bytecode) is independent
+of emission, verification and execution. Inspect the [format contract](design/architecture.md#ar04-a-replaceable-kernel-backend)
+and reproduce the checks with Rust 1.100.1.
+
+```sh
+git log -1 --format=%H --fixed-strings --grep="Implement M1.3.2 typed bytecode and source maps"
+cargo test --locked --workspace
+cargo test --locked --release --workspace
+cargo test --locked --release -p millrace --test bytecode measure_tables -- --ignored --nocapture
+cargo tree --locked -p millrace-bytecode --no-dedupe
+```
+
+Debug and release each passed 45 tests including three doctests. Both
+release probes also passed separately. The scalar adapter still runs
+directly against the execution plan.
+
+- The [fund table](../crates/millrace/tests/bytecode/rebalance.rs)
+  represents all 18 plan steps and all three output uses with 26
+  hand-written instructions. It preserves the venue guard, exact
+  integer promotion, scalar reads and output ordering.
+- The [nested guard table](../crates/millrace/tests/bytecode/guards.rs)
+  places division under two true arms and maps a shared predicate
+  to two different output roots. The source table rejects mismatched
+  lengths and out-of-range step and demand references.
+- The [layout tests](../crates/millrace-bytecode/tests/layout.rs) cover
+  broadcasts, packed mask tails and register size overflow. A compile-fail
+  example rejects an integer destination for a Boolean comparison.
+
+M1.3.3 will select instructions for arbitrary supported plans and assign
+physical slots. M1.3.4 must reject invalid programs before M1.3.5 can
+execute them. The current source checks alone do not certify bytecode.
+
+#### P09 bytecode storage baseline
+
+Revision `74239588` had no bytecode representation. This first release
+probe constructs and drops the fund table from an existing plan on
+one thread, Windows x86-64 MSVC, Intel Core Ultra 9 275HX. After 10,000
+warm-up iterations, seven samples of 100,000 iterations took 126.2 / 129.7
+/ 135.4 ns per construction and drop (minimum / median / maximum sample
+means). Printing, compilation and the register sizing queries are outside
+the timed loop. The process working set peaked at 5,136,384 bytes,
+including the test harness. No numerical evaluation or replay is timed.
+
+The program occupies 112 inline bytes on this target. It borrows the
+plan and retains 1,168 bytes in four nonempty boxed slices. The 26
+instructions use 28 bytes each, the 26 source records use 16 bytes each
+and the two constants use 24 bytes together. These sizes describe this
+Rust build. They carry no serialisation or ABI guarantee.
+
+Construction takes ownership of all slices and checks the source map
+in linear time with constant auxiliary space. A length mismatch fails
+immediately. A bad reference stops the scan at that entry. Retained
+space scales with instructions and constants. Table inspection and
+register sizing require no allocations. Transient allocation counts
+and isolated peak memory were not instrumented.
+
+The example deliberately gives intermediate vectors separate slots.
+One integer and one rational scalar plus three integer and fourteen
+rational vectors require $24 + 248B$ bytes for a block of width $B$.
+The probe sizes the payload without allocating a worker.
+
+| Lanes | Register payload (bytes) |
+| ---: | ---: |
+| 64 | 15,896 |
+| 128 | 31,768 |
+| 256 | 63,512 |
+| 512 | 127,000 |
+| 1,024 | 253,976 |
+
+This excludes branch stack, alignment and staging. Compare against
+liveness-based allocation in M1.3.3 before measuring VM throughput.
 
 ## M2. Transactions, time and replay
 

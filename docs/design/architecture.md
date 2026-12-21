@@ -249,9 +249,50 @@ A silent change in precision or behaviour is forbidden.
 
 ### First backend — vectorised bytecode
 
-**Planned for M1.3.2–M1.3.6.** The following decisions constrain the
-emitter, verifier and interpreter. The scalar adapter has its own execution
-strategy.
+**M1.3.2 defines the in-memory format.** The
+[bytecode crate](../../crates/millrace-bytecode) has no dependency on
+the compiler, runtime or backend implementations. The scalar test
+adapter continues to interpret the execution plan directly.
+
+A `BytecodeProgram` borrows the exact plan that defines its steps and
+outputs. It owns a register count for each bank and shape, three typed
+constant pools, a flat instruction array and a separate source array.
+These tables are private backend artefacts. Checkpoints retain model
+identities independently of their layout.
+
+| Representation | Meaning |
+| --- | --- |
+| `BytecodeRegister<T>` | Physical index in the scalar or vector bank for `i64`, `Rational` or `bool`. A vector of Booleans uses one packed mask, rounded up to whole 64-bit words. |
+| `BytecodeOperand<T>` | A typed register, constant pool index or dense column slot. A constant is scalar. A column is a vector. Scalar reads broadcast under the active mask. |
+| `BytecodeColumnSlot` | Index in the distinct batch columns in first-use order. Fixed bindings use the pool for their declared domain. |
+| `BytecodeOutputSlot` | Index in plan output order. Each store targets a provisional destination. |
+| `BytecodeSource` | The plan step and output demanding that instruction. Follow the step to the expression, operands, guard and input premises. Follow the output to the root identity. |
+
+The [instruction set](../../crates/millrace-bytecode/src/instruction.rs)
+specialises integer and rational arithmetic, maxima and comparisons.
+Use `IntegerToRational` for the integer side of a mixed product and for
+each integer operand of division. `FloorRational` writes an integer.
+An integer floor uses a copy. Copy and store instructions cover all three
+domains. An opcode determines the types of its operands and destination.
+Column compatibility and the legality of scalar and vector combinations
+still require verification. The emitter must reject indices that exceed
+the 32-bit physical slot range.
+
+A `BeginIf` saves the parent mask and the false lanes. `Else` switches
+to those saved lanes, and `EndIf` restores the parent. The markers nest
+without arbitrary jumps. A varying branch can merge scalar arms by
+copying them into the same vector under complementary masks. A scalar
+slot alone cannot hold different results for different lanes.
+
+`BytecodeProgram::from_parts` requires one source record per instruction
+and checks its step and output indices. These checks guarantee that
+diagnostics can look up the referenced definitions. The array can still
+contain invalid instructions or a misleading source association. Only
+the future verifier can certify a program for execution.
+
+#### Emission, verification and execution
+
+M1.3.3–M1.3.6 implement the following decisions.
 
 - Specialise instructions by [numerical domain](expressions.md#numerical-semantics)
   and operand shape. Dispatch once per instruction per block. Run a
@@ -293,22 +334,20 @@ temporaries, staging and alignment. Compare widths 64, 128, 256, 512
 and 1024 before selecting a default. Hardware SIMD and fusion remain
 later optimisations.
 
-Lower a kernel into verified instructions over typed registers. A register
-can represent a scalar, a broadcast value, a mask or a bounded vector of
-lanes. Dispatch an instruction over the active lanes of a batch. Verify
-operand types, initialisation, register and buffer bounds, allowed operations
-and control flow before execution. Check dynamic bounds at execution.
+Before execution, verify operand types, initialisation, register and buffer
+bounds, allowed operations and control flow. Check dynamic bounds at
+execution. A broadcast reads a scalar source and requires no separate
+vector storage.
 
-For example, the desired purchase of B in the [rebalancing model](expressions.md)
-can use the following plan and VM lowering when the recorded assumptions
-justify the simplified equation and arithmetic order.
-
-| Execution IR operation | Illustrative VM instruction |
-| --- | --- |
-| Multiply wealth by target weight A | `mul r0, wealth, weight_a` |
-| Multiply that amount by target weight B | `mul r0, r0, weight_b` |
-| Multiply by the return of A | `mul r0, r0, return_a` |
-| Stage the signed target adjustment | `store adjustment_b, r0` |
+The [hand-written fund table](../../crates/millrace/tests/bytecode/rebalance.rs)
+retains the original arithmetic order. Its first store stages the signed
+adjustment for all active instances. Inside the open arm, promote the lot
+size to a rational, multiply by price, divide the clamped purchase by
+that cost and floor the result. The closed arm supplies zero lots. After
+the join, store the selected lots and multiply them by the original integer
+lot size to obtain submitted shares. The guard, both arm copies and the
+join all point to the branch step. A separate [nested example](../../crates/millrace/tests/bytecode/guards.rs)
+shows two output uses of the same expression.
 
 Each instruction covers a block of funds. A partial final block, an empty
 selection and non-contiguous active rows must all work. An inactive lane
@@ -488,6 +527,7 @@ is prohibited. If ownership needs to change, revise this contract and the
 | `millrace-compilation` | Compilation entry points and pass orchestration, eventually compilation units, caching and invalidation |
 | `millrace-numerics` | Checked exact rational primitives and arithmetic failures. Future numerical methods, solver kernels and convergence diagnostics. |
 | `millrace-backend` | Preparation and worker contracts, typed borrowed batch views, scratch requirements and kernel errors |
+| `millrace-bytecode` | Typed instructions, physical register layouts, immutable program tables and source maps |
 | `millrace` | Public Rust API, assembly, examples and integration tests |
 
 ### Planned components
@@ -508,7 +548,6 @@ Add each crate with its first implementation. No empty packages are required.
 | `millrace-symbolic-analysis` | Transformations, mathematical reasoning and sensitivity analysis |
 | `millrace-optimizer` | Justified plan transformations and specialisation |
 | `millrace-codegen` | Code generation work demonstrated to be common to backends |
-| `millrace-bytecode` | Bytecode instruction and program representations |
 | `millrace-bytecode-emitter` | Bytecode-specific instruction selection and emission |
 | `millrace-bytecode-verifier` | Register initialisation, bounds, types and control-flow verification |
 | `millrace-hypotheses` | Generation and transformation of candidate mechanisms and testable claims |
@@ -538,7 +577,7 @@ names below guide future work. Introduce them with the relevant feature.
 | Analysis | Name the subject and the scope of any guarantee | `ExpressionDependencyGraph`, `ResolvedInput`, `ValidatedModelSelection`, `ValueFactTable` |
 | Compilation (planned) | Reserve `Compilation` for the session coordinating passes | `Compilation`, `CompilationUnit` |
 | Execution IR | Use `ExecutionPlan` for the aggregate and `Plan` for its parts | `PlanStep`, `PlanOperation`, `PlanOperand`, `PlanOutput` |
-| Bytecode (planned) | Start backend-specific types with `Bytecode` | `BytecodeProgram`, `BytecodeInstruction` |
+| Bytecode | Start backend-specific types with `Bytecode` | `BytecodeProgram`, `BytecodeInstruction` |
 
 - Qualifiers such as `Validated` need a subject. `ValidatedModelSelection`
   covers only the requested roots and their reachable definitions. A
