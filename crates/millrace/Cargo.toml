@@ -28,7 +28,13 @@ millrace-bytecode-emitter.workspace = true
 millrace-bytecode-verifier.workspace = true
 millrace-numerics.workspace = true
 millrace-vm.workspace = true
+stats_alloc = "0.1.10"
 
 [[bench]]
 name = "compile"
+harness = false
+
+[[bench]]
+name = "allocations"
+path = "tests/reference/allocations.rs"
 harness = false

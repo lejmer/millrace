@@ -1,6 +1,6 @@
 # Millrace implementation plan
 
-**Status** · M1.3.5 complete. Next is M1.3.6, cross-backend conformance and measurement.
+**Status** · M1.3.6 complete. Next is M1.4, storage and runtime activation.
 
 The first proof of concept answers one question. **Can Millrace derive when
 a return in asset A triggers an order for asset B, execute the model, then
@@ -96,7 +96,7 @@ M1.3.2 adds `millrace-bytecode` for the format. M1.3.3 adds
 `millrace-bytecode-emitter` for scheduling, allocation and instruction
 selection. M1.3.4 adds `millrace-bytecode-verifier` for static checks.
 M1.3.5 introduces `millrace-vm`. The independent adapter stays in
-integration tests. Shared code generation needs a demonstrated common
+tests and benchmarks. Shared code generation needs a demonstrated common
 responsibility. M1.4 introduces `millrace-storage` for columns and
 `millrace-runtime` for activation and commit. Only assembly chooses a backend.
 
@@ -736,6 +736,127 @@ per-row replay. The combined probe peaked at 9,687,040 process working
 set bytes including the harness and fixture. Allocator calls, isolated
 peak memory and fault latency were not instrumented. M1.3.6 will extend
 the width and failure comparisons and investigate allocation traffic.
+
+### M1.3.6 verification
+
+The [conformance tests](../crates/millrace/tests/reference/conformance.rs)
+run the same fund plan through the independent scalar adapter and the VM.
+Debug and release each passed 69 tests. No kernel or economic rule
+changed from [M1.3.5](https://github.com/lejmer/millrace/commit/9c31a6592dc9424538d20f12a99f55b06c9dce2d).
+Run the following at the implementation revision.
+
+```sh
+git log -1 --format=%H --fixed-strings --grep="Implement M1.3.6 cross-backend conformance and allocation probes"
+cargo test --locked --workspace
+cargo test --locked --release --workspace
+cargo test --locked --release -p millrace --test reference measure_blocks -- --ignored --nocapture --test-threads=1
+cargo bench --locked -p millrace --bench allocations
+cargo tree --locked --workspace -e normal
+```
+
+- Partition 2,057 rows cycling the 13 CSV cases at capacities 1, 63, 64,
+  65, 128, 256, 512 and 1,024. Check dense, partial, empty, single,
+  reversed and repeated selections, including untouched output tails.
+  Compare each backend with the CSV and then compare all outputs directly.
+- Construct 54 additional cases by solving for the return that places the
+  adjustment exactly at a lot boundary or half an öre to either side.
+  Cover lot sizes 1, 2 and 7, boundaries 1, 2 and 9 and both venue states.
+  Closing the venue preserves the signed adjustment.
+- Select an overflowing open lot cost and an invalid closed lot size in
+  both orders. Check first-fault identity, unchanged outputs and retry.
+  Follow the cost expression to the original price and lot-size assumptions
+  at revision 1. The closed venue skips the same overflowing multiplication.
+  The [guard checks](../crates/millrace/tests/reference/contracts.rs) also
+  exercise active and inactive zero divisors at all five benchmark widths.
+
+#### P09 allocation traffic
+
+The [standalone probe](../crates/millrace/tests/reference/allocations.rs)
+uses the development dependency `stats_alloc` 0.1.10 around Rust's system
+allocator. It runs without a test harness in a separate executable.
+The measurement host used the [upstream release source](https://github.com/neoeinstein/stats_alloc/commit/be31f749696faab326bf18b5dd75eaf93010693d)
+through a local Cargo path override because the registry was unreachable.
+The repository locks the corresponding crates.io release.
+The throughput binary and normal dependencies have no allocation counter.
+Each backend and width gets one warm-up, 128 cycles of full, partial,
+empty and sparse calls, then 64 cycles of last-lane rejection and sparse
+retry. The two measured regions independently assert zero allocations,
+reallocations, frees and byte traffic. All 6,400 measured calls across
+the ten configurations passed. Dropping each program and worker balanced
+the lifetime counters.
+
+| Phase at 256 lanes | Allocations | Reallocations | Frees | Bytes requested | Bytes released | Live bytes added |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Scalar preparation | 5 | 1 | 2 | 840 | 296 | 544 |
+| VM preparation | 30 | 11 | 22 | 9,096 | 6,544 | 2,552 |
+| Scalar worker | 5 | 0 | 0 | 19,328 | 0 | 19,328 |
+| VM worker | 7 | 0 | 0 | 51,480 | 0 | 51,480 |
+
+Requested and released bytes include growth and shrinkage on reallocation.
+Preparation excludes compiling the shared plan. Worker totals include
+the boxed handle (104 scalar bytes or 160 VM bytes) plus the buffer payload.
+Those payloads scale as $792 + 72B$ and $24 + 200B + 24 \lceil B/64 \rceil$
+respectively for this plan at capacity $B$. The VM retains 205,368 bytes
+per worker at 1,024 lanes. Fixed buffers cost more memory but remove
+growth during repeated evaluation. These counts cover Rust global
+allocator requests, excluding allocator metadata and OS internals.
+
+#### P09 throughput and rejections
+
+Rust 1.100.1, release profile, Windows x86-64 MSVC, Intel Core Ultra 9
+275HX, one worker. The [timing probe](../crates/millrace/tests/reference/fixture.rs)
+uses the same 26,624 decisions as M1.3.5. Traverse them in dense order,
+reverse order or by stepping 4,099 rows modulo 26,624. This stride visits
+every row exactly once. No random drivers, compilation or economic commits
+enter the timer. Verify every output against the CSV outside the timer.
+For rejected work, force a lot-cost overflow in the last lane of each
+dense call, check its identity and verify that no output changed. Count
+26,624 attempted lanes per sweep. Each configuration runs one warm-up
+and seven timed sweeps.
+
+**Timing limitation.** An initial run overlapped workspace checks. A
+second run after those checks took 56.19 seconds of wall time but only
+6.08 seconds of process CPU time. Its peak process working set was
+9,785,344 bytes including fixture data and the harness. Even the unchanged
+scalar adapter varied substantially. These measurements include time
+off CPU. Do not infer a kernel regression, speedup or default width from
+them. The tables report the second run, rounded to the nearest unit.
+Each triple is the minimum, median and maximum of seven sweep means.
+
+Successful calls in ns per selected row, including validation and publication.
+
+| Lanes | Scalar dense | VM dense | Scalar strided | VM strided |
+| ---: | ---: | ---: | ---: | ---: |
+| 64 | 29570 / 36604 / 42726 | 952 / 1257 / 1861 | 14576 / 20698 / 26657 | 561 / 826 / 1245 |
+| 128 | 13762 / 17670 / 19965 | 492 / 942 / 1644 | 8334 / 14702 / 18870 | 466 / 774 / 1413 |
+| 256 | 3026 / 5203 / 7914 | 485 / 551 / 959 | 8137 / 10193 / 14812 | 453 / 531 / 706 |
+| 512 | 3626 / 6415 / 8317 | 411 / 432 / 551 | 1709 / 3913 / 7394 | 570 / 750 / 1261 |
+| 1024 | 2650 / 3653 / 4601 | 476 / 577 / 704 | 1886 / 2873 / 4778 | 524 / 1183 / 1784 |
+
+Reversed calls in ns per selected row and rejections in µs per failed call.
+
+| Lanes | Scalar reversed | VM reversed | Scalar rejection | VM rejection |
+| ---: | ---: | ---: | ---: | ---: |
+| 64 | 32246 / 34328 / 40841 | 476 / 613 / 1104 | 84 / 141 / 204 | 69 / 124 / 197 |
+| 128 | 12605 / 18103 / 25074 | 451 / 774 / 1528 | 616 / 791 / 1138 | 252 / 497 / 680 |
+| 256 | 1127 / 1394 / 4791 | 420 / 457 / 623 | 874 / 1368 / 1569 | 378 / 639 / 946 |
+| 512 | 4705 / 6520 / 7538 | 565 / 831 / 1891 | 1836 / 3964 / 4657 | 1577 / 2381 / 2705 |
+| 1024 | 2261 / 4662 / 7037 | 421 / 529 / 811 | 6574 / 10299 / 19022 | 4532 / 5638 / 8582 |
+
+At 256 lanes the second run recorded median dense throughput of 1.81
+million VM rows/s and 0.19 million scalar rows/s. The first run recorded
+1.03 and 0.63 million respectively. A third run after the allocation
+probe recorded 0.63 and 0.45 million, with 6.70 CPU seconds over 20.82
+seconds elapsed and a peak working set of 10,067,968 bytes. Single
+preparation and worker creation
+observations in the second run were 44.4 and 7.1 µs for the VM, 9.5 and
+16.5 µs for the scalar adapter. The variation warrants an idle-host rerun
+before tuning. The allocation counts and exact results are independent
+of these wall-clock comparisons.
+
+Repartitioning preserves selected decisions and diagnostics within one
+worker call. M1.4 still needs to stage multiple calls as one economic
+batch. Checkpoint replay remains in M2.
 
 ## M2. Transactions, time and replay
 

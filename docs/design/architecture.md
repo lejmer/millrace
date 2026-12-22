@@ -212,7 +212,7 @@ to its operands and assumptions. Both backends stage the entire call
 before copying results. The runtime still owns atomicity across calls.
 
 The [reference adapter](../../crates/millrace/tests/reference/adapter.rs)
-is confined to integration tests. It starts at the roots in order and
+is confined to tests and benchmarks. It starts at the roots in order and
 evaluates operands left to right with a bounded explicit stack. Cache a
 shared result once per instance. Evaluate the guard before demanding
 either arm. Keep fixture assertions and the arbitrary-precision arithmetic
@@ -743,6 +743,15 @@ hand-calculated examples as well as the VM. Before adopting a native backend,
 run the same conformance cases under each supported numerical mode. Check
 the first divergent operation and economic commit on failure. Report cold
 preparation cost separately from repeated execution.
+
+The [M1.3.6 suite](../../crates/millrace/tests/reference/conformance.rs)
+partitions identical selections at different worker capacities. Check each
+backend against independent answers before comparing the two. A failed
+call must preserve the destinations and identify the same selected
+instance and authored operation. Resolve its inputs back to their
+assumption revisions. The [allocation probe](../../crates/millrace/tests/reference/allocations.rs)
+runs in its own process to isolate allocator traffic from the test harness.
+See the [measurements](../implementation.md#m136-verification).
 
 The first implementation can be small. Its essential path is a Rust model
 definition, a validated plan, a prepared bytecode program, a headless run

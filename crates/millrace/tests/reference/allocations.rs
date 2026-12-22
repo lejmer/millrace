@@ -1,0 +1,99 @@
+//! Standalone probe. No test harness or other worker can contribute
+//! allocator traffic while a region is being measured.
+mod adapter;
+mod cases;
+#[path = "../../examples/rebalance/fund.rs"]
+mod fund;
+
+use std::alloc::System;
+use std::hint::black_box;
+
+use millrace_backend::{BatchInputs, EvalError, Selection};
+use millrace_numerics::ArithmeticError;
+use stats_alloc::{INSTRUMENTED_SYSTEM, Region, Stats, StatsAlloc};
+
+use cases::{Results, WIDTHS, backends, fixture, fund_plan, target};
+
+#[global_allocator]
+static ALLOCATOR: &StatsAlloc<System> = &INSTRUMENTED_SYSTEM;
+
+fn measure<T>(operation: impl FnOnce() -> T) -> (T, Stats) {
+    let region = Region::new(ALLOCATOR);
+    let result = operation();
+    (result, region.change())
+}
+
+fn main() {
+    let plan = fund_plan();
+    for width in WIDTHS {
+        let (mut p, expected) = fixture(2 * width + 1);
+        let bad = 2 * width;
+        p.price[bad] = i64::MAX;
+        p.lot_size[bad] = 2;
+        p.open[bad] = true;
+        let columns = p.columns(&plan);
+        let rows: Vec<_> = (0..bad).rev().step_by(2).collect();
+        let dense = Selection::Dense {
+            start: 0,
+            count: width,
+        };
+        let sparse = Selection::Sparse(&rows);
+        let partial = Selection::Dense {
+            start: 1,
+            count: width - 1,
+        };
+        let failure = Selection::Dense {
+            start: width + 1,
+            count: width,
+        };
+        let fault = EvalError::Arithmetic {
+            instance: p.ids[bad],
+            root: fund::OUTPUTS[1],
+            expression: fund::COST,
+            reason: ArithmeticError::Overflow,
+        };
+        let batch = |selection| BatchInputs {
+            instances: &p.ids,
+            columns: &columns,
+            selection,
+        };
+        for (name, backend) in ["scalar", "vm"].into_iter().zip(backends()) {
+            let mut out = Results::new(width);
+            let lifetime = Region::new(ALLOCATOR);
+            let (program, preparation) = measure(|| backend.prepare(&plan, target(width)).unwrap());
+            let scratch = program.scratch_layout().bytes;
+            let (mut worker, creation) = measure(|| program.create_worker());
+            let mut run = |selection| out.evaluate(&mut *worker, black_box(batch(selection)));
+            run(dense).unwrap();
+            let (_, steady) = measure(|| {
+                for _ in 0..128 {
+                    run(dense).unwrap();
+                    run(partial).unwrap();
+                    run(Selection::Sparse(&[])).unwrap();
+                    run(sparse).unwrap();
+                }
+            });
+            let (_, retry) = measure(|| {
+                for _ in 0..64 {
+                    assert_eq!(run(failure), Err(fault));
+                    run(sparse).unwrap();
+                }
+            });
+            out.check(&expected, sparse);
+            drop(worker);
+            drop(program);
+            let total = lifetime.change();
+            assert_eq!(total.bytes_allocated, total.bytes_deallocated);
+            assert_eq!(total.allocations, total.deallocations);
+            assert_eq!(steady, Stats::default(), "{name} width {width}, warm calls");
+            assert_eq!(
+                retry,
+                Stats::default(),
+                "{name} width {width}, failure and retry"
+            );
+            println!(
+                "{name} width {width}, buffers {scratch} B, prepare {preparation:?}, worker {creation:?}, warm and retry traffic zero"
+            );
+        }
+    }
+}

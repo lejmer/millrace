@@ -52,14 +52,19 @@ Run the checks and the release comparison from the workspace root.
 ```sh
 cargo test --locked -p millrace --test reference
 cargo test --locked -p millrace-numerics
-cargo test --locked --release -p millrace --test reference measure_blocks -- --ignored --nocapture
+cargo test --locked --release -p millrace --test reference measure_blocks -- --ignored --nocapture --test-threads=1
+cargo bench --locked -p millrace --bench allocations
 ```
 
 The [numerical specification](docs/design/expressions.md#numerical-semantics)
 covers exact integers and ratios today, with floating-point and complex
 domains planned. The [VM design](docs/design/architecture.md#ar04-a-replaceable-kernel-backend)
 describes typed registers, broadcasting and lazy masked branches.
-The scalar adapter stays in tests.
+The [conformance suite](crates/millrace/tests/reference/conformance.rs)
+checks exact lot boundaries, instance selection, failure provenance and
+retries across eight widths. The scalar adapter stays in the test and
+benchmark targets. A separate [allocation probe](crates/millrace/tests/reference/allocations.rs)
+counts calls and bytes without instrumenting the timed runs.
 
 ## Emit, verify and inspect bytecode
 
@@ -91,7 +96,7 @@ The verifier checks types, slots, source records and the writes reaching
 each read under nested guards. On success, `VerifiedBytecodeProgram`
 provides read-only access to the tables and the maximum branch depth.
 The example verifies the program before printing it. See the
-[VM measurements](docs/implementation.md#m135-verification) for worker
+[VM measurements](docs/implementation.md#m136-verification) for worker
 storage, throughput and current limitations.
 
 ## Build and analyse a plan

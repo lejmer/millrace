@@ -1,135 +1,11 @@
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
-use millrace::{BindingSource, ColumnId, ExecutionPlan, InstanceId};
-use millrace_backend::{
-    Backend, BatchInputs, Column, Destination, InputColumn, KernelWorker, OutputColumn, Selection,
-};
-use millrace_numerics::Rational;
+use millrace_backend::{Backend, BatchInputs, EvalError, Selection};
+use millrace_numerics::{ArithmeticError, Rational};
 
+use super::cases::{Results, WIDTHS, fixture};
 use super::{ScalarBackend, backends, fund, fund_plan, target};
-
-#[derive(Default)]
-struct Population {
-    ids: Vec<InstanceId>,
-    wealth: Vec<i64>,
-    a: Vec<Rational>,
-    b: Vec<Rational>,
-    returns: Vec<Rational>,
-    price: Vec<i64>,
-    lot_size: Vec<i64>,
-    open: Vec<bool>,
-}
-
-struct Expected {
-    case: &'static str,
-    adjustment: Rational,
-    lots: i64,
-    shares: i64,
-}
-
-fn fixture(count: usize) -> (Population, Vec<Expected>) {
-    let mut population = Population::default();
-    let mut expected = Vec::new();
-    let rows = include_str!("../../../../docs/fixtures/rebalance.csv")
-        .lines()
-        .skip(1);
-    assert_eq!(rows.clone().count(), 13);
-    let parsed: Vec<Vec<_>> = rows.map(|line| line.split(',').collect()).collect();
-    for (i, fields) in parsed.iter().cycle().take(count).enumerate() {
-        let n = |index: usize| fields[index].parse::<i64>().unwrap();
-        population.ids.push(InstanceId(1000 + i as u64));
-        population.wealth.push(n(1));
-        population.a.push(Rational::new(n(2), 10000).unwrap());
-        population.b.push(Rational::new(n(3), 10000).unwrap());
-        population.returns.push(Rational::new(n(4), n(5)).unwrap());
-        population.price.push(n(6));
-        population.lot_size.push(n(7));
-        population.open.push(fields[8].parse().unwrap());
-        expected.push(Expected {
-            case: fields[0],
-            adjustment: n(9).into(),
-            lots: n(10),
-            shares: n(11),
-        });
-    }
-    (population, expected)
-}
-
-impl Population {
-    fn columns(&self, plan: &ExecutionPlan) -> Vec<InputColumn<'_>> {
-        plan.inputs()
-            .iter()
-            .filter_map(|input| {
-                let BindingSource::Column(id) = input.binding.source else {
-                    return None;
-                };
-                let values = match id {
-                    ColumnId(1) => Column::Integer(&self.wealth),
-                    ColumnId(2) => Column::Rational(&self.a),
-                    ColumnId(3) => Column::Rational(&self.b),
-                    ColumnId(4) => Column::Rational(&self.returns),
-                    ColumnId(5) => Column::Integer(&self.price),
-                    ColumnId(6) => Column::Integer(&self.lot_size),
-                    ColumnId(7) => Column::Boolean(&self.open),
-                    _ => panic!("unexpected {id:?}"),
-                };
-                Some(InputColumn { id, values })
-            })
-            .collect()
-    }
-}
-
-struct Results {
-    adjustment: Vec<Rational>,
-    lots: Vec<i64>,
-    shares: Vec<i64>,
-}
-
-impl Results {
-    fn new(count: usize) -> Self {
-        Self {
-            adjustment: vec![0.into(); count],
-            lots: vec![-1; count],
-            shares: vec![-1; count],
-        }
-    }
-
-    fn evaluate(&mut self, worker: &mut dyn KernelWorker, inputs: BatchInputs<'_>) {
-        let [adjustment, lots, shares] = fund::OUTPUTS;
-        worker
-            .evaluate(
-                inputs,
-                &mut [
-                    OutputColumn {
-                        root: adjustment,
-                        values: Destination::Rational(&mut self.adjustment),
-                    },
-                    OutputColumn {
-                        root: lots,
-                        values: Destination::Integer(&mut self.lots),
-                    },
-                    OutputColumn {
-                        root: shares,
-                        values: Destination::Integer(&mut self.shares),
-                    },
-                ],
-            )
-            .unwrap();
-    }
-
-    fn check(&self, expected: &[Expected], selection: Selection<'_>) {
-        for lane in 0..selection.lane_count() {
-            let e = &expected[selection.row(lane).unwrap()];
-            assert_eq!(
-                (self.adjustment[lane], self.lots[lane], self.shares[lane]),
-                (e.adjustment, e.lots, e.shares),
-                "{}",
-                e.case
-            );
-        }
-    }
-}
 
 fn check_rebalance(backend: &dyn Backend) {
     let plan = fund_plan();
@@ -152,7 +28,7 @@ fn check_rebalance(backend: &dyn Backend) {
             selection,
         };
         let mut results = Results::new(14);
-        results.evaluate(&mut *worker, inputs);
+        results.evaluate(&mut *worker, inputs).unwrap();
         results.check(&expected, selection);
         assert!(
             results.lots[selection.lane_count()..]
@@ -185,14 +61,16 @@ fn check_closed_venue(backend: &dyn Backend) {
     p.lot_size[0] = 2;
     p.returns[0] = Rational::new(1, 2_400_000).unwrap();
     let mut results = Results::new(1);
-    results.evaluate(
-        &mut *prepared.create_worker(),
-        BatchInputs {
-            instances: &p.ids,
-            columns: &p.columns(&plan),
-            selection: Selection::Sparse(&[0]),
-        },
-    );
+    results
+        .evaluate(
+            &mut *prepared.create_worker(),
+            BatchInputs {
+                instances: &p.ids,
+                columns: &p.columns(&plan),
+                selection: Selection::Sparse(&[0]),
+            },
+        )
+        .unwrap();
     assert_eq!(results.adjustment, [Rational::new(1, 2).unwrap()]);
     assert_eq!(results.lots, [0]);
     assert_eq!(results.shares, [0]);
@@ -206,8 +84,10 @@ fn measure_blocks() {
     let (p, expected) = fixture(count);
     let columns = p.columns(&plan);
     let reverse: Vec<_> = (0..count).rev().collect();
+    // Coprime to 13 * 2048. Visit each row once with a non-contiguous gather.
+    let strided: Vec<_> = (0..count).map(|i| i * 4099 % count).collect();
     for (label, backend) in ["scalar", "vm"].into_iter().zip(backends()) {
-        for width in [64, 128, 256, 512, 1024] {
+        for width in WIDTHS {
             let start = Instant::now();
             let prepared = backend.prepare(&plan, target(width)).unwrap();
             let prep = start.elapsed();
@@ -215,12 +95,16 @@ fn measure_blocks() {
             let mut worker = prepared.create_worker();
             let init = start.elapsed();
             let mut results = Results::new(width);
-            for sparse in [false, true] {
+            for (pattern, indices) in [
+                ("dense", None),
+                ("reverse", Some(&reverse)),
+                ("strided", Some(&strided)),
+            ] {
                 let mut sweep = || {
                     let mut elapsed = Duration::ZERO;
                     for start in (0..count).step_by(width) {
-                        let selection = if sparse {
-                            Selection::Sparse(&reverse[start..start + width])
+                        let selection = if let Some(rows) = indices {
+                            Selection::Sparse(&rows[start..start + width])
                         } else {
                             Selection::Dense {
                                 start,
@@ -233,7 +117,7 @@ fn measure_blocks() {
                             selection,
                         };
                         let now = Instant::now();
-                        results.evaluate(&mut *worker, black_box(batch));
+                        results.evaluate(&mut *worker, black_box(batch)).unwrap();
                         elapsed += now.elapsed();
                         results.check(&expected, selection);
                     }
@@ -246,10 +130,63 @@ fn measure_blocks() {
                 }
                 times.sort_by(f64::total_cmp);
                 println!(
-                    "{label} {width} sparse={sparse} prep {prep:?} worker {init:?} scratch {} B ns/row {times:.1?}",
+                    "{label} {width} {pattern} prep {prep:?} worker {init:?} scratch {} B ns/row {times:.1?}",
                     prepared.scratch_layout().bytes
                 );
             }
+        }
+    }
+}
+
+#[test]
+#[ignore = "release measurement, run explicitly"]
+fn measure_blocks_with_late_fault() {
+    let plan = fund_plan();
+    for width in WIDTHS {
+        let (mut p, _) = fixture(width);
+        let last = width - 1;
+        p.open[last] = true;
+        p.price[last] = i64::MAX;
+        p.lot_size[last] = 2;
+        let columns = p.columns(&plan);
+        let batch = BatchInputs {
+            instances: &p.ids,
+            columns: &columns,
+            selection: Selection::Dense {
+                start: 0,
+                count: width,
+            },
+        };
+        let expected = Err(EvalError::Arithmetic {
+            instance: p.ids[last],
+            root: fund::OUTPUTS[1],
+            expression: fund::COST,
+            reason: ArithmeticError::Overflow,
+        });
+        for (label, backend) in ["scalar", "vm"].into_iter().zip(backends()) {
+            let prepared = backend.prepare(&plan, target(width)).unwrap();
+            let mut worker = prepared.create_worker();
+            let untouched = Results::new(width);
+            let mut results = untouched.clone();
+            let mut sweep = || {
+                let mut elapsed = Duration::ZERO;
+                let calls = 26_624 / width;
+                for _ in 0..calls {
+                    let start = Instant::now();
+                    let status = results.evaluate(&mut *worker, black_box(batch));
+                    elapsed += start.elapsed();
+                    assert_eq!(status, expected);
+                    assert_eq!(results, untouched);
+                }
+                elapsed.as_secs_f64() * 1e6 / calls as f64
+            };
+            sweep();
+            let mut times = [0.; 7];
+            for sample in &mut times {
+                *sample = sweep();
+            }
+            times.sort_by(f64::total_cmp);
+            println!("{label} {width} last-lane rejection us/call {times:.1?}");
         }
     }
 }
@@ -273,12 +210,12 @@ fn measure_reference() {
         let start = Instant::now();
         let mut worker = prepared.create_worker();
         let init = start.elapsed();
-        results.evaluate(&mut *worker, batch);
+        results.evaluate(&mut *worker, batch).unwrap();
         results.check(&expected, batch.selection);
         let mut samples = [0.; 7];
         for time in &mut samples {
             let start = Instant::now();
-            results.evaluate(&mut *worker, black_box(batch));
+            results.evaluate(&mut *worker, black_box(batch)).unwrap();
             *time = start.elapsed().as_secs_f64() * 1e9 / count as f64;
             results.check(&expected, batch.selection);
         }

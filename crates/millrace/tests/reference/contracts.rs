@@ -77,6 +77,45 @@ fn output(values: &mut [i64]) -> OutputColumn<'_> {
 }
 
 #[test]
+fn inactive_zero_divisors_and_first_active_fault_across_widths() {
+    let plan = guarded_plan();
+    for width in super::cases::WIDTHS {
+        let rows: Vec<_> = (0..width).map(|i| i % 2).collect();
+        for backend in backends() {
+            let prepared = backend.prepare(&plan, target(width)).unwrap();
+            let mut worker = prepared.create_worker();
+            let mut values = vec![42; width];
+            worker
+                .evaluate(inputs(Selection::Sparse(&rows)), &mut [output(&mut values)])
+                .unwrap();
+            let saved = values.clone();
+            assert!(
+                values
+                    .iter()
+                    .zip(&rows)
+                    .all(|(&v, &row)| v == -(row as i64))
+            );
+            for lane in [0, 63, width - 1] {
+                let mut bad = rows.clone();
+                bad[lane] = 2;
+                let error =
+                    worker.evaluate(inputs(Selection::Sparse(&bad)), &mut [output(&mut values)]);
+                assert_eq!(
+                    error,
+                    Err(EvalError::Arithmetic {
+                        instance: InstanceId(72),
+                        root: ROOT,
+                        expression: DIVISION,
+                        reason: ArithmeticError::DivisionByZero,
+                    })
+                );
+                assert_eq!(values, saved);
+            }
+        }
+    }
+}
+
+#[test]
 fn active_fault_has_source_and_instance_and_leaves_no_writes() {
     for backend in backends() {
         check_active_fault(backend);
