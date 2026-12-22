@@ -1,4 +1,4 @@
-//! Inspect the reusable plan and the emitted, unverified bytecode.
+//! Inspect the reusable plan and the verified bytecode.
 
 mod fund;
 
@@ -6,6 +6,7 @@ use std::error::Error;
 use std::num::NonZeroUsize;
 
 use millrace_bytecode_emitter::emit_bytecode;
+use millrace_bytecode_verifier::verify_bytecode;
 
 use millrace::{OperandIr, analyze_values, lower_to_execution_plan, validate_outputs};
 
@@ -50,10 +51,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         println!("  {label}  {output:?}");
     }
     // Example policy only. The emitter has no implicit instruction limit.
-    let program = emit_bytecode(&plan, 1024)?;
+    let verified = verify_bytecode(emit_bytecode(&plan, 1024)?)?;
+    let program = verified.program();
     println!(
-        "Unverified bytecode ({} instructions)",
-        program.instructions().len()
+        "Verified bytecode ({} instructions, maximum branch depth {})",
+        program.instructions().len(),
+        verified.max_branch_depth()
     );
     println!("  {:?}", program.registers());
     let width = NonZeroUsize::new(256).unwrap();

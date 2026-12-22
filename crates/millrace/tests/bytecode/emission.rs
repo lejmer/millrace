@@ -13,6 +13,7 @@ use millrace_bytecode::BytecodeInstruction::{
 };
 use millrace_bytecode::{BytecodeOperand, BytecodeOutputSlot, BytecodeShape};
 use millrace_bytecode_emitter::{BytecodeEmissionError, emit_bytecode};
+use millrace_bytecode_verifier::verify_bytecode;
 use millrace_numerics::Rational;
 
 use super::{column, fund_plan};
@@ -89,7 +90,8 @@ fn guarded_quotient_is_never_hoisted_or_read_from_an_unrelated_arm() {
         ],
         &[3, 4, 1, 1],
     );
-    let program = emit_bytecode(&plan, 64).unwrap();
+    let verified = verify_bytecode(emit_bytecode(&plan, 64).unwrap()).unwrap();
+    let program = verified.program();
     let mut arm = None;
     let mut divisions = Vec::new();
     let mut promotions = Vec::new();
@@ -139,7 +141,8 @@ fn repeated_operands_do_not_release_a_slot_twice_or_overwrite_a_live_sibling() {
         ],
         &[5],
     );
-    let code = emit_bytecode(&plan, 6).unwrap();
+    let verified = verify_bytecode(emit_bytecode(&plan, 6).unwrap()).unwrap();
+    let code = verified.program();
     let [
         AddInteger(sum),
         MultiplyInteger(square),
@@ -184,7 +187,8 @@ fn a_vector_only_in_the_false_arm_widens_both_writes() {
         ],
         &[2],
     );
-    let code = emit_bytecode(&plan, 7).unwrap();
+    let verified = verify_bytecode(emit_bytecode(&plan, 7).unwrap()).unwrap();
+    let code = verified.program();
     let [
         BeginIf(BytecodeOperand::Constant(0)),
         CopyInteger {
@@ -248,7 +252,8 @@ fn repeated_column_and_reduced_literals_share_storage_but_keep_input_identities(
         ],
         &[1, 2],
     );
-    let code = emit_bytecode(&plan, 4).unwrap();
+    let verified = verify_bytecode(emit_bytecode(&plan, 4).unwrap()).unwrap();
+    let code = verified.program();
     assert_eq!(code.plan().inputs().len(), 4);
     assert_eq!(code.constants().rationals.as_ref(), [Rational::from(2)]);
     let [
@@ -288,7 +293,8 @@ fn integer_floor_and_boolean_branch_keep_their_own_banks() {
         ],
         &[5],
     );
-    let program = emit_bytecode(&plan, 10).unwrap();
+    let verified = verify_bytecode(emit_bytecode(&plan, 10).unwrap()).unwrap();
+    let program = verified.program();
     let [
         CopyInteger {
             destination: rounded,
@@ -347,7 +353,7 @@ fn incompatible_physical_result_is_an_emission_error() {
 }
 
 // Direct plans isolate the emitter from model construction and semantic analysis.
-fn chain(depth: usize, branch: bool) -> ExecutionPlan {
+pub(super) fn chain(depth: usize, branch: bool) -> ExecutionPlan {
     let ty = QuantityType::rational(Unit::Scalar).into();
     let mut steps = vec![PlanStep {
         source: ExpressionId(1),
@@ -402,7 +408,8 @@ fn chain(depth: usize, branch: bool) -> ExecutionPlan {
 #[test]
 fn deep_shared_chain_uses_two_scalar_slots_and_no_recursive_descent() {
     let plan = chain(20_000, false);
-    let code = emit_bytecode(&plan, 20_002).unwrap();
+    let verified = verify_bytecode(emit_bytecode(&plan, 20_002).unwrap()).unwrap();
+    let code = verified.program();
     assert_eq!(code.instructions().len(), 20_002);
     assert_eq!(code.registers().rationals.scalars, 2);
     assert_eq!(code.registers().rationals.vectors, 0);

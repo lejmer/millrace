@@ -19,7 +19,7 @@ use super::{binary, column, fund, fund_plan, program};
 
 /// A deliberately unoptimised table. Each row names the source step,
 /// demanding output and instruction. No register allocation is assumed.
-fn fund_program(plan: &ExecutionPlan) -> BytecodeProgram<'_> {
+pub(super) fn fund_program(plan: &ExecutionPlan) -> BytecodeProgram<'_> {
     let q = BytecodeRegister::<Rational>::vector;
     let i = BytecodeRegister::<i64>::vector;
     let zero_money = BytecodeRegister::<Rational>::scalar(0);

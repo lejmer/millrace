@@ -1,6 +1,6 @@
 # Millrace implementation plan
 
-**Status** · M1.3.3 complete. Next is M1.3.4, bytecode verification.
+**Status** · M1.3.4 complete. Next is M1.3.5, the vectorised VM.
 
 The first proof of concept answers one question. **Can Millrace derive when
 a return in asset A triggers an order for asset B, execute the model, then
@@ -94,8 +94,8 @@ M1.3.1 introduces `millrace-backend` for the borrowed batch and worker
 contracts and `millrace-numerics` for bounded exact primitives.
 M1.3.2 adds `millrace-bytecode` for the format. M1.3.3 adds
 `millrace-bytecode-emitter` for scheduling, allocation and instruction
-selection. M1.3.4 and M1.3.5 introduce `millrace-bytecode-verifier` and `millrace-vm`
-with the first working code for each. The independent adapter stays in
+selection. M1.3.4 adds `millrace-bytecode-verifier` for static checks.
+M1.3.5 introduces `millrace-vm`. The independent adapter stays in
 integration tests. Shared code generation needs a demonstrated common
 responsibility. M1.4 introduces `millrace-storage` for columns and
 `millrace-runtime` for activation and commit. Only assembly chooses a backend.
@@ -600,6 +600,64 @@ vectors for instructions, source records, temporary values, scopes and
 free lists. The finished program owns O(K + C) table payload and borrows
 the plan. K can grow exponentially with nested shared arms, so callers
 bound it explicitly. No scheduling or allocation occurs per lane.
+
+### M1.3.4 verification
+
+The [verifier](../crates/millrace-bytecode-verifier) checks raw tables
+against the plan using [structured scopes](design/architecture.md#verification-and-execution).
+Only successful verification produces a `VerifiedBytecodeProgram`.
+The [fund example](../crates/millrace/examples/rebalance/main.rs)
+reports 26 verified instructions and a maximum branch depth of one.
+
+```sh
+git log -1 --format=%H --fixed-strings --grep="Implement M1.3.4 guarded bytecode verification"
+cargo test --locked --workspace
+cargo test --locked --release --workspace
+cargo run --locked --release -p millrace --example rebalance -- --bytecode
+cargo test --locked --release -p millrace --test bytecode measure_verification -- --ignored --nocapture
+cargo tree --locked -p millrace-bytecode-verifier --no-dedupe
+```
+
+Debug and release each passed 60 tests. All four release probes ran
+separately. The verifier accepts both hand-written fixtures and the
+emitter's allocations. The [negative cases](../crates/millrace/tests/bytecode/verification.rs)
+cover stale and unwritten registers, incorrect domains, shapes, slots,
+constants and sources, in-place writes, a speculative division,
+broken scopes, incomplete merges and invalid stores. Every truncated
+prefix of the fund program fails at its first missing instruction.
+The explicit stack handles 20,000 nested branches in a linear schedule.
+The scalar reference still checks all 13 fund cases. Bytecode evaluation
+and comparison against that reference start with the VM in M1.3.5.
+Economic replay remains in M2.
+
+#### P09 verification cost
+
+Windows x86-64 MSVC, Rust 1.100.1 release, Intel Core Ultra 9 275HX,
+one thread. Each timed interval covers one verification including
+temporary storage cleanup. Table construction, emission and dropping
+the verified program are outside the timer. Warm up with one tenth
+of the listed calls. Report the minimum, median and maximum of seven
+sample means, including timer overhead.
+
+| Program | Instructions | Calls per sample | µs per verification |
+| --- | ---: | ---: | ---: |
+| Fund | 26 | 10,000 | 1.30 / 1.33 / 1.52 |
+| 100 shared maxima | 102 | 2,000 | 5.67 / 6.23 / 7.64 |
+| 10,000 shared maxima | 10,002 | 20 | 922 / 1,024 / 1,210 |
+| 10 levels of shared arms | 5,118 | 50 | 105 / 113 / 122 |
+
+The fund program retains the same 1,168 bytes of table payload.
+The wrapper adds a depth count. Peak process working set sampled
+during the verification probe was 9,269,248 bytes, including the test
+harness, plans and table copies. Allocation counts and isolated peak
+memory were not measured.
+
+For V plan steps, I inputs, R roots, K instructions and S distinct
+written slots, work is O(V + (I + R) log(I + R + 2) + K log(S + 2)).
+Temporary space is O(V + I + R + S). Ordered maps track column and
+root identities and the last writer per used slot. The verifier never
+allocates from an unchecked register count. Each scope discards only
+its own definitions. No per-lane storage or block width is needed.
 
 ## M2. Transactions, time and replay
 

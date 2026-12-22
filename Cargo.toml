@@ -6,6 +6,7 @@ members = [
     "crates/millrace-backend",
     "crates/millrace-bytecode",
     "crates/millrace-bytecode-emitter",
+    "crates/millrace-bytecode-verifier",
     "crates/millrace-compilation",
     "crates/millrace-core",
     "crates/millrace-dependency-analysis",
@@ -34,6 +35,7 @@ millrace-assumption-resolver = { path = "crates/millrace-assumption-resolver" }
 millrace-backend = { path = "crates/millrace-backend" }
 millrace-bytecode = { path = "crates/millrace-bytecode" }
 millrace-bytecode-emitter = { path = "crates/millrace-bytecode-emitter" }
+millrace-bytecode-verifier = { path = "crates/millrace-bytecode-verifier" }
 millrace-compilation = { path = "crates/millrace-compilation" }
 millrace-core = { path = "crates/millrace-core" }
 millrace-dependency-analysis = { path = "crates/millrace-dependency-analysis" }

@@ -16,6 +16,7 @@ dependencies = [
  "millrace-backend",
  "millrace-bytecode",
  "millrace-bytecode-emitter",
+ "millrace-bytecode-verifier",
  "millrace-compilation",
  "millrace-core",
  "millrace-diagnostics",
@@ -67,6 +68,18 @@ dependencies = [
 
 [[package]]
 name = "millrace-bytecode-emitter"
+version = "0.1.0"
+dependencies = [
+ "millrace-bytecode",
+ "millrace-core",
+ "millrace-execution-ir",
+ "millrace-expression-ir",
+ "millrace-numerics",
+ "millrace-symbols",
+]
+
+[[package]]
+name = "millrace-bytecode-verifier"
 version = "0.1.0"
 dependencies = [
  "millrace-bytecode",

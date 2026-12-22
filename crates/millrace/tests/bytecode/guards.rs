@@ -168,6 +168,10 @@ fn nested_masks_keep_a_shared_predicate_and_its_two_output_identities() {
         })
         .collect();
     assert_eq!(stored, [positive_x.into(), positive_x.into()]);
+    for raw in [code, emitted] {
+        let checked = millrace_bytecode_verifier::verify_bytecode(raw).unwrap();
+        assert_eq!(checked.max_branch_depth(), 2);
+    }
 }
 
 fn check_nested_guards(code: &millrace_bytecode::BytecodeProgram<'_>, roots: [RootId; 3]) {

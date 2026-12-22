@@ -288,7 +288,7 @@ slot alone cannot hold different results for different lanes.
 and checks its step and output indices. These checks guarantee that
 diagnostics can look up the referenced definitions. The array can still
 contain invalid instructions or a misleading source association. Only
-the future verifier can certify a program for execution.
+the verifier can certify a program for execution.
 
 #### Guarded emission and register allocation
 
@@ -334,7 +334,30 @@ truncate the calculation or hoist an operation to fit the budget.
 
 #### Verification and execution
 
-M1.3.4–M1.3.6 build on these guarantees.
+M1.3.4 implements [verification](../../crates/millrace-bytecode-verifier)
+independently of the emitter. `verify_bytecode` consumes a raw program
+and checks it against its semantically typed plan. M1 accepts the
+left-to-right demand order above. Register numbering and constant pool
+order can differ. The verifier checks each opcode, binding, conversion,
+slot, shape, step and demanding output. It requires exactly one store
+per output in plan order, outside all branches. In-place writes are
+unsupported. New schedules will need corresponding verification rules.
+
+The verifier uses structured scopes to prove lane coverage at any block
+width. A definition covers its scope and descendants while its slot
+still has that writer. A write to a recycled slot invalidates the old
+proof. A sibling cannot read a local definition from the preceding arm.
+Both arms must write their result to the same slot, by a copy or by
+computing the final arm value directly there. At `EndIf` these writes
+cover complementary masks. Only the merged result becomes visible in
+the parent. A varying guard or arm requires a vector destination.
+
+The VM must accept only a `VerifiedBytecodeProgram`. The wrapper owns
+the original immutable tables and records the maximum nesting depth
+for worker preparation. Actual column lengths, scratch sizes at the
+chosen width and arithmetic failures remain runtime checks.
+
+M1.3.5 and M1.3.6 build on these guarantees.
 
 - Specialise instructions by [numerical domain](expressions.md#numerical-semantics)
   and operand shape. Dispatch once per instruction per block. Run a
@@ -354,11 +377,6 @@ M1.3.4–M1.3.6 build on these guarantees.
   loops for full masks and iterate set bits for partial masks. Mask out
   unused tail bits. An eager computation followed by a select can expose
   failures from an untaken arm.
-- Verify that every read mask is a subset of the lanes initialised for
-  that definition. Track writes through nested scopes and both incoming
-  arms. Recycled slots carry no initialisation proof for a new definition.
-  Reject reads with insufficient coverage, including reads from a slot
-  written on just one arm.
 - Combine demand across guards in a future optimisation only when the
   guards can be evaluated first without introducing a cycle, changing
   diagnostic order or expanding the expression's domain.
@@ -565,6 +583,7 @@ is prohibited. If ownership needs to change, revise this contract and the
 | `millrace-backend` | Preparation and worker contracts, typed borrowed batch views, scratch requirements and kernel errors |
 | `millrace-bytecode` | Typed instructions, physical register layouts, immutable program tables and source maps |
 | `millrace-bytecode-emitter` | Guarded scheduling, typed instruction selection, liveness and physical register allocation |
+| `millrace-bytecode-verifier` | Register initialisation, bounds, types and control-flow verification |
 | `millrace` | Public Rust API, assembly, examples and integration tests |
 
 ### Planned components
@@ -585,7 +604,6 @@ Add each crate with its first implementation. No empty packages are required.
 | `millrace-symbolic-analysis` | Transformations, mathematical reasoning and sensitivity analysis |
 | `millrace-optimizer` | Justified plan transformations and specialisation |
 | `millrace-codegen` | Code generation work demonstrated to be common to backends |
-| `millrace-bytecode-verifier` | Register initialisation, bounds, types and control-flow verification |
 | `millrace-hypotheses` | Generation and transformation of candidate mechanisms and testable claims |
 | `millrace-vm` | Backend adapter, preparation and vector execution of verified programs |
 | `millrace-storage` | Columns, relationship indexes, slots, active sets and update buffers |

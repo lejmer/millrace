@@ -5,6 +5,7 @@ mod fund;
 mod emission;
 mod guards;
 mod rebalance;
+mod verification;
 
 use millrace::{ExecutionPlan, PlanStepId, compile_outputs};
 use millrace_bytecode::{

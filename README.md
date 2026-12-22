@@ -49,7 +49,7 @@ domains planned. The [VM design](docs/design/architecture.md#ar04-a-replaceable-
 describes typed registers, broadcasting and lazy masked branches.
 The scalar adapter stays in tests.
 
-## Emit and inspect bytecode
+## Emit, verify and inspect bytecode
 
 The [emitter](crates/millrace-bytecode-emitter) turns a checked execution
 plan into [typed bytecode](crates/millrace-bytecode). Inspect the fund
@@ -59,6 +59,7 @@ instructions alongside their expression and root identities.
 cargo run --locked --release -p millrace --example rebalance -- --bytecode
 cargo test --locked -p millrace --test bytecode
 cargo test --locked --release -p millrace --test bytecode measure_emission -- --ignored --nocapture
+cargo test --locked --release -p millrace --test bytecode measure_verification -- --ignored --nocapture
 ```
 
 Call `millrace_bytecode_emitter::emit_bytecode(&plan, instruction_limit)`
@@ -71,8 +72,14 @@ all 26 emitted opcodes and source records with a hand-written table.
 At 256 lanes, allocating registers by last use reduces the register
 payload from 63,512 to 20,504 bytes. The [guard tests](crates/millrace/tests/bytecode/emission.rs)
 show why a shared division may need separate instructions on different
-paths. Emitted programs are unverified. [Verification and VM execution](docs/implementation.md#build-sequence)
-follow in M1.3.4 and M1.3.5.
+paths.
+
+Pass the emitted program to [`millrace_bytecode_verifier::verify_bytecode`](crates/millrace-bytecode-verifier).
+The verifier checks types, slots, source records and the writes reaching
+each read under nested guards. On success, `VerifiedBytecodeProgram`
+provides read-only access to the tables and the maximum branch depth.
+The example verifies the program before printing it. Vector execution
+follows in [M1.3.5](docs/implementation.md#build-sequence).
 
 ## Build and analyse a plan
 

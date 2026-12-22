@@ -25,6 +25,7 @@ millrace-value-analysis.workspace = true
 millrace-backend.workspace = true
 millrace-bytecode.workspace = true
 millrace-bytecode-emitter.workspace = true
+millrace-bytecode-verifier.workspace = true
 millrace-numerics.workspace = true
 
 [[bench]]
