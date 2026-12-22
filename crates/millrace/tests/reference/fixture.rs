@@ -1,5 +1,5 @@
 use std::hint::black_box;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use millrace::{BindingSource, ColumnId, ExecutionPlan, InstanceId};
 use millrace_backend::{
@@ -7,7 +7,7 @@ use millrace_backend::{
 };
 use millrace_numerics::Rational;
 
-use super::{ScalarBackend, fund, fund_plan, target};
+use super::{ScalarBackend, backends, fund, fund_plan, target};
 
 #[derive(Default)]
 struct Population {
@@ -164,13 +164,21 @@ fn check_rebalance(backend: &dyn Backend) {
 
 #[test]
 fn all_13_decisions_and_reordered_thresholds() {
-    check_rebalance(&ScalarBackend);
+    for backend in backends() {
+        check_rebalance(backend);
+    }
 }
 
 #[test]
 fn closed_venue_skips_overflowing_cost_and_preserves_sub_ore_adjustment() {
+    for backend in backends() {
+        check_closed_venue(backend);
+    }
+}
+
+fn check_closed_venue(backend: &dyn Backend) {
     let plan = fund_plan();
-    let prepared = ScalarBackend.prepare(&plan, target(1)).unwrap();
+    let prepared = backend.prepare(&plan, target(1)).unwrap();
     let (mut p, _) = fixture(1);
     p.open[0] = false;
     p.price[0] = i64::MAX;
@@ -188,6 +196,62 @@ fn closed_venue_skips_overflowing_cost_and_preserves_sub_ore_adjustment() {
     assert_eq!(results.adjustment, [Rational::new(1, 2).unwrap()]);
     assert_eq!(results.lots, [0]);
     assert_eq!(results.shares, [0]);
+}
+
+#[test]
+#[ignore = "release measurement, run explicitly"]
+fn measure_blocks() {
+    let plan = fund_plan();
+    let count = 13 * 2048;
+    let (p, expected) = fixture(count);
+    let columns = p.columns(&plan);
+    let reverse: Vec<_> = (0..count).rev().collect();
+    for (label, backend) in ["scalar", "vm"].into_iter().zip(backends()) {
+        for width in [64, 128, 256, 512, 1024] {
+            let start = Instant::now();
+            let prepared = backend.prepare(&plan, target(width)).unwrap();
+            let prep = start.elapsed();
+            let start = Instant::now();
+            let mut worker = prepared.create_worker();
+            let init = start.elapsed();
+            let mut results = Results::new(width);
+            for sparse in [false, true] {
+                let mut sweep = || {
+                    let mut elapsed = Duration::ZERO;
+                    for start in (0..count).step_by(width) {
+                        let selection = if sparse {
+                            Selection::Sparse(&reverse[start..start + width])
+                        } else {
+                            Selection::Dense {
+                                start,
+                                count: width,
+                            }
+                        };
+                        let batch = BatchInputs {
+                            instances: &p.ids,
+                            columns: &columns,
+                            selection,
+                        };
+                        let now = Instant::now();
+                        results.evaluate(&mut *worker, black_box(batch));
+                        elapsed += now.elapsed();
+                        results.check(&expected, selection);
+                    }
+                    elapsed.as_secs_f64() * 1e9 / count as f64
+                };
+                sweep();
+                let mut times = [0.; 7];
+                for sample in &mut times {
+                    *sample = sweep();
+                }
+                times.sort_by(f64::total_cmp);
+                println!(
+                    "{label} {width} sparse={sparse} prep {prep:?} worker {init:?} scratch {} B ns/row {times:.1?}",
+                    prepared.scratch_layout().bytes
+                );
+            }
+        }
+    }
 }
 
 #[test]

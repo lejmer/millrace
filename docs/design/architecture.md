@@ -208,8 +208,8 @@ each slice and identifies the instance at the selected source row. An
 empty selection writes nothing. Check capacity, IDs, physical types and
 dynamic bounds. An arithmetic failure identifies the instance, demanding
 root, failing source expression and reason. Follow the source expression
-to its operands and assumptions. The scalar adapter stages the entire
-call before copying results. The runtime still owns atomicity across calls.
+to its operands and assumptions. Both backends stage the entire call
+before copying results. The runtime still owns atomicity across calls.
 
 The [reference adapter](../../crates/millrace/tests/reference/adapter.rs)
 is confined to integration tests. It starts at the roots in order and
@@ -278,8 +278,9 @@ Column compatibility and the legality of scalar and vector combinations
 still require verification. The emitter must reject indices that exceed
 the 32-bit physical slot range.
 
-A `BeginIf` saves the parent mask and the false lanes. `Else` switches
-to those saved lanes, and `EndIf` restores the parent. The markers nest
+A `BeginIf` saves the parent mask and selects the true lanes. `Else`
+switches to the complementary subset of the parent. `EndIf` restores
+the parent. The markers nest
 without arbitrary jumps. A varying branch can merge scalar arms by
 copying them into the same vector under complementary masks. A scalar
 slot alone cannot hold different results for different lanes.
@@ -357,7 +358,31 @@ the original immutable tables and records the maximum nesting depth
 for worker preparation. Actual column lengths, scratch sizes at the
 chosen width and arithmetic failures remain runtime checks.
 
-M1.3.5 and M1.3.6 build on these guarantees.
+M1.3.5 implements the [vectorised VM](../../crates/millrace-vm).
+`BytecodeBackend::prepare` runs emission with the caller's instruction
+budget, verifies the result, calculates checked buffer sizes and records
+jump targets for empty arms. A budget failure reports the attempted
+expression and root. The program shares immutable tables across workers.
+
+The worker validates the views, gathers selected inputs into typed banks
+and widens integer columns bound to rational inputs exactly. It checks
+each distinct column once in plan order. Aliases have identical types.
+The same representation serves dense ranges and sparse lists. Copying
+dense columns adds traffic but keeps selection and domain checks outside
+the instruction loops. Separate slots stage all outputs. Success copies
+the selected prefix to the destinations.
+
+The first error follows selection order, then input or root and operand
+order within the instance. A bad row or input restricts execution to
+the preceding valid prefix. If an arithmetic instruction fails at lane
+$i$, remember its source and continue only on lanes before $i$. An earlier
+lane can still fail in another arm or a later root. Every mask is clipped
+to the shrinking prefix, including after a join. Even when a later
+instruction supersedes the first observed error, no lane is replayed.
+A failed call discards the staged results. The next call resets the mask
+stack and relies on verified writes for register reuse.
+
+The following rules apply to execution and future optimisations.
 
 - Specialise instructions by [numerical domain](expressions.md#numerical-semantics)
   and operand shape. Dispatch once per instruction per block. Run a
@@ -371,8 +396,9 @@ M1.3.5 and M1.3.6 build on these guarantees.
   directly. Broadcast by reading a scalar across active lanes without
   filling a temporary vector. Evaluate a scalar inside a guarded region
   only when at least one lane demands it.
-- Start with structured branches. Split parent mask $M$ by guard $C$
-  into $M \land C$ and $M \land \neg C$. Each arm writes only its lanes
+- Use structured branches. Split parent mask $M$ by guard $C$
+  into $M \land C$ and $M \land \neg C$. Save the parent and derive the
+  false subset by removing the true subset. Each arm writes only its lanes
   of the result. Restore $M$ at the join. Skip empty masks, use dense
   loops for full masks and iterate set bits for partial masks. Mask out
   unused tail bits. An eager computation followed by a select can expose
@@ -584,6 +610,7 @@ is prohibited. If ownership needs to change, revise this contract and the
 | `millrace-bytecode` | Typed instructions, physical register layouts, immutable program tables and source maps |
 | `millrace-bytecode-emitter` | Guarded scheduling, typed instruction selection, liveness and physical register allocation |
 | `millrace-bytecode-verifier` | Register initialisation, bounds, types and control-flow verification |
+| `millrace-vm` | Backend adapter, preparation and vector execution of verified programs |
 | `millrace` | Public Rust API, assembly, examples and integration tests |
 
 ### Planned components
@@ -605,7 +632,6 @@ Add each crate with its first implementation. No empty packages are required.
 | `millrace-optimizer` | Justified plan transformations and specialisation |
 | `millrace-codegen` | Code generation work demonstrated to be common to backends |
 | `millrace-hypotheses` | Generation and transformation of candidate mechanisms and testable claims |
-| `millrace-vm` | Backend adapter, preparation and vector execution of verified programs |
 | `millrace-storage` | Columns, relationship indexes, slots, active sets and update buffers |
 | `millrace-stochastic` | Driver realisations, coupling, refinement and stochastic integration |
 | `millrace-runtime` | Clock, scheduler, solver coordination, atomic commits, replay and checkpoints |

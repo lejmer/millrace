@@ -52,6 +52,13 @@ pub enum PrepareError {
     UnsupportedStep(ExpressionId),
     DuplicateRoot(RootId),
     ScratchTooLarge,
+    InstructionLimit {
+        limit: usize,
+        root: RootId,
+        expression: ExpressionId,
+    },
+    ProgramTooLarge,
+    InvalidProgram,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

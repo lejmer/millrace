@@ -28,6 +28,7 @@ dependencies = [
  "millrace-symbols",
  "millrace-type-checker",
  "millrace-value-analysis",
+ "millrace-vm",
 ]
 
 [[package]]
@@ -208,6 +209,20 @@ dependencies = [
  "millrace-expression-ir",
  "millrace-symbols",
  "millrace-type-checker",
+]
+
+[[package]]
+name = "millrace-vm"
+version = "0.1.0"
+dependencies = [
+ "millrace-backend",
+ "millrace-bytecode",
+ "millrace-bytecode-emitter",
+ "millrace-bytecode-verifier",
+ "millrace-core",
+ "millrace-execution-ir",
+ "millrace-numerics",
+ "millrace-symbols",
 ]
 
 [[package]]

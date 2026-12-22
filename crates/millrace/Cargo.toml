@@ -27,6 +27,7 @@ millrace-bytecode.workspace = true
 millrace-bytecode-emitter.workspace = true
 millrace-bytecode-verifier.workspace = true
 millrace-numerics.workspace = true
+millrace-vm.workspace = true
 
 [[bench]]
 name = "compile"

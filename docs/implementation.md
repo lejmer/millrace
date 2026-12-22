@@ -1,6 +1,6 @@
 # Millrace implementation plan
 
-**Status** · M1.3.4 complete. Next is M1.3.5, the vectorised VM.
+**Status** · M1.3.5 complete. Next is M1.3.6, cross-backend conformance and measurement.
 
 The first proof of concept answers one question. **Can Millrace derive when
 a return in asset A triggers an order for asset B, execute the model, then
@@ -658,6 +658,84 @@ Temporary space is O(V + I + R + S). Ordered maps track column and
 root identities and the last writer per used slot. The verifier never
 allocates from an unchecked register count. Each scope discards only
 its own definitions. No per-lane storage or block width is needed.
+
+### M1.3.5 verification
+
+The [VM](../crates/millrace-vm) prepares one verified program per plan
+and target. The [subtraction example](../crates/millrace/examples/subtraction.rs)
+shows how to supply borrowed views and run a worker. See the
+[execution contract](design/architecture.md#verification-and-execution)
+for mask handling, staging and deterministic failures.
+
+```sh
+git log -1 --format=%H --fixed-strings --grep="Implement M1.3.5 vectorised bytecode execution"
+cargo test --locked --workspace
+cargo test --locked --release --workspace
+cargo run --locked --release -p millrace --example subtraction
+cargo test --locked --release -p millrace --test reference measure_blocks -- --ignored --nocapture
+cargo tree --locked -p millrace-vm --no-dedupe
+```
+
+Debug and release each passed 65 tests. Both backends pass the same
+[independent fund assertions](../crates/millrace/tests/reference/fixture.rs)
+for all 13 rows and the [worker contract tests](../crates/millrace/tests/reference/contracts.rs).
+The [VM tests](../crates/millrace/tests/reference/vm.rs) exercise packed
+Boolean results and nested masks across word boundaries, dense offsets,
+partial and empty blocks, reordered and repeated rows, scalar broadcasts,
+inactive zero divisors and retries with a shorter block. A later faulting
+lane in the true arm cannot hide an earlier fault in the false arm or a
+subsequent root. No output changes on failure. The tests also check the
+instruction budget and worker payload. Logical batch commit and economic
+replay remain in M1.4 and M2 respectively.
+
+#### P09 first block measurements
+
+Baseline is the scalar adapter from [M1.3.4](https://github.com/lejmer/millrace/commit/7ea3be68f2273f5613c0961b11dbfe598ea8c34d),
+run in the same release test binary as the VM. Rust 1.100.1, Windows
+x86-64 MSVC, Intel Core Ultra 9 275HX, one worker. Each sweep cycles the
+13 fixture rows 2,048 times (26,624 decisions). Dense ranges run forward.
+Sparse lists traverse the same rows in reverse order. These lists
+exercise indexed reads, with no change in activity or economic workload.
+One warm-up sweep precedes seven timed sweeps per configuration. Time
+each call including validation and publication, then check every output
+against the CSV outside the timer. No random drivers or commits. The
+table gives minimum / median / maximum mean ns per selected row.
+
+| Lanes | Scalar dense | VM dense | Scalar reversed | VM reversed | VM buffer bytes |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 64 | 709 / 719 / 810 | 264 / 272 / 302 | 700 / 764 / 861 | 255 / 257 / 280 | 12,848 |
+| 128 | 694 / 803 / 962 | 256 / 265 / 342 | 645 / 699 / 780 | 262 / 270 / 301 | 25,672 |
+| 256 | 631 / 719 / 786 | 253 / 264 / 383 | 730 / 828 / 891 | 253 / 258 / 278 | 51,320 |
+| 512 | 728 / 773 / 807 | 251 / 257 / 265 | 698 / 778 / 837 | 249 / 255 / 275 | 102,616 |
+| 1,024 | 755 / 785 / 905 | 249 / 254 / 281 | 724 / 741 / 786 | 253 / 278 / 288 | 205,208 |
+
+At 256 lanes, single observations for preparation and worker construction
+were 24.6 and 4.1 µs for the VM, 5.7 and 5.4 µs for the scalar adapter.
+Median dense throughput was 3.78 million rows/s for the VM and 1.39
+million for the scalar adapter. The VM trades more scratch for typed
+contiguous loops. Its 51,320 bytes include 20,504 register bytes, 22,560
+gathered input bytes, 8,192 staged output bytes and 64 control bytes.
+The scalar worker used 19,224 bytes. Timing ranges overlap across VM
+widths, so this measurement establishes no default.
+
+For block capacity B the fund worker reserves
+$24 + 200B + 24 \lceil B/64 \rceil$ bytes of buffer payload. In general
+each numeric vector uses B elements and each Boolean vector uses
+$\lceil B/64 \rceil$ words. The control stack needs one more mask
+than the maximum branch depth. Worker creation allocates fixed buffers
+for scalars, vectors and control. Evaluation reuses them. The program
+adds a jump index per instruction and one description per distinct column
+and output. Preparation builds these once after emission and verification.
+
+For N selected lanes, C columns and R roots, validation, gathering and
+publication cost O((C + R)(N + 1)). Each visited instruction dispatches
+once. Dense vector loops visit N lanes, partial loops scan mask words
+and visit set bits, scalar operations run once and empty arms jump to
+their closing marker. Faults shrink the remaining prefix. There is no
+per-row replay. The combined probe peaked at 9,687,040 process working
+set bytes including the harness and fixture. Allocator calls, isolated
+peak memory and fault latency were not instrumented. M1.3.6 will extend
+the width and failure comparisons and investigate allocation traffic.
 
 ## M2. Transactions, time and replay
 

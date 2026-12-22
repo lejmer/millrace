@@ -29,18 +29,30 @@ The [fund example](crates/millrace/examples/rebalance/fund.rs) compiles
 one plan for the signed adjustment, submitted lots and submitted shares.
 It prints the input columns, [assumptions](crates/millrace-assumption-ir),
 typed steps, venue guard, output destinations and register counts.
-The smaller subtraction example shows one plan operation.
+The [subtraction example](crates/millrace/examples/subtraction.rs)
+runs two instances through the VM and checks the signed adjustments
+of SEK 48 and SEK −5.
 
 ## Check numerical execution
 
-M1.3.1 adds the [backend contract](crates/millrace-backend) and
-[checked arithmetic](crates/millrace-numerics). A test-only scalar
-interpreter evaluates the same compiled fund plan against all 13 cases.
-Run the checks from the workspace root.
+The [vectorised VM](crates/millrace-vm) implements the
+[backend contract](crates/millrace-backend). Construct
+`millrace_vm::BytecodeBackend { instruction_limit: 1024 }`, choose a
+maximum block width in `Target`, then call `prepare(&plan, target)`.
+Preparation emits and verifies bytecode once. Call `create_worker()`
+for each independent set of reusable buffers. The worker's
+`evaluate(inputs, outputs)` accepts a dense range or an ordered list
+of row indices. A failed call leaves all output slices unchanged.
+
+The VM and a test-only scalar interpreter use the same
+[checked arithmetic](crates/millrace-numerics). Both check all 13 fund
+cases against the [fixture](docs/fixtures/rebalance.csv).
+Run the checks and the release comparison from the workspace root.
 
 ```sh
 cargo test --locked -p millrace --test reference
 cargo test --locked -p millrace-numerics
+cargo test --locked --release -p millrace --test reference measure_blocks -- --ignored --nocapture
 ```
 
 The [numerical specification](docs/design/expressions.md#numerical-semantics)
@@ -78,8 +90,9 @@ Pass the emitted program to [`millrace_bytecode_verifier::verify_bytecode`](crat
 The verifier checks types, slots, source records and the writes reaching
 each read under nested guards. On success, `VerifiedBytecodeProgram`
 provides read-only access to the tables and the maximum branch depth.
-The example verifies the program before printing it. Vector execution
-follows in [M1.3.5](docs/implementation.md#build-sequence).
+The example verifies the program before printing it. See the
+[VM measurements](docs/implementation.md#m135-verification) for worker
+storage, throughput and current limitations.
 
 ## Build and analyse a plan
 

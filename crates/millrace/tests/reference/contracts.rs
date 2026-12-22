@@ -1,4 +1,4 @@
-use super::{ScalarBackend, fund_plan, target};
+use super::{backends, fund_plan, target};
 use millrace::{
     BinaryOperator, ColumnId, ExecutionPlan, ExpressionId, ExpressionIr, InputId, InstanceId,
     ModelBuilder, OperandIr, PlanOperation, PlanOutput, PlanStep, PlanStepId, QuantityType, RootId,
@@ -78,8 +78,14 @@ fn output(values: &mut [i64]) -> OutputColumn<'_> {
 
 #[test]
 fn active_fault_has_source_and_instance_and_leaves_no_writes() {
+    for backend in backends() {
+        check_active_fault(backend);
+    }
+}
+
+fn check_active_fault(backend: &dyn Backend) {
     let plan = guarded_plan();
-    let prepared = ScalarBackend.prepare(&plan, target(3)).unwrap();
+    let prepared = backend.prepare(&plan, target(3)).unwrap();
     let mut worker = prepared.create_worker();
     let mut values = [42; 3];
     let failure = worker.evaluate(
@@ -115,8 +121,14 @@ fn active_fault_has_source_and_instance_and_leaves_no_writes() {
 
 #[test]
 fn batch_bounds_and_destinations_are_checked_before_writes() {
+    for backend in backends() {
+        check_batch_layout(backend);
+    }
+}
+
+fn check_batch_layout(backend: &dyn Backend) {
     let plan = guarded_plan();
-    let prepared = ScalarBackend.prepare(&plan, target(2)).unwrap();
+    let prepared = backend.prepare(&plan, target(2)).unwrap();
     let mut worker = prepared.create_worker();
     let mut values = [99; 2];
     let dense = inputs(Selection::Dense { start: 0, count: 2 });
@@ -160,6 +172,12 @@ fn batch_bounds_and_destinations_are_checked_before_writes() {
 
 #[test]
 fn incompatible_plan_and_impossible_scratch_are_rejected_at_preparation() {
+    for backend in backends() {
+        check_invalid_preparation(backend);
+    }
+}
+
+fn check_invalid_preparation(backend: &dyn Backend) {
     let plan = ExecutionPlan::from_parts(
         Box::new([]),
         Box::new([PlanStep {
@@ -174,19 +192,25 @@ fn incompatible_plan_and_impossible_scratch_are_rejected_at_preparation() {
     )
     .unwrap();
     assert!(matches!(
-        ScalarBackend.prepare(&plan, target(1)),
+        backend.prepare(&plan, target(1)),
         Err(PrepareError::UnsupportedStep(ExpressionId(99)))
     ));
     assert!(matches!(
-        ScalarBackend.prepare(&fund_plan(), target(usize::MAX)),
+        backend.prepare(&fund_plan(), target(usize::MAX)),
         Err(PrepareError::ScratchTooLarge)
     ));
 }
 
 #[test]
 fn selected_input_domains_are_checked_even_before_a_guard() {
+    for backend in backends() {
+        check_input_domains(backend);
+    }
+}
+
+fn check_input_domains(backend: &dyn Backend) {
     let plan = super::fund_plan();
-    let prepared = ScalarBackend.prepare(&plan, target(2)).unwrap();
+    let prepared = backend.prepare(&plan, target(2)).unwrap();
     let columns: Vec<_> = plan
         .inputs()
         .iter()
@@ -243,6 +267,12 @@ fn selected_input_domains_are_checked_even_before_a_guard() {
 
 #[test]
 fn deep_shared_graph_uses_bounded_stack_and_memoised_results() {
+    for backend in backends() {
+        check_shared_graph(backend);
+    }
+}
+
+fn check_shared_graph(backend: &dyn Backend) {
     let ty = QuantityType::integer(Unit::Scalar);
     let mut steps = vec![PlanStep {
         source: ExpressionId(0),
@@ -270,7 +300,7 @@ fn deep_shared_graph_uses_bounded_stack_and_memoised_results() {
         }]),
     )
     .unwrap();
-    let prepared = ScalarBackend.prepare(&plan, target(1)).unwrap();
+    let prepared = backend.prepare(&plan, target(1)).unwrap();
     let mut values = [42];
     prepared
         .create_worker()
@@ -288,6 +318,12 @@ fn deep_shared_graph_uses_bounded_stack_and_memoised_results() {
 
 #[test]
 fn integer_and_rational_overflow_report_the_failing_primitive() {
+    for backend in backends() {
+        check_overflow(backend);
+    }
+}
+
+fn check_overflow(backend: &dyn Backend) {
     for ty in [
         QuantityType::integer(Unit::Scalar),
         QuantityType::rational(Unit::Scalar),
@@ -302,7 +338,7 @@ fn integer_and_rational_overflow_report_the_failing_primitive() {
             .unwrap();
         model.declare_output(ROOT, source).unwrap();
         let plan = compile_output(model.as_ir(), ROOT).unwrap();
-        let prepared = ScalarBackend.prepare(&plan, target(1)).unwrap();
+        let prepared = backend.prepare(&plan, target(1)).unwrap();
         let mut integers = [0];
         let mut ratios = [Rational::from(0)];
         let values = if ty == QuantityType::integer(Unit::Scalar) {
