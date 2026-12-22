@@ -52,7 +52,13 @@ impl<'plan> PreparedModel<'plan> {
             })
         };
         Ok(Simulation::new(
+            self.plan,
             &*self.program,
+            population
+                .snapshot_buffer(capacity)
+                .ok_or(RunError::Capacity {
+                    requested: capacity,
+                })?,
             population,
             buffer()?,
             buffer()?,

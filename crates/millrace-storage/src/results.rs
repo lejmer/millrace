@@ -48,6 +48,13 @@ impl ResultBuffer {
             .map(|(_, data)| data.prefix(count))
     }
 
+    pub fn columns(&self, count: usize) -> impl ExactSizeIterator<Item = (RootId, Column<'_>)> {
+        assert!(count <= self.capacity());
+        self.columns
+            .iter()
+            .map(move |(root, data)| (*root, data.prefix(count)))
+    }
+
     /// Lend only the current block. A kernel cannot reach other blocks.
     pub fn with_block<R>(
         &mut self,

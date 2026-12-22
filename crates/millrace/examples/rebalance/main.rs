@@ -1,5 +1,6 @@
 //! Evaluate a population of fund decisions in one logical batch.
 
+mod explain;
 mod fund;
 mod population;
 
@@ -10,17 +11,27 @@ use millrace_bytecode_emitter::emit_bytecode;
 use millrace_bytecode_verifier::verify_bytecode;
 
 use millrace::{
-    BytecodeBackend, Column, OperandIr, PreparedModel, Selection, Target, analyze_values,
-    lower_to_execution_plan, validate_outputs,
+    BytecodeBackend, Column, OperandIr, PreparedModel, RESULT_VERSION, Selection, Target,
+    analyze_values, lower_to_execution_plan, project_results, validate_outputs,
 };
 
 fn main() -> Result<(), Box<dyn Error>> {
     let mut inspect = false;
     let mut input = None;
+    let mut position = None;
+    let mut json = false;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--bytecode" => inspect = true,
+            "--explain" => {
+                position = Some(
+                    args.next()
+                        .ok_or("missing zero-based position")?
+                        .parse::<usize>()?,
+                )
+            }
+            "--json" => json = true,
             "--input" => {
                 input = Some(std::fs::read_to_string(
                     args.next().ok_or("missing input path")?,
@@ -29,6 +40,11 @@ fn main() -> Result<(), Box<dyn Error>> {
             _ => return Err(format!("unknown argument {arg}").into()),
         }
     }
+    if json && (position.is_none() || inspect) {
+        return Err(
+            "--json requires --explain POSITION and is incompatible with --bytecode".into(),
+        );
+    }
     let csv = input
         .as_deref()
         .unwrap_or(include_str!("../../../../docs/fixtures/rebalance.csv"));
@@ -36,42 +52,44 @@ fn main() -> Result<(), Box<dyn Error>> {
     let count = population.instances.len();
     let model = fund::build_model()?;
     let selection = validate_outputs(model.as_ir(), &fund::OUTPUTS)?;
-    let facts = analyze_values(&selection);
-    let cost = facts.get(OperandIr::Expression(fund::COST)).unwrap();
-    println!("Lot cost on valid inputs: {cost:?}");
-    for operand in facts.direct_operands(fund::COST).unwrap() {
-        println!("  {operand:?}");
-    }
     let plan = lower_to_execution_plan(&selection);
-    println!("Inputs");
-    for (slot, input) in plan.inputs().iter().enumerate() {
-        let premise = model
-            .as_ir()
-            .assumptions
-            .get(input.assumption.unwrap().id)
-            .unwrap();
-        println!(
-            "  {slot}  {} {:?}  {:?}  {:?}",
-            premise.name, premise.reference, input.binding.source, input.binding.ty
-        );
-        println!(
-            "     {:?}  {} ({})",
-            premise.category, premise.statement, premise.rationale
-        );
-    }
-    println!("Dependencies (branches are lazy)");
-    for (id, step) in plan.steps().iter().enumerate() {
-        println!(
-            "  {id}  {:?}  {:?} -> {:?}",
-            step.source, step.operation, step.ty
-        );
-    }
-    println!("Outputs");
-    for (label, output) in ["signed adjustment", "submitted lots", "submitted shares"]
-        .into_iter()
-        .zip(plan.outputs())
-    {
-        println!("  {label}  {output:?}");
+    if inspect {
+        let facts = analyze_values(&selection);
+        let cost = facts.get(OperandIr::Expression(fund::COST)).unwrap();
+        println!("Lot cost on valid inputs: {cost:?}");
+        for operand in facts.direct_operands(fund::COST).unwrap() {
+            println!("  {operand:?}");
+        }
+        println!("Inputs");
+        for (slot, input) in plan.inputs().iter().enumerate() {
+            let premise = model
+                .as_ir()
+                .assumptions
+                .get(input.assumption.unwrap().id)
+                .unwrap();
+            println!(
+                "  {slot}  {} {:?}  {:?}  {:?}",
+                premise.name, premise.reference, input.binding.source, input.binding.ty
+            );
+            println!(
+                "     {:?}  {} ({})",
+                premise.category, premise.statement, premise.rationale
+            );
+        }
+        println!("Dependencies (branches are lazy)");
+        for (id, step) in plan.steps().iter().enumerate() {
+            println!(
+                "  {id}  {:?}  {:?} -> {:?}",
+                step.source, step.operation, step.ty
+            );
+        }
+        println!("Outputs");
+        for (label, output) in ["signed adjustment", "submitted lots", "submitted shares"]
+            .into_iter()
+            .zip(plan.outputs())
+        {
+            println!("  {label}  {output:?}");
+        }
     }
     // Four lanes deliberately exercise a partial final block in the fixture.
     let width = NonZeroUsize::new(4).unwrap();
@@ -85,9 +103,25 @@ fn main() -> Result<(), Box<dyn Error>> {
         .map_err(|error| format!("binding failed {error:?}"))?;
     run.activate(Selection::Dense { start: 0, count })
         .map_err(|error| format!("activation failed {error:?}"))?;
+    let results =
+        project_results(&run, RESULT_VERSION).map_err(|e| format!("projection failed {e:?}"))?;
+    let decision = position
+        .map(|pos| results.explain(pos))
+        .transpose()
+        .map_err(|e| format!("explanation failed {e:?}"))?;
+    if json {
+        use std::io::Write;
+        let mut out = std::io::BufWriter::new(std::io::stdout().lock());
+        decision
+            .as_ref()
+            .expect("position required for JSON")
+            .write_json(&mut out)?;
+        writeln!(out)?;
+        out.flush()?;
+        return Ok(());
+    }
     let batch = run.latest().expect("successful activation");
-    let Some(Column::Boolean(open)) = run.population().column(millrace::ColumnId(fund::OPEN.0))
-    else {
+    let Some(Column::Boolean(open)) = batch.input(millrace::ColumnId(fund::OPEN.0)) else {
         return Err("missing venue guard".into());
     };
     let [adjustment, lots, shares] = fund::OUTPUTS.map(|root| batch.column(root));
@@ -124,6 +158,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         );
     }
 
+    if let Some(decision) = decision {
+        explain::show(&decision, &model.as_ir().assumptions);
+    }
     if !inspect {
         return Ok(());
     }

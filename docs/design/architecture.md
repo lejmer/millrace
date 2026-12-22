@@ -595,6 +595,22 @@ independently of Rust object layout. JSON or Protocol Buffers for control,
 Arrow IPC for bulk data and Parquet for historical results are candidates.
 No encoding or transport is mandated by this contract.
 
+### Inspecting a committed decision
+
+[Result v1](results.md) borrows the latest committed columns and the
+run's own plan. After every block succeeds, storage captures the selected
+input values once in result order before publication. Fixed bindings stay
+in the plan. This bounded evidence survives edits, failed activations and
+scratch replacement. The next successful commit replaces it.
+
+Only an explicit request for one decision invokes the pure expression
+evaluator. It walks the plan with an explicit stack and memoises actual
+reads and results, including the guard and only the arm taken. The
+protocol checks every replayed root against the commit before returning
+an explanation. Stable input, expression and root references replace
+plan slots at the client boundary. Neither the VM nor the runtime
+depends on the protocol or performs client formatting.
+
 ## AR08. Rust workspace boundaries
 
 Each component below owns its implementation from the first milestone
@@ -629,6 +645,8 @@ is prohibited. If ownership needs to change, revise this contract and the
 | `millrace-vm` | Backend adapter, preparation and vector execution of verified programs |
 | `millrace-storage` | Typed population columns, instance IDs, block views and result buffers. Future relationship indexes, slots and active sets. |
 | `millrace-runtime` | Shared preparation, per-run workers, activation and atomic publication. Future clock, scheduler, solver coordination, replay and checkpoints. |
+| `millrace-expression-evaluator` | Pure, demand-driven evaluation of a plan for one set of bindings, including realised dependencies |
+| `millrace-protocol` | Versioned result views, decision explanations and JSON export. Future observations and commands. |
 | `millrace` | Public Rust API, assembly, examples and integration tests |
 
 ### Planned components
@@ -645,7 +663,6 @@ Add each crate with its first implementation. No empty packages are required.
 | `millrace-semantic-lowering` | Bound tree to semantic IR with source mappings |
 | `millrace-control-flow` | Reachability, control dependencies and path conditions |
 | `millrace-assumption-solver` | Consistency, satisfiability, entailment, proof obligations and unknown outcomes |
-| `millrace-expression-evaluator` | Pure expression and constant evaluation independent of simulation |
 | `millrace-symbolic-analysis` | Transformations, mathematical reasoning and sensitivity analysis |
 | `millrace-optimizer` | Justified plan transformations and specialisation |
 | `millrace-codegen` | Code generation work demonstrated to be common to backends |
@@ -653,7 +670,6 @@ Add each crate with its first implementation. No empty packages are required.
 | `millrace-stochastic` | Driver realisations, coupling, refinement and stochastic integration |
 | `millrace-accounting` | Ledger definitions, posting rules and reconciliation checks |
 | `millrace-experiments` | Run construction, parameter sweeps, paired experiments and comparison |
-| `millrace-protocol` | Versioned language-neutral command, observation and result schemas |
 | `millrace-cli` | Command-line operations through the same public contracts |
 
 ### Compiler naming rules

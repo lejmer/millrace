@@ -41,6 +41,35 @@ The [subtraction example](crates/millrace/examples/subtraction.rs)
 runs two instances through the VM and checks the signed adjustments
 of SEK 48 and SEK −5.
 
+## Explain a decision
+
+Use a zero-based result position. For the default fixture, try positions
+6, 7 and 8. All three aim to buy SEK 48 of B.
+
+```sh
+cargo run --locked --release -p millrace --example rebalance -- --explain 6
+cargo run --locked --release -p millrace --example rebalance -- --explain 7 --json
+cargo run --locked --release -p millrace --example rebalance -- --explain 8
+```
+
+| Position | Venue | Shares per lot | Calculation | Submitted shares |
+| ---: | --- | ---: | --- | ---: |
+| 6 | Open | 1 | SEK 48 / 25 = 1.92 lots, rounded down to 1 | 1 |
+| 7 | Closed | 1 | The venue guard selects zero and skips division | 0 |
+| 8 | Open | 2 | SEK 48 / 50 = 0.96 lots, rounded down to 0 | 0 |
+
+In Rust, `project_results(&run, RESULT_VERSION)` borrows the latest
+commit. Its `outputs()` iterator pairs each typed column with its root
+and expression. Call `explain(position)` for the exact intermediate
+values, branch taken and input bindings used across all outputs.
+The owned decision remains valid after further edits or activations.
+
+Use `decision.write_json(writer)` or the example's `--json` flag to
+export one decision. [Result v1](docs/design/results.md) describes the
+wire format and how to resolve assumption revisions. The
+[release probes](docs/implementation.md#m15-verification) cover up to
+one million decisions and measure inspection separately.
+
 ## Activate a population
 
 Use [`PreparedModel::prepare(&plan, &backend, target)`](crates/millrace-runtime/src/model.rs)
@@ -54,7 +83,7 @@ Read the returned batch by instance position and output root. A failure
 leaves `run.latest()` and its sequence unchanged, even in the final block.
 Each run retains only the latest committed batch. Between activations,
 `input_mut` edits that run's inputs and `reset_worker` rebuilds its scratch.
-See the [runtime checks and measurements](docs/implementation.md#m14-verification).
+The committed input snapshot keeps earlier decisions explainable after edits.
 
 ## Check numerical execution
 

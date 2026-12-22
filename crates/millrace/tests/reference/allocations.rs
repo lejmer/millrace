@@ -26,6 +26,7 @@ fn measure<T>(operation: impl FnOnce() -> T) -> (T, Stats) {
 fn main() {
     measure_workers();
     measure_activations();
+    measure_observation();
 }
 
 fn measure_workers() {
@@ -100,6 +101,40 @@ fn measure_workers() {
                 "{name} width {width}, buffers {scratch} B, prepare {preparation:?}, worker {creation:?}, warm and retry traffic zero"
             );
         }
+    }
+}
+
+fn measure_observation() {
+    use millrace::{PreparedModel, RESULT_VERSION, project_results};
+    let plan = fund_plan();
+    let model = PreparedModel::prepare(&plan, &cases::VM, target(256)).unwrap();
+    let (p, _) = fixture(65_536);
+    let mut run = p.start(&model, 65_536);
+    run.activate(Selection::Dense {
+        start: 0,
+        count: 65_536,
+    })
+    .unwrap();
+    let (projection, view) = measure(|| project_results(&run, RESULT_VERSION).unwrap());
+    assert_eq!(view, Stats::default());
+    for position in [6, 7, 8] {
+        let (decision, trace) = measure(|| projection.explain(position).unwrap());
+        let mut out = Vec::new();
+        decision.write_json(&mut out).unwrap();
+        let (_, export) = measure(|| {
+            for _ in 0..128 {
+                out.clear();
+                decision.write_json(&mut out).unwrap();
+                black_box(&out);
+            }
+        });
+        assert_eq!(export, Stats::default());
+        let (_, release) = measure(|| drop(decision));
+        assert_eq!(
+            trace.bytes_allocated,
+            trace.bytes_deallocated + release.bytes_deallocated
+        );
+        println!("observation {position} trace {trace:?} dropped {release:?} export traffic zero");
     }
 }
 

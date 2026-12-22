@@ -12,11 +12,13 @@ members = [
     "crates/millrace-dependency-analysis",
     "crates/millrace-diagnostics",
     "crates/millrace-execution-ir",
+    "crates/millrace-expression-evaluator",
     "crates/millrace-expression-ir",
     "crates/millrace-lowering",
     "crates/millrace-model",
     "crates/millrace-model-ir",
     "crates/millrace-numerics",
+    "crates/millrace-protocol",
     "crates/millrace-runtime",
     "crates/millrace-storage",
     "crates/millrace-symbols",
@@ -44,11 +46,13 @@ millrace-core = { path = "crates/millrace-core" }
 millrace-dependency-analysis = { path = "crates/millrace-dependency-analysis" }
 millrace-diagnostics = { path = "crates/millrace-diagnostics" }
 millrace-execution-ir = { path = "crates/millrace-execution-ir" }
+millrace-expression-evaluator = { path = "crates/millrace-expression-evaluator" }
 millrace-expression-ir = { path = "crates/millrace-expression-ir" }
 millrace-lowering = { path = "crates/millrace-lowering" }
 millrace-model = { path = "crates/millrace-model" }
 millrace-model-ir = { path = "crates/millrace-model-ir" }
 millrace-numerics = { path = "crates/millrace-numerics" }
+millrace-protocol = { path = "crates/millrace-protocol" }
 millrace-runtime = { path = "crates/millrace-runtime" }
 millrace-storage = { path = "crates/millrace-storage" }
 millrace-symbols = { path = "crates/millrace-symbols" }

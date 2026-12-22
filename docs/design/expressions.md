@@ -218,6 +218,12 @@ For each root retain three kinds of evidence.
    named assumptions. A dependency can cancel algebraically. A derivative can
    vanish locally while a finite intervention changes the output.
 
+[Result v1](results.md) reconstructs realised dependencies for one
+committed decision. Its ordered operand references retain separate uses
+of shared definitions. Follow the branch guard and selected operand when
+tracing a particular root. Other outputs can independently demand an
+expression skipped by that branch.
+
 For a conditional $e=\operatorname{if}(c,a,b)$ the syntactic read set is
 
 $$

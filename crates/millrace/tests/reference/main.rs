@@ -3,7 +3,9 @@ mod cases;
 mod conformance;
 mod contracts;
 mod fixture;
+mod projection;
 mod runtime;
+mod scale;
 mod vm;
 
 #[path = "../../examples/rebalance/fund.rs"]

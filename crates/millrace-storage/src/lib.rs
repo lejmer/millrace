@@ -5,7 +5,7 @@ mod population;
 mod results;
 
 pub use column::ColumnData;
-pub use population::{Population, PopulationError};
+pub use population::{InputSnapshot, Population, PopulationError};
 pub use results::ResultBuffer;
 
 // The views borrow a different set of slices on every call. Clear them

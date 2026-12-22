@@ -1,6 +1,6 @@
 # Millrace implementation plan
 
-**Status** · M1.4 complete. Next is M1.5, versioned results and decision explanations.
+**Status** · M1 complete through M1.5. Next is M2, starting with the C7 settlement event queue.
 
 The first proof of concept answers one question. **Can Millrace derive when
 a return in asset A triggers an order for asset B, execute the model, then
@@ -36,7 +36,7 @@ capabilities explicit.
 
 ### What should run
 
-The following command is the target for the completed M1 workspace.
+Run the completed M1 example from the workspace root.
 
 ```sh
 cargo run --release -p millrace --example rebalance
@@ -964,6 +964,162 @@ shrinks when converting the fixture's overallocated vectors to boxed slices.
 | 64 | 257 | 27,368 | 34,872 |
 | 256 | 17 | 21,992 | 54,144 |
 | 256 | 1,025 | 102,632 | 134,784 |
+
+### M1.5 verification
+
+The [fund example](../crates/millrace/examples/rebalance/main.rs) now
+supports inspection of a zero-based result position and a machine-readable
+[decision format](design/results.md). This completes M1. To reproduce the
+checks at the implementation revision, run the following.
+
+```sh
+git log -1 --format=%H --fixed-strings --grep="Implement M1.5 versioned results and decision explanations"
+cargo test --locked --workspace
+cargo test --locked --release --workspace
+cargo tree --locked -p millrace-protocol
+cargo run --locked --release -p millrace --example rebalance
+cargo run --locked --release -p millrace --example rebalance -- --explain 6
+cargo run --locked --release -p millrace --example rebalance -- --explain 7 --json
+cargo run --locked --release -p millrace --example rebalance -- --explain 8
+cargo test --locked --release -p millrace --test reference measure_population -- --ignored --nocapture --test-threads=1
+cargo test --locked --release -p millrace --test reference measure_observation -- --ignored --nocapture --test-threads=1
+cargo bench --locked -p millrace --bench allocations
+```
+
+Debug and release each passed 78 tests. The example also built from a
+clean copy of the source tree with an empty target directory, cached
+dependencies and the same local `stats_alloc` override as M1.3.6. A
+Python JSON reader checked all 13 decisions against the fixture, resolved
+operand references, verified guard paths and checked a new half-öre case.
+Three invalid argument or position requests failed with no JSON on stdout.
+A fresh registry download was not tested.
+
+[Projection tests](../crates/millrace/tests/reference/projection.rs)
+compare the VM and independent adapter through the runtime at widths
+1, 3 and 64. Both produce the same owned evidence for reordered and
+repeated rows. For the SEK 48 adjustment, positions 6, 7 and 8 give
+the following decisions.
+
+| Case | Guard | Realised lot calculation | Submitted shares |
+| --- | --- | --- | ---: |
+| One share | True | 4,800 / 2,500 = 48/25 lots, floor to 1 | 1 |
+| Closed | False | Select zero without using price or evaluating lot cost | 0 |
+| Two shares | True | 4,800 / 5,000 = 24/25 lots, floor to 0 | 0 |
+
+The tests check the source expression and root separately, effective
+premise revisions, exact values and branch uses. The closed case also
+succeeds with a cost that would overflow. Editing inputs, failing in the
+last block and rebuilding scratch leave the previous explanation intact.
+The next successful activation uses the changed venue with the same plan.
+Version errors, no commit and empty results have distinct outcomes.
+
+#### P09 evidence retention and replay
+
+[Storage](../crates/millrace-storage/src/population.rs) reserves one
+snapshot per run. For D distinct input columns and capacity C, building
+its sorted ID index and buffers costs O(D log D + CD). Each successful
+activation gathers A selected positions per column after validation.
+A failure adds no snapshot copies. The fund stores 73C additional bytes
+plus column descriptors, independent of how many times it activates.
+Together with the M1.4 result buffers and population this gives 81N + 153C
+bytes before descriptors and worker scratch. This cost preserves the
+exact pre-edit evidence for any position without storing a trace per row.
+
+The snapshot touches seven fields per selected row. At A = 17 this adds
+119 value reads and 1,241 bytes copied. Including the existing publication
+of IDs and three outputs adds another 680 bytes. At one million dense
+rows those copies total 113 MB. These are logical payload counts from
+the slice lengths, excluding kernel scratch, cache traffic and internal
+copies. The sparse selection uses 17 machine words on the stack.
+
+For I input bindings, S steps and R roots, borrowing the projection
+checks access in O(I) and enumerates its columns in O(R).
+[Replay](../crates/millrace-expression-evaluator/src/replay.rs) and
+source mapping use O(I + S + R) space and O(I log(D + 1) + I + S + R)
+work for one position, independent of population size. Each realised
+step runs once. Export streams the realised graph in linear output size.
+Only the caller retains exported decisions. The runtime depends on
+neither the protocol nor the evaluator.
+
+#### Release scaling
+
+The [population probe](../crates/millrace/tests/reference/scale.rs) ran
+on an Intel Core Ultra 9 275HX with Rust 1.100.1, x86-64 Windows MSVC,
+release profile and one VM worker. Apply the same `measure_population`
+test to [M1.4](https://github.com/lejmer/millrace/commit/6a8744534eb1002775ff80eaa4bb098f5deb36e0)
+for the baseline. Both runs cycle the same 13 fixture rows deterministically
+with no random drivers. Compile one plan, prepare once per width, then
+start a separate run per N with C = N. Exclude fixture generation, startup
+and checks from activation timing. Each sweep checks every returned ID
+and value from its last call against the independent fixture.
+
+Time dense selections of N and sparse selections of 17 rows from N − 1
+at stride −59, including construction and per-call scratch reset. Use
+one warm-up sweep and five timed sweeps. Each sweep has 256 sparse
+calls or max(1, 10,000 / N) dense calls. Report min / median / max of
+sweep means per call, with the M1.4 dense median for comparison.
+Throughput uses the M1.5 median in millions of rows per second.
+
+| Width | N | M1.4 ms | M1.5 dense ms | M rows/s | M1.5 sparse µs |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 64 | 1,000 | 0.45 | 0.40 / 0.41 / 2.28 | 2.42 | 7.37 / 7.43 / 7.45 |
+| 64 | 10,000 | 4.25 | 4.09 / 4.14 / 20.63 | 2.42 | 7.31 / 7.34 / 7.39 |
+| 64 | 100,000 | 179.94 | 47.64 / 52.50 / 57.51 | 1.90 | 7.61 / 7.65 / 7.79 |
+| 64 | 1,000,000 | 563.52 | 549.02 / 884.62 / 1047.53 | 1.13 | 7.43 / 7.63 / 7.78 |
+| 256 | 1,000 | 0.42 | 0.41 / 0.62 / 2.88 | 1.60 | 7.59 / 7.61 / 7.63 |
+| 256 | 10,000 | 5.16 | 4.19 / 4.48 / 61.71 | 2.23 | 8.18 / 8.48 / 9.26 |
+| 256 | 100,000 | 194.80 | 102.71 / 120.75 / 177.47 | 0.83 | 7.59 / 7.60 / 8.76 |
+| 256 | 1,000,000 | 572.90 | 479.40 / 609.48 / 693.77 | 1.64 | 7.64 / 7.79 / 10.42 |
+| 1024 | 1,000 | 0.42 | 0.41 / 0.73 / 0.79 | 1.36 | 7.67 / 7.69 / 10.73 |
+| 1024 | 10,000 | 4.06 | 4.22 / 8.06 / 11.34 | 1.24 | 7.56 / 7.72 / 8.01 |
+| 1024 | 100,000 | 172.17 | 47.36 / 50.85 / 63.27 | 1.97 | 7.74 / 7.92 / 9.96 |
+| 1024 | 1,000,000 | 587.49 | 507.69 / 578.55 / 610.00 | 1.73 | 7.66 / 7.68 / 7.71 |
+
+Worker scratch was 12,848 / 51,320 / 205,208 bytes for widths 64 / 256 /
+1,024. Single startup observations at one million rows were 78.5 / 107.3 /
+225.0 ms including ownership transfer of the prebuilt inputs. Peak process
+working sets including fixtures and expected results were 223,285,248
+bytes for M1.4 and 296,034,304 for M1.5. The increase is consistent
+with the extra 73 MB of evidence at C = 1,000,000.
+
+The 64-lane million-row median rose from 564 to 885 ms. The same
+configuration ranged from 549 to 1,048 ms, and an earlier snapshot
+implementation measured 450 to 1,430 ms. Across the complete probe the
+baseline consumed 10.08 CPU seconds in 18.53 elapsed and the final run
+9.98 in 16.22. The snapshot adds known memory traffic. Wall-clock
+variation prevents isolating its latency cost or choosing a preferred
+width. Retain the bounded snapshot for correct replay after edits and
+repeat on an idle host before tuning. No speedup claim follows.
+
+#### Observation and allocations
+
+At N = C = 65,536 and width 256, one warm-up followed by 1,000 individual
+calls gave the following median / p99 / maximum times in microseconds.
+View creation plus enumeration of three output descriptors measured
+0.1 / 0.1 / 134.3 µs, near the clock resolution for most calls. Explanation
+includes dropping the decision. Export reuses an in-memory byte vector
+and excludes terminal, file and network I/O.
+
+| Position | Explanation µs | JSON export µs | JSON bytes |
+| ---: | ---: | ---: | ---: |
+| 6 | 2.7 / 3.0 / 16.7 | 6.1 / 30.5 / 4,077.9 | 4,676 |
+| 7 | 2.4 / 11.9 / 939.4 | 4.9 / 17.2 / 421.9 | 3,773 |
+| 8 | 2.2 / 3.8 / 22.8 | 6.1 / 17.7 / 4,850.0 | 4,676 |
+
+The [standalone allocation probe](../crates/millrace/tests/reference/allocations.rs)
+repeated M1.4's 1,536 activations including 384 rejections with zero
+allocation, reallocation, free or byte traffic after warm-up. At N =
+65,536, width 256 and C = 1,025, VM startup requested 209,889 bytes
+in 31 allocations. Scalar requested 177,737 in 29. Both released 472
+bytes in two frees. The eight extra allocations over M1.4 account for
+73C + 280 bytes. Reducing C to 17 reduced VM startup to 55,665 bytes.
+
+Borrowing the projection allocated nothing. Each inspected decision
+requested 3,576 bytes in six allocations, freed 792 bytes in three
+temporary buffers and retained 2,784 bytes in three vectors until drop.
+No reallocations were needed. Each set of 128 exports to a warmed buffer
+had zero allocator traffic. These counts exclude construction of the
+output buffer. Observation has no dedicated process peak measurement.
 
 ## M2. Transactions, time and replay
 

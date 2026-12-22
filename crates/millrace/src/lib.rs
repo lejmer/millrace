@@ -1,4 +1,4 @@
-//! Public Rust API for authoring, analysing and compiling economic models.
+//! Public Rust API for authoring, compiling, running and inspecting economic models.
 //!
 //! Validation covers only the requested outputs and their dependencies.
 //!
@@ -47,6 +47,10 @@ pub use millrace_expression_ir::{BinaryOperator, ExpressionIr, OperandIr};
 pub use millrace_model::{DuplicateExpression, DuplicateInput, DuplicateRoot, ModelBuilder};
 pub use millrace_model_ir::{InputIr, ModelIr};
 pub use millrace_numerics::{ArithmeticError, Rational};
+pub use millrace_protocol::{
+    Decision, InputRead, OutputColumn, OutputValue, ProjectionError, RESULT_VERSION,
+    RealisedOperation, ReplayError, ResultProjection, StepValue, project_results,
+};
 pub use millrace_runtime::{ActivationError, CommittedBatch, PreparedModel, RunError, Simulation};
 pub use millrace_storage::{ColumnData, Population, PopulationError};
 pub use millrace_symbols::{

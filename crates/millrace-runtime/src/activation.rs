@@ -2,7 +2,8 @@ use millrace_backend::{
     BatchInputs, Column, Destination, EvalError, KernelWorker, PreparedProgram, Selection,
 };
 use millrace_core::{ColumnId, InstanceId, RootId};
-use millrace_storage::{Population, ResultBuffer};
+use millrace_execution_ir::ExecutionPlan;
+use millrace_storage::{InputSnapshot, Population, ResultBuffer};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ActivationError {
@@ -21,6 +22,7 @@ pub struct CommittedBatch {
     sequence: u64,
     count: usize,
     data: ResultBuffer,
+    inputs: InputSnapshot,
 }
 
 impl CommittedBatch {
@@ -32,12 +34,22 @@ impl CommittedBatch {
         &self.data.instances()[..self.count]
     }
 
+    /// Committed inputs in result order, independent of subsequent edits.
+    pub fn input(&self, column: ColumnId) -> Option<Column<'_>> {
+        self.inputs.column(column)
+    }
+
+    pub fn columns(&self) -> impl ExactSizeIterator<Item = (RootId, Column<'_>)> {
+        self.data.columns(self.count)
+    }
+
     pub fn column(&self, root: RootId) -> Option<Column<'_>> {
         self.data.column(root, self.count)
     }
 }
 
 pub struct Simulation<'model> {
+    plan: &'model ExecutionPlan,
     program: &'model dyn PreparedProgram,
     worker: Box<dyn KernelWorker + 'model>,
     population: Population,
@@ -47,12 +59,15 @@ pub struct Simulation<'model> {
 
 impl<'model> Simulation<'model> {
     pub(super) fn new(
+        plan: &'model ExecutionPlan,
         program: &'model dyn PreparedProgram,
+        inputs: InputSnapshot,
         population: Population,
         staged: ResultBuffer,
         data: ResultBuffer,
     ) -> Self {
         Self {
+            plan,
             program,
             worker: program.create_worker(),
             population,
@@ -61,8 +76,13 @@ impl<'model> Simulation<'model> {
                 sequence: 0,
                 count: 0,
                 data,
+                inputs,
             },
         }
+    }
+
+    pub fn plan(&self) -> &ExecutionPlan {
+        self.plan
     }
 
     pub fn population(&self) -> &Population {
@@ -147,6 +167,7 @@ impl<'model> Simulation<'model> {
 
         // No fallible work below this point. Only this exchange makes a
         // complete logical batch visible. Old tails stay inaccessible.
+        self.committed.inputs.capture(&self.population, selection);
         std::mem::swap(&mut self.committed.data, &mut self.staged);
         self.committed.count = count;
         self.committed.sequence = sequence;

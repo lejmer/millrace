@@ -194,8 +194,8 @@ changes do not require runtime measurements.
 ## Workloads that expose violations
 
 Use the relevant probes as each component becomes executable. The
-[M1.4 measurements](../implementation.md#m14-verification) cover repeated
-activation of independent fund decisions. Settlement, parallel replay and
+[M1.5 measurements](../implementation.md#m15-verification) cover dense and
+sparse fund decisions, evidence retention and selected result export. Settlement, parallel replay and
 viewer workloads remain design targets.
 
 | Probe | Hold fixed | Vary | Inspect |

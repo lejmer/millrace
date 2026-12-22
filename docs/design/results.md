@@ -1,0 +1,95 @@
+# Result v1
+
+The [projection](../../crates/millrace-protocol/src/projection.rs) exposes
+the latest successful batch of one run. Its instance IDs and typed output
+columns are borrowed slices in selection order. Each output carries the
+authored root, expression and type. Positions are zero-based. Repeated
+selections of the same instance have distinct positions. The sequence
+counts successful activations, including empty ones, starting at 1.
+
+Ask for `project_results(&run, 1)` and then `explain(position)`. The
+[decision](../../crates/millrace-protocol/src/decision.rs) owns a snapshot
+of that occurrence across all requested roots. Keep it with the identity
+of the run and its model revision. The caller supplies that context in M1.
+A sequence or instance alone is insufficient to identify a decision across
+runs. There is no durable history or host session in this version.
+
+## Evidence and visibility
+
+The runtime retains committed input values even if the caller changes
+the population before requesting an explanation. The selected decision
+is reconstructed from these values, fixed bindings and the immutable
+plan. The evaluator checks the guard first, visits only the selected
+arm and caches each result once. Every reconstructed output must equal
+the corresponding committed value exactly.
+
+The trace joins the dependencies of all roots. Start at one output and
+follow only its operand edges to find its own dependencies. Two references
+to the same expression denote distinct uses in their respective operand
+positions. For a closed venue, the lots root requires the guard and zero
+arm. The shares root still reads shares per lot. Neither uses the price.
+A domain check on a bound column does not imply a realised read.
+
+The trace describes one execution. It does not establish that a premise
+is necessary for a claim or sufficient across a range of interventions.
+Resolve each assumption ID and revision against the matching catalogue.
+An input's realised value can change while its premise revision stays
+fixed. The example prints the catalogue name and statement beside it.
+
+V1 covers readable model inputs. A restricted binding prevents projection.
+A request can also fail with an unsupported version, no commit, an
+unknown position, a replay error or a divergent output. These failures
+leave the run unchanged. Recipient-specific disclosure rules enter in M2.
+
+## JSON contract
+
+`Decision::write_json` writes one UTF-8 object. The example emits only
+that object and a newline on stdout with `--explain POSITION --json`.
+Use a buffered writer. Discard incomplete output on an I/O failure.
+A reader should reject an unsupported version or unknown operation,
+domain or unit and ignore additional optional fields within v1.
+
+| Field | Meaning |
+| --- | --- |
+| `version` | JSON number 1 |
+| `sequence`, `position`, `instance` | Decimal strings identifying the occurrence in its run |
+| `outputs` | Array in root order. Each entry has `root`, `expression` and a typed value |
+| `inputs` | Realised reads with `input`, a typed value, optional `column` and optional `assumption` object containing `id` and numeric `revision` |
+| `steps` | Realised definitions in dependency order with `expression`, `op`, operands and a typed value |
+
+Identifiers are unsigned decimal strings. Omitting `column` denotes a
+fixed value. A direct input has no `assumption`. Each operand is an object
+with exactly one reference, such as `{"input":"7"}` or `{"expression":"11"}`.
+Plan slots, instruction addresses and register numbers never cross this
+boundary.
+
+| Operation | Operand fields |
+| --- | --- |
+| `zero`, `one` | None |
+| `add`, `subtract`, `multiply`, `divide`, `max`, `greater` | `left`, `right` |
+| `floor` | `operand` |
+| `branch` | `guard`, Boolean `taken` (true selects the true arm), `selected` |
+
+Every typed value has a `domain` and `value`. A `boolean` uses JSON true
+or false. An `integer` uses a signed decimal string. A `rational` uses an
+object with decimal strings `numerator` and `denominator`, reduced with a
+positive denominator. This keeps 64-bit integers exact in clients that
+otherwise parse numbers as binary64.
+
+Quantities also have a `unit`. Use `scalar` for dimensionless values,
+`money` with `currency` (SEK or EUR), `price` and `cost_per_lot` with
+both `currency` and `instrument`, or `shares_per_lot`, `lots` and `shares`
+with `instrument`. Value scale follows the model's binding convention.
+The fund uses öre for SEK amounts and prices, and fractions for weights.
+For example its SEK 48 adjustment is represented by this output entry.
+
+```json
+{
+  "root": "101",
+  "expression": "6",
+  "domain": "rational",
+  "unit": "money",
+  "currency": "SEK",
+  "value": {"numerator": "4800", "denominator": "1"}
+}
+```

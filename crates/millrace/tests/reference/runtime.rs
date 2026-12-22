@@ -279,6 +279,22 @@ fn shared_input_slots_and_boolean_roots_survive_reordering() {
             batch.column(roots[1]),
             Some(Column::Integer([-2, 4, 0, 4]))
         ));
+        let decision = millrace::project_results(&run, 1)
+            .unwrap()
+            .explain(1)
+            .unwrap();
+        assert_eq!(
+            decision.outputs[0].value,
+            millrace::ScalarValue::Boolean(true)
+        );
+        assert_eq!(decision.outputs[1].value, millrace::ScalarValue::Integer(4));
+        assert_eq!(decision.inputs.len(), 2);
+        assert!(
+            decision
+                .inputs
+                .iter()
+                .all(|i| i.assumption.is_none() && i.column == Some(col))
+        );
     }
 }
 
