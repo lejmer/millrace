@@ -1,6 +1,6 @@
 # Millrace implementation plan
 
-**Status** · M1.3.6 complete. Next is M1.4, storage and runtime activation.
+**Status** · M1.4 complete. Next is M1.5, versioned results and decision explanations.
 
 The first proof of concept answers one question. **Can Millrace derive when
 a return in asset A triggers an order for asset B, execute the model, then
@@ -855,8 +855,115 @@ before tuning. The allocation counts and exact results are independent
 of these wall-clock comparisons.
 
 Repartitioning preserves selected decisions and diagnostics within one
-worker call. M1.4 still needs to stage multiple calls as one economic
-batch. Checkpoint replay remains in M2.
+worker call. M1.4 extends this check to whole activations.
+
+### M1.4 verification
+
+The [headless example](../crates/millrace/examples/rebalance/main.rs)
+runs all 13 decisions in three full blocks and a final single lane.
+The runtime publishes one batch. The [previous revision](https://github.com/lejmer/millrace/commit/09ab13be962d72de68345c79b117423acb9e5472)
+measured individual worker calls. This is the first baseline for complete
+activations, with unchanged arithmetic and fund rules.
+
+```sh
+git log -1 --format=%H --fixed-strings --grep="Implement M1.4 storage and atomic runtime activation"
+cargo test --locked --workspace
+cargo test --locked --release --workspace
+cargo tree --locked -p millrace-runtime
+cargo run --locked --release -p millrace --example rebalance
+cargo test --locked --release -p millrace --test reference measure_activation -- --ignored --nocapture --test-threads=1
+cargo bench --locked -p millrace --bench allocations
+```
+
+Debug and release each passed 74 tests. The runtime dependency tree
+excludes the compiler and concrete backends. A separate example run with
+`--input` used three new labels and just the nine input fields. A return
+of 1/2,400,000 on the standard fund produced exactly half an öre. The
+closed and open cases at 1/250 both produced 4,800 öre, with zero and
+one submitted share respectively.
+
+- [Conformance](../crates/millrace/tests/reference/conformance.rs) checks
+  both backends against 2,057 repeated fixture rows and 54 exact boundary
+  cases at widths 1, 63, 64, 65, 128, 256, 512 and 1,024. It checks IDs,
+  sequence and all three outputs for dense, reversed, repeated, empty,
+  single and offset selections.
+- [Runtime tests](../crates/millrace/tests/reference/runtime.rs) force a
+  lot-cost overflow in the last block. A failed first call leaves no
+  result. After a successful call, dense and sparse failures preserve the
+  previous IDs, outputs and sequence. Correcting the price and retrying
+  commits once. Rebuilding the worker preserves the exact decisions.
+- Two runs borrow the same preparation. Closing one run's venue changes
+  only that run. Other checks cover column aliases, Boolean outputs,
+  invalid rows, capacity and population shape. M1 retains the latest
+  batch only. Durable replay, time and settlement remain in M2.
+
+#### P09 activation cost
+
+Let N be population size, A selected positions, C logical capacity, B
+worker width, I distinct input columns and R output roots. Startup binds
+columns by ID and checks instance uniqueness in O(N) for increasing IDs.
+Otherwise it sorts a temporary copy in O(N log N) time and O(N) space.
+The binding tables take O(I) space and logarithmic lookup per binding.
+Each run initialises two result buffers in O(C × (R + 1)) time and space
+and creates one worker. The immutable plan and program are shared.
+
+For K = ceil(A / B) calls, the runtime adds O(I + K × R + A) work to
+kernel evaluation. It builds input views once, lends output slices by
+block and copies the selected IDs. Sparse activation does not scan N.
+Publication swaps buffers in constant time. The extra buffer keeps the
+previous result readable on rejection without copying it back. On this
+host the fund's IDs and inputs occupy 81 bytes per row and both result
+buffers together occupy 80 bytes per capacity slot, excluding metadata
+and worker scratch. Resetting scratch can temporarily hold two workers.
+
+#### Release observations
+
+Rust 1.100.1, x86-64 Windows MSVC, Intel Core Ultra 9 275HX, one worker
+at B = 256 and C = 1,025. Cycle the fixture deterministically with no
+random draws. Use the first 1,025 rows for dense activation and 17 rows
+at stride 61 for sparse activation. For rejection, select 1,024 valid
+rows and one overflowing final row. Time only activation and check the
+answers or error and sequence outside the timer. After one warm-up sweep,
+report minimum / median / maximum of seven sweep means in µs per call.
+Each sweep contains four calls for dense or failed work and 128 for sparse.
+
+| Backend | N | Dense | Sparse | Failed |
+| --- | ---: | ---: | ---: | ---: |
+| Scalar | 1,026 | 937 / 943 / 4,227 | 15.6 / 42.7 / 71.0 | 1,008 / 1,119 / 4,038 |
+| Scalar | 65,536 | 1,661 / 4,182 / 5,999 | 16.1 / 65.7 / 76.3 | 933 / 995 / 4,099 |
+| VM | 1,026 | 448 / 1,936 / 2,461 | 7.1 / 18.3 / 49.3 | 396 / 1,977 / 2,314 |
+| VM | 65,536 | 401 / 1,510 / 2,131 | 7.2 / 25.7 / 89.1 | 425 / 609 / 1,747 |
+
+Single preparation observations were 18.6 µs scalar and 83.9 µs VM.
+Starting runs from prebuilt inputs took 107.5 and 78.9 µs scalar,
+107.3 and 89.0 µs VM in increasing N order. The test process used
+0.27 CPU seconds over 0.83 seconds elapsed with an observed peak working
+set of 14,602,240 bytes including fixtures and expected results.
+Timing variation is too large to rank the backends or infer a population
+effect. Per-call tail latency and isolated peak scratch remain unmeasured.
+
+#### Allocation checks
+
+The [allocation probe](../crates/millrace/tests/reference/allocations.rs)
+uses the same separate executable and local dependency override as M1.3.6.
+For each backend at widths 64 and 256 it tests (N, C) of (4B + 2, 4B + 1),
+(65,536, 4B + 1) and (65,536, 17). After one warm-up, 32 cycles of dense,
+reordered sparse, rejected sparse and retry gave 1,536 calls including
+384 failures. Allocation, reallocation, free and byte counters all stayed
+at zero during those calls. This also checks the pinned toolchain's reuse
+of cleared view vectors across borrows.
+
+At N = 65,536, starting a run from owned inputs requested the following
+bytes. Scalar made 21 allocations and the VM 23. Both freed 472 bytes in
+two calls with no reallocations. Smaller populations also incurred eight
+shrinks when converting the fixture's overallocated vectors to boxed slices.
+
+| B | C | Scalar bytes | VM bytes |
+| ---: | ---: | ---: | ---: |
+| 64 | 17 | 8,168 | 15,672 |
+| 64 | 257 | 27,368 | 34,872 |
+| 256 | 17 | 21,992 | 54,144 |
+| 256 | 1,025 | 102,632 | 134,784 |
 
 ## M2. Transactions, time and replay
 

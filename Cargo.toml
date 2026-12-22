@@ -17,6 +17,8 @@ members = [
     "crates/millrace-model",
     "crates/millrace-model-ir",
     "crates/millrace-numerics",
+    "crates/millrace-runtime",
+    "crates/millrace-storage",
     "crates/millrace-symbols",
     "crates/millrace-type-checker",
     "crates/millrace-value-analysis",
@@ -47,6 +49,8 @@ millrace-lowering = { path = "crates/millrace-lowering" }
 millrace-model = { path = "crates/millrace-model" }
 millrace-model-ir = { path = "crates/millrace-model-ir" }
 millrace-numerics = { path = "crates/millrace-numerics" }
+millrace-runtime = { path = "crates/millrace-runtime" }
+millrace-storage = { path = "crates/millrace-storage" }
 millrace-symbols = { path = "crates/millrace-symbols" }
 millrace-type-checker = { path = "crates/millrace-type-checker" }
 millrace-value-analysis = { path = "crates/millrace-value-analysis" }

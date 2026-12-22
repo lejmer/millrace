@@ -1,6 +1,7 @@
-//! Inspect the reusable plan and the verified bytecode.
+//! Evaluate a population of fund decisions in one logical batch.
 
 mod fund;
+mod population;
 
 use std::error::Error;
 use std::num::NonZeroUsize;
@@ -8,9 +9,31 @@ use std::num::NonZeroUsize;
 use millrace_bytecode_emitter::emit_bytecode;
 use millrace_bytecode_verifier::verify_bytecode;
 
-use millrace::{OperandIr, analyze_values, lower_to_execution_plan, validate_outputs};
+use millrace::{
+    BytecodeBackend, Column, OperandIr, PreparedModel, Selection, Target, analyze_values,
+    lower_to_execution_plan, validate_outputs,
+};
 
 fn main() -> Result<(), Box<dyn Error>> {
+    let mut inspect = false;
+    let mut input = None;
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--bytecode" => inspect = true,
+            "--input" => {
+                input = Some(std::fs::read_to_string(
+                    args.next().ok_or("missing input path")?,
+                )?)
+            }
+            _ => return Err(format!("unknown argument {arg}").into()),
+        }
+    }
+    let csv = input
+        .as_deref()
+        .unwrap_or(include_str!("../../../../docs/fixtures/rebalance.csv"));
+    let population = population::read(csv)?;
+    let count = population.instances.len();
     let model = fund::build_model()?;
     let selection = validate_outputs(model.as_ir(), &fund::OUTPUTS)?;
     let facts = analyze_values(&selection);
@@ -50,8 +73,62 @@ fn main() -> Result<(), Box<dyn Error>> {
     {
         println!("  {label}  {output:?}");
     }
-    // Example policy only. The emitter has no implicit instruction limit.
-    let verified = verify_bytecode(emit_bytecode(&plan, 1024)?)?;
+    // Four lanes deliberately exercise a partial final block in the fixture.
+    let width = NonZeroUsize::new(4).unwrap();
+    let backend = BytecodeBackend {
+        instruction_limit: 1024,
+    };
+    let prepared = PreparedModel::prepare(&plan, &backend, Target { max_lanes: width })
+        .map_err(|error| format!("preparation failed {error:?}"))?;
+    let mut run = prepared
+        .start(population.instances, population.columns, count)
+        .map_err(|error| format!("binding failed {error:?}"))?;
+    run.activate(Selection::Dense { start: 0, count })
+        .map_err(|error| format!("activation failed {error:?}"))?;
+    let batch = run.latest().expect("successful activation");
+    let Some(Column::Boolean(open)) = run.population().column(millrace::ColumnId(fund::OPEN.0))
+    else {
+        return Err("missing venue guard".into());
+    };
+    let [adjustment, lots, shares] = fund::OUTPUTS.map(|root| batch.column(root));
+    let (
+        Some(Column::Rational(adjustment)),
+        Some(Column::Integer(lots)),
+        Some(Column::Integer(shares)),
+    ) = (adjustment, lots, shares)
+    else {
+        return Err("unexpected fund outputs".into());
+    };
+    println!(
+        "Batch {}   {count} decisions   {width} lanes per block",
+        batch.sequence()
+    );
+    println!("instance  case                 adjustment (ore)   lots   shares   decision");
+    for (i, id) in batch.instances().iter().enumerate() {
+        let amount = adjustment[i];
+        let exact = if amount.denominator() == 1 {
+            amount.numerator().to_string()
+        } else {
+            format!("{}/{}", amount.numerator(), amount.denominator())
+        };
+        let decision = if !open[i] {
+            "venue closed"
+        } else if lots[i] == 0 {
+            "open, no submission"
+        } else {
+            "open, buy request"
+        };
+        println!(
+            "{:>8}  {:<22} {:>15} {:>6} {:>8}   {decision}",
+            id.0, population.labels[i], exact, lots[i], shares[i]
+        );
+    }
+
+    if !inspect {
+        return Ok(());
+    }
+    // Inspection has its own tables. The backend's executable stays private.
+    let verified = verify_bytecode(emit_bytecode(&plan, backend.instruction_limit)?)?;
     let program = verified.program();
     println!(
         "Verified bytecode ({} instructions, maximum branch depth {})",
@@ -59,23 +136,21 @@ fn main() -> Result<(), Box<dyn Error>> {
         verified.max_branch_depth()
     );
     println!("  {:?}", program.registers());
-    let width = NonZeroUsize::new(256).unwrap();
+
     let bytes = program
         .registers()
         .payload_bytes(width)
         .ok_or("register size overflow")?;
     println!("  {bytes} register bytes at {width} lanes");
-    if std::env::args().any(|arg| arg == "--bytecode") {
-        for (pc, (instruction, source)) in program
-            .instructions()
-            .iter()
-            .zip(program.sources())
-            .enumerate()
-        {
-            let expression = plan.steps()[source.step.index()].source;
-            let root = plan.outputs()[source.demand.0 as usize].root;
-            println!("  {pc:02} {expression:?} {root:?} {instruction:?}");
-        }
+    for (pc, (instruction, source)) in program
+        .instructions()
+        .iter()
+        .zip(program.sources())
+        .enumerate()
+    {
+        let expression = plan.steps()[source.step.index()].source;
+        let root = plan.outputs()[source.demand.0 as usize].root;
+        println!("  {pc:02} {expression:?} {root:?} {instruction:?}");
     }
     Ok(())
 }

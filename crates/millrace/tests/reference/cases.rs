@@ -29,7 +29,7 @@ pub(super) fn fund_plan() -> ExecutionPlan {
     compile_outputs(model.as_ir(), &fund::OUTPUTS).unwrap()
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Population {
     pub(super) ids: Vec<InstanceId>,
     pub(super) wealth: Vec<i64>,
@@ -77,6 +77,30 @@ pub(super) fn fixture(count: usize) -> (Population, Vec<Expected>) {
 }
 
 impl Population {
+    // Deliberately use declaration order, independent of plan slot order.
+    pub(super) fn start<'a>(
+        self,
+        model: &'a millrace::PreparedModel<'_>,
+        capacity: usize,
+    ) -> millrace::Simulation<'a> {
+        use millrace::ColumnData::{Boolean, Integer, Rational};
+        model
+            .start(
+                self.ids,
+                [
+                    (ColumnId(1), Integer(self.wealth.into())),
+                    (ColumnId(2), Rational(self.a.into())),
+                    (ColumnId(3), Rational(self.b.into())),
+                    (ColumnId(4), Rational(self.returns.into())),
+                    (ColumnId(5), Integer(self.price.into())),
+                    (ColumnId(6), Integer(self.lot_size.into())),
+                    (ColumnId(7), Boolean(self.open.into())),
+                ],
+                capacity,
+            )
+            .unwrap()
+    }
+
     pub(super) fn columns(&self, plan: &ExecutionPlan) -> Vec<InputColumn<'_>> {
         plan.inputs()
             .iter()

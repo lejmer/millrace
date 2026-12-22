@@ -20,6 +20,29 @@ fn check_partitions(p: &Population, expected: &[Expected]) {
     // Visit every row backwards, then request the same instance twice.
     let rows: Vec<_> = (0..p.ids.len()).rev().chain([3, 3]).collect();
     for width in widths() {
+        for backend in backends() {
+            let model = millrace::PreparedModel::prepare(&plan, backend, target(width)).unwrap();
+            let mut run = p.clone().start(&model, rows.len());
+            for (index, selection) in [
+                Selection::Dense {
+                    start: 0,
+                    count: p.ids.len(),
+                },
+                Selection::Sparse(&rows),
+                Selection::Sparse(&[]),
+                Selection::Dense { start: 4, count: 1 },
+                Selection::Dense {
+                    start: 1,
+                    count: p.ids.len() - 1,
+                },
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let batch = run.activate(selection).unwrap();
+                super::runtime::check(batch, index as u64 + 1, &p.ids, expected, selection);
+            }
+        }
         let [scalar, vm] = backends().map(|backend| backend.prepare(&plan, target(width)).unwrap());
         let mut workers = [scalar.create_worker(), vm.create_worker()];
         let mut check = |selection: Selection<'_>| {

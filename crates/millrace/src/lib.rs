@@ -29,6 +29,9 @@
 pub use millrace_assumption_ir::{
     AssumptionCatalogue, AssumptionCategory, AssumptionIr, DuplicateAssumption,
 };
+pub use millrace_backend::{
+    Backend, Column, Destination, EvalError, PrepareError, ScratchLayout, Selection, Target,
+};
 pub use millrace_compilation::{
     compile_output, compile_outputs, lower_to_execution_plan, validate_outputs,
 };
@@ -43,9 +46,14 @@ pub use millrace_execution_ir::{
 pub use millrace_expression_ir::{BinaryOperator, ExpressionIr, OperandIr};
 pub use millrace_model::{DuplicateExpression, DuplicateInput, DuplicateRoot, ModelBuilder};
 pub use millrace_model_ir::{InputIr, ModelIr};
+pub use millrace_numerics::{ArithmeticError, Rational};
+pub use millrace_runtime::{ActivationError, CommittedBatch, PreparedModel, RunError, Simulation};
+pub use millrace_storage::{ColumnData, Population, PopulationError};
 pub use millrace_symbols::{
     AssumptionRef, BindingSource, Currency, InputAccess, InputBinding, InputDomainError,
     NumberDomain, QuantityType, ScalarValue, Unit, ValueType,
 };
 pub use millrace_type_checker::ValidatedModelSelection;
 pub use millrace_value_analysis::{ValueFact, ValueFactTable, analyze_values};
+
+pub use millrace_vm::BytecodeBackend;

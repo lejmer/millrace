@@ -25,6 +25,8 @@ dependencies = [
  "millrace-model",
  "millrace-model-ir",
  "millrace-numerics",
+ "millrace-runtime",
+ "millrace-storage",
  "millrace-symbols",
  "millrace-type-checker",
  "millrace-value-analysis",
@@ -181,6 +183,27 @@ name = "millrace-numerics"
 version = "0.1.0"
 dependencies = [
  "num-rational",
+]
+
+[[package]]
+name = "millrace-runtime"
+version = "0.1.0"
+dependencies = [
+ "millrace-backend",
+ "millrace-core",
+ "millrace-execution-ir",
+ "millrace-storage",
+]
+
+[[package]]
+name = "millrace-storage"
+version = "0.1.0"
+dependencies = [
+ "millrace-backend",
+ "millrace-core",
+ "millrace-execution-ir",
+ "millrace-numerics",
+ "millrace-symbols",
 ]
 
 [[package]]

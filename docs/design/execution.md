@@ -19,6 +19,12 @@ evaluates dynamic conditions on the permitted snapshot. A compile-time
 fact valid on one path cannot grant authority to evaluate another path,
 draw a random value or publish a proposed effect.
 
+The [M1 runtime](architecture.md#fund-activation-in-m1) implements one
+part of these semantics. A caller supplies the active rows. The runtime
+publishes all their decisions together or leaves the previous result
+intact. Its sequence counts successful activations. Economic time,
+arbitration and settlement enter in M2.
+
 ## 1. Time and state
 
 Use the graph's logical instant $\tau=(t,k)$, ordered lexicographically.

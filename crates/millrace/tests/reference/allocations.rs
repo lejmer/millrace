@@ -24,6 +24,11 @@ fn measure<T>(operation: impl FnOnce() -> T) -> (T, Stats) {
 }
 
 fn main() {
+    measure_workers();
+    measure_activations();
+}
+
+fn measure_workers() {
     let plan = fund_plan();
     for width in WIDTHS {
         let (mut p, expected) = fixture(2 * width + 1);
@@ -94,6 +99,57 @@ fn main() {
             println!(
                 "{name} width {width}, buffers {scratch} B, prepare {preparation:?}, worker {creation:?}, warm and retry traffic zero"
             );
+        }
+    }
+}
+
+fn measure_activations() {
+    use millrace::{ActivationError, PreparedModel};
+    let plan = fund_plan();
+    for (name, backend) in ["scalar", "vm"].into_iter().zip(backends()) {
+        for width in [64, 256] {
+            let model = PreparedModel::prepare(&plan, backend, target(width)).unwrap();
+            let count = width * 4 + 1;
+            for (size, capacity) in [(count + 1, count), (65_536, count), (65_536, 17)] {
+                let (mut p, _) = fixture(size);
+                let bad = size - 1;
+                p.open[bad] = true;
+                p.price[bad] = i64::MAX;
+                p.lot_size[bad] = 2;
+                let fault = ActivationError::Evaluation(EvalError::Arithmetic {
+                    instance: p.ids[bad],
+                    root: fund::OUTPUTS[1],
+                    expression: fund::COST,
+                    reason: ArithmeticError::Overflow,
+                });
+                let rows: Vec<_> = (0..capacity).map(|i| (i * 37) % bad).collect();
+                let mut failed = rows.clone();
+                failed[capacity - 1] = bad;
+                let dense = Selection::Dense {
+                    start: 0,
+                    count: capacity,
+                };
+                let sparse = Selection::Sparse(&rows);
+                let (mut run, init) = measure(|| p.start(&model, capacity));
+                run.activate(dense).unwrap();
+                let (_, activity) = measure(|| {
+                    for _ in 0..32 {
+                        black_box(run.activate(dense).unwrap());
+                        black_box(run.activate(sparse).unwrap());
+                        assert_eq!(run.activate(Selection::Sparse(&failed)).err(), Some(fault));
+                        black_box(run.activate(sparse).unwrap());
+                    }
+                });
+                assert_eq!(run.latest().unwrap().sequence(), 97);
+                assert_eq!(
+                    activity,
+                    Stats::default(),
+                    "{name} width {width}, capacity {capacity}"
+                );
+                println!(
+                    "runtime {name} width {width} rows {size} capacity {capacity} start {init:?} repeated traffic zero"
+                );
+            }
         }
     }
 }

@@ -1,0 +1,15 @@
+[package]
+name = "millrace-runtime"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+millrace-backend.workspace = true
+millrace-core.workspace = true
+millrace-execution-ir.workspace = true
+millrace-storage.workspace = true

@@ -496,24 +496,23 @@ changing economic identity or priority.
 
 ### Ownership within a simulation
 
-```rust
-pub struct PreparedModel<'plan> {
-    plan: &'plan ExecutionPlan,
-    program: Box<dyn PreparedProgram + 'plan>,
-}
+A [prepared model](../../crates/millrace-runtime/src/model.rs) borrows
+an immutable execution plan and owns the backend's prepared program.
+Each `Simulation` borrows the program and owns its population, worker,
+provisional results and latest committed batch. The program outlives
+its workers. Runs can share preparation without sharing mutable state.
 
-pub struct Simulation<'plan> {
-    model: std::sync::Arc<PreparedModel<'plan>>,
-    state: SimulationState,
-    workspace: Workspace,
-}
-```
+At startup, storage checks instance uniqueness, binds columns by ID and
+checks lengths and representations. Several inputs can use one column.
+A run can edit values between activations while the row identities and
+column shapes stay fixed. Storage lends immutable inputs for the whole
+activation and mutable provisional destinations for just one block.
+Rebuilding worker scratch leaves the population and committed data intact.
 
-`SimulationState` contains everything needed to continue the run, including
-the current logical instant, populations, dynamic topology, indexes or their
-reconstruction inputs, pending events, observation histories, random driver
-state and required solver history. `Workspace` holds reusable buffers for
-active selections, provisional updates, reductions and solver trials.
+As the runtime grows, run state must also cover the logical instant,
+dynamic topology, indexes or their reconstruction inputs, pending events,
+observation histories, random drivers and required solver history.
+Selections, reductions and solver trials can use reusable scratch.
 
 A value needed to resume a run belongs in state or must be reproducible from
 the checkpoint and manifest. Clearing scratch between committed batches must
@@ -553,6 +552,23 @@ silently start a new full worker pool. Isolate asynchronous I/O from CPU
 scheduling. Bound temporary storage per worker and use deterministic merge
 rules where order matters. Assign driver identities by economic occurrence,
 including across retries, never by worker or vector lane.
+
+### Fund activation in M1
+
+The [runtime](../../crates/millrace-runtime/src/activation.rs) accepts
+one ordered selection up to the run's logical capacity. It partitions
+the selection at the prepared worker's width and evaluates successive
+blocks against one snapshot. Repeated positions give repeated results.
+The committed batch carries the corresponding instance IDs and a typed
+column per output root.
+
+After the final block succeeds, the runtime swaps buffers and advances
+the sequence once. An empty selection commits an empty batch with no
+kernel calls. On failure the previous batch remains readable, or there
+is no batch if the run has never succeeded. Invalid row positions refer
+to the whole selection. Only the committed prefix is visible to callers.
+This is the publication rule for independent decisions. Arbitration of
+competing requests, settlement and checkpoint replay remain future work.
 
 ## AR07. Headless operation and external clients
 
@@ -611,6 +627,8 @@ is prohibited. If ownership needs to change, revise this contract and the
 | `millrace-bytecode-emitter` | Guarded scheduling, typed instruction selection, liveness and physical register allocation |
 | `millrace-bytecode-verifier` | Register initialisation, bounds, types and control-flow verification |
 | `millrace-vm` | Backend adapter, preparation and vector execution of verified programs |
+| `millrace-storage` | Typed population columns, instance IDs, block views and result buffers. Future relationship indexes, slots and active sets. |
+| `millrace-runtime` | Shared preparation, per-run workers, activation and atomic publication. Future clock, scheduler, solver coordination, replay and checkpoints. |
 | `millrace` | Public Rust API, assembly, examples and integration tests |
 
 ### Planned components
@@ -632,9 +650,7 @@ Add each crate with its first implementation. No empty packages are required.
 | `millrace-optimizer` | Justified plan transformations and specialisation |
 | `millrace-codegen` | Code generation work demonstrated to be common to backends |
 | `millrace-hypotheses` | Generation and transformation of candidate mechanisms and testable claims |
-| `millrace-storage` | Columns, relationship indexes, slots, active sets and update buffers |
 | `millrace-stochastic` | Driver realisations, coupling, refinement and stochastic integration |
-| `millrace-runtime` | Clock, scheduler, solver coordination, atomic commits, replay and checkpoints |
 | `millrace-accounting` | Ledger definitions, posting rules and reconciliation checks |
 | `millrace-experiments` | Run construction, parameter sweeps, paired experiments and comparison |
 | `millrace-protocol` | Versioned language-neutral command, observation and result schemas |

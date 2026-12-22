@@ -10,6 +10,7 @@ workspace = true
 
 [dependencies]
 millrace-assumption-ir.workspace = true
+millrace-backend.workspace = true
 millrace-compilation.workspace = true
 millrace-core.workspace = true
 millrace-diagnostics.workspace = true
@@ -17,17 +18,18 @@ millrace-execution-ir.workspace = true
 millrace-expression-ir.workspace = true
 millrace-model.workspace = true
 millrace-model-ir.workspace = true
+millrace-numerics.workspace = true
+millrace-runtime.workspace = true
+millrace-storage.workspace = true
 millrace-symbols.workspace = true
 millrace-type-checker.workspace = true
 millrace-value-analysis.workspace = true
+millrace-vm.workspace = true
 
 [dev-dependencies]
-millrace-backend.workspace = true
 millrace-bytecode.workspace = true
 millrace-bytecode-emitter.workspace = true
 millrace-bytecode-verifier.workspace = true
-millrace-numerics.workspace = true
-millrace-vm.workspace = true
 stats_alloc = "0.1.10"
 
 [[bench]]

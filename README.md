@@ -15,7 +15,7 @@ The [implementation plan](docs/implementation.md) starts with one fund
 decision and defines three milestones for the proof of concept. It includes
 [acceptance cases](docs/fixtures/rebalance.csv) for the first Rust example.
 
-## Inspect a compiled model
+## Run the fund model
 
 The workspace pins Rust 1.100.1. From the repository root, run
 
@@ -25,13 +25,36 @@ cargo run --release -p millrace --example rebalance
 cargo run --release -p millrace --example subtraction
 ```
 
-The [fund example](crates/millrace/examples/rebalance/fund.rs) compiles
-one plan for the signed adjustment, submitted lots and submitted shares.
-It prints the input columns, [assumptions](crates/millrace-assumption-ir),
-typed steps, venue guard, output destinations and register counts.
+The [fund example](crates/millrace/examples/rebalance/main.rs) compiles
+[one model](crates/millrace/examples/rebalance/fund.rs) and evaluates the
+13 fund decisions as a single batch in four VM calls. It prints each
+signed adjustment in exact öre, submitted lots, shares and venue decision.
+A positive quantity is a buy request. The example models no fills.
+
+Pass `-- --input path.csv` after `--example rebalance` to try other
+decisions. Use the first nine columns of the [fixture](docs/fixtures/rebalance.csv)
+in order, including the header. The example reads unquoted comma-separated
+fields, uses `case_id` only as a label and ignores trailing fields.
+Add `--bytecode` to the example arguments to inspect the instructions.
+
 The [subtraction example](crates/millrace/examples/subtraction.rs)
 runs two instances through the VM and checks the signed adjustments
 of SEK 48 and SEK −5.
+
+## Activate a population
+
+Use [`PreparedModel::prepare(&plan, &backend, target)`](crates/millrace-runtime/src/model.rs)
+once. Call `start(instances, columns, capacity)` for each independent run.
+Supply unique instance IDs and one [typed column](crates/millrace-storage)
+per distinct column ID. Capacity bounds the whole selection. The target
+width bounds a single worker call.
+
+Call `run.activate(selection)` with a dense range or sparse row indices.
+Read the returned batch by instance position and output root. A failure
+leaves `run.latest()` and its sequence unchanged, even in the final block.
+Each run retains only the latest committed batch. Between activations,
+`input_mut` edits that run's inputs and `reset_worker` rebuilds its scratch.
+See the [runtime checks and measurements](docs/implementation.md#m14-verification).
 
 ## Check numerical execution
 
@@ -53,6 +76,7 @@ Run the checks and the release comparison from the workspace root.
 cargo test --locked -p millrace --test reference
 cargo test --locked -p millrace-numerics
 cargo test --locked --release -p millrace --test reference measure_blocks -- --ignored --nocapture --test-threads=1
+cargo test --locked --release -p millrace --test reference measure_activation -- --ignored --nocapture --test-threads=1
 cargo bench --locked -p millrace --bench allocations
 ```
 
@@ -165,6 +189,6 @@ are binding from the first prototype. They define how to separate model
 analysis from execution, scale to large populations and verify performance
 without changing economic outcomes.
 
-The simulation engine will run headlessly.
+The fund model runs headlessly.
 A separate client in any language should be able to explore the graph, replay
 events and compare experiments through a versioned interface.

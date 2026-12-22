@@ -193,8 +193,10 @@ changes do not require runtime measurements.
 
 ## Workloads that expose violations
 
-Use the relevant probes as each component becomes executable. These are
-design targets. No throughput or capacity result has been established yet.
+Use the relevant probes as each component becomes executable. The
+[M1.4 measurements](../implementation.md#m14-verification) cover repeated
+activation of independent fund decisions. Settlement, parallel replay and
+viewer workloads remain design targets.
 
 | Probe | Hold fixed | Vary | Inspect |
 | --- | --- | --- | --- |
