@@ -1,9 +1,9 @@
 use millrace_core::{AccountId, ClaimId, DeliveryId, InstanceId, OccurrenceId};
-use millrace_execution_ir::{AccountSlot, ClaimSlot, DeliverySlot, RequestPlan, SettlementPlan};
-use millrace_symbols::LogicalInstant;
+use millrace_execution_ir::{ClaimSlot, DeliverySlot, RequestPlan, SettlementPlan};
+use millrace_symbols::{EventPayload, LogicalInstant};
 use std::{error::Error, fmt};
 
-use crate::OpeningBalances;
+use crate::{OpeningBalances, postings::WriteSet};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SettlementStatus {
@@ -47,9 +47,12 @@ pub struct Ledger<'plan> {
     // A settled claim points to the exact request that discharged it.
     settled: Vec<Option<DeliverySlot>>,
     cursor: usize,
-    // Scratch. Reconcile signed deltas into absolute replacement values in place.
-    changes: Vec<(AccountSlot, i64)>,
-    paid: Vec<RequestPlan>,
+    changes: WriteSet,
+    // Both buffers follow the plan's request order. Keep the latest
+    // decisions readable until the next successful commit.
+    decisions: [Vec<SettlementStatus>; 2],
+    published: usize,
+    paid_count: usize,
 }
 
 impl<'plan> Ledger<'plan> {
@@ -60,8 +63,10 @@ impl<'plan> Ledger<'plan> {
             balances: opening.balances().to_vec(),
             settled: vec![None; plan.claims().len()],
             cursor: 0,
-            changes: Vec::with_capacity(2 * plan.max_requests()),
-            paid: Vec::with_capacity(plan.max_requests()),
+            changes: WriteSet::new(plan),
+            decisions: std::array::from_fn(|_| Vec::with_capacity(plan.max_requests())),
+            published: 0,
+            paid_count: 0,
         }
     }
 
@@ -96,26 +101,40 @@ impl<'plan> Ledger<'plan> {
         Some(self.plan.claims()[slot].amount_minor)
     }
 
+    /// Reconstruct the latest privileged trace from the committed request
+    /// range and one status per use. The calendar retains both identities.
+    #[inline]
+    pub fn outcomes(
+        &self,
+    ) -> impl ExactSizeIterator<Item = SettlementOutcome> + DoubleEndedIterator + '_ {
+        let statuses = &self.decisions[self.published];
+        let requests = &self.plan.requests()[self.cursor - statuses.len()..self.cursor];
+        requests.iter().zip(statuses).map(|(r, &status)| {
+            let delivery = &self.plan.schedule().deliveries()[r.delivery.index()];
+            let EventPayload::Claim(claim) = delivery.payload else {
+                unreachable!("validated request payload");
+            };
+            SettlementOutcome {
+                delivery: delivery.id,
+                occurrence: delivery.occurrence,
+                claim,
+                status,
+            }
+        })
+    }
+
     /// Requests are grouped by payer, then priority, then identical claim.
     /// No incoming credit is spendable until the next logical instant.
     #[inline]
-    pub fn stage(
-        &mut self,
-        at: LogicalInstant,
-        outcomes: &mut Vec<SettlementOutcome>,
-    ) -> Result<Postings<'_, 'plan>, PostingError> {
+    pub fn stage(&mut self, at: LogicalInstant) -> Result<Postings<'_, 'plan>, PostingError> {
         self.changes.clear();
-        self.paid.clear();
+        self.paid_count = 0;
+        let outcomes = &mut self.decisions[self.published ^ 1];
         outcomes.clear();
         let mut payer = None;
         let mut previous = None;
         let mut remaining = 0;
-        let calendar = self.plan.schedule().deliveries();
-        for request in &self.plan.requests()[self.cursor..] {
-            let delivery = &calendar[request.delivery.index()];
-            if delivery.available != at {
-                break;
-            }
+        for request in self.plan.requests_at(self.cursor, at) {
             let slot = request.claim;
             let claim = &self.plan.claims()[slot.index()];
             if payer != Some(claim.payer) {
@@ -139,55 +158,19 @@ impl<'plan> Ledger<'plan> {
                     });
                 }
                 remaining -= claim.amount_minor;
-                self.changes.push((claim.payer, -claim.amount_minor));
-                self.changes.push((claim.payee, claim.amount_minor));
-                self.paid.push(*request);
+                self.changes
+                    .transfer(claim.payer, claim.payee, claim.amount_minor);
+                self.paid_count += 1;
                 SettlementStatus::Paid
             };
             previous = Some(slot);
-            outcomes.push(SettlementOutcome {
-                delivery: delivery.id,
-                occurrence: delivery.occurrence,
-                claim: claim.id,
-                status,
-            });
+            outcomes.push(status);
         }
-        if !self.paid.is_empty() {
-            self.reconcile()?;
+        if self.paid_count != 0 {
+            self.changes
+                .reconcile(self.plan.accounts(), &self.balances)?;
         }
-        Ok(Postings {
-            ledger: self,
-            count: outcomes.len(),
-        })
-    }
-
-    fn reconcile(&mut self) -> Result<(), PostingError> {
-        self.changes.sort_unstable_by_key(|&(slot, _)| slot);
-        let mut read = 0;
-        let mut write = 0;
-        let mut net = 0_i128;
-        while read < self.changes.len() {
-            let slot = self.changes[read].0;
-            let mut delta = 0_i128;
-            while read < self.changes.len() && self.changes[read].0 == slot {
-                delta += i128::from(self.changes[read].1);
-                read += 1;
-            }
-            net += delta;
-            let total = i128::from(self.balances[slot.index()]) + delta;
-            let id = self.plan.accounts()[slot.index()].id;
-            if total < 0 {
-                return Err(PostingError::NegativeBalance(id));
-            }
-            let balance = i64::try_from(total).map_err(|_| PostingError::BalanceOverflow(id))?;
-            self.changes[write] = (slot, balance);
-            write += 1;
-        }
-        self.changes.truncate(write);
-        if net != 0 {
-            return Err(PostingError::Unbalanced);
-        }
-        Ok(())
+        Ok(Postings { ledger: self })
     }
 }
 
@@ -195,7 +178,6 @@ impl<'plan> Ledger<'plan> {
 #[must_use]
 pub struct Postings<'run, 'plan> {
     ledger: &'run mut Ledger<'plan>,
-    count: usize,
 }
 
 impl<'run, 'plan> Postings<'run, 'plan> {
@@ -212,19 +194,31 @@ impl<'run, 'plan> Postings<'run, 'plan> {
         self.ledger.changes.len()
     }
 
-    pub fn paid(&self) -> &[RequestPlan] {
-        &self.ledger.paid
+    #[inline]
+    pub fn paid(&self) -> impl Iterator<Item = &RequestPlan> {
+        let ledger = &self.ledger;
+        let statuses = &ledger.decisions[ledger.published ^ 1];
+        ledger.plan.requests()[ledger.cursor..]
+            .iter()
+            .zip(statuses)
+            .filter_map(|(request, &status)| (status == SettlementStatus::Paid).then_some(request))
+            .take(ledger.paid_count)
     }
 
     #[inline]
     pub fn commit(self) -> &'run Ledger<'plan> {
-        for &(slot, balance) in &self.ledger.changes {
-            self.ledger.balances[slot.index()] = balance;
+        let ledger = self.ledger;
+        ledger.changes.publish(&mut ledger.balances);
+        ledger.published ^= 1;
+        let statuses = &ledger.decisions[ledger.published];
+        if ledger.paid_count != 0 {
+            for (request, &status) in ledger.plan.requests()[ledger.cursor..].iter().zip(statuses) {
+                if status == SettlementStatus::Paid {
+                    ledger.settled[request.claim.index()] = Some(request.delivery);
+                }
+            }
         }
-        for request in &self.ledger.paid {
-            self.ledger.settled[request.claim.index()] = Some(request.delivery);
-        }
-        self.ledger.cursor += self.count;
-        self.ledger
+        ledger.cursor += statuses.len();
+        ledger
     }
 }

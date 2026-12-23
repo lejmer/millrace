@@ -89,6 +89,7 @@ pub struct SettlementPlan {
     owner: InstanceId,
     tables: SettlementTables,
     max_requests: usize,
+    max_payments: usize,
 }
 
 impl SettlementPlan {
@@ -141,13 +142,15 @@ impl SettlementPlan {
             }
             previous = Some(key);
         }
-        let max_requests = validate_requests(&schedule, owner, request_inbox, &tables)?;
+        let (max_requests, max_payments) =
+            validate_requests(&schedule, owner, request_inbox, &tables)?;
         Some(Self {
             schedule,
             currency,
             owner,
             tables,
             max_requests,
+            max_payments,
         })
     }
 
@@ -172,8 +175,35 @@ impl SettlementPlan {
     pub fn requests(&self) -> &[RequestPlan] {
         &self.tables.requests
     }
+    /// Contiguous uses at the current cursor. Probe exponentially so a
+    /// small batch never searches the remaining calendar. The hot loop
+    /// then reads compact request slots without streaming all deliveries.
+    #[inline]
+    pub fn requests_at(&self, cursor: usize, at: LogicalInstant) -> &[RequestPlan] {
+        let requests = &self.requests()[cursor..];
+        let calendar = self.schedule.deliveries();
+        let due = |r: &RequestPlan| calendar[r.delivery.index()].available == at;
+        if !requests.first().is_some_and(due) {
+            return &[];
+        }
+        let mut end = 1;
+        while end < requests.len() {
+            let limit = end.saturating_mul(2).min(requests.len());
+            if !due(&requests[limit - 1]) {
+                end += requests[end..limit - 1].partition_point(due);
+                break;
+            }
+            end = limit;
+        }
+        &requests[..end]
+    }
+
     pub fn max_requests(&self) -> usize {
         self.max_requests
+    }
+    /// Largest number of distinct claims due at a single instant.
+    pub fn max_payments(&self) -> usize {
+        self.max_payments
     }
     pub fn notice_capacity(&self) -> usize {
         self.tables.notices.len()
@@ -207,7 +237,7 @@ fn validate_requests(
     owner: InstanceId,
     inbox: InboxId,
     tables: &SettlementTables,
-) -> Option<usize> {
+) -> Option<(usize, usize)> {
     if schedule.inbox_offsets(owner, inbox).len() != tables.requests.len() {
         return None;
     }
@@ -220,6 +250,8 @@ fn validate_requests(
     )> = None;
     let mut width = 0;
     let mut maximum = 0;
+    let mut distinct = 0;
+    let mut max_payments = 0;
     for r in &tables.requests {
         let c = tables.claims.get(r.claim.index())?;
         let d = schedule.deliveries().get(r.delivery.index())?;
@@ -237,6 +269,7 @@ fn validate_requests(
             }
             if at != d.available {
                 width = 0;
+                distinct = 0;
             } else if payer == c.payer
                 && claim != r.claim
                 && (priority.is_none() || priority == c.priority)
@@ -244,9 +277,14 @@ fn validate_requests(
                 return None;
             }
         }
+        // Uses of one claim are adjacent within an instant.
+        if previous.is_none_or(|(at, _, _, claim, _)| at != d.available || claim != r.claim) {
+            distinct += 1;
+            max_payments = max_payments.max(distinct);
+        }
         previous = Some(key);
         width += 1;
         maximum = maximum.max(width);
     }
-    Some(maximum)
+    Some((maximum, max_payments))
 }

@@ -140,7 +140,11 @@ and which notices are issued. The plan's calendar remains unchanged.
    batch fails again on retry.
 
 `SettlementRun` exposes the latest committed batch. Outcomes and claim
-status are privileged. Give each recipient only its addressed
+status are privileged. The exact-size iterator `SettlementBatch::outcomes()`
+yields one value per request in payer, priority, claim and delivery order.
+It reads the committed statuses and recovers identities from the matching
+plan revision. Reading the trace never advances the ledger. A batch with
+no requests publishes an empty trace. Give each recipient only its addressed
 `SettlementInbox`. Iteration yields delivery values, in delivery ID order
 for collecting ports, from either the external calendar or the issued
 notices. Even a partially read or forgotten attempt leaves the entire

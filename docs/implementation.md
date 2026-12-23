@@ -1,7 +1,7 @@
 # Millrace implementation plan
 
-**Status** · M2.2.1c complete. Next is M2.2.1d, ledger and transaction
-scratch. Finish the [storage review](#m221-storage-and-computational-costs)
+**Status** · M2.2.1d complete. Next is M2.2.1e, numerical representations
+and observation. Finish the [storage review](#m221-storage-and-computational-costs)
 before M2.3.
 
 The first proof of concept answers one question. **Can Millrace derive when
@@ -1356,7 +1356,7 @@ cover variation in the other dimensions of work and private storage.
 | M2.2.1a complete | Define ownership, operation costs and baselines | Measure inactive claims, notice density, queue depth, batch width, affected accounts and simultaneous runs. Verify economic results and abort behaviour. |
 | M2.2.1b complete | Compact plan tables and separate initial conditions | Bind different openings to one compatible plan. Reject mismatches and index overflow. Compare retained bytes, validation traffic and lookup costs. |
 | M2.2.1c complete | Conditional scheduling | Remove full per-declaration message reservations. Preserve actual occurrence, inbox authority, ordering and abort semantics. Define how future dynamic events join the due set. |
-| M2.2.1d | Ledger and transaction scratch | Compare grouped and sparse posting costs. Check mixed acceptance, conservation, overflow and rollback without population scans. |
+| M2.2.1d complete | Ledger and transaction scratch | Compare grouped and sparse posting costs. Check mixed acceptance, conservation, overflow and rollback without population scans. |
 | M2.2.1e | Numerical representations and observation | Review Expression IR, plan inputs, bytecode, VM, population and evidence. Measure repeated deadline checks including input binding and publication. |
 | M2.2.1f | Branch and restore boundaries | Identify shared, private, reconstructible and durable state. Specify invalidation, branch isolation and clean-scratch tests for M2.3. |
 | M2.2.1g | Comparative verification | Compare equivalent workloads across revisions. Record remaining costs, investigate regressions and verify exact outcomes before M2.3. |
@@ -1437,7 +1437,36 @@ gaps, simultaneous unordered deliveries and repeated aborts. At one
 million serial claims, private allocations fell from 292,000,120 to
 4,127,120 bytes. No staging, read, retry or publication allocated.
 Lowering an unordered million-notice burst cost an extra 59 ms in the
-measured run. M2.2.1d addresses the remaining wide posting buffers.
+measured run.
+
+#### M2.2.1d verification
+
+The plan bounds decision capacity by request count and payment capacity
+by distinct claims due together. The ledger groups accepted postings
+by account when a direct index fits the batch bound. Other runs sort only
+accepted deltas. Both paths check conservation and final balances before
+publishing. The privileged `outcomes()` iterator reconstructs stable
+identities from committed statuses and the corresponding request range.
+
+```sh
+git log -1 --format=%H --fixed-strings --grep="Implement M2.2.1d bounded posting groups and compact settlement decisions"
+cargo run --locked --release -p millrace --example settlement
+cargo test --locked --workspace
+cargo test --locked --release --workspace
+cargo test --locked --release -p millrace --test bytecode --test reference -- --ignored --test-threads=1
+cargo test --locked --release -p millrace-runtime compare_notice_indexes -- --ignored
+cargo bench --locked -p millrace --bench storage
+cargo bench --locked -p millrace --bench settlement
+cargo bench --locked -p millrace --bench allocations
+```
+
+Debug and release each passed 109 tests. All ten opt-in checks passed
+separately. The [release comparison](benchmarks/posting-scratch.md)
+covers 57 configurations plus forced sorting and repeated overflow.
+For one million simultaneous payments the private heap fell from 108
+to 6 MB between two accounts and from 116 to 38 MB for distinct payees.
+The grouped index adds one setup allocation compared with M2.2.1c.
+Repeated work including failure and retry had zero allocator traffic.
 
 ## M3. From assumptions to a generated hypothesis
 

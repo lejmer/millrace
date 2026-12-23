@@ -63,7 +63,12 @@ impl<'plan> Notices<'plan> {
     }
 
     #[inline]
-    pub(super) fn commit(&mut self, due: Due, next: Option<NoticeSlot>, paid: &[RequestPlan]) {
+    pub(super) fn commit<'a>(
+        &mut self,
+        due: Due,
+        next: Option<NoticeSlot>,
+        paid: impl Iterator<Item = &'a RequestPlan>,
+    ) {
         if due.count != 0 {
             self.pending -= due.count;
             self.first = next;

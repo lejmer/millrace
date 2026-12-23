@@ -8,8 +8,8 @@ use millrace::{
     AccountId, AccountIr, AccountPlan, ClaimId, ClaimIr, ClaimPlan, Currency, DeliveryId,
     DeliveryIr, DeliveryPlan, EventPayload, EventType, InboxId, InboxIr, InboxPolicy, InstanceId,
     LedgerIr, LogicalInstant, ModelBuilder, NoticeIr, NoticePlan, OccurrenceId, OccurrenceIr,
-    OpeningBalances, RequestPlan, SettlementRun, SettlementStatus, lower_to_settlement_plan,
-    validate_settlement,
+    OpeningBalances, PostingError, RequestPlan, SettlementRun, SettlementStatus,
+    lower_to_settlement_plan, validate_settlement,
 };
 use stats_alloc::{INSTRUMENTED_SYSTEM, Region, Stats, StatsAlloc};
 
@@ -39,6 +39,10 @@ enum Case {
     Refused,
     Wide,
     Scatter,
+    Mixed,
+    Thin,
+    Rejected,
+    Gather,
 }
 
 fn at(second: u64) -> LogicalInstant {
@@ -54,16 +58,40 @@ impl Case {
         }
     }
 
+    fn wide(self) -> bool {
+        matches!(
+            self,
+            Self::Wide | Self::Scatter | Self::Mixed | Self::Thin | Self::Rejected | Self::Gather
+        )
+    }
+
+    fn scattered(self) -> bool {
+        matches!(
+            self,
+            Self::Scatter | Self::Mixed | Self::Thin | Self::Rejected
+        )
+    }
+
+    fn affordable(self, i: u64) -> bool {
+        match self {
+            Self::Mixed => i.is_multiple_of(2),
+            Self::Thin => i.is_multiple_of(100),
+            Self::Rejected | Self::Refused => false,
+            _ => true,
+        }
+    }
+
     fn request_at(self, i: u64) -> LogicalInstant {
         match self {
-            Self::Wide | Self::Scatter => at(0),
+            _ if self.wide() => at(0),
             _ => at(2 * i),
         }
     }
 
     fn notice_at(self, i: u64, n: u64) -> Option<LogicalInstant> {
         match self {
-            Self::Dormant | Self::Plain | Self::Wide | Self::Scatter => None,
+            Self::Dormant | Self::Plain => None,
+            _ if self.wide() => None,
             Self::Sparse if !i.is_multiple_of(100) => None,
             Self::Backlog => Some(at(2 * n + i)),
             Self::Burst | Self::Permuted | Self::Gaps => Some(at(2 * n)),
@@ -79,7 +107,7 @@ impl Case {
     }
 
     fn opening(self, n: u64) -> i64 {
-        if self == Self::Refused {
+        if matches!(self, Self::Refused | Self::Gather | Self::Rejected) {
             return 0;
         }
         n as i64
@@ -108,12 +136,16 @@ impl Case {
                 reader: None,
             },
         );
-        let payees = if self == Self::Scatter { n } else { 1 };
+        let payees = if self.scattered() || self == Self::Gather {
+            n
+        } else {
+            1
+        };
         for id in 1..=payees {
             ledger.accounts.insert(
                 AccountId(id),
                 AccountIr {
-                    opening_minor: 0,
+                    opening_minor: i64::from(self == Self::Gather),
                     reader: None,
                 },
             );
@@ -126,13 +158,22 @@ impl Case {
                 available,
             });
             // A stride coprime to all probed sizes visits every payee once.
-            let payee = AccountId(1 + i * 7919 % payees);
+            let (payer, payee) = if self == Self::Gather {
+                (AccountId(i + 1), BUYER)
+            } else {
+                (BUYER, AccountId(1 + i * 7919 % payees))
+            };
             ledger.claims.insert(
                 ClaimId(i),
                 ClaimIr {
-                    payer: BUYER,
+                    payer,
                     payee,
-                    amount_minor: 1,
+                    amount_minor: if matches!(self, Self::Mixed | Self::Thin) && !self.affordable(i)
+                    {
+                        n as i64 + 1
+                    } else {
+                        1
+                    },
                     priority: Some(i.try_into().unwrap()),
                     notice,
                 },
@@ -215,10 +256,51 @@ fn benchmark(case: Case, n: u64) {
     );
     drop(model);
     verify(case, n, &opening);
+    if case == Case::Gather {
+        verify_overflow(&plan, n);
+    }
     measure::<1>(&opening, case, n);
-    if n == 100_000 && matches!(case, Case::Plain | Case::Serial | Case::Backlog) {
+    if n == 100_000
+        && matches!(
+            case,
+            Case::Plain | Case::Serial | Case::Backlog | Case::Wide | Case::Scatter | Case::Thin
+        )
+    {
         measure::<8>(&opening, case, n);
     }
+}
+
+// One overflowing account must veto the entire batch.
+// Reuse the same plan and retry the failed instant without rebuilding a run.
+fn verify_overflow(plan: &millrace::SettlementPlan, n: u64) {
+    let balances = std::iter::once((BUYER, i64::MAX)).chain((1..=n).map(|id| (AccountId(id), 1)));
+    let opening = OpeningBalances::bind(plan, Currency::SEK, balances).unwrap();
+    let mut run = SettlementRun::new(&opening);
+    let mut times = [0.; 7];
+    let region = Region::new(ALLOCATOR);
+    for pass in 0..=times.len() {
+        let start = Instant::now();
+        assert!(matches!(
+            run.stage_next(0),
+            Err(PostingError::BalanceOverflow(BUYER))
+        ));
+        if pass != 0 {
+            times[pass - 1] = start.elapsed().as_secs_f64() * 1e6;
+        }
+        assert_eq!(
+            (run.pending(), run.sequence(), run.next_instant()),
+            (n as usize, 0, Some(at(0)))
+        );
+        assert!(run.latest().is_none());
+    }
+    assert_eq!(region.change(), Stats::default());
+    assert_eq!(run.balance(OWNER, BUYER), Some(i64::MAX));
+    for i in 0..n {
+        assert_eq!(run.outstanding(ClaimId(i)), Some(1));
+        assert_eq!(run.balance(OWNER, AccountId(i + 1)), Some(1));
+    }
+    times.sort_by(f64::total_cmp);
+    println!("overflow n={n} failed_us={times:.2?} allocations=0");
 }
 
 // Audit each event outside the timed sweeps. Dropping every first attempt
@@ -226,7 +308,12 @@ fn benchmark(case: Case, n: u64) {
 fn verify(case: Case, n: u64, opening: &OpeningBalances<'_>) {
     let mut run = SettlementRun::new(opening);
     let requests = case.requests(n);
-    let paid = if case == Case::Refused { 0 } else { requests };
+    let paid = match case {
+        Case::Refused | Case::Rejected => 0,
+        Case::Mixed => n.div_ceil(2),
+        Case::Thin => n.div_ceil(100),
+        _ => requests,
+    };
     let (mut processed, mut delivered, mut peak, mut width) = (0, 0, 0, 0);
     let region = Region::new(ALLOCATOR);
     while let Some(instant) = run.next_instant() {
@@ -249,13 +336,21 @@ fn verify(case: Case, n: u64, opening: &OpeningBalances<'_>) {
             assert_eq!(outcome.claim, ClaimId(id));
             assert_eq!(outcome.delivery, DeliveryId(id));
             assert_eq!(instant, case.request_at(id));
-            let expected = if case == Case::Refused {
+            let expected = if !case.affordable(id) {
                 SettlementStatus::InsufficientFunds
             } else {
                 SettlementStatus::Paid
             };
             assert_eq!(outcome.status, expected);
             processed += 1;
+        }
+        if case.wide() {
+            let touched = match case {
+                Case::Wide => 2,
+                Case::Rejected => 0,
+                _ => paid as usize + 1,
+            };
+            assert_eq!(batch.accounts_touched(), touched);
         }
         let notices = batch.inbox(POLICY, NOTICE);
         width = width.max(notices.len() as u64);
@@ -288,24 +383,35 @@ fn verify(case: Case, n: u64, opening: &OpeningBalances<'_>) {
     assert_eq!(region.change(), Stats::default());
     assert_eq!((peak, width, delivered), case.pressure(n));
     assert_eq!((processed, run.pending()), (requests, 0));
-    assert_eq!(
-        run.balance(OWNER, BUYER),
-        Some(case.opening(n) - paid as i64)
-    );
-    if case == Case::Scatter {
+    if case == Case::Gather {
+        assert_eq!(run.balance(OWNER, BUYER), Some(n as i64));
         for id in 1..=n {
-            assert_eq!(run.balance(OWNER, AccountId(id)), Some(1));
+            assert_eq!(run.balance(OWNER, AccountId(id)), Some(0));
         }
     } else {
-        assert_eq!(run.balance(OWNER, FUND), Some(paid as i64));
+        assert_eq!(
+            run.balance(OWNER, BUYER),
+            Some(case.opening(n) - paid as i64)
+        );
+        if case.scattered() {
+            for i in 0..n {
+                assert_eq!(
+                    run.balance(OWNER, AccountId(1 + i * 7919 % n)),
+                    Some(i64::from(case.affordable(i)))
+                );
+            }
+        } else {
+            assert_eq!(run.balance(OWNER, FUND), Some(paid as i64));
+        }
     }
     for i in 0..n {
-        let outstanding = if case == Case::Gaps {
-            i > 0 && i + 1 < n
-        } else {
-            i >= paid
+        let outstanding = match case {
+            Case::Gaps if i > 0 && i + 1 < n => 1,
+            Case::Dormant | Case::Unissued | Case::Refused | Case::Rejected => 1,
+            Case::Mixed | Case::Thin if !case.affordable(i) => n as i64 + 1,
+            _ => 0,
         };
-        assert_eq!(run.outstanding(ClaimId(i)), Some(i64::from(outstanding)));
+        assert_eq!(run.outstanding(ClaimId(i)), Some(outstanding));
     }
     println!("pending_peak={peak} due_max={width} delivered={delivered} retry_allocations=0");
 }
@@ -333,7 +439,10 @@ fn sweep<const RUNS: usize, const RETRY: bool>(
                 }
             }
             let batch = run.stage_next(u64::MAX).unwrap().unwrap().commit();
-            requests += batch.outcomes().len();
+            for outcome in batch.outcomes() {
+                black_box(outcome);
+                requests += 1;
+            }
             for notice in batch.inbox(POLICY, NOTICE) {
                 black_box(notice);
                 notices += 1;
@@ -355,7 +464,7 @@ fn sweep<const RUNS: usize, const RETRY: bool>(
 fn measure<const RUNS: usize>(opening: &OpeningBalances<'_>, case: Case, n: u64) {
     let (traffic, _, _) = sweep::<RUNS, false>(opening, case, n);
     let mut retry = [0.; 7];
-    if case.pressure(n).2 != 0 {
+    if case.requests(n) != 0 {
         sweep::<RUNS, true>(opening, case, n);
         for sample in &mut retry {
             let (current, _, elapsed) = sweep::<RUNS, true>(opening, case, n);
@@ -405,6 +514,10 @@ fn main() {
             Case::Refused,
             Case::Wide,
             Case::Scatter,
+            Case::Mixed,
+            Case::Thin,
+            Case::Rejected,
+            Case::Gather,
         ] {
             benchmark(case, n);
         }

@@ -201,6 +201,44 @@ activation violates P05. Preserve opening-state reads, explicit priority,
 widened reconciliation and all-or-nothing publication. Evaluate failed and
 successful attempts. Avoid new per-account scratch in every worker.
 
+#### Posting scratch in M2.2.1d
+
+Let W be the maximum number of requests at one instant and B the maximum
+number of distinct claims at one instant. The plan computes both during
+request validation. Duplicate uses are adjacent, so no additional set
+is needed. The fixed calendar and explicit priorities make the request
+range contiguous. Exponential probes followed by binary search identify
+the end in O(log(R + 1)) probes after checking the first request.
+
+The [ledger](../../crates/millrace-accounting/src/ledger.rs) reserves two
+W-byte decision buffers on the measured target. Each records just the
+status in plan order. On success the staged buffer becomes the latest
+trace. The cursor and trace length recover the corresponding request
+range. Derive paid requests from the same statuses for notice activation
+and claim discharge. A durable trace must retain the matching revision
+or export resolved identities before replacing that publication.
+
+The [write set](../../crates/millrace-accounting/src/postings.rs) uses
+account slots assigned in stable ID order as group keys. For N accounts
+and B > 1, use direct indexing when N ≤ B + 1. This covers a connected
+set of B transfers while bounding index capacity by the work the plan
+can schedule. Each slot maps to a candidate position in a compact list.
+A position is valid only when the active list contains the same slot
+there. Clearing the two active lengths invalidates all stale positions,
+even after a failed attempt. No epoch wrap or population reset is needed.
+Only accepted endpoints populate the list. Reconcile and publish U rows.
+Check errors in stable account order by retaining the lowest invalid
+slot. Each sum has at most a u32 count of i64 contributions and fits i128.
+
+Otherwise sort only the 2P accepted deltas and fold equal slots in place.
+This avoids a table sized by unrelated accounts. Both paths validate
+conservation and absolute balances before the scheduler publishes any
+write. Abort discards the attempt in constant time. Capacities remain
+with the run until drop and never grow with the number of attempts.
+See the [costs and control measurements](../benchmarks/posting-scratch.md).
+
+#### Numerical execution
+
 Keep one owner for economic commit when a VM check runs alongside a
 payment. Reuse prepared programs and bound workers. Include the host's
 input gathering, worker creation and publication costs in the measurement.

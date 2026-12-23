@@ -102,9 +102,9 @@ fn sweep(opening: &OpeningBalances<'_>, abort_first: bool) -> (f64, f64, Stats) 
         }
         let batch = run.stage_next(i).unwrap().unwrap().commit();
         assert_eq!(batch.accounts_touched(), 2);
-        let [outcome] = batch.outcomes() else {
-            panic!("expected one payment")
-        };
+        let mut outcomes = batch.outcomes();
+        assert_eq!(outcomes.len(), 1);
+        let outcome = outcomes.next().unwrap();
         assert_eq!(
             (outcome.claim, outcome.status),
             (ClaimId(i), SettlementStatus::Paid)

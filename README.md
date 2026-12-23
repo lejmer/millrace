@@ -79,8 +79,11 @@ to read all messages without allocating a collection.
 
 Use `stage_next(through_second)?` to read authorised opening cash and
 due messages. Drop the attempt to retry or call `commit()` to publish
-the whole batch. See the [posting rules](docs/design/execution.md#atomic-settlement)
-and [sparse benchmark](docs/implementation.md#m22-verification).
+the whole batch. For the privileged trace, iterate `batch.outcomes()` on
+the committed batch. It yields one `SettlementOutcome` value per request
+in decision order, including refusals and duplicates. See the
+[posting rules](docs/design/execution.md#atomic-settlement) and
+[ledger benchmark](docs/benchmarks/posting-scratch.md).
 
 Use `ModelBuilder` to declare typed inboxes, occurrences and deliveries.
 Call `compile_schedule(model.as_ir())` once for a fixed calendar and
@@ -270,8 +273,10 @@ without changing economic outcomes.
 The [storage contract](docs/design/storage.md) defines which data runs
 share and how to measure private state, temporary work and evidence.
 Run `cargo bench --locked -p millrace --bench storage` to reproduce the
-[conditional scheduling comparison](docs/benchmarks/conditional-scheduling.md).
-The full probe includes one million claims and peaked at about 729 MB of
+[posting and transaction scratch comparison](docs/benchmarks/posting-scratch.md).
+The [conditional scheduling comparison](docs/benchmarks/conditional-scheduling.md)
+covers the earlier notice index change. The full probe includes one
+million claims and peaked at about 730 MB of
 process working set. The notice index for one million declarations takes
 127,000 bytes per run.
 

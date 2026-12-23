@@ -1,6 +1,6 @@
 use millrace_accounting::{Ledger, OpeningBalances, PostingError, Postings, SettlementOutcome};
 use millrace_core::{AccountId, ClaimId, InboxId, InstanceId};
-use millrace_execution_ir::{DeliveryPlan, NoticeSlot, SettlementPlan};
+use millrace_execution_ir::{DeliveryPlan, NoticeSlot};
 use millrace_symbols::LogicalInstant;
 
 use crate::{EventQueue, StagedBatch, queue::visible};
@@ -24,7 +24,7 @@ impl<'plan> SettlementRun<'plan> {
             ledger: Ledger::new(opening),
             external: EventQueue::new(plan.schedule()),
             notices: Notices::new(plan),
-            records: std::array::from_fn(|_| Record::buffer(plan)),
+            records: std::array::from_fn(|_| Record::buffer()),
             published: 0,
         }
     }
@@ -75,7 +75,7 @@ impl<'plan> SettlementRun<'plan> {
         };
         let sequence = self.sequence() + 1;
         let staged = &mut self.records[self.published ^ 1];
-        let postings = self.ledger.stage(at, &mut staged.outcomes)?;
+        let postings = self.ledger.stage(at)?;
         let external = if self.external.next_instant() == Some(at) {
             Some(self.external.stage_at(at))
         } else {
@@ -107,12 +107,11 @@ struct Record<'plan> {
     instant: LogicalInstant,
     external: &'plan [DeliveryPlan],
     due: Due,
-    outcomes: Vec<SettlementOutcome>,
     accounts_touched: usize,
 }
 
 impl Record<'_> {
-    fn buffer(plan: &SettlementPlan) -> Self {
+    fn buffer() -> Self {
         Self {
             sequence: 0,
             accounts_touched: 0,
@@ -122,7 +121,6 @@ impl Record<'_> {
             },
             external: &[],
             due: Due::default(),
-            outcomes: Vec::with_capacity(plan.max_requests()),
         }
     }
 }
@@ -146,8 +144,11 @@ impl<'a> SettlementBatch<'a> {
         self.record.accounts_touched
     }
     /// Privileged trace of requests and their disposition.
-    pub fn outcomes(&self) -> &'a [SettlementOutcome] {
-        &self.record.outcomes
+    #[inline]
+    pub fn outcomes(
+        &self,
+    ) -> impl ExactSizeIterator<Item = SettlementOutcome> + DoubleEndedIterator + 'a {
+        self.ledger.outcomes()
     }
     #[inline]
     pub fn inbox(&self, recipient: InstanceId, inbox: InboxId) -> SettlementInbox<'a> {

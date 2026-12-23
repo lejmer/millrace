@@ -151,8 +151,12 @@ fn abort_then_retry_discharges_once_and_publishes_one_authorised_notice() {
     assert_eq!(run.outstanding(C7), Some(5_000));
     let paid = run.stage_next(1).unwrap().unwrap().commit();
     assert_eq!(paid.accounts_touched(), 2);
-    let [first, second] = paid.outcomes() else {
-        panic!("expected both uses")
+    let (first, second) = {
+        let mut outcomes = paid.outcomes();
+        assert_eq!(outcomes.len(), 2);
+        let first = outcomes.next().unwrap();
+        let second = outcomes.next().unwrap();
+        (first, second)
     };
     assert_eq!(first.delivery, DeliveryId(8));
     assert_eq!(first.occurrence, second.occurrence);
@@ -167,7 +171,7 @@ fn abort_then_retry_discharges_once_and_publishes_one_authorised_notice() {
     assert_eq!(run.pending(), 3);
     let repeat = run.stage_next(2).unwrap().unwrap().commit();
     assert_eq!(
-        repeat.outcomes()[0].status,
+        repeat.outcomes().next().unwrap().status,
         SettlementStatus::AlreadySettled
     );
     assert!(run.stage_next(4).unwrap().is_none());
@@ -185,7 +189,14 @@ fn abort_then_retry_discharges_once_and_publishes_one_authorised_notice() {
     );
     assert_eq!((d.id, d.occurrence), (DeliveryId(100), OccurrenceId(100)));
     assert_eq!(
-        run.stage_next(6).unwrap().unwrap().commit().outcomes()[0].status,
+        run.stage_next(6)
+            .unwrap()
+            .unwrap()
+            .commit()
+            .outcomes()
+            .next()
+            .unwrap()
+            .status,
         SettlementStatus::AlreadySettled
     );
     assert_eq!((run.pending(), run.sequence()), (0, 4));
@@ -201,11 +212,11 @@ fn insufficient_cash_commits_a_refusal_without_discharge_or_notification() {
     let batch = run.stage_next(1).unwrap().unwrap().commit();
     assert_eq!(batch.accounts_touched(), 0);
     assert_eq!(
-        batch.outcomes()[0].status,
+        batch.outcomes().next().unwrap().status,
         SettlementStatus::InsufficientFunds
     );
     assert_eq!(
-        batch.outcomes()[1].status,
+        batch.outcomes().nth(1).unwrap().status,
         SettlementStatus::DuplicateRequest
     );
     assert_eq!(cash(&run), [4_999, 6_000, 0]);
@@ -253,9 +264,9 @@ fn competing_withdrawals_require_unique_priorities_and_ignore_insertion_and_id_o
         );
         let mut run = start(&plan, &ir);
         let batch = run.stage_next(1).unwrap().unwrap().commit();
-        assert_eq!(batch.outcomes()[0].claim, winner);
+        assert_eq!(batch.outcomes().next().unwrap().claim, winner);
         assert_eq!(
-            batch.outcomes()[1].status,
+            batch.outcomes().nth(1).unwrap().status,
             SettlementStatus::InsufficientFunds
         );
         assert_eq!(cash(&run), expected);
@@ -332,7 +343,14 @@ fn overflow_after_staging_leaves_the_previous_commit_and_due_work_intact() {
     );
     let plan = compile_settlement(&ir).unwrap();
     let mut run = start(&plan, &ir);
-    let paid = run.stage_next(1).unwrap().unwrap().commit().outcomes()[0];
+    let paid = run
+        .stage_next(1)
+        .unwrap()
+        .unwrap()
+        .commit()
+        .outcomes()
+        .next()
+        .unwrap();
     for _ in 0..2 {
         assert!(matches!(
             run.stage_next(5),
@@ -347,7 +365,7 @@ fn overflow_after_staging_leaves_the_previous_commit_and_due_work_intact() {
             (run.pending(), run.sequence(), run.next_instant()),
             (3, 1, Some(at(5)))
         );
-        assert_eq!(run.latest().unwrap().outcomes(), [paid]);
+        assert!(run.latest().unwrap().outcomes().eq([paid]));
     }
 }
 
@@ -573,7 +591,14 @@ fn settlement_time_is_the_successful_delivery_even_after_refusal_and_delay() {
     run.stage_next(1).unwrap().unwrap().commit();
     assert_eq!(run.settled_at(C7), None);
     run.stage_next(2).unwrap().unwrap().commit();
-    let result = run.stage_next(2).unwrap().unwrap().commit().outcomes()[0];
+    let result = run
+        .stage_next(2)
+        .unwrap()
+        .unwrap()
+        .commit()
+        .outcomes()
+        .next()
+        .unwrap();
     assert_eq!(
         (result.delivery, result.occurrence),
         (DeliveryId(u64::MAX), OccurrenceId(1))
@@ -766,4 +791,140 @@ fn mixed_due_set_is_repeatable_and_new_issues_can_precede_the_old_successor() {
     }
     assert_eq!(run.next_instant(), None);
     assert_eq!(cash(&run), [0, 5, 0]);
+}
+
+// The same flow uses direct groups with three accounts and sorted postings
+// when unrelated accounts make a full group index wasteful.
+fn pad_accounts(ir: &mut ModelIr, count: u64) {
+    for id in 1..=count {
+        ir.ledger.as_mut().unwrap().accounts.insert(
+            AccountId(id),
+            AccountIr {
+                opening_minor: 123,
+                reader: None,
+            },
+        );
+    }
+}
+
+#[test]
+fn active_groups_and_sorted_postings_preserve_every_request_and_retry() {
+    let c9 = ClaimId(9);
+    let c10 = ClaimId(10);
+    for padding in [0, 8] {
+        let mut ir = model(
+            [5, 0, 7],
+            &[
+                (C7, claim(BUYER, FUND, 7, Some(0))),
+                (C8, claim(BUYER, THIRD, 5, Some(1))),
+                (c9, claim(THIRD, BUYER, 7, None)),
+                (c10, claim(FUND, THIRD, 7, None)),
+            ],
+            &[
+                (1, C7, 0),
+                (2, C7, 0),
+                (3, C8, 0),
+                (4, c9, 0),
+                (5, c10, 0),
+                (6, C7, 1),
+                (7, C8, 1),
+                (8, c10, 1),
+                (9, c10, 2),
+            ],
+        );
+        pad_accounts(&mut ir, padding);
+        let plan = compile_settlement(&ir).unwrap();
+        assert_eq!((plan.max_requests(), plan.max_payments()), (5, 4));
+        let mut run = start(&plan, &ir);
+        let first = run.stage_next(0).unwrap().unwrap().commit();
+        assert_eq!(first.accounts_touched(), 2);
+        let trace: Vec<_> = first.outcomes().collect();
+        assert_eq!(
+            trace
+                .iter()
+                .map(|o| (o.delivery.0, o.status))
+                .collect::<Vec<_>>(),
+            [
+                (1, SettlementStatus::InsufficientFunds),
+                (2, SettlementStatus::DuplicateRequest),
+                (3, SettlementStatus::Paid),
+                (5, SettlementStatus::InsufficientFunds),
+                (4, SettlementStatus::Paid),
+            ]
+        );
+        assert_eq!(cash(&run), [7, 0, 5]);
+        for _ in 0..2 {
+            let _ = std::mem::ManuallyDrop::new(run.stage_next(1).unwrap().unwrap());
+            assert!(run.latest().unwrap().outcomes().eq(trace.iter().copied()));
+            assert_eq!(cash(&run), [7, 0, 5]);
+            assert_eq!((run.pending(), run.sequence()), (4, 1));
+        }
+        let second = run.stage_next(1).unwrap().unwrap().commit();
+        assert_eq!(second.accounts_touched(), 2);
+        assert!(second.outcomes().rev().map(|o| o.status).eq([
+            SettlementStatus::InsufficientFunds,
+            SettlementStatus::AlreadySettled,
+            SettlementStatus::Paid,
+        ]));
+        assert_eq!(cash(&run), [0, 7, 5]);
+        run.stage_next(2).unwrap().unwrap().commit();
+        assert_eq!(cash(&run), [0, 0, 12]);
+        assert_eq!(run.pending(), 0);
+        for id in 1..=padding {
+            assert_eq!(run.balance(LEDGER, AccountId(id)), Some(123));
+        }
+    }
+}
+
+#[test]
+fn first_overflow_is_stable_even_when_the_highest_account_is_touched_first() {
+    for padding in [0, 8] {
+        let mut ir = model(
+            [2, i64::MAX, i64::MAX],
+            &[
+                (C7, claim(BUYER, THIRD, 1, Some(0))),
+                (C8, claim(BUYER, FUND, 1, Some(1))),
+            ],
+            &[(1, C7, 1), (2, C8, 1)],
+        );
+        pad_accounts(&mut ir, padding);
+        let plan = compile_settlement(&ir).unwrap();
+        let mut run = start(&plan, &ir);
+        for _ in 0..2 {
+            assert!(matches!(
+                run.stage_next(1),
+                Err(PostingError::BalanceOverflow(FUND))
+            ));
+            assert_eq!(cash(&run), [2, i64::MAX, i64::MAX]);
+            assert_eq!((run.sequence(), run.pending()), (0, 2));
+        }
+    }
+}
+
+#[test]
+fn repeated_uses_reserve_one_payment_and_keep_the_exact_batch_boundary() {
+    let requests: Vec<_> = (1000..1259)
+        .map(|id| (id, C7, u64::from(id >= 1257)))
+        .collect();
+    let ir = model([5000, 0, 0], &[(C7, c7())], &requests);
+    let plan = compile_settlement(&ir).unwrap();
+    assert_eq!((plan.max_requests(), plan.max_payments()), (257, 1));
+    let mut run = start(&plan, &ir);
+    let first = run.stage_next(0).unwrap().unwrap().commit();
+    assert_eq!(first.outcomes().len(), 257);
+    assert!(
+        first
+            .outcomes()
+            .skip(1)
+            .all(|o| o.status == SettlementStatus::DuplicateRequest)
+    );
+    let next = run.stage_next(1).unwrap().unwrap().commit();
+    assert_eq!(next.outcomes().len(), 2);
+    assert!(
+        next.outcomes()
+            .all(|o| o.status == SettlementStatus::AlreadySettled)
+    );
+    let notice = run.stage_next(5).unwrap().unwrap().commit();
+    assert_eq!(notice.outcomes().len(), 0);
+    assert_eq!(notice.inbox(POLICY, NOTICE).len(), 1);
 }

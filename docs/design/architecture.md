@@ -621,6 +621,11 @@ IDs and use checked slots only within a single plan revision.
 [Accounting](../../crates/millrace-accounting/src/ledger.rs) stages signed
 postings, reconciles the touched accounts and lends a checked write set
 to the [runtime](../../crates/millrace-runtime/src/settlement.rs).
+The shared plan bounds simultaneous requests and distinct possible
+payments separately. Accounting chooses a [write set](../../crates/millrace-accounting/src/postings.rs)
+at run creation and keeps the latest committed decisions alongside the
+request cursor. The runtime exposes their identities through a borrowed
+trace. Only a commit advances that cursor or publishes the new decisions.
 Only the runtime owns the live ledger and combines publication with queue
 advancement, claim discharge and new notices. Each run borrows the plan
 and reserves buffers before staging. Lowering orders conditional routes
