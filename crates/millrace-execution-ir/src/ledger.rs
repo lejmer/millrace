@@ -15,7 +15,42 @@ pub struct NoticePlan {
     pub delivery: DeliveryId,
     pub recipient: InstanceId,
     pub inbox: InboxId,
-    pub available: LogicalInstant,
+    pub claim: ClaimSlot,
+    // Split the instant so the claim slot occupies the alignment gap.
+    second: u64,
+    batch: u32,
+}
+
+impl NoticePlan {
+    pub fn new(
+        claim: ClaimSlot,
+        occurrence: OccurrenceId,
+        delivery: DeliveryId,
+        recipient: InstanceId,
+        inbox: InboxId,
+        available: LogicalInstant,
+    ) -> Self {
+        Self {
+            claim,
+            occurrence,
+            delivery,
+            recipient,
+            inbox,
+            second: available.second,
+            batch: available.batch,
+        }
+    }
+
+    pub fn available(&self) -> LogicalInstant {
+        LogicalInstant {
+            second: self.second,
+            batch: self.batch,
+        }
+    }
+
+    pub fn order_key(&self) -> (LogicalInstant, InstanceId, InboxId, DeliveryId) {
+        (self.available(), self.recipient, self.inbox, self.delivery)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -35,8 +70,8 @@ pub struct RequestPlan {
     pub claim: ClaimSlot,
 }
 
-/// Accounts and claims are in stable ID order. Reader and notice rows
-/// follow the order of the declarations that reference them.
+/// Accounts and claims are in stable ID order. Reader rows follow account
+/// order. Notice slots follow delivery order, independent of payment order.
 #[derive(Debug, Eq, PartialEq)]
 pub struct SettlementTables {
     pub accounts: Box<[AccountPlan]>,
@@ -73,22 +108,38 @@ impl SettlementPlan {
             .any(|len| u32::try_from(len).is_err())
             || accounts.windows(2).any(|p| p[0].id >= p[1].id)
             || claims.windows(2).any(|p| p[0].id >= p[1].id)
-            || claims.iter().any(|c| {
-                c.payer == c.payee
-                    || c.amount_minor <= 0
-                    || c.payer.index() >= accounts.len()
-                    || c.payee.index() >= accounts.len()
-            })
             || !accounts
                 .iter()
                 .filter_map(|a| a.reader.map(ReaderSlot::index))
                 .eq(0..tables.readers.len())
-            || !claims
-                .iter()
-                .filter_map(|c| c.notice.map(NoticeSlot::index))
-                .eq(0..tables.notices.len())
         {
             return None;
+        }
+        let mut routes = 0;
+        for claim in claims {
+            if claim.payer == claim.payee
+                || claim.amount_minor <= 0
+                || claim.payer.index() >= accounts.len()
+                || claim.payee.index() >= accounts.len()
+            {
+                return None;
+            }
+            routes += usize::from(claim.notice.is_some());
+        }
+        // Every route must point back to its own unique slot. Equal counts
+        // then rule out orphaned or extra claim references.
+        if routes != tables.notices.len() {
+            return None;
+        }
+        let mut previous = None;
+        for (index, notice) in tables.notices.iter().enumerate() {
+            let key = notice.order_key();
+            if previous.is_some_and(|p| p >= key)
+                || claims.get(notice.claim.index())?.notice?.index() != index
+            {
+                return None;
+            }
+            previous = Some(key);
         }
         let max_requests = validate_requests(&schedule, owner, request_inbox, &tables)?;
         Some(Self {

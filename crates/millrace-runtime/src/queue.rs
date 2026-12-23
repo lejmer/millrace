@@ -19,6 +19,7 @@ impl<'plan> EventQueue<'plan> {
         }
     }
 
+    #[inline]
     pub fn next_instant(&self) -> Option<LogicalInstant> {
         self.plan
             .deliveries()
@@ -52,17 +53,25 @@ impl<'plan> EventQueue<'plan> {
 
     /// Freeze all work at the earliest logical instant, up to and including
     /// the specified economic second. Later batches at that second stay due.
+    #[inline]
     pub fn stage_next(&mut self, through_second: u64) -> Option<StagedBatch<'_, 'plan>> {
         let instant = self.next_instant()?;
         if instant.second > through_second {
             return None;
         }
+        Some(self.stage_at(instant))
+    }
+
+    /// The caller has already selected the next external instant.
+    #[inline]
+    pub(crate) fn stage_at(&mut self, instant: LogicalInstant) -> StagedBatch<'_, 'plan> {
+        debug_assert_eq!(self.next_instant(), Some(instant));
         let pending = &self.plan.deliveries()[self.consumed..];
         let count = pending
             .iter()
             .take_while(|d| d.available == instant)
             .count();
-        Some(StagedBatch { queue: self, count })
+        StagedBatch { queue: self, count }
     }
 }
 
@@ -91,6 +100,7 @@ impl<'plan> StagedBatch<'_, 'plan> {
 
     /// Publish once. The sequence cannot overflow because each commit
     /// consumes at least one entry from a finite in-memory slice.
+    #[inline]
     pub fn commit(self) -> EventBatch<'plan> {
         let queue = self.queue;
         let start = queue.consumed;
@@ -130,12 +140,20 @@ impl<'plan> EventBatch<'plan> {
     }
 }
 
+#[inline]
 pub(crate) fn visible(
     due: &[DeliveryPlan],
     recipient: InstanceId,
     inbox: InboxId,
 ) -> &[DeliveryPlan] {
     let key = (recipient, inbox);
+    if let [only] = due {
+        return if (only.recipient, only.inbox) == key {
+            due
+        } else {
+            &[]
+        };
+    }
     let start = due.partition_point(|d| (d.recipient, d.inbox) < key);
     let end = due.partition_point(|d| (d.recipient, d.inbox) <= key);
     DeliveryPlan::admitted(&due[start..end])

@@ -1,7 +1,7 @@
 # Millrace implementation plan
 
-**Status** · M2.2.1b complete. Next is M2.2.1c, conditional
-scheduling. Finish the [storage review](#m221-storage-and-computational-costs)
+**Status** · M2.2.1c complete. Next is M2.2.1d, ledger and transaction
+scratch. Finish the [storage review](#m221-storage-and-computational-costs)
 before M2.3.
 
 The first proof of concept answers one question. **Can Millrace derive when
@@ -1335,11 +1335,11 @@ no population snapshot. The affected row count measures the write set.
 Hardware memory accesses were not instrumented.
 
 For R due requests with P payments, posting takes O(R + P log(P + 1))
-work. Scratch scales with the maximum batch. Runtime notice storage
-reserves a heap and two publication buffers bounded by the number H of
-notice declarations. Each issued notice and each due notice costs
+work. Scratch scales with the maximum batch. The original M2.2 runtime
+reserved a heap and two publication buffers bounded by the number H of
+notice declarations. Each issued notice and each due notice cost
 O(log(H + 1)) heap work, including restoring staged deliveries for retry.
-This trades startup space for allocation-free publication. The probe
+That design traded startup space for allocation-free publication. The probe
 isolates repeated payments on two hot accounts. It excludes notices,
 VM checks, cold random access, rejected payments, individual tail latency
 and checkpoint costs. Durable replay remains in M2.3.
@@ -1355,7 +1355,7 @@ cover variation in the other dimensions of work and private storage.
 | --- | --- | --- |
 | M2.2.1a complete | Define ownership, operation costs and baselines | Measure inactive claims, notice density, queue depth, batch width, affected accounts and simultaneous runs. Verify economic results and abort behaviour. |
 | M2.2.1b complete | Compact plan tables and separate initial conditions | Bind different openings to one compatible plan. Reject mismatches and index overflow. Compare retained bytes, validation traffic and lookup costs. |
-| M2.2.1c | Conditional scheduling | Remove full per-declaration message reservations. Preserve actual occurrence, inbox authority, ordering and abort semantics. Define how future dynamic events join the due set. |
+| M2.2.1c complete | Conditional scheduling | Remove full per-declaration message reservations. Preserve actual occurrence, inbox authority, ordering and abort semantics. Define how future dynamic events join the due set. |
 | M2.2.1d | Ledger and transaction scratch | Compare grouped and sparse posting costs. Check mixed acceptance, conservation, overflow and rollback without population scans. |
 | M2.2.1e | Numerical representations and observation | Review Expression IR, plan inputs, bytecode, VM, population and evidence. Measure repeated deadline checks including input binding and publication. |
 | M2.2.1f | Branch and restore boundaries | Identify shared, private, reconstructible and durable state. Specify invalidation, branch isolation and clean-scratch tests for M2.3. |
@@ -1406,7 +1406,38 @@ covers the original 33 configurations and three with shuffled notice IDs.
 One million scheduled claims without notices take 152 MB shared and
 4 MB private with two accounts. The extra initial binding pass and
 the remaining 288 bytes per declared notice per run are reported
-separately. Reducing the latter is the next step.
+separately. M2.2.1c replaces those reservations.
+
+#### M2.2.1c verification
+
+Lowering orders conditional routes once. Each run tracks issued slots
+and the pending minimum. Attempts leave both intact until commit.
+`SettlementRun::latest` and `SettlementAttempt::commit` return borrowed
+batch views. Settlement inboxes yield delivery values on demand. The
+fixed calendar API retains its slice access. The [storage contract](design/storage.md#joining-dynamic-work)
+defines the integration point for future dynamic events.
+
+```sh
+git log -1 --format=%H --fixed-strings --grep="Implement M2.2.1c conditional scheduling with shared routes and per-run activation bits"
+cargo run --locked --release -p millrace --example settlement
+cargo test --locked --workspace
+cargo test --locked --release --workspace
+cargo test --locked --release -p millrace --test bytecode --test reference -- --ignored --test-threads=1
+cargo test --locked --release -p millrace-runtime compare_notice_indexes -- --ignored --nocapture
+cargo bench --locked -p millrace --bench storage
+cargo bench --locked -p millrace --bench settlement
+cargo bench --locked -p millrace --bench schedule
+cargo bench --locked -p millrace --bench allocations
+```
+
+Debug and release each passed 104 tests. The nine opt-in checks and
+the isolated index comparison passed separately. The [42 release
+configurations](benchmarks/conditional-scheduling.md) include inactive
+gaps, simultaneous unordered deliveries and repeated aborts. At one
+million serial claims, private allocations fell from 292,000,120 to
+4,127,120 bytes. No staging, read, retry or publication allocated.
+Lowering an unordered million-notice burst cost an extra 59 ms in the
+measured run. M2.2.1d addresses the remaining wide posting buffers.
 
 ## M3. From assumptions to a generated hypothesis
 

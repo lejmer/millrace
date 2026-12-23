@@ -71,7 +71,11 @@ let mut run = SettlementRun::new(&opening);
 To vary cash without recompiling, supply another currency-checked sequence
 of `(AccountId, i64)` rows in ascending account ID order to the same plan.
 Each account needs exactly one nonnegative amount in minor units.
-Each run owns its balances and pending deliveries.
+Each run owns its balances and a compact index of issued notices.
+The plan stores delivery order once. Both staged and committed settlement
+batches expose `inbox(recipient, inbox)` as an exact-size iterator of
+`DeliveryPlan` values. Use `.next()` for the first message or iterate
+to read all messages without allocating a collection.
 
 Use `stage_next(through_second)?` to read authorised opening cash and
 due messages. Drop the attempt to retry or call `commit()` to publish
@@ -266,9 +270,10 @@ without changing economic outcomes.
 The [storage contract](docs/design/storage.md) defines which data runs
 share and how to measure private state, temporary work and evidence.
 Run `cargo bench --locked -p millrace --bench storage` to reproduce the
-[settlement storage comparison](docs/benchmarks/compact-settlement.md).
-The full probe includes one million claims. The M2.2.1b run peaked at
-about 729 MB of process working set.
+[conditional scheduling comparison](docs/benchmarks/conditional-scheduling.md).
+The full probe includes one million claims and peaked at about 729 MB of
+process working set. The notice index for one million declarations takes
+127,000 bytes per run.
 
 The fund model runs headlessly.
 A separate client in any language should be able to explore the graph, replay

@@ -1,74 +1,54 @@
 use millrace_accounting::{Ledger, OpeningBalances, PostingError, Postings, SettlementOutcome};
 use millrace_core::{AccountId, ClaimId, InboxId, InstanceId};
-use millrace_execution_ir::{DeliveryPlan, SettlementPlan};
-use millrace_symbols::{EventPayload, LogicalInstant};
-use std::{
-    cmp::{Ordering, Reverse},
-    collections::BinaryHeap,
-};
+use millrace_execution_ir::{DeliveryPlan, NoticeSlot, SettlementPlan};
+use millrace_symbols::LogicalInstant;
 
 use crate::{EventQueue, StagedBatch, queue::visible};
-
-/// Reserved notice IDs are unique. Heap order matches the calendar's
-/// collecting inbox order, including for several notices due together.
-#[derive(Clone, Copy, Debug)]
-struct Notice(DeliveryPlan);
-
-impl Ord for Notice {
-    fn cmp(&self, other: &Self) -> Ordering {
-        let key = |d: DeliveryPlan| (d.available, d.recipient, d.inbox, d.id);
-        key(self.0).cmp(&key(other.0))
-    }
-}
-impl PartialOrd for Notice {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-impl PartialEq for Notice {
-    fn eq(&self, other: &Self) -> bool {
-        self.cmp(other) == Ordering::Equal
-    }
-}
-impl Eq for Notice {}
-
-type Pending = BinaryHeap<Reverse<Notice>>;
+mod issued;
+mod notices;
+pub use notices::SettlementInbox;
+use notices::{Due, Notices};
 
 pub struct SettlementRun<'plan> {
-    plan: &'plan SettlementPlan,
     ledger: Ledger<'plan>,
     external: EventQueue<'plan>,
-    pending: Pending,
-    latest: SettlementBatch<'plan>,
-    scratch: SettlementBatch<'plan>,
+    notices: Notices<'plan>,
+    records: [Record<'plan>; 2],
+    published: usize,
 }
 
 impl<'plan> SettlementRun<'plan> {
     pub fn new(opening: &OpeningBalances<'plan>) -> Self {
         let plan = opening.plan();
         Self {
-            plan,
             ledger: Ledger::new(opening),
             external: EventQueue::new(plan.schedule()),
-            pending: BinaryHeap::with_capacity(plan.notice_capacity()),
-            latest: SettlementBatch::buffer(plan),
-            scratch: SettlementBatch::buffer(plan),
+            notices: Notices::new(plan),
+            records: std::array::from_fn(|_| Record::buffer(plan)),
+            published: 0,
         }
     }
 
     pub fn sequence(&self) -> u64 {
-        self.latest.sequence
+        self.records[self.published].sequence
     }
-    pub fn latest(&self) -> Option<&SettlementBatch<'plan>> {
-        (self.sequence() != 0).then_some(&self.latest)
+    pub fn latest(&self) -> Option<SettlementBatch<'_>> {
+        (self.sequence() != 0).then_some(SettlementBatch {
+            record: &self.records[self.published],
+            notices: &self.notices,
+            ledger: &self.ledger,
+        })
     }
     pub fn pending(&self) -> usize {
-        self.external.pending() + self.pending.len()
+        self.external.pending() + self.notices.pending
     }
+    #[inline]
     pub fn next_instant(&self) -> Option<LogicalInstant> {
         let external = self.external.next_instant();
-        let notice = self.pending.peek().map(|Reverse(Notice(d))| d.available);
-        external.into_iter().chain(notice).min()
+        match self.notices.next_instant() {
+            None => external,
+            Some(notice) => Some(external.map_or(notice, |at| at.min(notice))),
+        }
     }
 
     /// The ledger and its declared account readers see committed cash only.
@@ -85,6 +65,7 @@ impl<'plan> SettlementRun<'plan> {
 
     /// Combine scheduled work and actually issued notices at one instant.
     /// No cursor, ledger row or publication changes on an error or abort.
+    #[inline(always)]
     pub fn stage_next(
         &mut self,
         through_second: u64,
@@ -92,52 +73,45 @@ impl<'plan> SettlementRun<'plan> {
         let Some(at) = self.next_instant().filter(|at| at.second <= through_second) else {
             return Ok(None);
         };
-        let staged = &mut self.scratch;
+        let sequence = self.sequence() + 1;
+        let staged = &mut self.records[self.published ^ 1];
         let postings = self.ledger.stage(at, &mut staged.outcomes)?;
         let external = if self.external.next_instant() == Some(at) {
-            self.external.stage_next(through_second)
+            Some(self.external.stage_at(at))
         } else {
             None
         };
         staged.external = external.as_ref().map_or(&[], StagedBatch::due);
         staged.instant = at;
         staged.accounts_touched = postings.accounts_touched();
-        staged.sequence = self.latest.sequence + 1;
-        staged.notices.clear();
-        // Read a sorted prefix without consuming it. Restore the heap before
-        // lending the view, so even a forgotten attempt cannot lose mail.
-        while self
-            .pending
-            .peek()
-            .is_some_and(|Reverse(Notice(d))| d.available == at)
-        {
-            let Reverse(Notice(d)) = self.pending.pop().expect("peeked notice");
-            staged.notices.push(d);
-        }
-        for &d in &staged.notices {
-            self.pending.push(Reverse(Notice(d)));
-        }
+        staged.sequence = sequence;
+        let (due, next) = if self.notices.pending == 0 {
+            (Due::default(), None)
+        } else {
+            self.notices.stage(at)
+        };
+        staged.due = due;
         Ok(Some(SettlementAttempt {
-            plan: self.plan,
+            next,
             postings,
             external,
-            pending: &mut self.pending,
+            notices: &mut self.notices,
             staged,
-            latest: &mut self.latest,
+            published: &mut self.published,
         }))
     }
 }
 
-pub struct SettlementBatch<'plan> {
+struct Record<'plan> {
     sequence: u64,
     instant: LogicalInstant,
     external: &'plan [DeliveryPlan],
-    notices: Vec<DeliveryPlan>,
+    due: Due,
     outcomes: Vec<SettlementOutcome>,
     accounts_touched: usize,
 }
 
-impl SettlementBatch<'_> {
+impl Record<'_> {
     fn buffer(plan: &SettlementPlan) -> Self {
         Self {
             sequence: 0,
@@ -147,42 +121,54 @@ impl SettlementBatch<'_> {
                 batch: 0,
             },
             external: &[],
-            notices: Vec::with_capacity(plan.notice_capacity()),
+            due: Due::default(),
             outcomes: Vec::with_capacity(plan.max_requests()),
         }
     }
+}
+
+/// Borrowed committed state. No delivery buffer is retained per batch.
+pub struct SettlementBatch<'a> {
+    record: &'a Record<'a>,
+    ledger: &'a Ledger<'a>,
+    notices: &'a Notices<'a>,
+}
+
+impl<'a> SettlementBatch<'a> {
     pub fn sequence(&self) -> u64 {
-        self.sequence
+        self.record.sequence
     }
     pub fn instant(&self) -> LogicalInstant {
-        self.instant
+        self.record.instant
     }
     /// Number of distinct balance rows in the committed write set.
     pub fn accounts_touched(&self) -> usize {
-        self.accounts_touched
+        self.record.accounts_touched
     }
     /// Privileged trace of requests and their disposition.
-    pub fn outcomes(&self) -> &[SettlementOutcome] {
-        &self.outcomes
+    pub fn outcomes(&self) -> &'a [SettlementOutcome] {
+        &self.record.outcomes
     }
-    pub fn inbox(&self, recipient: InstanceId, inbox: InboxId) -> &[DeliveryPlan] {
+    #[inline]
+    pub fn inbox(&self, recipient: InstanceId, inbox: InboxId) -> SettlementInbox<'a> {
         // Notice ports cannot also receive external messages.
-        let messages = visible(self.external, recipient, inbox);
-        if messages.is_empty() {
-            return visible(&self.notices, recipient, inbox);
+        let messages = visible(self.record.external, recipient, inbox);
+        if !messages.is_empty() || self.record.due.count == 0 {
+            return SettlementInbox::external(messages);
         }
-        messages
+        self.notices
+            .inbox(self.ledger, self.record.due, recipient, inbox)
     }
 }
 
 #[must_use]
 pub struct SettlementAttempt<'run, 'plan> {
-    plan: &'plan SettlementPlan,
+    next: Option<NoticeSlot>,
     postings: Postings<'run, 'plan>,
     external: Option<StagedBatch<'run, 'plan>>,
-    pending: &'run mut Pending,
-    staged: &'run mut SettlementBatch<'plan>,
-    latest: &'run mut SettlementBatch<'plan>,
+    notices: &'run mut Notices<'plan>,
+    staged: &'run mut Record<'plan>,
+    published: &'run mut usize,
 }
 
 impl<'run, 'plan> SettlementAttempt<'run, 'plan> {
@@ -192,38 +178,30 @@ impl<'run, 'plan> SettlementAttempt<'run, 'plan> {
     pub fn balance(&self, reader: InstanceId, id: AccountId) -> Option<i64> {
         self.postings.balance(reader, id)
     }
-    pub fn inbox(&self, recipient: InstanceId, inbox: InboxId) -> &[DeliveryPlan] {
-        self.staged.inbox(recipient, inbox)
+    #[inline]
+    pub fn inbox(&self, recipient: InstanceId, inbox: InboxId) -> SettlementInbox<'_> {
+        SettlementBatch {
+            record: self.staged,
+            ledger: self.postings.ledger(),
+            notices: self.notices,
+        }
+        .inbox(recipient, inbox)
     }
 
-    /// No callbacks or fallible arithmetic. Each claim can add at most
-    /// one notice to the preallocated heap over the lifetime of the run.
-    pub fn commit(self) -> &'run SettlementBatch<'plan> {
-        for _ in &self.staged.notices {
-            self.pending.pop();
-        }
-        for request in self.postings.paid() {
-            let claim = &self.plan.claims()[request.claim.index()];
-            if let Some(slot) = claim.notice {
-                let n = &self.plan.tables().notices[slot.index()];
-                self.pending.push(Reverse(Notice(DeliveryPlan {
-                    id: n.delivery,
-                    occurrence: n.occurrence,
-                    source: self.plan.owner(),
-                    occurred: self.staged.instant,
-                    payload: EventPayload::Claim(claim.id),
-                    recipient: n.recipient,
-                    inbox: n.inbox,
-                    available: n.available,
-                    rank: None,
-                })));
-            }
-        }
-        self.postings.commit();
+    /// Each claim activates at most once. All checks precede publication.
+    #[inline(always)]
+    pub fn commit(self) -> SettlementBatch<'run> {
+        self.notices
+            .commit(self.staged.due, self.next, self.postings.paid());
+        let ledger = self.postings.commit();
         if let Some(batch) = self.external {
             batch.commit();
         }
-        std::mem::swap(self.latest, self.staged);
-        self.latest
+        *self.published ^= 1;
+        SettlementBatch {
+            record: self.staged,
+            notices: self.notices,
+            ledger,
+        }
     }
 }

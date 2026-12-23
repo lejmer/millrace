@@ -201,7 +201,7 @@ pub fn evaluate(timing: Timing) -> Result<Observation, Box<dyn Error>> {
     let mut shortfall = None;
     let mut notice_at = None;
     while let Some(batch) = queue.stage_next(u64::MAX)? {
-        if let [deadline] = batch.inbox(CHECKER, DUE) {
+        if let Some(deadline) = batch.inbox(CHECKER, DUE).next() {
             let cash = batch.balance(CHECKER, FUND).ok_or("no balance access")?;
             let mut run = prepared
                 .start(
@@ -210,7 +210,7 @@ pub fn evaluate(timing: Timing) -> Result<Observation, Box<dyn Error>> {
                         (ColumnId(CASH.0), ColumnData::Integer(Box::new([cash]))),
                         (
                             ColumnId(AMOUNT.0),
-                            ColumnData::Integer(Box::new([amount(deadline)])),
+                            ColumnData::Integer(Box::new([amount(&deadline)])),
                         ),
                     ],
                     1,
@@ -225,7 +225,7 @@ pub fn evaluate(timing: Timing) -> Result<Observation, Box<dyn Error>> {
             shortfall = Some(*gap);
         }
         let committed = batch.commit();
-        if let [notice] = committed.inbox(POLICY, NOTICE) {
+        if let Some(notice) = committed.inbox(POLICY, NOTICE).next() {
             notice_at = Some(notice.available);
         }
     }

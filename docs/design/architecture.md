@@ -623,7 +623,12 @@ postings, reconciles the touched accounts and lends a checked write set
 to the [runtime](../../crates/millrace-runtime/src/settlement.rs).
 Only the runtime owns the live ledger and combines publication with queue
 advancement, claim discharge and new notices. Each run borrows the plan
-and reserves buffers before staging. Numerical roots still compile
+and reserves buffers before staging. Lowering orders conditional routes
+once and links each to its claim. The [runtime index](storage.md#three-sources-of-scheduled-work)
+records which slots fired. Accounting supplies the committed occurrence
+instant. Recipient views reconstruct deliveries on demand.
+
+Numerical roots still compile
 independently. The C7 host passes the checker's authorised opening cash
 and the due amount into the VM before committing the settlement batch.
 

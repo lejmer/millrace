@@ -69,7 +69,7 @@ pub use millrace_protocol::{
 };
 pub use millrace_runtime::{
     ActivationError, CommittedBatch, EventBatch, EventQueue, PreparedModel, RunError,
-    SettlementAttempt, SettlementBatch, SettlementRun, Simulation, StagedBatch,
+    SettlementAttempt, SettlementBatch, SettlementInbox, SettlementRun, Simulation, StagedBatch,
 };
 pub use millrace_storage::{ColumnData, Population, PopulationError};
 pub use millrace_symbols::{

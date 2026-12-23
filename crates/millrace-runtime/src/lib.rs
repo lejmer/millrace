@@ -8,4 +8,4 @@ mod settlement;
 pub use activation::{ActivationError, CommittedBatch, Simulation};
 pub use model::{PreparedModel, RunError};
 pub use queue::{EventBatch, EventQueue, StagedBatch};
-pub use settlement::{SettlementAttempt, SettlementBatch, SettlementRun};
+pub use settlement::{SettlementAttempt, SettlementBatch, SettlementInbox, SettlementRun};

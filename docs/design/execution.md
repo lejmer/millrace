@@ -140,8 +140,12 @@ and which notices are issued. The plan's calendar remains unchanged.
    batch fails again on retry.
 
 `SettlementRun` exposes the latest committed batch. Outcomes and claim
-status are privileged. Only the addressed inbox slice is intended for
-a recipient. The [C7 example](graph.md#6-worked-example--settlement-and-a-deadline)
+status are privileged. Give each recipient only its addressed
+`SettlementInbox`. Iteration yields delivery values, in delivery ID order
+for collecting ports, from either the external calendar or the issued
+notices. Even a partially read or forgotten attempt leaves the entire
+batch available for retry. A new notice may arrive before an older
+pending delivery. It cannot join its own issuing batch. The [C7 example](graph.md#6-worked-example--settlement-and-a-deadline)
 uses separate routes for the checker and the policy.
 
 ## 2. Selecting the next instant

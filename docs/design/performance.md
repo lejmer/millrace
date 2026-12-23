@@ -203,6 +203,9 @@ The [M2.2.1a storage baseline](../benchmarks/storage.md) varies claim
 count, notice density, outstanding work, batch width and live runs.
 The [M2.2.1b comparison](../benchmarks/compact-settlement.md) adds
 shuffled notice IDs, separate opening bindings and stable ID lookups.
+The [M2.2.1c comparison](../benchmarks/conditional-scheduling.md) reads
+every delivered notice, times abort and retry, crosses inactive ranges
+and compares a sparse heap with the hierarchical bitmap.
 Apply the [cost contracts](storage.md) to compare shared and private
 costs across revisions. Parallel replay and viewer workloads remain
 design targets.

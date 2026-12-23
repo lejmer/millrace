@@ -102,7 +102,9 @@ account, claim and calendar table supports at most 4,294,967,295 rows.
 The highest legal zero-based index is 4,294,967,294. Limits apply to row
 counts. Stable IDs retain their full u64 domain. A plan with too many rows
 fails validation before lowering. Optional reader and notice tables contain
-one row per declaration in account or claim order.
+one row per declaration. Readers follow account order. M2.2.1c puts
+notice routes in delivery order and checks both directions of the
+claim-to-notice mapping.
 
 A request pairs a claim slot with a delivery slot. The calendar retains
 the original delivery and occurrence IDs, time and route. Construction
@@ -144,6 +146,52 @@ run. A static bitmap costs space in H even at zero activity. Measure it
 against a sparse representation and include any materialised inbox slices.
 No implementation may skip an event, disclose it early or depend on a
 destructor running to restore a consumed delivery.
+
+#### Conditional routes in M2.2.1c
+
+Lowering sorts routes once by availability, recipient, inbox and delivery
+ID. Each 48-byte row on the measured target includes the claim slot.
+The [run index](../../crates/millrace-runtime/src/settlement/issued.rs)
+uses one bit per route. Each higher level stores one bit per word below
+it to mark which words are nonempty. One allocation holds all levels. For H declarations, start
+with ceil(H / 64) words and repeatedly divide the width by 64, rounding
+up until one word remains. H = 0 needs no allocation.
+
+Only committed payments set bits. The least pending slot and count
+separate future work from delivery history. Bits stay set so the latest
+publication remains readable. All consumed slots precede the pending
+minimum because each new issue is strictly later than its payment.
+Stage finds the due prefix by skipping empty words via the summaries.
+At most six levels cover the u32 domain. Commit advances the minimum
+then merges the new issues. An abort needs no queue edits.
+
+The [inbox iterator](../../crates/millrace-runtime/src/settlement/notices.rs)
+bounds its search by the first and last **due** slot. A commit can fill
+a gap before the old successor, so that successor cannot bound the
+published inbox. All rows in the selected span share a logical instant.
+For one destination, the count is already known. Otherwise binary search
+isolates the address and a pass over its issued slots gives the exact
+length. Each read reconstructs one delivery from the route, claim and
+successful request. No batch reserves a delivery array. See the
+[measured sparse alternative and costs](../benchmarks/conditional-scheduling.md).
+
+#### Joining dynamic work
+
+When dynamic events arrive, compare the earliest valid dynamic key with
+the fixed and conditional minima. Freeze all three sources at that instant
+before evaluating any participant. Merge by address and the declared inbox
+policy across sources, using stable identities for deterministic order.
+Resolve ranks and conflicts once across the combined set. A source kind,
+heap position or insertion order cannot break an economic tie.
+
+Stage cancellation and insertion alongside postings. An intervention
+cannot retract a delivery already frozen for this batch. New effects must
+target a later logical instant. Publish queue edits, consumption and
+economic changes together or discard all of them. Use generation-checked
+handles, exclude stale entries from minima and counts, and budget their
+reclamation at commit boundaries. Restore live records, times, identities
+and cancellation state before selecting the next batch. Rebuild physical
+indexes independently. The dynamic source remains future work.
 
 ### Posting and numerical execution
 

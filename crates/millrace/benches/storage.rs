@@ -7,8 +7,9 @@ use std::time::Instant;
 use millrace::{
     AccountId, AccountIr, AccountPlan, ClaimId, ClaimIr, ClaimPlan, Currency, DeliveryId,
     DeliveryIr, DeliveryPlan, EventPayload, EventType, InboxId, InboxIr, InboxPolicy, InstanceId,
-    LedgerIr, LogicalInstant, ModelBuilder, NoticeIr, OccurrenceId, OccurrenceIr, OpeningBalances,
-    RequestPlan, SettlementRun, SettlementStatus, lower_to_settlement_plan, validate_settlement,
+    LedgerIr, LogicalInstant, ModelBuilder, NoticeIr, NoticePlan, OccurrenceId, OccurrenceIr,
+    OpeningBalances, RequestPlan, SettlementRun, SettlementStatus, lower_to_settlement_plan,
+    validate_settlement,
 };
 use stats_alloc::{INSTRUMENTED_SYSTEM, Region, Stats, StatsAlloc};
 
@@ -33,6 +34,8 @@ enum Case {
     Shuffled,
     Backlog,
     Burst,
+    Permuted,
+    Gaps,
     Refused,
     Wide,
     Scatter,
@@ -46,6 +49,7 @@ impl Case {
     fn requests(self, n: u64) -> u64 {
         match self {
             Self::Dormant | Self::Unissued => 0,
+            Self::Gaps => 2,
             _ => n,
         }
     }
@@ -62,13 +66,13 @@ impl Case {
             Self::Dormant | Self::Plain | Self::Wide | Self::Scatter => None,
             Self::Sparse if !i.is_multiple_of(100) => None,
             Self::Backlog => Some(at(2 * n + i)),
-            Self::Burst => Some(at(2 * n)),
+            Self::Burst | Self::Permuted | Self::Gaps => Some(at(2 * n)),
             _ => Some(at(2 * i + 1)),
         }
     }
 
     fn notice_id(self, i: u64, n: u64) -> u64 {
-        if self == Case::Shuffled {
+        if matches!(self, Case::Shuffled | Case::Permuted) {
             return n + (i * 7919) % n;
         }
         n + i
@@ -133,7 +137,7 @@ impl Case {
                     notice,
                 },
             );
-            if i < self.requests(n) {
+            if self.requests(n) != 0 && (self != Self::Gaps || i == 0 || i + 1 == n) {
                 let instant = self.request_at(i);
                 let occurrence = OccurrenceId(i);
                 model
@@ -169,7 +173,8 @@ impl Case {
             Self::Sparse => (1, 1, n.div_ceil(100)),
             Self::Serial | Self::Shuffled => (1, 1, n),
             Self::Backlog => (n, 1, n),
-            Self::Burst => (n, n, n),
+            Self::Burst | Self::Permuted => (n, n, n),
+            Self::Gaps => (2, 2, 2),
             _ => (0, 0, 0),
         }
     }
@@ -236,9 +241,14 @@ fn verify(case: Case, n: u64, opening: &OpeningBalances<'_>) {
         assert_eq!(batch.instant(), instant);
         assert_eq!(batch.sequence(), before.1 + 1);
         for outcome in batch.outcomes() {
-            assert_eq!(outcome.claim, ClaimId(processed));
-            assert_eq!(outcome.delivery, DeliveryId(processed));
-            assert_eq!(instant, case.request_at(processed));
+            let id = if case == Case::Gaps && processed == 1 {
+                n - 1
+            } else {
+                processed
+            };
+            assert_eq!(outcome.claim, ClaimId(id));
+            assert_eq!(outcome.delivery, DeliveryId(id));
+            assert_eq!(instant, case.request_at(id));
             let expected = if case == Case::Refused {
                 SettlementStatus::InsufficientFunds
             } else {
@@ -250,8 +260,17 @@ fn verify(case: Case, n: u64, opening: &OpeningBalances<'_>) {
         let notices = batch.inbox(POLICY, NOTICE);
         width = width.max(notices.len() as u64);
         for d in notices {
-            let id = if case == Case::Sparse {
+            let id = if case == Case::Permuted {
+                assert_eq!(d.id, DeliveryId(n + delivered));
+                let EventPayload::Claim(ClaimId(i)) = d.payload else {
+                    panic!("expected claim");
+                };
+                assert!(i < n);
+                i
+            } else if case == Case::Sparse {
                 100 * delivered
+            } else if case == Case::Gaps && delivered == 1 {
+                n - 1
             } else {
                 delivered
             };
@@ -281,12 +300,17 @@ fn verify(case: Case, n: u64, opening: &OpeningBalances<'_>) {
         assert_eq!(run.balance(OWNER, FUND), Some(paid as i64));
     }
     for i in 0..n {
-        assert_eq!(run.outstanding(ClaimId(i)), Some(i64::from(i >= paid)));
+        let outstanding = if case == Case::Gaps {
+            i > 0 && i + 1 < n
+        } else {
+            i >= paid
+        };
+        assert_eq!(run.outstanding(ClaimId(i)), Some(i64::from(outstanding)));
     }
     println!("pending_peak={peak} due_max={width} delivered={delivered} retry_allocations=0");
 }
 
-fn sweep<const RUNS: usize>(
+fn sweep<const RUNS: usize, const RETRY: bool>(
     opening: &OpeningBalances<'_>,
     case: Case,
     n: u64,
@@ -302,9 +326,18 @@ fn sweep<const RUNS: usize>(
     let mut notices = 0;
     while runs[0].pending() != 0 {
         for run in &mut runs {
+            if RETRY {
+                let attempt = run.stage_next(u64::MAX).unwrap().unwrap();
+                for notice in attempt.inbox(POLICY, NOTICE) {
+                    black_box(notice);
+                }
+            }
             let batch = run.stage_next(u64::MAX).unwrap().unwrap().commit();
             requests += batch.outcomes().len();
-            notices += batch.inbox(POLICY, NOTICE).len();
+            for notice in batch.inbox(POLICY, NOTICE) {
+                black_box(notice);
+                notices += 1;
+            }
             black_box(batch);
         }
     }
@@ -320,11 +353,21 @@ fn sweep<const RUNS: usize>(
 }
 
 fn measure<const RUNS: usize>(opening: &OpeningBalances<'_>, case: Case, n: u64) {
-    let (traffic, _, _) = sweep::<RUNS>(opening, case, n);
+    let (traffic, _, _) = sweep::<RUNS, false>(opening, case, n);
+    let mut retry = [0.; 7];
+    if case.pressure(n).2 != 0 {
+        sweep::<RUNS, true>(opening, case, n);
+        for sample in &mut retry {
+            let (current, _, elapsed) = sweep::<RUNS, true>(opening, case, n);
+            assert_eq!(traffic, current);
+            *sample = elapsed;
+        }
+        retry.sort_by(f64::total_cmp);
+    }
     let mut setup = [0.; 7];
     let mut drain = [0.; 7];
     for i in 0..7 {
-        let (current, us, elapsed) = sweep::<RUNS>(opening, case, n);
+        let (current, us, elapsed) = sweep::<RUNS, false>(opening, case, n);
         assert_eq!(traffic, current);
         setup[i] = us;
         drain[i] = elapsed;
@@ -333,17 +376,18 @@ fn measure<const RUNS: usize>(opening: &OpeningBalances<'_>, case: Case, n: u64)
     drain.sort_by(f64::total_cmp);
     let live = traffic.bytes_allocated - traffic.bytes_deallocated;
     println!(
-        "{case:?} n={n} runs={RUNS} live={live} setup_us={setup:.2?} drain_us={drain:.2?} init={traffic:?}"
+        "{case:?} n={n} runs={RUNS} live={live} setup_us={setup:.2?} drain_us={drain:.2?} retry_us={retry:.2?} init={traffic:?}"
     );
 }
 
 fn main() {
     println!(
-        "account={} claim={} request={} delivery={} run_handle={}",
+        "account={} claim={} request={} delivery={} notice={} run_handle={}",
         size_of::<AccountPlan>(),
         size_of::<ClaimPlan>(),
         size_of::<RequestPlan>(),
         size_of::<DeliveryPlan>(),
+        size_of::<NoticePlan>(),
         size_of::<SettlementRun<'_>>()
     );
     for n in [1_000, 100_000, 1_000_000] {
@@ -356,6 +400,8 @@ fn main() {
             Case::Shuffled,
             Case::Backlog,
             Case::Burst,
+            Case::Permuted,
+            Case::Gaps,
             Case::Refused,
             Case::Wide,
             Case::Scatter,

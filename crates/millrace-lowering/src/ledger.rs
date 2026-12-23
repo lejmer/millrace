@@ -28,28 +28,36 @@ pub fn lower_to_settlement_plan(checked: &ValidatedSettlement<'_>) -> Settlement
         AccountSlot::new(index).expect("validated account count")
     };
     let mut notices = Vec::with_capacity(checked.notice_count());
-    let claims: Box<[_]> = ledger
+    let mut claims: Box<[_]> = ledger
         .claims
         .iter()
-        .map(|(&id, c)| ClaimPlan {
-            id,
-            payer: account(c.payer),
-            payee: account(c.payee),
-            amount_minor: c.amount_minor,
-            priority: c.priority,
-            notice: c.notice.map(|n| {
-                let slot = NoticeSlot::new(notices.len()).expect("validated claim count");
-                notices.push(NoticePlan {
-                    occurrence: n.occurrence,
-                    delivery: n.delivery,
-                    inbox: n.inbox,
-                    available: n.available,
-                    recipient: checked.notice_recipient(n.inbox).expect("validated route"),
-                });
-                slot
-            }),
+        .enumerate()
+        .map(|(index, (&id, c))| {
+            if let Some(n) = c.notice {
+                notices.push(NoticePlan::new(
+                    ClaimSlot::new(index).expect("validated claim count"),
+                    n.occurrence,
+                    n.delivery,
+                    checked.notice_recipient(n.inbox).expect("validated route"),
+                    n.inbox,
+                    n.available,
+                ));
+            }
+            ClaimPlan {
+                id,
+                payer: account(c.payer),
+                payee: account(c.payee),
+                amount_minor: c.amount_minor,
+                priority: c.priority,
+                notice: None,
+            }
         })
         .collect();
+    notices.sort_unstable_by_key(NoticePlan::order_key);
+    for (index, notice) in notices.iter().enumerate() {
+        claims[notice.claim.index()].notice =
+            Some(NoticeSlot::new(index).expect("validated notice count"));
+    }
     let requests = checked
         .requests()
         .iter()

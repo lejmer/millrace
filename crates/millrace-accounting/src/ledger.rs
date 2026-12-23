@@ -1,5 +1,5 @@
 use millrace_core::{AccountId, ClaimId, DeliveryId, InstanceId, OccurrenceId};
-use millrace_execution_ir::{AccountSlot, DeliverySlot, RequestPlan, SettlementPlan};
+use millrace_execution_ir::{AccountSlot, ClaimSlot, DeliverySlot, RequestPlan, SettlementPlan};
 use millrace_symbols::LogicalInstant;
 use std::{error::Error, fmt};
 
@@ -79,7 +79,12 @@ impl<'plan> Ledger<'plan> {
     }
 
     pub fn settled_at(&self, id: ClaimId) -> Option<LogicalInstant> {
-        let delivery = self.settled[self.plan.claim_slot(id)?.index()]?;
+        self.settled_at_slot(self.plan.claim_slot(id)?)
+    }
+
+    /// Privileged lookup for a claim slot in this plan revision.
+    pub fn settled_at_slot(&self, slot: ClaimSlot) -> Option<LogicalInstant> {
+        let delivery = self.settled.get(slot.index()).copied().flatten()?;
         Some(self.plan.schedule().deliveries()[delivery.index()].available)
     }
 
@@ -93,6 +98,7 @@ impl<'plan> Ledger<'plan> {
 
     /// Requests are grouped by payer, then priority, then identical claim.
     /// No incoming credit is spendable until the next logical instant.
+    #[inline]
     pub fn stage(
         &mut self,
         at: LogicalInstant,
@@ -124,12 +130,12 @@ impl<'plan> Ledger<'plan> {
                 SettlementStatus::InsufficientFunds
             } else {
                 if let Some(notice) = claim.notice.map(|s| &self.plan.tables().notices[s.index()])
-                    && notice.available <= at
+                    && notice.available() <= at
                 {
                     return Err(PostingError::InvalidNoticeTime {
                         claim: claim.id,
                         settlement: at,
-                        available: notice.available,
+                        available: notice.available(),
                     });
                 }
                 remaining -= claim.amount_minor;
@@ -146,7 +152,9 @@ impl<'plan> Ledger<'plan> {
                 status,
             });
         }
-        self.reconcile()?;
+        if !self.paid.is_empty() {
+            self.reconcile()?;
+        }
         Ok(Postings {
             ledger: self,
             count: outcomes.len(),
@@ -190,7 +198,12 @@ pub struct Postings<'run, 'plan> {
     count: usize,
 }
 
-impl Postings<'_, '_> {
+impl<'run, 'plan> Postings<'run, 'plan> {
+    /// The committed pre-state, including the requests behind earlier notices.
+    pub fn ledger(&self) -> &Ledger<'plan> {
+        self.ledger
+    }
+
     pub fn balance(&self, reader: InstanceId, id: AccountId) -> Option<i64> {
         self.ledger.balance(reader, id)
     }
@@ -203,7 +216,8 @@ impl Postings<'_, '_> {
         &self.ledger.paid
     }
 
-    pub fn commit(self) {
+    #[inline]
+    pub fn commit(self) -> &'run Ledger<'plan> {
         for &(slot, balance) in &self.ledger.changes {
             self.ledger.balances[slot.index()] = balance;
         }
@@ -211,5 +225,6 @@ impl Postings<'_, '_> {
             self.ledger.settled[request.claim.index()] = Some(request.delivery);
         }
         self.ledger.cursor += self.count;
+        self.ledger
     }
 }

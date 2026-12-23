@@ -178,7 +178,7 @@ fn abort_then_retry_discharges_once_and_publishes_one_authorised_notice() {
         assert_eq!(attempt.inbox(POLICY, NOTICE).len(), 1);
     }
     let batch = run.stage_next(5).unwrap().unwrap().commit();
-    let d = batch.inbox(POLICY, NOTICE)[0];
+    let d = batch.inbox(POLICY, NOTICE).next().unwrap();
     assert_eq!(
         (d.source, d.payload, d.occurred, d.available),
         (LEDGER, EventPayload::Claim(C7), at(1), at(5))
@@ -309,7 +309,7 @@ fn credits_add_but_cannot_fund_another_payment_until_the_next_batch() {
     let batch = run.stage_next(5).unwrap().unwrap().commit();
     assert_eq!(batch.sequence(), 3);
     assert_eq!(batch.inbox(LEDGER, REQUEST).len(), 1);
-    let notices = batch.inbox(POLICY, NOTICE);
+    let notices: Vec<_> = batch.inbox(POLICY, NOTICE).collect();
     assert_eq!(notices.len(), 2);
     assert_eq!(
         (notices[0].id, notices[1].id),
@@ -584,7 +584,9 @@ fn settlement_time_is_the_successful_delivery_even_after_refusal_and_delay() {
         .unwrap()
         .unwrap()
         .commit()
-        .inbox(POLICY, NOTICE)[0];
+        .inbox(POLICY, NOTICE)
+        .next()
+        .unwrap();
     assert_eq!(notice.occurred, delayed.available);
 }
 
@@ -655,9 +657,113 @@ fn structural_boundary_rejects_missing_routes_and_out_of_range_slots() {
     assert_eq!(rebuild(|_| {}).as_ref(), Some(&plan));
     assert!(rebuild(|t| t.readers = Box::new([])).is_none());
     assert!(rebuild(|t| t.notices = Box::new([])).is_none());
+    assert!(rebuild(|t| t.notices[0].claim = millrace::ClaimSlot::new(1).unwrap()).is_none());
+    assert!(rebuild(|t| t.claims[0].notice = None).is_none());
     assert!(rebuild(|t| t.claims[0].payer = millrace::AccountSlot::new(3).unwrap()).is_none());
     assert!(rebuild(|t| t.requests[0].claim = millrace::ClaimSlot::new(1).unwrap()).is_none());
     assert!(
         rebuild(|t| t.requests[0].delivery = millrace::DeliverySlot::new(1).unwrap()).is_none()
     );
+}
+
+#[test]
+fn mixed_due_set_is_repeatable_and_new_issues_can_precede_the_old_successor() {
+    let other = InboxId(3);
+    let next = LogicalInstant {
+        second: 5,
+        batch: 1,
+    };
+    // Per row: delivery ID, destination, delivery instant. The middle
+    // policy declaration never fires. Payment order differs from both
+    // delivery order and the order in which destinations are read.
+    let rows = [
+        (900, NOTICE, at(9)),
+        (300, NOTICE, at(5)),
+        (200, NOTICE, at(5)),
+        (400, other, at(5)),
+        (100, NOTICE, at(5)),
+        (500, NOTICE, next),
+    ];
+    let claims: Vec<_> = rows
+        .iter()
+        .enumerate()
+        .map(|(i, &(id, inbox, available))| {
+            (
+                ClaimId(i as u64),
+                ClaimIr {
+                    notice: Some(NoticeIr {
+                        inbox,
+                        available,
+                        ..notice(id, 0)
+                    }),
+                    ..claim(BUYER, FUND, 1, None)
+                },
+            )
+        })
+        .collect();
+    let mut ir = model(
+        [5, 0, 0],
+        &claims,
+        &[
+            (1, ClaimId(0), 0),
+            (2, ClaimId(1), 1),
+            (3, ClaimId(3), 2),
+            (4, ClaimId(4), 3),
+            (5, ClaimId(5), 5),
+        ],
+    );
+    ir.schedule.inboxes.insert(
+        other,
+        InboxIr {
+            recipient: CHECKER,
+            sources: [LEDGER].into(),
+            payload: EventType::Claim,
+            policy: InboxPolicy::Collect,
+        },
+    );
+    let plan = compile_settlement(&ir).unwrap();
+    let mut run = start(&plan, &ir);
+    while let Some(stage) = run.stage_next(4).unwrap() {
+        stage.commit();
+    }
+    assert_eq!(run.pending(), 5);
+    {
+        let abandoned = std::mem::ManuallyDrop::new(run.stage_next(5).unwrap().unwrap());
+        let mut policy = abandoned.inbox(POLICY, NOTICE);
+        assert_eq!(policy.len(), 2);
+        assert_eq!(policy.next().unwrap().id, DeliveryId(100));
+        assert_eq!(policy.len(), 1);
+        assert!(abandoned.inbox(POLICY, other).is_empty());
+        assert!(abandoned.inbox(CHECKER, NOTICE).is_empty());
+        assert_eq!(
+            abandoned.inbox(CHECKER, other).next().unwrap().id,
+            DeliveryId(400)
+        );
+        assert_eq!(abandoned.inbox(LEDGER, REQUEST).len(), 1);
+    }
+    assert_eq!((run.pending(), run.sequence()), (5, 4));
+    let batch = run.stage_next(5).unwrap().unwrap().commit();
+    assert_eq!(
+        batch
+            .inbox(POLICY, NOTICE)
+            .map(|d| (d.id, d.occurred))
+            .collect::<Vec<_>>(),
+        [(DeliveryId(100), at(3)), (DeliveryId(300), at(1))]
+    );
+    assert_eq!(batch.inbox(CHECKER, other).len(), 1);
+    assert_eq!((run.pending(), run.next_instant()), (2, Some(next)));
+    {
+        let retry = run.stage_next(5).unwrap().unwrap();
+        assert_eq!(retry.inbox(POLICY, NOTICE).next().unwrap().occurred, at(5));
+    }
+    assert_eq!(run.latest().unwrap().inbox(POLICY, NOTICE).len(), 2);
+    for (instant, id) in [(next, 500), (at(9), 900)] {
+        let batch = run.stage_next(instant.second).unwrap().unwrap().commit();
+        assert_eq!(batch.instant(), instant);
+        let mut notices = batch.inbox(POLICY, NOTICE);
+        assert_eq!(notices.next().unwrap().id, DeliveryId(id));
+        assert!(notices.next().is_none());
+    }
+    assert_eq!(run.next_instant(), None);
+    assert_eq!(cash(&run), [0, 5, 0]);
 }
