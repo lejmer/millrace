@@ -470,6 +470,10 @@ this boundary.
 
 ## AR05. Bulk storage and specialised representations
 
+The [storage and computational cost contracts](storage.md) define how
+to account for configuration, shared plans, live runs, workers and
+evidence. Apply them when reviewing layouts or changing ownership.
+
 Use the representation suited to the operation. The mathematical graph
 defines relationships. Executing a model must not require chasing a heap
 object for each node, link or expression.
@@ -810,6 +814,7 @@ requirements for the implementation, not measured results.
 | Change a specialised assumption | Invalidate dependent artefacts. A compatible runtime-only parameter change reuses the plan. |
 | Reorder workers or split a batch | Recover the same withdrawal decision and meet the declared replay guarantee |
 | Resume a run | Recreate scratch and backend artefacts, then recover the pending loan request exactly once in the [funding example](execution.md) |
+| Change storage layout or sharing | Compare [storage baselines](../benchmarks/storage.md), construction traffic, live bytes per owner, retry costs and economic results with one and multiple live runs |
 | Grow the population | Measure sparse visits, dense throughput, allocations, capacity and peak memory using the [performance probes](performance.md) |
 | Attach, stall or disconnect a GUI | Preserve economic outcomes, observation permissions and required trace coverage |
 

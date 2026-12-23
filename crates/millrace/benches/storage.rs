@@ -1,0 +1,339 @@
+//! Per-plan and per-run storage, queue pressure and batch width.
+//! Use a separate process so the global allocator sees only this workload.
+use std::alloc::System;
+use std::hint::black_box;
+use std::time::Instant;
+
+use millrace::{
+    AccountId, AccountIr, AccountPlan, ClaimId, ClaimIr, ClaimPlan, Currency, DeliveryId,
+    DeliveryIr, DeliveryPlan, EventPayload, EventType, InboxId, InboxIr, InboxPolicy, InstanceId,
+    LedgerIr, LogicalInstant, ModelBuilder, NoticeIr, OccurrenceId, OccurrenceIr, RequestPlan,
+    SettlementPlan, SettlementRun, SettlementStatus, lower_to_settlement_plan, validate_settlement,
+};
+use stats_alloc::{INSTRUMENTED_SYSTEM, Region, Stats, StatsAlloc};
+
+#[global_allocator]
+static ALLOCATOR: &StatsAlloc<System> = &INSTRUMENTED_SYSTEM;
+
+const OWNER: InstanceId = InstanceId(1);
+const SCHEDULER: InstanceId = InstanceId(2);
+const POLICY: InstanceId = InstanceId(3);
+const REQUEST: InboxId = InboxId(1);
+const NOTICE: InboxId = InboxId(2);
+const BUYER: AccountId = AccountId(0);
+const FUND: AccountId = AccountId(1);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Case {
+    Dormant,
+    Unissued,
+    Plain,
+    Sparse,
+    Serial,
+    Backlog,
+    Burst,
+    Refused,
+    Wide,
+    Scatter,
+}
+
+fn at(second: u64) -> LogicalInstant {
+    LogicalInstant { second, batch: 0 }
+}
+
+impl Case {
+    fn requests(self, n: u64) -> u64 {
+        match self {
+            Self::Dormant | Self::Unissued => 0,
+            _ => n,
+        }
+    }
+
+    fn request_at(self, i: u64) -> LogicalInstant {
+        match self {
+            Self::Wide | Self::Scatter => at(0),
+            _ => at(2 * i),
+        }
+    }
+
+    fn notice_at(self, i: u64, n: u64) -> Option<LogicalInstant> {
+        match self {
+            Self::Dormant | Self::Plain | Self::Wide | Self::Scatter => None,
+            Self::Sparse if !i.is_multiple_of(100) => None,
+            Self::Backlog => Some(at(2 * n + i)),
+            Self::Burst => Some(at(2 * n)),
+            _ => Some(at(2 * i + 1)),
+        }
+    }
+
+    fn opening(self, n: u64) -> i64 {
+        if self == Self::Refused {
+            return 0;
+        }
+        n as i64
+    }
+
+    fn build(self, n: u64) -> ModelBuilder {
+        let mut model = ModelBuilder::new();
+        for (inbox, recipient, source) in [(REQUEST, OWNER, SCHEDULER), (NOTICE, POLICY, OWNER)] {
+            model
+                .declare_inbox(
+                    inbox,
+                    InboxIr {
+                        recipient,
+                        sources: [source].into(),
+                        payload: EventType::Claim,
+                        policy: InboxPolicy::Collect,
+                    },
+                )
+                .unwrap();
+        }
+        let mut ledger = LedgerIr::new(Currency::SEK, REQUEST);
+        ledger.accounts.insert(
+            BUYER,
+            AccountIr {
+                opening_minor: self.opening(n),
+                reader: None,
+            },
+        );
+        let payees = if self == Self::Scatter { n } else { 1 };
+        for id in 1..=payees {
+            ledger.accounts.insert(
+                AccountId(id),
+                AccountIr {
+                    opening_minor: 0,
+                    reader: None,
+                },
+            );
+        }
+        for i in 0..n {
+            let notice = self.notice_at(i, n).map(|available| NoticeIr {
+                occurrence: OccurrenceId(n + i),
+                delivery: DeliveryId(n + i),
+                inbox: NOTICE,
+                available,
+            });
+            // A stride coprime to all probed sizes visits every payee once.
+            let payee = AccountId(1 + i * 7919 % payees);
+            ledger.claims.insert(
+                ClaimId(i),
+                ClaimIr {
+                    payer: BUYER,
+                    payee,
+                    amount_minor: 1,
+                    priority: Some(i.try_into().unwrap()),
+                    notice,
+                },
+            );
+            if i < self.requests(n) {
+                let instant = self.request_at(i);
+                let occurrence = OccurrenceId(i);
+                model
+                    .declare_occurrence(
+                        occurrence,
+                        OccurrenceIr {
+                            source: SCHEDULER,
+                            at: instant,
+                            payload: EventPayload::Claim(ClaimId(i)),
+                        },
+                    )
+                    .unwrap();
+                model
+                    .declare_delivery(
+                        DeliveryId(i),
+                        DeliveryIr {
+                            occurrence,
+                            inbox: REQUEST,
+                            available: instant,
+                            rank: None,
+                        },
+                    )
+                    .unwrap();
+            }
+        }
+        model.declare_ledger(ledger).unwrap();
+        model
+    }
+
+    // Expected peak outstanding notices, largest delivery batch, total deliveries.
+    fn pressure(self, n: u64) -> (u64, u64, u64) {
+        match self {
+            Self::Sparse => (1, 1, n.div_ceil(100)),
+            Self::Serial => (1, 1, n),
+            Self::Backlog => (n, 1, n),
+            Self::Burst => (n, n, n),
+            _ => (0, 0, 0),
+        }
+    }
+}
+
+fn compile(case: Case, n: u64) -> SettlementPlan {
+    let model = case.build(n);
+    let region = Region::new(ALLOCATOR);
+    let start = Instant::now();
+    let checked = validate_settlement(model.as_ir()).unwrap();
+    let validation = start.elapsed();
+    let start = Instant::now();
+    let plan = lower_to_settlement_plan(&checked);
+    drop(checked);
+    let lowering = start.elapsed();
+    let traffic = region.change();
+    assert_eq!(
+        traffic.bytes_allocated - traffic.bytes_deallocated,
+        plan.allocated_bytes()
+    );
+    println!(
+        "{case:?} n={n} plan={} validation={validation:?} lowering={lowering:?} compile={traffic:?}",
+        plan.allocated_bytes()
+    );
+    plan
+}
+
+// Audit each event outside the timed sweeps. Dropping every first attempt
+// exercises both queue and posting rollback, including a full burst.
+fn verify(case: Case, n: u64, plan: &SettlementPlan) {
+    let mut run = SettlementRun::new(plan);
+    let requests = case.requests(n);
+    let paid = if case == Case::Refused { 0 } else { requests };
+    let (mut processed, mut delivered, mut peak, mut width) = (0, 0, 0, 0);
+    let region = Region::new(ALLOCATOR);
+    while let Some(instant) = run.next_instant() {
+        let before = (run.pending(), run.sequence());
+        {
+            let attempt = run.stage_next(u64::MAX).unwrap().unwrap();
+            assert_eq!(attempt.instant(), instant);
+            black_box(attempt.inbox(POLICY, NOTICE));
+        }
+        assert_eq!((run.pending(), run.sequence()), before);
+        let batch = run.stage_next(u64::MAX).unwrap().unwrap().commit();
+        assert_eq!(batch.instant(), instant);
+        assert_eq!(batch.sequence(), before.1 + 1);
+        for outcome in batch.outcomes() {
+            assert_eq!(outcome.claim, ClaimId(processed));
+            assert_eq!(outcome.delivery, DeliveryId(processed));
+            assert_eq!(instant, case.request_at(processed));
+            let expected = if case == Case::Refused {
+                SettlementStatus::InsufficientFunds
+            } else {
+                SettlementStatus::Paid
+            };
+            assert_eq!(outcome.status, expected);
+            processed += 1;
+        }
+        let notices = batch.inbox(POLICY, NOTICE);
+        width = width.max(notices.len() as u64);
+        for d in notices {
+            let id = if case == Case::Sparse {
+                100 * delivered
+            } else {
+                delivered
+            };
+            assert_eq!(d.id, DeliveryId(n + id));
+            assert_eq!(d.occurrence, OccurrenceId(n + id));
+            assert_eq!(d.payload, EventPayload::Claim(ClaimId(id)));
+            assert_eq!(d.occurred, case.request_at(id));
+            assert_eq!(Some(d.available), case.notice_at(id, n));
+            assert_eq!(d.available, instant);
+            delivered += 1;
+        }
+        let pending = run.pending() as u64 - (requests - processed);
+        peak = peak.max(pending);
+    }
+    assert_eq!(region.change(), Stats::default());
+    assert_eq!((peak, width, delivered), case.pressure(n));
+    assert_eq!((processed, run.pending()), (requests, 0));
+    assert_eq!(
+        run.balance(OWNER, BUYER),
+        Some(case.opening(n) - paid as i64)
+    );
+    if case == Case::Scatter {
+        for id in 1..=n {
+            assert_eq!(run.balance(OWNER, AccountId(id)), Some(1));
+        }
+    } else {
+        assert_eq!(run.balance(OWNER, FUND), Some(paid as i64));
+    }
+    for i in 0..n {
+        assert_eq!(run.outstanding(ClaimId(i)), Some(i64::from(i >= paid)));
+    }
+    println!("pending_peak={peak} due_max={width} delivered={delivered} retry_allocations=0");
+}
+
+fn sweep<const RUNS: usize>(plan: &SettlementPlan, case: Case, n: u64) -> (Stats, f64, f64) {
+    let setup = Region::new(ALLOCATOR);
+    let start = Instant::now();
+    let mut runs: [_; RUNS] = std::array::from_fn(|_| SettlementRun::new(black_box(plan)));
+    let init_us = start.elapsed().as_secs_f64() * 1e6;
+    let traffic = setup.change();
+    let hot = Region::new(ALLOCATOR);
+    let start = Instant::now();
+    let mut requests = 0;
+    let mut notices = 0;
+    while runs[0].pending() != 0 {
+        for run in &mut runs {
+            let batch = run.stage_next(u64::MAX).unwrap().unwrap().commit();
+            requests += batch.outcomes().len();
+            notices += batch.inbox(POLICY, NOTICE).len();
+            black_box(batch);
+        }
+    }
+    let elapsed = start.elapsed();
+    assert_eq!(hot.change(), Stats::default());
+    assert_eq!(requests, case.requests(n) as usize * RUNS);
+    assert_eq!(notices, case.pressure(n).2 as usize * RUNS);
+    assert!(runs.iter().all(|run| run.pending() == 0));
+    drop(runs);
+    let total = setup.change();
+    assert_eq!(total.bytes_allocated, total.bytes_deallocated);
+    (traffic, init_us, elapsed.as_secs_f64() * 1e6)
+}
+
+fn measure<const RUNS: usize>(plan: &SettlementPlan, case: Case, n: u64) {
+    let (traffic, _, _) = sweep::<RUNS>(plan, case, n);
+    let mut setup = [0.; 7];
+    let mut drain = [0.; 7];
+    for i in 0..7 {
+        let (current, us, elapsed) = sweep::<RUNS>(plan, case, n);
+        assert_eq!(traffic, current);
+        setup[i] = us;
+        drain[i] = elapsed;
+    }
+    setup.sort_by(f64::total_cmp);
+    drain.sort_by(f64::total_cmp);
+    let live = traffic.bytes_allocated - traffic.bytes_deallocated;
+    println!(
+        "{case:?} n={n} runs={RUNS} live={live} setup_us={setup:.2?} drain_us={drain:.2?} init={traffic:?}"
+    );
+}
+
+fn main() {
+    println!(
+        "account={} claim={} request={} delivery={} run_handle={}",
+        size_of::<AccountPlan>(),
+        size_of::<ClaimPlan>(),
+        size_of::<RequestPlan>(),
+        size_of::<DeliveryPlan>(),
+        size_of::<SettlementRun<'_>>()
+    );
+    for n in [1_000, 100_000, 1_000_000] {
+        for case in [
+            Case::Dormant,
+            Case::Unissued,
+            Case::Plain,
+            Case::Sparse,
+            Case::Serial,
+            Case::Backlog,
+            Case::Burst,
+            Case::Refused,
+            Case::Wide,
+            Case::Scatter,
+        ] {
+            let plan = compile(case, n);
+            verify(case, n, &plan);
+            measure::<1>(&plan, case, n);
+            if n == 100_000 && matches!(case, Case::Plain | Case::Serial | Case::Backlog) {
+                measure::<8>(&plan, case, n);
+            }
+        }
+    }
+}

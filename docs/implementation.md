@@ -1,6 +1,8 @@
 # Millrace implementation plan
 
-**Status** · M2.2 complete. Next is M2.3, checkpoint restore and trace comparison.
+**Status** · M2.2.1a complete. Next is M2.2.1b, compact plan tables and
+reusable initial conditions. Finish the [storage review](#m221-storage-and-computational-costs)
+before M2.3.
 
 The first proof of concept answers one question. **Can Millrace derive when
 a return in asset A triggers an order for asset B, execute the model, then
@@ -1135,11 +1137,13 @@ boundary used in M1.
    Exercise duplicate delivery, insufficient funds, simultaneous withdrawals
    and a failure after staging. Verify balances, pending claims and queue
    position across retry.
-3. **M2.3.** Add a manifest, checkpoint at a commit boundary and a trace comparison
+3. **M2.2.1 in progress.** Meet the [storage and cost contracts](design/storage.md).
+   Close the performance gaps in M2.2 before defining durable state.
+4. **M2.3.** Add a manifest, checkpoint at a commit boundary and a trace comparison
    that reports the first divergent event. Restore with a freshly prepared
    backend and an empty workspace. Expose a recipient view and a separate
    privileged trace.
-4. **M2.4.** Schedule the [funding example](design/execution.md) using its known
+5. **M2.4.** Schedule the [funding example](design/execution.md) using its known
    15:58 trigger as a **declared external event**. This isolates delivery,
    priority and replay. Continuous detection of that trigger comes later.
 
@@ -1339,6 +1343,40 @@ This trades startup space for allocation-free publication. The probe
 isolates repeated payments on two hot accounts. It excludes notices,
 VM checks, cold random access, rejected payments, individual tail latency
 and checkpoint costs. Durable replay remains in M2.3.
+
+### M2.2.1 Storage and computational costs
+
+M2.2 demonstrated atomic settlement. Its sparse benchmark varied the
+account count with two hot accounts, no notices and 1,024 claims.
+The [storage contract](design/storage.md) extends AR05 and P01–P09 to
+cover variation in the other dimensions of work and private storage.
+
+| Step | Scope | Acceptance |
+| --- | --- | --- |
+| M2.2.1a complete | Define ownership, operation costs and baselines | Measure inactive claims, notice density, queue depth, batch width, affected accounts and simultaneous runs. Verify economic results and abort behaviour. |
+| M2.2.1b | Compact plan tables and separate initial conditions | Bind different openings to one compatible plan. Reject mismatches and index overflow. Compare retained bytes, validation traffic and lookup costs. |
+| M2.2.1c | Conditional scheduling | Remove full per-declaration message reservations. Preserve actual occurrence, inbox authority, ordering and abort semantics. Define how future dynamic events join the due set. |
+| M2.2.1d | Ledger and transaction scratch | Compare grouped and sparse posting costs. Check mixed acceptance, conservation, overflow and rollback without population scans. |
+| M2.2.1e | Numerical representations and observation | Review Expression IR, plan inputs, bytecode, VM, population and evidence. Measure repeated deadline checks including input binding and publication. |
+| M2.2.1f | Branch and restore boundaries | Identify shared, private, reconstructible and durable state. Specify invalidation, branch isolation and clean-scratch tests for M2.3. |
+| M2.2.1g | Comparative verification | Compare equivalent workloads across revisions. Record remaining costs, investigate regressions and verify exact outcomes before M2.3. |
+
+#### M2.2.1a verification
+
+```sh
+git log -1 --format=%H --fixed-strings --grep="Establish M2.2.1a storage contracts and settlement scaling baselines"
+cargo bench --locked -p millrace --bench storage
+cargo test --locked --workspace
+cargo test --locked --release --workspace
+```
+
+The [release baseline](benchmarks/storage.md) covers ten cases from
+1,000 to 1,000,000 claims plus three cases with eight simultaneous runs
+on one worker. All audit and timed drains recorded zero allocator traffic.
+The benchmark exposes the costs of notice reservation, temporary identity
+sets during validation and maximum batch width. The engine is unchanged.
+Both workspace profiles passed 95 tests, with the nine opt-in release
+measurements run separately.
 
 ## M3. From assumptions to a generated hypothesis
 

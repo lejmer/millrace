@@ -199,11 +199,17 @@ sparse fund decisions, evidence retention and selected result export.
 The [M2.1 probe](../implementation.md#m21-verification) varies the depth
 of a fixed calendar and the size of its due batches. The [M2.2 probe](../implementation.md#m22-verification)
 holds payment count and calendar depth fixed while varying ledger size.
-Parallel replay and viewer workloads remain design targets.
+The [M2.2.1a storage baseline](../benchmarks/storage.md) varies claim
+count, notice density, outstanding work, batch width and live runs.
+Apply the [cost contracts](storage.md) to compare shared and private
+costs across revisions. Parallel replay and viewer workloads remain
+design targets.
 
 | Probe | Hold fixed | Vary | Inspect |
 | --- | --- | --- | --- |
 | Sparse settlement | One transfer, fixed affected links and queue depth | 1,000 to 1,000,000 accounts | Visits, bytes copied, allocations and latency per transfer |
+| Conditional events | Claim count, clocks and balances for comparable cases | Declaration density, successful issues, pending depth and simultaneous deliveries | Validation traffic, per-run reservations, staging, retry and delivery |
+| Reconciliation | Total requested value and priority rule | Batch width, distinct touched accounts and acceptance rate | Repeated sorting, sparse visits, scratch high-water mark and rollback |
 | Dense revaluation | Same formula and fields per position | Population and batch size | Time and bytes per position, throughput, peak scratch |
 | Repeated execution | Model, capacity and population | Number of batches after warm-up | Allocation calls, retained memory and queue growth |
 | Parallel replay | Initial state, plan, drivers and workload | Worker count and task order | Commit equivalence, speedup and memory per worker |

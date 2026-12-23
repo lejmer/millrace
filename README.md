@@ -248,6 +248,13 @@ are binding from the first prototype. They define how to separate model
 analysis from execution, scale to large populations and verify performance
 without changing economic outcomes.
 
+The [storage contract](docs/design/storage.md) defines which data runs
+share and how to measure private state, temporary work and evidence.
+Run `cargo bench --locked -p millrace --bench storage` to reproduce the
+[settlement storage baseline](docs/benchmarks/storage.md). The full probe
+includes one million claims and takes substantial memory. The reference
+run peaked at about 858 MB of process working set.
+
 The fund model runs headlessly.
 A separate client in any language should be able to explore the graph, replay
 events and compare experiments through a versioned interface.

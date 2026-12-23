@@ -1,0 +1,159 @@
+# Storage and computational cost contracts
+
+[AR05](architecture.md#ar05-bulk-storage-and-specialised-representations)
+and [P01–P09](performance.md) apply throughout Millrace. Use this contract
+to choose layouts, review changes and decide whether a milestone passes.
+The [M2.2.1a measurements](../benchmarks/storage.md) describe the starting
+implementation. The requirements below also cover capabilities that have
+yet to ship.
+
+## Who owns each byte?
+
+A mechanism can refer to data in several rows. Charge each allocation to
+one owner and include the period when old and new representations coexist.
+
+| Lifetime | Contents and owner | Reuse and invalidation |
+| --- | --- | --- |
+| Model revision | Semantic IR, premises, ports, use sites and stable economic identities | Frontends and analyses share definitions. Pin dependent revisions. |
+| Plan revision | Execution IR, typed slots, ordering, access rules, layout and static indexes. Backend preparation owns its derived program. | Compatible runs share these tables. Rebuild only affected selections when assumptions or structure change. |
+| Experiment configuration | Validated initial columns, external history and driver bindings | Share immutable values across compatible starts. Bind to the plan schema and record their identities in the manifest. |
+| Run | Current balances, claims, observations, dynamic links, clocks, pending work and driver or solver state | Isolate mutations. Changes become visible at an economic commit boundary. |
+| Worker or active batch | Gather buffers, registers, trial values, proposals, reconciliation and temporary indexes | Reuse by capacity. A batch can outlive a worker call. Replacing scratch between commits must preserve the next result. |
+| Evidence | Committed outputs, decision inputs or reconstruction references, ordered events and checkpoints | Retain according to the replay and explanation contracts. Bound viewer buffers independently. |
+
+Model IR declares the meaning of an opening balance. Execution IR describes
+its binding. The experiment supplies a checked value. Unless a compiler
+pass specialises on that value, changing it must leave the plan reusable.
+Check identity coverage, currency, domain, account order and schema on
+binding. A stale mapping must fail before a run. Keep defaults usable
+through the Rust builder and the same direct IR path.
+
+### Memory accounting
+
+Report the following terms separately, including live lengths and reserved
+capacity where they differ.
+
+- Count shared definitions, plans, prepared programs and initial data once
+  per distinct live revision. Include analysis tables retained by clients.
+- Sum private state, indexes, pending work, publication buffers and private
+  evidence over **live runs**. Charge shared pages once, including pages
+  pinned by older branches or snapshots.
+- Sum worker scratch over **live workers** and provisional storage over
+  **in-flight batches**. A paused branch need not retain a worker.
+- Include temporary lowering, sorting, migration, snapshot and export
+  allocations in the peak for their actual overlap. Report process peak
+  separately from allocator requests and logical bytes copied.
+
+An experiment with eight live runs and one worker should expose eight
+sets of private state, one shared plan and the actual number of scratch
+buffers. Repeat with multiple workers when parallel execution exists.
+A single oversized batch needs an explicit retention or reclamation policy.
+Capacity exhaustion must preserve the previous commit. Reject with a
+diagnostic or grow in accounted blocks before publication.
+
+## Cost by operation
+
+Let N be the population, A active rows, E affected relationships, R due
+requests, P accepted transfers, U distinct touched accounts, H declared
+conditional deliveries, Q outstanding dynamic events and D due deliveries.
+Include selection, validation, publication and evidence in end-to-end costs.
+The table specifies targets and the evidence required to accept a layout.
+
+| Operation | Cost contract | Boundary case to measure |
+| --- | --- | --- |
+| Resolve and read | O(1) from a validated dense slot. Charge stable ID resolution separately. | Repeated access, missing IDs and invalidated slots |
+| Evaluate a population | Work proportional to selected rows and executed operations, plus required reductions. Bound worker storage by kernel width and live values. | Dense, sparse, reordered, empty and partial blocks |
+| Traverse relationships | Visit affected endpoints and relevant index ranges. Charge initial construction and incremental maintenance. | One default with high fan-out and many unrelated links |
+| Stage a closed transfer | O(1) ledger work for one resolved claim and two accounts. No N-sized scan, snapshot or reset. | Large unrelated population, rejected claim, overflow and retry |
+| Reconcile shared accounts | Target O(R + U) on fixed groups. Account for group indexes and their construction. Compare against sorting O(P log(P + 1)) changes. | One payer, one payee, scattered payees and mostly rejected requests |
+| Abort | Discard a provisional write set without walking the population. Target O(1) cursor discard. Charge any undo work to the attempt. | Abort after validation and with a large due set |
+| Select and publish deliveries | Fixed calendar cursor plus O(D) traversal. Skip inactive ranges in conditional schedules. Bound dynamic insert/remove by O(log(Q + 1)) with a heap or document an alternative. | Idle gaps, one outstanding, backlog, simultaneous burst and cancellation |
+| Branch and restore | Charge snapshot metadata, indexes, dirty data and reconstruction separately. Measure a full copy as the dense baseline. | Many read-only branches, sparse edits, dense rewrites and long-lived snapshots |
+| Explain and export | Charge mandatory evidence to commits. Scale optional projection with selected results and realised dependencies. | No clients, one decision and a stalled viewer |
+
+For fixed capacities, repeated execution, refusals and retries must have
+zero allocator traffic. Report unavoidable growth separately. Any new
+index must justify its build time, bytes, access pattern and lifetime.
+Elapsed time alone cannot establish a complexity bound.
+
+## Choices to test before M2.3
+
+### Stable identities and compact tables
+
+Keep stable IDs across plans, traces, manifests and external clients. Map
+them to typed slots within a validated revision. A narrower slot requires
+checked construction and a documented limit, including any reserved value.
+Exercise the last legal index and the first rejected one without allocating
+a maximum-sized table. A recycled dynamic slot needs a generation check or
+equivalent protection. Never let physical order settle an economic tie.
+
+Keep commonly co-read fields together. Measure separate tables for sparse
+reader permissions and notice routes. Preserve the exact settlement instant
+even when a status bit suffices for most reads. Retain the occurrence and
+delivery identities of each request when removing duplicated fields. Check
+actual Rust layout and end-to-end access cost after every compaction.
+
+### Three sources of scheduled work
+
+The runtime selects the least logical instant across the following sources
+and freezes **one** due set. Apply the same authorisation, inbox and resource
+rules regardless of origin. The economic commit publishes all effects once.
+
+1. External facts use an immutable ordered calendar and private cursor.
+2. A conditional delivery whose destination, ordering and time are known
+   can share a plan entry. Compare a compact pending index with a bitmap
+   and summaries of nonempty ranges. Record the actual occurrence instant
+   on success. A zero bit cannot distinguish an unissued delivery from a
+   consumed one on its own. Preserve the claim state and cursor or an
+   equivalent reconstruction rule.
+3. For events whose times or payloads are determined during execution,
+   keep live records and compact queue references. Define cancellation,
+   stale-entry reclamation and restore order before adding this path.
+   Keep the same interface for the later funding and continuous models.
+
+Reserve for outstanding work and simultaneous delivery separately. An
+immutable declaration does not justify a full mutable message in every
+run. A static bitmap costs space in H even at zero activity. Measure it
+against a sparse representation and include any materialised inbox slices.
+No implementation may skip an event, disclose it early or depend on a
+destructor running to restore a consumed delivery.
+
+### Posting and numerical execution
+
+Compare precomputed account groups with an active write set for each
+batch. A fixed index that visits every potential counterparty on a sparse
+activation violates P05. Preserve opening-state reads, explicit priority,
+widened reconciliation and all-or-nothing publication. Evaluate failed and
+successful attempts. Avoid new per-account scratch in every worker.
+
+Keep one owner for economic commit when a VM check runs alongside a
+payment. Reuse prepared programs and bound workers. Include the host's
+input gathering, worker creation and publication costs in the measurement.
+The C7 example currently creates a numerical run at its single deadline.
+A ledger-only microbenchmark cannot establish the cost of repeated checks.
+
+### Branches, evidence and durable state
+
+A checkpoint needs the manifest, committed state and all information needed
+to reconstruct pending work, unread messages and ordered evidence. Separate
+these from derived indexes, unused capacity, backend code and worker
+scratch. Follow the [restore requirements](execution.md#8-replay-failure-and-client-control).
+A fresh backend and different private layout must produce the same next
+economic decision under exact replay.
+
+Compare contiguous copies with chunked sharing for branching. Include page
+tables, the first write to a shared chunk, retained ancestors, teardown and
+worst-case dense mutation. Shared chunks must remain immutable to sibling
+runs. Count evidence separately so a branch never changes an earlier
+explanation. Retain the simpler layout until measurements justify a second
+one. M2.2.1 defines these boundaries. M2.3 implements durable replay.
+
+## Acceptance
+
+For each change, rerun the corresponding [baseline](../benchmarks/storage.md)
+and [P09 protocol](performance.md#p09-require-evidence-for-performance-sensitive-changes).
+Compare like cases at the same size, timing rules, output coverage and
+worker count. Preserve diagnostics, exact economic outcomes, retry
+behaviour and recipient visibility. Explain any regression and its bound
+before acceptance. Keep CPU cost, allocated bytes, retained capacity,
+peak memory and replay evidence visible side by side.
