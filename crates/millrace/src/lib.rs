@@ -68,9 +68,11 @@ pub use millrace_protocol::{
     RealisedOperation, ReplayError, ResultProjection, StepValue, project_results,
 };
 pub use millrace_runtime::{
-    ActivationError, CheckedSettlement, CommittedBatch, EventBatch, EventQueue, PreparedModel,
-    RunError, SettlementAttempt, SettlementBatch, SettlementInbox, SettlementRun, Simulation,
-    StagedBatch,
+    ActivationError, CheckedSettlement, Checkpoint, CheckpointError, CheckpointManifest,
+    CommitDifference, CommittedBatch, Difference, EventBatch, EventQueue, NumericalBinding,
+    PaymentDecision, PreparedModel, RecipientView, RecordedAttempt, ReplayContext, ReplayRevision,
+    ReplayRun, RunError, SettlementAttempt, SettlementBatch, SettlementInbox, SettlementRun,
+    Simulation, StagedBatch, TraceCommit, TraceCursor,
 };
 pub use millrace_storage::{ColumnData, Population, PopulationError};
 pub use millrace_symbols::{

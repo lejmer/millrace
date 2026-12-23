@@ -85,6 +85,14 @@ impl<'plan> Notices<'plan> {
         }
     }
 
+    pub(super) fn delivered<'a>(
+        &'a self,
+        ledger: &'a Ledger<'plan>,
+        due: Due,
+    ) -> SettlementInbox<'a> {
+        SettlementInbox::conditional(self, ledger, due.start, due.end, due.count)
+    }
+
     pub(super) fn inbox<'a>(
         &'a self,
         ledger: &'a Ledger<'plan>,
@@ -126,14 +134,7 @@ impl<'plan> Notices<'plan> {
             }
             count
         };
-        SettlementInbox {
-            source: Source::Conditional {
-                notices: self,
-                ledger,
-                cursor: start,
-            },
-            remaining,
-        }
+        SettlementInbox::conditional(self, ledger, start, end, remaining)
     }
 }
 
@@ -150,6 +151,7 @@ enum Source<'a> {
         notices: &'a Notices<'a>,
         ledger: &'a Ledger<'a>,
         cursor: usize,
+        dense: bool,
     },
 }
 
@@ -159,6 +161,26 @@ impl<'a> SettlementInbox<'a> {
         Self {
             source: Source::External(messages.iter()),
             remaining: messages.len(),
+        }
+    }
+
+    fn conditional(
+        notices: &'a Notices<'a>,
+        ledger: &'a Ledger<'a>,
+        start: usize,
+        end: usize,
+        remaining: usize,
+    ) -> Self {
+        Self {
+            source: Source::Conditional {
+                notices,
+                ledger,
+                cursor: start,
+                // Staging or recipient filtering already counted issued slots.
+                // A full range can be read directly, including a single notice.
+                dense: remaining == end - start,
+            },
+            remaining,
         }
     }
 
@@ -182,8 +204,13 @@ impl Iterator for SettlementInbox<'_> {
                 notices,
                 ledger,
                 cursor,
+                dense,
             } => {
-                let index = notices.issued.next_from(*cursor).expect("counted notice");
+                let index = if *dense {
+                    *cursor
+                } else {
+                    notices.issued.next_from(*cursor).expect("counted notice")
+                };
                 *cursor = index + 1;
                 let plan = notices.plan;
                 let n = &plan.tables().notices[index];

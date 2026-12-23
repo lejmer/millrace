@@ -367,3 +367,140 @@ fn measure_activation() {
         }
     }
 }
+
+#[test]
+fn checkpoint_replays_ordered_evidence_then_restores_edited_working_inputs() {
+    use millrace::{
+        Checkpoint, CheckpointError, Currency, EventType, InboxId, InboxIr, InboxPolicy, LedgerIr,
+        ModelBuilder, NumericalBinding, OpeningBalances, RESULT_VERSION, ReplayContext,
+        ReplayRevision, ScalarValue, compile_settlement, project_results,
+    };
+    let mut m = ModelBuilder::new();
+    m.declare_inbox(
+        InboxId(1),
+        InboxIr {
+            recipient: InstanceId(1),
+            sources: [InstanceId(2)].into(),
+            payload: EventType::Claim,
+            policy: InboxPolicy::Collect,
+        },
+    )
+    .unwrap();
+    m.declare_ledger(LedgerIr::new(Currency::SEK, InboxId(1)))
+        .unwrap();
+    let settlement = compile_settlement(m.as_ir()).unwrap();
+    let opening = OpeningBalances::bind(&settlement, Currency::SEK, []).unwrap();
+    let plan = fund_plan();
+    let (p, expected) = fixture(13);
+    let columns: Vec<_> = p
+        .columns(&plan)
+        .iter()
+        .map(|col| {
+            (
+                col.id,
+                match col.values {
+                    Column::Integer(v) => ColumnData::Integer(v.into()),
+                    Column::Boolean(v) => ColumnData::Boolean(v.into()),
+                    Column::Rational(v) => ColumnData::Rational(v.into()),
+                },
+            )
+        })
+        .collect();
+    let rev = ReplayRevision {
+        model: 10,
+        calendar: 1,
+        data: 1,
+    };
+    let sparse = Selection::Sparse(&[9, 4, 0, 9, 12]);
+    let (snapshot, decision) = {
+        let prepared = PreparedModel::prepare(&plan, &VM, target(2)).unwrap();
+        let ctx = ReplayContext::new(
+            rev,
+            &opening,
+            Some(NumericalBinding {
+                model: &prepared,
+                instances: &p.ids,
+                columns: &columns,
+                capacity: 13,
+            }),
+        );
+        let mut run = ctx.start(99, 2048).unwrap();
+        check(run.activate(sparse).unwrap(), 1, &p.ids, &expected, sparse);
+        let decision = project_results(run.simulation().unwrap(), RESULT_VERSION)
+            .unwrap()
+            .explain(4)
+            .unwrap();
+        run.edit(ColumnId(7), 12, ScalarValue::Boolean(true))
+            .unwrap();
+        run.edit(ColumnId(5), 12, ScalarValue::Integer(i64::MAX))
+            .unwrap();
+        run.edit(ColumnId(6), 12, ScalarValue::Integer(2)).unwrap();
+        run.edit(
+            ColumnId(4),
+            9,
+            ScalarValue::Ratio {
+                numerator: 3,
+                denominator: 8,
+            },
+        )
+        .unwrap();
+        let all = Selection::Dense {
+            start: 0,
+            count: 13,
+        };
+        assert!(matches!(
+            run.activate(all),
+            Err(CheckpointError::Activation(ActivationError::Evaluation(
+                EvalError::Arithmetic {
+                    reason: ArithmeticError::Overflow,
+                    ..
+                }
+            )))
+        ));
+        (run.checkpoint(), decision)
+    };
+    for backend in backends() {
+        let prepared = PreparedModel::prepare(&plan, backend, target(7)).unwrap();
+        let binding = NumericalBinding {
+            model: &prepared,
+            instances: &p.ids,
+            columns: &columns,
+            capacity: 13,
+        };
+        let ctx = ReplayContext::new(rev, &opening, Some(binding));
+        let smaller = ReplayContext::new(
+            rev,
+            &opening,
+            Some(NumericalBinding {
+                capacity: 12,
+                ..binding
+            }),
+        );
+        assert!(smaller.restore(&snapshot, 0).is_err());
+        let mut run = ctx
+            .restore(&Checkpoint::from_bytes(snapshot.as_bytes()).unwrap(), 2048)
+            .unwrap();
+        let sim = run.simulation().unwrap();
+        check(sim.latest().unwrap(), 1, &p.ids, &expected, sparse);
+        assert_eq!(
+            project_results(sim, RESULT_VERSION)
+                .unwrap()
+                .explain(4)
+                .unwrap(),
+            decision
+        );
+        assert!(
+            matches!(sim.population().column(ColumnId(4)),Some(Column::Rational(v)) if v[9].numerator()==3 && v[9].denominator()==8)
+        );
+        assert!(
+            matches!(run.activate(Selection::Dense{start:0,count:13}),Err(CheckpointError::Activation(ActivationError::Evaluation(EvalError::Arithmetic{instance,reason:ArithmeticError::Overflow,..}))) if instance==p.ids[12])
+        );
+        assert_eq!(run.checkpoint().as_bytes(), snapshot.as_bytes());
+        run.activate(Selection::Sparse(&[])).unwrap();
+        let empty = ctx.restore(&run.checkpoint(), 0).unwrap();
+        assert_eq!(empty.settlement().sequence(), 0);
+        let batch = empty.simulation().unwrap().latest().unwrap();
+        assert_eq!(batch.sequence(), 2);
+        assert!(batch.instances().is_empty());
+    }
+}

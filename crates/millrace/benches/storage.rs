@@ -495,7 +495,14 @@ fn measure<const RUNS: usize>(opening: &OpeningBalances<'_>, case: Case, n: u64)
     );
 }
 
+#[path = "storage/checkpoints.rs"]
+mod checkpoints;
+
 fn main() {
+    if std::env::args().any(|arg| arg == "checkpoints") {
+        checkpoints::run();
+        return;
+    }
     println!(
         "account={} claim={} request={} delivery={} notice={} run_handle={}",
         size_of::<AccountPlan>(),

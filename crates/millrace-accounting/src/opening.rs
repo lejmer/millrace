@@ -80,7 +80,8 @@ impl<'plan> OpeningBalances<'plan> {
         size_of_val(&*self.amounts)
     }
 
-    pub(crate) fn balances(&self) -> &[i64] {
+    /// Checked opening cash in the plan's stable account order.
+    pub fn balances(&self) -> &[i64] {
         &self.amounts
     }
 }

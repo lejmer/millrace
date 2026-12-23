@@ -65,8 +65,7 @@ compares this path with creating a numerical run at each deadline.
 
 The [storage review](docs/benchmarks/review.md) compares settlement,
 numerical evidence and branch storage costs. The [restore contract](docs/design/restore.md)
-defines how M2.3 will resume a run between logical batches. Durable
-checkpoints and live forks are still planned.
+describes which state the runtime can reconstruct between logical batches.
 
 Declare a single-currency `LedgerIr` with accounts, claims and a request
 inbox using `ModelBuilder::declare_ledger`. Compile the ledger and calendar
@@ -106,6 +105,31 @@ to inspect the earliest due batch. Its `inbox(recipient, inbox)` exposes
 the messages admitted for that address. Call `commit()` to publish them
 or drop the attempt to retry. See the [scheduling rules](docs/design/execution.md#fixed-external-calendar)
 and [release measurements](docs/implementation.md#m21-verification).
+
+## Resume C7 in a fresh process
+
+```sh
+cargo run --locked --release -p millrace --example replay -- save target/c7.mrcp
+cargo run --locked --release -p millrace --example replay -- resume target/c7.mrcp
+```
+
+The [example](crates/millrace/examples/replay/main.rs) pays C7 at 16:00
+in batch 0 and saves before batch 1. The second process prepares the VM
+at a different width, checks the fund in batch 1, delivers one notice at
+16:02 and compares all commits with an uninterrupted run.
+
+Use `ReplayContext` with a pinned opening binding, revision IDs and
+optional numerical binding. Start a `ReplayRun` with a byte budget for
+numerical history. Record host input edits through the run or its staged
+attempt. Capture with `checkpoint()`, then save or share the immutable
+checkpoint. Use `restore` to continue or `branch` for an independent child.
+Supply the same validated inputs on reload. The file refers to the model
+and replays its committed prefix, so restore time grows with history.
+
+Lend `run.settlement().recipient(reader)` to an authorised recipient.
+Keep `run.trace()` and `first_divergence` with the privileged host.
+See the [format and limits](docs/design/restore.md#checkpoint-format-v1)
+and [release measurements](docs/benchmarks/checkpoints.md).
 
 ## Explain a decision
 

@@ -215,6 +215,10 @@ varies result capacity separately from population size and worker width.
 The [M2.2.1f and M2.2.1g review](../benchmarks/review.md) compares
 matched outcome and notice reads, times run teardown and measures
 the first and subsequent writes to shared balance pages.
+The [M2.3 checkpoint probes](../benchmarks/checkpoints.md) separate
+manifest preparation, capture, decoding, private prefix execution,
+continuation and trace comparison. Include sealed history and reserved
+append capacity in the live memory total.
 Apply the [cost contracts](storage.md) to compare shared and private
 costs across revisions. Parallel replay and viewer workloads remain
 design targets.

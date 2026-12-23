@@ -81,6 +81,9 @@ fn successful_delivery_and_closed_batch_reconstruct_pending_notices() {
         },
     );
     let plan = compile_settlement(&ir).unwrap();
+    let opening = bind(&plan, &ir);
+    let context = ReplayContext::new(REV, &opening, None);
+    let mut history = context.start(1, 0).unwrap();
     let mut run = start(&plan, &ir);
     let mut paid = BTreeMap::new();
     let mut last = None;
@@ -101,6 +104,10 @@ fn successful_delivery_and_closed_batch_reconstruct_pending_notices() {
             }
         }
         last = Some(instant);
+        history.stage_next(5).unwrap().unwrap().commit();
+        let recovered = context.restore(&history.checkpoint(), 0).unwrap();
+        check_frontier(&ir, recovered.settlement(), &paid, last);
+        assert_eq!(cash(recovered.settlement()), cash(&run));
     }
     check_frontier(&ir, &run, &paid, last);
     assert_eq!(
@@ -109,4 +116,141 @@ fn successful_delivery_and_closed_batch_reconstruct_pending_notices() {
     );
     assert_eq!(cash(&run), [0, 11_000, 0]);
     assert_eq!((run.sequence(), run.pending()), (5, 0));
+}
+
+use super::{CHECKER, FUND, mixed_due_model};
+use millrace::{
+    CheckpointError, Difference, OpeningBalances, ReplayContext, ReplayRevision, SettlementPlan,
+};
+
+const REV: ReplayRevision = ReplayRevision {
+    model: 1,
+    calendar: 2,
+    data: 3,
+};
+
+fn bind<'p>(plan: &'p SettlementPlan, ir: &ModelIr) -> OpeningBalances<'p> {
+    let ledger = ir.ledger.as_ref().unwrap();
+    OpeningBalances::bind(plan, ledger.currency, ledger.openings()).unwrap()
+}
+
+#[test]
+fn restored_mixed_batch_preserves_privileged_and_recipient_order() {
+    let ir = mixed_due_model();
+    let plan = compile_settlement(&ir).unwrap();
+    let opening = bind(&plan, &ir);
+    let context = ReplayContext::new(REV, &opening, None);
+    let mut run = context.start(1, 0).unwrap();
+    for _ in 0..5 {
+        run.stage_next(5).unwrap().unwrap().commit();
+    }
+    let snapshot = run.checkpoint();
+    let mut recovered = context.restore(&snapshot, 0).unwrap();
+    let batch = recovered.settlement().latest().unwrap();
+    let policy = recovered.settlement().recipient(POLICY);
+    assert_eq!(policy.balance(FUND), None);
+    assert_eq!(policy.inbox(NOTICE).len(), 2);
+    assert!(policy.inbox(REQUEST).is_empty());
+    assert_eq!(
+        recovered.settlement().recipient(CHECKER).balance(FUND),
+        Some(5)
+    );
+    assert_eq!(batch.external_deliveries()[0].id, DeliveryId(5));
+    assert_eq!(
+        batch
+            .inbox(POLICY, NOTICE)
+            .map(|d| d.id.0)
+            .collect::<Vec<_>>(),
+        [100, 300]
+    );
+    assert!(batch.inbox(CHECKER, NOTICE).is_empty());
+    assert_eq!(
+        batch
+            .delivered_notices()
+            .map(|d| d.id.0)
+            .collect::<Vec<_>>(),
+        [100, 300, 400]
+    );
+    assert_eq!(
+        recovered.settlement().next_instant(),
+        Some(LogicalInstant {
+            second: 5,
+            batch: 1
+        })
+    );
+    for r in [&mut run, &mut recovered] {
+        while let Some(batch) = r.stage_next(9).unwrap() {
+            batch.commit();
+        }
+        assert_eq!(r.checkpoint().manifest().external_batches, 5);
+        assert_eq!(r.settlement().sequence(), 7);
+    }
+    assert_eq!(run.first_divergence(&recovered).unwrap(), None);
+    let changed = ReplayRevision { calendar: 4, ..REV };
+    assert!(matches!(
+        ReplayContext::new(changed, &opening, None).restore(&snapshot, 0),
+        Err(CheckpointError::Incompatible("authored revisions"))
+    ));
+    let ledger = ir.ledger.as_ref().unwrap();
+    let other = OpeningBalances::bind(
+        &plan,
+        ledger.currency,
+        ledger.openings().map(|(id, n)| (id, n + 1)),
+    )
+    .unwrap();
+    assert!(matches!(
+        ReplayContext::new(REV, &other, None).restore(&snapshot, 0),
+        Err(CheckpointError::Incompatible("initial data or capacity"))
+    ));
+}
+
+#[test]
+fn priority_intervention_reports_first_changed_use_after_common_prefix() {
+    let build = |priority| {
+        model(
+            [9_000, 0, 1_000],
+            &[
+                (ClaimId(6), claim(THIRD, BUYER, 1_000, None)),
+                (C7, claim(BUYER, FUND, 7_000, Some(priority))),
+                (C8, claim(BUYER, THIRD, 5_000, Some(1 - priority))),
+            ],
+            &[(9, ClaimId(6), 0), (11, C7, 1), (12, C8, 1)],
+        )
+    };
+    let a = build(0);
+    let b = build(1);
+    let pa = compile_settlement(&a).unwrap();
+    let pb = compile_settlement(&b).unwrap();
+    let oa = bind(&pa, &a);
+    let ob = bind(&pb, &b);
+    let ca = ReplayContext::new(REV, &oa, None);
+    let cb = ReplayContext::new(REV, &ob, None);
+    let mut left = ca.start(1, 0).unwrap();
+    let mut right = cb.start(2, 0).unwrap();
+    left.stage_next(0).unwrap().unwrap().commit();
+    right.stage_next(0).unwrap().unwrap().commit();
+    assert_eq!(left.first_divergence(&right).unwrap(), None);
+    assert!(cb.restore(&left.checkpoint(), 0).is_err());
+    left.stage_next(1).unwrap().unwrap().commit();
+    assert!(matches!(
+        left.first_divergence(&right).unwrap().unwrap().difference,
+        Difference::End { left_ended: false }
+    ));
+    right.stage_next(1).unwrap().unwrap().commit();
+    let report = left.first_divergence(&right).unwrap().unwrap();
+    assert_eq!(
+        (report.commit, report.left_at, report.right_at),
+        (2, Some(at(1)), Some(at(1)))
+    );
+    let Difference::Payment(Some(l), Some(r)) = report.difference else {
+        panic!("expected payment")
+    };
+    assert_eq!(
+        (l.outcome.claim, l.outcome.delivery, l.outcome.occurrence),
+        (C7, DeliveryId(11), OccurrenceId(11))
+    );
+    assert_eq!((r.outcome.claim, r.outcome.delivery), (C8, DeliveryId(12)));
+    assert_eq!((l.priority, r.priority), (Some(0), Some(0)));
+    assert_eq!((l.opening_cash, r.opening_cash), (10_000, 10_000));
+    assert_eq!((l.payer_after, r.payer_after), (3_000, 5_000));
 }

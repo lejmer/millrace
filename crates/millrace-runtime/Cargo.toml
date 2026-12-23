@@ -13,5 +13,7 @@ millrace-accounting.workspace = true
 millrace-backend.workspace = true
 millrace-core.workspace = true
 millrace-execution-ir.workspace = true
+millrace-expression-ir.workspace = true
+millrace-numerics.workspace = true
 millrace-storage.workspace = true
 millrace-symbols.workspace = true

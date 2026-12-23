@@ -1,11 +1,106 @@
 # Branches and restore boundaries
 
-M2.2.1f defines the contract for M2.3. The current runtime can start
-independent runs, retry a batch and replace a numerical worker. It has
-no durable checkpoint or live fork API yet. This contract specialises
+M2.3 implements exact replay and branching for a pinned experiment
+through [ReplayContext](../../crates/millrace-runtime/src/replay.rs).
+This contract specialises
 [execution §8](execution.md#8-replay-failure-and-client-control) and
 [AR05](architecture.md#ar05-bulk-storage-and-specialised-representations)
 for a fixed calendar, conditional notices and numerical checks.
+
+## Checkpoint format v1
+
+The [two-process C7 example](../../crates/millrace/examples/replay/main.rs)
+uses a checkpoint between payment and the deadline check. Both processes
+build compatible plans and supply the same immutable data. The host owns
+the durable model, calendar and data revisions. Give changed authored
+premises, host binding rules or external data new revision IDs even if
+the current selection ignores them.
+
+1. Bind checked opening balances and optionally one prepared numerical
+   model, its ordered roster, initial typed columns and logical result
+   capacity. `ReplayContext::new` computes compatibility stamps once.
+   Keep the input column order stable. A new VM width is allowed.
+2. Start a run with an experiment-unique ID and a byte budget. The host
+   can record independent activations, inspect a staged payment, edit
+   inputs and publish a joint check. Authorise input data at the host.
+   A successful edit is a recorded command even if evaluation fails.
+   Journal exhaustion returns `CheckpointError::Capacity` before the
+   affected edit or activation publishes. Earlier edits stand. Capture
+   at that boundary and restore with more suffix space to continue.
+3. `checkpoint()` seals the used command prefix and a verification
+   record. `save` creates a sibling with a .partial suffix, writes and
+   syncs it, then renames it over the destination. An existing partial
+   file blocks a new writer. Inspect that file before removing it.
+   Use one writer per path and a filesystem supporting same-directory
+   replacement. Directory persistence across power loss depends on the
+   host filesystem. The API does not sync directory metadata.
+4. `Checkpoint::load` bounds file size before allocation.
+   `from_bytes` checks the envelope of an existing slice. Only
+   `ReplayContext::restore` checks the supplied context and replays
+   into a private candidate. Reuse a compatible prepared program or
+   prepare one again. The caller must supply a backend that implements
+   the exact contract. Restore checks every recorded numerical output
+   and replaces the replay worker before live use.
+5. `branch` performs the same validation, records the parent ID,
+   settlement position and checkpoint checksum, and starts an independent
+   suffix. The caller assigns unique IDs across siblings. Branching
+   permits authorised future edits under the same plan. A priority or
+   calendar change requires a separate experiment.
+
+### Durable representation
+
+The [envelope](../../crates/millrace-runtime/src/replay/checkpoint.rs)
+uses the eight bytes `MRCP0001`, sixteen little-endian u64 fields,
+the used journal bytes and a final little-endian u64 checksum. The
+fixed overhead is 144 bytes. Fields in order are the exact-engine
+contract version, model, calendar and data revisions, settlement,
+numerical and binding stamps, run ID, parent flag, three parent fields,
+settlement, activation and external counts, then a state checksum.
+Absent parent fields are zero. The [stamps](../../crates/millrace-runtime/src/replay/manifest.rs)
+cover selected semantics and initial data independently of worker width
+and machine addresses. These checks detect accidental mismatches.
+Use trusted files and pinned input revisions. Checksums do not
+authenticate a writer.
+
+The [journal](../../crates/millrace-runtime/src/replay/journal.rs)
+prefixes each command with the number of already committed settlements
+and a tag. Unsigned variable-length fields use canonical LEB128.
+Edits carry column, row and stable instance identity, a type tag and
+one or two exact 64-bit words. Activation records distinguish independent
+and joint work. Dense selections identify a range in the pinned roster.
+Sparse selections preserve each row and stable ID in order, including
+duplicates. Record the typed output words in root order. Fixed bindings,
+units and assumption revisions stay pinned to the numerical plan.
+Only reserved storage is written during a commit.
+
+Calendar-only gaps require no per-event records. The deterministic
+calendar, opening values, ordered commands and commit count define the
+entire prefix. The state checksum covers balances, successful request IDs,
+external progress, pending work, next instant and the latest settlement
+evidence. The closed instant and queue indexes are derived. This keeps
+files small at the cost of executing prior work again on restore.
+See the [measurements](../benchmarks/checkpoints.md).
+
+### Inspection and comparison
+
+Lend `SettlementRun::recipient(reader)` after authenticating the reader.
+This handle has no queue, unrestricted reader argument or outcome access.
+It exposes permitted current balances and admitted messages from the
+latest settlement. A privileged [trace cursor](../../crates/millrace-runtime/src/replay/trace.rs)
+reconstructs the ordered commits from the beginning with a private
+worker. Each item distinguishes a settlement, numerical activation or
+both. It includes all external contenders, delivered notices, outcomes
+and numerical evidence through the corresponding batch views.
+
+`first_divergence` streams two traces. It reports the first different
+combined commit, both settlement instants when present and the differing
+records. It compares external records, issued notices, payment decisions
+and numerical evidence in that order. On a payment mismatch it recovers
+the two pre-states by replaying the common prefix and returns use IDs,
+priority, payer, payee, amount, disposition and balances. An ended trace
+differs from a longer one. Run IDs and unused model differences alone
+do not count as different economic events. Compare experiment revisions
+separately to identify the intended intervention.
 
 ## One consistent boundary
 
@@ -119,8 +214,7 @@ An incomplete write must never replace a usable checkpoint.
 
 ## Branch isolation and costs
 
-Start M2.3 with a contiguous private copy of committed mutable columns
-when an explicit restore needs an independently writable run. Share
+M2.3 reconstructs contiguous private columns for each writable restore. Share
 immutable model data, checked bindings and sealed history prefixes.
 Record parent identity and commit position, give each child a distinct
 identity and append only to its own suffix. Equal sequence numbers in

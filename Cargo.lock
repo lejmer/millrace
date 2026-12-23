@@ -228,6 +228,8 @@ dependencies = [
  "millrace-backend",
  "millrace-core",
  "millrace-execution-ir",
+ "millrace-expression-ir",
+ "millrace-numerics",
  "millrace-storage",
  "millrace-symbols",
 ]

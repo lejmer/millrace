@@ -203,6 +203,9 @@ fn check_retries(opening: &OpeningBalances<'_>, model: &PreparedModel<'_>, n: u6
     println!("n={n} failure+abort+commit={elapsed:?} allocations=0");
 }
 
+#[path = "deadlines/checkpoints.rs"]
+mod checkpoints;
+
 fn main() {
     println!(
         "expression={} input={} operand={} step={} instruction={} source={}",
@@ -257,5 +260,6 @@ fn main() {
         measure::<false>(&opening, &prepared, n);
         measure::<true>(&opening, &prepared, n);
         check_retries(&opening, &prepared, n);
+        checkpoints::measure(&opening, &prepared, n);
     }
 }

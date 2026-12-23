@@ -1,7 +1,7 @@
 # Millrace implementation plan
 
-**Status** · M2.2.1 complete. Next is [M2.3](#m23-checkpoints-and-trace-comparison),
-durable checkpoints, replay and first-divergence reporting.
+**Status** · [M2.3 complete](#m23-checkpoints-and-trace-comparison). Next is M2.4,
+the [funding example](design/execution.md) with a declared 15:58 trigger.
 
 The first proof of concept answers one question. **Can Millrace derive when
 a return in asset A triggers an order for asset B, execute the model, then
@@ -1138,7 +1138,7 @@ boundary used in M1.
    position across retry.
 3. **M2.2.1 complete.** Meet the [storage and cost contracts](design/storage.md).
    Close the performance gaps in M2.2 before defining durable state.
-4. **M2.3.** Add a manifest, checkpoint at a commit boundary and a trace comparison
+4. **M2.3 complete.** Add a manifest, checkpoint at a commit boundary and a trace comparison
    that reports the first divergent event. Restore with a freshly prepared
    backend and an empty workspace. Expose a recipient view and a separate
    privileged trace.
@@ -1527,13 +1527,42 @@ and the additional commands needed to reproduce the measurements.
 
 ### M2.3 Checkpoints and trace comparison
 
-Implement the [acceptance checks](design/restore.md#m23-acceptance-checks)
-on the current C7 model. Pin the manifest and ordered evidence, capture
-only complete commits and restore into a fresh candidate. Compare the
-immediate view and remaining trace with an uninterrupted run. Diagnose
-the first difference with stable economic identities. Preserve separate
-recipient and privileged views. Measure capture, restore and continuation
-independently. The loan request case follows with the M2.4 funding model.
+The [runtime](../crates/millrace-runtime/src/replay.rs) reconstructs the
+fixed calendar from checked opening data and a sealed prefix. It records
+host edits, joint checks and independent numerical activations in a
+bounded journal. The [format](design/restore.md#checkpoint-format-v1)
+pins the experiment revisions, selected plans and initial data. Recovery
+is private until all checks pass. Siblings share the checkpoint and keep
+independent state. The [comparison](../crates/millrace-runtime/src/replay/trace.rs)
+distinguishes an intended change in priority from its first changed
+payment. The host can lend a reader-scoped view without the trace.
+
+#### M2.3 verification
+
+```sh
+git log -1 --format=%H --fixed-strings --grep="Implement M2.3 durable checkpoints, isolated replay and first-divergence traces"
+cargo run --locked --release -p millrace --example replay -- save target/c7.mrcp
+cargo run --locked --release -p millrace --example replay -- resume target/c7.mrcp
+cargo test --locked --workspace
+cargo test --locked --release --workspace
+cargo test --locked --release -p millrace --test bytecode --test reference -- --ignored --test-threads=1
+cargo test --locked --release -p millrace-runtime compare_notice_indexes -- --ignored
+cargo bench --locked -p millrace --bench storage -- checkpoints
+cargo bench --locked -p millrace --bench deadlines
+```
+
+Debug and release each passed 119 tests, plus ten opt-in checks.
+The [C7 tests](../crates/millrace/tests/replay.rs) recreate plans at a
+different width after every possible cut in three schedules. Two separate
+processes also saved at (16:00, 0) and resumed at (16:00, 1) with a
+single policy delivery. The [settlement tests](../crates/millrace/tests/settlement/boundary.rs)
+cover refusal, delayed success, mixed batches and priority reversal.
+The [fund test](../crates/millrace/tests/reference/runtime.rs) checks
+repeated rows, independent activations, edited inputs, overflow,
+empty publication and a fresh scalar or VM worker.
+See the [release measurements](benchmarks/checkpoints.md) for recording,
+capture, load, index reconstruction and continuation. The loan request
+case follows with the M2.4 funding model.
 
 ## M3. From assumptions to a generated hypothesis
 

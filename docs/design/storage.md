@@ -171,8 +171,11 @@ a gap before the old successor, so that successor cannot bound the
 published inbox. All rows in the selected span share a logical instant.
 For one destination, the count is already known. Otherwise binary search
 isolates the address and a pass over its issued slots gives the exact
-length. Each read reconstructs one delivery from the route, claim and
-successful request. No batch reserves a delivery array. See the
+length. When that count equals the span of the route range, the reader
+advances directly through consecutive slots. Otherwise it uses the
+bitmap to skip unissued routes. Both privileged and recipient views
+use this rule. Each read reconstructs one delivery from the route,
+claim and successful request. No batch reserves a delivery array. See the
 [measured sparse alternative and costs](../benchmarks/conditional-scheduling.md).
 
 #### Joining dynamic work
@@ -281,6 +284,14 @@ invalidation and isolation checks for M2.3. On the fixed calendar, the
 successful request delivery for each paid claim and the closed logical
 instant determine which conditional notices remain pending. Reconstruct
 the index on restore. Keep the latest authorised view and evidence intact.
+
+M2.3 [pins the opening state](restore.md#checkpoint-format-v1) and
+reconstructs fixed-calendar work by executing the prefix privately.
+Reserve numerical history in bytes when a run starts. Restored siblings
+share the sealed checkpoint and each owns its own additional reservation.
+A new capture copies the used history into one contiguous file image.
+Charge the overlap with previous checkpoints and the cost of replaying
+the prefix. See the [capacity measurements](../benchmarks/checkpoints.md).
 
 The [branch probe](../benchmarks/review.md#copying-or-sharing-balances)
 compares contiguous copies with 4 KiB and 64 KiB shared chunks. Start

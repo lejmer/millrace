@@ -70,6 +70,18 @@ impl<'plan> Ledger<'plan> {
         }
     }
 
+    /// Privileged, end-of-batch state for checkpoint verification.
+    pub fn balances(&self) -> &[i64] {
+        &self.balances
+    }
+
+    pub fn successful_deliveries(&self) -> impl Iterator<Item = Option<DeliveryId>> + '_ {
+        let calendar = self.plan.schedule().deliveries();
+        self.settled
+            .iter()
+            .map(|slot| slot.map(|s| calendar[s.index()].id))
+    }
+
     pub fn balance(&self, reader: InstanceId, id: AccountId) -> Option<i64> {
         let slot = self.plan.account_slot(id)?.index();
         if reader == self.plan.owner()
@@ -101,6 +113,12 @@ impl<'plan> Ledger<'plan> {
         Some(self.plan.claims()[slot].amount_minor)
     }
 
+    /// Logical requests behind the latest decisions in posting order.
+    pub fn committed_requests(&self) -> &[RequestPlan] {
+        let count = self.decisions[self.published].len();
+        &self.plan.requests()[self.cursor - count..self.cursor]
+    }
+
     /// Reconstruct the latest privileged trace from the committed request
     /// range and one status per use. The calendar retains both identities.
     #[inline]
@@ -108,7 +126,7 @@ impl<'plan> Ledger<'plan> {
         &self,
     ) -> impl ExactSizeIterator<Item = SettlementOutcome> + DoubleEndedIterator + '_ {
         let statuses = &self.decisions[self.published];
-        let requests = &self.plan.requests()[self.cursor - statuses.len()..self.cursor];
+        let requests = self.committed_requests();
         requests.iter().zip(statuses).map(|(r, &status)| {
             let delivery = &self.plan.schedule().deliveries()[r.delivery.index()];
             let EventPayload::Claim(claim) = delivery.payload else {
@@ -123,14 +141,21 @@ impl<'plan> Ledger<'plan> {
         })
     }
 
+    /// Invalidate provisional entries without replacing the committed trace.
+    /// The grouped write set checks membership against its active prefix.
+    #[inline]
+    pub fn reset_staging(&mut self) {
+        self.changes.clear();
+        self.paid_count = 0;
+        self.decisions[self.published ^ 1].clear();
+    }
+
     /// Requests are grouped by payer, then priority, then identical claim.
     /// No incoming credit is spendable until the next logical instant.
     #[inline]
     pub fn stage(&mut self, at: LogicalInstant) -> Result<Postings<'_, 'plan>, PostingError> {
-        self.changes.clear();
-        self.paid_count = 0;
+        self.reset_staging();
         let outcomes = &mut self.decisions[self.published ^ 1];
-        outcomes.clear();
         let mut payer = None;
         let mut previous = None;
         let mut remaining = 0;

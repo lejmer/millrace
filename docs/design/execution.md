@@ -506,7 +506,11 @@ of the following under a pinned manifest.
   model, data, calendar and numerical settings.
 
 For fixed settlement and numerical activations, follow the
-[branch and restore rules](restore.md). A commit closes a logical
+[branch and restore rules](restore.md). M2.3 records independent edits,
+independent activations and joint checks at their settlement sequence.
+A replay cursor observes all contenders and decisions. A recipient view
+binds one reader and exposes only permitted balances and admitted messages
+from the latest commit. Recovering a prefix cannot redeliver it to clients. A commit closes a logical
 batch. Later batches at the same second can still be pending.
 
 Restore into the same validated context. Reject an incompatible checkpoint

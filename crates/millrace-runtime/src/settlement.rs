@@ -14,8 +14,8 @@ pub use notices::SettlementInbox;
 use notices::{Due, Notices};
 
 pub struct SettlementRun<'plan> {
-    ledger: Ledger<'plan>,
-    external: EventQueue<'plan>,
+    pub(crate) ledger: Ledger<'plan>,
+    pub(crate) external: EventQueue<'plan>,
     notices: Notices<'plan>,
     records: [Record<'plan>; 2],
     published: usize,
@@ -53,6 +53,11 @@ impl<'plan> SettlementRun<'plan> {
             None => external,
             Some(notice) => Some(external.map_or(notice, |at| at.min(notice))),
         }
+    }
+
+    /// Bind an authorised client to one reader without lending the trace.
+    pub fn recipient(&self, reader: InstanceId) -> RecipientView<'_> {
+        RecipientView { run: self, reader }
     }
 
     /// The ledger and its declared account readers see committed cash only.
@@ -106,6 +111,26 @@ impl<'plan> SettlementRun<'plan> {
     }
 }
 
+/// Read-only latest publication without privileged request, queue or
+/// claim access. The host authenticates the reader before lending this view.
+pub struct RecipientView<'a> {
+    run: &'a SettlementRun<'a>,
+    reader: InstanceId,
+}
+
+impl<'a> RecipientView<'a> {
+    pub fn balance(&self, account: AccountId) -> Option<i64> {
+        self.run.balance(self.reader, account)
+    }
+
+    pub fn inbox(&self, inbox: InboxId) -> SettlementInbox<'a> {
+        match self.run.latest() {
+            Some(batch) => batch.inbox(self.reader, inbox),
+            None => SettlementInbox::external(&[]),
+        }
+    }
+}
+
 struct Record<'plan> {
     sequence: u64,
     instant: LogicalInstant,
@@ -132,7 +157,7 @@ impl Record<'_> {
 /// Borrowed committed state. No delivery buffer is retained per batch.
 pub struct SettlementBatch<'a> {
     record: &'a Record<'a>,
-    ledger: &'a Ledger<'a>,
+    pub(crate) ledger: &'a Ledger<'a>,
     notices: &'a Notices<'a>,
 }
 
@@ -147,6 +172,16 @@ impl<'a> SettlementBatch<'a> {
     pub fn accounts_touched(&self) -> usize {
         self.record.accounts_touched
     }
+    /// All external contenders, including those hidden by rank.
+    pub fn external_deliveries(&self) -> &'a [DeliveryPlan] {
+        self.record.external
+    }
+
+    /// Privileged view of all issued notices delivered in this batch.
+    pub fn delivered_notices(&self) -> SettlementInbox<'a> {
+        self.notices.delivered(self.ledger, self.record.due)
+    }
+
     /// Privileged trace of requests and their disposition.
     #[inline]
     pub fn outcomes(

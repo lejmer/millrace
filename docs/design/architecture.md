@@ -645,6 +645,17 @@ holds provisional outputs and the payment write set together. The
 runtime publishes them without callbacks or fallible arithmetic. The
 backend contract and result protocol are unchanged.
 
+### Exact replay in M2.3
+
+The [runtime](../../crates/millrace-runtime/src/replay.rs) binds a
+validated calendar, openings and optional prepared numerical model to
+an experiment revision. Replay-enabled runs own both publications and
+record only the additional commands and numerical evidence needed for
+[exact reconstruction](restore.md#checkpoint-format-v1). Ordinary
+settlement runs and simulations still operate without a journal.
+Accounting exposes committed balances and successful delivery identities
+for verification. Only the runtime can advance the replay cursor.
+
 ## AR07. Headless operation and external clients
 
 The engine must support in-process Rust use and a separate simulation host.
@@ -720,7 +731,7 @@ is prohibited. If ownership needs to change, revise this contract and the
 | `millrace-vm` | Backend adapter, preparation and vector execution of verified programs |
 | `millrace-storage` | Typed population columns, instance IDs, block views and result buffers. Future relationship indexes, slots and active sets. |
 | `millrace-accounting` | Opening balance binding, ledger state, settlement rules, checked postings and reconciliation |
-| `millrace-runtime` | Per-run workers, activation, atomic publication, discrete time, external calendars and conditional notices. Future general scheduling, solver coordination, replay and checkpoints. |
+| `millrace-runtime` | Per-run workers, activation, atomic publication, discrete time, external calendars, conditional notices, fixed-calendar checkpoints, branches and exact trace comparison. Future general scheduling and solver coordination. |
 | `millrace-expression-evaluator` | Pure, demand-driven evaluation of a plan for one set of bindings, including realised dependencies |
 | `millrace-protocol` | Versioned result views, decision explanations and JSON export. Future observations and commands. |
 | `millrace` | Public Rust API, assembly, examples and integration tests |

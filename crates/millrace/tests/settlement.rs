@@ -694,8 +694,7 @@ fn structural_boundary_rejects_missing_routes_and_out_of_range_slots() {
     );
 }
 
-#[test]
-fn mixed_due_set_is_repeatable_and_new_issues_can_precede_the_old_successor() {
+fn mixed_due_model() -> ModelIr {
     let other = InboxId(3);
     let next = LogicalInstant {
         second: 5,
@@ -749,6 +748,17 @@ fn mixed_due_set_is_repeatable_and_new_issues_can_precede_the_old_successor() {
             policy: InboxPolicy::Collect,
         },
     );
+    ir
+}
+
+#[test]
+fn mixed_due_set_is_repeatable_and_new_issues_can_precede_the_old_successor() {
+    let ir = mixed_due_model();
+    let other = InboxId(3);
+    let next = LogicalInstant {
+        second: 5,
+        batch: 1,
+    };
     let plan = compile_settlement(&ir).unwrap();
     let mut run = start(&plan, &ir);
     while let Some(stage) = run.stage_next(4).unwrap() {

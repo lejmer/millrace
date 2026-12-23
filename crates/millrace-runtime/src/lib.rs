@@ -3,11 +3,19 @@
 mod activation;
 mod model;
 mod queue;
+mod replay;
 mod settlement;
+
+pub use replay::{
+    Checkpoint, CheckpointError, CheckpointManifest, CommitDifference, Difference,
+    NumericalBinding, PaymentDecision, RecordedAttempt, ReplayContext, ReplayRevision, ReplayRun,
+    TraceCommit, TraceCursor,
+};
 
 pub use activation::{ActivationError, CommittedBatch, Simulation};
 pub use model::{PreparedModel, RunError};
 pub use queue::{EventBatch, EventQueue, StagedBatch};
 pub use settlement::{
-    CheckedSettlement, SettlementAttempt, SettlementBatch, SettlementInbox, SettlementRun,
+    CheckedSettlement, RecipientView, SettlementAttempt, SettlementBatch, SettlementInbox,
+    SettlementRun,
 };
