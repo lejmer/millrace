@@ -26,6 +26,7 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
+pub use millrace_accounting::{PostingError, SettlementOutcome, SettlementStatus};
 pub use millrace_assumption_ir::{
     AssumptionCatalogue, AssumptionCategory, AssumptionIr, DuplicateAssumption,
 };
@@ -33,31 +34,39 @@ pub use millrace_backend::{
     Backend, Column, Destination, EvalError, PrepareError, ScratchLayout, Selection, Target,
 };
 pub use millrace_compilation::{
-    compile_output, compile_outputs, compile_schedule, lower_to_execution_plan,
-    lower_to_schedule_plan, validate_outputs, validate_schedule,
+    compile_output, compile_outputs, compile_schedule, compile_settlement, lower_to_execution_plan,
+    lower_to_schedule_plan, lower_to_settlement_plan, validate_outputs, validate_schedule,
+    validate_settlement,
 };
 pub use millrace_core::{
-    AssumptionId, ClaimId, ColumnId, DeliveryId, ExpressionId, InboxId, InputId, InstanceId,
-    InstrumentId, OccurrenceId, OperationId, RootId,
+    AccountId, AssumptionId, ClaimId, ColumnId, DeliveryId, ExpressionId, InboxId, InputId,
+    InstanceId, InstrumentId, OccurrenceId, OperationId, RootId,
 };
-pub use millrace_diagnostics::{BindingError, CompileError, ScheduleError, SemanticError};
+pub use millrace_diagnostics::{
+    BindingError, CompileError, LedgerError, ScheduleError, SemanticError,
+};
 pub use millrace_execution_ir::{
-    DeliveryPlan, ExecutionPlan, InstanceValidationError, PlanInput, PlanInputSlot, PlanOperand,
-    PlanOperation, PlanOutput, PlanStep, PlanStepId, SchedulePlan,
+    AccountPlan, AccountSlot, ClaimPlan, ClaimSlot, DeliveryPlan, ExecutionPlan,
+    InstanceValidationError, NoticePlan, PlanInput, PlanInputSlot, PlanOperand, PlanOperation,
+    PlanOutput, PlanStep, PlanStepId, RequestPlan, SchedulePlan, SettlementPlan,
 };
 pub use millrace_expression_ir::{BinaryOperator, ExpressionIr, OperandIr};
 pub use millrace_model::{
-    DuplicateEventDeclaration, DuplicateExpression, DuplicateInput, DuplicateRoot, ModelBuilder,
+    DuplicateEventDeclaration, DuplicateExpression, DuplicateInput, DuplicateLedger, DuplicateRoot,
+    ModelBuilder,
 };
-pub use millrace_model_ir::{DeliveryIr, InboxIr, InputIr, ModelIr, OccurrenceIr, ScheduleIr};
+pub use millrace_model_ir::{
+    AccountIr, ClaimIr, DeliveryIr, InboxIr, InputIr, LedgerIr, ModelIr, NoticeIr, OccurrenceIr,
+    ScheduleIr,
+};
 pub use millrace_numerics::{ArithmeticError, Rational};
 pub use millrace_protocol::{
     Decision, InputRead, OutputColumn, OutputValue, ProjectionError, RESULT_VERSION,
     RealisedOperation, ReplayError, ResultProjection, StepValue, project_results,
 };
 pub use millrace_runtime::{
-    ActivationError, CommittedBatch, EventBatch, EventQueue, PreparedModel, RunError, Simulation,
-    StagedBatch,
+    ActivationError, CommittedBatch, EventBatch, EventQueue, PreparedModel, RunError,
+    SettlementAttempt, SettlementBatch, SettlementRun, Simulation, StagedBatch,
 };
 pub use millrace_storage::{ColumnData, Population, PopulationError};
 pub use millrace_symbols::{
@@ -65,7 +74,9 @@ pub use millrace_symbols::{
     InputBinding, InputDomainError, LogicalInstant, NumberDomain, QuantityType, ScalarValue, Unit,
     ValueType,
 };
-pub use millrace_type_checker::{ValidatedModelSelection, ValidatedSchedule};
+pub use millrace_type_checker::{
+    ResolvedRequest, ValidatedModelSelection, ValidatedSchedule, ValidatedSettlement,
+};
 pub use millrace_value_analysis::{ValueFact, ValueFactTable, analyze_values};
 
 pub use millrace_vm::BytecodeBackend;

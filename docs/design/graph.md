@@ -308,11 +308,11 @@ snapshot. Changing the view must never change execution order.
 ## 6. Worked example — settlement and a deadline
 
 Use the payment scenario from the [axioms](axioms.md).
-The [M2.1 example](../../crates/millrace/examples/settlement/scenario.rs)
-isolates visibility by supplying the initial and updated ledger balances
-and a separate C7 notice as external facts. The checker reads the last
-balance committed before its batch and evaluates the shortfall through
-the VM. The ledger transition below is the M2.2 acceptance target.
+The [M2.2 example](../../crates/millrace/examples/settlement/scenario.rs)
+declares the opening cash, C7, a settlement request and the contractual
+deadline. The checker reads the fund's committed opening balance and
+evaluates the shortfall through the VM. The ledger issues a notice only
+when C7 is paid. Its declared route implements the fixed disclosure delay.
 
 The buyer already owes the fund SEK 50. The fund owes a separate creditor
 SEK 100. The following example stops at the deadline check, before any

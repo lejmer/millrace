@@ -47,12 +47,21 @@ of SEK 48 and SEK −5.
 cargo run --locked --release -p millrace --example settlement
 ```
 
-The [timing example](crates/millrace/examples/settlement/scenario.rs)
-uses external ledger reports. A fund starts with SEK 60 and needs SEK 100
-at 16:00. A report of SEK 110 in an earlier batch eliminates the shortfall.
-A report in the check's own batch or later leaves a SEK 40 shortfall.
-The policy receives a separate notice at 16:02. Posting the transfer
-and discharging C7 are the next step.
+The [C7 example](crates/millrace/examples/settlement/scenario.rs) starts
+with SEK 80 for the buyer and SEK 60 for the fund. Paying C7 moves SEK 50
+and discharges the claim in one commit. The fund needs SEK 100 at 16:00.
+Settlement in an earlier batch leaves no shortfall. In the check's own
+batch or later, the checker still sees SEK 60 and reports a SEK 40 gap.
+Only successful settlement issues the policy's 16:02 notice.
+
+Declare a single-currency `LedgerIr` with accounts, claims and a request
+inbox using `ModelBuilder::declare_ledger`. Compile the ledger and calendar
+together with `compile_settlement(model.as_ir())`. Each
+`SettlementRun::new(&plan)` owns its balances and pending deliveries.
+Use `stage_next(through_second)?` to read authorised opening cash and
+due messages. Drop the attempt to retry or call `commit()` to publish
+the whole batch. See the [posting rules](docs/design/execution.md#atomic-settlement)
+and [sparse benchmark](docs/implementation.md#m22-verification).
 
 Use `ModelBuilder` to declare typed inboxes, occurrences and deliveries.
 Call `compile_schedule(model.as_ir())` once for a fixed calendar and

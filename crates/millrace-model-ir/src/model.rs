@@ -15,6 +15,7 @@ pub enum InputIr {
 /// expression. The maps describe declarations, including unresolved references.
 #[derive(Debug, Default)]
 pub struct ModelIr {
+    pub ledger: Option<crate::LedgerIr>,
     pub schedule: crate::ScheduleIr,
     pub assumptions: AssumptionCatalogue,
     pub inputs: BTreeMap<InputId, InputIr>,

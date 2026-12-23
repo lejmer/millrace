@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "crates/millrace",
+    "crates/millrace-accounting",
     "crates/millrace-assumption-ir",
     "crates/millrace-assumption-resolver",
     "crates/millrace-backend",
@@ -35,6 +36,7 @@ rust-version = "1.100"
 publish = false
 
 [workspace.dependencies]
+millrace-accounting = { path = "crates/millrace-accounting" }
 millrace-assumption-ir = { path = "crates/millrace-assumption-ir" }
 millrace-assumption-resolver = { path = "crates/millrace-assumption-resolver" }
 millrace-backend = { path = "crates/millrace-backend" }

@@ -78,7 +78,7 @@ impl<'plan> StagedBatch<'_, 'plan> {
         self.due()[0].available
     }
 
-    fn due(&self) -> &[DeliveryPlan] {
+    pub(crate) fn due(&self) -> &'plan [DeliveryPlan] {
         let start = self.queue.consumed;
         &self.queue.plan.deliveries()[start..start + self.count]
     }
@@ -130,7 +130,11 @@ impl<'plan> EventBatch<'plan> {
     }
 }
 
-fn visible(due: &[DeliveryPlan], recipient: InstanceId, inbox: InboxId) -> &[DeliveryPlan] {
+pub(crate) fn visible(
+    due: &[DeliveryPlan],
+    recipient: InstanceId,
+    inbox: InboxId,
+) -> &[DeliveryPlan] {
     let key = (recipient, inbox);
     let start = due.partition_point(|d| (d.recipient, d.inbox) < key);
     let end = due.partition_point(|d| (d.recipient, d.inbox) <= key);

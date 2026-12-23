@@ -23,8 +23,8 @@ The [M1 runtime](architecture.md#fund-activation-in-m1) implements one
 part of these semantics. A caller supplies the active rows. The runtime
 publishes all their decisions together or leaves the previous result
 intact. Its sequence counts successful activations. M2.1 adds discrete
-time and inbox selection. Ledger effects and resource arbitration follow
-in M2.2.
+time and inbox selection. M2.2 adds atomic payments, withdrawal priority
+and notices triggered by settlement.
 
 ## 1. Time and state
 
@@ -75,7 +75,7 @@ The supported payloads are claim references and integer minor currency
 units. The compiler rejects unknown references, unauthorised sources,
 payload or currency mismatches and delivery before occurrence. An external
 fact can be available immediately. Events caused by a commit must wait
-until a later logical instant when dynamic scheduling is introduced.
+until a later logical instant.
 
 | Policy | Rule within one inbox at one instant |
 | --- | --- |
@@ -102,6 +102,42 @@ read earlier deliveries through `EventQueue::inbox`. Its index is
 bounded by the committed cursor. A lookup using another recipient's ID
 with the same inbox returns no messages. A network client permission
 system and durable replay remain future work.
+
+### Atomic settlement
+
+M2.2 implements a closed, single-currency ledger. A request identifies
+a claim with a fixed payer, payee and positive amount in integer minor
+units. Opening cash must be nonnegative. The recipient of the designated
+collecting request inbox owns the ledger. Only authorised sources can
+submit requests there. The owner and an optional reader per account can
+read its committed balance. The host supplies the participant identity.
+
+1. Freeze all external deliveries and issued notices due at the least
+   instant. Every checker reads the opening state, even when a payment
+   is due in this batch.
+2. For each payer, consider distinct claims in increasing priority order.
+   Simultaneous claims require explicit, distinct priorities. Reserve
+   opening cash for each affordable payment in full. Skip unaffordable
+   payments and continue. Incoming funds become spendable next batch.
+3. Record one outcome per request. A refusal consumes its delivery and
+   leaves the claim open for a later request. Copies of an open claim
+   in one batch get one decision and duplicate outcomes for the rest.
+   Delivery IDs order those copies for reporting. A previously paid claim
+   always gives `AlreadySettled`.
+4. Combine debits and credits by account with widened integer arithmetic.
+   Check conservation and each final balance before publishing. A paid
+   claim may reserve one notice for a dedicated collecting inbox. Its
+   actual occurrence time is the settlement instant. Its declared delivery
+   must be strictly later. External deliveries cannot populate that inbox.
+5. Commit balances, claim status, consumption, newly issued notices and
+   the batch record together. A posting error or dropped attempt leaves
+   the prior publication and pending work intact. An unchanged invalid
+   batch fails again on retry.
+
+`SettlementRun` exposes the latest committed batch. Outcomes and claim
+status are privileged. Only the addressed inbox slice is intended for
+a recipient. The [C7 example](graph.md#6-worked-example--settlement-and-a-deadline)
+uses separate routes for the checker and the policy.
 
 ## 2. Selecting the next instant
 

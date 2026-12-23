@@ -197,8 +197,9 @@ Use the relevant probes as each component becomes executable. The
 [M1.5 measurements](../implementation.md#m15-verification) cover dense and
 sparse fund decisions, evidence retention and selected result export.
 The [M2.1 probe](../implementation.md#m21-verification) varies the depth
-of a fixed calendar and the size of its due batches. Sparse ledger updates,
-parallel replay and viewer workloads remain design targets.
+of a fixed calendar and the size of its due batches. The [M2.2 probe](../implementation.md#m22-verification)
+holds payment count and calendar depth fixed while varying ledger size.
+Parallel replay and viewer workloads remain design targets.
 
 | Probe | Hold fixed | Vary | Inspect |
 | --- | --- | --- | --- |

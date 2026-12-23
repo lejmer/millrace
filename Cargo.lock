@@ -12,6 +12,7 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 name = "millrace"
 version = "0.1.0"
 dependencies = [
+ "millrace-accounting",
  "millrace-assumption-ir",
  "millrace-backend",
  "millrace-bytecode",
@@ -33,6 +34,15 @@ dependencies = [
  "millrace-value-analysis",
  "millrace-vm",
  "stats_alloc",
+]
+
+[[package]]
+name = "millrace-accounting"
+version = "0.1.0"
+dependencies = [
+ "millrace-core",
+ "millrace-execution-ir",
+ "millrace-symbols",
 ]
 
 [[package]]
@@ -214,6 +224,7 @@ dependencies = [
 name = "millrace-runtime"
 version = "0.1.0"
 dependencies = [
+ "millrace-accounting",
  "millrace-backend",
  "millrace-core",
  "millrace-execution-ir",

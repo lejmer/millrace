@@ -591,8 +591,28 @@ the plan. Each run owns a cursor and its latest commit. Only the runtime
 advances that cursor. The [fixed external calendar](execution.md#fixed-external-calendar)
 can stage a whole batch by borrowing a contiguous slice. The finite
 calendar gives a termination bound and requires no mutable heap of future
-events. Scheduling new work from a successful posting will require a
-separate provisional queue and a joint commit with the ledger.
+events.
+
+### Atomic settlement in M2.2
+
+The [ledger declarations](../../crates/millrace-model-ir/src/ledger.rs)
+belong to the semantic model. `compile_settlement` selects the ledger and
+calendar together. The [type checker](../../crates/millrace-type-checker/src/ledger.rs)
+resolves references, permissions and explicit resource priorities.
+[Lowering](../../crates/millrace-lowering/src/ledger.rs) maps accounts and
+claims to dense slots while retaining their IDs and each request's use site.
+The immutable plan checks that requests correspond to calendar deliveries
+in the required posting order. Its low-level constructor assumes validated
+source permissions and notice routes.
+
+[Accounting](../../crates/millrace-accounting/src/ledger.rs) stages signed
+postings, reconciles the touched accounts and lends a checked write set
+to the [runtime](../../crates/millrace-runtime/src/settlement.rs).
+Only the runtime owns the live ledger and combines publication with queue
+advancement, claim discharge and new notices. Each run borrows the plan
+and reserves buffers before staging. Numerical roots still compile
+independently. The C7 host passes the checker's authorised opening cash
+and the due amount into the VM before committing the settlement batch.
 
 ## AR07. Headless operation and external clients
 
@@ -652,13 +672,13 @@ is prohibited. If ownership needs to change, revise this contract and the
 | `millrace-diagnostics` | Shared error classifications and references to failing definitions and uses |
 | `millrace-expression-ir` | Pure operators, operands, branches and expression data |
 | `millrace-assumption-ir` | Premise declarations, metadata and catalogue storage |
-| `millrace-model-ir` | Economic model data, expression roots, inboxes, occurrences and deliveries |
+| `millrace-model-ir` | Economic model data, expression roots, inboxes, occurrences, deliveries and ledger declarations |
 | `millrace-model` | Rust builders for the shared semantic IR |
 | `millrace-dependency-analysis` | Reachable definitions, first uses, topological order and cycle detection |
 | `millrace-assumption-resolver` | Effective bindings and premise identities for a selected model snapshot |
-| `millrace-type-checker` | Operator signatures, units, access, schedule validation and certified selections |
+| `millrace-type-checker` | Operator signatures, units, access, schedule and ledger validation and certified selections |
 | `millrace-value-analysis` | Conservative value facts and access to their operands and premises |
-| `millrace-execution-ir` | Immutable numerical and schedule plans, structural checks, destinations and input contracts |
+| `millrace-execution-ir` | Immutable numerical, calendar and settlement plans, structural checks, destinations and input contracts |
 | `millrace-lowering` | Execution lowering of a validated semantic selection |
 | `millrace-compilation` | Compilation entry points and pass orchestration, eventually compilation units, caching and invalidation |
 | `millrace-numerics` | Checked exact rational primitives and arithmetic failures. Future numerical methods, solver kernels and convergence diagnostics. |
@@ -668,7 +688,8 @@ is prohibited. If ownership needs to change, revise this contract and the
 | `millrace-bytecode-verifier` | Register initialisation, bounds, types and control-flow verification |
 | `millrace-vm` | Backend adapter, preparation and vector execution of verified programs |
 | `millrace-storage` | Typed population columns, instance IDs, block views and result buffers. Future relationship indexes, slots and active sets. |
-| `millrace-runtime` | Per-run workers, activation, atomic publication, discrete time and fixed calendar delivery. Future dynamic scheduling, solver coordination, replay and checkpoints. |
+| `millrace-accounting` | Ledger state, settlement rules, checked postings and reconciliation |
+| `millrace-runtime` | Per-run workers, activation, atomic publication, discrete time, external calendars and conditional notices. Future general scheduling, solver coordination, replay and checkpoints. |
 | `millrace-expression-evaluator` | Pure, demand-driven evaluation of a plan for one set of bindings, including realised dependencies |
 | `millrace-protocol` | Versioned result views, decision explanations and JSON export. Future observations and commands. |
 | `millrace` | Public Rust API, assembly, examples and integration tests |
@@ -692,7 +713,6 @@ Add each crate with its first implementation. No empty packages are required.
 | `millrace-codegen` | Code generation work demonstrated to be common to backends |
 | `millrace-hypotheses` | Generation and transformation of candidate mechanisms and testable claims |
 | `millrace-stochastic` | Driver realisations, coupling, refinement and stochastic integration |
-| `millrace-accounting` | Ledger definitions, posting rules and reconciliation checks |
 | `millrace-experiments` | Run construction, parameter sweeps, paired experiments and comparison |
 | `millrace-cli` | Command-line operations through the same public contracts |
 
@@ -712,7 +732,7 @@ names below guide future work. Introduce them with the relevant feature.
 | Semantic IR | End a semantic node with `Ir` | `ModelIr`, `ExpressionIr`, `OperandIr`, `InputIr`, `AssumptionIr` |
 | Analysis | Name the subject and the scope of any guarantee | `ExpressionDependencyGraph`, `ResolvedInput`, `ValidatedModelSelection`, `ValueFactTable` |
 | Compilation (planned) | Reserve `Compilation` for the session coordinating passes | `Compilation`, `CompilationUnit` |
-| Execution IR | Use `ExecutionPlan` for a numerical plan and `SchedulePlan` for a calendar. Include `Plan` in part names. | `PlanStep`, `PlanOperation`, `PlanOperand`, `PlanOutput`, `DeliveryPlan` |
+| Execution IR | Use `ExecutionPlan` for numerical work, `SchedulePlan` for a calendar and `SettlementPlan` for a ledger with a calendar. Include `Plan` in part names. | `PlanStep`, `PlanOperation`, `PlanOperand`, `PlanOutput`, `DeliveryPlan` |
 | Bytecode | Start backend-specific types with `Bytecode` | `BytecodeProgram`, `BytecodeInstruction` |
 
 - Qualifiers such as `Validated` need a subject. `ValidatedModelSelection`

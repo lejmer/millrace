@@ -1,20 +1,24 @@
-//! M2.1 timing fixture. The ledger reports are external inputs until
-//! M2.2 owns the postings. A claim reference alone never credits cash.
+//! C7 cash, claim discharge, deadline check and delayed disclosure.
 use std::error::Error;
 
 use millrace::{
-    BinaryOperator, BytecodeBackend, ClaimId, Column, ColumnData, ColumnId, Currency, DeliveryId,
-    DeliveryIr, DeliveryPlan, EventPayload, EventQueue, EventType, ExpressionId, ExpressionIr,
-    InboxId, InboxIr, InboxPolicy, InputId, InstanceId, LogicalInstant, ModelBuilder, OccurrenceId,
-    OccurrenceIr, OperandIr, PreparedModel, QuantityType, RootId, Selection, Target, Unit,
-    compile_output, compile_schedule,
+    AccountId, AccountIr, BinaryOperator, BytecodeBackend, ClaimId, ClaimIr, Column, ColumnData,
+    ColumnId, Currency, DeliveryId, DeliveryIr, DeliveryPlan, EventPayload, EventType,
+    ExpressionId, ExpressionIr, InboxId, InboxIr, InboxPolicy, InputId, InstanceId, LedgerIr,
+    LogicalInstant, ModelBuilder, NoticeIr, OccurrenceId, OccurrenceIr, OperandIr, PreparedModel,
+    QuantityType, RootId, Selection, SettlementRun, Target, Unit, compile_output,
+    compile_settlement,
 };
 
 const LEDGER: InstanceId = InstanceId(1);
 const CONTRACT: InstanceId = InstanceId(2);
 const CHECKER: InstanceId = InstanceId(3);
 const POLICY: InstanceId = InstanceId(4);
-const BALANCE: InboxId = InboxId(1);
+const SCHEDULER: InstanceId = InstanceId(5);
+const BUYER: AccountId = AccountId(1);
+const FUND: AccountId = AccountId(2);
+const C7: ClaimId = ClaimId(7);
+const REQUEST: InboxId = InboxId(1);
 const DUE: InboxId = InboxId(2);
 const NOTICE: InboxId = InboxId(3);
 const CASH: InputId = InputId(1);
@@ -50,10 +54,22 @@ pub struct Timing {
 
 fn build(timing: Timing) -> Result<ModelBuilder, Box<dyn Error>> {
     let mut model = ModelBuilder::new();
-    for (id, recipient, source, payload) in [
-        (BALANCE, CHECKER, LEDGER, MONEY),
-        (DUE, CHECKER, CONTRACT, MONEY),
-        (NOTICE, POLICY, LEDGER, EventType::Claim),
+    for (id, recipient, source, payload, policy) in [
+        (
+            REQUEST,
+            LEDGER,
+            SCHEDULER,
+            EventType::Claim,
+            InboxPolicy::Collect,
+        ),
+        (DUE, CHECKER, CONTRACT, MONEY, InboxPolicy::Single),
+        (
+            NOTICE,
+            POLICY,
+            LEDGER,
+            EventType::Claim,
+            InboxPolicy::Collect,
+        ),
     ] {
         model.declare_inbox(
             id,
@@ -61,31 +77,54 @@ fn build(timing: Timing) -> Result<ModelBuilder, Box<dyn Error>> {
                 recipient,
                 sources: [source].into(),
                 payload,
-                policy: InboxPolicy::Single,
+                policy,
             },
         )?;
     }
-    let start = LogicalInstant {
-        second: 0,
-        batch: 0,
-    };
+    let mut ledger = LedgerIr::new(Currency::SEK, REQUEST);
+    ledger.accounts.insert(
+        BUYER,
+        AccountIr {
+            opening_minor: 8_000,
+            reader: None,
+        },
+    );
+    ledger.accounts.insert(
+        FUND,
+        AccountIr {
+            opening_minor: 6_000,
+            reader: Some(CHECKER),
+        },
+    );
+    ledger.claims.insert(
+        C7,
+        ClaimIr {
+            payer: BUYER,
+            payee: FUND,
+            amount_minor: 5_000,
+            priority: None,
+            notice: Some(NoticeIr {
+                occurrence: OccurrenceId(4),
+                delivery: DeliveryId(104),
+                inbox: NOTICE,
+                available: timing.notice,
+            }),
+        },
+    );
+    model.declare_ledger(ledger)?;
     let check = LogicalInstant {
         second: DEADLINE,
         batch: timing.check_batch,
     };
-    let posted = timing.settlement;
-    for (id, source, at, payload, inbox, available) in [
-        (1, LEDGER, start, sek(6_000), BALANCE, start),
-        (2, LEDGER, posted, sek(11_000), BALANCE, posted),
-        (3, CONTRACT, check, sek(10_000), DUE, check),
+    for (id, source, at, payload, inbox) in [
         (
-            4,
-            LEDGER,
-            posted,
-            EventPayload::Claim(ClaimId(7)),
-            NOTICE,
-            timing.notice,
+            2,
+            SCHEDULER,
+            timing.settlement,
+            EventPayload::Claim(C7),
+            REQUEST,
         ),
+        (3, CONTRACT, check, sek(10_000), DUE),
     ] {
         let occurrence = OccurrenceId(id);
         model.declare_occurrence(
@@ -101,7 +140,7 @@ fn build(timing: Timing) -> Result<ModelBuilder, Box<dyn Error>> {
             DeliveryIr {
                 occurrence,
                 inbox,
-                available,
+                available: at,
                 rank: None,
             },
         )?;
@@ -136,12 +175,15 @@ fn build(timing: Timing) -> Result<ModelBuilder, Box<dyn Error>> {
 #[derive(Debug, Eq, PartialEq)]
 pub struct Observation {
     pub shortfall_ore: i64,
+    pub buyer_ore: i64,
+    pub fund_ore: i64,
+    pub outstanding_ore: i64,
     pub notice_at: LogicalInstant,
 }
 
 pub fn evaluate(timing: Timing) -> Result<Observation, Box<dyn Error>> {
     let model = build(timing)?;
-    let schedule = compile_schedule(model.as_ir())?;
+    let plan = compile_settlement(model.as_ir())?;
     let expression = compile_output(model.as_ir(), SHORTFALL)?;
     let prepared = PreparedModel::prepare(
         &expression,
@@ -153,14 +195,12 @@ pub fn evaluate(timing: Timing) -> Result<Observation, Box<dyn Error>> {
         },
     )
     .map_err(|e| format!("preparation failed {e:?}"))?;
-    let mut queue = EventQueue::new(&schedule);
+    let mut queue = SettlementRun::new(&plan);
     let mut shortfall = None;
-    while queue.pending() != 0 {
-        // A posting in the same batch is absent from the pre-batch ledger.
-        let balance = queue.inbox(CHECKER, BALANCE).next_back();
-        let batch = queue.stage_next(u64::MAX).expect("pending batch");
+    let mut notice_at = None;
+    while let Some(batch) = queue.stage_next(u64::MAX)? {
         if let [deadline] = batch.inbox(CHECKER, DUE) {
-            let cash = amount(balance.ok_or("no previous ledger balance")?);
+            let cash = batch.balance(CHECKER, FUND).ok_or("no balance access")?;
             let mut run = prepared
                 .start(
                     vec![CHECKER],
@@ -182,11 +222,16 @@ pub fn evaluate(timing: Timing) -> Result<Observation, Box<dyn Error>> {
             };
             shortfall = Some(*gap);
         }
-        batch.commit();
+        let committed = batch.commit();
+        if let [notice] = committed.inbox(POLICY, NOTICE) {
+            notice_at = Some(notice.available);
+        }
     }
-    let notice = queue.inbox(POLICY, NOTICE).next().ok_or("missing notice")?;
     Ok(Observation {
         shortfall_ore: shortfall.ok_or("missing check")?,
-        notice_at: notice.available,
+        buyer_ore: queue.balance(LEDGER, BUYER).ok_or("missing buyer")?,
+        fund_ore: queue.balance(LEDGER, FUND).ok_or("missing fund")?,
+        outstanding_ore: queue.outstanding(C7).ok_or("missing C7")?,
+        notice_at: notice_at.ok_or("missing notice")?,
     })
 }

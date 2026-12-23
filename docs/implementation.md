@@ -1,6 +1,6 @@
 # Millrace implementation plan
 
-**Status** · M2.1 complete. Next is M2.2, atomic C7 ledger settlement.
+**Status** · M2.2 complete. Next is M2.3, checkpoint restore and trace comparison.
 
 The first proof of concept answers one question. **Can Millrace derive when
 a return in asset A triggers an order for asset B, execute the model, then
@@ -1131,7 +1131,7 @@ boundary used in M1.
 1. **M2.1 complete.** Order events by economic time and batch. Give occurrences
    and deliveries distinct identities. Stage due observations in authorised
    inboxes. Resolve conflicts using declared policy.
-2. **M2.2.** Commit the buyer debit, fund credit and claim discharge atomically.
+2. **M2.2 complete.** Commit the buyer debit, fund credit and claim discharge atomically.
    Exercise duplicate delivery, insufficient funds, simultaneous withdrawals
    and a failure after staging. Verify balances, pending claims and queue
    position across retry.
@@ -1159,12 +1159,11 @@ priority changes. Include the sparse settlement and checkpoint measurements.
 
 The [calendar compiler](../crates/millrace-type-checker/src/schedule.rs)
 and [event queue](../crates/millrace-runtime/src/queue.rs) implement the
-first step for predeclared external events. The [C7 timing fixture](../crates/millrace/examples/settlement/scenario.rs)
-compiles both a schedule and a numerical shortfall expression from one
-Rust model. Its supplied balances are SEK 60 and SEK 110. The example
-passes the latest previously committed report and the amount due to the
-VM. M2.2 will replace the supplied balance change with ledger postings
-and issue the notice only after a successful settlement.
+first step for predeclared external events. The [original C7 timing fixture](https://github.com/lejmer/millrace/blob/f22d734292c69c819ced11c1875efd18090dcffc/crates/millrace/examples/settlement/scenario.rs)
+compiled a schedule and a numerical shortfall expression from one Rust
+model. It supplied balances of SEK 60 and SEK 110 and passed the latest
+previously committed report and amount due to the VM. [M2.2](#m22-verification)
+replaced those reports with postings and conditional disclosure.
 
 ```sh
 git log -1 --format=%H --fixed-strings --grep="Implement M2.1 scheduled deliveries and authorised inboxes"
@@ -1243,6 +1242,103 @@ checks recorded zero allocator traffic. The M1 allocation probe also
 passed unchanged. The measurements isolate scheduling. Ledger posting,
 dynamic insertion, checkpoint size, restore latency and single-batch
 tail latency remain unmeasured.
+
+### M2.2 verification
+
+The [C7 model](../crates/millrace/examples/settlement/scenario.rs)
+now declares the ledger, settlement request and conditional notice.
+[Accounting](../crates/millrace-accounting/src/ledger.rs) reconciles
+the proposed changes. The [runtime](../crates/millrace-runtime/src/settlement.rs)
+owns the commit. The five deadline cases and both notice delays still
+give the M2.1 shortfalls. Every case finishes with SEK 30 for the buyer,
+SEK 110 for the fund and zero outstanding. The transfer preserves cash
+and each party's cash adjusted for the claim.
+
+The [settlement tests](../crates/millrace/tests/settlement.rs) cover
+these additional cases.
+
+- Abort a staged payment, retry and deliver the same occurrence twice.
+  Later requests before and after disclosure leave one payment and one
+  notice. Abandon and restage the notice without losing it.
+- Refuse a payment short by one minor unit. Leave the claim open and
+  issue no notice. Reverse priority on SEK 70 and SEK 50 withdrawals
+  against SEK 100 to leave SEK 30 and SEK 50 respectively. Reordering
+  declarations preserves the plan. Tied or missing priorities fail.
+- Sum incoming transfers. Refuse to spend them until a later batch at
+  the same second. Merge two issued notices with an external request.
+- Allow offsetting entries when the final balance fits. Force overflow
+  on the last account after staging other entries. Check two attempts with
+  unchanged balances, outstanding claims, pending notice, latest result,
+  sequence and queue position. Reject an immediate notice on payment.
+- Reject invalid claims, forged deliveries and inconsistent plan layouts.
+  Check reader authority and isolation between runs.
+
+```sh
+git log -1 --format=%H --fixed-strings --grep="Implement M2.2 atomic claim settlement and conditional notices"
+cargo run --locked --release -p millrace --example settlement
+cargo test --locked -p millrace --test schedule --test settlement
+cargo test --locked --workspace
+cargo test --locked --release --workspace
+cargo test --locked --release -p millrace --test bytecode --test reference -- --ignored --test-threads=1
+cargo tree --locked -p millrace-runtime
+cargo bench --locked -p millrace --bench settlement
+cargo bench --locked -p millrace --bench allocations
+```
+
+Debug and release each passed 95 tests. The nine opt-in release
+measurements also passed separately. The M1 allocation probe still
+recorded zero warm and retry traffic.
+
+#### P09 sparse settlement baseline
+
+[M2.1](https://github.com/lejmer/millrace/commit/f22d734292c69c819ced11c1875efd18090dcffc)
+had no ledger. The [release probe](../crates/millrace/benches/settlement.rs)
+uses the same host, toolchain, allocator override and single worker as
+the calendar baseline. Each run starts with 1,024 claims and 1,024
+scheduled requests, one per second. Each moves one minor unit from the
+first to the last account. Only the unrelated account count changes.
+Each sweep verifies the payment identity, result, two affected rows,
+final balances, discharges, sequence and empty queue. The retry sweep
+also stages, reads and abandons each batch once before committing it.
+
+Validation starts from prebuilt IR. Lowering includes dropping the
+validated selection. These are single observations. Setup is median
+run construction time for the ordinary sweeps. The last two columns
+show minimum / median / maximum sweep means over seven fresh runs
+after warm-up, excluding construction and final state checks.
+
+| Accounts | Validate ms | Lower ms | Setup µs | Commit including stage ns | Abort then retry ns |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 0.135 | 0.166 | 0.9 | 33.40 / 36.52 / 39.84 | 59.28 / 63.48 / 67.48 |
+| 10,000 | 0.194 | 0.236 | 3.1 | 30.86 / 30.96 / 30.96 | 56.84 / 57.91 / 63.18 |
+| 100,000 | 0.958 | 1.523 | 249.4 | 31.93 / 33.50 / 35.64 | 57.62 / 59.77 / 63.18 |
+| 1,000,000 | 12.182 | 17.467 | 2,056.3 | 30.96 / 31.74 / 37.79 | 59.57 / 64.16 / 70.31 |
+
+For N accounts with this fixed calendar and claim table the plan retains
+32N + 245,760 heap bytes. Compilation made eight allocations, one
+reallocation and three frees. At one million accounts it requested
+32,409,600 bytes and freed 163,840. A run allocated 8N + 24,680 bytes
+in six calls at startup. The timed loops recorded zero allocator traffic.
+Peak observed process working set including authoring data was 111,685,632
+bytes and CPU time was 0.188 seconds.
+
+Validation visits all opening balances and resolves references in ordered
+maps. Lowering copies account rows once and resolves slots by binary search.
+With fixed request and claim counts, construction scales linearly in N.
+Each measured transfer reads the payer's opening cash, reconciles two
+rows and writes 16 bytes of balances plus one claim timestamp. It copies
+no population snapshot. The affected row count measures the write set.
+Hardware memory accesses were not instrumented.
+
+For R due requests with P payments, posting takes O(R + P log(P + 1))
+work. Scratch scales with the maximum batch. Runtime notice storage
+reserves a heap and two publication buffers bounded by the number H of
+notice declarations. Each issued notice and each due notice costs
+O(log(H + 1)) heap work, including restoring staged deliveries for retry.
+This trades startup space for allocation-free publication. The probe
+isolates repeated payments on two hot accounts. It excludes notices,
+VM checks, cold random access, rejected payments, individual tail latency
+and checkpoint costs. Durable replay remains in M2.3.
 
 ## M3. From assumptions to a generated hypothesis
 

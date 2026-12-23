@@ -336,7 +336,7 @@ fn direct_ir_and_builder_share_the_same_currency_and_source_checks() {
 }
 
 #[test]
-fn deadline_reads_only_previously_committed_reports_regardless_of_notice_delay() {
+fn deadline_reads_only_previously_committed_cash_regardless_of_notice_delay() {
     for (second, batch, check_batch, expected) in [
         (DEADLINE - 60, 0, 1, 0),
         (DEADLINE, 0, 1, 0),
@@ -354,6 +354,10 @@ fn deadline_reads_only_previously_committed_reports_regardless_of_notice_delay()
             .unwrap();
             assert_eq!(result.shortfall_ore, expected);
             assert_eq!(result.notice_at, notice);
+            assert_eq!(
+                (result.buyer_ore, result.fund_ore, result.outstanding_ore),
+                (3_000, 11_000, 0)
+            );
         }
     }
 }

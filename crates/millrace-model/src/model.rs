@@ -31,6 +31,17 @@ impl ModelBuilder {
         self.ir.assumptions.insert(premise)
     }
 
+    pub fn declare_ledger(
+        &mut self,
+        ledger: millrace_model_ir::LedgerIr,
+    ) -> Result<(), DuplicateLedger> {
+        if self.ir.ledger.is_some() {
+            return Err(DuplicateLedger);
+        }
+        self.ir.ledger = Some(ledger);
+        Ok(())
+    }
+
     /// Declare a quantity input backed by the column with the same numeric ID.
     pub fn bind_quantity_column(
         &mut self,
@@ -85,6 +96,17 @@ impl ModelBuilder {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct DuplicateInput(pub InputId);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct DuplicateLedger;
+
+impl fmt::Display for DuplicateLedger {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("duplicate ledger declaration")
+    }
+}
+
+impl Error for DuplicateLedger {}
 
 impl fmt::Display for DuplicateInput {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

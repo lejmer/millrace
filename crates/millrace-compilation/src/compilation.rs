@@ -1,7 +1,7 @@
 use millrace_core::RootId;
 use millrace_dependency_analysis::collect_expression_dependencies;
-use millrace_diagnostics::{CompileError, ScheduleError};
-use millrace_execution_ir::{ExecutionPlan, SchedulePlan};
+use millrace_diagnostics::{CompileError, LedgerError, ScheduleError};
+use millrace_execution_ir::{ExecutionPlan, SchedulePlan, SettlementPlan};
 use millrace_lowering::lower_to_execution_plan;
 use millrace_model_ir::ModelIr;
 use millrace_type_checker::{ValidatedModelSelection, type_check_selection};
@@ -31,4 +31,11 @@ pub fn compile_schedule(model: &ModelIr) -> Result<SchedulePlan, ScheduleError> 
     Ok(crate::lower_to_schedule_plan(&crate::validate_schedule(
         model,
     )?))
+}
+
+/// Compile a closed ledger and the calendar that requests its payments.
+pub fn compile_settlement(model: &ModelIr) -> Result<SettlementPlan, LedgerError> {
+    Ok(crate::lower_to_settlement_plan(
+        &crate::validate_settlement(model)?,
+    ))
 }
