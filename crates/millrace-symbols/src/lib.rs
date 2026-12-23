@@ -1,9 +1,11 @@
 //! Structural types and binding symbols shared by every frontend and backend.
 
 mod binding;
+mod event;
 mod quantity;
 
 pub use binding::{
     AssumptionRef, BindingSource, InputAccess, InputBinding, InputDomainError, ScalarValue,
 };
+pub use event::{EventPayload, EventType, InboxPolicy, LogicalInstant};
 pub use quantity::{Currency, NumberDomain, QuantityType, Unit, ValueType};

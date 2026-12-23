@@ -4,6 +4,7 @@ mod identity;
 mod index;
 
 pub use identity::{
-    AssumptionId, ColumnId, ExpressionId, InputId, InstanceId, InstrumentId, OperationId, RootId,
+    AssumptionId, ClaimId, ColumnId, DeliveryId, ExpressionId, InboxId, InputId, InstanceId,
+    InstrumentId, OccurrenceId, OperationId, RootId,
 };
 pub use index::InlineIndex;

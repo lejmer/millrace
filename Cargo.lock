@@ -218,6 +218,7 @@ dependencies = [
  "millrace-core",
  "millrace-execution-ir",
  "millrace-storage",
+ "millrace-symbols",
 ]
 
 [[package]]
@@ -247,6 +248,7 @@ dependencies = [
  "millrace-dependency-analysis",
  "millrace-diagnostics",
  "millrace-expression-ir",
+ "millrace-model-ir",
  "millrace-symbols",
 ]
 

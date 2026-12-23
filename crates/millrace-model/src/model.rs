@@ -11,7 +11,7 @@ use millrace_symbols::{InputBinding, QuantityType};
 /// Rust authoring interface for a model whose references may still be unresolved.
 #[derive(Debug, Default)]
 pub struct ModelBuilder {
-    ir: ModelIr,
+    pub(super) ir: ModelIr,
 }
 
 impl ModelBuilder {

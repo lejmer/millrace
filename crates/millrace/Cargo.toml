@@ -41,3 +41,7 @@ harness = false
 name = "allocations"
 path = "tests/reference/allocations.rs"
 harness = false
+
+[[bench]]
+name = "schedule"
+harness = false

@@ -22,8 +22,9 @@ draw a random value or publish a proposed effect.
 The [M1 runtime](architecture.md#fund-activation-in-m1) implements one
 part of these semantics. A caller supplies the active rows. The runtime
 publishes all their decisions together or leaves the previous result
-intact. Its sequence counts successful activations. Economic time,
-arbitration and settlement enter in M2.
+intact. Its sequence counts successful activations. M2.1 adds discrete
+time and inbox selection. Ledger effects and resource arbitration follow
+in M2.2.
 
 ## 1. Time and state
 
@@ -58,6 +59,49 @@ rule that chose its timing. Distinguish an event from its deliveries. A
 delivery has its own identity, recipient and availability instant. Copies
 of the same delivery cannot apply its effects twice. Two equal-valued orders
 with different identities remain two orders.
+
+### Fixed external calendar
+
+M2.1 represents a `LogicalInstant` as elapsed whole seconds from scenario
+start (`u64`) and a batch index (`u32`). The C7 example starts at midnight
+on one scenario day. All inputs are on this grid. Civil time conversion,
+off-grid input and continuous triggers are outside this first scheduler.
+
+An `OccurrenceId` identifies an external fact with a source, instant
+and typed payload. A `DeliveryId` identifies one use of that fact, naming
+an inbox and its availability instant. An `InboxId` names a recipient,
+permitted sources, payload type and simultaneous delivery rule.
+The supported payloads are claim references and integer minor currency
+units. The compiler rejects unknown references, unauthorised sources,
+payload or currency mismatches and delivery before occurrence. An external
+fact can be available immediately. Events caused by a commit must wait
+until a later logical instant when dynamic scheduling is introduced.
+
+| Policy | Rule within one inbox at one instant |
+| --- | --- |
+| `Single` | Allow at most one delivery. Reject competing deliveries at compilation. |
+| `Collect` | Admit all deliveries. IDs provide stable presentation order only. |
+| `FirstByRank` | Each delivery requires a distinct explicit rank. Admit the smallest rank. Retain all contenders in the privileged batch record. |
+
+Only ranked inboxes accept ranks. These rules select observations.
+A claim reference carries no posting authority. Simultaneous withdrawals
+require a separate resource rule and a ledger check.
+
+The [queue](../../crates/millrace-runtime/src/queue.rs) stages the least
+available instant through an inclusive economic second. Repeated calls
+after each commit drain every batch at the horizon before returning no
+work. Staging exposes only the admitted messages for a requested address.
+Dropping the attempt preserves queue position, sequence and committed
+inboxes. Committing consumes the complete due set, including suppressed
+contenders, and advances the queue sequence once. A prior commit at the
+same economic second is visible when staging a later batch.
+
+The host holds the privileged plan, queue and batch records. Supply
+participants only with slices for their own addresses. The host can
+read earlier deliveries through `EventQueue::inbox`. Its index is
+bounded by the committed cursor. A lookup using another recipient's ID
+with the same inbox returns no messages. A network client permission
+system and durable replay remain future work.
 
 ## 2. Selecting the next instant
 

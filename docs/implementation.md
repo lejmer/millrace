@@ -1,6 +1,6 @@
 # Millrace implementation plan
 
-**Status** · M1 complete through M1.5. Next is M2, starting with the C7 settlement event queue.
+**Status** · M2.1 complete. Next is M2.2, atomic C7 ledger settlement.
 
 The first proof of concept answers one question. **Can Millrace derive when
 a return in asset A triggers an order for asset B, execute the model, then
@@ -1128,18 +1128,18 @@ single worker, exact logical times and a fixed topology. Model the ledger,
 scheduler, checker and disclosure rule through the same frontend and plan
 boundary used in M1.
 
-1. Add an event queue ordered by economic time and batch. Give occurrences
+1. **M2.1 complete.** Order events by economic time and batch. Give occurrences
    and deliveries distinct identities. Stage due observations in authorised
    inboxes. Resolve conflicts using declared policy.
-2. Commit the buyer debit, fund credit and claim discharge atomically.
+2. **M2.2.** Commit the buyer debit, fund credit and claim discharge atomically.
    Exercise duplicate delivery, insufficient funds, simultaneous withdrawals
    and a failure after staging. Verify balances, pending claims and queue
    position across retry.
-3. Add a manifest, checkpoint at a commit boundary and a trace comparison
+3. **M2.3.** Add a manifest, checkpoint at a commit boundary and a trace comparison
    that reports the first divergent event. Restore with a freshly prepared
    backend and an empty workspace. Expose a recipient view and a separate
    privileged trace.
-4. Schedule the [funding example](design/execution.md) using its known
+4. **M2.4.** Schedule the [funding example](design/execution.md) using its known
    15:58 trigger as a **declared external event**. This isolates delivery,
    priority and replay. Continuous detection of that trigger comes later.
 
@@ -1154,6 +1154,95 @@ boundary used in M1.
 **M2 exit.** Permuting queue insertion and kernel-block order preserves the
 outcomes. Retry cannot duplicate a payment. Show the first divergence when
 priority changes. Include the sparse settlement and checkpoint measurements.
+
+### M2.1 verification
+
+The [calendar compiler](../crates/millrace-type-checker/src/schedule.rs)
+and [event queue](../crates/millrace-runtime/src/queue.rs) implement the
+first step for predeclared external events. The [C7 timing fixture](../crates/millrace/examples/settlement/scenario.rs)
+compiles both a schedule and a numerical shortfall expression from one
+Rust model. Its supplied balances are SEK 60 and SEK 110. The example
+passes the latest previously committed report and the amount due to the
+VM. M2.2 will replace the supplied balance change with ledger postings
+and issue the notice only after a successful settlement.
+
+```sh
+git log -1 --format=%H --fixed-strings --grep="Implement M2.1 scheduled deliveries and authorised inboxes"
+cargo run --locked --release -p millrace --example settlement
+cargo test --locked -p millrace --test schedule
+cargo test --locked --workspace
+cargo test --locked --release --workspace
+cargo tree --locked -p millrace-runtime
+cargo bench --locked -p millrace --bench schedule
+cargo bench --locked -p millrace --bench allocations
+```
+
+Debug and release each passed 86 tests. The eight [schedule checks](../crates/millrace/tests/schedule.rs)
+cover the following cases.
+
+- A balance reported before the check, including the preceding 16:00
+  batch, gives zero shortfall. In the same batch, a later 16:00 batch
+  or at 16:01, it gives SEK 40. Moving the policy notice from 16:02
+  to 17:00 leaves all five results unchanged.
+- Deliver one occurrence separately to two recipients. Verify exact
+  availability, no cross-inbox access, isolation of runs, inclusive
+  horizon, and unchanged cursor, sequence and history after dropping
+  an attempt. Commit the retry once.
+- Reverse insertion order, preserve equal-valued distinct messages,
+  reject duplicate IDs and ambiguous scalar or ranked deliveries.
+  Check the explicit winner against both the staged and committed
+  views, including a lower-priority competitor with a smaller ID.
+- Compare direct semantic IR and builder errors for incompatible
+  currencies. Reject unknown references, unauthorised sources and
+  premature delivery. Exercise the empty calendar and maximum instant.
+
+#### P09 fixed calendar baseline
+
+[M1.5](https://github.com/lejmer/millrace/commit/3f2c5e5727db3b1fa6e49899f6a04484925790da)
+had no event queue. This is the first baseline. For Q scheduled deliveries
+the compiler looks up inboxes, occurrences and source permissions in
+ordered sets and maps. It sorts Q resolved uses, checks structural
+identities and builds an inbox index. For model tables proportional to Q
+this takes O(Q log Q) time and O(Q) additional space. The immutable plan
+retains a delivery record per use plus one offset per admitted message.
+Each run borrows the plan and adds a 40-byte queue handle on this host.
+
+Staging visits the A due entries and at most one later entry. Looking up
+one due inbox uses O(log(A + 1)) comparisons. Commit and abort take
+constant work. Locating the committed history slice for one address
+uses O(log(Q + 1)) comparisons before iterating its visible entries.
+The cursor and shared index avoid copying messages or scanning other
+inboxes. This representation requires a new plan for an edited calendar.
+
+The [release probe](../crates/millrace/benches/schedule.rs) used Rust
+1.100.1, x86-64 Windows MSVC, Intel Core Ultra 9 275HX, one worker and
+the M1.3.6 local `stats_alloc` source override. It builds deterministic
+claim references in reverse time order, two batches per second and one
+collecting inbox. Compilation starts from prebuilt IR. Each timed run
+creates a fresh queue and stages, reads and commits either the first
+batch or all work. A full sweep drains one million deliveries over
+1,000,000 / Q runs. First-batch sweeps start 100,000 queues. After a
+warm-up run the table shows minimum / median / maximum of seven sweep
+means in ns per batch. Compilation times are single observations.
+
+| Q | Messages per batch | Compile ms | Full drain ns/batch | First batch ns |
+| ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 1 | 0.220 | 5.56 / 6.00 / 6.52 | 12.34 / 12.62 / 14.59 |
+| 1,000 | 32 | 0.155 | 29.49 / 31.33 / 41.77 | 26.43 / 30.54 / 34.73 |
+| 10,000 | 1 | 0.930 | 6.63 / 6.86 / 7.09 | 12.47 / 12.56 / 14.17 |
+| 10,000 | 32 | 1.325 | 38.21 / 39.50 / 40.10 | 26.50 / 28.51 / 43.91 |
+| 100,000 | 1 | 13.178 | 6.34 / 6.85 / 7.31 | 7.19 / 7.32 / 7.74 |
+| 100,000 | 32 | 16.487 | 53.70 / 62.35 / 123.09 | 28.64 / 41.74 / 49.55 |
+
+Each compilation made four allocations requesting 208Q bytes and freed
+104Q bytes in two calls. There were no reallocations for these collecting
+inboxes. The largest plan retained 10,400,000 bytes. Peak process working
+set including authoring data was 43,630,592 bytes. The process used 1.39
+CPU seconds. Both timed regions and the separate abort, retry and history
+checks recorded zero allocator traffic. The M1 allocation probe also
+passed unchanged. The measurements isolate scheduling. Ledger posting,
+dynamic insertion, checkpoint size, restore latency and single-batch
+tail latency remain unmeasured.
 
 ## M3. From assumptions to a generated hypothesis
 

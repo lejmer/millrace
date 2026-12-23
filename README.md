@@ -41,6 +41,27 @@ The [subtraction example](crates/millrace/examples/subtraction.rs)
 runs two instances through the VM and checks the signed adjustments
 of SEK 48 and SEK −5.
 
+## Run the C7 deadline check
+
+```sh
+cargo run --locked --release -p millrace --example settlement
+```
+
+The [timing example](crates/millrace/examples/settlement/scenario.rs)
+uses external ledger reports. A fund starts with SEK 60 and needs SEK 100
+at 16:00. A report of SEK 110 in an earlier batch eliminates the shortfall.
+A report in the check's own batch or later leaves a SEK 40 shortfall.
+The policy receives a separate notice at 16:02. Posting the transfer
+and discharging C7 are the next step.
+
+Use `ModelBuilder` to declare typed inboxes, occurrences and deliveries.
+Call `compile_schedule(model.as_ir())` once for a fixed calendar and
+`EventQueue::new(&schedule)` for each run. Call `stage_next(through_second)`
+to inspect the earliest due batch. Its `inbox(recipient, inbox)` exposes
+the messages admitted for that address. Call `commit()` to publish them
+or drop the attempt to retry. See the [scheduling rules](docs/design/execution.md#fixed-external-calendar)
+and [release measurements](docs/implementation.md#m21-verification).
+
 ## Explain a decision
 
 Use a zero-based result position. For the default fixture, try positions

@@ -1,7 +1,7 @@
 use millrace_core::RootId;
 use millrace_dependency_analysis::collect_expression_dependencies;
-use millrace_diagnostics::CompileError;
-use millrace_execution_ir::ExecutionPlan;
+use millrace_diagnostics::{CompileError, ScheduleError};
+use millrace_execution_ir::{ExecutionPlan, SchedulePlan};
 use millrace_lowering::lower_to_execution_plan;
 use millrace_model_ir::ModelIr;
 use millrace_type_checker::{ValidatedModelSelection, type_check_selection};
@@ -24,4 +24,11 @@ pub fn compile_output(model: &ModelIr, root: RootId) -> Result<ExecutionPlan, Co
 /// Validate and lower several outputs together, sharing common definitions.
 pub fn compile_outputs(model: &ModelIr, roots: &[RootId]) -> Result<ExecutionPlan, CompileError> {
     Ok(lower_to_execution_plan(&validate_outputs(model, roots)?))
+}
+
+/// Compile the model's fixed event calendar independently of numerical outputs.
+pub fn compile_schedule(model: &ModelIr) -> Result<SchedulePlan, ScheduleError> {
+    Ok(crate::lower_to_schedule_plan(&crate::validate_schedule(
+        model,
+    )?))
 }

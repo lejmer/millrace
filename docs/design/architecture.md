@@ -570,6 +570,30 @@ to the whole selection. Only the committed prefix is visible to callers.
 This is the publication rule for independent decisions. Arbitration of
 competing requests, settlement and checkpoint replay remain future work.
 
+### Scheduled observations in M2.1
+
+The Rust builder and any other frontend can populate the same
+[`ScheduleIr`](../../crates/millrace-model-ir/src/schedule.rs) on `ModelIr`.
+The schedule and numerical roots are separate selections of that model.
+`compile_schedule` validates the whole calendar. A numerical compilation
+alone makes no guarantee about event declarations.
+
+The [type checker](../../crates/millrace-type-checker/src/schedule.rs)
+resolves each occurrence and inbox, checks access, time, type and
+multiplicity, then certifies a deterministic order. Execution lowering
+takes only a `ValidatedSchedule`. Its immutable `SchedulePlan` contains
+the ordered deliveries and an index for each recipient's inbox history.
+The low-level plan constructor checks structural consistency and assumes
+the same trusted validation boundary as the numerical plan constructor.
+
+The [runtime queue](../../crates/millrace-runtime/src/queue.rs) borrows
+the plan. Each run owns a cursor and its latest commit. Only the runtime
+advances that cursor. The [fixed external calendar](execution.md#fixed-external-calendar)
+can stage a whole batch by borrowing a contiguous slice. The finite
+calendar gives a termination bound and requires no mutable heap of future
+events. Scheduling new work from a successful posting will require a
+separate provisional queue and a joint commit with the ledger.
+
 ## AR07. Headless operation and external clients
 
 The engine must support in-process Rust use and a separate simulation host.
@@ -624,17 +648,17 @@ is prohibited. If ownership needs to change, revise this contract and the
 | Crate | Responsibility |
 | --- | --- |
 | `millrace-core` | Stable identity types and shared indexing primitives |
-| `millrace-symbols` | Structural and named type representation, units, domains and binding symbols |
+| `millrace-symbols` | Structural and named types, units, domains, bindings, logical instants and event types |
 | `millrace-diagnostics` | Shared error classifications and references to failing definitions and uses |
 | `millrace-expression-ir` | Pure operators, operands, branches and expression data |
 | `millrace-assumption-ir` | Premise declarations, metadata and catalogue storage |
-| `millrace-model-ir` | Economic model data, declarations and root-to-expression associations |
+| `millrace-model-ir` | Economic model data, expression roots, inboxes, occurrences and deliveries |
 | `millrace-model` | Rust builders for the shared semantic IR |
 | `millrace-dependency-analysis` | Reachable definitions, first uses, topological order and cycle detection |
 | `millrace-assumption-resolver` | Effective bindings and premise identities for a selected model snapshot |
-| `millrace-type-checker` | Operator signatures, compatibility, units, access and the validated semantic selection |
+| `millrace-type-checker` | Operator signatures, units, access, schedule validation and certified selections |
 | `millrace-value-analysis` | Conservative value facts and access to their operands and premises |
-| `millrace-execution-ir` | Immutable plans, structural checks, logical destinations and input contracts |
+| `millrace-execution-ir` | Immutable numerical and schedule plans, structural checks, destinations and input contracts |
 | `millrace-lowering` | Execution lowering of a validated semantic selection |
 | `millrace-compilation` | Compilation entry points and pass orchestration, eventually compilation units, caching and invalidation |
 | `millrace-numerics` | Checked exact rational primitives and arithmetic failures. Future numerical methods, solver kernels and convergence diagnostics. |
@@ -644,7 +668,7 @@ is prohibited. If ownership needs to change, revise this contract and the
 | `millrace-bytecode-verifier` | Register initialisation, bounds, types and control-flow verification |
 | `millrace-vm` | Backend adapter, preparation and vector execution of verified programs |
 | `millrace-storage` | Typed population columns, instance IDs, block views and result buffers. Future relationship indexes, slots and active sets. |
-| `millrace-runtime` | Shared preparation, per-run workers, activation and atomic publication. Future clock, scheduler, solver coordination, replay and checkpoints. |
+| `millrace-runtime` | Per-run workers, activation, atomic publication, discrete time and fixed calendar delivery. Future dynamic scheduling, solver coordination, replay and checkpoints. |
 | `millrace-expression-evaluator` | Pure, demand-driven evaluation of a plan for one set of bindings, including realised dependencies |
 | `millrace-protocol` | Versioned result views, decision explanations and JSON export. Future observations and commands. |
 | `millrace` | Public Rust API, assembly, examples and integration tests |
@@ -688,7 +712,7 @@ names below guide future work. Introduce them with the relevant feature.
 | Semantic IR | End a semantic node with `Ir` | `ModelIr`, `ExpressionIr`, `OperandIr`, `InputIr`, `AssumptionIr` |
 | Analysis | Name the subject and the scope of any guarantee | `ExpressionDependencyGraph`, `ResolvedInput`, `ValidatedModelSelection`, `ValueFactTable` |
 | Compilation (planned) | Reserve `Compilation` for the session coordinating passes | `Compilation`, `CompilationUnit` |
-| Execution IR | Use `ExecutionPlan` for the aggregate and `Plan` for its parts | `PlanStep`, `PlanOperation`, `PlanOperand`, `PlanOutput` |
+| Execution IR | Use `ExecutionPlan` for a numerical plan and `SchedulePlan` for a calendar. Include `Plan` in part names. | `PlanStep`, `PlanOperation`, `PlanOperand`, `PlanOutput`, `DeliveryPlan` |
 | Bytecode | Start backend-specific types with `Bytecode` | `BytecodeProgram`, `BytecodeInstruction` |
 
 - Qualifiers such as `Validated` need a subject. `ValidatedModelSelection`

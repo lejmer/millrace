@@ -14,4 +14,5 @@ millrace-core.workspace = true
 millrace-dependency-analysis.workspace = true
 millrace-diagnostics.workspace = true
 millrace-expression-ir.workspace = true
+millrace-model-ir.workspace = true
 millrace-symbols.workspace = true

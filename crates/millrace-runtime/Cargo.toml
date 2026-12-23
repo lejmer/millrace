@@ -13,3 +13,4 @@ millrace-backend.workspace = true
 millrace-core.workspace = true
 millrace-execution-ir.workspace = true
 millrace-storage.workspace = true
+millrace-symbols.workspace = true

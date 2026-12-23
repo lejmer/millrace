@@ -33,31 +33,39 @@ pub use millrace_backend::{
     Backend, Column, Destination, EvalError, PrepareError, ScratchLayout, Selection, Target,
 };
 pub use millrace_compilation::{
-    compile_output, compile_outputs, lower_to_execution_plan, validate_outputs,
+    compile_output, compile_outputs, compile_schedule, lower_to_execution_plan,
+    lower_to_schedule_plan, validate_outputs, validate_schedule,
 };
 pub use millrace_core::{
-    AssumptionId, ColumnId, ExpressionId, InputId, InstanceId, InstrumentId, OperationId, RootId,
+    AssumptionId, ClaimId, ColumnId, DeliveryId, ExpressionId, InboxId, InputId, InstanceId,
+    InstrumentId, OccurrenceId, OperationId, RootId,
 };
-pub use millrace_diagnostics::{BindingError, CompileError, SemanticError};
+pub use millrace_diagnostics::{BindingError, CompileError, ScheduleError, SemanticError};
 pub use millrace_execution_ir::{
-    ExecutionPlan, InstanceValidationError, PlanInput, PlanInputSlot, PlanOperand, PlanOperation,
-    PlanOutput, PlanStep, PlanStepId,
+    DeliveryPlan, ExecutionPlan, InstanceValidationError, PlanInput, PlanInputSlot, PlanOperand,
+    PlanOperation, PlanOutput, PlanStep, PlanStepId, SchedulePlan,
 };
 pub use millrace_expression_ir::{BinaryOperator, ExpressionIr, OperandIr};
-pub use millrace_model::{DuplicateExpression, DuplicateInput, DuplicateRoot, ModelBuilder};
-pub use millrace_model_ir::{InputIr, ModelIr};
+pub use millrace_model::{
+    DuplicateEventDeclaration, DuplicateExpression, DuplicateInput, DuplicateRoot, ModelBuilder,
+};
+pub use millrace_model_ir::{DeliveryIr, InboxIr, InputIr, ModelIr, OccurrenceIr, ScheduleIr};
 pub use millrace_numerics::{ArithmeticError, Rational};
 pub use millrace_protocol::{
     Decision, InputRead, OutputColumn, OutputValue, ProjectionError, RESULT_VERSION,
     RealisedOperation, ReplayError, ResultProjection, StepValue, project_results,
 };
-pub use millrace_runtime::{ActivationError, CommittedBatch, PreparedModel, RunError, Simulation};
+pub use millrace_runtime::{
+    ActivationError, CommittedBatch, EventBatch, EventQueue, PreparedModel, RunError, Simulation,
+    StagedBatch,
+};
 pub use millrace_storage::{ColumnData, Population, PopulationError};
 pub use millrace_symbols::{
-    AssumptionRef, BindingSource, Currency, InputAccess, InputBinding, InputDomainError,
-    NumberDomain, QuantityType, ScalarValue, Unit, ValueType,
+    AssumptionRef, BindingSource, Currency, EventPayload, EventType, InboxPolicy, InputAccess,
+    InputBinding, InputDomainError, LogicalInstant, NumberDomain, QuantityType, ScalarValue, Unit,
+    ValueType,
 };
-pub use millrace_type_checker::ValidatedModelSelection;
+pub use millrace_type_checker::{ValidatedModelSelection, ValidatedSchedule};
 pub use millrace_value_analysis::{ValueFact, ValueFactTable, analyze_values};
 
 pub use millrace_vm::BytecodeBackend;

@@ -195,8 +195,10 @@ changes do not require runtime measurements.
 
 Use the relevant probes as each component becomes executable. The
 [M1.5 measurements](../implementation.md#m15-verification) cover dense and
-sparse fund decisions, evidence retention and selected result export. Settlement, parallel replay and
-viewer workloads remain design targets.
+sparse fund decisions, evidence retention and selected result export.
+The [M2.1 probe](../implementation.md#m21-verification) varies the depth
+of a fixed calendar and the size of its due batches. Sparse ledger updates,
+parallel replay and viewer workloads remain design targets.
 
 | Probe | Hold fixed | Vary | Inspect |
 | --- | --- | --- | --- |
