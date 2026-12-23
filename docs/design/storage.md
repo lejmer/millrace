@@ -93,6 +93,33 @@ even when a status bit suffices for most reads. Retain the occurrence and
 delivery identities of each request when removing duplicated fields. Check
 actual Rust layout and end-to-end access cost after every compaction.
 
+### Settlement layout in M2.2.1b
+
+The [plan tables](../../crates/millrace-execution-ir/src/ledger.rs)
+use [typed slots](../../crates/millrace-execution-ir/src/slot.rs) with a
+checked one-based u32 representation. Zero denotes absence. Each settlement
+account, claim and calendar table supports at most 4,294,967,295 rows.
+The highest legal zero-based index is 4,294,967,294. Limits apply to row
+counts. Stable IDs retain their full u64 domain. A plan with too many rows
+fails validation before lowering. Optional reader and notice tables contain
+one row per declaration in account or claim order.
+
+A request pairs a claim slot with a delivery slot. The calendar retains
+the original delivery and occurrence IDs, time and route. Construction
+checks offsets, membership, priority order and exact request coverage.
+A run records the delivery that paid the claim. The availability instant
+of that delivery recovers the exact settlement time, including the batch
+index. This relies on M2.2's fixed request calendar. Future dynamically
+generated requests need an equivalent durable reference or explicit
+time. Never persist a private slot as an economic identity.
+
+The plan excludes opening cash. The [binding](../../crates/millrace-accounting/src/opening.rs)
+borrows the plan and owns one i64 per account. Its only constructor checks
+the entire ordered input. Runs accept the binding alone, so there is no
+second plan argument that could select another revision. Charge the
+binding once per retained configuration and a balance copy to each run.
+See the [measured comparison](../benchmarks/compact-settlement.md).
+
 ### Three sources of scheduled work
 
 The runtime selects the least logical instant across the following sources

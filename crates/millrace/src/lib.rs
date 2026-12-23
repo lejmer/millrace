@@ -26,7 +26,9 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
-pub use millrace_accounting::{PostingError, SettlementOutcome, SettlementStatus};
+pub use millrace_accounting::{
+    OpeningBalances, OpeningError, PostingError, SettlementOutcome, SettlementStatus,
+};
 pub use millrace_assumption_ir::{
     AssumptionCatalogue, AssumptionCategory, AssumptionIr, DuplicateAssumption,
 };
@@ -46,9 +48,10 @@ pub use millrace_diagnostics::{
     BindingError, CompileError, LedgerError, ScheduleError, SemanticError,
 };
 pub use millrace_execution_ir::{
-    AccountPlan, AccountSlot, ClaimPlan, ClaimSlot, DeliveryPlan, ExecutionPlan,
-    InstanceValidationError, NoticePlan, PlanInput, PlanInputSlot, PlanOperand, PlanOperation,
-    PlanOutput, PlanStep, PlanStepId, RequestPlan, SchedulePlan, SettlementPlan,
+    AccountPlan, AccountSlot, ClaimPlan, ClaimSlot, DeliveryPlan, DeliverySlot, ExecutionPlan,
+    InstanceValidationError, NoticePlan, NoticeSlot, PlanInput, PlanInputSlot, PlanOperand,
+    PlanOperation, PlanOutput, PlanStep, PlanStepId, ReaderSlot, RequestPlan, SchedulePlan,
+    SettlementPlan, SettlementTables,
 };
 pub use millrace_expression_ir::{BinaryOperator, ExpressionIr, OperandIr};
 pub use millrace_model::{

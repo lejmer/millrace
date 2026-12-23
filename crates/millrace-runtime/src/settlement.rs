@@ -1,4 +1,4 @@
-use millrace_accounting::{Ledger, PostingError, Postings, SettlementOutcome};
+use millrace_accounting::{Ledger, OpeningBalances, PostingError, Postings, SettlementOutcome};
 use millrace_core::{AccountId, ClaimId, InboxId, InstanceId};
 use millrace_execution_ir::{DeliveryPlan, SettlementPlan};
 use millrace_symbols::{EventPayload, LogicalInstant};
@@ -44,10 +44,11 @@ pub struct SettlementRun<'plan> {
 }
 
 impl<'plan> SettlementRun<'plan> {
-    pub fn new(plan: &'plan SettlementPlan) -> Self {
+    pub fn new(opening: &OpeningBalances<'plan>) -> Self {
+        let plan = opening.plan();
         Self {
             plan,
-            ledger: Ledger::new(plan),
+            ledger: Ledger::new(opening),
             external: EventQueue::new(plan.schedule()),
             pending: BinaryHeap::with_capacity(plan.notice_capacity()),
             latest: SettlementBatch::buffer(plan),
@@ -201,9 +202,10 @@ impl<'run, 'plan> SettlementAttempt<'run, 'plan> {
         for _ in &self.staged.notices {
             self.pending.pop();
         }
-        for slot in self.postings.paid() {
-            let claim = &self.plan.claims()[slot.0];
-            if let Some(n) = claim.notice {
+        for request in self.postings.paid() {
+            let claim = &self.plan.claims()[request.claim.index()];
+            if let Some(slot) = claim.notice {
+                let n = &self.plan.tables().notices[slot.index()];
                 self.pending.push(Reverse(Notice(DeliveryPlan {
                     id: n.delivery,
                     occurrence: n.occurrence,

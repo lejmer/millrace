@@ -201,6 +201,8 @@ of a fixed calendar and the size of its due batches. The [M2.2 probe](../impleme
 holds payment count and calendar depth fixed while varying ledger size.
 The [M2.2.1a storage baseline](../benchmarks/storage.md) varies claim
 count, notice density, outstanding work, batch width and live runs.
+The [M2.2.1b comparison](../benchmarks/compact-settlement.md) adds
+shuffled notice IDs, separate opening bindings and stable ID lookups.
 Apply the [cost contracts](storage.md) to compare shared and private
 costs across revisions. Parallel replay and viewer workloads remain
 design targets.

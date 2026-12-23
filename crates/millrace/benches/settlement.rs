@@ -6,7 +6,7 @@ use std::time::Instant;
 use millrace::{
     AccountId, AccountIr, ClaimId, ClaimIr, Currency, DeliveryId, DeliveryIr, EventPayload,
     EventType, InboxId, InboxIr, InboxPolicy, InstanceId, LedgerIr, LogicalInstant, ModelBuilder,
-    OccurrenceId, OccurrenceIr, SettlementPlan, SettlementRun, SettlementStatus,
+    OccurrenceId, OccurrenceIr, OpeningBalances, SettlementRun, SettlementStatus,
     lower_to_settlement_plan, validate_settlement,
 };
 use stats_alloc::{INSTRUMENTED_SYSTEM, Region, Stats, StatsAlloc};
@@ -87,10 +87,10 @@ fn build(count: u64) -> ModelBuilder {
     model
 }
 
-fn sweep(plan: &SettlementPlan, abort_first: bool) -> (f64, f64, Stats) {
+fn sweep(opening: &OpeningBalances<'_>, abort_first: bool) -> (f64, f64, Stats) {
     let init = Region::new(ALLOCATOR);
     let start = Instant::now();
-    let mut run = SettlementRun::new(black_box(plan));
+    let mut run = SettlementRun::new(black_box(opening));
     let init_us = start.elapsed().as_secs_f64() * 1e6;
     let traffic = init.change();
     let region = Region::new(ALLOCATOR);
@@ -122,6 +122,34 @@ fn sweep(plan: &SettlementPlan, abort_first: bool) -> (f64, f64, Stats) {
     (init_us, per_payment, traffic)
 }
 
+// Deterministic, strided stable IDs. Include absent IDs in the same proportion
+// at each population size. No selection construction in the timed loop.
+fn lookup(run: &SettlementRun<'_>, count: u64) {
+    const PROBES: u64 = 100_000;
+    let mut samples = [0.; 7];
+    let region = Region::new(ALLOCATOR);
+    for pass in 0..=samples.len() {
+        let start = Instant::now();
+        for i in 0..PROBES {
+            let id = if i.is_multiple_of(10) {
+                count
+            } else {
+                i * 7919 % (count - 1)
+            };
+            let balance = run.balance(OWNER, AccountId(black_box(id)));
+            assert_eq!(balance.is_some(), id < count);
+            black_box(balance);
+        }
+        let elapsed = start.elapsed();
+        if pass > 0 {
+            samples[pass - 1] = elapsed.as_secs_f64() * 1e9 / PROBES as f64;
+        }
+    }
+    assert_eq!(region.change(), Stats::default());
+    samples.sort_by(f64::total_cmp);
+    println!("lookup ns/id {samples:.2?}");
+}
+
 fn main() {
     for count in [1_000, 10_000, 100_000, 1_000_000] {
         let model = build(count);
@@ -138,12 +166,21 @@ fn main() {
             "N {count} validation {validation:?} lowering {elapsed:?} plan {} B {traffic:?}",
             plan.allocated_bytes()
         );
+        let ledger = model.as_ir().ledger.as_ref().unwrap();
+        let start = Instant::now();
+        let opening = OpeningBalances::bind(&plan, ledger.currency, ledger.openings()).unwrap();
+        println!(
+            "binding {:?} opening {} B",
+            start.elapsed(),
+            opening.allocated_bytes()
+        );
+        lookup(&SettlementRun::new(&opening), count);
         for retry in [false, true] {
-            let (_, _, init) = sweep(&plan, retry);
+            let (_, _, init) = sweep(&opening, retry);
             let mut setup = [0.; 7];
             let mut samples = [0.; 7];
             for i in 0..samples.len() {
-                let (us, ns, traffic) = sweep(&plan, retry);
+                let (us, ns, traffic) = sweep(&opening, retry);
                 assert_eq!(traffic, init);
                 setup[i] = us;
                 samples[i] = ns;

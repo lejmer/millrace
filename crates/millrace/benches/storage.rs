@@ -7,8 +7,8 @@ use std::time::Instant;
 use millrace::{
     AccountId, AccountIr, AccountPlan, ClaimId, ClaimIr, ClaimPlan, Currency, DeliveryId,
     DeliveryIr, DeliveryPlan, EventPayload, EventType, InboxId, InboxIr, InboxPolicy, InstanceId,
-    LedgerIr, LogicalInstant, ModelBuilder, NoticeIr, OccurrenceId, OccurrenceIr, RequestPlan,
-    SettlementPlan, SettlementRun, SettlementStatus, lower_to_settlement_plan, validate_settlement,
+    LedgerIr, LogicalInstant, ModelBuilder, NoticeIr, OccurrenceId, OccurrenceIr, OpeningBalances,
+    RequestPlan, SettlementRun, SettlementStatus, lower_to_settlement_plan, validate_settlement,
 };
 use stats_alloc::{INSTRUMENTED_SYSTEM, Region, Stats, StatsAlloc};
 
@@ -30,6 +30,7 @@ enum Case {
     Plain,
     Sparse,
     Serial,
+    Shuffled,
     Backlog,
     Burst,
     Refused,
@@ -64,6 +65,13 @@ impl Case {
             Self::Burst => Some(at(2 * n)),
             _ => Some(at(2 * i + 1)),
         }
+    }
+
+    fn notice_id(self, i: u64, n: u64) -> u64 {
+        if self == Case::Shuffled {
+            return n + (i * 7919) % n;
+        }
+        n + i
     }
 
     fn opening(self, n: u64) -> i64 {
@@ -108,8 +116,8 @@ impl Case {
         }
         for i in 0..n {
             let notice = self.notice_at(i, n).map(|available| NoticeIr {
-                occurrence: OccurrenceId(n + i),
-                delivery: DeliveryId(n + i),
+                occurrence: OccurrenceId(self.notice_id(i, n)),
+                delivery: DeliveryId(self.notice_id(i, n)),
                 inbox: NOTICE,
                 available,
             });
@@ -159,7 +167,7 @@ impl Case {
     fn pressure(self, n: u64) -> (u64, u64, u64) {
         match self {
             Self::Sparse => (1, 1, n.div_ceil(100)),
-            Self::Serial => (1, 1, n),
+            Self::Serial | Self::Shuffled => (1, 1, n),
             Self::Backlog => (n, 1, n),
             Self::Burst => (n, n, n),
             _ => (0, 0, 0),
@@ -167,7 +175,7 @@ impl Case {
     }
 }
 
-fn compile(case: Case, n: u64) -> SettlementPlan {
+fn benchmark(case: Case, n: u64) {
     let model = case.build(n);
     let region = Region::new(ALLOCATOR);
     let start = Instant::now();
@@ -186,13 +194,32 @@ fn compile(case: Case, n: u64) -> SettlementPlan {
         "{case:?} n={n} plan={} validation={validation:?} lowering={lowering:?} compile={traffic:?}",
         plan.allocated_bytes()
     );
-    plan
+    let ledger = model.as_ir().ledger.as_ref().unwrap();
+    let binding = Region::new(ALLOCATOR);
+    let start = Instant::now();
+    let opening = OpeningBalances::bind(&plan, ledger.currency, ledger.openings()).unwrap();
+    let elapsed = start.elapsed();
+    let traffic = binding.change();
+    assert_eq!(
+        traffic.bytes_allocated - traffic.bytes_deallocated,
+        opening.allocated_bytes()
+    );
+    println!(
+        "opening={} binding={elapsed:?} bind={traffic:?}",
+        opening.allocated_bytes()
+    );
+    drop(model);
+    verify(case, n, &opening);
+    measure::<1>(&opening, case, n);
+    if n == 100_000 && matches!(case, Case::Plain | Case::Serial | Case::Backlog) {
+        measure::<8>(&opening, case, n);
+    }
 }
 
 // Audit each event outside the timed sweeps. Dropping every first attempt
 // exercises both queue and posting rollback, including a full burst.
-fn verify(case: Case, n: u64, plan: &SettlementPlan) {
-    let mut run = SettlementRun::new(plan);
+fn verify(case: Case, n: u64, opening: &OpeningBalances<'_>) {
+    let mut run = SettlementRun::new(opening);
     let requests = case.requests(n);
     let paid = if case == Case::Refused { 0 } else { requests };
     let (mut processed, mut delivered, mut peak, mut width) = (0, 0, 0, 0);
@@ -228,8 +255,8 @@ fn verify(case: Case, n: u64, plan: &SettlementPlan) {
             } else {
                 delivered
             };
-            assert_eq!(d.id, DeliveryId(n + id));
-            assert_eq!(d.occurrence, OccurrenceId(n + id));
+            assert_eq!(d.id, DeliveryId(case.notice_id(id, n)));
+            assert_eq!(d.occurrence, OccurrenceId(case.notice_id(id, n)));
             assert_eq!(d.payload, EventPayload::Claim(ClaimId(id)));
             assert_eq!(d.occurred, case.request_at(id));
             assert_eq!(Some(d.available), case.notice_at(id, n));
@@ -259,10 +286,14 @@ fn verify(case: Case, n: u64, plan: &SettlementPlan) {
     println!("pending_peak={peak} due_max={width} delivered={delivered} retry_allocations=0");
 }
 
-fn sweep<const RUNS: usize>(plan: &SettlementPlan, case: Case, n: u64) -> (Stats, f64, f64) {
+fn sweep<const RUNS: usize>(
+    opening: &OpeningBalances<'_>,
+    case: Case,
+    n: u64,
+) -> (Stats, f64, f64) {
     let setup = Region::new(ALLOCATOR);
     let start = Instant::now();
-    let mut runs: [_; RUNS] = std::array::from_fn(|_| SettlementRun::new(black_box(plan)));
+    let mut runs: [_; RUNS] = std::array::from_fn(|_| SettlementRun::new(black_box(opening)));
     let init_us = start.elapsed().as_secs_f64() * 1e6;
     let traffic = setup.change();
     let hot = Region::new(ALLOCATOR);
@@ -288,12 +319,12 @@ fn sweep<const RUNS: usize>(plan: &SettlementPlan, case: Case, n: u64) -> (Stats
     (traffic, init_us, elapsed.as_secs_f64() * 1e6)
 }
 
-fn measure<const RUNS: usize>(plan: &SettlementPlan, case: Case, n: u64) {
-    let (traffic, _, _) = sweep::<RUNS>(plan, case, n);
+fn measure<const RUNS: usize>(opening: &OpeningBalances<'_>, case: Case, n: u64) {
+    let (traffic, _, _) = sweep::<RUNS>(opening, case, n);
     let mut setup = [0.; 7];
     let mut drain = [0.; 7];
     for i in 0..7 {
-        let (current, us, elapsed) = sweep::<RUNS>(plan, case, n);
+        let (current, us, elapsed) = sweep::<RUNS>(opening, case, n);
         assert_eq!(traffic, current);
         setup[i] = us;
         drain[i] = elapsed;
@@ -322,18 +353,14 @@ fn main() {
             Case::Plain,
             Case::Sparse,
             Case::Serial,
+            Case::Shuffled,
             Case::Backlog,
             Case::Burst,
             Case::Refused,
             Case::Wide,
             Case::Scatter,
         ] {
-            let plan = compile(case, n);
-            verify(case, n, &plan);
-            measure::<1>(&plan, case, n);
-            if n == 100_000 && matches!(case, Case::Plain | Case::Serial | Case::Backlog) {
-                measure::<8>(&plan, case, n);
-            }
+            benchmark(case, n);
         }
     }
 }

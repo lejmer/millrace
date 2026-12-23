@@ -1,7 +1,9 @@
 use millrace_core::{AccountId, ClaimId, DeliveryId, InstanceId, OccurrenceId};
-use millrace_execution_ir::{AccountSlot, ClaimSlot, SettlementPlan};
+use millrace_execution_ir::{AccountSlot, DeliverySlot, RequestPlan, SettlementPlan};
 use millrace_symbols::LogicalInstant;
 use std::{error::Error, fmt};
+
+use crate::OpeningBalances;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SettlementStatus {
@@ -42,18 +44,20 @@ impl Error for PostingError {}
 pub struct Ledger<'plan> {
     plan: &'plan SettlementPlan,
     balances: Vec<i64>,
-    settled: Vec<Option<LogicalInstant>>,
+    // A settled claim points to the exact request that discharged it.
+    settled: Vec<Option<DeliverySlot>>,
     cursor: usize,
     // Scratch. Reconcile signed deltas into absolute replacement values in place.
     changes: Vec<(AccountSlot, i64)>,
-    paid: Vec<ClaimSlot>,
+    paid: Vec<RequestPlan>,
 }
 
 impl<'plan> Ledger<'plan> {
-    pub fn new(plan: &'plan SettlementPlan) -> Self {
+    pub fn new(opening: &OpeningBalances<'plan>) -> Self {
+        let plan = opening.plan();
         Self {
             plan,
-            balances: plan.accounts().iter().map(|a| a.opening_minor).collect(),
+            balances: opening.balances().to_vec(),
             settled: vec![None; plan.claims().len()],
             cursor: 0,
             changes: Vec::with_capacity(2 * plan.max_requests()),
@@ -62,8 +66,12 @@ impl<'plan> Ledger<'plan> {
     }
 
     pub fn balance(&self, reader: InstanceId, id: AccountId) -> Option<i64> {
-        let slot = self.plan.account_slot(id)?.0;
-        if reader == self.plan.owner() || self.plan.accounts()[slot].reader == Some(reader) {
+        let slot = self.plan.account_slot(id)?.index();
+        if reader == self.plan.owner()
+            || self.plan.accounts()[slot]
+                .reader
+                .is_some_and(|s| self.plan.tables().readers[s.index()] == reader)
+        {
             Some(self.balances[slot])
         } else {
             None
@@ -71,11 +79,12 @@ impl<'plan> Ledger<'plan> {
     }
 
     pub fn settled_at(&self, id: ClaimId) -> Option<LogicalInstant> {
-        self.settled[self.plan.claim_slot(id)?.0]
+        let delivery = self.settled[self.plan.claim_slot(id)?.index()]?;
+        Some(self.plan.schedule().deliveries()[delivery.index()].available)
     }
 
     pub fn outstanding(&self, id: ClaimId) -> Option<i64> {
-        let slot = self.plan.claim_slot(id)?.0;
+        let slot = self.plan.claim_slot(id)?.index();
         if self.settled[slot].is_some() {
             return Some(0);
         }
@@ -95,24 +104,26 @@ impl<'plan> Ledger<'plan> {
         let mut payer = None;
         let mut previous = None;
         let mut remaining = 0;
-        for request in self.plan.requests()[self.cursor..]
-            .iter()
-            .take_while(|r| r.at == at)
-        {
+        let calendar = self.plan.schedule().deliveries();
+        for request in &self.plan.requests()[self.cursor..] {
+            let delivery = &calendar[request.delivery.index()];
+            if delivery.available != at {
+                break;
+            }
             let slot = request.claim;
-            let claim = &self.plan.claims()[slot.0];
+            let claim = &self.plan.claims()[slot.index()];
             if payer != Some(claim.payer) {
                 payer = Some(claim.payer);
-                remaining = self.balances[claim.payer.0];
+                remaining = self.balances[claim.payer.index()];
             }
-            let status = if self.settled[slot.0].is_some() {
+            let status = if self.settled[slot.index()].is_some() {
                 SettlementStatus::AlreadySettled
             } else if previous == Some(slot) {
                 SettlementStatus::DuplicateRequest
             } else if remaining < claim.amount_minor {
                 SettlementStatus::InsufficientFunds
             } else {
-                if let Some(notice) = claim.notice
+                if let Some(notice) = claim.notice.map(|s| &self.plan.tables().notices[s.index()])
                     && notice.available <= at
                 {
                     return Err(PostingError::InvalidNoticeTime {
@@ -124,13 +135,13 @@ impl<'plan> Ledger<'plan> {
                 remaining -= claim.amount_minor;
                 self.changes.push((claim.payer, -claim.amount_minor));
                 self.changes.push((claim.payee, claim.amount_minor));
-                self.paid.push(slot);
+                self.paid.push(*request);
                 SettlementStatus::Paid
             };
             previous = Some(slot);
             outcomes.push(SettlementOutcome {
-                delivery: request.delivery,
-                occurrence: request.occurrence,
+                delivery: delivery.id,
+                occurrence: delivery.occurrence,
                 claim: claim.id,
                 status,
             });
@@ -138,7 +149,6 @@ impl<'plan> Ledger<'plan> {
         self.reconcile()?;
         Ok(Postings {
             ledger: self,
-            at,
             count: outcomes.len(),
         })
     }
@@ -156,8 +166,8 @@ impl<'plan> Ledger<'plan> {
                 read += 1;
             }
             net += delta;
-            let total = i128::from(self.balances[slot.0]) + delta;
-            let id = self.plan.accounts()[slot.0].id;
+            let total = i128::from(self.balances[slot.index()]) + delta;
+            let id = self.plan.accounts()[slot.index()].id;
             if total < 0 {
                 return Err(PostingError::NegativeBalance(id));
             }
@@ -177,7 +187,6 @@ impl<'plan> Ledger<'plan> {
 #[must_use]
 pub struct Postings<'run, 'plan> {
     ledger: &'run mut Ledger<'plan>,
-    at: LogicalInstant,
     count: usize,
 }
 
@@ -190,16 +199,16 @@ impl Postings<'_, '_> {
         self.ledger.changes.len()
     }
 
-    pub fn paid(&self) -> &[ClaimSlot] {
+    pub fn paid(&self) -> &[RequestPlan] {
         &self.ledger.paid
     }
 
     pub fn commit(self) {
         for &(slot, balance) in &self.ledger.changes {
-            self.ledger.balances[slot.0] = balance;
+            self.ledger.balances[slot.index()] = balance;
         }
-        for &slot in &self.ledger.paid {
-            self.ledger.settled[slot.0] = Some(self.at);
+        for request in &self.ledger.paid {
+            self.ledger.settled[request.claim.index()] = Some(request.delivery);
         }
         self.ledger.cursor += self.count;
     }

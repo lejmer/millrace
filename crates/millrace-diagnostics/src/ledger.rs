@@ -8,6 +8,9 @@ use crate::ScheduleError;
 pub enum LedgerError {
     Schedule(ScheduleError),
     MissingLedger,
+    TooManyAccounts(usize),
+    TooManyClaims(usize),
+    TooManyDeliveries(usize),
     InvalidRequestInbox(InboxId),
     NegativeOpening(AccountId),
     InvalidAmount(ClaimId),

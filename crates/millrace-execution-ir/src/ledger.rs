@@ -1,17 +1,12 @@
-use crate::SchedulePlan;
 use millrace_core::{AccountId, ClaimId, DeliveryId, InboxId, InstanceId, OccurrenceId};
 use millrace_symbols::{Currency, EventPayload, LogicalInstant};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
-pub struct AccountSlot(pub usize);
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
-pub struct ClaimSlot(pub usize);
+use crate::{AccountSlot, ClaimSlot, DeliverySlot, NoticeSlot, ReaderSlot, SchedulePlan};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct AccountPlan {
     pub id: AccountId,
-    pub opening_minor: i64,
-    pub reader: Option<InstanceId>,
+    pub reader: Option<ReaderSlot>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -30,73 +25,81 @@ pub struct ClaimPlan {
     pub payee: AccountSlot,
     pub amount_minor: i64,
     pub priority: Option<u32>,
-    pub notice: Option<NoticePlan>,
+    pub notice: Option<NoticeSlot>,
 }
 
+/// The calendar owns the occurrence, delivery identity and actual request time.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RequestPlan {
-    pub at: LogicalInstant,
-    pub delivery: DeliveryId,
-    pub occurrence: OccurrenceId,
+    pub delivery: DeliverySlot,
     pub claim: ClaimSlot,
 }
 
-/// A validated calendar and its fixed ledger topology. Only the runtime
-/// can issue a reserved notice, at most once per discharged claim.
+/// Accounts and claims are in stable ID order. Reader and notice rows
+/// follow the order of the declarations that reference them.
+#[derive(Debug, Eq, PartialEq)]
+pub struct SettlementTables {
+    pub accounts: Box<[AccountPlan]>,
+    pub readers: Box<[InstanceId]>,
+    pub claims: Box<[ClaimPlan]>,
+    pub notices: Box<[NoticePlan]>,
+    pub requests: Box<[RequestPlan]>,
+}
+
+/// A validated calendar and fixed ledger topology shared by experiments.
 #[derive(Debug, Eq, PartialEq)]
 pub struct SettlementPlan {
     schedule: SchedulePlan,
     currency: Currency,
     owner: InstanceId,
-    accounts: Box<[AccountPlan]>,
-    claims: Box<[ClaimPlan]>,
-    requests: Box<[RequestPlan]>,
+    tables: SettlementTables,
     max_requests: usize,
-    notice_capacity: usize,
 }
 
 impl SettlementPlan {
-    /// Lowering supplies authorised requests in time, payer and priority order.
-    /// Slots index the ID-sorted account and claim tables.
+    /// Lowering supplies authorised uses in time, payer and priority order.
+    /// The semantic checker owns permissions and notice identity validation.
     pub fn from_parts(
         schedule: SchedulePlan,
         currency: Currency,
         owner: InstanceId,
         request_inbox: InboxId,
-        accounts: Box<[AccountPlan]>,
-        claims: Box<[ClaimPlan]>,
-        requests: Box<[RequestPlan]>,
+        tables: SettlementTables,
     ) -> Option<Self> {
-        if accounts.iter().any(|a| a.opening_minor < 0)
+        let accounts = &tables.accounts;
+        let claims = &tables.claims;
+        if [accounts.len(), claims.len(), schedule.deliveries().len()]
+            .into_iter()
+            .any(|len| u32::try_from(len).is_err())
             || accounts.windows(2).any(|p| p[0].id >= p[1].id)
             || claims.windows(2).any(|p| p[0].id >= p[1].id)
             || claims.iter().any(|c| {
                 c.payer == c.payee
                     || c.amount_minor <= 0
-                    || c.payer.0 >= accounts.len()
-                    || c.payee.0 >= accounts.len()
+                    || c.payer.index() >= accounts.len()
+                    || c.payee.index() >= accounts.len()
             })
-            || !valid_requests(&schedule, owner, request_inbox, &claims, &requests)
+            || !accounts
+                .iter()
+                .filter_map(|a| a.reader.map(ReaderSlot::index))
+                .eq(0..tables.readers.len())
+            || !claims
+                .iter()
+                .filter_map(|c| c.notice.map(NoticeSlot::index))
+                .eq(0..tables.notices.len())
         {
             return None;
         }
-        let max_requests = requests
-            .chunk_by(|a, b| a.at == b.at)
-            .map(<[_]>::len)
-            .max()
-            .unwrap_or(0);
-        let notice_capacity = claims.iter().filter(|c| c.notice.is_some()).count();
+        let max_requests = validate_requests(&schedule, owner, request_inbox, &tables)?;
         Some(Self {
             schedule,
             currency,
             owner,
-            accounts,
-            claims,
-            requests,
+            tables,
             max_requests,
-            notice_capacity,
         })
     }
+
     pub fn schedule(&self) -> &SchedulePlan {
         &self.schedule
     }
@@ -106,53 +109,56 @@ impl SettlementPlan {
     pub fn owner(&self) -> InstanceId {
         self.owner
     }
+    pub fn tables(&self) -> &SettlementTables {
+        &self.tables
+    }
     pub fn accounts(&self) -> &[AccountPlan] {
-        &self.accounts
+        &self.tables.accounts
     }
     pub fn claims(&self) -> &[ClaimPlan] {
-        &self.claims
+        &self.tables.claims
     }
     pub fn requests(&self) -> &[RequestPlan] {
-        &self.requests
+        &self.tables.requests
     }
     pub fn max_requests(&self) -> usize {
         self.max_requests
     }
     pub fn notice_capacity(&self) -> usize {
-        self.notice_capacity
+        self.tables.notices.len()
     }
     pub fn account_slot(&self, id: AccountId) -> Option<AccountSlot> {
-        self.accounts
+        self.accounts()
             .binary_search_by_key(&id, |a| a.id)
             .ok()
-            .map(AccountSlot)
+            .and_then(AccountSlot::new)
     }
     pub fn claim_slot(&self, id: ClaimId) -> Option<ClaimSlot> {
-        self.claims
+        self.claims()
             .binary_search_by_key(&id, |c| c.id)
             .ok()
-            .map(ClaimSlot)
+            .and_then(ClaimSlot::new)
     }
     pub fn allocated_bytes(&self) -> usize {
         self.schedule.allocated_bytes()
             + size_of_val(self.accounts())
             + size_of_val(self.claims())
             + size_of_val(self.requests())
+            + size_of_val(&*self.tables.readers)
+            + size_of_val(&*self.tables.notices)
     }
 }
 
-// Ensure every posting has exactly one matching external use. The semantic
-// checker owns source permissions, currency, route and notice declarations.
-fn valid_requests(
+// Strict order makes repeated uses of one delivery impossible. Together
+// with membership and equal counts this proves exact calendar coverage.
+fn validate_requests(
     schedule: &SchedulePlan,
     owner: InstanceId,
     inbox: InboxId,
-    claims: &[ClaimPlan],
-    requests: &[RequestPlan],
-) -> bool {
-    let offsets = schedule.inbox_offsets(owner, inbox);
-    if offsets.len() != requests.len() {
-        return false;
+    tables: &SettlementTables,
+) -> Option<usize> {
+    if schedule.inbox_offsets(owner, inbox).len() != tables.requests.len() {
+        return None;
     }
     let mut previous: Option<(
         LogicalInstant,
@@ -161,37 +167,35 @@ fn valid_requests(
         ClaimSlot,
         DeliveryId,
     )> = None;
-    for r in requests {
-        let Some(c) = claims.get(r.claim.0) else {
-            return false;
-        };
-        let key = (r.at, c.payer, c.priority, r.claim, r.delivery);
-        if let Some(last) = previous {
-            if last >= key {
-                return false;
+    let mut width = 0;
+    let mut maximum = 0;
+    for r in &tables.requests {
+        let c = tables.claims.get(r.claim.index())?;
+        let d = schedule.deliveries().get(r.delivery.index())?;
+        if d.recipient != owner
+            || d.inbox != inbox
+            || d.rank.is_some()
+            || d.payload != EventPayload::Claim(c.id)
+        {
+            return None;
+        }
+        let key = (d.available, c.payer, c.priority, r.claim, d.id);
+        if let Some((at, payer, priority, claim, id)) = previous {
+            if (at, payer, priority, claim, id) >= key {
+                return None;
             }
-            if last.0 == r.at
-                && last.1 == c.payer
-                && last.3 != r.claim
-                && (last.2.is_none() || last.2 == c.priority)
+            if at != d.available {
+                width = 0;
+            } else if payer == c.payer
+                && claim != r.claim
+                && (priority.is_none() || priority == c.priority)
             {
-                return false;
+                return None;
             }
         }
         previous = Some(key);
-        let Ok(i) = offsets.binary_search_by_key(&(r.at, r.delivery), |&offset| {
-            let d = &schedule.deliveries()[offset];
-            (d.available, d.id)
-        }) else {
-            return false;
-        };
-        let d = &schedule.deliveries()[offsets[i]];
-        if d.rank.is_some()
-            || d.occurrence != r.occurrence
-            || d.payload != EventPayload::Claim(c.id)
-        {
-            return false;
-        }
+        width += 1;
+        maximum = maximum.max(width);
     }
-    true
+    Some(maximum)
 }

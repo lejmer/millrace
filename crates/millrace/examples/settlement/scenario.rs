@@ -5,8 +5,8 @@ use millrace::{
     AccountId, AccountIr, BinaryOperator, BytecodeBackend, ClaimId, ClaimIr, Column, ColumnData,
     ColumnId, Currency, DeliveryId, DeliveryIr, DeliveryPlan, EventPayload, EventType,
     ExpressionId, ExpressionIr, InboxId, InboxIr, InboxPolicy, InputId, InstanceId, LedgerIr,
-    LogicalInstant, ModelBuilder, NoticeIr, OccurrenceId, OccurrenceIr, OperandIr, PreparedModel,
-    QuantityType, RootId, Selection, SettlementRun, Target, Unit, compile_output,
+    LogicalInstant, ModelBuilder, NoticeIr, OccurrenceId, OccurrenceIr, OpeningBalances, OperandIr,
+    PreparedModel, QuantityType, RootId, Selection, SettlementRun, Target, Unit, compile_output,
     compile_settlement,
 };
 
@@ -195,7 +195,9 @@ pub fn evaluate(timing: Timing) -> Result<Observation, Box<dyn Error>> {
         },
     )
     .map_err(|e| format!("preparation failed {e:?}"))?;
-    let mut queue = SettlementRun::new(&plan);
+    let ledger = model.as_ir().ledger.as_ref().ok_or("missing ledger")?;
+    let opening = OpeningBalances::bind(&plan, ledger.currency, ledger.openings())?;
+    let mut queue = SettlementRun::new(&opening);
     let mut shortfall = None;
     let mut notice_at = None;
     while let Some(batch) = queue.stage_next(u64::MAX)? {

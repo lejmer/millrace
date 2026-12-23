@@ -14,6 +14,11 @@ pub struct LedgerIr {
 }
 
 impl LedgerIr {
+    /// Authored defaults in the stable account order used for binding.
+    pub fn openings(&self) -> impl ExactSizeIterator<Item = (AccountId, i64)> + '_ {
+        self.accounts.iter().map(|(&id, a)| (id, a.opening_minor))
+    }
+
     pub fn new(currency: Currency, requests: InboxId) -> Self {
         Self {
             currency,

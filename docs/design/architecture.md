@@ -609,6 +609,15 @@ The immutable plan checks that requests correspond to calendar deliveries
 in the required posting order. Its low-level constructor assumes validated
 source permissions and notice routes.
 
+M2.2.1b keeps the opening amounts in a separate
+[experiment binding](../../crates/millrace-accounting/src/opening.rs).
+The semantic model supplies validated defaults. The binding checks the
+ledger currency, exact account sequence and nonnegative amounts before
+lending the plan to a run. Rebinding cash preserves the calendar and
+topology. Changing routing, currency or priority requires a new plan.
+[Compact tables](storage.md#settlement-layout-in-m221b) preserve public
+IDs and use checked slots only within a single plan revision.
+
 [Accounting](../../crates/millrace-accounting/src/ledger.rs) stages signed
 postings, reconciles the touched accounts and lends a checked write set
 to the [runtime](../../crates/millrace-runtime/src/settlement.rs).
@@ -692,7 +701,7 @@ is prohibited. If ownership needs to change, revise this contract and the
 | `millrace-bytecode-verifier` | Register initialisation, bounds, types and control-flow verification |
 | `millrace-vm` | Backend adapter, preparation and vector execution of verified programs |
 | `millrace-storage` | Typed population columns, instance IDs, block views and result buffers. Future relationship indexes, slots and active sets. |
-| `millrace-accounting` | Ledger state, settlement rules, checked postings and reconciliation |
+| `millrace-accounting` | Opening balance binding, ledger state, settlement rules, checked postings and reconciliation |
 | `millrace-runtime` | Per-run workers, activation, atomic publication, discrete time, external calendars and conditional notices. Future general scheduling, solver coordination, replay and checkpoints. |
 | `millrace-expression-evaluator` | Pure, demand-driven evaluation of a plan for one set of bindings, including realised dependencies |
 | `millrace-protocol` | Versioned result views, decision explanations and JSON export. Future observations and commands. |

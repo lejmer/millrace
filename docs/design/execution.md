@@ -112,6 +112,11 @@ collecting request inbox owns the ledger. Only authorised sources can
 submit requests there. The owner and an optional reader per account can
 read its committed balance. The host supplies the participant identity.
 
+Bind cash with `OpeningBalances::bind` before starting a settlement run.
+A binding borrows exactly one plan. Runs copy the amounts once and may
+outlive the binding. Changing the opening can change which claims settle
+and which notices are issued. The plan's calendar remains unchanged.
+
 1. Freeze all external deliveries and issued notices due at the least
    instant. Every checker reads the opening state, even when a payment
    is due in this batch.

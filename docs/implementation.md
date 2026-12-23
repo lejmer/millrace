@@ -1,7 +1,7 @@
 # Millrace implementation plan
 
-**Status** · M2.2.1a complete. Next is M2.2.1b, compact plan tables and
-reusable initial conditions. Finish the [storage review](#m221-storage-and-computational-costs)
+**Status** · M2.2.1b complete. Next is M2.2.1c, conditional
+scheduling. Finish the [storage review](#m221-storage-and-computational-costs)
 before M2.3.
 
 The first proof of concept answers one question. **Can Millrace derive when
@@ -1354,7 +1354,7 @@ cover variation in the other dimensions of work and private storage.
 | Step | Scope | Acceptance |
 | --- | --- | --- |
 | M2.2.1a complete | Define ownership, operation costs and baselines | Measure inactive claims, notice density, queue depth, batch width, affected accounts and simultaneous runs. Verify economic results and abort behaviour. |
-| M2.2.1b | Compact plan tables and separate initial conditions | Bind different openings to one compatible plan. Reject mismatches and index overflow. Compare retained bytes, validation traffic and lookup costs. |
+| M2.2.1b complete | Compact plan tables and separate initial conditions | Bind different openings to one compatible plan. Reject mismatches and index overflow. Compare retained bytes, validation traffic and lookup costs. |
 | M2.2.1c | Conditional scheduling | Remove full per-declaration message reservations. Preserve actual occurrence, inbox authority, ordering and abort semantics. Define how future dynamic events join the due set. |
 | M2.2.1d | Ledger and transaction scratch | Compare grouped and sparse posting costs. Check mixed acceptance, conservation, overflow and rollback without population scans. |
 | M2.2.1e | Numerical representations and observation | Review Expression IR, plan inputs, bytecode, VM, population and evidence. Measure repeated deadline checks including input binding and publication. |
@@ -1377,6 +1377,36 @@ The benchmark exposes the costs of notice reservation, temporary identity
 sets during validation and maximum batch width. The engine is unchanged.
 Both workspace profiles passed 95 tests, with the nine opt-in release
 measurements run separately.
+
+#### M2.2.1b verification
+
+The [compact plan](design/storage.md#settlement-layout-in-m221b) separates
+initial cash from the ledger schema. Bind authored or alternate openings
+to a plan, then start independent runs from each checked binding.
+The [C7 example](../crates/millrace/examples/settlement/scenario.rs) and
+[settlement suite](../crates/millrace/tests/settlement.rs) exercise this
+path. A repeated request that succeeds after an earlier refusal retains
+the exact successful delivery instant. Tests cover invalid openings, slot
+bounds, malformed tables and deterministic notice collision diagnostics.
+
+```sh
+git log -1 --format=%H --fixed-strings --grep="Compact M2.2.1b settlement plans and bind reusable opening balances"
+cargo run --locked --release -p millrace --example settlement
+cargo test --locked --workspace
+cargo test --locked --release --workspace
+cargo test --locked --release -p millrace --test bytecode --test reference -- --ignored --test-threads=1
+cargo bench --locked -p millrace --bench storage
+cargo bench --locked -p millrace --bench settlement
+cargo bench --locked -p millrace --bench allocations
+```
+
+Debug and release each passed 102 tests. The nine opt-in release checks
+passed separately. The [release comparison](benchmarks/compact-settlement.md)
+covers the original 33 configurations and three with shuffled notice IDs.
+One million scheduled claims without notices take 152 MB shared and
+4 MB private with two accounts. The extra initial binding pass and
+the remaining 288 bytes per declared notice per run are reported
+separately. Reducing the latter is the next step.
 
 ## M3. From assumptions to a generated hypothesis
 

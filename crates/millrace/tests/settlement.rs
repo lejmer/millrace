@@ -1,8 +1,9 @@
 use millrace::{
     AccountId, AccountIr, ClaimId, ClaimIr, Currency, DeliveryId, DeliveryIr, EventPayload,
     EventType, InboxId, InboxIr, InboxPolicy, InstanceId, LedgerError, LedgerIr, LogicalInstant,
-    ModelBuilder, ModelIr, NoticeIr, OccurrenceId, OccurrenceIr, PostingError, SettlementRun,
-    SettlementStatus, compile_settlement, lower_to_settlement_plan, validate_settlement,
+    ModelBuilder, ModelIr, NoticeIr, OccurrenceId, OccurrenceIr, OpeningBalances, OpeningError,
+    PostingError, SettlementPlan, SettlementRun, SettlementStatus, SettlementTables,
+    compile_settlement, lower_to_settlement_plan, validate_settlement,
 };
 
 const LEDGER: InstanceId = InstanceId(1);
@@ -106,6 +107,12 @@ fn c7() -> ClaimIr {
     }
 }
 
+fn start<'p>(plan: &'p SettlementPlan, model: &ModelIr) -> SettlementRun<'p> {
+    let ledger = model.ledger.as_ref().unwrap();
+    let opening = OpeningBalances::bind(plan, ledger.currency, ledger.openings()).unwrap();
+    SettlementRun::new(&opening)
+}
+
 fn cash(run: &SettlementRun<'_>) -> [i64; 3] {
     [BUYER, FUND, THIRD].map(|id| run.balance(LEDGER, id).unwrap())
 }
@@ -124,7 +131,7 @@ fn abort_then_retry_discharges_once_and_publishes_one_authorised_notice() {
         plan,
         lower_to_settlement_plan(&validate_settlement(&ir).unwrap())
     );
-    let mut run = SettlementRun::new(&plan);
+    let mut run = start(&plan, &ir);
     assert!(run.stage_next(0).unwrap().is_none());
     {
         let attempt = run.stage_next(1).unwrap().unwrap();
@@ -183,14 +190,14 @@ fn abort_then_retry_discharges_once_and_publishes_one_authorised_notice() {
     );
     assert_eq!((run.pending(), run.sequence()), (0, 4));
     assert_eq!(cash(&run), [3_000, 11_000, 0]);
-    assert_eq!(cash(&SettlementRun::new(&plan)), [8_000, 6_000, 0]);
+    assert_eq!(cash(&start(&plan, &ir)), [8_000, 6_000, 0]);
 }
 
 #[test]
 fn insufficient_cash_commits_a_refusal_without_discharge_or_notification() {
     let ir = model([4_999, 6_000, 0], &[(C7, c7())], &[(1, C7, 1), (2, C7, 1)]);
     let plan = compile_settlement(&ir).unwrap();
-    let mut run = SettlementRun::new(&plan);
+    let mut run = start(&plan, &ir);
     let batch = run.stage_next(1).unwrap().unwrap().commit();
     assert_eq!(batch.accounts_touched(), 0);
     assert_eq!(
@@ -238,12 +245,13 @@ fn competing_withdrawals_require_unique_priorities_and_ignore_insertion_and_id_o
         (0, 1, [3_000, 7_000, 0], C7, C8, 5_000),
         (1, 0, [5_000, 0, 5_000], C8, C7, 7_000),
     ] {
-        let plan = compile_settlement(&build(Some(a), Some(b), &requests)).unwrap();
+        let ir = build(Some(a), Some(b), &requests);
+        let plan = compile_settlement(&ir).unwrap();
         assert_eq!(
             plan,
             compile_settlement(&build(Some(a), Some(b), &[requests[1], requests[0]])).unwrap()
         );
-        let mut run = SettlementRun::new(&plan);
+        let mut run = start(&plan, &ir);
         let batch = run.stage_next(1).unwrap().unwrap().commit();
         assert_eq!(batch.outcomes()[0].claim, winner);
         assert_eq!(
@@ -283,7 +291,7 @@ fn credits_add_but_cannot_fund_another_payment_until_the_next_batch() {
         .available
         .batch = 1;
     let plan = compile_settlement(&ir).unwrap();
-    let mut run = SettlementRun::new(&plan);
+    let mut run = start(&plan, &ir);
     assert_eq!(
         run.stage_next(1)
             .unwrap()
@@ -323,7 +331,7 @@ fn overflow_after_staging_leaves_the_previous_commit_and_due_work_intact() {
         &[(1, C7, 1), (2, C8, 5), (3, c9, 5)],
     );
     let plan = compile_settlement(&ir).unwrap();
-    let mut run = SettlementRun::new(&plan);
+    let mut run = start(&plan, &ir);
     let paid = run.stage_next(1).unwrap().unwrap().commit().outcomes()[0];
     for _ in 0..2 {
         assert!(matches!(
@@ -351,7 +359,7 @@ fn only_the_final_balance_must_fit_the_minor_unit_type() {
         &[(1, C7, 1), (2, C8, 1)],
     );
     let plan = compile_settlement(&ir).unwrap();
-    let mut run = SettlementRun::new(&plan);
+    let mut run = start(&plan, &ir);
     run.stage_next(1).unwrap().unwrap().commit();
     assert_eq!(cash(&run), [0, i64::MAX, 5_000]);
 }
@@ -360,7 +368,7 @@ fn only_the_final_balance_must_fit_the_minor_unit_type() {
 fn notice_time_is_checked_when_a_payment_would_actually_issue_it() {
     let ir = model([8_000, 6_000, 0], &[(C7, c7())], &[(1, C7, 5)]);
     let plan = compile_settlement(&ir).unwrap();
-    let mut run = SettlementRun::new(&plan);
+    let mut run = start(&plan, &ir);
     assert!(matches!(
         run.stage_next(5),
         Err(PostingError::InvalidNoticeTime { claim: C7, .. })
@@ -446,16 +454,210 @@ fn structural_boundary_rejects_reordered_or_unrelated_requests() {
             plan.currency(),
             plan.owner(),
             REQUEST,
-            plan.accounts().into(),
-            plan.claims().into(),
-            requests.into_boxed_slice(),
+            SettlementTables {
+                accounts: plan.accounts().into(),
+                readers: plan.tables().readers.clone(),
+                claims: plan.claims().into(),
+                notices: plan.tables().notices.clone(),
+                requests: requests.into_boxed_slice(),
+            },
         )
     };
     let mut requests = plan.requests().to_vec();
     requests.reverse();
     assert!(rebuild(requests).is_none());
     let mut requests = plan.requests().to_vec();
-    requests[1].occurrence = OccurrenceId(1);
+    requests[1].delivery = requests[0].delivery;
     assert!(rebuild(requests).is_none());
     assert!(rebuild(vec![]).is_none());
+}
+
+#[test]
+fn shared_plan_accepts_distinct_openings_and_preserves_run_isolation() {
+    let ir = model([8_000, 6_000, 0], &[(C7, c7())], &[(1, C7, 1)]);
+    let plan = compile_settlement(&ir).unwrap();
+    let poor = model([4_999, 6_000, 0], &[(C7, c7())], &[(1, C7, 1)]);
+    assert_eq!(plan, compile_settlement(&poor).unwrap());
+    let defaults = ir.ledger.as_ref().unwrap();
+    let rich = OpeningBalances::bind(&plan, defaults.currency, defaults.openings()).unwrap();
+    let alternative = OpeningBalances::bind(
+        &plan,
+        Currency::SEK,
+        [(BUYER, 4_999), (FUND, 6_000), (THIRD, 0)],
+    )
+    .unwrap();
+    assert!(std::ptr::eq(rich.plan(), alternative.plan()));
+    assert_eq!(alternative.allocated_bytes(), 3 * size_of::<i64>());
+    let mut paid = SettlementRun::new(&rich);
+    let mut refused = SettlementRun::new(&alternative);
+    paid.stage_next(1).unwrap().unwrap().commit();
+    assert_eq!(cash(&refused), [4_999, 6_000, 0]);
+    refused.stage_next(1).unwrap().unwrap().commit();
+    assert_eq!(cash(&paid), [3_000, 11_000, 0]);
+    assert_eq!((paid.outstanding(C7), paid.pending()), (Some(0), 1));
+    assert_eq!(
+        (refused.outstanding(C7), refused.pending()),
+        (Some(5_000), 0)
+    );
+    assert_eq!(cash(&SettlementRun::new(&rich)), [8_000, 6_000, 0]);
+}
+
+#[test]
+fn opening_binding_checks_currency_domain_and_exact_identity_order() {
+    let ir = model([0, 0, 0], &[], &[]);
+    let plan = compile_settlement(&ir).unwrap();
+    let invalid = |rows: &[(AccountId, i64)]| {
+        OpeningBalances::bind(&plan, Currency::SEK, rows.iter().copied()).unwrap_err()
+    };
+    assert_eq!(
+        OpeningBalances::bind(&plan, Currency::EUR, []).unwrap_err(),
+        OpeningError::Currency {
+            expected: Currency::SEK,
+            actual: Currency::EUR
+        }
+    );
+    assert_eq!(
+        invalid(&[(BUYER, 1), (FUND, 2)]),
+        OpeningError::Missing(THIRD)
+    );
+    assert_eq!(
+        invalid(&[(BUYER, 1), (BUYER, 2), (THIRD, 3)]),
+        OpeningError::Unexpected {
+            expected: FUND,
+            actual: BUYER
+        }
+    );
+    assert_eq!(
+        invalid(&[(FUND, 1), (BUYER, 2), (THIRD, 3)]),
+        OpeningError::Unexpected {
+            expected: BUYER,
+            actual: FUND
+        }
+    );
+    assert_eq!(
+        invalid(&[(BUYER, 1), (AccountId(2), 2), (THIRD, 3)]),
+        OpeningError::Unexpected {
+            expected: FUND,
+            actual: AccountId(2)
+        }
+    );
+    assert_eq!(
+        invalid(&[(BUYER, 1), (FUND, 2), (THIRD, 3), (BUYER, 1)]),
+        OpeningError::Extra(BUYER)
+    );
+    assert_eq!(
+        invalid(&[(BUYER, 1), (FUND, 2), (THIRD, -1)]),
+        OpeningError::Negative(THIRD)
+    );
+}
+
+#[test]
+fn settlement_time_is_the_successful_delivery_even_after_refusal_and_delay() {
+    let mut ir = model(
+        [0, 6_000, 5_000],
+        &[(C7, c7()), (C8, claim(THIRD, BUYER, 5_000, None))],
+        &[(1, C7, 1), (2, C8, 2)],
+    );
+    let delayed = DeliveryIr {
+        occurrence: OccurrenceId(1),
+        inbox: REQUEST,
+        available: LogicalInstant {
+            second: 2,
+            batch: 1,
+        },
+        rank: None,
+    };
+    ir.schedule.deliveries.insert(DeliveryId(u64::MAX), delayed);
+    let plan = compile_settlement(&ir).unwrap();
+    let mut run = start(&plan, &ir);
+    run.stage_next(1).unwrap().unwrap().commit();
+    assert_eq!(run.settled_at(C7), None);
+    run.stage_next(2).unwrap().unwrap().commit();
+    let result = run.stage_next(2).unwrap().unwrap().commit().outcomes()[0];
+    assert_eq!(
+        (result.delivery, result.occurrence),
+        (DeliveryId(u64::MAX), OccurrenceId(1))
+    );
+    assert_eq!(run.settled_at(C7), Some(delayed.available));
+    let notice = run
+        .stage_next(5)
+        .unwrap()
+        .unwrap()
+        .commit()
+        .inbox(POLICY, NOTICE)[0];
+    assert_eq!(notice.occurred, delayed.available);
+}
+
+#[test]
+fn bulk_notice_checks_choose_the_first_failure_in_declaration_order() {
+    let notices = |pairs: &[(u64, u64)]| {
+        let claims: Vec<_> = pairs
+            .iter()
+            .enumerate()
+            .map(|(i, &(event, delivery))| {
+                let route = NoticeIr {
+                    delivery: DeliveryId(delivery),
+                    ..notice(event, 5)
+                };
+                (
+                    ClaimId(i as u64),
+                    ClaimIr {
+                        notice: Some(route),
+                        ..c7()
+                    },
+                )
+            })
+            .collect();
+        model([1, 1, 1], &claims, &[])
+    };
+    let error = |ir: &ModelIr| compile_settlement(ir).unwrap_err();
+    // The highest ID collides first. An occurrence wins a same-claim tie.
+    assert_eq!(
+        error(&notices(&[(50, 90), (50, 90), (1, 3), (1, 3)])),
+        LedgerError::DuplicateOccurrence(OccurrenceId(50))
+    );
+    assert_eq!(
+        error(&notices(&[(50, 90), (51, 90), (50, 3), (1, 3)])),
+        LedgerError::DuplicateDelivery(DeliveryId(90))
+    );
+    let mut ir = notices(&[(1, 1), (2, 2), (2, 3)]);
+    ir.ledger
+        .as_mut()
+        .unwrap()
+        .claims
+        .get_mut(&ClaimId(1))
+        .unwrap()
+        .amount_minor = 0;
+    assert_eq!(error(&ir), LedgerError::InvalidAmount(ClaimId(1)));
+}
+
+#[test]
+fn structural_boundary_rejects_missing_routes_and_out_of_range_slots() {
+    let ir = model([8_000, 6_000, 0], &[(C7, c7())], &[(1, C7, 1)]);
+    let plan = compile_settlement(&ir).unwrap();
+    let rebuild = |edit: fn(&mut SettlementTables)| {
+        let mut tables = SettlementTables {
+            accounts: plan.accounts().into(),
+            claims: plan.claims().into(),
+            requests: plan.requests().into(),
+            readers: plan.tables().readers.clone(),
+            notices: plan.tables().notices.clone(),
+        };
+        edit(&mut tables);
+        SettlementPlan::from_parts(
+            millrace::compile_schedule(&ir).unwrap(),
+            plan.currency(),
+            plan.owner(),
+            REQUEST,
+            tables,
+        )
+    };
+    assert_eq!(rebuild(|_| {}).as_ref(), Some(&plan));
+    assert!(rebuild(|t| t.readers = Box::new([])).is_none());
+    assert!(rebuild(|t| t.notices = Box::new([])).is_none());
+    assert!(rebuild(|t| t.claims[0].payer = millrace::AccountSlot::new(3).unwrap()).is_none());
+    assert!(rebuild(|t| t.requests[0].claim = millrace::ClaimSlot::new(1).unwrap()).is_none());
+    assert!(
+        rebuild(|t| t.requests[0].delivery = millrace::DeliverySlot::new(1).unwrap()).is_none()
+    );
 }

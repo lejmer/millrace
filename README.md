@@ -56,8 +56,23 @@ Only successful settlement issues the policy's 16:02 notice.
 
 Declare a single-currency `LedgerIr` with accounts, claims and a request
 inbox using `ModelBuilder::declare_ledger`. Compile the ledger and calendar
-together with `compile_settlement(model.as_ir())`. Each
-`SettlementRun::new(&plan)` owns its balances and pending deliveries.
+together. Bind opening cash once per experiment and reuse that binding
+for independent runs.
+
+```rust
+use millrace::{OpeningBalances, SettlementRun, compile_settlement};
+
+let plan = compile_settlement(model.as_ir())?;
+let ledger = model.as_ir().ledger.as_ref().expect("compiled ledger");
+let opening = OpeningBalances::bind(&plan, ledger.currency, ledger.openings())?;
+let mut run = SettlementRun::new(&opening);
+```
+
+To vary cash without recompiling, supply another currency-checked sequence
+of `(AccountId, i64)` rows in ascending account ID order to the same plan.
+Each account needs exactly one nonnegative amount in minor units.
+Each run owns its balances and pending deliveries.
+
 Use `stage_next(through_second)?` to read authorised opening cash and
 due messages. Drop the attempt to retry or call `commit()` to publish
 the whole batch. See the [posting rules](docs/design/execution.md#atomic-settlement)
@@ -251,9 +266,9 @@ without changing economic outcomes.
 The [storage contract](docs/design/storage.md) defines which data runs
 share and how to measure private state, temporary work and evidence.
 Run `cargo bench --locked -p millrace --bench storage` to reproduce the
-[settlement storage baseline](docs/benchmarks/storage.md). The full probe
-includes one million claims and takes substantial memory. The reference
-run peaked at about 858 MB of process working set.
+[settlement storage comparison](docs/benchmarks/compact-settlement.md).
+The full probe includes one million claims. The M2.2.1b run peaked at
+about 729 MB of process working set.
 
 The fund model runs headlessly.
 A separate client in any language should be able to explore the graph, replay

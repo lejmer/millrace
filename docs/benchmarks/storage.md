@@ -6,6 +6,10 @@ requests. With a million claims, the shared plan retains 96 MB of claim
 rows even when none declare a notice. These are separate costs. Fixing
 one leaves the other intact.
 
+See the [M2.2.1b comparison](compact-settlement.md) for compact tables
+and the current probe. The commands below reproduce the original layout
+at [43b2e9e](https://github.com/lejmer/millrace/commit/43b2e9ecd1e5916fed108f76136ce53931870e56).
+
 ## Reproduction
 
 Run the [storage probe](../../crates/millrace/benches/storage.rs) from the
