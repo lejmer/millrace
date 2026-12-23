@@ -409,3 +409,139 @@ fn scalar_inbox_rejects_simultaneous_updates_instead_of_choosing_by_id() {
     }
     assert_eq!(queue.inbox(FUND, POLICY).len(), 2);
 }
+
+#[test]
+fn failed_or_abandoned_check_preserves_both_publications_and_can_retry() {
+    use millrace::{
+        ActivationError, ArithmeticError, BytecodeBackend, Column, ColumnId, EvalError,
+        OpeningBalances, PreparedModel, RESULT_VERSION, Selection, SettlementRun, Target,
+        compile_output, compile_settlement, project_results,
+    };
+    use scenario::{CASH, SHORTFALL, bind_checker, load_checker};
+
+    let model = scenario::build(Timing {
+        settlement: at(DEADLINE, 0),
+        check_batch: 0,
+        notice: at(DEADLINE + 1, 0),
+    })
+    .unwrap();
+    let ledger = model.as_ir().ledger.as_ref().unwrap();
+    let plan = compile_settlement(model.as_ir()).unwrap();
+    let opening = OpeningBalances::bind(&plan, ledger.currency, ledger.openings()).unwrap();
+    let mut queue = SettlementRun::new(&opening);
+    let expression = compile_output(model.as_ir(), SHORTFALL).unwrap();
+    let prepared = PreparedModel::prepare(
+        &expression,
+        &BytecodeBackend {
+            instruction_limit: 16,
+        },
+        Target {
+            max_lanes: 1.try_into().unwrap(),
+        },
+    )
+    .unwrap();
+    let mut checker = bind_checker(&prepared, 1, 3).unwrap();
+    let one = Selection::Dense { start: 0, count: 1 };
+    checker.activate(one).unwrap();
+    let prior = project_results(&checker, RESULT_VERSION)
+        .unwrap()
+        .explain(0)
+        .unwrap();
+    let before = (queue.pending(), queue.sequence(), queue.next_instant());
+    // A real arithmetic error occurs after the transfer has been staged.
+    load_checker(&mut checker, 6000, i64::MIN).unwrap();
+    for _ in 0..2 {
+        let payment = queue.stage_next(DEADLINE).unwrap().unwrap();
+        assert!(matches!(
+            payment.stage_check(&mut checker, one),
+            Err(ActivationError::Evaluation(EvalError::Arithmetic {
+                reason: ArithmeticError::Overflow,
+                ..
+            }))
+        ));
+        assert_eq!(
+            (queue.pending(), queue.sequence(), queue.next_instant()),
+            before
+        );
+        assert!(queue.latest().is_none());
+        assert_eq!(queue.balance(scenario::CHECKER, scenario::FUND), Some(6000));
+        assert_eq!(
+            project_results(&checker, RESULT_VERSION)
+                .unwrap()
+                .explain(0)
+                .unwrap(),
+            prior
+        );
+    }
+
+    let payment = queue.stage_next(DEADLINE).unwrap().unwrap();
+    let cash = payment.balance(scenario::CHECKER, scenario::FUND).unwrap();
+    let mail = payment
+        .inbox(scenario::CHECKER, scenario::DUE)
+        .next()
+        .unwrap();
+    load_checker(&mut checker, cash, scenario::amount(&mail)).unwrap();
+    // No cleanup is required to restore the previous evidence.
+    let _ = std::mem::ManuallyDrop::new(
+        payment
+            .stage_check(&mut checker, Selection::Sparse(&[0]))
+            .unwrap(),
+    );
+    assert_eq!(
+        (queue.pending(), queue.sequence(), queue.next_instant()),
+        before
+    );
+    assert_eq!(
+        project_results(&checker, RESULT_VERSION)
+            .unwrap()
+            .explain(0)
+            .unwrap(),
+        prior
+    );
+    checker.reset_worker();
+
+    let (paid, check) = queue
+        .stage_next(DEADLINE)
+        .unwrap()
+        .unwrap()
+        .stage_check(&mut checker, one)
+        .unwrap()
+        .commit();
+    assert_eq!((paid.sequence(), check.sequence()), (1, 2));
+    assert!(matches!(
+        check.column(SHORTFALL),
+        Some(Column::Integer([4000]))
+    ));
+    assert!(matches!(
+        check.input(ColumnId(CASH.0)),
+        Some(Column::Integer([6000]))
+    ));
+    assert_eq!(
+        queue.balance(scenario::CHECKER, scenario::FUND),
+        Some(11000)
+    );
+    let evidence = project_results(&checker, RESULT_VERSION)
+        .unwrap()
+        .explain(0)
+        .unwrap();
+    load_checker(&mut checker, 11000, 10000).unwrap();
+    let notice = queue.stage_next(DEADLINE + 1).unwrap().unwrap();
+    assert_eq!(notice.inbox(scenario::POLICY, scenario::NOTICE).len(), 1);
+    assert!(matches!(
+        notice.stage_check(&mut checker, Selection::Sparse(&[1])),
+        Err(ActivationError::Evaluation(EvalError::InvalidRow {
+            lane: 0
+        }))
+    ));
+    assert_eq!(queue.latest().unwrap().sequence(), 1);
+    assert_eq!(
+        project_results(&checker, RESULT_VERSION)
+            .unwrap()
+            .explain(0)
+            .unwrap(),
+        evidence
+    );
+    let notice = queue.stage_next(DEADLINE + 1).unwrap().unwrap().commit();
+    assert_eq!(notice.inbox(scenario::POLICY, scenario::NOTICE).len(), 1);
+    assert_eq!(queue.pending(), 0);
+}

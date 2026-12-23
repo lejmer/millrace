@@ -11,15 +11,15 @@ use millrace_symbols::{BindingSource, NumberDomain, ScalarValue, ValueType};
 
 use crate::register::{Bank, Element, Registers};
 
-pub(super) struct Layout {
+pub(super) struct Layout<'plan> {
     pub banks: BytecodeRegisters,
-    pub columns: Vec<Input>,
+    pub columns: Vec<Input<'plan>>,
     pub outputs: Vec<Output>,
 }
 
-pub(super) struct Input {
+pub(super) struct Input<'plan> {
     id: ColumnId,
-    plan: PlanInput,
+    plan: &'plan PlanInput,
     pub slot: usize,
 }
 
@@ -44,11 +44,14 @@ fn reserve(banks: &mut BytecodeRegisters, ty: ValueType) -> Result<usize, Prepar
     Ok(slot as usize)
 }
 
-impl Layout {
-    pub fn new(plan: &ExecutionPlan, mut banks: BytecodeRegisters) -> Result<Self, PrepareError> {
+impl<'plan> Layout<'plan> {
+    pub fn new(
+        plan: &'plan ExecutionPlan,
+        mut banks: BytecodeRegisters,
+    ) -> Result<Self, PrepareError> {
         let mut seen = BTreeSet::new();
         let mut columns = Vec::new();
-        for &input in plan.inputs() {
+        for input in plan.inputs() {
             if let BindingSource::Column(id) = input.binding.source
                 && seen.insert(id)
             {
@@ -197,7 +200,7 @@ fn as_ratio(value: Rational) -> ScalarValue {
     }
 }
 
-impl Input {
+impl Input<'_> {
     fn load<T: Element>(
         &self,
         batch: BatchInputs<'_>,

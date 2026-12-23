@@ -1,9 +1,13 @@
 use millrace_accounting::{Ledger, OpeningBalances, PostingError, Postings, SettlementOutcome};
+use millrace_backend::Selection;
 use millrace_core::{AccountId, ClaimId, InboxId, InstanceId};
 use millrace_execution_ir::{DeliveryPlan, NoticeSlot};
 use millrace_symbols::LogicalInstant;
 
-use crate::{EventQueue, StagedBatch, queue::visible};
+use crate::{
+    ActivationError, CommittedBatch, EventQueue, Simulation, StagedBatch,
+    activation::StagedActivation, queue::visible,
+};
 mod issued;
 mod notices;
 pub use notices::SettlementInbox;
@@ -189,6 +193,21 @@ impl<'run, 'plan> SettlementAttempt<'run, 'plan> {
         .inbox(recipient, inbox)
     }
 
+    /// Evaluate a bound numerical check before either publication. The host
+    /// fills its inputs from authorised reads of this attempt's pre-state.
+    #[inline]
+    pub fn stage_check<'check, 'rows>(
+        self,
+        run: &'check mut Simulation<'_>,
+        selection: Selection<'rows>,
+    ) -> Result<CheckedSettlement<'run, 'plan, 'check, 'rows>, ActivationError> {
+        let check = run.stage(selection)?;
+        Ok(CheckedSettlement {
+            settlement: self,
+            check,
+        })
+    }
+
     /// Each claim activates at most once. All checks precede publication.
     #[inline(always)]
     pub fn commit(self) -> SettlementBatch<'run> {
@@ -204,5 +223,22 @@ impl<'run, 'plan> SettlementAttempt<'run, 'plan> {
             notices: self.notices,
             ledger,
         }
+    }
+}
+
+/// A single publication boundary for one settlement and its numerical
+/// check. Neither half can be committed separately through this handle.
+#[must_use]
+pub struct CheckedSettlement<'run, 'plan, 'check, 'rows> {
+    settlement: SettlementAttempt<'run, 'plan>,
+    check: StagedActivation<'check, 'rows>,
+}
+
+impl<'run, 'check> CheckedSettlement<'run, '_, 'check, '_> {
+    /// Both attempts have succeeded. No callbacks or fallible work remain.
+    #[inline]
+    pub fn commit(self) -> (SettlementBatch<'run>, &'check CommittedBatch) {
+        let result = self.check.commit();
+        (self.settlement.commit(), result)
     }
 }

@@ -20,8 +20,8 @@ pub enum ActivationError {
 /// to the run, including when another run shares its prepared model.
 pub struct CommittedBatch {
     sequence: u64,
-    count: usize,
-    data: ResultBuffer,
+    buffers: [ResultBuffer; 2],
+    published: usize,
     inputs: InputSnapshot,
 }
 
@@ -31,7 +31,7 @@ impl CommittedBatch {
     }
 
     pub fn instances(&self) -> &[InstanceId] {
-        &self.data.instances()[..self.count]
+        self.inputs.instances()
     }
 
     /// Committed inputs in result order, independent of subsequent edits.
@@ -40,11 +40,11 @@ impl CommittedBatch {
     }
 
     pub fn columns(&self) -> impl ExactSizeIterator<Item = (RootId, Column<'_>)> {
-        self.data.columns(self.count)
+        self.buffers[self.published].columns(self.instances().len())
     }
 
     pub fn column(&self, root: RootId) -> Option<Column<'_>> {
-        self.data.column(root, self.count)
+        self.buffers[self.published].column(root, self.instances().len())
     }
 }
 
@@ -53,7 +53,6 @@ pub struct Simulation<'model> {
     program: &'model dyn PreparedProgram,
     worker: Box<dyn KernelWorker + 'model>,
     population: Population,
-    staged: ResultBuffer,
     committed: CommittedBatch,
 }
 
@@ -71,11 +70,10 @@ impl<'model> Simulation<'model> {
             program,
             worker: program.create_worker(),
             population,
-            staged,
             committed: CommittedBatch {
                 sequence: 0,
-                count: 0,
-                data,
+                buffers: [data, staged],
+                published: 0,
                 inputs,
             },
         }
@@ -108,8 +106,27 @@ impl<'model> Simulation<'model> {
         &mut self,
         selection: Selection<'_>,
     ) -> Result<&CommittedBatch, ActivationError> {
+        Ok(self.stage(selection)?.commit())
+    }
+
+    #[inline]
+    pub(crate) fn stage<'run, 'rows>(
+        &'run mut self,
+        selection: Selection<'rows>,
+    ) -> Result<StagedActivation<'run, 'rows>, ActivationError> {
+        let sequence = self.evaluate(selection)?;
+        Ok(StagedActivation {
+            population: &self.population,
+            committed: &mut self.committed,
+            selection,
+            sequence,
+        })
+    }
+
+    fn evaluate(&mut self, selection: Selection<'_>) -> Result<u64, ActivationError> {
         let count = selection.lane_count();
-        let capacity = self.staged.capacity();
+        let staged = &mut self.committed.buffers[self.committed.published ^ 1];
+        let capacity = staged.capacity();
         if count > capacity {
             return Err(ActivationError::TooManyLanes {
                 requested: count,
@@ -122,7 +139,6 @@ impl<'model> Simulation<'model> {
             .checked_add(1)
             .ok_or(ActivationError::SequenceExhausted)?;
         let width = self.program.scratch_layout().max_lanes.get();
-        let staged = &mut self.staged;
         let worker = &mut self.worker;
         self.population
             .with_inputs(|instances, columns| {
@@ -137,7 +153,7 @@ impl<'model> Simulation<'model> {
                         },
                         Selection::Sparse(rows) => Selection::Sparse(&rows[offset..end]),
                     };
-                    staged.with_block(offset..end, |ids, outputs| {
+                    staged.with_block(offset..end, |outputs| {
                         let batch = BatchInputs {
                             instances,
                             columns,
@@ -151,12 +167,18 @@ impl<'model> Simulation<'model> {
                                 },
                                 other => other,
                             })?;
-                        for (i, id) in ids.iter_mut().enumerate() {
-                            *id = block
-                                .row(i)
-                                .and_then(|row| instances.get(row))
-                                .copied()
-                                .ok_or(EvalError::InvalidRow { lane: offset + i })?;
+                        // A backend cannot authorise an invalid evidence read.
+                        // Check after evaluation to preserve error precedence.
+                        let rows = instances.len();
+                        let invalid = match block {
+                            Selection::Dense { start, count } => {
+                                let valid = rows.saturating_sub(start);
+                                (valid < count).then_some(valid)
+                            }
+                            Selection::Sparse(indices) => indices.iter().position(|&i| i >= rows),
+                        };
+                        if let Some(i) = invalid {
+                            return Err(EvalError::InvalidRow { lane: offset + i });
                         }
                         Ok::<_, EvalError>(())
                     })?;
@@ -165,12 +187,27 @@ impl<'model> Simulation<'model> {
             })
             .map_err(ActivationError::Evaluation)?;
 
-        // No fallible work below this point. Only this exchange makes a
-        // complete logical batch visible. Old tails stay inaccessible.
-        self.committed.inputs.capture(&self.population, selection);
-        std::mem::swap(&mut self.committed.data, &mut self.staged);
-        self.committed.count = count;
-        self.committed.sequence = sequence;
-        Ok(&self.committed)
+        Ok(sequence)
+    }
+}
+
+/// Keep the selected rows and inputs frozen until publication. Dropping
+/// this borrow leaves the previous evidence and result buffers untouched.
+pub(crate) struct StagedActivation<'run, 'rows> {
+    population: &'run Population,
+    committed: &'run mut CommittedBatch,
+    selection: Selection<'rows>,
+    sequence: u64,
+}
+
+impl<'run> StagedActivation<'run, '_> {
+    #[inline]
+    pub(crate) fn commit(self) -> &'run CommittedBatch {
+        self.committed
+            .inputs
+            .capture(self.population, self.selection);
+        self.committed.published ^= 1;
+        self.committed.sequence = self.sequence;
+        self.committed
     }
 }

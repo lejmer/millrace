@@ -27,6 +27,7 @@ fn main() {
     measure_workers();
     measure_activations();
     measure_observation();
+    measure_retained_capacity();
 }
 
 fn measure_workers() {
@@ -186,5 +187,43 @@ fn measure_activations() {
                 );
             }
         }
+    }
+}
+
+// Own the input fixture outside the measured region. Use the same exact
+// number of rows for all capacities, including the zero-capacity control.
+fn measure_retained_capacity() {
+    use millrace::PreparedModel;
+    let plan = fund_plan();
+    let model = PreparedModel::prepare(&plan, &cases::VM, target(256)).unwrap();
+    let n = 1_000_000;
+    let (p, expected) = fixture(n);
+    drop(expected);
+    let mut fixed = None;
+    for capacity in [0, 17, n] {
+        let population = p.clone();
+        let (mut run, init) = measure(|| population.start(&model, capacity));
+        let (_, traffic) = measure(|| {
+            let result = run
+                .activate(Selection::Dense {
+                    start: 0,
+                    count: capacity,
+                })
+                .unwrap();
+            assert_eq!(result.instances(), &p.ids[..capacity]);
+        });
+        assert_eq!(traffic, Stats::default());
+        let (_, release) = measure(|| drop(run));
+        let retained = init.bytes_allocated - init.bytes_deallocated;
+        // Subtract the zero-capacity control to exclude worker and
+        // descriptor costs. One ID, one input snapshot and two output
+        // sets are sufficient per reserved position in this fixture.
+        let overhead = *fixed.get_or_insert(retained);
+        assert_eq!(retained - overhead, (8 + 73 + 2 * 32) * capacity);
+        assert_eq!(release.bytes_deallocated, retained + 81 * n);
+        println!(
+            "fund capacity={capacity} additional={retained} total={} init={init:?}",
+            release.bytes_deallocated
+        );
     }
 }

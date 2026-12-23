@@ -64,6 +64,11 @@ fn payload(
 // For each instruction, find the next marker at the same nesting level.
 // This also lets a failed instruction skip a now-empty arm in constant time.
 fn skip_targets(program: &VerifiedBytecodeProgram<'_>) -> Box<[usize]> {
+    // Without a branch every nonempty prefix remains active. A fault
+    // on lane zero exits immediately, so no skip can be requested.
+    if program.max_branch_depth() == 0 {
+        return Box::new([]);
+    }
     let code = program.program().instructions();
     let mut stack = Vec::with_capacity(program.max_branch_depth());
     let mut skip = vec![code.len(); code.len()];

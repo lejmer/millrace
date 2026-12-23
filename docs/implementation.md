@@ -1,7 +1,7 @@
 # Millrace implementation plan
 
-**Status** · M2.2.1d complete. Next is M2.2.1e, numerical representations
-and observation. Finish the [storage review](#m221-storage-and-computational-costs)
+**Status** · M2.2.1e complete. Next is M2.2.1f, branch and restore
+boundaries. Finish the [storage review](#m221-storage-and-computational-costs)
 before M2.3.
 
 The first proof of concept answers one question. **Can Millrace derive when
@@ -1357,7 +1357,7 @@ cover variation in the other dimensions of work and private storage.
 | M2.2.1b complete | Compact plan tables and separate initial conditions | Bind different openings to one compatible plan. Reject mismatches and index overflow. Compare retained bytes, validation traffic and lookup costs. |
 | M2.2.1c complete | Conditional scheduling | Remove full per-declaration message reservations. Preserve actual occurrence, inbox authority, ordering and abort semantics. Define how future dynamic events join the due set. |
 | M2.2.1d complete | Ledger and transaction scratch | Compare grouped and sparse posting costs. Check mixed acceptance, conservation, overflow and rollback without population scans. |
-| M2.2.1e | Numerical representations and observation | Review Expression IR, plan inputs, bytecode, VM, population and evidence. Measure repeated deadline checks including input binding and publication. |
+| M2.2.1e complete | Numerical representations and observation | Review Expression IR, plan inputs, bytecode, VM, population and evidence. Measure repeated deadline checks including input binding and publication. |
 | M2.2.1f | Branch and restore boundaries | Identify shared, private, reconstructible and durable state. Specify invalidation, branch isolation and clean-scratch tests for M2.3. |
 | M2.2.1g | Comparative verification | Compare equivalent workloads across revisions. Record remaining costs, investigate regressions and verify exact outcomes before M2.3. |
 
@@ -1467,6 +1467,33 @@ For one million simultaneous payments the private heap fell from 108
 to 6 MB between two accounts and from 116 to 38 MB for distinct payees.
 The grouped index adds one setup allocation compared with M2.2.1c.
 Repeated work including failure and retry had zero allocator traffic.
+
+#### M2.2.1e verification
+
+The C7 host binds the numerical run once. Each deadline loads the two
+authorised values and stages the check with the settlement attempt.
+Commit publishes both results. A failed or discarded attempt leaves
+the previous evidence available and the same settlement ready to retry.
+The VM borrows input descriptors from the plan and omits the skip table
+for straight-line code. One committed snapshot holds the selected IDs.
+
+```sh
+git log -1 --format=%H --fixed-strings --grep="Implement M2.2.1e reusable numerical checks and atomic settlement publication"
+cargo run --locked --release -p millrace --example settlement
+cargo test --locked --workspace
+cargo test --locked --release --workspace
+cargo test --locked --release -p millrace --test bytecode --test reference -- --ignored --test-threads=1
+cargo test --locked --release -p millrace-runtime compare_notice_indexes -- --ignored
+cargo bench --locked -p millrace --bench deadlines
+cargo bench --locked -p millrace --bench allocations
+```
+
+Debug and release each passed 110 tests. All ten opt-in checks passed
+separately. The [release comparison](benchmarks/numerical-storage.md)
+covers fresh and reused runs, failure and retry, dense and sparse
+execution, evidence and export. Reuse avoids allocator traffic during
+100,000 checks on both revisions. Removing the second ID buffer saves
+8 bytes per reserved result position, including unused capacity.
 
 ## M3. From assumptions to a generated hypothesis
 

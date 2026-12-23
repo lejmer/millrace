@@ -67,6 +67,7 @@ impl InputBinding {
     }
 
     /// Apply the same domain rules to a future instance value before execution.
+    #[inline]
     pub fn check_value(self, value: ScalarValue) -> Result<(), InputDomainError> {
         let ValueType::Quantity(quantity) = self.ty else {
             return match value {

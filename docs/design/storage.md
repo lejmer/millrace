@@ -239,11 +239,33 @@ See the [costs and control measurements](../benchmarks/posting-scratch.md).
 
 #### Numerical execution
 
-Keep one owner for economic commit when a VM check runs alongside a
-payment. Reuse prepared programs and bound workers. Include the host's
-input gathering, worker creation and publication costs in the measurement.
-The C7 example currently creates a numerical run at its single deadline.
-A ledger-only microbenchmark cannot establish the cost of repeated checks.
+M2.2.1e keeps the checked expression plan and verified bytecode shared.
+VM column descriptors borrow their first plan input. A straight-line
+program needs no branch skip table. The bank payload remains bounded by
+worker width and live registers. Do not mix per-plan and per-run costs.
+
+Bind a population once. The binding map distinguishes missing columns
+from columns already consumed by an alias. Two typed result buffers
+protect the latest publication during evaluation. Only the committed
+snapshot needs row identities. After all blocks succeed, gather IDs
+and inputs in selection order, then switch the published result index.
+A prepared check borrows the selection and input population until commit
+or discard. Discard requires no copying or cleanup.
+
+For N population rows and logical capacity C, the example fund retains
+81N + 145C payload bytes before descriptors and worker storage on the
+measured target. The capacity term includes 8C for IDs, 73C for inputs
+and 64C for two sets of outputs. Allocate C for the largest logical
+selection, independently of N and worker width. Repeats and reordered
+rows each need their own result position. No per-position explanation
+graph is retained. The borrowed view and an owned explanation have
+different lifetimes and costs.
+
+The [C7 host](../../crates/millrace/examples/settlement/scenario.rs)
+binds a checker before processing the calendar. It loads the authorised
+opening balance and due amount, then lends the checker to the settlement
+attempt. The runtime alone publishes both results. See the [measurements](../benchmarks/numerical-storage.md)
+for full deadline, failure, publication and observation costs.
 
 ### Branches, evidence and durable state
 

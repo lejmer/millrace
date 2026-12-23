@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use millrace_backend::{Column, Destination, InputColumn, Selection};
 use millrace_core::{ColumnId, InstanceId};
@@ -44,22 +44,23 @@ impl Population {
         }
         let mut supplied = BTreeMap::new();
         for (id, values) in columns {
-            if supplied.insert(id, values).is_some() {
+            if supplied.insert(id, Some(values)).is_some() {
                 return Err(PopulationError::DuplicateColumn(id));
             }
         }
         let mut ordered = Vec::with_capacity(supplied.len());
-        let mut seen = BTreeSet::new();
         for input in plan.inputs() {
             let BindingSource::Column(id) = input.binding.source else {
                 continue;
             };
-            if !seen.insert(id) {
+            // A consumed entry is a repeated binding to the same column.
+            let Some(values) = supplied
+                .get_mut(&id)
+                .ok_or(PopulationError::MissingColumn(id))?
+                .take()
+            else {
                 continue;
-            }
-            let values = supplied
-                .remove(&id)
-                .ok_or(PopulationError::MissingColumn(id))?;
+            };
             if !values.compatible(input.binding.ty) {
                 return Err(PopulationError::WrongType(id));
             }
@@ -72,7 +73,7 @@ impl Population {
             }
             ordered.push((id, values));
         }
-        if let Some((&id, _)) = supplied.first_key_value() {
+        if let Some((&id, _)) = supplied.iter().find(|(_, value)| value.is_some()) {
             return Err(PopulationError::UnexpectedColumn(id));
         }
         Ok(Self {
@@ -94,6 +95,7 @@ impl Population {
     }
 
     /// The caller can change values between activations, never the shape or IDs.
+    #[inline]
     pub fn column_mut(&mut self, id: ColumnId) -> Option<Destination<'_>> {
         let (_, data) = self.columns.iter_mut().find(|(key, _)| *key == id)?;
         Some(data.destination(0..data.len()))
@@ -111,7 +113,11 @@ impl Population {
             columns.push((*id, index, buffer));
         }
         columns.sort_unstable_by_key(|entry| entry.0);
-        Some(InputSnapshot { columns, count: 0 })
+        Some(InputSnapshot {
+            instances: filled(capacity, InstanceId(0))?,
+            columns,
+            count: 0,
+        })
     }
 
     /// Lend the same immutable snapshot to all calls in one activation.
@@ -133,15 +139,22 @@ impl Population {
 }
 
 pub struct InputSnapshot {
+    instances: Box<[InstanceId]>,
     columns: Vec<(ColumnId, usize, ColumnData)>,
     count: usize,
 }
 
 impl InputSnapshot {
+    pub fn instances(&self) -> &[InstanceId] {
+        &self.instances[..self.count]
+    }
+
     /// Called only after the worker has validated every row and the run
     /// has checked capacity. No second provisional snapshot is necessary.
+    #[inline]
     pub fn capture(&mut self, population: &Population, selection: Selection<'_>) {
         assert_eq!(self.columns.len(), population.columns.len());
+        gather(&mut self.instances, population.instances(), selection);
         for (key, index, dst) in &mut self.columns {
             let (id, src) = &population.columns[*index];
             assert_eq!(key, id);

@@ -566,13 +566,14 @@ blocks against one snapshot. Repeated positions give repeated results.
 The committed batch carries the corresponding instance IDs and a typed
 column per output root.
 
-After the final block succeeds, the runtime swaps buffers and advances
-the sequence once. An empty selection commits an empty batch with no
+After the final block succeeds, publication gathers selected instance
+IDs and input values into one evidence snapshot, switches the result
+buffer index and advances the sequence once. An empty selection commits an empty batch with no
 kernel calls. On failure the previous batch remains readable, or there
 is no batch if the run has never succeeded. Invalid row positions refer
 to the whole selection. Only the committed prefix is visible to callers.
-This is the publication rule for independent decisions. Arbitration of
-competing requests, settlement and checkpoint replay remain future work.
+This is the publication rule for independent decisions. Settlement can
+hold the successful evaluation until the joint commit described below.
 
 ### Scheduled observations in M2.1
 
@@ -633,9 +634,11 @@ once and links each to its claim. The [runtime index](storage.md#three-sources-o
 records which slots fired. Accounting supplies the committed occurrence
 instant. Recipient views reconstruct deliveries on demand.
 
-Numerical roots still compile
-independently. The C7 host passes the checker's authorised opening cash
-and the due amount into the VM before committing the settlement batch.
+Numerical roots still compile independently. The C7 host reuses one
+bound simulation for deadline checks. The [joint attempt](execution.md#a-numerical-check-in-a-settlement-batch)
+holds provisional outputs and the payment write set together. The
+runtime publishes them without callbacks or fallible arithmetic. The
+backend contract and result protocol are unchanged.
 
 ## AR07. Headless operation and external clients
 

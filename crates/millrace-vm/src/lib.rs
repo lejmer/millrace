@@ -23,7 +23,7 @@ pub struct BytecodeBackend {
 
 struct Program<'plan> {
     verified: VerifiedBytecodeProgram<'plan>,
-    layout: Layout,
+    layout: Layout<'plan>,
     scratch: ScratchLayout,
     // Empty true and false arms jump directly to their closing marker.
     skip: Box<[usize]>,

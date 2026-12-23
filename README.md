@@ -54,6 +54,15 @@ Settlement in an earlier batch leaves no shortfall. In the check's own
 batch or later, the checker still sees SEK 60 and reports a SEK 40 gap.
 Only successful settlement issues the policy's 16:02 notice.
 
+For repeated deadlines, bind a checker with `PreparedModel::start` once.
+Use `input_mut` to fill its columns from the staged balance and inbox.
+`attempt.stage_check(&mut checker, selection)?` returns a
+`CheckedSettlement`. Its `commit()` publishes both batches and returns
+the settlement and numerical results. A failed or abandoned check leaves
+both previous results readable. The host can refill its working inputs for
+a retry. The [deadline benchmark](docs/benchmarks/numerical-storage.md)
+compares this path with creating a numerical run at each deadline.
+
 Declare a single-currency `LedgerIr` with accounts, claims and a request
 inbox using `ModelBuilder::declare_ledger`. Compile the ledger and calendar
 together. Bind opening cash once per experiment and reuse that binding
@@ -159,6 +168,7 @@ cargo test --locked -p millrace-numerics
 cargo test --locked --release -p millrace --test reference measure_blocks -- --ignored --nocapture --test-threads=1
 cargo test --locked --release -p millrace --test reference measure_activation -- --ignored --nocapture --test-threads=1
 cargo bench --locked -p millrace --bench allocations
+cargo bench --locked -p millrace --bench deadlines
 ```
 
 The [numerical specification](docs/design/expressions.md#numerical-semantics)

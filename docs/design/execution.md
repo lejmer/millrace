@@ -152,6 +152,24 @@ batch available for retry. A new notice may arrive before an older
 pending delivery. It cannot join its own issuing batch. The [C7 example](graph.md#6-worked-example--settlement-and-a-deadline)
 uses separate routes for the checker and the policy.
 
+### A numerical check in a settlement batch
+
+`SettlementAttempt::stage_check` consumes the payment attempt and
+evaluates one selection on a bound simulation. The host supplies the
+checker inputs from permitted pre-state reads. The runtime does not
+infer a binding from an account ID or verify the origin of host data.
+A successful `CheckedSettlement` holds both attempts exclusively. Its
+only publication operation commits both. Empty selections follow the
+ordinary numerical activation rules. Numerical and settlement sequence
+numbers each advance from their own last commit.
+
+On a numerical error or an abandoned attempt, neither publication,
+sequence, balance, claim nor queue cursor changes. Host edits to working
+columns remain available for correction. The last committed decision
+still reads its frozen input evidence. Retrying uses the same opening
+cash until a settlement succeeds. A positive shortfall is a valid result
+and does not by itself veto a payment.
+
 ## 2. Selecting the next instant
 
 Initialisation binds the model, resolves required declarations, validates

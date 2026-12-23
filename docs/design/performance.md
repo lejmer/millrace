@@ -209,6 +209,9 @@ and compares a sparse heap with the hierarchical bitmap.
 The [M2.2.1d comparison](../benchmarks/posting-scratch.md) consumes
 every outcome and compares direct account grouping with sorting accepted
 postings. Include mixed acceptance, repeated overflow and empty write sets.
+The [M2.2.1e comparison](../benchmarks/numerical-storage.md) measures
+repeated checks from host input gathering to joint publication. It also
+varies result capacity separately from population size and worker width.
 Apply the [cost contracts](storage.md) to compare shared and private
 costs across revisions. Parallel replay and viewer workloads remain
 design targets.

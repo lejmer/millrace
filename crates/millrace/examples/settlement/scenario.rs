@@ -3,39 +3,39 @@ use std::error::Error;
 
 use millrace::{
     AccountId, AccountIr, BinaryOperator, BytecodeBackend, ClaimId, ClaimIr, Column, ColumnData,
-    ColumnId, Currency, DeliveryId, DeliveryIr, DeliveryPlan, EventPayload, EventType,
+    ColumnId, Currency, DeliveryId, DeliveryIr, DeliveryPlan, Destination, EventPayload, EventType,
     ExpressionId, ExpressionIr, InboxId, InboxIr, InboxPolicy, InputId, InstanceId, LedgerIr,
     LogicalInstant, ModelBuilder, NoticeIr, OccurrenceId, OccurrenceIr, OpeningBalances, OperandIr,
-    PreparedModel, QuantityType, RootId, Selection, SettlementRun, Target, Unit, compile_output,
-    compile_settlement,
+    PreparedModel, QuantityType, RootId, Selection, SettlementRun, Simulation, Target, Unit,
+    compile_output, compile_settlement,
 };
 
 const LEDGER: InstanceId = InstanceId(1);
-const CONTRACT: InstanceId = InstanceId(2);
-const CHECKER: InstanceId = InstanceId(3);
-const POLICY: InstanceId = InstanceId(4);
+pub(crate) const CONTRACT: InstanceId = InstanceId(2);
+pub(crate) const CHECKER: InstanceId = InstanceId(3);
+pub(crate) const POLICY: InstanceId = InstanceId(4);
 const SCHEDULER: InstanceId = InstanceId(5);
 const BUYER: AccountId = AccountId(1);
-const FUND: AccountId = AccountId(2);
+pub(crate) const FUND: AccountId = AccountId(2);
 const C7: ClaimId = ClaimId(7);
 const REQUEST: InboxId = InboxId(1);
-const DUE: InboxId = InboxId(2);
-const NOTICE: InboxId = InboxId(3);
-const CASH: InputId = InputId(1);
-const AMOUNT: InputId = InputId(2);
-const SHORTFALL: RootId = RootId(1);
+pub(crate) const DUE: InboxId = InboxId(2);
+pub(crate) const NOTICE: InboxId = InboxId(3);
+pub(crate) const CASH: InputId = InputId(1);
+pub(crate) const AMOUNT: InputId = InputId(2);
+pub(crate) const SHORTFALL: RootId = RootId(1);
 const MONEY: EventType = EventType::Money(Currency::SEK);
 
 pub const DEADLINE: u64 = 16 * 60 * 60;
 
-fn sek(minor_units: i64) -> EventPayload {
+pub(crate) fn sek(minor_units: i64) -> EventPayload {
     EventPayload::Money {
         currency: Currency::SEK,
         minor_units,
     }
 }
 
-fn amount(report: &DeliveryPlan) -> i64 {
+pub(crate) fn amount(report: &DeliveryPlan) -> i64 {
     let EventPayload::Money {
         currency: Currency::SEK,
         minor_units,
@@ -52,7 +52,7 @@ pub struct Timing {
     pub notice: LogicalInstant,
 }
 
-fn build(timing: Timing) -> Result<ModelBuilder, Box<dyn Error>> {
+pub(crate) fn build(timing: Timing) -> Result<ModelBuilder, Box<dyn Error>> {
     let mut model = ModelBuilder::new();
     for (id, recipient, source, payload, policy) in [
         (
@@ -181,6 +181,37 @@ pub struct Observation {
     pub notice_at: LogicalInstant,
 }
 
+pub(crate) fn bind_checker<'a>(
+    model: &'a PreparedModel<'_>,
+    cash: i64,
+    due: i64,
+) -> Result<Simulation<'a>, Box<dyn Error>> {
+    Ok(model
+        .start(
+            vec![CHECKER],
+            [
+                (ColumnId(CASH.0), ColumnData::Integer(Box::new([cash]))),
+                (ColumnId(AMOUNT.0), ColumnData::Integer(Box::new([due]))),
+            ],
+            1,
+        )
+        .map_err(|e| format!("binding failed {e:?}"))?)
+}
+
+pub(crate) fn load_checker(
+    run: &mut Simulation<'_>,
+    cash: i64,
+    due: i64,
+) -> Result<(), Box<dyn Error>> {
+    for (id, value) in [(CASH, cash), (AMOUNT, due)] {
+        let Some(Destination::Integer([slot])) = run.input_mut(ColumnId(id.0)) else {
+            return Err("invalid checker column".into());
+        };
+        *slot = value;
+    }
+    Ok(())
+}
+
 pub fn evaluate(timing: Timing) -> Result<Observation, Box<dyn Error>> {
     let model = build(timing)?;
     let plan = compile_settlement(model.as_ir())?;
@@ -198,33 +229,25 @@ pub fn evaluate(timing: Timing) -> Result<Observation, Box<dyn Error>> {
     let ledger = model.as_ir().ledger.as_ref().ok_or("missing ledger")?;
     let opening = OpeningBalances::bind(&plan, ledger.currency, ledger.openings())?;
     let mut queue = SettlementRun::new(&opening);
+    let mut checker = bind_checker(&prepared, 0, 0)?;
     let mut shortfall = None;
     let mut notice_at = None;
     while let Some(batch) = queue.stage_next(u64::MAX)? {
-        if let Some(deadline) = batch.inbox(CHECKER, DUE).next() {
+        let committed = if let Some(deadline) = batch.inbox(CHECKER, DUE).next() {
             let cash = batch.balance(CHECKER, FUND).ok_or("no balance access")?;
-            let mut run = prepared
-                .start(
-                    vec![CHECKER],
-                    [
-                        (ColumnId(CASH.0), ColumnData::Integer(Box::new([cash]))),
-                        (
-                            ColumnId(AMOUNT.0),
-                            ColumnData::Integer(Box::new([amount(&deadline)])),
-                        ),
-                    ],
-                    1,
-                )
-                .map_err(|e| format!("binding failed {e:?}"))?;
-            let result = run
-                .activate(Selection::Dense { start: 0, count: 1 })
-                .map_err(|e| format!("check failed {e:?}"))?;
+            load_checker(&mut checker, cash, amount(&deadline))?;
+            let (committed, result) = batch
+                .stage_check(&mut checker, Selection::Dense { start: 0, count: 1 })
+                .map_err(|e| format!("check failed {e:?}"))?
+                .commit();
             let Some(Column::Integer([gap])) = result.column(SHORTFALL) else {
                 return Err("missing shortfall".into());
             };
             shortfall = Some(*gap);
-        }
-        let committed = batch.commit();
+            committed
+        } else {
+            batch.commit()
+        };
         if let Some(notice) = committed.inbox(POLICY, NOTICE).next() {
             notice_at = Some(notice.available);
         }
