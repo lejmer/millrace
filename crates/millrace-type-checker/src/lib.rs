@@ -1,5 +1,6 @@
 //! Infer types over immutable semantic IR and certify a selected set of outputs.
 
+mod advance;
 mod binary;
 mod check;
 mod ledger;

@@ -10,6 +10,7 @@ pub struct ValidatedSettlement<'a> {
     schedule: ValidatedSchedule,
     owner: InstanceId,
     requests: Vec<ResolvedRequest>,
+    advances: Vec<(ClaimId, usize)>,
     notice_count: usize,
     reader_count: usize,
 }
@@ -29,6 +30,10 @@ impl ValidatedSettlement<'_> {
     }
     pub fn notice_recipient(&self, inbox: InboxId) -> Option<InstanceId> {
         self.model.schedule.inboxes.get(&inbox).map(|p| p.recipient)
+    }
+    /// Debt identity and authorised offer's offset in the external calendar.
+    pub fn advances(&self) -> &[(ClaimId, usize)] {
+        &self.advances
     }
     pub fn reader_count(&self) -> usize {
         self.reader_count
@@ -232,12 +237,14 @@ pub fn validate_settlement(model: &ModelIr) -> Result<ValidatedSettlement<'_>, L
             });
         }
     }
-    let requests = requests.into_iter().map(|(_, _, r)| r).collect();
+    let requests: Vec<_> = requests.into_iter().map(|(_, _, r)| r).collect();
+    let advances = crate::advance::validate_advances(model, ledger, &schedule, &requests)?;
     Ok(ValidatedSettlement {
         model,
         schedule,
         owner,
         requests,
+        advances,
         notice_count,
         reader_count,
     })

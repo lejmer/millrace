@@ -101,7 +101,7 @@ participants only with slices for their own addresses. The host can
 read earlier deliveries through `EventQueue::inbox`. Its index is
 bounded by the committed cursor. A lookup using another recipient's ID
 with the same inbox returns no messages. A network client permission
-system and durable replay remain future work.
+system remains future work. The runtime supports [exact replay](restore.md).
 
 ### Atomic settlement
 
@@ -117,7 +117,7 @@ A binding borrows exactly one plan. Runs copy the amounts once and may
 outlive the binding. Changing the opening can change which claims settle
 and which notices are issued. The plan's calendar remains unchanged.
 
-1. Freeze all external deliveries and issued notices due at the least
+1. Freeze external deliveries, issued notices and draw requests due at the least
    instant. Every checker reads the opening state, even when a payment
    is due in this batch.
 2. For each payer, consider distinct claims in increasing priority order.
@@ -146,8 +146,8 @@ It reads the committed statuses and recovers identities from the matching
 plan revision. Reading the trace never advances the ledger. A batch with
 no requests publishes an empty trace. Give each recipient only its addressed
 `SettlementInbox`. Iteration yields delivery values, in delivery ID order
-for collecting ports, from either the external calendar or the issued
-notices. Even a partially read or forgotten attempt leaves the entire
+for collecting ports, from the external calendar, issued notices or draw
+requests. Even a partially read or forgotten attempt leaves the entire
 batch available for retry. A new notice may arrive before an older
 pending delivery. It cannot join its own issuing batch. The [C7 example](graph.md#6-worked-example--settlement-and-a-deadline)
 uses separate routes for the checker and the policy.
@@ -475,6 +475,47 @@ The check reads SEK 60 and records a SEK 40 shortfall even though that
 batch commits the loan and leaves SEK 100 cash. Moving the check to batch 2
 would restore a zero shortfall. That is a second intervention on contractual
 priority. A different worker order must never produce that change.
+
+### Scheduled advances in M2.4
+
+The [executable model](../../crates/millrace/examples/funding/facility.rs)
+takes the known crossing as an external occurrence. The issuer sees it
+at 15:58 and the fund receives a separate, delayed delivery of that
+same offer. Both uses belong to the immutable calendar. The request
+depends on the policy's observations at delivery. Continuous guard
+detection remains future work.
+
+An `AdvanceIr` in the ledger reserves a new claim ID for the debt.
+It names a lender and borrower account, an offer delivery, the claim
+whose notice inhibits exercise, and a request occurrence, delivery and
+inbox. The [checker](../../crates/millrace-type-checker/src/advance.rs)
+requires a positive offer in ledger currency, an unranked delivery
+strictly after occurrence and at most one exercise rule for that
+occurrence. The guarded claim pays the borrower. Its notice must target
+the policy receiving the offer. The request inbox is a dedicated
+collecting money port at the offer source and must admit that policy.
+
+At offer delivery the runtime tests the issued notice bit and its
+availability, including a notice delivered in the current batch.
+Scheduled availability alone, a future payment and a payment without
+disclosure cannot suppress the request. When the notice is absent,
+publication emits a request for the offered amount to the next batch
+at the same second. An unrepresentable next batch fails validation.
+A suppressed offer creates no request or empty approval batch.
+
+The lender approves in full if opening cash covers the request.
+Competing debits from its account at the possible approval instant
+are rejected at compilation until a common withdrawal priority rule
+is defined. Independent debits and shared credits use one checked
+write set. A refusal consumes the request and creates no principal.
+A failed or abandoned batch consumes nothing. A successful loan uses
+one outstanding principal viewed from opposite sides by lender and
+borrower. Interest, repayment and partial draws are outside this model.
+
+The privileged run exposes `pending_draws()` and `loan(debt)`. A reserved
+debt has zero principal before funding. The committed batch exposes
+`issued_draws()` and `draws()` for requests created and decided, respectively.
+Recipient views see only addressed deliveries and authorised balances.
 
 ## 8. Replay, failure and client control
 

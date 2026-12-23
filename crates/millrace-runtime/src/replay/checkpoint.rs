@@ -242,7 +242,9 @@ impl<'a> ReplayContext<'a> {
             }
         }
         let plan = self.opening.plan();
-        let max = plan.schedule().deliveries().len() as u64 + plan.notice_capacity() as u64;
+        let max = plan.schedule().deliveries().len() as u64
+            + plan.notice_capacity() as u64
+            + plan.advances().len() as u64;
         if m.settlements > max {
             return Err(CheckpointError::Format("settlement count"));
         }

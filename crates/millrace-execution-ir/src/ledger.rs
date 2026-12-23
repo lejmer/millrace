@@ -90,6 +90,7 @@ pub struct SettlementPlan {
     tables: SettlementTables,
     max_requests: usize,
     max_payments: usize,
+    pub(super) advances: crate::advance::Advances,
 }
 
 impl SettlementPlan {
@@ -151,6 +152,7 @@ impl SettlementPlan {
             tables,
             max_requests,
             max_payments,
+            advances: Default::default(),
         })
     }
 
@@ -225,6 +227,8 @@ impl SettlementPlan {
             + size_of_val(self.accounts())
             + size_of_val(self.claims())
             + size_of_val(self.requests())
+            + size_of_val(self.advances())
+            + size_of_val(&*self.advances.by_debt)
             + size_of_val(&*self.tables.readers)
             + size_of_val(&*self.tables.notices)
     }

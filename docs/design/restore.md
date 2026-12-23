@@ -5,7 +5,7 @@ through [ReplayContext](../../crates/millrace-runtime/src/replay.rs).
 This contract specialises
 [execution §8](execution.md#8-replay-failure-and-client-control) and
 [AR05](architecture.md#ar05-bulk-storage-and-specialised-representations)
-for a fixed calendar, conditional notices and numerical checks.
+for a fixed calendar, conditional notices, draw requests and numerical checks.
 
 ## Checkpoint format v1
 
@@ -81,6 +81,16 @@ evidence. The closed instant and queue indexes are derived. This keeps
 files small at the cost of executing prior work again on restore.
 See the [measurements](../benchmarks/checkpoints.md).
 
+For [scheduled advances](execution.md#scheduled-advances-in-m24), the
+settlement stamp also covers the offer use, guard, accounts, debt ID and
+request route. The state checksum covers principals, pending requests
+and the latest decisions' delivery identities. The same v1 envelope
+suffices because deterministic re-execution recreates each request.
+A checkpoint immediately after delivery of the offer restores one
+pending request and zero principal in the funding example. A rejected
+or suppressed request cannot reappear. Calendars without advances retain
+their M2.3 stamps.
+
 ### Inspection and comparison
 
 Lend `SettlementRun::recipient(reader)` after authenticating the reader.
@@ -94,7 +104,8 @@ and numerical evidence through the corresponding batch views.
 
 `first_divergence` streams two traces. It reports the first different
 combined commit, both settlement instants when present and the differing
-records. It compares external records, issued notices, payment decisions
+records. It compares external records, delivered notices, new draw requests,
+loan decisions, payment decisions
 and numerical evidence in that order. On a payment mismatch it recovers
 the two pre-states by replaying the common prefix and returns use IDs,
 priority, payer, payee, amount, disposition and balances. An ended trace
@@ -120,7 +131,7 @@ return to the recorded working state. Never claim that frozen evidence
 contains the next input values.
 
 Keep settlement, external calendar and numerical sequences distinct.
-A notice-only commit need not advance the external calendar. A batch
+A notice or draw alone need not advance the external calendar. A batch
 without a check need not advance the numerical sequence. An independent
 activation can advance that sequence alone. Record which publications
 belong to each commit. An empty successful activation has a sequence
@@ -169,8 +180,12 @@ is paid. At a later boundary T use the following rules.
    batch, and less means historical. Ignore unpaid declarations. Rebuild
    the issued bitmap, summaries, count, minimum and latest due span in
    plan order. A gap between issued slots can remain unissued.
-4. The next instant is the minimum over the external suffix and pending
-   routes. Count deliveries separately from batches. Validate the latest
+4. For each admitted offer through T, reconstruct disclosure at its
+   delivery instant. On exercise, the request remains pending exactly
+   until the next logical batch. Recover the decision from opening cash
+   in that batch. Mark a loan funded only after successful posting.
+5. The next instant is the minimum over the external suffix, pending
+   notices and generated requests. Count deliveries separately from batches. Validate the latest
    settlement instant and sequence against the ordered union of committed
    instants. Count a mixed batch once. Rebuild the latest request statuses
    from evidence, including refusals and duplicates. Final balances alone
@@ -259,5 +274,5 @@ keep the source alive in separate branch tests to expose aliasing.
 
 Measure capture, load, index reconstruction and continuation separately
 for dormant, sparse, backlog and wide cases. Compare one and eight live
-runs, including the cost of a long-lived parent. Repeat the funding case
-after request creation and before approval when M2.4 adds it.
+runs, including the cost of a long-lived parent. The [funding tests](../../crates/millrace/tests/funding.rs) repeat this
+at every cut, including after request creation and before approval.

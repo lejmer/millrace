@@ -1,6 +1,8 @@
 use millrace_accounting::Ledger;
 use millrace_core::{InboxId, InstanceId};
-use millrace_execution_ir::{DeliveryPlan, NoticePlan, NoticeSlot, RequestPlan, SettlementPlan};
+use millrace_execution_ir::{
+    AdvanceSlot, DeliveryPlan, NoticePlan, NoticeSlot, RequestPlan, SettlementPlan,
+};
 use millrace_symbols::{EventPayload, LogicalInstant};
 
 use super::issued::Issued;
@@ -36,9 +38,16 @@ impl<'plan> Notices<'plan> {
         Some(self.plan.tables().notices[self.first?.index()].available())
     }
 
+    /// Validation guarantees that the rule's policy is this route's recipient.
+    pub(super) fn disclosed(&self, slot: NoticeSlot, at: LogicalInstant) -> bool {
+        self.plan.tables().notices[slot.index()].available() <= at
+            && self.issued.contains(slot.index())
+    }
+
     /// Borrow the prefix without changing the index. The end must stop just
     /// after the last due slot, since this commit can issue earlier than
     /// the old successor (but strictly after this instant).
+    #[inline]
     pub(super) fn stage(&self, at: LogicalInstant) -> (Due, Option<NoticeSlot>) {
         let mut due = Due::default();
         let mut next = self.first;
@@ -85,6 +94,7 @@ impl<'plan> Notices<'plan> {
         }
     }
 
+    #[inline]
     pub(super) fn delivered<'a>(
         &'a self,
         ledger: &'a Ledger<'plan>,
@@ -93,7 +103,25 @@ impl<'plan> Notices<'plan> {
         SettlementInbox::conditional(self, ledger, due.start, due.end, due.count)
     }
 
+    #[inline]
     pub(super) fn inbox<'a>(
+        &'a self,
+        ledger: &'a Ledger<'plan>,
+        due: Due,
+        recipient: InstanceId,
+        inbox: InboxId,
+    ) -> SettlementInbox<'a> {
+        if due.count == 1 {
+            let route = &self.plan.tables().notices[due.start];
+            if (route.recipient, route.inbox) == (recipient, inbox) {
+                return self.delivered(ledger, due);
+            }
+            return SettlementInbox::external(&[]);
+        }
+        self.inbox_range(ledger, due, recipient, inbox)
+    }
+
+    fn inbox_range<'a>(
         &'a self,
         ledger: &'a Ledger<'plan>,
         due: Due,
@@ -147,6 +175,7 @@ pub struct SettlementInbox<'a> {
 
 enum Source<'a> {
     External(std::slice::Iter<'a, DeliveryPlan>),
+    Draws(&'a SettlementPlan, std::slice::Iter<'a, AdvanceSlot>),
     Conditional {
         notices: &'a Notices<'a>,
         ledger: &'a Ledger<'a>,
@@ -164,6 +193,14 @@ impl<'a> SettlementInbox<'a> {
         }
     }
 
+    pub(super) fn draws(plan: &'a SettlementPlan, slots: &'a [AdvanceSlot]) -> Self {
+        Self {
+            source: Source::Draws(plan, slots.iter()),
+            remaining: slots.len(),
+        }
+    }
+
+    #[inline]
     fn conditional(
         notices: &'a Notices<'a>,
         ledger: &'a Ledger<'a>,
@@ -200,6 +237,9 @@ impl Iterator for SettlementInbox<'_> {
         self.remaining -= 1;
         match &mut self.source {
             Source::External(iter) => iter.next().copied(),
+            Source::Draws(plan, slots) => {
+                Some(plan.advances()[slots.next()?.index()].request_delivery(plan))
+            }
             Source::Conditional {
                 notices,
                 ledger,

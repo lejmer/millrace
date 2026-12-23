@@ -164,6 +164,18 @@ pub(super) fn stamps(
     for request in plan.requests() {
         s.word(deliveries[request.delivery.index()].id.0);
     }
+    // Preserve the v1 stamp for calendars without conditional draws.
+    if !plan.advances().is_empty() {
+        s.word(plan.advances().len() as u64);
+        for rule in plan.advances() {
+            s.word(rule.debt.0);
+            s.word(plan.accounts()[rule.lender.index()].id.0);
+            s.word(plan.accounts()[rule.borrower.index()].id.0);
+            s.word(plan.claims()[rule.unless_notified.index()].id.0);
+            s.word(deliveries[rule.offer.index()].id.0);
+            s.delivery(&rule.request_delivery(plan));
+        }
+    }
     let mut code = Stamp::new();
     code.word(kernel.is_some().into());
     if let Some(k) = kernel {
@@ -296,7 +308,16 @@ pub(super) fn receipt(state: &State<'_>) -> u64 {
             s.word(id.0);
         }
     }
+    for principal in run.principals() {
+        s.word(principal as u64);
+    }
+    for request in run.pending_draws() {
+        s.delivery(&request);
+    }
     if let Some(batch) = run.latest() {
+        for (request, _) in batch.draws() {
+            s.delivery(&request);
+        }
         s.instant(batch.instant());
         for delivery in batch.delivered_notices() {
             s.delivery(&delivery);

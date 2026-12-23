@@ -1,7 +1,7 @@
 use super::journal::{Action, Commands};
 use super::{CheckpointError, ReplayContext, ReplayRun, State};
 use crate::{CommittedBatch, SettlementBatch};
-use millrace_accounting::SettlementOutcome;
+use millrace_accounting::{LoanPosition, SettlementOutcome};
 use millrace_backend::{Column, Selection};
 use millrace_core::{AccountId, ColumnId, InstanceId, RootId};
 use millrace_execution_ir::{DeliveryPlan, SettlementPlan};
@@ -118,6 +118,11 @@ pub enum Difference {
     External(Option<DeliveryPlan>, Option<DeliveryPlan>),
     Payment(Option<PaymentDecision>, Option<PaymentDecision>),
     Notice(Option<DeliveryPlan>, Option<DeliveryPlan>),
+    Request(Option<DeliveryPlan>, Option<DeliveryPlan>),
+    Loan(
+        Option<(DeliveryPlan, LoanPosition)>,
+        Option<(DeliveryPlan, LoanPosition)>,
+    ),
     Activation,
     Roots {
         left: Option<RootId>,
@@ -275,6 +280,12 @@ fn compare(
             }
             if let Some((x, y)) = first_change(l.delivered_notices(), r.delivered_notices()) {
                 return Some(Difference::Notice(x, y));
+            }
+            if let Some((x, y)) = first_change(l.issued_draws(), r.issued_draws()) {
+                return Some(Difference::Request(x, y));
+            }
+            if let Some((x, y)) = first_change(l.draws(), r.draws()) {
+                return Some(Difference::Loan(x, y));
             }
             if l.instant() != r.instant() {
                 return Some(Difference::Settlement);

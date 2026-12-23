@@ -106,6 +106,30 @@ the messages admitted for that address. Call `commit()` to publish them
 or drop the attempt to retry. See the [scheduling rules](docs/design/execution.md#fixed-external-calendar)
 and [release measurements](docs/implementation.md#m21-verification).
 
+## Run the funding example
+
+```sh
+cargo run --locked --release -p millrace --example funding
+```
+
+The [funding model](crates/millrace/examples/funding/facility.rs) declares
+a SEK 40 offer at 15:58. The policy requests it on delivery unless C7's
+notice has reached the policy. Approval moves cash and creates an equal
+loan receivable and debt. The [example](crates/millrace/examples/funding/main.rs)
+restarts after request creation and checks the remaining trace against
+an uninterrupted run.
+
+| Offer delay | Approval batch | 16:00 check batch | Shortfall |
+| --- | --- | ---: | ---: |
+| 1 minute | (15:59, 1) | 1 | SEK 0 |
+| 2 minutes | (16:00, 1) | 1 | SEK 40 |
+| 2 minutes | (16:00, 1) | 2 | SEK 0 |
+
+In the middle case the checker sees SEK 60. The loan posts in the same
+batch and leaves SEK 100. C7 settles at 16:01 and the policy receives
+its notice at 16:02. See the [execution rules](docs/design/execution.md#scheduled-advances-in-m24)
+and [measurements](docs/benchmarks/funding.md).
+
 ## Resume C7 in a fresh process
 
 ```sh

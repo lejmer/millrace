@@ -20,6 +20,7 @@ macro_rules! slot {
 }
 
 slot!(AccountSlot);
+slot!(AdvanceSlot);
 slot!(ClaimSlot);
 slot!(DeliverySlot);
 slot!(NoticeSlot);

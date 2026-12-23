@@ -219,6 +219,9 @@ The [M2.3 checkpoint probes](../benchmarks/checkpoints.md) separate
 manifest preparation, capture, decoding, private prefix execution,
 continuation and trace comparison. Include sealed history and reserved
 append capacity in the live memory total.
+The [M2.4 funding probe](../benchmarks/funding.md) varies offer count
+and simultaneous demand. Include refused requests, abandoned attempts,
+one loan balance per funded facility and a restart just before approval.
 Apply the [cost contracts](storage.md) to compare shared and private
 costs across revisions. Parallel replay and viewer workloads remain
 design targets.

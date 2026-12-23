@@ -1,7 +1,8 @@
 # Millrace implementation plan
 
-**Status** · [M2.3 complete](#m23-checkpoints-and-trace-comparison). Next is M2.4,
-the [funding example](design/execution.md) with a declared 15:58 trigger.
+**Status** · [M2.4 complete](#m24-verification). The [M2 architecture review](#m2-architecture-review)
+records remaining costs. Next is [M3](#m3-from-assumptions-to-a-generated-hypothesis),
+starting with the backwards derivation of an output condition.
 
 The first proof of concept answers one question. **Can Millrace derive when
 a return in asset A triggers an order for asset B, execute the model, then
@@ -1142,9 +1143,12 @@ boundary used in M1.
    that reports the first divergent event. Restore with a freshly prepared
    backend and an empty workspace. Expose a recipient view and a separate
    privileged trace.
-5. **M2.4.** Schedule the [funding example](design/execution.md) using its known
+5. **M2.4 complete.** Schedule the [funding example](design/execution.md) using its known
    15:58 trigger as a **declared external event**. This isolates delivery,
    priority and replay. Continuous detection of that trigger comes later.
+6. **End-of-M2 architecture review complete.** Review the integrated
+   scheduler, accounting, evidence and recovery paths after M2.4.
+   Recheck memory, computation and throughput against the storage review.
 
 | Case | Expected observation |
 | --- | --- |
@@ -1561,8 +1565,62 @@ The [fund test](../crates/millrace/tests/reference/runtime.rs) checks
 repeated rows, independent activations, edited inputs, overflow,
 empty publication and a fresh scalar or VM worker.
 See the [release measurements](benchmarks/checkpoints.md) for recording,
-capture, load, index reconstruction and continuation. The loan request
-case follows with the M2.4 funding model.
+capture, load, index reconstruction and continuation.
+
+### M2.4 verification
+
+The [funding example](../crates/millrace/examples/funding/main.rs)
+uses [scheduled offers](design/execution.md#scheduled-advances-in-m24).
+With a one-minute delay the fund borrows SEK 40 before the deadline.
+With a two-minute delay the checker still sees SEK 60 in batch 1.
+Moving the check to batch 2 lets it see SEK 100. In all three cases
+the fund ends with SEK 150 cash and SEK 40 debt. The buyer and lender
+hold SEK 30 and SEK 60 respectively.
+
+```sh
+git log -1 --format=%H --fixed-strings --grep="Implement M2.4 scheduled funding, atomic draws and recovery before approval"
+cargo run --locked --release -p millrace --example funding
+cargo test --locked --workspace
+cargo test --locked --release --workspace
+cargo test --locked --release -p millrace --test bytecode --test reference -- --ignored --test-threads=1
+cargo test --locked --release -p millrace-runtime compare_notice_indexes -- --ignored
+cargo bench --locked -p millrace --bench funding
+cargo bench --locked -p millrace --bench settlement
+cargo bench --locked -p millrace --bench storage
+cargo bench --locked -p millrace --bench storage -- checkpoints
+```
+
+Debug and release each passed 129 tests. All ten opt-in checks passed
+in release. The [funding tests](../crates/millrace/tests/funding.rs)
+reverse declaration insertion, restore at every cut with a fresh plan
+and a different worker width, and compare the remaining commits.
+A separate joint test reorders three two-row blocks and checks each
+stable identity against its own expected gap. The suite also covers
+disclosure at the offer instant, failed settlement, refusal, abandoned
+checks, overflow, mixed postings and changed contractual priority.
+
+### M2 architecture review
+
+Reviewed after the funding path, restore tests and [matched release
+probes](benchmarks/funding.md) were in place. The earlier
+[storage review](benchmarks/review.md) remains the basis for layout
+choices. This review covers the completed M2 system.
+
+| Boundary | Finding and decision |
+| --- | --- |
+| Authored model and compilation | The same semantic model supplies the calendar, ledger, advance terms and numerical roots. Claim and delivery identities survive lowering. The example owns the dates and amounts. Keep the two selections explicit. A numerical plan alone cannot certify access or settlement. |
+| Scheduling and authority | The next-batch rule permits one pending request list. The request guard reads issued notice bits and availability for the validated policy. Recipient views cannot see the pending list. Arbitrary delays would break the one-list invariant. Introduce a merged queue before relaxing it. |
+| Accounting and failure | A common write set reconciles loan and sale cash. Principal uses one bit per fixed amount. Retry preserves earlier decisions. Competing lender debits are rejected. Partial advances, repayment and cross-source withdrawal priority would require new rules and richer state. |
+| Numerical work | The VM receives pre-state values through the host. A failed joint check leaves both publications intact. The host remains responsible for authorised input binding. M3 must retain those bindings and cited assumptions when explaining a changed result. |
+| Retention and replay | Pinned plans and the command prefix suffice for these deterministic events. A fresh worker reconstructs the pending request exactly once. Recovery cost grows with consumed work. Measure prefix replay and repeated capture before adopting a snapshot interval or pruning policy. |
+| Performance | The new validator uses bulk indexes. Ordinary plans gained one pointer and no new heap allocation. Sparse payments and ordinary backlog met the earlier baseline. Refusals, shuffled simultaneous notices and several retry cases still cost more. See the [decision and limits](benchmarks/funding.md#decision). |
+
+M3 can reuse committed inputs, trace comparison and immutable plans.
+Keep derivations in analysis tables keyed by authored uses. Do not copy
+runtime state into the semantic graph. Revisit the measured regressions
+when profiling paired experiments and before expanding scheduling.
+Continuous detection, parallel execution and unauthenticated checkpoint
+exchange have no verification claim from M2.
 
 ## M3. From assumptions to a generated hypothesis
 
@@ -1586,6 +1644,14 @@ over economic mechanisms is outside this milestone.
    background, observable inputs, prediction, falsifier, support sets,
    counterexamples and authorised references to the graph and trace. Read
    it from a separate non-Rust process without importing private VM details.
+5. **End-of-M3 architecture review.** After all four capabilities are
+   integrated, review the complete path from shared semantic IR through
+   derivation, consistency checks, paired execution and result export.
+   Audit dependency invalidation, provenance, authority, replay and
+   search growth. Measure memory, allocation traffic and CPU scaling
+   across premise counts and run counts. Rerun the M2 controls, including
+   refusal, permuted delivery and retry cases. Record findings, corrections
+   and remaining limitations before closing the proof of concept.
 
 **M3 exit.** Under the documented assumptions, recover the open-venue
 condition and the first-lot threshold $r_A\ge L_B/480$ for the original

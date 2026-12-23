@@ -1,9 +1,9 @@
 use millrace_core::{AccountId, ClaimId, DeliveryId, InstanceId, OccurrenceId};
-use millrace_execution_ir::{ClaimSlot, DeliverySlot, RequestPlan, SettlementPlan};
+use millrace_execution_ir::{AdvanceSlot, ClaimSlot, DeliverySlot, RequestPlan, SettlementPlan};
 use millrace_symbols::{EventPayload, LogicalInstant};
 use std::{error::Error, fmt};
 
-use crate::{OpeningBalances, postings::WriteSet};
+use crate::{LoanBook, OpeningBalances, postings::WriteSet};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SettlementStatus {
@@ -27,6 +27,7 @@ pub enum PostingError {
     BalanceOverflow(AccountId),
     NegativeBalance(AccountId),
     Unbalanced,
+    InvalidDraw,
     InvalidNoticeTime {
         claim: ClaimId,
         settlement: LogicalInstant,
@@ -150,10 +151,52 @@ impl<'plan> Ledger<'plan> {
         self.decisions[self.published ^ 1].clear();
     }
 
+    /// A notice-only instant publishes an empty payment trace. The scheduler
+    /// has already established that neither request source is due.
+    #[inline]
+    pub fn stage_idle(&mut self, at: LogicalInstant) -> Postings<'_, 'plan> {
+        debug_assert!(self.plan.requests_at(self.cursor, at).is_empty());
+        self.reset_staging();
+        Postings { ledger: self }
+    }
+
     /// Requests are grouped by payer, then priority, then identical claim.
     /// No incoming credit is spendable until the next logical instant.
     #[inline]
     pub fn stage(&mut self, at: LogicalInstant) -> Result<Postings<'_, 'plan>, PostingError> {
+        self.stage_claims(at)?;
+        if self.paid_count != 0 {
+            self.reconcile()?;
+        }
+        Ok(Postings { ledger: self })
+    }
+
+    #[inline]
+    fn reconcile(&mut self) -> Result<(), PostingError> {
+        self.changes.reconcile(self.plan.accounts(), &self.balances)
+    }
+
+    /// The scheduler supplies only requests emitted at the preceding batch.
+    /// Validation excludes competing debits against a draw's lender.
+    pub fn stage_with_draws(
+        &mut self,
+        at: LogicalInstant,
+        draws: &[AdvanceSlot],
+        loans: &mut LoanBook<'plan>,
+    ) -> Result<Postings<'_, 'plan>, PostingError> {
+        self.stage_claims(at)?;
+        loans.approved.clear();
+        if !draws.is_empty() {
+            self.stage_draws(at, draws, loans)?;
+        }
+        if self.paid_count != 0 || !loans.approved.is_empty() {
+            self.reconcile()?;
+        }
+        Ok(Postings { ledger: self })
+    }
+
+    #[inline(always)]
+    fn stage_claims(&mut self, at: LogicalInstant) -> Result<(), PostingError> {
         self.reset_staging();
         let outcomes = &mut self.decisions[self.published ^ 1];
         let mut payer = None;
@@ -191,11 +234,39 @@ impl<'plan> Ledger<'plan> {
             previous = Some(slot);
             outcomes.push(status);
         }
-        if self.paid_count != 0 {
-            self.changes
-                .reconcile(self.plan.accounts(), &self.balances)?;
+        Ok(())
+    }
+
+    fn stage_draws(
+        &mut self,
+        at: LogicalInstant,
+        draws: &[AdvanceSlot],
+        loans: &mut LoanBook<'plan>,
+    ) -> Result<(), PostingError> {
+        if !std::ptr::eq(loans.plan, self.plan) {
+            return Err(PostingError::InvalidDraw);
         }
-        Ok(Postings { ledger: self })
+        let mut last = None;
+        for &slot in draws {
+            let rule = self
+                .plan
+                .advances()
+                .get(slot.index())
+                .ok_or(PostingError::InvalidDraw)?;
+            if last >= Some(slot)
+                || loans.is_funded(slot)
+                || rule.request_delivery(self.plan).available != at
+            {
+                return Err(PostingError::InvalidDraw);
+            }
+            last = Some(slot);
+            let amount = rule.amount_minor(self.plan);
+            if self.balances[rule.lender.index()] >= amount {
+                self.changes.transfer(rule.lender, rule.borrower, amount);
+                loans.approved.push(slot);
+            }
+        }
+        Ok(())
     }
 }
 

@@ -62,3 +62,7 @@ harness = false
 [[bench]]
 name = "branches"
 harness = false
+
+[[bench]]
+name = "funding"
+harness = false

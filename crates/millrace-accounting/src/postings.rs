@@ -17,7 +17,7 @@ pub(crate) enum WriteSet {
 impl WriteSet {
     pub(crate) fn new(plan: &SettlementPlan) -> Self {
         let accounts = plan.accounts().len();
-        let width = plan.max_payments();
+        let width = plan.max_payments() + plan.max_advances();
         if width > 1 && accounts <= width + 1 {
             Self::Grouped {
                 positions: vec![0; accounts].into_boxed_slice(),
@@ -72,6 +72,7 @@ impl WriteSet {
         }
     }
 
+    #[inline]
     pub(crate) fn len(&self) -> usize {
         match self {
             Self::Sorted(rows) => rows.len(),
@@ -88,6 +89,24 @@ impl WriteSet {
         let mut net = 0_i128;
         match self {
             Self::Sorted(rows) => {
+                // A single transfer has distinct endpoints. No grouping is
+                // necessary, but retain the canonical first-error order.
+                if let [a, b] = rows.as_mut_slice()
+                    && a.0 != b.0
+                {
+                    if a.0 > b.0 {
+                        std::mem::swap(a, b);
+                    }
+                    let net = i128::from(a.1) + i128::from(b.1);
+                    for (slot, delta) in [a, b] {
+                        let total = i128::from(balances[slot.index()]) + i128::from(*delta);
+                        *delta = checked_balance(total, accounts[slot.index()].id)?;
+                    }
+                    if net != 0 {
+                        return Err(PostingError::Unbalanced);
+                    }
+                    return Ok(());
+                }
                 rows.sort_unstable_by_key(|&(slot, _)| slot);
                 let mut read = 0;
                 let mut write = 0;

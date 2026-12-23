@@ -20,6 +20,7 @@ impl Issued {
         }
     }
 
+    #[inline]
     pub(super) fn insert(&mut self, mut index: usize) {
         let mut offset = 0;
         let mut width = self.leaves;
@@ -34,6 +35,10 @@ impl Issued {
             offset += width;
             width = width.div_ceil(64);
         }
+    }
+
+    pub(super) fn contains(&self, index: usize) -> bool {
+        self.words[index / 64] & (1 << (index % 64)) != 0
     }
 
     /// Find a successor in at most six levels for a u32 slot domain.

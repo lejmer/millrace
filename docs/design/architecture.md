@@ -656,6 +656,22 @@ settlement runs and simulations still operate without a journal.
 Accounting exposes committed balances and successful delivery identities
 for verification. Only the runtime can advance the replay cursor.
 
+### Scheduled advances in M2.4
+
+An [advance rule](../../crates/millrace-model-ir/src/ledger.rs) names
+an offer use, notice guard, accounts, principal identity and response
+route. The selected settlement plan retains these links. The runtime
+checks disclosure on offer delivery and stages a request for the
+next batch. Accounting reconciles the proposed transfer with ordinary
+claims using opening balances. The runtime commits both sides of the
+principal, cash, queue consumption and any numerical check together.
+
+The [worked model](execution.md#scheduled-advances-in-m24) supplies
+timing, currency and amounts. The engine has no C7 or deadline constant.
+The fixed response rule is narrower than a general policy language.
+New lending policies need explicit authored guards and effect rules.
+A backend cannot accept offers or advance settlement on its own.
+
 ## AR07. Headless operation and external clients
 
 The engine must support in-process Rust use and a separate simulation host.
@@ -714,7 +730,7 @@ is prohibited. If ownership needs to change, revise this contract and the
 | `millrace-diagnostics` | Shared error classifications and references to failing definitions and uses |
 | `millrace-expression-ir` | Pure operators, operands, branches and expression data |
 | `millrace-assumption-ir` | Premise declarations, metadata and catalogue storage |
-| `millrace-model-ir` | Economic model data, expression roots, inboxes, occurrences, deliveries and ledger declarations |
+| `millrace-model-ir` | Economic model data, expression roots, inboxes, occurrences, deliveries, claims and conditional advance declarations |
 | `millrace-model` | Rust builders for the shared semantic IR |
 | `millrace-dependency-analysis` | Reachable definitions, first uses, topological order and cycle detection |
 | `millrace-assumption-resolver` | Effective bindings and premise identities for a selected model snapshot |
@@ -730,8 +746,8 @@ is prohibited. If ownership needs to change, revise this contract and the
 | `millrace-bytecode-verifier` | Register initialisation, bounds, types and control-flow verification |
 | `millrace-vm` | Backend adapter, preparation and vector execution of verified programs |
 | `millrace-storage` | Typed population columns, instance IDs, block views and result buffers. Future relationship indexes, slots and active sets. |
-| `millrace-accounting` | Opening balance binding, ledger state, settlement rules, checked postings and reconciliation |
-| `millrace-runtime` | Per-run workers, activation, atomic publication, discrete time, external calendars, conditional notices, fixed-calendar checkpoints, branches and exact trace comparison. Future general scheduling and solver coordination. |
+| `millrace-accounting` | Opening balance binding, ledger state, settlement rules, loan principal, checked postings and reconciliation |
+| `millrace-runtime` | Per-run workers, activation, atomic publication, discrete time, external calendars, conditional notices and draw requests, fixed-calendar checkpoints, branches and exact trace comparison. Future general scheduling and solver coordination. |
 | `millrace-expression-evaluator` | Pure, demand-driven evaluation of a plan for one set of bindings, including realised dependencies |
 | `millrace-protocol` | Versioned result views, decision explanations and JSON export. Future observations and commands. |
 | `millrace` | Public Rust API, assembly, examples and integration tests |

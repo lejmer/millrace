@@ -11,6 +11,8 @@ pub struct LedgerIr {
     pub requests: InboxId,
     pub accounts: BTreeMap<AccountId, AccountIr>,
     pub claims: BTreeMap<ClaimId, ClaimIr>,
+    /// Reserved identities for debts created by successful advances.
+    pub advances: BTreeMap<ClaimId, AdvanceIr>,
 }
 
 impl LedgerIr {
@@ -25,6 +27,7 @@ impl LedgerIr {
             requests,
             accounts: BTreeMap::new(),
             claims: BTreeMap::new(),
+            advances: BTreeMap::new(),
         }
     }
 }
@@ -44,6 +47,20 @@ pub struct ClaimIr {
     /// Required for competing claims on the same payer. Lowest rank first.
     pub priority: Option<u32>,
     pub notice: Option<NoticeIr>,
+}
+
+/// Single-use offer. Its authorised money delivery specifies the amount,
+/// lender and policy. Request it unless the policy has received the named
+/// claim's settlement notice. Approval creates one reciprocal debt.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct AdvanceIr {
+    pub lender: AccountId,
+    pub borrower: AccountId,
+    pub offer: DeliveryId,
+    pub unless_notified: ClaimId,
+    pub request: OccurrenceId,
+    pub delivery: DeliveryId,
+    pub inbox: InboxId,
 }
 
 /// Reserve identities at authoring time. The occurrence is created only

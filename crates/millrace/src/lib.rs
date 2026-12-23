@@ -27,7 +27,7 @@
 //! ```
 
 pub use millrace_accounting::{
-    OpeningBalances, OpeningError, PostingError, SettlementOutcome, SettlementStatus,
+    LoanPosition, OpeningBalances, OpeningError, PostingError, SettlementOutcome, SettlementStatus,
 };
 pub use millrace_assumption_ir::{
     AssumptionCatalogue, AssumptionCategory, AssumptionIr, DuplicateAssumption,
@@ -48,10 +48,10 @@ pub use millrace_diagnostics::{
     BindingError, CompileError, LedgerError, ScheduleError, SemanticError,
 };
 pub use millrace_execution_ir::{
-    AccountPlan, AccountSlot, ClaimPlan, ClaimSlot, DeliveryPlan, DeliverySlot, ExecutionPlan,
-    InstanceValidationError, NoticePlan, NoticeSlot, PlanInput, PlanInputSlot, PlanOperand,
-    PlanOperation, PlanOutput, PlanStep, PlanStepId, ReaderSlot, RequestPlan, SchedulePlan,
-    SettlementPlan, SettlementTables,
+    AccountPlan, AccountSlot, AdvancePlan, AdvanceSlot, ClaimPlan, ClaimSlot, DeliveryPlan,
+    DeliverySlot, ExecutionPlan, InstanceValidationError, NoticePlan, NoticeSlot, PlanInput,
+    PlanInputSlot, PlanOperand, PlanOperation, PlanOutput, PlanStep, PlanStepId, ReaderSlot,
+    RequestPlan, SchedulePlan, SettlementPlan, SettlementTables,
 };
 pub use millrace_expression_ir::{BinaryOperator, ExpressionIr, OperandIr};
 pub use millrace_model::{
@@ -59,8 +59,8 @@ pub use millrace_model::{
     ModelBuilder,
 };
 pub use millrace_model_ir::{
-    AccountIr, ClaimIr, DeliveryIr, InboxIr, InputIr, LedgerIr, ModelIr, NoticeIr, OccurrenceIr,
-    ScheduleIr,
+    AccountIr, AdvanceIr, ClaimIr, DeliveryIr, InboxIr, InputIr, LedgerIr, ModelIr, NoticeIr,
+    OccurrenceIr, ScheduleIr,
 };
 pub use millrace_numerics::{ArithmeticError, Rational};
 pub use millrace_protocol::{

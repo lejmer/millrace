@@ -10,14 +10,14 @@ use millrace::{
     compile_output, compile_settlement,
 };
 
-const LEDGER: InstanceId = InstanceId(1);
+pub(crate) const LEDGER: InstanceId = InstanceId(1);
 pub(crate) const CONTRACT: InstanceId = InstanceId(2);
 pub(crate) const CHECKER: InstanceId = InstanceId(3);
 pub(crate) const POLICY: InstanceId = InstanceId(4);
 const SCHEDULER: InstanceId = InstanceId(5);
-const BUYER: AccountId = AccountId(1);
+pub(crate) const BUYER: AccountId = AccountId(1);
 pub(crate) const FUND: AccountId = AccountId(2);
-const C7: ClaimId = ClaimId(7);
+pub(crate) const C7: ClaimId = ClaimId(7);
 const REQUEST: InboxId = InboxId(1);
 pub(crate) const DUE: InboxId = InboxId(2);
 pub(crate) const NOTICE: InboxId = InboxId(3);

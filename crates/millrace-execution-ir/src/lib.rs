@@ -1,6 +1,8 @@
 //! Backend-independent operation layout, output uses and source identities.
 
+mod advance;
 mod ledger;
+pub use advance::AdvancePlan;
 mod plan;
 mod schedule;
 mod slot;
@@ -13,4 +15,4 @@ pub use plan::{
     PlanOutput, PlanStep, PlanStepId,
 };
 pub use schedule::{DeliveryPlan, SchedulePlan};
-pub use slot::{AccountSlot, ClaimSlot, DeliverySlot, NoticeSlot, ReaderSlot};
+pub use slot::{AccountSlot, AdvanceSlot, ClaimSlot, DeliverySlot, NoticeSlot, ReaderSlot};

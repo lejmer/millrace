@@ -1,6 +1,6 @@
 use millrace_execution_ir::{
-    AccountPlan, AccountSlot, ClaimPlan, ClaimSlot, DeliverySlot, NoticePlan, NoticeSlot,
-    ReaderSlot, RequestPlan, SettlementPlan, SettlementTables,
+    AccountPlan, AccountSlot, AdvancePlan, ClaimPlan, ClaimSlot, DeliverySlot, NoticePlan,
+    NoticeSlot, ReaderSlot, RequestPlan, SettlementPlan, SettlementTables,
 };
 use millrace_type_checker::ValidatedSettlement;
 
@@ -71,6 +71,26 @@ pub fn lower_to_settlement_plan(checked: &ValidatedSettlement<'_>) -> Settlement
             }
         })
         .collect();
+    let advances = checked
+        .advances()
+        .iter()
+        .map(|&(debt, index)| {
+            let rule = ledger.advances[&debt];
+            let guard = claims
+                .binary_search_by_key(&rule.unless_notified, |c| c.id)
+                .expect("validated notice guard");
+            AdvancePlan {
+                debt,
+                lender: account(rule.lender),
+                borrower: account(rule.borrower),
+                offer: DeliverySlot::new(index).expect("validated offer"),
+                unless_notified: ClaimSlot::new(guard).expect("validated claim count"),
+                request: rule.request,
+                delivery: rule.delivery,
+                inbox: rule.inbox,
+            }
+        })
+        .collect();
     SettlementPlan::from_parts(
         lower_to_schedule_plan(checked.schedule()),
         ledger.currency,
@@ -84,5 +104,6 @@ pub fn lower_to_settlement_plan(checked: &ValidatedSettlement<'_>) -> Settlement
             requests,
         },
     )
+    .and_then(|plan| plan.with_advances(advances))
     .expect("validated ledger layout and payment order")
 }

@@ -138,7 +138,7 @@ rules regardless of origin. The economic commit publishes all effects once.
 3. For events whose times or payloads are determined during execution,
    keep live records and compact queue references. Define cancellation,
    stale-entry reclamation and restore order before adding this path.
-   Keep the same interface for the later funding and continuous models.
+   Keep the same interface for continuous guard detection.
 
 Reserve for outstanding work and simultaneous delivery separately. An
 immutable declaration does not justify a full mutable message in every
@@ -177,6 +177,38 @@ bitmap to skip unissued routes. Both privileged and recipient views
 use this rule. Each read reconstructs one delivery from the route,
 claim and successful request. No batch reserves a delivery array. See the
 [measured sparse alternative and costs](../benchmarks/conditional-scheduling.md).
+
+#### Scheduled advances in M2.4
+
+For F offers with at most A simultaneously available, execution lowering
+orders the [rules](../../crates/millrace-execution-ir/src/advance.rs) by
+offer time, request recipient, inbox and request delivery ID. The amount
+and parties come from the shared offer delivery. A second array of F
+four-byte slots supports stable debt ID lookup in O(log(F + 1)). The
+runtime advances a cursor only through due rules. Reading a guard costs
+one route time comparison and at most one issued-bit test.
+
+A request always reaches its lender in the next batch at the same second.
+No intervening instant is possible. The [runtime](../../crates/millrace-runtime/src/settlement/draws.rs)
+rotates three lists of at most A four-byte slots for the latest delivery,
+pending requests and staged requests. A recipient lookup costs two binary
+searches over the applicable list, followed by one reconstruction per
+returned delivery. A suppressed offer adds no entry. The runtime keeps
+the previous publication and pending requests intact during retry.
+
+[Accounting](../../crates/millrace-accounting/src/loans.rs) reserves one
+funded bit per rule, rounded to whole 64-bit words, and at most A approved
+slots. A bit suffices for fixed, single-use, full-principal contracts
+without repayment. Both creditor and debtor refer to the same position.
+The four lists and bitmap require 16A + 8 ceil(F / 64) bytes of payload.
+The checked posting capacity below uses B + A as a conservative bound
+when ordinary payments and draws can coincide. A lone pair of distinct
+endpoints needs no sort or grouping. Validate it in stable account order.
+
+The run allocates no draw storage when F is zero. Full checkpoint
+verification visits the principal flags and outstanding request list.
+See the [funding measurements](../benchmarks/funding.md) for private
+state, construction, capture and execution costs.
 
 #### Joining dynamic work
 
