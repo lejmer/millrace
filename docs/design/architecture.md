@@ -525,6 +525,11 @@ memory across concurrent runs and workers, including queues and retained
 capacity. Shared ownership of a prepared model does not extend to an
 individual reference count per agent.
 
+The [restore contract](restore.md) assigns ownership across these
+boundaries. Checkpoint stable identities and committed data or their
+pinned reconstruction inputs. Keep disposable plan slots, physical
+indexes, unpublished buffers and worker scratch out of durable state.
+
 ## AR06. Scheduling, effects and parallelism
 
 The [runtime](execution.md) owns economic time, continuous advancement,

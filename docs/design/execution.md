@@ -505,6 +505,10 @@ of the following under a pinned manifest.
 - Replay contract, commit sequence, trace references and versioned engine,
   model, data, calendar and numerical settings.
 
+For fixed settlement and numerical activations, follow the
+[branch and restore rules](restore.md). A commit closes a logical
+batch. Later batches at the same second can still be pending.
+
 Restore into the same validated context. Reject an incompatible checkpoint
 or record an explicit migration as a new experiment. Resetting pending
 messages, solver history or the random generator is not a valid restore.

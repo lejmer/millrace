@@ -1,8 +1,7 @@
 # Millrace implementation plan
 
-**Status** · M2.2.1e complete. Next is M2.2.1f, branch and restore
-boundaries. Finish the [storage review](#m221-storage-and-computational-costs)
-before M2.3.
+**Status** · M2.2.1 complete. Next is [M2.3](#m23-checkpoints-and-trace-comparison),
+durable checkpoints, replay and first-divergence reporting.
 
 The first proof of concept answers one question. **Can Millrace derive when
 a return in asset A triggers an order for asset B, execute the model, then
@@ -1137,7 +1136,7 @@ boundary used in M1.
    Exercise duplicate delivery, insufficient funds, simultaneous withdrawals
    and a failure after staging. Verify balances, pending claims and queue
    position across retry.
-3. **M2.2.1 in progress.** Meet the [storage and cost contracts](design/storage.md).
+3. **M2.2.1 complete.** Meet the [storage and cost contracts](design/storage.md).
    Close the performance gaps in M2.2 before defining durable state.
 4. **M2.3.** Add a manifest, checkpoint at a commit boundary and a trace comparison
    that reports the first divergent event. Restore with a freshly prepared
@@ -1358,8 +1357,8 @@ cover variation in the other dimensions of work and private storage.
 | M2.2.1c complete | Conditional scheduling | Remove full per-declaration message reservations. Preserve actual occurrence, inbox authority, ordering and abort semantics. Define how future dynamic events join the due set. |
 | M2.2.1d complete | Ledger and transaction scratch | Compare grouped and sparse posting costs. Check mixed acceptance, conservation, overflow and rollback without population scans. |
 | M2.2.1e complete | Numerical representations and observation | Review Expression IR, plan inputs, bytecode, VM, population and evidence. Measure repeated deadline checks including input binding and publication. |
-| M2.2.1f | Branch and restore boundaries | Identify shared, private, reconstructible and durable state. Specify invalidation, branch isolation and clean-scratch tests for M2.3. |
-| M2.2.1g | Comparative verification | Compare equivalent workloads across revisions. Record remaining costs, investigate regressions and verify exact outcomes before M2.3. |
+| M2.2.1f complete | Branch and restore boundaries | Identify shared, private, reconstructible and durable state. Specify invalidation, branch isolation and clean-scratch tests for M2.3. |
+| M2.2.1g complete | Comparative verification | Compare equivalent workloads across revisions. Record remaining costs, investigate regressions and verify exact outcomes before M2.3. |
 
 #### M2.2.1a verification
 
@@ -1494,6 +1493,47 @@ covers fresh and reused runs, failure and retry, dense and sparse
 execution, evidence and export. Reuse avoids allocator traffic during
 100,000 checks on both revisions. Removing the second ID buffer saves
 8 bytes per reserved result position, including unused capacity.
+
+#### M2.2.1f and M2.2.1g verification
+
+The [restore contract](design/restore.md) separates private state,
+pinned history, derived indexes and scratch. The [boundary test](../crates/millrace/tests/settlement/boundary.rs)
+uses the authored calendar and successful delivery identities to predict
+pending work at each commit and after each abandonment. It covers a
+refused payment, a successful retry and two notice batches in one second.
+The [branch probe](../crates/millrace/benches/branches.rs) compares
+contiguous balances and two page sizes under a live parent. It adds
+no new runtime storage path.
+
+```sh
+git log -1 --format=%H --fixed-strings --grep="Complete M2.2.1f and M2.2.1g with restore boundaries and matched storage measurements"
+cargo test --locked --workspace
+cargo test --locked --release --workspace
+cargo test --locked --release -p millrace --test bytecode --test reference -- --ignored --test-threads=1
+cargo test --locked --release -p millrace-runtime compare_notice_indexes -- --ignored
+cargo run --locked --release -p millrace --example settlement
+cargo bench --locked -p millrace --bench storage
+cargo bench --locked -p millrace --bench branches
+```
+
+Debug and release each passed 111 tests. All ten opt-in checks passed.
+The [matched release comparison](benchmarks/review.md) covers 33
+configurations on both revisions and all 57 current storage cases,
+plus calendar, account, deadline, fund and evidence measurements.
+At one million pending notices, private run heap fell from 312.00 to
+4.13 MB. Each timed drain read all outcomes and notices. No repeated
+settlement or retry allocated. The comparison records remaining costs
+and the additional commands needed to reproduce the measurements.
+
+### M2.3 Checkpoints and trace comparison
+
+Implement the [acceptance checks](design/restore.md#m23-acceptance-checks)
+on the current C7 model. Pin the manifest and ordered evidence, capture
+only complete commits and restore into a fresh candidate. Compare the
+immediate view and remaining trace with an uninterrupted run. Diagnose
+the first difference with stable economic identities. Preserve separate
+recipient and privileged views. Measure capture, restore and continuation
+independently. The loan request case follows with the M2.4 funding model.
 
 ## M3. From assumptions to a generated hypothesis
 

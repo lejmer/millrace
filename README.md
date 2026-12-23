@@ -63,6 +63,11 @@ both previous results readable. The host can refill its working inputs for
 a retry. The [deadline benchmark](docs/benchmarks/numerical-storage.md)
 compares this path with creating a numerical run at each deadline.
 
+The [storage review](docs/benchmarks/review.md) compares settlement,
+numerical evidence and branch storage costs. The [restore contract](docs/design/restore.md)
+defines how M2.3 will resume a run between logical batches. Durable
+checkpoints and live forks are still planned.
+
 Declare a single-currency `LedgerIr` with accounts, claims and a request
 inbox using `ModelBuilder::declare_ledger`. Compile the ledger and calendar
 together. Bind opening cash once per experiment and reuse that binding

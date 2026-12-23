@@ -6,6 +6,9 @@ use millrace::{
     compile_settlement, lower_to_settlement_plan, validate_settlement,
 };
 
+#[path = "settlement/boundary.rs"]
+mod boundary;
+
 const LEDGER: InstanceId = InstanceId(1);
 const SCHEDULER: InstanceId = InstanceId(2);
 const POLICY: InstanceId = InstanceId(3);

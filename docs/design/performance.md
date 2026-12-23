@@ -212,6 +212,9 @@ postings. Include mixed acceptance, repeated overflow and empty write sets.
 The [M2.2.1e comparison](../benchmarks/numerical-storage.md) measures
 repeated checks from host input gathering to joint publication. It also
 varies result capacity separately from population size and worker width.
+The [M2.2.1f and M2.2.1g review](../benchmarks/review.md) compares
+matched outcome and notice reads, times run teardown and measures
+the first and subsequent writes to shared balance pages.
 Apply the [cost contracts](storage.md) to compare shared and private
 costs across revisions. Parallel replay and viewer workloads remain
 design targets.

@@ -335,6 +335,7 @@ fn verify(case: Case, n: u64, opening: &OpeningBalances<'_>) {
             };
             assert_eq!(outcome.claim, ClaimId(id));
             assert_eq!(outcome.delivery, DeliveryId(id));
+            assert_eq!(outcome.occurrence, OccurrenceId(id));
             assert_eq!(instant, case.request_at(id));
             let expected = if !case.affordable(id) {
                 SettlementStatus::InsufficientFunds
@@ -420,7 +421,7 @@ fn sweep<const RUNS: usize, const RETRY: bool>(
     opening: &OpeningBalances<'_>,
     case: Case,
     n: u64,
-) -> (Stats, f64, f64) {
+) -> (Stats, f64, f64, f64) {
     let setup = Region::new(ALLOCATOR);
     let start = Instant::now();
     let mut runs: [_; RUNS] = std::array::from_fn(|_| SettlementRun::new(black_box(opening)));
@@ -455,19 +456,21 @@ fn sweep<const RUNS: usize, const RETRY: bool>(
     assert_eq!(requests, case.requests(n) as usize * RUNS);
     assert_eq!(notices, case.pressure(n).2 as usize * RUNS);
     assert!(runs.iter().all(|run| run.pending() == 0));
+    let start = Instant::now();
     drop(runs);
+    let teardown_us = start.elapsed().as_secs_f64() * 1e6;
     let total = setup.change();
     assert_eq!(total.bytes_allocated, total.bytes_deallocated);
-    (traffic, init_us, elapsed.as_secs_f64() * 1e6)
+    (traffic, init_us, elapsed.as_secs_f64() * 1e6, teardown_us)
 }
 
 fn measure<const RUNS: usize>(opening: &OpeningBalances<'_>, case: Case, n: u64) {
-    let (traffic, _, _) = sweep::<RUNS, false>(opening, case, n);
+    let (traffic, _, _, _) = sweep::<RUNS, false>(opening, case, n);
     let mut retry = [0.; 7];
     if case.requests(n) != 0 {
         sweep::<RUNS, true>(opening, case, n);
         for sample in &mut retry {
-            let (current, _, elapsed) = sweep::<RUNS, true>(opening, case, n);
+            let (current, _, elapsed, _) = sweep::<RUNS, true>(opening, case, n);
             assert_eq!(traffic, current);
             *sample = elapsed;
         }
@@ -475,17 +478,20 @@ fn measure<const RUNS: usize>(opening: &OpeningBalances<'_>, case: Case, n: u64)
     }
     let mut setup = [0.; 7];
     let mut drain = [0.; 7];
+    let mut teardown = [0.; 7];
     for i in 0..7 {
-        let (current, us, elapsed) = sweep::<RUNS, false>(opening, case, n);
+        let (current, us, elapsed, drop_us) = sweep::<RUNS, false>(opening, case, n);
         assert_eq!(traffic, current);
         setup[i] = us;
         drain[i] = elapsed;
+        teardown[i] = drop_us;
     }
     setup.sort_by(f64::total_cmp);
     drain.sort_by(f64::total_cmp);
+    teardown.sort_by(f64::total_cmp);
     let live = traffic.bytes_allocated - traffic.bytes_deallocated;
     println!(
-        "{case:?} n={n} runs={RUNS} live={live} setup_us={setup:.2?} drain_us={drain:.2?} retry_us={retry:.2?} init={traffic:?}"
+        "{case:?} n={n} runs={RUNS} live={live} setup_us={setup:.2?} drain_us={drain:.2?} retry_us={retry:.2?} teardown_us={teardown:.2?} init={traffic:?}"
     );
 }
 

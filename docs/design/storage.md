@@ -276,12 +276,19 @@ scratch. Follow the [restore requirements](execution.md#8-replay-failure-and-cli
 A fresh backend and different private layout must produce the same next
 economic decision under exact replay.
 
-Compare contiguous copies with chunked sharing for branching. Include page
-tables, the first write to a shared chunk, retained ancestors, teardown and
-worst-case dense mutation. Shared chunks must remain immutable to sibling
-runs. Count evidence separately so a branch never changes an earlier
-explanation. Retain the simpler layout until measurements justify a second
-one. M2.2.1 defines these boundaries. M2.3 implements durable replay.
+The [restore contract](restore.md) defines the durable boundary and the
+invalidation and isolation checks for M2.3. On the fixed calendar, the
+successful request delivery for each paid claim and the closed logical
+instant determine which conditional notices remain pending. Reconstruct
+the index on restore. Keep the latest authorised view and evidence intact.
+
+The [branch probe](../benchmarks/review.md#copying-or-sharing-balances)
+compares contiguous copies with 4 KiB and 64 KiB shared chunks. Start
+with private contiguous columns on writable restore. Share immutable
+plans and sealed history. Sparse sibling writes can justify a paged
+layout, but the first write to a shared page must be prepared before
+commit. Count page tables, pinned ancestors, evidence, dense rewrites
+and teardown when evaluating a full-run implementation.
 
 ## Acceptance
 

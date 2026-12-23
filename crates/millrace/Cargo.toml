@@ -58,3 +58,7 @@ harness = false
 [[bench]]
 name = "deadlines"
 harness = false
+
+[[bench]]
+name = "branches"
+harness = false
