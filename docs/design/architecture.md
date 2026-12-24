@@ -679,6 +679,11 @@ The fixed response rule is narrower than a general policy language.
 New lending policies need explicit authored guards and effect rules.
 A backend cannot accept offers or advance settlement on its own.
 
+M2.5b keeps [schedule shape and time bounds](storage.md#settlement-scheduling-in-m25b)
+in the immutable plans. These facts follow from structurally checked
+tables. Accounting still checks payments when the time bounds overlap.
+Only the runtime knows which notices were issued and which are due.
+
 ## AR07. Headless operation and external clients
 
 The engine must support in-process Rust use and a separate simulation host.

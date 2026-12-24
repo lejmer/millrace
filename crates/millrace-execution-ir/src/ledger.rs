@@ -1,7 +1,10 @@
 use millrace_core::{AccountId, ClaimId, DeliveryId, InboxId, InstanceId, OccurrenceId};
 use millrace_symbols::{Currency, EventPayload, LogicalInstant};
 
-use crate::{AccountSlot, ClaimSlot, DeliverySlot, NoticeSlot, ReaderSlot, SchedulePlan};
+use crate::{
+    AccountSlot, ClaimSlot, DeliverySlot, NoticeSlot, ReaderSlot, SchedulePlan,
+    schedule::due_prefix,
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct AccountPlan {
@@ -90,6 +93,7 @@ pub struct SettlementPlan {
     tables: SettlementTables,
     max_requests: usize,
     max_payments: usize,
+    notices_follow_requests: bool,
     pub(super) advances: crate::advance::Advances,
 }
 
@@ -145,6 +149,14 @@ impl SettlementPlan {
         }
         let (max_requests, max_payments) =
             validate_requests(&schedule, owner, request_inbox, &tables)?;
+        // Both tables are time ordered. For disjoint windows even a
+        // permuted notice route cannot precede the payment that issues it.
+        let notices_follow_requests = match (tables.requests.last(), tables.notices.first()) {
+            (Some(last), Some(first)) => {
+                schedule.deliveries()[last.delivery.index()].available < first.available()
+            }
+            _ => true,
+        };
         Some(Self {
             schedule,
             currency,
@@ -152,6 +164,7 @@ impl SettlementPlan {
             tables,
             max_requests,
             max_payments,
+            notices_follow_requests,
             advances: Default::default(),
         })
     }
@@ -188,16 +201,7 @@ impl SettlementPlan {
         if !requests.first().is_some_and(due) {
             return &[];
         }
-        let mut end = 1;
-        while end < requests.len() {
-            let limit = end.saturating_mul(2).min(requests.len());
-            if !due(&requests[limit - 1]) {
-                end += requests[end..limit - 1].partition_point(due);
-                break;
-            }
-            end = limit;
-        }
-        &requests[..end]
+        due_prefix(requests, self.max_requests == 1, due)
     }
 
     pub fn max_requests(&self) -> usize {
@@ -209,6 +213,11 @@ impl SettlementPlan {
     }
     pub fn notice_capacity(&self) -> usize {
         self.tables.notices.len()
+    }
+
+    /// True when every possible payment precedes every notice route.
+    pub fn notices_follow_requests(&self) -> bool {
+        self.notices_follow_requests
     }
     pub fn account_slot(&self, id: AccountId) -> Option<AccountSlot> {
         self.accounts()

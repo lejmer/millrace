@@ -226,7 +226,9 @@ impl<'plan> Ledger<'plan> {
             } else if remaining < claim.amount_minor {
                 SettlementStatus::InsufficientFunds
             } else {
-                if let Some(notice) = claim.notice.map(|s| &self.plan.tables().notices[s.index()])
+                if !self.plan.notices_follow_requests()
+                    && let Some(notice) =
+                        claim.notice.map(|s| &self.plan.tables().notices[s.index()])
                     && notice.available() <= at
                 {
                     return Err(PostingError::InvalidNoticeTime {

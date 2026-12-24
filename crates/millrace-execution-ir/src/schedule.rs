@@ -37,6 +37,7 @@ impl DeliveryPlan {
 pub struct SchedulePlan {
     deliveries: Box<[DeliveryPlan]>,
     by_inbox: Box<[usize]>,
+    serial: bool,
 }
 
 impl SchedulePlan {
@@ -52,8 +53,10 @@ impl SchedulePlan {
             return None;
         }
         drop(ids);
+        let mut serial = true;
         for pair in deliveries.windows(2) {
             let (a, b) = (&pair[0], &pair[1]);
+            serial &= a.available != b.available;
             if a.group() > b.group() {
                 return None;
             }
@@ -78,7 +81,18 @@ impl SchedulePlan {
         Some(Self {
             deliveries,
             by_inbox: by_inbox.into_boxed_slice(),
+            serial,
         })
+    }
+
+    /// External uses at this cursor, including all ranked contenders.
+    #[inline]
+    pub fn batch_from(&self, cursor: usize) -> &[DeliveryPlan] {
+        let rows = &self.deliveries[cursor..];
+        let Some(first) = rows.first() else {
+            return &[];
+        };
+        due_prefix(rows, self.serial, |d| d.available == first.available)
     }
 
     pub fn deliveries(&self) -> &[DeliveryPlan] {
@@ -97,4 +111,23 @@ impl SchedulePlan {
     pub fn allocated_bytes(&self) -> usize {
         size_of_val(self.deliveries()) + size_of_val(&*self.by_inbox)
     }
+}
+
+/// The first row is due. Probe the ordered tail by batch width,
+/// independent of the remaining horizon.
+#[inline]
+pub(crate) fn due_prefix<T>(rows: &[T], serial: bool, due: impl Fn(&T) -> bool) -> &[T] {
+    if serial {
+        return &rows[..1];
+    }
+    let mut end = 1;
+    while end < rows.len() {
+        let limit = end.saturating_mul(2).min(rows.len());
+        if !due(&rows[limit - 1]) {
+            end += rows[end..limit - 1].partition_point(due);
+            break;
+        }
+        end = limit;
+    }
+    &rows[..end]
 }

@@ -66,3 +66,7 @@ harness = false
 [[bench]]
 name = "funding"
 harness = false
+
+[[bench]]
+name = "settlement_phases"
+harness = false

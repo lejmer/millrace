@@ -216,6 +216,33 @@ verification visits the principal flags and outstanding request list.
 See the [funding measurements](../benchmarks/funding.md) for private
 state, construction, capture and execution costs.
 
+#### Settlement scheduling in M2.5b
+
+The immutable calendar records whether every delivery has a distinct
+logical instant, including the batch number. An admitted serial instant
+has exactly one delivery. Other calendars probe exponentially and then
+bisect the final range. Finding a prefix of D deliveries takes
+O(log(D + 1)) probes for a nonempty batch. The ledger can stop at one due
+request when its validated maximum width is one. A serial request stream
+can share a calendar with other simultaneous observations.
+
+The settlement plan compares the last request time with the first
+notice time. Strict separation proves that all payments precede their
+routes, including when notice IDs permute the payment order. Otherwise
+accounting checks the individual notice time on successful payment.
+Neither proof changes what happens on refusal. Recompute both facts
+from the ordered tables on construction. No checkpoint fields or
+per-run indexes are required.
+
+For a due notice, the minimum pending slot and count can establish that
+the entire remaining suffix is pending. If the second slot is later,
+only the first is due. If the last slot is due, the whole suffix is due.
+Both checks cost constant time. Mixed groups and holes retain the bitmap
+successor walk. Reading D deliveries still costs O(D). The runtime
+serves disjoint external ports directly, skips empty draw lists and
+expires the latest draw publication on the next commit even when no
+new request is due. See the [matched probes](../benchmarks/throughput.md).
+
 #### Joining dynamic work
 
 When dynamic events arrive, compare the earliest valid dynamic key with

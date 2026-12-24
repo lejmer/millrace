@@ -66,11 +66,7 @@ impl<'plan> EventQueue<'plan> {
     #[inline]
     pub(crate) fn stage_at(&mut self, instant: LogicalInstant) -> StagedBatch<'_, 'plan> {
         debug_assert_eq!(self.next_instant(), Some(instant));
-        let pending = &self.plan.deliveries()[self.consumed..];
-        let count = pending
-            .iter()
-            .take_while(|d| d.available == instant)
-            .count();
+        let count = self.plan.batch_from(self.consumed).len();
         StagedBatch { queue: self, count }
     }
 }

@@ -71,6 +71,8 @@ input provenance, trace coverage and the cost of paired runs. The
 [correction plan](docs/implementation.md#m2-architecture-review) tracks
 all findings. Each ledger now owns its principal state, so a caller
 cannot publish a loan separately from its cash transfer.
+The [settlement throughput comparison](docs/benchmarks/throughput.md)
+measures ordinary payments, retries and the cost of idle and active facilities.
 
 Declare a single-currency `LedgerIr` with accounts, claims and a request
 inbox using `ModelBuilder::declare_ledger`. Compile the ledger and calendar

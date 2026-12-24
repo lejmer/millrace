@@ -1,8 +1,8 @@
 # Millrace implementation plan
 
-**Status** · [M2.5a complete](#m25a-verification). The [M2 architecture
+**Status** · [M2.5b complete](#m25b-verification). The [M2 architecture
 review](reviews/m2.md) led to a [correction plan](#m2-architecture-review)
-covering all five findings. Next is M2.5b, ordinary settlement throughput.
+covering all five findings. Next is M2.5c, input provenance.
 
 The first proof of concept answers one question. **Can Millrace derive when
 a return in asset A triggers an order for asset B, execute the model, then
@@ -1609,12 +1609,11 @@ they depend on. Keep the ordinary controls running through every step.
 - [x] **M2.5a. [Accounting](reviews/m2.md#1-accounting).** Give each
   ledger exclusive ownership of principal and publish it with the same
   checked postings as cash. [Verification](#m25a-verification).
-- [ ] **M2.5b. [Ordinary throughput](reviews/m2.md#ordinary-throughput-remains-an-open-correctness-issue).**
-  Isolate source selection, inbox reads and reset costs before changing
-  scheduling. Compare no facilities, dormant facilities and due draws.
-  Rerun Refused, Permuted and abort-heavy controls against M2.3 and
-  M2.5a. Recover the losses or bound and justify the remaining trade-off
-  with matched measurements under P09.
+- [x] **M2.5b. [Ordinary throughput](reviews/m2.md#ordinary-throughput-remains-an-open-correctness-issue).**
+  Use validated batch and notice bounds, serve external inbox hits
+  directly and skip empty draw work. The [measurements](benchmarks/throughput.md)
+  quantify remaining refusal, retry and standalone queue costs against
+  M2.3 and M2.5a. [Verification](#m25b-verification).
 - [ ] **M2.5c. [Input provenance](reviews/m2.md#2-input-provenance).**
   Declare observation sources, readers, units, read times, activation
   conditions and destination uses. Validate and lower the bindings.
@@ -1657,6 +1656,26 @@ SEK 0, 40 and 0 shortfalls with SEK 40 of final debt in each case.
 
 See the [matched release measurements](benchmarks/accounting.md) for
 construction, execution, retry and recovery costs.
+
+### M2.5b verification
+
+The [phase probe](../crates/millrace/benches/settlement_phases.rs)
+compares absent, dormant and due advances on the same calendar.
+The [release controls](benchmarks/throughput.md) include all outcomes,
+notice reads and retries. At one million claims Permuted took
+74.91–75.62 ms against 139.75–145.09 in M2.5a. Refused still costs
+up to 2.13 ns more per batch than M2.3 in these runs. Recheck the
+[P09 decision](benchmarks/throughput.md#p09-decision) before adding
+another event source.
+
+The [settlement tests](../crates/millrace/tests/settlement.rs) cover
+a 257-use batch followed by two more uses, notice timing at equality
+and ordered delivery across abandonment when the issued suffix starts
+after a gap. The [funding tests](../crates/millrace/tests/funding.rs)
+check that a published draw expires on the next commit. Formatting
+and workspace Clippy passed. Debug and release each passed 132 tests.
+All ten opt-in release checks passed. The funding example reproduced
+shortfalls of SEK 0, 40 and 0 with SEK 40 of final debt in each case.
 
 ## M3. From assumptions to a generated hypothesis
 

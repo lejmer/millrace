@@ -29,11 +29,13 @@ impl<'a> Draws<'a> {
         }
     }
 
+    #[inline]
     pub fn next(&self) -> Option<LogicalInstant> {
         let rule = &self.plan.advances()[self.pending.first()?.index()];
         Some(rule.request_delivery(self.plan).available)
     }
 
+    #[inline]
     pub fn stage(&mut self, notices: &Notices<'_>, at: LogicalInstant) {
         debug_assert!(self.next().is_none_or(|due| due == at));
         self.staged.clear();
@@ -55,8 +57,13 @@ impl<'a> Draws<'a> {
         }
     }
 
+    #[inline]
     pub fn commit(&mut self) {
         self.cursor = self.staged_cursor;
+        if self.pending.is_empty() && self.staged.is_empty() {
+            self.latest.clear();
+            return;
+        }
         std::mem::swap(&mut self.latest, &mut self.pending);
         std::mem::swap(&mut self.pending, &mut self.staged);
     }

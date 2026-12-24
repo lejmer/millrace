@@ -49,26 +49,47 @@ impl<'plan> Notices<'plan> {
     /// the old successor (but strictly after this instant).
     #[inline]
     pub(super) fn stage(&self, at: LogicalInstant) -> (Due, Option<NoticeSlot>) {
-        let mut due = Due::default();
-        let mut next = self.first;
-        while let Some(slot) = next {
-            let index = slot.index();
-            if self.plan.tables().notices[index].available() != at {
-                break;
+        let Some(first) = self.first else {
+            return (Due::default(), None);
+        };
+        let start = first.index();
+        if self.plan.tables().notices[start].available() != at {
+            return (Due::default(), Some(first));
+        }
+        let due = Due {
+            start,
+            end: start + 1,
+            count: 1,
+        };
+        if self.pending == 1 {
+            return (due, None);
+        }
+        self.extend_due(due, at)
+    }
+
+    fn extend_due(&self, mut due: Due, at: LogicalInstant) -> (Due, Option<NoticeSlot>) {
+        let routes = &self.plan.tables().notices;
+        // A full pending suffix with its last route due now has no
+        // holes or later instants. Leave reconstruction to the reader.
+        if self.pending == routes.len() - due.start {
+            if routes[due.end].available() != at {
+                return (due, NoticeSlot::new(due.end));
             }
-            if due.count == 0 {
-                due.start = index;
+            if routes[routes.len() - 1].available() == at {
+                due.end = routes.len();
+                due.count = self.pending;
+                return (due, None);
+            }
+        }
+        while due.count < self.pending {
+            let index = self.issued.next_from(due.end).expect("pending successor");
+            if routes[index].available() != at {
+                return (due, NoticeSlot::new(index));
             }
             due.end = index + 1;
             due.count += 1;
-            if due.count == self.pending {
-                next = None;
-                break;
-            }
-            let index = self.issued.next_from(due.end).expect("pending successor");
-            next = NoticeSlot::new(index);
         }
-        (due, next)
+        (due, None)
     }
 
     #[inline]

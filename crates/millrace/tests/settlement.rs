@@ -399,6 +399,16 @@ fn notice_time_is_checked_when_a_payment_would_actually_issue_it() {
         (1, 0, Some(5_000))
     );
     assert_eq!(cash(&run), [8_000, 6_000, 0]);
+
+    // The same instant is invalid for issuance, but a refusal issues nothing.
+    let refused = model([0, 0, 0], &[(C7, c7())], &[(1, C7, 5)]);
+    let mut run = start(&plan, &refused);
+    let batch = run.stage_next(5).unwrap().unwrap().commit();
+    assert_eq!(
+        batch.outcomes().next().unwrap().status,
+        SettlementStatus::InsufficientFunds
+    );
+    assert_eq!(run.pending(), 0);
 }
 
 #[test]
@@ -752,6 +762,72 @@ fn mixed_due_model() -> ModelIr {
 }
 
 #[test]
+fn dense_notice_suffix_preserves_batch_boundaries_and_delivery_order_on_retry() {
+    // The first route never fires. The other three are all pending,
+    // with one delivery at (5, 0) and two at (5, 1) in reverse issue order.
+    let claims: Vec<_> = [100, 200, 400, 300]
+        .into_iter()
+        .enumerate()
+        .map(|(i, id)| {
+            let mut route = notice(id, 5);
+            route.available.batch = u32::from(i >= 2);
+            (
+                ClaimId(i as u64),
+                ClaimIr {
+                    notice: Some(route),
+                    ..claim(BUYER, FUND, 1, None)
+                },
+            )
+        })
+        .collect();
+    let ir = model(
+        [3, 0, 0],
+        &claims,
+        &[(1, ClaimId(1), 1), (2, ClaimId(2), 2), (3, ClaimId(3), 3)],
+    );
+    let plan = compile_settlement(&ir).unwrap();
+    let mut run = start(&plan, &ir);
+    while let Some(stage) = run.stage_next(3).unwrap() {
+        stage.commit();
+    }
+    assert_eq!(run.pending(), 3);
+    let first = run.stage_next(5).unwrap().unwrap().commit();
+    assert_eq!(first.instant(), at(5));
+    assert_eq!(first.delivered_notices().len(), 1);
+    assert_eq!(
+        first.delivered_notices().next().unwrap().id,
+        DeliveryId(200)
+    );
+    let expected = [(DeliveryId(300), at(3)), (DeliveryId(400), at(2))];
+    {
+        let attempt = run.stage_next(5).unwrap().unwrap();
+        assert_eq!(
+            attempt.instant(),
+            LogicalInstant {
+                second: 5,
+                batch: 1
+            }
+        );
+        assert!(attempt.inbox(CHECKER, NOTICE).is_empty());
+        assert!(
+            attempt
+                .inbox(POLICY, NOTICE)
+                .map(|d| (d.id, d.occurred))
+                .eq(expected)
+        );
+    }
+    assert_eq!(run.pending(), 2);
+    let second = run.stage_next(5).unwrap().unwrap().commit();
+    assert!(
+        second
+            .delivered_notices()
+            .map(|d| (d.id, d.occurred))
+            .eq(expected)
+    );
+    assert_eq!(run.pending(), 0);
+}
+
+#[test]
 fn mixed_due_set_is_repeatable_and_new_issues_can_precede_the_old_successor() {
     let ir = mixed_due_model();
     let other = InboxId(3);
@@ -924,6 +1000,7 @@ fn repeated_uses_reserve_one_payment_and_keep_the_exact_batch_boundary() {
     assert_eq!((plan.max_requests(), plan.max_payments()), (257, 1));
     let mut run = start(&plan, &ir);
     let first = run.stage_next(0).unwrap().unwrap().commit();
+    assert_eq!(first.external_deliveries().len(), 257);
     assert_eq!(first.outcomes().len(), 257);
     assert!(
         first
@@ -932,6 +1009,7 @@ fn repeated_uses_reserve_one_payment_and_keep_the_exact_batch_boundary() {
             .all(|o| o.status == SettlementStatus::DuplicateRequest)
     );
     let next = run.stage_next(1).unwrap().unwrap().commit();
+    assert_eq!(next.external_deliveries().len(), 2);
     assert_eq!(next.outcomes().len(), 2);
     assert!(
         next.outcomes()

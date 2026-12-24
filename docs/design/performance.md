@@ -224,6 +224,9 @@ and simultaneous demand. Include refused requests, abandoned attempts,
 one loan balance per funded facility and a restart just before approval.
 The [M2.5a accounting comparison](../benchmarks/accounting.md) measures
 the cost of keeping principal and payment state in the same ledger.
+The [M2.5b probes](../benchmarks/throughput.md) hold the calendar fixed
+while varying facility activity. Measure source selection, inbox reads,
+staging and reset separately and retain full drains with abort and retry.
 Apply the [cost contracts](storage.md) to compare shared and private
 costs across revisions. Parallel replay and viewer workloads remain
 design targets.

@@ -39,6 +39,10 @@ fn recover_every_cut_with_new_plan_and_prepared_worker() -> Result {
                 let ledger = run.settlement();
                 let batch = ledger.latest().unwrap();
                 let now = batch.instant();
+                assert_eq!(
+                    batch.inbox(LENDER, DRAW).len(),
+                    usize::from(now == at(START + delay, 1))
+                );
                 let loan = ledger.loan(DEBT).unwrap();
                 assert_eq!((loan.lender, loan.borrower), (RESERVE, FUND));
                 let cash = |id| ledger.balance(LEDGER, id).unwrap();

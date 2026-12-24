@@ -149,11 +149,7 @@ impl<'plan> SettlementRun<'plan> {
         staged.instant = at;
         staged.accounts_touched = postings.accounts_touched();
         staged.sequence = sequence;
-        let (due, next) = if self.conditional.notices.pending == 0 {
-            (Due::default(), None)
-        } else {
-            self.conditional.notices.stage(at)
-        };
+        let (due, next) = self.conditional.notices.stage(at);
         staged.due = due;
         Ok(Some(SettlementAttempt {
             next,
@@ -279,15 +275,21 @@ impl<'a> SettlementBatch<'a> {
         inbox: InboxId,
         staged: bool,
     ) -> SettlementInbox<'a> {
+        // All three sources have disjoint ports. Serve an external hit
+        // without searching any pending or published draw slots.
+        let messages = visible(self.record.external, recipient, inbox);
+        if !messages.is_empty() {
+            return SettlementInbox::external(messages);
+        }
         if let Some(d) = &self.conditional.draws {
             let slots = if staged { &d.pending } else { &d.latest };
-            if let Some(view) = d.inbox(slots, recipient, inbox) {
+            if !slots.is_empty()
+                && let Some(view) = d.inbox(slots, recipient, inbox)
+            {
                 return view;
             }
         }
-        // External, request and notice ports are disjoint.
-        let messages = visible(self.record.external, recipient, inbox);
-        if !messages.is_empty() || self.record.due.count == 0 {
+        if self.record.due.count == 0 {
             return SettlementInbox::external(messages);
         }
         self.conditional
