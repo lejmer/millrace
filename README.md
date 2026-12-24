@@ -11,14 +11,15 @@ the same models that a visual editor or hypothesis generator produces.
 All frontends share one semantic IR and one set of economic rules.
 The textual frontend is planned after the proof of concept.
 
-The [implementation plan](docs/implementation.md) starts with one fund
-decision and defines three milestones for the proof of concept. It includes
-[acceptance cases](docs/fixtures/rebalance.csv) for the first Rust example.
-The [M2 reassessment](docs/reviews/m2-closeout.md) sets out the guarantees
-behind M3. The first M3 slice derives the conditions for submitting an order.
-The [POC exit checks](docs/implementation.md#m3-diagnostic-acceptance-cases)
-also require runnable examples of compile-time errors, runtime errors,
-warnings and open obligations. The [mandate](#inspect-constraints-and-open-obligations)
+**[M1–M3 are complete](docs/implementation.md#m35-verification).**
+The proof of concept derives when a fund submits an order, identifies
+minimal sufficient assumptions and tests a controlled intervention.
+The [M3 architecture review](docs/reviews/m3.md) evaluates the guarantees
+for a trusted research host and the [measurements](docs/benchmarks/m3-review.md)
+show how costs grow. Further changes use feature branches and pull requests.
+
+The [fixture](docs/fixtures/rebalance.csv) and [diagnostic cases](docs/implementation.md#m3-diagnostic-acceptance-cases)
+exercise the working model and common setup mistakes. The [mandate](#inspect-constraints-and-open-obligations)
 and threshold examples cover both errors and the open obligation.
 The [paired experiment](#compare-interventions) demonstrates the warning.
 

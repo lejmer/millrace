@@ -65,20 +65,38 @@ fn main() {
         measure("dense", true, || run.activate(dense).unwrap().sequence());
         assert_eq!(run.latest().unwrap().sequence(), 2002);
         if checked {
-            let set = |run: &mut millrace::Simulation<'_>, value| {
+            let set = |run: &mut millrace::Simulation<'_>, row: usize, value| {
                 let Some(Destination::Rational(col)) = run.input_mut(ColumnId(fund::WEIGHT_B.0))
                 else {
                     unreachable!()
                 };
-                std::mem::replace(&mut col[ROWS - 1], value)
+                std::mem::replace(&mut col[row], value)
             };
-            let old = set(&mut run, Rational::from(2));
+            let first = set(&mut run, 0, Rational::from(2));
+            let early = measure("early_abort", true, || run.activate(dense).err().unwrap());
+            assert!(matches!(
+                early,
+                ActivationError::Evaluation(EvalError::Requirement { row: 0, .. })
+            ));
+            let ActivationError::Evaluation(ref error) = early else {
+                unreachable!()
+            };
+            let assignments = [(fund::WEIGHT_B, ScalarValue::Integer(2))];
+            measure_export(
+                "aborted_export",
+                millrace::ResearchRecord::Aborted {
+                    error,
+                    assignments: &assignments,
+                },
+            );
+            set(&mut run, 0, first);
+            let old = set(&mut run, ROWS - 1, Rational::from(2));
             let error = measure("abort", true, || run.activate(dense).err().unwrap());
             assert!(
                 matches!(error,ActivationError::Evaluation(EvalError::Requirement{row,..}) if row==ROWS-1)
             );
             assert_eq!(run.latest().unwrap().sequence(), 2002);
-            set(&mut run, old);
+            set(&mut run, ROWS - 1, old);
             measure("retry", true, || run.activate(dense).unwrap().sequence());
             assert_eq!(run.latest().unwrap().sequence(), 3003);
         }
@@ -99,5 +117,31 @@ fn main() {
             compile_outputs(black_box(model.as_ir()), &fund::OUTPUTS)
         });
         assert_eq!(plan.is_ok(), b == 20);
+        if let Err(ref error) = plan {
+            let assignments = [(fund::WEIGHT_A, ratio(80)), (fund::WEIGHT_B, ratio(b))];
+            measure_export(
+                "rejected_export",
+                millrace::ResearchRecord::Rejected {
+                    error,
+                    assignments: &assignments,
+                },
+            );
+        }
     }
+}
+
+fn measure_export(name: &str, record: millrace::ResearchRecord<'_, '_, '_>) {
+    let scope = millrace::ResearchScope {
+        audience: millrace::Audience::PrivilegedResearch,
+        model_revision: 1,
+        experiment: 1,
+    };
+    let mut bytes = Vec::new();
+    record.write_json(scope, &mut bytes).unwrap();
+    println!("{name}_bytes={}", bytes.len());
+    measure(name, true, || {
+        bytes.clear();
+        record.write_json(scope, &mut bytes).unwrap();
+        black_box(&bytes);
+    });
 }

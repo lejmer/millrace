@@ -44,15 +44,35 @@ fn main() {
     .unwrap();
     let data = population::read(include_str!("../../../docs/fixtures/rebalance.csv")).unwrap();
     let row = data.labels.iter().position(|&s| s == "open").unwrap();
-    let change = AssumptionRef {
-        id: AssumptionId(fund::LOT_SIZE.0),
-        revision: 1,
-    };
-    for target in &fund::OUTPUTS[..2] {
+    for (input, replacement, target, effect) in [
+        (
+            fund::LOT_SIZE,
+            ScalarValue::Integer(2),
+            fund::OUTPUTS[0],
+            fund::COST,
+        ),
+        (
+            fund::LOT_SIZE,
+            ScalarValue::Integer(2),
+            fund::OUTPUTS[1],
+            fund::COST,
+        ),
+        (
+            fund::OPEN,
+            ScalarValue::Boolean(false),
+            fund::OUTPUTS[1],
+            fund::LOTS,
+        ),
+    ] {
+        println!("input={} target={}", input.0, target.0);
+        let change = AssumptionRef {
+            id: AssumptionId(input.0),
+            revision: 1,
+        };
         let design = ExperimentDesign {
             change,
-            replacement: ScalarValue::Integer(2),
-            target: Observable::Value(*target),
+            replacement,
+            target: Observable::Value(target),
             held_fixed: &[],
         };
         let checked = measure("validate", false, || {
@@ -77,6 +97,16 @@ fn main() {
             experiment: 1,
         };
         let mut bytes = Vec::new();
+        let proof = derive_threshold(&selection, q, &fixed, 2).unwrap();
+        let open = millrace::ResearchRecord::Open(&proof);
+        open.write_json(scope, &mut bytes).unwrap();
+        println!("open_bytes={}", bytes.len());
+        measure("open_export", true, || {
+            bytes.clear();
+            open.write_json(scope, &mut bytes).unwrap();
+            std::hint::black_box(&bytes);
+        });
+        bytes.clear();
         trial.record().write_json(scope, &mut bytes).unwrap();
         println!("record_bytes={}", bytes.len());
         measure("export", true, || {
@@ -89,7 +119,7 @@ fn main() {
             measure("activate_compare", false, || {
                 for _ in 0..count {
                     let trial = std::hint::black_box(pair.run(row).unwrap());
-                    assert_eq!(trial.comparison.first_effect, Some(fund::COST));
+                    assert_eq!(trial.comparison.first_effect, Some(effect));
                 }
             });
         }

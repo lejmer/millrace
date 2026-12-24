@@ -229,13 +229,13 @@ pub fn collect_constraint_dependencies<'a>(
 pub fn collect_deferred_dependencies<'a>(
     mut graph: ExpressionDependencyGraph<'a>,
     checks: impl Iterator<Item = ResolvedConstraint<'a>>,
-    domain_reads: impl Iterator<Item = FirstInputUse>,
+    retained_reads: impl Iterator<Item = FirstInputUse>,
 ) -> Result<ExpressionDependencyGraph<'a>, CompileError> {
     let mut work = Vec::new();
     for resolved in checks {
         graph.visit_constraint(resolved, &mut work)?;
     }
-    for read in domain_reads {
+    for read in retained_reads {
         graph.record_read(read.root, read.site, read.id);
     }
     Ok(graph)

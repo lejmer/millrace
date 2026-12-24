@@ -7,7 +7,9 @@ The [probe](../../crates/millrace/benches/requirements.rs) repeats the
 outputs. Use the same values and mechanism with and without the mandate.
 The sparse selection reverses 17 rows at stride 61. The dense selection
 ends in a single-lane block. Set B to 200% in that last row to reject
-the whole attempt, then restore it. There are no draws or exports.
+the whole attempt, then restore it. These original timings exclude
+draws and exports. The [exit controls](m3-review.md) add a first-row
+failure and measure export separately.
 
 ```sh
 cargo bench --locked -p millrace --bench requirements --bench compile --bench constraints --bench allocations --no-run

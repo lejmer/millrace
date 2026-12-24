@@ -4,10 +4,10 @@ use millrace_backend::{
     BatchInputs, Column, Destination, EvalError, OutputColumn, PrepareError, Selection,
 };
 use millrace_bytecode::BytecodeRegisters;
-use millrace_core::{ColumnId, RootId};
+use millrace_core::{ColumnId, InputId, RootId};
 use millrace_execution_ir::{ExecutionPlan, PlanInput};
 use millrace_numerics::Rational;
-use millrace_symbols::{BindingSource, NumberDomain, ScalarValue, ValueType};
+use millrace_symbols::{BindingSource, InputDomainError, NumberDomain, ScalarValue, ValueType};
 
 use crate::register::{Bank, Element, Registers};
 
@@ -141,14 +141,14 @@ impl<'plan> Layout<'plan> {
         &self,
         batch: BatchInputs<'_>,
         registers: &mut Registers,
-    ) -> (usize, Option<EvalError>) {
+    ) -> (usize, Option<(InputId, InputDomainError)>) {
         let rows = batch.instances.len();
         let count = batch.selection.lane_count();
         let mut lanes = match batch.selection {
             Selection::Dense { start, .. } => count.min(rows.saturating_sub(start)),
             Selection::Sparse(indices) => indices.iter().position(|&i| i >= rows).unwrap_or(count),
         };
-        let mut error = (lanes < count).then_some(EvalError::InvalidRow { lane: lanes });
+        let mut error = None;
         for (input, view) in self.columns.iter().zip(batch.columns) {
             if lanes == 0 {
                 break;
@@ -175,7 +175,7 @@ impl<'plan> Layout<'plan> {
             };
             if let Err((lane, failure)) = result {
                 lanes = lane;
-                error = Some(failure);
+                error = Some((input.plan.id, failure));
             }
         }
         (lanes, error)
@@ -207,19 +207,13 @@ impl Input<'_> {
         lanes: usize,
         bank: &mut Bank<T>,
         read: impl Fn(usize) -> (T, ScalarValue),
-    ) -> Result<(), (usize, EvalError)> {
+    ) -> Result<(), (usize, InputDomainError)> {
         let mut accept = |lane: usize, row: usize| {
             let (value, scalar) = read(row);
-            self.plan.binding.check_value(scalar).map_err(|reason| {
-                (
-                    lane,
-                    EvalError::InvalidInput {
-                        instance: batch.instances[row],
-                        input: self.plan.id,
-                        reason,
-                    },
-                )
-            })?;
+            self.plan
+                .binding
+                .check_value(scalar)
+                .map_err(|reason| (lane, reason))?;
             bank.put(self.slot, lane, value);
             Ok(())
         };

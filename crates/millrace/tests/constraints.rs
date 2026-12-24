@@ -669,3 +669,46 @@ fn joint_bounds_name_both_uses_and_respect_strictness_and_scope() {
         }
     ));
 }
+
+#[test]
+fn a_proof_only_binding_revision_still_invalidates_the_plan() {
+    let build = |revision| {
+        let mut m = fund::build_with_sources(
+            BindingSource::Column(ColumnId(6)),
+            1,
+            Some((revision, [ScalarValue::Integer(1), ScalarValue::Integer(0)])),
+        )
+        .unwrap();
+        m.declare_output(ALIAS, fund::ZERO_MONEY).unwrap();
+        let limit = ExpressionId(100);
+        m.define_expression(limit, ExpressionIr::One).unwrap();
+        m.declare_assumption(premise(
+            None,
+            PredicateIr::Compare {
+                left: OperandIr::Input(fund::WEIGHT_A),
+                op: Comparison::AtMost,
+                right: OperandIr::Expression(limit),
+            },
+        ))
+        .unwrap();
+        m.attach_constraint(usage(ALIAS, ConstraintRole::RequiredStatic))
+            .unwrap();
+        compile_output(m.as_ir(), ALIAS).unwrap()
+    };
+    let a = build(1);
+    let b = build(2);
+    assert_eq!(a.steps(), b.steps());
+    assert_eq!(a.steps().len(), 1);
+    assert_ne!(a, b);
+    assert_eq!(b.inputs()[0].assumption.unwrap().revision, 2);
+    millrace::PreparedModel::prepare(
+        &b,
+        &millrace::BytecodeBackend {
+            instruction_limit: 16,
+        },
+        millrace::Target {
+            max_lanes: 1.try_into().unwrap(),
+        },
+    )
+    .unwrap();
+}

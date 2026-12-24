@@ -194,6 +194,17 @@ fn warning_is_structural_pairs_preserve_the_background_and_separate_shares_from_
         Err(PairError::OutsideDomain(_))
     ));
     assert_eq!(tested.run(row("open")).unwrap().cases, a.cases);
+    // A requirement failure in only one arm must never return a half-pair.
+    let mut invalid = pair(ExperimentDesign {
+        change: reference(fund::RETURN_A),
+        replacement: ScalarValue::Integer(-1),
+        ..design()
+    });
+    for _ in 0..2 {
+        assert!(
+            matches!(invalid.run(row("open")),Err(PairError::Activation(millrace::ActivationError::Evaluation(millrace::EvalError::Requirement{reference:r,..}))) if r.id==mandate::RETURN)
+        );
+    }
     let mut altered = data.columns.clone();
     let (_, ColumnData::Integer(wealth)) = &mut altered[0] else {
         panic!()
@@ -206,5 +217,74 @@ fn warning_is_structural_pairs_preserve_the_background_and_separate_shares_from_
     assert!(matches!(
         bad.run(row("open")),
         Err(PairError::Background(ColumnId(1)))
+    ));
+}
+
+#[test]
+fn unchanged_numbers_do_not_authorise_a_different_source_or_revision() {
+    use millrace::{BindingSource, InputAccess, InputBinding, InputIr, QuantityType, Unit};
+    let model = research::build().unwrap();
+    let q = threshold::query();
+    let fixed = threshold::background(10_000_000, 2500);
+    let selection = validate_outputs(model.as_ir(), &[q.root]).unwrap();
+    let report = analyze_supports(
+        derive_threshold(&selection, q, &fixed, 128).unwrap(),
+        research::domain(&[1, 2]),
+        research::BUDGET,
+    )
+    .unwrap();
+    let vm = BytecodeBackend {
+        instruction_limit: 1024,
+    };
+    for (column, revision) in [(ColumnId(6), 2), (ColumnId(60), 1)] {
+        let mut alternate = fund::build_with_lot(BindingSource::Column(column), revision).unwrap();
+        mandate::attach(&mut alternate, false).unwrap();
+        let other = compile_outputs(alternate.as_ir(), &fund::OUTPUTS).unwrap();
+        let prepared = PreparedModel::prepare(
+            &other,
+            &vm,
+            Target {
+                max_lanes: 1.try_into().unwrap(),
+            },
+        )
+        .unwrap();
+        let checked = validate_experiment(
+            &other,
+            ExperimentDesign {
+                change: AssumptionRef {
+                    revision,
+                    ..reference(fund::LOT_SIZE)
+                },
+                ..design()
+            },
+        )
+        .unwrap();
+        let mut data =
+            population::read(include_str!("../../../docs/fixtures/rebalance.csv")).unwrap();
+        data.columns
+            .iter_mut()
+            .find(|c| c.0 == ColumnId(6))
+            .unwrap()
+            .0 = column;
+        assert!(matches!(
+            checked.start(&prepared, &report, data.instances, data.columns),
+            Err(PairError::PlanMismatch)
+        ));
+    }
+    let mut restricted = research::build().unwrap().into_ir();
+    restricted.inputs.insert(
+        fund::PRICE,
+        InputIr::Direct(InputBinding {
+            source: BindingSource::Column(ColumnId(5)),
+            ty: QuantityType::rational(Unit::Price(millrace::Currency::SEK, fund::B)).into(),
+            access: InputAccess::Restricted,
+        }),
+    );
+    assert!(matches!(
+        validate_outputs(&restricted, &[q.root]),
+        Err(millrace::CompileError::InvalidBinding {
+            reason: millrace::BindingError::AccessDenied,
+            ..
+        })
     ));
 }

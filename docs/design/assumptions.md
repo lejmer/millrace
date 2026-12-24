@@ -140,6 +140,10 @@ checking. Inspect `requirements()` on the validated selection for the
 authored declaration, use, output index and resolution. A false guard
 gives `Inactive`. A predicate established whenever applicable gives
 `Proven`. Both retain the use and revision without emitting a comparison.
+Keep named fixed bindings reached by the typed requirement or guard
+even when the output needs no numerical read. A revision change must
+invalidate that plan at equal values. A literal without a binding can
+still disappear during folding.
 
 The [solver](../../crates/millrace-assumption-solver/src/solve.rs)
 propagates exact fixed values, totality and known faults in expression

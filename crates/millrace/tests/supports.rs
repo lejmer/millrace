@@ -79,6 +79,7 @@ fn all_subsets_and_removals_agree_with_every_vm_cell() {
             assert!(r.admitted);
             assert_eq!(r.prediction, *lot >= 1);
             let w = r.witness;
+            assert!(std::ptr::eq(report.region(w).unwrap(), r));
             assert_eq!(
                 r.prediction,
                 w.guard && w.variable >= Rational::new(w.parameter, 480).unwrap()

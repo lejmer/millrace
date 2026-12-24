@@ -244,6 +244,10 @@ of skipping research candidates in execution validation.
 The [M3.2b requirement probe](../benchmarks/requirements.md) holds the
 fund and input rows fixed, varies enforcement, and checks allocations
 through late rejection and corrected retry.
+The [M3 exit controls](../benchmarks/m3-review.md) also measure early
+rejection, proof growth, paired interventions and all four diagnostic
+exports. Compare old workloads separately to identify regressions
+even when a model uses none of the new checks.
 Apply the [cost contracts](storage.md) to compare shared and private
 costs across revisions. Parallel replay and viewer workloads remain
 design targets.

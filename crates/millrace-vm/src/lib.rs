@@ -63,8 +63,19 @@ impl KernelWorker for Worker<'_> {
         if lanes != 0 {
             self.execute(batch, lanes)?;
         }
-        if let Some(error) = invalid {
-            return Err(error);
+        // Materialise the winning diagnostic only after executing the
+        // earlier prefix. A truncated prefix without a domain fault
+        // ends at the first out-of-range row.
+        if let Some((input, reason)) = invalid {
+            let row = batch.selection.row(lanes).expect("gathered row");
+            return Err(EvalError::InvalidInput {
+                instance: batch.instances[row],
+                input,
+                reason,
+            });
+        }
+        if lanes != batch.selection.lane_count() {
+            return Err(EvalError::InvalidRow { lane: lanes });
         }
         layout.publish(&self.registers, outputs, lanes);
         Ok(())

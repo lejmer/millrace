@@ -5,8 +5,10 @@ the [M3.2b protocol](requirements.md#method). The [probe](../../crates/millrace/
 uses the same 13 rows, changes one share to two at 0.4%, and selects
 adjustment or lots. One prepared VM with width one, two live workers
 on one thread, one proof. Every trial replays two decisions and checks
-the first difference. No history, draws or JSON. Two processes, one
-first call then 1,000 timed repetitions, 4.60–5.15 MB process peak.
+the first difference. The original pair timings exclude history, draws
+and JSON. Two processes, one first call then 1,000 timed repetitions,
+4.60–5.15 MB process peak. The [exit controls](m3-review.md) add a
+venue intervention and an open obligation export.
 
 | Work | Warning median µs | Lots median µs | Combined p99 range µs | Requested B |
 | --- | ---: | ---: | ---: | ---: |

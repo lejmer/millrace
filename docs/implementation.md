@@ -1,7 +1,8 @@
 # Millrace implementation plan
 
-**Status** · [M3.4 complete](#m34-verification). Next is
-[M3.5](#m3-from-assumptions-to-a-generated-hypothesis), architecture review.
+**Status** · [M3 complete](#m35-verification). The proof of concept is closed.
+See the [architecture review](reviews/m3.md) for what is ready to extend
+and the [measurements](benchmarks/m3-review.md) for remaining costs.
 
 The first proof of concept must answer two questions.
 
@@ -1783,7 +1784,7 @@ over economic mechanisms is outside this milestone.
 1. **[M3.1 complete](#m31-verification).** Walk backwards through the authored guard, floor, maximum and arithmetic.
    Track units, signs and inclusive boundaries. Return an open obligation
    for an unsupported operation. The expected formula belongs in tests.
-2. **M3.2. Assumptions and diagnostic outcomes.**
+2. **M3.2 complete. Assumptions and diagnostic outcomes.**
 
    - **[M3.2a complete](#m32a-verification).** Represent scoped, typed constraints through shared semantic
      IR. Resolve premises by catalogue ID and revision. Distinguish required
@@ -1802,7 +1803,7 @@ over economic mechanisms is outside this milestone.
      [assumption example](design/assumptions.md). Use the derived return
      regions and their boundaries to cover the domain. Recover minimal
      sufficient sets with deletion witnesses. Sampling alone is insufficient.
-3. **M3.3. Controlled experiments.**
+3. **M3.3 complete. Controlled experiments.**
 
    - **[M3.3a complete](#m33-verification).** Declare the target, intervention and held-fixed background.
      Reject conflicting experiment instructions. Warn when the intervention
@@ -1820,7 +1821,7 @@ over economic mechanisms is outside this milestone.
    including a rejected selection with no run and a warning alongside a
    successful result. Read the cases from a separate non-Rust process
    without importing private VM details or parsing rendered messages.
-5. **M3.5. End-of-M3 architecture review.** After all four capabilities are
+5. **[M3.5 complete](#m35-verification). End-of-M3 architecture review.** After all four capabilities are
    integrated, review the complete path from shared semantic IR through
    derivation, consistency checks, paired execution and result export.
    Audit dependency invalidation, provenance, authority, replay and
@@ -1932,7 +1933,7 @@ and compare the complete derivations against 96 VM decisions.
 The [diagnostic contract](design/language.md#shared-diagnostic-codes)
 defines all four outcomes. The stale reference exercise is separate
 from the mandate violation required for M3.2b. The paired warning
-remains in M3.3a. [Constraint tests](../crates/millrace/tests/constraints.rs)
+is covered in [M3.3](#m33-verification). [Constraint tests](../crates/millrace/tests/constraints.rs)
 cover scope, access, type and revision failures, agreement between
 the Rust builder and direct IR construction, sharing and plan isolation.
 Formatting, Clippy, 174 tests each in debug and release, and ten
@@ -2020,6 +2021,51 @@ decision traces. It recovered the predictions from the derivation.
 The tests deny participant export before writing any bytes and exercise
 deterministic encoding and a short sink. Clippy, formatting and 193
 release tests passed. See the [costs](benchmarks/experiments.md#research-export).
+
+### M3.5 verification
+
+**Both POC questions passed for the documented fund.** With access open,
+the derived first-lot condition is $r_A \ge L_B/480$. The 28-region
+query gives `{E,T}` and `{E,R,S}` with five deletion witnesses. Admitting
+three shares yields 44 regions and removes the first guarantee. Doubling
+wealth gives $L_B/960$ without changing the generator. These are
+conditional predictions of submission. The [review](reviews/m3.md)
+evaluates the design claims, counterexamples and remaining risks.
+The [control results](benchmarks/m3-review.md) include rejection,
+correction, proof growth, evidence export and M2 regressions.
+
+| Slice | Implementation |
+| --- | --- |
+| M3.1 | [Threshold derivation](https://github.com/lejmer/millrace/commit/68312815b4c03fce593144c897353faa783bbd2e) |
+| M3.2a | [Scoped constraints](https://github.com/lejmer/millrace/commit/1dc123a62d81ef1d4266febb322fedcd4776ae54) |
+| M3.2b | [Static and dynamic enforcement](https://github.com/lejmer/millrace/commit/7854646d648cc3bff17687c26293fc8fdf993221) |
+| M3.2c–d | [Consistency and complete support search](https://github.com/lejmer/millrace/commit/ec70fa0a55dd6ea2e33d4429adc91b6ff3353f6b) |
+| M3.3a–b | [Controlled decision pairs](https://github.com/lejmer/millrace/commit/6eab6e1f2320d7510ee2cd0ce4c79cfc84ca9202) |
+| M3.4 | [Versioned research results](https://github.com/lejmer/millrace/commit/ac8916b71311466edbba549d95535addbb8f286f) |
+
+```sh
+git log -1 --format=%H --fixed-strings --grep="Close M3 with the architecture review, provenance regression and VM controls"
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+cargo test --locked --workspace --release
+cargo test --locked --release -p millrace --test bytecode --test reference -- --ignored --test-threads=1
+cargo test --locked --release -p millrace-runtime compare_notice_indexes -- --ignored
+cargo run --locked --release -p millrace --example replay -- save target/m35end.mrcp
+cargo run --locked --release -p millrace --example replay -- resume target/m35end.mrcp
+cargo run --locked --release -p millrace --example research | python crates/millrace/examples/read_research.py
+```
+
+Formatting and Clippy passed. Both debug and release passed 195 tests
+each. Ten additional opt-in checks passed in release. The second process
+reproduced commits 2 and 3, zero shortfall and one new policy notice.
+The reader verified all four diagnostic outcomes, both decision traces,
+both supports and all five deletion witnesses. The new [regression](../crates/millrace/tests/constraints.rs)
+failed before retaining the revision of a fixed binding used only in
+a proof and passed after the repair. [Experiments](../crates/millrace/tests/experiments.rs)
+also reject changed origins and revisions and withhold the result on
+a second-arm failure. No syntax, general solver, parallel replay or
+network authority boundary is implied by these checks.
 
 ## Performance evidence through the prototype
 

@@ -221,6 +221,9 @@ the smaller graph in that case. The execution plan records every
 required use in output order. Uses of the same deferred declaration
 and revision on the same row share the first check. The plan comparison
 and replay manifest include these decisions and their revisions.
+Retain the identity and revision of named fixed inputs used only to
+prove a predicate or resolve its guard. Folding the comparison must
+preserve the dependencies needed to distinguish those plans.
 
 The emitter schedules checks before output stores. Guards use the
 ordinary mask stack. The verifier checks the demand order, guard scope,

@@ -154,13 +154,27 @@ pub(super) fn check_requirements(
             )
             .then(|| graph.first_input_uses()[slot])
         });
+    // A named fixed binding may only occur in a folded expression or
+    // guard. Retain its identity and revision for replay and comparison.
+    let proof_inputs = selection
+        .resolved_inputs()
+        .iter()
+        .zip(selection.dependencies().first_input_uses())
+        .filter_map(|(input, read)| {
+            (input.assumption.is_some()
+                && matches!(
+                    input.binding.source,
+                    millrace_symbols::BindingSource::Fixed(_)
+                ))
+            .then_some(*read)
+        });
     let graph = millrace_dependency_analysis::collect_deferred_dependencies(
         collect_expression_dependencies(model, &roots)?,
         decisions
             .iter()
             .filter(|d| d.resolution == RequirementResolution::Deferred)
             .map(|d| d.constraint),
-        domain_reads,
+        domain_reads.chain(proof_inputs),
     )?;
     drop(selection);
     crate::check::certify(graph, decisions)
