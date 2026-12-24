@@ -3,7 +3,7 @@ use millrace_execution_ir::{AdvanceSlot, ClaimSlot, DeliverySlot, RequestPlan, S
 use millrace_symbols::{EventPayload, LogicalInstant};
 use std::{error::Error, fmt};
 
-use crate::{LoanBook, OpeningBalances, postings::WriteSet};
+use crate::{LoanPosition, OpeningBalances, loans::LoanBook, postings::WriteSet};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SettlementStatus {
@@ -49,11 +49,12 @@ pub struct Ledger<'plan> {
     settled: Vec<Option<DeliverySlot>>,
     cursor: usize,
     changes: WriteSet,
+    loans: LoanBook,
+    paid_count: usize,
     // Both buffers follow the plan's request order. Keep the latest
     // decisions readable until the next successful commit.
     decisions: [Vec<SettlementStatus>; 2],
     published: usize,
-    paid_count: usize,
 }
 
 impl<'plan> Ledger<'plan> {
@@ -65,9 +66,10 @@ impl<'plan> Ledger<'plan> {
             settled: vec![None; plan.claims().len()],
             cursor: 0,
             changes: WriteSet::new(plan),
+            loans: LoanBook::new(plan),
+            paid_count: 0,
             decisions: std::array::from_fn(|_| Vec::with_capacity(plan.max_requests())),
             published: 0,
-            paid_count: 0,
         }
     }
 
@@ -107,11 +109,27 @@ impl<'plan> Ledger<'plan> {
     }
 
     pub fn outstanding(&self, id: ClaimId) -> Option<i64> {
-        let slot = self.plan.claim_slot(id)?.index();
+        let Some(slot) = self.plan.claim_slot(id) else {
+            return self.loan(id).map(|p| p.principal_minor);
+        };
+        let slot = slot.index();
         if self.settled[slot].is_some() {
             return Some(0);
         }
         Some(self.plan.claims()[slot].amount_minor)
+    }
+
+    pub fn loan(&self, id: ClaimId) -> Option<LoanPosition> {
+        self.loan_at_slot(self.plan.advance_slot(id)?)
+    }
+
+    /// Privileged lookup for a draw slot in this plan revision.
+    pub fn loan_at_slot(&self, slot: AdvanceSlot) -> Option<LoanPosition> {
+        self.loans.position(self.plan, slot)
+    }
+
+    pub fn principals(&self) -> impl Iterator<Item = i64> + '_ {
+        self.loans.principals(self.plan)
     }
 
     /// Logical requests behind the latest decisions in posting order.
@@ -148,6 +166,7 @@ impl<'plan> Ledger<'plan> {
     pub fn reset_staging(&mut self) {
         self.changes.clear();
         self.paid_count = 0;
+        self.loans.approved.clear();
         self.decisions[self.published ^ 1].clear();
     }
 
@@ -164,33 +183,24 @@ impl<'plan> Ledger<'plan> {
     /// No incoming credit is spendable until the next logical instant.
     #[inline]
     pub fn stage(&mut self, at: LogicalInstant) -> Result<Postings<'_, 'plan>, PostingError> {
-        self.stage_claims(at)?;
-        if self.paid_count != 0 {
-            self.reconcile()?;
-        }
-        Ok(Postings { ledger: self })
-    }
-
-    #[inline]
-    fn reconcile(&mut self) -> Result<(), PostingError> {
-        self.changes.reconcile(self.plan.accounts(), &self.balances)
+        self.stage_with_draws(at, &[])
     }
 
     /// The scheduler supplies only requests emitted at the preceding batch.
     /// Validation excludes competing debits against a draw's lender.
+    #[inline]
     pub fn stage_with_draws(
         &mut self,
         at: LogicalInstant,
         draws: &[AdvanceSlot],
-        loans: &mut LoanBook<'plan>,
     ) -> Result<Postings<'_, 'plan>, PostingError> {
         self.stage_claims(at)?;
-        loans.approved.clear();
         if !draws.is_empty() {
-            self.stage_draws(at, draws, loans)?;
+            self.stage_draws(at, draws)?;
         }
-        if self.paid_count != 0 || !loans.approved.is_empty() {
-            self.reconcile()?;
+        if self.paid_count != 0 || !self.loans.approved.is_empty() {
+            self.changes
+                .reconcile(self.plan.accounts(), &self.balances)?;
         }
         Ok(Postings { ledger: self })
     }
@@ -241,11 +251,8 @@ impl<'plan> Ledger<'plan> {
         &mut self,
         at: LogicalInstant,
         draws: &[AdvanceSlot],
-        loans: &mut LoanBook<'plan>,
     ) -> Result<(), PostingError> {
-        if !std::ptr::eq(loans.plan, self.plan) {
-            return Err(PostingError::InvalidDraw);
-        }
+        let loans = &mut self.loans;
         let mut last = None;
         for &slot in draws {
             let rule = self
@@ -270,7 +277,12 @@ impl<'plan> Ledger<'plan> {
     }
 }
 
-/// A checked write set. Only the scheduler decides whether to publish it.
+/// One checked transaction for balances, claim discharge and principal.
+/// The scheduler can publish the whole transaction or abandon it.
+///
+/// ```compile_fail,E0432
+/// use millrace_accounting::LoanBook;
+/// ```
 #[must_use]
 pub struct Postings<'run, 'plan> {
     ledger: &'run mut Ledger<'plan>,
@@ -304,9 +316,12 @@ impl<'run, 'plan> Postings<'run, 'plan> {
     #[inline]
     pub fn commit(self) -> &'run Ledger<'plan> {
         let ledger = self.ledger;
-        ledger.changes.publish(&mut ledger.balances);
         ledger.published ^= 1;
         let statuses = &ledger.decisions[ledger.published];
+        if ledger.paid_count != 0 || !ledger.loans.approved.is_empty() {
+            ledger.changes.publish(&mut ledger.balances);
+            ledger.loans.publish();
+        }
         if ledger.paid_count != 0 {
             for (request, &status) in ledger.plan.requests()[ledger.cursor..].iter().zip(statuses) {
                 if status == SettlementStatus::Paid {

@@ -96,15 +96,8 @@ impl<'plan> SettlementRun<'plan> {
         })
     }
 
-    pub(crate) fn principals(&self) -> impl Iterator<Item = i64> + '_ {
-        self.conditional
-            .draws
-            .iter()
-            .flat_map(|d| d.loans.principals())
-    }
-
     pub fn loan(&self, id: ClaimId) -> Option<LoanPosition> {
-        self.conditional.draws.as_ref()?.loans.loan(id)
+        self.ledger.loan(id)
     }
 
     /// Bind an authorised client to one reader without lending the trace.
@@ -118,9 +111,7 @@ impl<'plan> SettlementRun<'plan> {
     }
     /// Privileged ledger inspection in minor units.
     pub fn outstanding(&self, id: ClaimId) -> Option<i64> {
-        self.ledger
-            .outstanding(id)
-            .or_else(|| self.loan(id).map(|p| p.principal_minor))
+        self.ledger.outstanding(id)
     }
     pub fn settled_at(&self, id: ClaimId) -> Option<LogicalInstant> {
         self.ledger.settled_at(id)
@@ -143,8 +134,7 @@ impl<'plan> SettlementRun<'plan> {
         let staged = &mut self.records[self.published ^ 1];
         let postings = if let Some(draws) = &mut self.conditional.draws {
             draws.stage(&self.conditional.notices, at);
-            self.ledger
-                .stage_with_draws(at, &draws.pending, &mut draws.loans)?
+            self.ledger.stage_with_draws(at, &draws.pending)?
         } else if scheduled {
             self.ledger.stage(at)?
         } else {
@@ -255,7 +245,7 @@ impl<'a> SettlementBatch<'a> {
             d.latest.iter().map(|&s| {
                 (
                     d.plan.advances()[s.index()].request_delivery(d.plan),
-                    d.loans.position(s),
+                    self.ledger.loan_at_slot(s).expect("committed draw"),
                 )
             })
         })

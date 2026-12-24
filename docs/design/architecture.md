@@ -666,6 +666,13 @@ next batch. Accounting reconciles the proposed transfer with ordinary
 claims using opening balances. The runtime commits both sides of the
 principal, cash, queue consumption and any numerical check together.
 
+M2.5a makes the [ledger](../../crates/millrace-accounting/src/ledger.rs)
+the sole owner of its [principal state](../../crates/millrace-accounting/src/loans.rs).
+An advance slot selects a rule in the shared plan. Two ledgers using that
+plan cannot exchange their principal state. Only a successful `Postings`
+can publish its approvals. Dropping it abandons both sides. The runtime
+owns the request lists and decides whether to consume the transaction.
+
 The [worked model](execution.md#scheduled-advances-in-m24) supplies
 timing, currency and amounts. The engine has no C7 or deadline constant.
 The fixed response rule is narrower than a general policy language.

@@ -67,7 +67,10 @@ The [storage review](docs/benchmarks/review.md) compares settlement,
 numerical evidence and branch storage costs. The [restore contract](docs/design/restore.md)
 describes which state the runtime can reconstruct between logical batches.
 The [M2 architecture review](docs/reviews/m2.md) evaluates atomicity,
-input provenance, trace coverage and the cost of paired runs.
+input provenance, trace coverage and the cost of paired runs. The
+[correction plan](docs/implementation.md#m2-architecture-review) tracks
+all findings. Each ledger now owns its principal state, so a caller
+cannot publish a loan separately from its cash transfer.
 
 Declare a single-currency `LedgerIr` with accounts, claims and a request
 inbox using `ModelBuilder::declare_ledger`. Compile the ledger and calendar

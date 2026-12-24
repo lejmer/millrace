@@ -2,7 +2,7 @@
 
 mod ledger;
 mod loans;
-pub use loans::{LoanBook, LoanPosition};
+pub use loans::LoanPosition;
 mod opening;
 mod postings;
 

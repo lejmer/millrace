@@ -1,5 +1,4 @@
 use super::Notices;
-use millrace_accounting::LoanBook;
 use millrace_core::{InboxId, InstanceId};
 use millrace_execution_ir::{AdvanceSlot, SettlementPlan};
 use millrace_symbols::LogicalInstant;
@@ -10,7 +9,6 @@ use super::SettlementInbox;
 /// three bounded lists to preserve both the last publication and retries.
 pub(super) struct Draws<'a> {
     pub plan: &'a SettlementPlan,
-    pub loans: LoanBook<'a>,
     cursor: usize,
     staged_cursor: usize,
     staged: Vec<AdvanceSlot>,
@@ -23,7 +21,6 @@ impl<'a> Draws<'a> {
         let buffer = || Vec::with_capacity(plan.max_advances());
         Self {
             plan,
-            loans: LoanBook::new(plan),
             cursor: 0,
             staged_cursor: 0,
             staged: buffer(),
@@ -59,7 +56,6 @@ impl<'a> Draws<'a> {
     }
 
     pub fn commit(&mut self) {
-        self.loans.publish();
         self.cursor = self.staged_cursor;
         std::mem::swap(&mut self.latest, &mut self.pending);
         std::mem::swap(&mut self.pending, &mut self.staged);

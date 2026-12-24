@@ -1,8 +1,8 @@
 # Millrace implementation plan
 
-**Status** · [M2.4 complete](#m24-verification). The [M2 architecture review](reviews/m2.md)
-recommends closing a split accounting commit first. [M3](#m3-from-assumptions-to-a-generated-hypothesis)
-starts with an independent backwards derivation. See the [open findings](#m2-architecture-review).
+**Status** · [M2.5a complete](#m25a-verification). The [M2 architecture
+review](reviews/m2.md) led to a [correction plan](#m2-architecture-review)
+covering all five findings. Next is M2.5b, ordinary settlement throughput.
 
 The first proof of concept answers one question. **Can Millrace derive when
 a return in asset A triggers an order for asset B, execute the model, then
@@ -1603,22 +1603,60 @@ checks, overflow, mixed postings and changed contractual priority.
 
 The [assessment against AR01–AR09 and P01–P09](reviews/m2.md) recommends
 retaining immutable plans, sparse execution and isolated replay workers.
-The worked example passes. The following actions remain open.
+Work through all findings before M3. Sequence changes by the guarantees
+they depend on. Keep the ordinary controls running through every step.
 
-- [ ] **First correction.** [Bind cash and principal publication](reviews/m2.md#1-accounting)
-  to one checked transaction. Verify abandonment, overflow and retry
-  through the accounting API as well as the runtime.
-- [ ] **Before claiming a model-derived observation.** [Validate the source
-  and activation](reviews/m2.md#2-input-provenance) or identify a host
-  input explicitly as external.
-- [ ] **M3 paired decisions.** [Distinguish the changed premise, first
-  affected use and observable](reviews/m2.md#3-explanation). Measure
-  prefix work and live memory across pairs. Track notice issuance
-  separately from delivery for scheduled comparisons.
-- [ ] **Before extending the scheduler.** [Investigate ordinary throughput
-  losses](reviews/m2.md#ordinary-throughput-remains-an-open-correctness-issue).
-  [Revisit the timing invariant](reviews/m2.md#4-policy-changes) before
-  supporting another response policy or overlapping delays.
+- [x] **M2.5a. [Accounting](reviews/m2.md#1-accounting).** Give each
+  ledger exclusive ownership of principal and publish it with the same
+  checked postings as cash. [Verification](#m25a-verification).
+- [ ] **M2.5b. [Ordinary throughput](reviews/m2.md#ordinary-throughput-remains-an-open-correctness-issue).**
+  Isolate source selection, inbox reads and reset costs before changing
+  scheduling. Compare no facilities, dormant facilities and due draws.
+  Rerun Refused, Permuted and abort-heavy controls against M2.3 and
+  M2.5a. Recover the losses or bound and justify the remaining trade-off
+  with matched measurements under P09.
+- [ ] **M2.5c. [Input provenance](reviews/m2.md#2-input-provenance).**
+  Declare observation sources, readers, units, read times, activation
+  conditions and destination uses. Validate and lower the bindings.
+  Reject wrong origins and omitted required activations, distinguish
+  external edits, and invalidate incompatible checkpoints. Exercise
+  both host variants in the [review probes](reviews/m2-probes.md).
+- [ ] **M2.5d. [Policy and scheduling](reviews/m2.md#4-policy-changes).**
+  Use the checked observations for authored guards. Give validation and
+  planning one response-time rule. Retain the immediate successor path
+  and test a different guard without changing the scheduler. Explicitly
+  reject unsupported timing. Require ordering, conflict, abandonment
+  and restore tests for overlapping groups before accepting longer delays.
+- [ ] **M2.5e. [Explanation](reviews/m2.md#3-explanation).** Trace
+  issuance separately from delivery, using the same stable uses and
+  permissions. Distinguish the changed premise, first affected computation
+  and observable in the 0.40%, 0.50% and closed-venue fund pairs.
+  Verify that privileged evidence stays out of recipient views.
+- [ ] **M2.5f. [Paired execution cost](reviews/m2.md#checkpoints-share-bytes-but-repeat-computation).**
+  Compare direct decision evidence with full replay. Vary prefix length,
+  branch count and divergence position. Check identical, late mismatch
+  and changed-opening cases. Quantify retained memory, invalidations,
+  allocations and CPU cost. Keep full replay as the reference when
+  deciding whether to reuse work. Reassess all findings before M3.
+
+### M2.5a verification
+
+The [accounting transaction](../crates/millrace-accounting/src/ledger.rs)
+owns the only publication path for cash and loan principal. The
+[funding suite](../crates/millrace/tests/funding.rs) checks the lower-level
+API with two ledgers sharing a plan. It abandons an approval, fails after
+a partial list, overflows a credit and commits unrelated work after each.
+A valid retry posts once. A repeated funded draw fails. The original
+standalone loan book is private. The runtime still commits the queues
+and any numerical result with the accounting transaction.
+
+Debug and release each passed 131 tests, including the compile-fail
+check for the former public book. All ten opt-in release checks from
+[M2.4](#m24-verification) passed. The funding example reproduced the
+SEK 0, 40 and 0 shortfalls with SEK 40 of final debt in each case.
+
+See the [matched release measurements](benchmarks/accounting.md) for
+construction, execution, retry and recovery costs.
 
 ## M3. From assumptions to a generated hypothesis
 

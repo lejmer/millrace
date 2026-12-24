@@ -308,7 +308,7 @@ pub(super) fn receipt(state: &State<'_>) -> u64 {
             s.word(id.0);
         }
     }
-    for principal in run.principals() {
+    for principal in run.ledger.principals() {
         s.word(principal as u64);
     }
     for request in run.pending_draws() {

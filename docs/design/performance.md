@@ -222,6 +222,8 @@ append capacity in the live memory total.
 The [M2.4 funding probe](../benchmarks/funding.md) varies offer count
 and simultaneous demand. Include refused requests, abandoned attempts,
 one loan balance per funded facility and a restart just before approval.
+The [M2.5a accounting comparison](../benchmarks/accounting.md) measures
+the cost of keeping principal and payment state in the same ledger.
 Apply the [cost contracts](storage.md) to compare shared and private
 costs across revisions. Parallel replay and viewer workloads remain
 design targets.

@@ -205,7 +205,13 @@ The checked posting capacity below uses B + A as a conservative bound
 when ordinary payments and draws can coincide. A lone pair of distinct
 endpoints needs no sort or grouping. Validate it in stable account order.
 
-The run allocates no draw storage when F is zero. Full checkpoint
+Since M2.5a the ledger owns the principal bitmap and approval buffer.
+The runtime owns the three request lists. Resetting provisional postings
+clears the approval length in constant time, including on idle stages.
+The [accounting comparison](../benchmarks/accounting.md) accounts for
+the fixed buffer descriptors in the ledger and the per-run payload.
+
+The run allocates no draw payload when F is zero. Full checkpoint
 verification visits the principal flags and outstanding request list.
 See the [funding measurements](../benchmarks/funding.md) for private
 state, construction, capture and execution costs.

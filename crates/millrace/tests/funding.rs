@@ -12,6 +12,7 @@ use millrace::{
     Checkpoint, CheckpointError, ClaimId, Column, ColumnId, DeliveryId, Difference, LedgerError,
     ModelIr, OccurrenceId, PostingError, Selection, compile_settlement,
 };
+use millrace_accounting::Ledger;
 use scenario::{BUYER, C7, CASH, CHECKER, DEADLINE, FUND, LEDGER, NOTICE, POLICY};
 use std::error::Error;
 
@@ -205,6 +206,51 @@ fn abandoned_attempt_and_joint_failure_leave_one_request() -> Result {
 }
 
 #[test]
+fn principal_and_cash_require_the_same_checked_postings() -> Result {
+    let model = build(60, 1)?;
+    let plan = compile_settlement(&model)?;
+    let ledger = model.ledger.as_ref().unwrap();
+    let opening = millrace::OpeningBalances::bind(&plan, ledger.currency, ledger.openings())?;
+    let slot = plan.advance_slot(DEBT).unwrap();
+    let due = plan.advances()[slot.index()]
+        .request_delivery(&plan)
+        .available;
+    let mut run = Ledger::new(&opening);
+    let sibling = Ledger::new(&opening);
+    let state = |book: &Ledger<'_>| {
+        (
+            book.balance(LEDGER, RESERVE).unwrap(),
+            book.balance(LEDGER, FUND).unwrap(),
+            book.outstanding(DEBT).unwrap(),
+        )
+    };
+    let original = (10000, 6000, 0);
+
+    {
+        let abandoned = run.stage_with_draws(due, &[slot])?;
+        assert_eq!(state(abandoned.ledger()), original);
+    }
+    assert_eq!(state(run.stage_idle(due).commit()), original);
+
+    // The second draw fails after the first slot has already been approved.
+    assert!(matches!(
+        run.stage_with_draws(due, &[slot, slot]),
+        Err(PostingError::InvalidDraw)
+    ));
+    assert_eq!(state(run.stage(due)?.commit()), original);
+
+    let funded = (6000, 10000, 4000);
+    assert_eq!(state(run.stage_with_draws(due, &[slot])?.commit()), funded);
+    assert!(matches!(
+        run.stage_with_draws(due, &[slot]),
+        Err(PostingError::InvalidDraw)
+    ));
+    assert_eq!(state(&run), funded);
+    assert_eq!(state(&sibling), original);
+    Ok(())
+}
+
+#[test]
 fn failed_credit_cannot_leave_debt_or_consume_the_draw() -> Result {
     let mut ir = build(60, 1)?;
     ir.ledger
@@ -214,6 +260,23 @@ fn failed_credit_cannot_leave_debt_or_consume_the_draw() -> Result {
         .get_mut(&FUND)
         .unwrap()
         .opening_minor = i64::MAX;
+    // Exercise the accounting boundary directly as well as the scheduler.
+    let plan = compile_settlement(&ir)?;
+    let ledger = ir.ledger.as_ref().unwrap();
+    let opening = millrace::OpeningBalances::bind(&plan, ledger.currency, ledger.openings())?;
+    let slot = plan.advance_slot(DEBT).unwrap();
+    let due = plan.advances()[slot.index()]
+        .request_delivery(&plan)
+        .available;
+    let mut book = Ledger::new(&opening);
+    assert!(matches!(
+        book.stage_with_draws(due, &[slot]),
+        Err(PostingError::BalanceOverflow(FUND))
+    ));
+    let committed = book.stage_with_draws(due, &[])?.commit();
+    assert_eq!(committed.balances(), opening.balances());
+    assert_eq!(committed.loan(DEBT).unwrap().principal_minor, 0);
+
     experiment(&ir, 1, |context| {
         let mut run = context.start(1, 128)?;
         driver::step(&mut run)?;
