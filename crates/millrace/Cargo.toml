@@ -79,3 +79,7 @@ harness = false
 [[bench]]
 name = "threshold"
 harness = false
+
+[[bench]]
+name = "constraints"
+harness = false

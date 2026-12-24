@@ -195,6 +195,22 @@ particular scenario, proving consistency and establishing coverage are
 separate obligations. No threshold is used to suppress an execution
 check or change the model.
 
+### Constraint analysis in M3.2a
+
+[Constraint analysis](assumptions.md#typed-constraints-in-m32a) extends
+one output graph with the operands of selected premises. `TypedConstraintSelection`
+borrows definitions from the model. It exposes the resolved uses and their
+typed dependencies for inspection. It cannot be passed to execution
+lowering. Only `ValidatedModelSelection` carries that guarantee.
+
+The dependency pass traverses the output definitions first and then
+the guard and predicate operands. A direct input can identify a
+constraint as its first use without inventing a source expression.
+The type checker runs the same binding, access, column and operator
+checks over the extended graph. Execution validation consults only
+required uses. A candidate cannot add a numerical column, change
+the plan or supply a proof. See the [costs](../benchmarks/constraints.md).
+
 ## AR04. A replaceable kernel backend
 
 [The backend contract](../../crates/millrace-backend/src/kernel.rs) prepares
@@ -828,14 +844,14 @@ is prohibited. If ownership needs to change, revise this contract and the
 | --- | --- |
 | `millrace-core` | Stable identity types and shared indexing primitives |
 | `millrace-symbols` | Structural and named types, units, domains, bindings, logical instants and their successor, event types and observation sources |
-| `millrace-diagnostics` | Shared error classifications and references to definitions and uses. M3 adds common diagnostic codes and outcomes. Domain passes own the checks and supporting evidence. |
+| `millrace-diagnostics` | Shared diagnostic codes, outcomes and references to definitions and uses. Domain passes own the checks and supporting evidence. |
 | `millrace-expression-ir` | Pure operators, operands, branches and expression data |
-| `millrace-assumption-ir` | Premise declarations, metadata and catalogue storage |
+| `millrace-assumption-ir` | Revisioned binding and constraint declarations, output scopes and catalogue storage |
 | `millrace-model-ir` | Economic model data, expression roots, scheduled checks, inboxes, occurrences, deliveries, claims, advance guards and response delays |
 | `millrace-model` | Rust builders for the shared semantic IR |
-| `millrace-dependency-analysis` | Reachable definitions, first uses, topological order and cycle detection |
-| `millrace-assumption-resolver` | Effective bindings and premise identities for a selected model snapshot |
-| `millrace-type-checker` | Operator signatures, units, access, observation, schedule and ledger validation and certified selections |
+| `millrace-dependency-analysis` | Reachable output and predicate dependencies, first uses, topological order and cycle detection |
+| `millrace-assumption-resolver` | Pinned binding and constraint resolution and guard applicability for one snapshot |
+| `millrace-type-checker` | Operator signatures, predicate and guard types, units, access, observation, schedule and ledger validation and certified selections |
 | `millrace-value-analysis` | Conservative value facts and access to their operands and premises |
 | `millrace-symbolic-analysis` | Guarded threshold derivation and open predicates over validated semantic selections. Future symbolic transformations and sensitivity analysis. |
 | `millrace-execution-ir` | Immutable numerical, calendar and settlement plans, structural checks, destinations and input contracts |

@@ -11,8 +11,12 @@ use crate::binary::binary_result_type;
 /// for one borrowed model snapshot. Only [`type_check_selection`] can construct it.
 pub struct ValidatedModelSelection<'a> {
     graph: ExpressionDependencyGraph<'a>,
-    bindings: Vec<ResolvedInput>,
-    types: Vec<ValueType>,
+    tables: SelectionTables,
+}
+
+pub(super) struct SelectionTables {
+    pub bindings: Vec<ResolvedInput>,
+    pub types: Vec<ValueType>,
     check: Option<crate::ResolvedCheck>,
 }
 
@@ -24,21 +28,23 @@ impl<'a> ValidatedModelSelection<'a> {
 
     #[inline]
     pub fn resolved_inputs(&self) -> &[ResolvedInput] {
-        &self.bindings
+        &self.tables.bindings
     }
 
     #[inline]
     pub fn check(&self) -> Option<&crate::ResolvedCheck> {
-        self.check.as_ref()
+        self.tables.check.as_ref()
     }
 
     pub fn expression_types(&self) -> &[ValueType] {
-        &self.types
+        &self.tables.types
     }
 
     /// Returns `None` for any definition outside this selection.
     pub fn expression_type(&self, id: ExpressionId) -> Option<ValueType> {
-        self.graph.expression_index(id).map(|pos| self.types[pos])
+        self.graph
+            .expression_index(id)
+            .map(|pos| self.tables.types[pos])
     }
 }
 
@@ -46,6 +52,18 @@ impl<'a> ValidatedModelSelection<'a> {
 pub fn type_check_selection(
     graph: ExpressionDependencyGraph<'_>,
 ) -> Result<ValidatedModelSelection<'_>, CompileError> {
+    let graph = if graph.model_ir().constraints.has_requirements() {
+        crate::constraint::check_requirements(graph)?
+    } else {
+        graph
+    };
+    let tables = check_graph(&graph)?;
+    Ok(ValidatedModelSelection { graph, tables })
+}
+
+pub(super) fn check_graph(
+    graph: &ExpressionDependencyGraph<'_>,
+) -> Result<SelectionTables, CompileError> {
     for node in graph.definitions() {
         if let ExpressionIr::Custom { id, version, .. } = *node.expression {
             return Err(CompileError::Unsupported {
@@ -60,11 +78,11 @@ pub fn type_check_selection(
     let mut columns = InlineIndex::default();
     let mut bindings = Vec::with_capacity(graph.first_input_uses().len());
     for read in graph.first_input_uses() {
-        let input = resolve_input(graph.model_ir(), read.root, read.expression, read.id)?;
+        let input = resolve_input(graph.model_ir(), read.root, read.site, read.id)?;
         let invalid = |reason| CompileError::InvalidBinding {
             input: read.id,
             root: read.root,
-            expression: read.expression,
+            site: read.site,
             assumption: input.assumption,
             reason,
         };
@@ -91,7 +109,7 @@ pub fn type_check_selection(
         bindings.push(input);
     }
 
-    let check = crate::observation::resolve_check(&graph, &bindings)?;
+    let check = crate::observation::resolve_check(graph, &bindings)?;
     let mut types = Vec::with_capacity(graph.definitions().len());
     for node in graph.definitions() {
         let lookup = |operand| match operand {
@@ -108,14 +126,12 @@ pub fn type_check_selection(
             CompileError::Invalid {
                 root: node.root,
                 expression: node.id,
-
                 reason,
             }
         })?;
         types.push(ty);
     }
-    Ok(ValidatedModelSelection {
-        graph,
+    Ok(SelectionTables {
         bindings,
         check,
         types,

@@ -1,8 +1,8 @@
 # Millrace implementation plan
 
-**Status** · [M3.1 complete](#m31-verification). Next is
-[M3.2a](#m3-from-assumptions-to-a-generated-hypothesis), declaring
-constraints and defining the shared diagnostic contract.
+**Status** · [M3.2a complete](#m32a-verification). Next is
+[M3.2b](#m3-from-assumptions-to-a-generated-hypothesis), enforcing
+required predicates during compilation and at binding or activation.
 
 The first proof of concept must answer two questions.
 
@@ -1786,7 +1786,7 @@ over economic mechanisms is outside this milestone.
    for an unsupported operation. The expected formula belongs in tests.
 2. **M3.2. Assumptions and diagnostic outcomes.**
 
-   - **M3.2a.** Represent scoped, typed constraints through shared semantic
+   - **[M3.2a complete](#m32a-verification).** Represent scoped, typed constraints through shared semantic
      IR. Resolve premises by catalogue ID and revision. Distinguish required
      predicates from candidates under investigation. Define the [four
      diagnostic outcomes](design/language.md#diagnostic-outcomes) and
@@ -1897,9 +1897,49 @@ two-process replay examples retained their expected outcomes. The
 [release measurements](benchmarks/threshold.md) cover validation,
 derivation, reuse, allocation and depth up to 100,000 additions.
 
-M3.2 still owns required-predicate diagnostics and support search.
 A complete M3.1 derivation alone establishes neither consistency nor
 totality over a proposed domain.
+
+### M3.2a verification
+
+[Typed constraints](design/assumptions.md#typed-constraints-in-m32a)
+can reference inputs and expression definitions beyond the numerical
+output. Each use pins a root, premise ID, revision and role. Inspection
+distinguishes guard applicability from predicate truth. Execution
+validation skips candidates and fixed-inactive requirements. Other
+requirements block lowering as unproven pending M3.2b.
+
+```sh
+cargo run --locked --release -p millrace --example constraints
+cargo run --locked --release -p millrace --example threshold -- --limited
+cargo test --locked --release -p millrace --test constraints --test threshold
+cargo bench --locked -p millrace --bench constraints
+```
+
+The [candidate example](../crates/millrace/examples/constraints.rs)
+reports `MR-C002` for revision 1 when the catalogue supplies revision 2.
+Correcting the query yields an active candidate for output 102.
+The numerical plans compare equal.
+
+**Open obligation acceptance case passed.** With a budget of two,
+the [threshold example](../crates/millrace/examples/threshold.rs)
+reports `MR-O001` at step zero. It preserves expression 13 ≥ 1 lot,
+the budget and `StepLimit`. The VM still submits zero lots for the
+`below` fixture row. Retrying with 128 steps recovers the open-venue
+condition and the inclusive return threshold $L_B/480$ in 12 steps.
+The [tests](../crates/millrace/tests/threshold.rs) retain the open case
+and compare the complete derivations against 96 VM decisions.
+
+The [diagnostic contract](design/language.md#shared-codes-in-m32a)
+defines all four outcomes. The stale reference exercise is separate
+from the mandate violation required for M3.2b. The paired warning
+remains in M3.3a. [Constraint tests](../crates/millrace/tests/constraints.rs)
+cover scope, access, type and revision failures, agreement between
+the Rust builder and direct IR construction, sharing and plan isolation.
+Formatting, Clippy, 174 tests each in debug and release, and ten
+opt-in release checks passed. The fund, settlement, funding and
+two-process replay examples passed. The [release measurements](benchmarks/constraints.md)
+cover 1 to 4,096 uses and the unconstrained compiler controls.
 
 ## Performance evidence through the prototype
 

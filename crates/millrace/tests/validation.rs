@@ -57,7 +57,7 @@ fn rejects_zero_negative_and_fractional_fixed_lot_sizes() {
             Err(CompileError::InvalidBinding {
                 input: X,
                 root: OUT,
-                expression: EXPR,
+                site: millrace::InputSite::Expression(EXPR),
                 assumption: None,
                 reason: BindingError::InvalidValue(InputDomainError::InvalidLotSize)
             })
@@ -259,7 +259,13 @@ fn unsupported_operations_and_dangling_premises_fail_before_execution() {
         })
     );
     model
-        .declare_input(X, InputIr::Assumption(AssumptionId(90)))
+        .declare_input(
+            X,
+            InputIr::Assumption(millrace::AssumptionRef {
+                id: AssumptionId(90),
+                revision: 1,
+            }),
+        )
         .unwrap();
     model.declare_output(RootId(2), ExpressionId(2)).unwrap();
     model
@@ -267,11 +273,15 @@ fn unsupported_operations_and_dangling_premises_fail_before_execution() {
         .unwrap();
     assert_eq!(
         compile_output(model.as_ir(), RootId(2)),
-        Err(CompileError::UnknownAssumption {
+        Err(CompileError::InvalidPremise {
             root: RootId(2),
-            expression: ExpressionId(2),
+            site: millrace::InputSite::Expression(ExpressionId(2)),
             input: X,
-            id: AssumptionId(90)
+            reference: millrace::AssumptionRef {
+                id: AssumptionId(90),
+                revision: 1
+            },
+            reason: millrace::PremiseError::Missing
         })
     );
 }

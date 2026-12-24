@@ -1,0 +1,60 @@
+/// A diagnostic class determines its consequence, independent of presentation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DiagnosticOutcome {
+    CompileTimeError,
+    RuntimeError,
+    Warning,
+    OpenObligation,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DiagnosticCode {
+    InvalidSelection,
+    InvalidPremise,
+    InvalidConstraint,
+    UnprovenRequirement,
+    InvalidBatch,
+    InvalidInput,
+    ArithmeticFailure,
+    NoDependencyPath,
+    OpenThreshold,
+}
+
+impl DiagnosticCode {
+    /// Stable external spelling. Enum order is not a wire format.
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::InvalidSelection => "MR-C001",
+            Self::InvalidPremise => "MR-C002",
+            Self::InvalidConstraint => "MR-C003",
+            Self::UnprovenRequirement => "MR-C004",
+            Self::InvalidBatch => "MR-R001",
+            Self::InvalidInput => "MR-R002",
+            Self::ArithmeticFailure => "MR-R003",
+            Self::NoDependencyPath => "MR-W001",
+            Self::OpenThreshold => "MR-O001",
+        }
+    }
+
+    pub const fn outcome(self) -> DiagnosticOutcome {
+        match self {
+            Self::InvalidSelection
+            | Self::InvalidPremise
+            | Self::InvalidConstraint
+            | Self::UnprovenRequirement => DiagnosticOutcome::CompileTimeError,
+            Self::InvalidBatch | Self::InvalidInput | Self::ArithmeticFailure => {
+                DiagnosticOutcome::RuntimeError
+            }
+            Self::NoDependencyPath => DiagnosticOutcome::Warning,
+            Self::OpenThreshold => DiagnosticOutcome::OpenObligation,
+        }
+    }
+}
+
+/// Passes keep their own structured evidence. Classification requires no formatting.
+pub trait Diagnostic {
+    fn code(&self) -> DiagnosticCode;
+    fn outcome(&self) -> DiagnosticOutcome {
+        self.code().outcome()
+    }
+}

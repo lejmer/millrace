@@ -117,7 +117,7 @@ fn missing_inputs_are_reported_in_operand_order_and_can_be_bound_later() {
             error,
             CompileError::UnboundInput {
                 root: ADJUSTMENT_B,
-                expression: DIFFERENCE,
+                site: millrace::InputSite::Expression(DIFFERENCE),
                 input
             }
         );
@@ -222,7 +222,7 @@ fn results_share_declarations_and_compile_independently() {
         compile_output(model.as_ir(), RootId(3)),
         Err(CompileError::UnboundInput {
             root: RootId(3),
-            expression: ExpressionId(103),
+            site: millrace::InputSite::Expression(ExpressionId(103)),
             input: InputId(101),
         })
     );

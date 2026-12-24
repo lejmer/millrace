@@ -1,11 +1,13 @@
-//! Derive a guarded order threshold without compiling or executing a kernel.
+//! Derive a guarded order threshold. Optionally demonstrate an open obligation.
 #[path = "rebalance/fund.rs"]
 mod fund;
+#[path = "rebalance/population.rs"]
+mod population;
 #[path = "rebalance/threshold.rs"]
 mod threshold;
 
 use millrace::{
-    DerivationRule, DerivationStep, OperandIr, Rational, Relation, derive_threshold,
+    DerivationRule, DerivationStep, Diagnostic, OperandIr, Rational, Relation, derive_threshold,
     validate_outputs,
 };
 use std::error::Error;
@@ -19,17 +21,17 @@ fn amount(n: Rational) -> String {
 
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    let limited = matches!(args.as_slice(), [flag] if flag=="--limited");
     let (wealth, price) = match args.as_slice() {
+        [_] if limited => (10_000_000, 2500),
         [] => (10_000_000, 2500),
         [wealth, price] => (wealth.parse()?, price.parse()?),
-        _ => return Err("expected optional wealth and price in öre".into()),
+        _ => return Err("expected --limited or optional wealth and price in öre".into()),
     };
     let model = fund::build_model()?;
     let query = threshold::query();
     let selection = validate_outputs(model.as_ir(), &[query.root])?;
     let background = threshold::background(wealth, price);
-    let proof = derive_threshold(&selection, query, &background, 128)
-        .map_err(|error| format!("invalid query {error:?}"))?;
     let name = |op| match op {
         OperandIr::Expression(id) => format!("expression {}", id.0),
         OperandIr::Input(id) => {
@@ -68,6 +70,26 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         format!("{} {cmp} {rhs}", name(s.operand))
     };
+    if limited {
+        let partial = derive_threshold(&selection, query, &background, 2)
+            .map_err(|error| format!("invalid query {error:?}"))?;
+        for open in partial.open_obligations() {
+            println!(
+                "{} {:?} at output {}, step {}. {} remains open ({:?}, budget {}). No threshold established.",
+                open.code().id(),
+                open.outcome(),
+                open.root.0,
+                open.step,
+                predicate(open.predicate),
+                open.reason,
+                open.max_steps
+            );
+        }
+        run_decision(&selection)?;
+        println!("Retrying analysis with a budget of 128 steps.");
+    }
+    let proof = derive_threshold(&selection, query, &background, 128)
+        .map_err(|error| format!("invalid query {error:?}"))?;
     println!(
         "On successful evaluation, output {} >= {} lot",
         query.root.0,
@@ -114,5 +136,44 @@ fn main() -> Result<(), Box<dyn Error>> {
     if !proof.is_complete() {
         println!("Open obligations remain");
     }
+    Ok(())
+}
+
+fn run_decision(selection: &millrace::ValidatedModelSelection<'_>) -> Result<(), Box<dyn Error>> {
+    use millrace::{
+        BytecodeBackend, Column, PreparedModel, Selection, Target, lower_to_execution_plan,
+    };
+    let input = population::read(include_str!("../../../docs/fixtures/rebalance.csv"))?;
+    let plan = lower_to_execution_plan(selection);
+    let prepared = PreparedModel::prepare(
+        &plan,
+        &BytecodeBackend {
+            instruction_limit: 1024,
+        },
+        Target {
+            max_lanes: 1.try_into()?,
+        },
+    )
+    .map_err(|e| format!("preparation failed {e:?}"))?;
+    let row = input
+        .labels
+        .iter()
+        .position(|label| *label == "below")
+        .ok_or("missing fixture")?;
+    let mut run = prepared
+        .start(input.instances, input.columns, 1)
+        .map_err(|e| format!("binding failed {e:?}"))?;
+    run.activate(Selection::Dense {
+        start: row,
+        count: 1,
+    })
+    .map_err(|e| format!("activation failed {e:?}"))?;
+    let Some(Column::Integer(lots)) = run.latest().unwrap().column(threshold::query().root) else {
+        return Err("missing lot count".into());
+    };
+    println!(
+        "Numerical execution succeeded. Fixture row {:?} submitted {} lots.",
+        input.labels[row], lots[0]
+    );
     Ok(())
 }

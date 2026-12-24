@@ -27,9 +27,9 @@ with the same types and evaluation rules as mechanism expressions.
 The current implementation resolves fixed values and instance columns
 for a single model snapshot. It validates binding domains.
 [M3.1](expressions.md#threshold-derivation-in-m31) derives conditional
-thresholds with explicit background values and free inputs. General
-predicate declarations, time-dependent resolution and proof search below
-are design requirements for subsequent milestones.
+thresholds with explicit background values and free inputs.
+[M3.2a](#typed-constraints-in-m32a) adds scoped predicates. Time-dependent
+resolution and proof search remain design requirements.
 
 An **assumption** is an identifiable premise used to construct, execute or
 analyse a model. The catalogue also indexes definitions, observations and
@@ -84,6 +84,55 @@ Here the effective interval includes the opening instant and excludes the
 closing instant. The catalogue derives the reverse reference from the order
 root that reads this binding. The two alternatives define the intervention
 domain. Only one value applies to a particular order.
+
+### Typed constraints in M3.2a
+
+A snapshot has one effective revision per ID. An `AssumptionIr` contains
+either a binding or a [constraint](../../crates/millrace-assumption-ir/src/constraint.rs)
+in `AssumptionContentIr`. Both `InputIr::Assumption` and `ConstraintUseIr`
+pin an `AssumptionRef` containing the ID and revision. A stale reference
+reports the available revision. Missing declarations and wrong content
+kinds have distinct reasons. Metadata accepts borrowed static strings or
+owned text. The descriptive scope field is for readers.
+
+Use `ModelBuilder::attach_constraint` or insert the same use into
+`ModelIr::constraints`. Each use names one output root. A second use
+of the same premise ID on that root is an error, even with a different
+role or revision. Distinct roots sharing one expression can have different
+requirements. The roles have the following meanings.
+
+| Role | Meaning |
+| --- | --- |
+| `Required` | Execution must establish this predicate when applicable. A later check is permitted. |
+| `RequiredStatic` | Compilation must establish the guarantee before execution. |
+| `Candidate` | Investigate the predicate without assuming it or restricting execution. |
+
+`PredicateIr::Holds` takes a Boolean operand. `Compare` takes two
+operands of identical type, including numerical domain, currency and
+instrument. Quantities allow equality and strict or inclusive ordering.
+Booleans allow equality. Use ordinary expression definitions for arithmetic
+and typed fixed inputs for constants such as one share per lot. Each
+constraint can also name a Boolean guard. An absent guard is active.
+A fixed Boolean input settles applicability. A column or expression
+guard stays explicit as `Guarded`. Even a statically inactive declaration
+must be well formed. This slice covers root scope and one snapshot.
+Instance selectors, intervals and time-dependent overrides remain future work.
+
+`analyze_constraints(model, roots)` checks all uses on those roots
+in caller order, requirements first and then candidates by ID within
+each root. It returns a `TypedConstraintSelection`. Inspect
+`constraints()`, `applicability(index)`, `operand_type(operand)`,
+`dependencies()` and `resolved_inputs()`. Applicability says when to
+test a predicate. Its truth is a separate question.
+
+Execution validation ignores candidates, including a malformed research
+query. For now it skips fixed-inactive requirements and rejects other
+required uses as unproven (`MR-C004`), even if later analysis could prove
+them. This prevents a plan from silently dropping a check. M3.2b adds
+discharge, violation evidence and deferred checks under the
+[required assumption rules](#checking-required-assumptions).
+See the [example](../../crates/millrace/examples/constraints.rs) and
+[tests](../../crates/millrace/tests/constraints.rs).
 
 ## 2. Resolution in space and time
 

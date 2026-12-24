@@ -5,10 +5,10 @@ mod threshold;
 
 use millrace::{
     ArithmeticError, BinaryOperator, BindingSource, BytecodeBackend, Column, ColumnData, ColumnId,
-    DerivationRule, ExpressionId, ExpressionIr, InputDomainError, InputId, InstanceId,
-    ModelBuilder, OpenReason, OperandIr, PreparedModel, QuantityType, Rational, Relation, RootId,
-    ScalarValue, Selection, Target, ThresholdError, ThresholdQuery, Unit, ValueType,
-    derive_threshold, lower_to_execution_plan, validate_outputs,
+    DerivationRule, Diagnostic, DiagnosticOutcome, ExpressionId, ExpressionIr, InputDomainError,
+    InputId, InstanceId, ModelBuilder, OpenReason, OperandIr, PreparedModel, QuantityType,
+    Rational, Relation, RootId, ScalarValue, Selection, Target, ThresholdError, ThresholdQuery,
+    Unit, ValueType, derive_threshold, lower_to_execution_plan, validate_outputs,
 };
 use threshold::{background, query};
 
@@ -106,6 +106,20 @@ fn boundaries_match_the_vm_under_changes_to_the_economic_inputs_and_query() {
             proof.conclusion(when_false).unwrap().rule,
             DerivationRule::Known(false)
         );
+        let partial = derive_threshold(&selection, query, &fixed, 2).unwrap();
+        let mut pending = partial.open_obligations();
+        let open = pending.next().unwrap();
+        assert!(pending.next().is_none());
+        assert_eq!(open.code().id(), "MR-O001");
+        assert_eq!(open.outcome(), DiagnosticOutcome::OpenObligation);
+        assert_eq!(open.root, query.root);
+        assert_eq!(open.step, 0);
+        assert_eq!(open.reason, OpenReason::StepLimit);
+        assert_eq!(open.max_steps, 2);
+        assert_eq!(open.predicate.operand, OperandIr::Expression(fund::LOTS));
+        assert_eq!(open.predicate.bound.offset, minimum.into());
+        assert_eq!(open.predicate.relation, Relation::AtLeast);
+        assert!(proof.open_obligations().next().is_none());
         let mut lots = Vec::new();
         let mut returns = Vec::new();
         let mut access = Vec::new();

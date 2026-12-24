@@ -1,14 +1,14 @@
 use std::collections::BTreeMap;
 
-use millrace_assumption_ir::AssumptionCatalogue;
-use millrace_core::{AssumptionId, ExpressionId, InputId, RootId};
+use millrace_assumption_ir::{AssumptionCatalogue, ConstraintUses};
+use millrace_core::{ExpressionId, InputId, RootId};
 use millrace_expression_ir::ExpressionIr;
-use millrace_symbols::InputBinding;
+use millrace_symbols::{AssumptionRef, InputBinding};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum InputIr {
     Direct(InputBinding),
-    Assumption(AssumptionId),
+    Assumption(AssumptionRef),
 }
 
 /// A root is one use of a definition. Several roots can expose the same
@@ -19,6 +19,7 @@ pub struct ModelIr {
     pub ledger: Option<crate::LedgerIr>,
     pub schedule: crate::ScheduleIr,
     pub assumptions: AssumptionCatalogue,
+    pub constraints: ConstraintUses,
     pub inputs: BTreeMap<InputId, InputIr>,
     pub expressions: BTreeMap<ExpressionId, ExpressionIr>,
     pub roots: BTreeMap<RootId, ExpressionId>,

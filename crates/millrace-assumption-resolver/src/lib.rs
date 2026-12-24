@@ -2,4 +2,6 @@
 
 mod resolve;
 
-pub use resolve::{ResolvedInput, resolve_input};
+pub use resolve::{
+    Applicability, ResolvedConstraint, ResolvedInput, resolve_constraint, resolve_input,
+};

@@ -96,3 +96,14 @@ pub enum EvalError {
         reason: ArithmeticError,
     },
 }
+
+impl millrace_diagnostics::Diagnostic for EvalError {
+    fn code(&self) -> millrace_diagnostics::DiagnosticCode {
+        use millrace_diagnostics::DiagnosticCode;
+        match self {
+            Self::InvalidInput { .. } => DiagnosticCode::InvalidInput,
+            Self::Arithmetic { .. } => DiagnosticCode::ArithmeticFailure,
+            _ => DiagnosticCode::InvalidBatch,
+        }
+    }
+}

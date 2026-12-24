@@ -55,7 +55,7 @@ fn direct_ir_and_builder_share_validation_and_diagnostics() {
     direct.expressions.insert(id, expr);
     let expected = CompileError::UnboundInput {
         root,
-        expression: id,
+        site: millrace::InputSite::Expression(id),
         input,
     };
     assert_eq!(compile_output(model.as_ir(), root), Err(expected));
@@ -92,10 +92,7 @@ fn lot_cost_is_positive_on_valid_rows_and_keeps_both_revisions() {
         let premise = facts.selection().resolved_inputs()[index]
             .assumption
             .unwrap();
-        assert_eq!(
-            model.as_ir().inputs[&input],
-            InputIr::Assumption(premise.id)
-        );
+        assert_eq!(model.as_ir().inputs[&input], InputIr::Assumption(premise));
         assert_eq!(
             premise,
             model.as_ir().assumptions.get(premise.id).unwrap().reference

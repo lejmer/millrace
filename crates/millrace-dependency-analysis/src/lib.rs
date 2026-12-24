@@ -3,5 +3,6 @@
 mod graph;
 
 pub use graph::{
-    ExpressionDefinition, ExpressionDependencyGraph, FirstInputUse, collect_expression_dependencies,
+    ConstraintDependencies, ExpressionDefinition, ExpressionDependencyGraph, FirstInputUse,
+    collect_constraint_dependencies, collect_expression_dependencies,
 };

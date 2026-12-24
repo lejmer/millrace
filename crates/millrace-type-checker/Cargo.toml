@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+millrace-assumption-ir.workspace = true
 millrace-assumption-resolver.workspace = true
 millrace-core.workspace = true
 millrace-dependency-analysis.workspace = true

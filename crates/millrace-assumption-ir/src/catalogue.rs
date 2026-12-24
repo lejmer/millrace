@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 use std::error::Error;
@@ -15,16 +16,22 @@ pub enum AssumptionCategory {
     Observation,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AssumptionContentIr {
+    Binding(InputBinding),
+    Constraint(crate::ConstraintIr),
+}
+
 #[derive(Debug)]
 pub struct AssumptionIr {
     pub reference: AssumptionRef,
-    pub name: String,
+    pub name: Cow<'static, str>,
     pub category: AssumptionCategory,
-    pub statement: String,
-    pub scope: String,
-    pub origin: String,
-    pub rationale: String,
-    pub binding: InputBinding,
+    pub statement: Cow<'static, str>,
+    pub scope: Cow<'static, str>,
+    pub origin: Cow<'static, str>,
+    pub rationale: Cow<'static, str>,
+    pub content: AssumptionContentIr,
 }
 
 /// One effective revision per premise for this model. Dynamic values may

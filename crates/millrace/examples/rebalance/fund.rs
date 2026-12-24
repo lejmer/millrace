@@ -4,9 +4,10 @@ use std::error::Error;
 
 use millrace::BinaryOperator::{Add, Divide, Max, Multiply, Subtract};
 use millrace::{
-    AssumptionCategory, AssumptionId, AssumptionIr, AssumptionRef, BindingSource, ColumnId,
-    Currency, ExpressionId, ExpressionIr, InputAccess, InputBinding, InputId, InputIr,
-    InstrumentId, ModelBuilder, OperandIr, QuantityType, RootId, ScalarValue, Unit, ValueType,
+    AssumptionCategory, AssumptionContentIr, AssumptionId, AssumptionIr, AssumptionRef,
+    BindingSource, ColumnId, Currency, ExpressionId, ExpressionIr, InputAccess, InputBinding,
+    InputId, InputIr, InstrumentId, ModelBuilder, OperandIr, QuantityType, RootId, ScalarValue,
+    Unit, ValueType,
 };
 
 pub const WEALTH: InputId = InputId(1);
@@ -141,21 +142,22 @@ pub fn build_with_lot(lot: BindingSource, revision: u32) -> Result<ModelBuilder,
     ] {
         let id = AssumptionId(input.0);
         let revision = if input == LOT_SIZE { revision } else { 1 };
+        let reference = AssumptionRef { id, revision };
         model.declare_assumption(AssumptionIr {
-            reference: AssumptionRef { id, revision },
+            reference,
             name: name.into(),
             category,
             statement: statement.into(),
             rationale: rationale.into(),
             scope: "fund rebalance decision".into(),
             origin: file!().into(),
-            binding: InputBinding {
+            content: AssumptionContentIr::Binding(InputBinding {
                 ty,
                 source,
                 access: InputAccess::Readable,
-            },
+            }),
         })?;
-        model.declare_input(input, InputIr::Assumption(id))?;
+        model.declare_input(input, InputIr::Assumption(reference))?;
     }
 
     let binary = ExpressionIr::binary;

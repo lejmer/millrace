@@ -1,6 +1,7 @@
 use std::cmp::Ordering;
 
 use millrace_core::{ColumnId, InputId, RootId};
+use millrace_diagnostics::{Diagnostic, DiagnosticCode};
 use millrace_expression_ir::{BinaryOperator, ExpressionIr, OperandIr};
 use millrace_numerics::{ArithmeticError, Rational};
 use millrace_symbols::{InputDomainError, ScalarValue, Unit, ValueType};
@@ -83,6 +84,23 @@ impl DerivationStep {
     }
 }
 
+/// A view into an incomplete derivation. The original comparison, including
+/// its bound, stays available even if a guard could not be split.
+#[derive(Clone, Copy, Debug)]
+pub struct OpenThreshold<'a> {
+    pub root: RootId,
+    pub step: usize,
+    pub predicate: &'a DerivationStep,
+    pub reason: OpenReason,
+    pub max_steps: usize,
+}
+
+impl Diagnostic for OpenThreshold<'_> {
+    fn code(&self) -> DiagnosticCode {
+        DiagnosticCode::OpenThreshold
+    }
+}
+
 /// The borrowed snapshot retains units, source operands and premise revisions.
 /// A condition is valid only for this background and successful root evaluation.
 pub struct ThresholdDerivation<'a, 'model> {
@@ -90,6 +108,7 @@ pub struct ThresholdDerivation<'a, 'model> {
     query: ThresholdQuery,
     background: &'a [(ColumnId, ScalarValue)],
     steps: Vec<DerivationStep>,
+    max_steps: usize,
 }
 
 impl<'a, 'model> ThresholdDerivation<'a, 'model> {
@@ -131,11 +150,26 @@ impl<'a, 'model> ThresholdDerivation<'a, 'model> {
         }
     }
 
-    pub fn is_complete(&self) -> bool {
-        !self
-            .steps
+    pub fn open_obligations(&self) -> impl Iterator<Item = OpenThreshold<'_>> {
+        self.steps
             .iter()
-            .any(|s| matches!(s.rule, DerivationRule::Open(_)))
+            .enumerate()
+            .filter_map(|(step, predicate)| {
+                let DerivationRule::Open(reason) = predicate.rule else {
+                    return None;
+                };
+                Some(OpenThreshold {
+                    root: self.query.root,
+                    step,
+                    predicate,
+                    reason,
+                    max_steps: self.max_steps,
+                })
+            })
+    }
+
+    pub fn is_complete(&self) -> bool {
+        self.open_obligations().next().is_none()
     }
 }
 
@@ -193,6 +227,7 @@ pub fn derive_threshold<'a, 'model>(
         query,
         background,
         steps,
+        max_steps,
     })
 }
 

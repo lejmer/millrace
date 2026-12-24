@@ -237,6 +237,10 @@ The [M2.5e probes](../benchmarks/explanation.md) compare a controlled
 intervention with two standalone explanations. Measure privileged and
 recipient replay separately. Hold the history fixed while varying plan
 sharing and pending route count.
+The [M3.1 threshold probe](../benchmarks/threshold.md) varies expression
+depth, sharing and proof budget. The [M3.2a constraint probe](../benchmarks/constraints.md)
+varies premise counts, includes rejected references and checks the cost
+of skipping research candidates in execution validation.
 Apply the [cost contracts](storage.md) to compare shared and private
 costs across revisions. Parallel replay and viewer workloads remain
 design targets.

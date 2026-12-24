@@ -18,7 +18,8 @@ The [M2 reassessment](docs/reviews/m2-closeout.md) sets out the guarantees
 behind M3. The first M3 slice derives the conditions for submitting an order.
 The [POC exit checks](docs/implementation.md#m3-diagnostic-acceptance-cases)
 also require runnable examples of compile-time errors, runtime errors,
-warnings and open obligations. These demonstrations are planned for M3.
+warnings and open obligations. The open obligation case runs today.
+The remaining three demonstrations follow in M3.2b and M3.3a.
 
 ## Run the fund model
 
@@ -65,6 +66,25 @@ use öre.
 uses the validated model directly. The result is conditional on successful
 evaluation. Unresolved steps remain visible. Searching for minimal
 sufficient assumptions follows in M3.2.
+
+## Inspect constraints and open obligations
+
+```sh
+cargo run --locked --release -p millrace --example constraints
+cargo run --locked --release -p millrace --example threshold -- --limited
+```
+
+The [constraint example](crates/millrace/examples/constraints.rs) asks
+about venue access using a stale catalogue revision. Millrace rejects the
+query with `MR-C002`. Correcting the reference makes the candidate available
+for analysis. Both versions compile to the same numerical plan.
+
+The second command leaves the first-lot comparison open with `MR-O001`.
+It runs a valid decision and then increases the analysis budget to recover
+the threshold. The [four outcomes](docs/design/language.md#diagnostic-outcomes)
+have stable codes. The [constraint API](docs/design/assumptions.md#typed-constraints-in-m32a)
+checks scope, references and types. Execution with an active or unresolved
+requirement remains blocked pending enforcement in M3.2b.
 
 ## Run the C7 deadline check
 

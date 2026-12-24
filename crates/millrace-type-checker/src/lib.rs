@@ -3,13 +3,16 @@
 mod advance;
 mod binary;
 mod check;
+mod constraint;
 mod ledger;
 mod observation;
-pub use observation::{ResolvedCheck, ResolvedRead};
 mod schedule;
 
 pub use binary::binary_result_type;
 pub use check::{ValidatedModelSelection, type_check_selection};
+pub use constraint::{TypedConstraintSelection, analyze_constraints};
+pub use millrace_assumption_resolver::{Applicability, ResolvedConstraint, ResolvedInput};
+pub use observation::{ResolvedCheck, ResolvedRead};
 pub use schedule::{ResolvedDelivery, ValidatedSchedule, validate_schedule};
 
 pub use ledger::{ResolvedRequest, ValidatedSettlement, validate_settlement};

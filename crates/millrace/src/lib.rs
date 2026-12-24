@@ -30,7 +30,9 @@ pub use millrace_accounting::{
     LoanPosition, OpeningBalances, OpeningError, PostingError, SettlementOutcome, SettlementStatus,
 };
 pub use millrace_assumption_ir::{
-    AssumptionCatalogue, AssumptionCategory, AssumptionIr, DuplicateAssumption,
+    AssumptionCatalogue, AssumptionCategory, AssumptionContentIr, AssumptionIr, Comparison,
+    ConstraintIr, ConstraintRole, ConstraintUseIr, ConstraintUses, DuplicateAssumption,
+    DuplicateConstraintUse, PredicateIr,
 };
 pub use millrace_backend::{
     Backend, Column, Destination, EvalError, PrepareError, ScratchLayout, Selection, Target,
@@ -45,7 +47,8 @@ pub use millrace_core::{
     InstanceId, InstrumentId, OccurrenceId, OperationId, RootId,
 };
 pub use millrace_diagnostics::{
-    BindingError, CompileError, LedgerError, ObservationError, ScheduleError, SemanticError,
+    BindingError, CompileError, ConstraintError, Diagnostic, DiagnosticCode, DiagnosticOutcome,
+    InputSite, LedgerError, ObservationError, PremiseError, ScheduleError, SemanticError,
 };
 pub use millrace_execution_ir::{
     AccountPlan, AccountSlot, AdvanceGuardPlan, AdvancePlan, AdvanceSlot, CheckPlan, ClaimPlan,
@@ -79,8 +82,8 @@ pub use millrace_runtime::{
 };
 pub use millrace_storage::{ColumnData, Population, PopulationError};
 pub use millrace_symbolic_analysis::{
-    AffineBound, DerivationRule, DerivationStep, OpenReason, Relation, ThresholdDerivation,
-    ThresholdError, ThresholdQuery, derive_threshold,
+    AffineBound, DerivationRule, DerivationStep, OpenReason, OpenThreshold, Relation,
+    ThresholdDerivation, ThresholdError, ThresholdQuery, derive_threshold,
 };
 pub use millrace_symbols::{
     AssumptionRef, BindingSource, Currency, EventPayload, EventType, InboxPolicy, InputAccess,
@@ -88,8 +91,9 @@ pub use millrace_symbols::{
     ScalarValue, Unit, ValueType,
 };
 pub use millrace_type_checker::{
-    ResolvedCheck, ResolvedRead, ResolvedRequest, ValidatedModelSelection, ValidatedSchedule,
-    ValidatedSettlement,
+    Applicability, ResolvedCheck, ResolvedConstraint, ResolvedInput, ResolvedRead, ResolvedRequest,
+    TypedConstraintSelection, ValidatedModelSelection, ValidatedSchedule, ValidatedSettlement,
+    analyze_constraints,
 };
 pub use millrace_value_analysis::{ValueFact, ValueFactTable, analyze_values};
 

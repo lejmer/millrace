@@ -2,7 +2,9 @@ use std::collections::btree_map::Entry;
 use std::error::Error;
 use std::fmt;
 
-use millrace_assumption_ir::{AssumptionIr, DuplicateAssumption};
+use millrace_assumption_ir::{
+    AssumptionIr, ConstraintUseIr, DuplicateAssumption, DuplicateConstraintUse,
+};
 use millrace_core::{ColumnId, ExpressionId, InputId, RootId};
 use millrace_expression_ir::ExpressionIr;
 use millrace_model_ir::{InputIr, ModelIr};
@@ -29,6 +31,13 @@ impl ModelBuilder {
 
     pub fn declare_assumption(&mut self, premise: AssumptionIr) -> Result<(), DuplicateAssumption> {
         self.ir.assumptions.insert(premise)
+    }
+
+    pub fn attach_constraint(
+        &mut self,
+        usage: ConstraintUseIr,
+    ) -> Result<(), DuplicateConstraintUse> {
+        self.ir.constraints.insert(usage)
     }
 
     /// Declare an output together with the observations that drive it.

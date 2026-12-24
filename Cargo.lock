@@ -51,6 +51,7 @@ name = "millrace-assumption-ir"
 version = "0.1.0"
 dependencies = [
  "millrace-core",
+ "millrace-expression-ir",
  "millrace-symbols",
 ]
 
@@ -58,8 +59,10 @@ dependencies = [
 name = "millrace-assumption-resolver"
 version = "0.1.0"
 dependencies = [
+ "millrace-assumption-ir",
  "millrace-core",
  "millrace-diagnostics",
+ "millrace-expression-ir",
  "millrace-model-ir",
  "millrace-symbols",
 ]
@@ -69,6 +72,7 @@ name = "millrace-backend"
 version = "0.1.0"
 dependencies = [
  "millrace-core",
+ "millrace-diagnostics",
  "millrace-execution-ir",
  "millrace-numerics",
  "millrace-symbols",
@@ -127,6 +131,7 @@ version = "0.1.0"
 name = "millrace-dependency-analysis"
 version = "0.1.0"
 dependencies = [
+ "millrace-assumption-resolver",
  "millrace-core",
  "millrace-diagnostics",
  "millrace-expression-ir",
@@ -253,6 +258,7 @@ name = "millrace-symbolic-analysis"
 version = "0.1.0"
 dependencies = [
  "millrace-core",
+ "millrace-diagnostics",
  "millrace-expression-ir",
  "millrace-numerics",
  "millrace-symbols",
@@ -271,6 +277,7 @@ dependencies = [
 name = "millrace-type-checker"
 version = "0.1.0"
 dependencies = [
+ "millrace-assumption-ir",
  "millrace-assumption-resolver",
  "millrace-core",
  "millrace-dependency-analysis",

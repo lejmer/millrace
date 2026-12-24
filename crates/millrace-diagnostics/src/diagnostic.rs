@@ -1,7 +1,7 @@
 use std::error::Error;
 use std::fmt;
 
-use millrace_core::{AssumptionId, ColumnId, ExpressionId, InputId, OperationId, RootId};
+use millrace_core::{ColumnId, ExpressionId, InputId, OperationId, RootId};
 use millrace_expression_ir::{BinaryOperator, OperandIr};
 use millrace_symbols::{AssumptionRef, InputDomainError, QuantityType, ValueType};
 
@@ -40,14 +40,20 @@ pub enum CompileError {
     Cycle(ExpressionId),
     UnboundInput {
         root: RootId,
-        expression: ExpressionId,
+        site: InputSite,
         input: InputId,
     },
-    UnknownAssumption {
+    InvalidPremise {
         root: RootId,
-        expression: ExpressionId,
+        site: InputSite,
         input: InputId,
-        id: AssumptionId,
+        reference: AssumptionRef,
+        reason: PremiseError,
+    },
+    Constraint {
+        root: RootId,
+        reference: AssumptionRef,
+        reason: ConstraintError,
     },
     ConflictingColumn {
         column: ColumnId,
@@ -62,7 +68,7 @@ pub enum CompileError {
     },
     InvalidBinding {
         root: RootId,
-        expression: ExpressionId,
+        site: InputSite,
         input: InputId,
         assumption: Option<AssumptionRef>,
         reason: BindingError,
@@ -87,24 +93,31 @@ impl fmt::Display for CompileError {
                 write!(f, "{root:?} references unknown {expression:?}")
             }
             Self::Cycle(id) => write!(f, "cyclic dependency at {id:?}"),
-            Self::UnboundInput {
-                root,
-                expression,
-                input,
-            } => {
-                write!(f, "{root:?} at {expression:?} references unbound {input:?}")
+            Self::UnboundInput { root, site, input } => {
+                write!(f, "{root:?} at {site:?} references unbound {input:?}")
             }
-            Self::UnknownAssumption {
+            Self::InvalidPremise {
                 root,
-                expression,
+                site,
                 input,
-                id,
+                reference,
+                reason,
             } => {
                 write!(
                     f,
-                    "{root:?} at {expression:?} input {input:?} references unknown {id:?}"
+                    "Output {} at {site:?} reads input {} from premise {} at revision {}. {reason}",
+                    root.0, input.0, reference.id.0, reference.revision
                 )
             }
+            Self::Constraint {
+                root,
+                reference,
+                reason,
+            } => write!(
+                f,
+                "Output {} uses constraint {} at revision {}. {reason}",
+                root.0, reference.id.0, reference.revision
+            ),
             Self::ConflictingColumn {
                 column,
                 first,
@@ -136,10 +149,10 @@ impl fmt::Display for CompileError {
                 root,
                 input,
                 assumption,
-                expression,
+                site,
                 reason,
             } => {
-                write!(f, "{root:?} at {expression:?} reading {input:?}")?;
+                write!(f, "{root:?} at {site:?} reading {input:?}")?;
                 if let Some(reference) = assumption {
                     write!(f, " using {reference:?}")?;
                 }
@@ -168,4 +181,90 @@ pub enum ObservationError {
         expected: ValueType,
         actual: ValueType,
     },
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum InputSite {
+    Expression(ExpressionId),
+    Constraint(AssumptionRef),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PremiseError {
+    Missing,
+    Stale { available: u32 },
+    ExpectedBinding,
+    ExpectedConstraint,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ConstraintError {
+    Premise(PremiseError),
+    InvalidGuard(OperandIr, ValueType),
+    ExpectedBoolean(OperandIr, ValueType),
+    IncompatibleOperands { left: ValueType, right: ValueType },
+    UnprovenRequirement,
+}
+
+impl crate::Diagnostic for CompileError {
+    fn code(&self) -> crate::DiagnosticCode {
+        use crate::DiagnosticCode;
+        match self {
+            Self::InvalidPremise { .. }
+            | Self::Constraint {
+                reason: ConstraintError::Premise(_),
+                ..
+            } => DiagnosticCode::InvalidPremise,
+            Self::Constraint {
+                reason: ConstraintError::UnprovenRequirement,
+                ..
+            } => DiagnosticCode::UnprovenRequirement,
+            Self::Constraint { .. } => DiagnosticCode::InvalidConstraint,
+            _ => DiagnosticCode::InvalidSelection,
+        }
+    }
+}
+
+impl fmt::Display for PremiseError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Missing => f.write_str("The selected catalogue has no declaration with this ID."),
+            Self::Stale { available } => write!(
+                f,
+                "The catalogue contains revision {available}. Check the declaration before updating the reference."
+            ),
+            Self::ExpectedBinding => {
+                f.write_str("This input needs a binding. The referenced premise is a constraint.")
+            }
+            Self::ExpectedConstraint => {
+                f.write_str("This use needs a constraint. The referenced premise is a binding.")
+            }
+        }
+    }
+}
+
+impl fmt::Display for ConstraintError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Premise(error) => fmt::Display::fmt(error, f),
+            Self::InvalidGuard(operand, ty) => {
+                write!(f, "Guard {operand:?} must be Boolean. It has type {ty:?}.")
+            }
+            Self::ExpectedBoolean(operand, ty) => write!(
+                f,
+                "Predicate {operand:?} must be Boolean. It has type {ty:?}."
+            ),
+            Self::IncompatibleOperands {
+                left: ValueType::Boolean,
+                right: ValueType::Boolean,
+            } => f.write_str("Boolean operands support equality only."),
+            Self::IncompatibleOperands { left, right } => write!(
+                f,
+                "Comparison requires identical types. The operands have types {left:?} and {right:?}."
+            ),
+            Self::UnprovenRequirement => f.write_str(
+                "The required predicate has not been established. Execution is blocked.",
+            ),
+        }
+    }
 }

@@ -10,4 +10,5 @@ workspace = true
 
 [dependencies]
 millrace-core.workspace = true
+millrace-expression-ir.workspace = true
 millrace-symbols.workspace = true

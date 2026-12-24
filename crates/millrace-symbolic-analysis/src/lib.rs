@@ -6,6 +6,6 @@ mod facts;
 
 pub use affine::{AffineBound, Relation};
 pub use derive::{
-    DerivationRule, DerivationStep, OpenReason, ThresholdDerivation, ThresholdError,
+    DerivationRule, DerivationStep, OpenReason, OpenThreshold, ThresholdDerivation, ThresholdError,
     ThresholdQuery, derive_threshold,
 };

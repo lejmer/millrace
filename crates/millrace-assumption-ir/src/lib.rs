@@ -1,5 +1,13 @@
 //! Declarations and revision metadata for model premises.
 
 mod catalogue;
+mod constraint;
 
-pub use catalogue::{AssumptionCatalogue, AssumptionCategory, AssumptionIr, DuplicateAssumption};
+pub use constraint::{
+    Comparison, ConstraintIr, ConstraintRole, ConstraintUseIr, ConstraintUses,
+    DuplicateConstraintUse, PredicateIr,
+};
+
+pub use catalogue::{
+    AssumptionCatalogue, AssumptionCategory, AssumptionContentIr, AssumptionIr, DuplicateAssumption,
+};

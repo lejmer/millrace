@@ -10,6 +10,7 @@ workspace = true
 
 [dependencies]
 millrace-core.workspace = true
+millrace-diagnostics.workspace = true
 millrace-execution-ir.workspace = true
 millrace-numerics.workspace = true
 millrace-symbols.workspace = true
