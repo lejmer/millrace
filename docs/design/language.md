@@ -115,19 +115,20 @@ a diagnostic. The same code always has the same consequence.
 | `MR-C005` | An active requirement contradicts fixed values or an admitted domain |
 | `MR-C006` | A required computation is known to fail, with expression and arithmetic error |
 | `MR-C007` | Jointly impossible bounds with both required uses and the affected operand |
+| `MR-C008` | Invalid experiment target, intervention, held assignment, revision or scope |
 | `MR-R001` | Kernel batch or layout error in `EvalError` |
 | `MR-R002` | Input domain failure for an instance |
 | `MR-R003` | Arithmetic failure with instance, root and expression |
 | `MR-R004` | A selected instance violates a requirement, with row, output, premise revision and compared values |
-| `MR-W001` | Reserved for an intervention with no dependency path to the target in M3.3a |
+| `MR-W001` | No value dependency path from intervention to target in this decision |
 | `MR-O001` | Open threshold comparison, with the original step, reason and analysis budget |
 
 `ThresholdDerivation::open_obligations()` borrows the unresolved steps.
 Look up their units, background and resolved inputs through the same
 derivation. Increasing a budget starts a new query. The original evidence
 remains available. The [mandate example](../../crates/millrace/examples/requirements.rs)
-uses the same premise for both error outcomes. The warning alongside
-a successful pair remains in the [M3 demonstrations](../implementation.md#m3-diagnostic-acceptance-cases).
+uses the same premise for both error outcomes. The [experiment example](../../crates/millrace/examples/experiments.rs)
+reports a warning alongside a successful pair.
 
 ## Assumption errors
 

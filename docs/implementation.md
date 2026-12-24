@@ -1,7 +1,7 @@
 # Millrace implementation plan
 
-**Status** · [M3.2 complete](#m32c-and-m32d-verification). Next is
-[M3.3](#m3-from-assumptions-to-a-generated-hypothesis), controlled experiments.
+**Status** · [M3.3 complete](#m33-verification). Next is
+[M3.4](#m3-from-assumptions-to-a-generated-hypothesis), research result export.
 
 The first proof of concept must answer two questions.
 
@@ -1804,10 +1804,10 @@ over economic mechanisms is outside this milestone.
      sufficient sets with deletion witnesses. Sampling alone is insufficient.
 3. **M3.3. Controlled experiments.**
 
-   - **M3.3a.** Declare the target, intervention and held-fixed background.
+   - **[M3.3a complete](#m33-verification).** Declare the target, intervention and held-fixed background.
      Reject conflicting experiment instructions. Warn when the intervention
      has no dependency path to the selected observable in the stated scope.
-   - **M3.3b.** Run paired decisions with the same initial conditions while
+   - **[M3.3b complete](#m33-verification).** Run paired decisions with the same initial conditions while
      changing the lot rule or venue access. Distinguish changed requests,
      lots and shares. Include the changed premise, supporting derivation and
      first downstream difference.
@@ -1985,6 +1985,26 @@ were {E,T} and {E,R,S}. With a three-share option 44 regions gave
 verify each single deletion, cross-check every region against the VM,
 vary wealth and price and exercise budget refusal. Formatting, Clippy
 and 191 release tests passed. See the [search costs](benchmarks/supports.md).
+
+### M3.3 verification
+
+**Warning acceptance case passed.** The [experiment](../crates/millrace/examples/experiments.rs)
+reports `MR-W001` when the lot intervention targets the adjustment.
+Both decisions still return 4,800 öre at 0.4%. The lots target has
+no warning and the same verified evidence. The first changed result
+is cost per lot. Closing access changes the submission branch instead.
+The [tests](../crates/millrace/tests/experiments.rs) cover stale and
+conflicting instructions, background mismatch, out-of-domain decisions,
+an unchanged closed-venue pair and equal shares under different lots.
+
+```sh
+cargo run --locked --release -p millrace --example experiments
+cargo test --locked --release -p millrace --test experiments
+cargo bench --locked -p millrace --bench experiments
+```
+
+Formatting, Clippy and 193 release tests passed. See the [experiment
+costs](benchmarks/experiments.md).
 
 ## Performance evidence through the prototype
 

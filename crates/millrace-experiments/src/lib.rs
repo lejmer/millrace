@@ -1,0 +1,7 @@
+//! One-decision, single-intervention experiments on a shared plan.
+mod design;
+mod pair;
+pub use design::{
+    ExperimentDesign, ExperimentError, ExperimentWarning, ValidatedExperiment, validate_experiment,
+};
+pub use pair::{PairError, PairedRun, Trial};

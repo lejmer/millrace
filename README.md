@@ -20,7 +20,7 @@ The [POC exit checks](docs/implementation.md#m3-diagnostic-acceptance-cases)
 also require runnable examples of compile-time errors, runtime errors,
 warnings and open obligations. The [mandate](#inspect-constraints-and-open-obligations)
 and threshold examples cover both errors and the open obligation.
-The paired intervention warning follows in M3.3a.
+The [paired experiment](#compare-interventions) demonstrates the warning.
 
 ## Run the fund model
 
@@ -111,6 +111,19 @@ When those weights arrive in a later row, the VM reports `MR-R004` for
 instance 3. Batch 1 remains visible. Correcting B to 20% publishes batch 2.
 See the [enforcement rules](docs/design/assumptions.md#enforcement-in-m32b)
 and [release measurements](docs/benchmarks/requirements.md).
+
+## Compare interventions
+
+```sh
+cargo run --locked --release -p millrace --example experiments
+```
+
+Changing the lot rule while targeting the desired adjustment gives
+`MR-W001`. Both sides still request SEK 48 before rounding at a 0.4%
+return. Selecting submitted lots removes the warning. They fall from
+one to zero. At 0.5%, two lots become one and both sides still submit
+two shares. Closing access instead changes the submission branch.
+See [paired decisions](docs/design/results.md#paired-decisions-in-m33).
 
 ## Run the C7 deadline check
 

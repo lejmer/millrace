@@ -137,3 +137,32 @@ For example its SEK 48 adjustment is represented by this output entry.
   "value": {"numerator": "4800", "denominator": "1"}
 }
 ```
+
+## Paired decisions in M3.3
+
+[Validate the design](../../crates/millrace-experiments/src/design.rs)
+against the complete selected plan. An intervention replaces a column
+assignment for one named, revisioned premise. Every other input is frozen.
+Explicit holds pin the revisions the caller expects. Reject contradictory
+instructions, stale pins, aliased changes to another premise, invalid
+values, unknown targets and scheduled models. A fixed rule change that
+needs recompilation remains available through the two-plan comparison.
+
+Walk the target's value dependencies through the guard and both arms.
+The warning means no structural path in this decision. A reachable path
+can still produce the same result twice. Admission checks can reject the
+trial without computing the target. An intervention on a rule relevant
+only to admission can therefore still produce a no-path warning.
+
+[Start a pair](../../crates/millrace-experiments/src/pair.rs) with the
+prepared plan, a support analysis and one population. Match the plan
+against a fresh selection of the same roots from the proof snapshot.
+Keep two private simulations, one worker each, and share immutable
+prepared code. For each requested row, compare frozen assignments and
+replay both complete decisions. Match both cases to the fixed query
+background and a certified region. Only then return a trial with the
+warning, changed premise, first downstream difference, both traces
+and the supporting derivation. A failed side yields no trial. The two
+private sequence counters need not advance together after a failure.
+Only independent single decisions are supported. Stateful continuation
+requires a common committed boundary and the M2 branching contract.

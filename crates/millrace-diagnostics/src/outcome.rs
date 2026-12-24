@@ -10,6 +10,7 @@ pub enum DiagnosticOutcome {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DiagnosticCode {
     InvalidSelection,
+    InvalidExperiment,
     InvalidPremise,
     InvalidConstraint,
     UnprovenRequirement,
@@ -28,6 +29,7 @@ impl DiagnosticCode {
     /// Stable external spelling. Enum order is not a wire format.
     pub const fn id(self) -> &'static str {
         match self {
+            Self::InvalidExperiment => "MR-C008",
             Self::InvalidSelection => "MR-C001",
             Self::InvalidPremise => "MR-C002",
             Self::InvalidConstraint => "MR-C003",
@@ -47,6 +49,7 @@ impl DiagnosticCode {
     pub const fn outcome(self) -> DiagnosticOutcome {
         match self {
             Self::InvalidSelection
+            | Self::InvalidExperiment
             | Self::InvalidPremise
             | Self::InvalidConstraint
             | Self::ConflictingRequirements

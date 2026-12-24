@@ -79,6 +79,22 @@ impl<'a, 'model> SupportAnalysis<'a, 'model> {
             .filter(|t| t.role == ConstraintRole::Candidate)
             .map(|t| t.reference)
     }
+    /// Locate a certified point or open interval in the ordered partition.
+    pub fn region(&self, case: DecisionCase) -> Option<&Region> {
+        if case.variable.denominator() > self.domain.max_denominator {
+            return None;
+        }
+        let axis = |c: DecisionCase| (c.parameter, c.guard);
+        let x = case.variable;
+        let i = self.regions.partition_point(|r| {
+            axis(r.witness) < axis(case)
+                || (axis(r.witness) == axis(case)
+                    && (r.upper < x || (r.upper == x && r.lower != x)))
+        });
+        let r = self.regions.get(i)?;
+        (axis(r.witness) == axis(case) && r.lower <= x && x <= r.upper).then_some(r)
+    }
+
     pub fn subset_count(&self) -> usize {
         self.subsets.len()
     }

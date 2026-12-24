@@ -16,6 +16,7 @@ millrace-compilation.workspace = true
 millrace-core.workspace = true
 millrace-diagnostics.workspace = true
 millrace-execution-ir.workspace = true
+millrace-experiments.workspace = true
 millrace-expression-ir.workspace = true
 millrace-hypotheses.workspace = true
 millrace-model.workspace = true
@@ -91,4 +92,8 @@ harness = false
 
 [[bench]]
 name = "supports"
+harness = false
+
+[[bench]]
+name = "experiments"
 harness = false

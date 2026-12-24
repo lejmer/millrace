@@ -14,6 +14,7 @@ members = [
     "crates/millrace-dependency-analysis",
     "crates/millrace-diagnostics",
     "crates/millrace-execution-ir",
+    "crates/millrace-experiments",
     "crates/millrace-expression-evaluator",
     "crates/millrace-expression-ir",
     "crates/millrace-hypotheses",
@@ -52,6 +53,7 @@ millrace-core = { path = "crates/millrace-core" }
 millrace-dependency-analysis = { path = "crates/millrace-dependency-analysis" }
 millrace-diagnostics = { path = "crates/millrace-diagnostics" }
 millrace-execution-ir = { path = "crates/millrace-execution-ir" }
+millrace-experiments = { path = "crates/millrace-experiments" }
 millrace-expression-evaluator = { path = "crates/millrace-expression-evaluator" }
 millrace-expression-ir = { path = "crates/millrace-expression-ir" }
 millrace-hypotheses = { path = "crates/millrace-hypotheses" }

@@ -887,6 +887,7 @@ is prohibited. If ownership needs to change, revise this contract and the
 | `millrace-accounting` | Opening balance binding, ledger state and committed copies, settlement rules, loan principal, checked postings and reconciliation |
 | `millrace-runtime` | Per-run workers, observation gathering, activation, atomic publication, discrete time, external calendars, conditional notices, guard evaluation and draw requests, fixed-calendar checkpoints, live branches, exact recovery, privileged trace and recipient inbox comparisons. Future general scheduling and solver coordination. |
 | `millrace-expression-evaluator` | Pure, demand-driven evaluation of a plan for one set of bindings, including realised dependencies |
+| `millrace-experiments` | Single-decision design checks, dependency warnings, paired runs and proof applicability. Future parameter sweeps. |
 | `millrace-protocol` | Versioned result views, decision explanations, premise comparisons and JSON export. Future observations and commands. |
 | `millrace` | Public Rust API, assembly, examples and integration tests |
 
@@ -906,7 +907,6 @@ Add each crate with its first implementation. No empty packages are required.
 | `millrace-optimizer` | Justified plan transformations and specialisation |
 | `millrace-codegen` | Code generation work demonstrated to be common to backends |
 | `millrace-stochastic` | Driver realisations, coupling, refinement and stochastic integration |
-| `millrace-experiments` | Run construction, parameter sweeps, paired experiments and comparison |
 | `millrace-cli` | Command-line operations through the same public contracts |
 
 ### Compiler naming rules

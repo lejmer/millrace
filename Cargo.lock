@@ -22,6 +22,7 @@ dependencies = [
  "millrace-core",
  "millrace-diagnostics",
  "millrace-execution-ir",
+ "millrace-experiments",
  "millrace-expression-ir",
  "millrace-hypotheses",
  "millrace-model",
@@ -171,6 +172,24 @@ version = "0.1.0"
 dependencies = [
  "millrace-core",
  "millrace-expression-ir",
+ "millrace-symbols",
+]
+
+[[package]]
+name = "millrace-experiments"
+version = "0.1.0"
+dependencies = [
+ "millrace-backend",
+ "millrace-compilation",
+ "millrace-core",
+ "millrace-diagnostics",
+ "millrace-execution-ir",
+ "millrace-expression-evaluator",
+ "millrace-hypotheses",
+ "millrace-numerics",
+ "millrace-protocol",
+ "millrace-runtime",
+ "millrace-storage",
  "millrace-symbols",
 ]
 

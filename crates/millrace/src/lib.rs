@@ -57,6 +57,10 @@ pub use millrace_execution_ir::{
     PlanStep, PlanStepId, ReadPlan, ReaderSlot, RequestPlan, RequirementCondition, RequirementPlan,
     SchedulePlan, SettlementPlan, SettlementTables,
 };
+pub use millrace_experiments::{
+    ExperimentDesign, ExperimentError, ExperimentWarning, PairError, PairedRun, Trial,
+    ValidatedExperiment, validate_experiment,
+};
 pub use millrace_expression_ir::{BinaryOperator, ExpressionIr, OperandIr};
 pub use millrace_hypotheses::{
     DecisionCase, Observation, PremiseStatus, PremiseTest, Region, SearchBudget, SearchError,
