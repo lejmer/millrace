@@ -1,8 +1,8 @@
 # Millrace implementation plan
 
-**Status** · [M2.4 complete](#m24-verification). The [M2 architecture review](#m2-architecture-review)
-records remaining costs. Next is [M3](#m3-from-assumptions-to-a-generated-hypothesis),
-starting with the backwards derivation of an output condition.
+**Status** · [M2.4 complete](#m24-verification). The [M2 architecture review](reviews/m2.md)
+recommends closing a split accounting commit first. [M3](#m3-from-assumptions-to-a-generated-hypothesis)
+starts with an independent backwards derivation. See the [open findings](#m2-architecture-review).
 
 The first proof of concept answers one question. **Can Millrace derive when
 a return in asset A triggers an order for asset B, execute the model, then
@@ -1146,9 +1146,9 @@ boundary used in M1.
 5. **M2.4 complete.** Schedule the [funding example](design/execution.md) using its known
    15:58 trigger as a **declared external event**. This isolates delivery,
    priority and replay. Continuous detection of that trigger comes later.
-6. **End-of-M2 architecture review complete.** Review the integrated
-   scheduler, accounting, evidence and recovery paths after M2.4.
-   Recheck memory, computation and throughput against the storage review.
+6. **[End-of-M2 architecture review](reviews/m2.md) complete.** The
+   assessment includes [failure and scaling probes](reviews/m2-probes.md).
+   Corrective work remains open.
 
 | Case | Expected observation |
 | --- | --- |
@@ -1601,26 +1601,24 @@ checks, overflow, mixed postings and changed contractual priority.
 
 ### M2 architecture review
 
-Reviewed after the funding path, restore tests and [matched release
-probes](benchmarks/funding.md) were in place. The earlier
-[storage review](benchmarks/review.md) remains the basis for layout
-choices. This review covers the completed M2 system.
+The [assessment against AR01–AR09 and P01–P09](reviews/m2.md) recommends
+retaining immutable plans, sparse execution and isolated replay workers.
+The worked example passes. The following actions remain open.
 
-| Boundary | Finding and decision |
-| --- | --- |
-| Authored model and compilation | The same semantic model supplies the calendar, ledger, advance terms and numerical roots. Claim and delivery identities survive lowering. The example owns the dates and amounts. Keep the two selections explicit. A numerical plan alone cannot certify access or settlement. |
-| Scheduling and authority | The next-batch rule permits one pending request list. The request guard reads issued notice bits and availability for the validated policy. Recipient views cannot see the pending list. Arbitrary delays would break the one-list invariant. Introduce a merged queue before relaxing it. |
-| Accounting and failure | A common write set reconciles loan and sale cash. Principal uses one bit per fixed amount. Retry preserves earlier decisions. Competing lender debits are rejected. Partial advances, repayment and cross-source withdrawal priority would require new rules and richer state. |
-| Numerical work | The VM receives pre-state values through the host. A failed joint check leaves both publications intact. The host remains responsible for authorised input binding. M3 must retain those bindings and cited assumptions when explaining a changed result. |
-| Retention and replay | Pinned plans and the command prefix suffice for these deterministic events. A fresh worker reconstructs the pending request exactly once. Recovery cost grows with consumed work. Measure prefix replay and repeated capture before adopting a snapshot interval or pruning policy. |
-| Performance | The new validator uses bulk indexes. Ordinary plans gained one pointer and no new heap allocation. Sparse payments and ordinary backlog met the earlier baseline. Refusals, shuffled simultaneous notices and several retry cases still cost more. See the [decision and limits](benchmarks/funding.md#decision). |
-
-M3 can reuse committed inputs, trace comparison and immutable plans.
-Keep derivations in analysis tables keyed by authored uses. Do not copy
-runtime state into the semantic graph. Revisit the measured regressions
-when profiling paired experiments and before expanding scheduling.
-Continuous detection, parallel execution and unauthenticated checkpoint
-exchange have no verification claim from M2.
+- [ ] **First correction.** [Bind cash and principal publication](reviews/m2.md#1-accounting)
+  to one checked transaction. Verify abandonment, overflow and retry
+  through the accounting API as well as the runtime.
+- [ ] **Before claiming a model-derived observation.** [Validate the source
+  and activation](reviews/m2.md#2-input-provenance) or identify a host
+  input explicitly as external.
+- [ ] **M3 paired decisions.** [Distinguish the changed premise, first
+  affected use and observable](reviews/m2.md#3-explanation). Measure
+  prefix work and live memory across pairs. Track notice issuance
+  separately from delivery for scheduled comparisons.
+- [ ] **Before extending the scheduler.** [Investigate ordinary throughput
+  losses](reviews/m2.md#ordinary-throughput-remains-an-open-correctness-issue).
+  [Revisit the timing invariant](reviews/m2.md#4-policy-changes) before
+  supporting another response policy or overlapping delays.
 
 ## M3. From assumptions to a generated hypothesis
 
@@ -1650,8 +1648,12 @@ over economic mechanisms is outside this milestone.
    Audit dependency invalidation, provenance, authority, replay and
    search growth. Measure memory, allocation traffic and CPU scaling
    across premise counts and run counts. Rerun the M2 controls, including
-   refusal, permuted delivery and retry cases. Record findings, corrections
-   and remaining limitations before closing the proof of concept.
+   refusal, permuted delivery and retry cases. Reassess the open M2
+   findings. For each material design claim, cite its contract, try a
+   counterexample or a change to the workload, and state what the evidence
+   establishes. Rank remaining risks, compare the cost of alternatives
+   and give each proposed correction a verification check. State which
+   parts are ready to build on before closing the proof of concept.
 
 **M3 exit.** Under the documented assumptions, recover the open-venue
 condition and the first-lot threshold $r_A\ge L_B/480$ for the original
