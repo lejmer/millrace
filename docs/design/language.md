@@ -1,9 +1,10 @@
 # Millrace as a programming language for economic systems
 
 **Design contract under [AR02](architecture.md#ar02-one-language-many-frontends).**
-The Rust API is the first way to write a Millrace program. A textual
-language is part of the intended system. The [proof of concept](../implementation.md)
-develops its semantics before choosing a grammar or building a parser.
+The [proof of concept](../implementation.md) implements the Rust API.
+The [textual language design and syntax](syntax.md) describes the proposed
+source constructs, their placement and a [complete example](syntax.md#a-complete-research-program).
+This document defines the shared semantics and frontend acceptance checks.
 
 A researcher should be able to take a mechanism proposed by the hypothesis
 generator, read its assumptions, change one rule in source and rerun the
@@ -69,8 +70,9 @@ stages](architecture.md#two-lowering-stages) for the phase boundary.
 
 Modules and imports should let authors reuse a mechanism without copying
 its equations. Keep the identity and revision of a referenced definition
-distinct from its local name and each instance's bindings. Module syntax,
-package distribution and file formats remain open.
+distinct from its local name and each instance's bindings. The
+[module forms](syntax.md#names-and-types) are provisional. Package
+distribution and file formats remain open.
 
 ## Diagnostic outcomes
 

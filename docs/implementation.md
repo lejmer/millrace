@@ -2119,10 +2119,11 @@ target unverified.
 
 ## After the proof of concept
 
-- Build the textual frontend against the shared semantic IR. Start with
+- Use the [language design and syntax draft](design/syntax.md) to review
+  the written forms against the [frontend acceptance checks](design/language.md#acceptance-checks).
+  Build the textual frontend against the shared semantic IR. Start with
   the M1.1 subtraction and its diagnostics, then express the fund model
   and verify that a generated program can be read, edited and rerun.
-  Use the [frontend acceptance checks](design/language.md#acceptance-checks).
 - Replace the scheduled funding trigger with continuous guard detection.
   Compare against the same deadline and replay checks. Add explicit drivers,
   shared shocks, interval refinement and retry tests before stochastic sweeps.
