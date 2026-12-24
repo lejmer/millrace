@@ -3,7 +3,9 @@
 use super::{NumericalBinding, State};
 use millrace_accounting::OpeningBalances;
 use millrace_backend::Column;
-use millrace_execution_ir::{DeliveryPlan, PlanOperand, PlanOperation};
+use millrace_execution_ir::{
+    AdvanceGuardPlan, DeliveryPlan, MoneyReadPlan, PlanOperand, PlanOperation,
+};
 use millrace_expression_ir::BinaryOperator;
 use millrace_symbols::{
     BindingSource, Currency, EventPayload, InputAccess, LogicalInstant, NumberDomain, ScalarValue,
@@ -171,7 +173,26 @@ pub(super) fn stamps(
             s.word(rule.debt.0);
             s.word(plan.accounts()[rule.lender.index()].id.0);
             s.word(plan.accounts()[rule.borrower.index()].id.0);
-            s.word(plan.claims()[rule.unless_notified.index()].id.0);
+            match rule.guard {
+                AdvanceGuardPlan::Notice { route, disclosed } => {
+                    let claim = plan.tables().notices[route.index()].claim;
+                    s.word(1);
+                    s.word(plan.claims()[claim.index()].id.0);
+                    s.word(disclosed.into());
+                }
+                AdvanceGuardPlan::Greater { left, right } => {
+                    s.word(2);
+                    for source in [left, right] {
+                        match source {
+                            MoneyReadPlan::DeliveredMoney => s.word(1),
+                            MoneyReadPlan::PreBalance(slot) => {
+                                s.word(2);
+                                s.word(plan.accounts()[slot.index()].id.0);
+                            }
+                        }
+                    }
+                }
+            }
             s.word(deliveries[rule.offer.index()].id.0);
             s.delivery(&rule.request_delivery(plan));
         }

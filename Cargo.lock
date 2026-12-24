@@ -176,6 +176,7 @@ dependencies = [
  "millrace-core",
  "millrace-execution-ir",
  "millrace-expression-ir",
+ "millrace-model-ir",
  "millrace-symbols",
  "millrace-type-checker",
 ]

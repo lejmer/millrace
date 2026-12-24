@@ -14,6 +14,7 @@ mod draws;
 use draws::Draws;
 mod issued;
 mod notices;
+mod policy;
 pub use notices::SettlementInbox;
 use notices::{Due, Notices};
 
@@ -133,7 +134,16 @@ impl<'plan> SettlementRun<'plan> {
         let sequence = self.sequence() + 1;
         let staged = &mut self.records[self.published ^ 1];
         let postings = if let Some(draws) = &mut self.conditional.draws {
-            draws.stage(&self.conditional.notices, at);
+            let plan = draws.plan;
+            draws.stage(at, |rule| {
+                policy::permits(
+                    rule,
+                    plan,
+                    &self.conditional.notices,
+                    self.ledger.balances(),
+                    at,
+                )
+            });
             self.ledger.stage_with_draws(at, &draws.pending)?
         } else if scheduled {
             self.ledger.stage(at)?

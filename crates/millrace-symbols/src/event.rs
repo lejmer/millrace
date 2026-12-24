@@ -8,6 +8,17 @@ pub struct LogicalInstant {
     pub batch: u32,
 }
 
+impl LogicalInstant {
+    /// Immediate successor within this second. Never roll over to another second.
+    #[inline]
+    pub fn next_batch(self) -> Option<Self> {
+        Some(Self {
+            second: self.second,
+            batch: self.batch.checked_add(1)?,
+        })
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum EventType {
     Claim,
@@ -43,7 +54,7 @@ pub enum InboxPolicy {
     FirstByRank,
 }
 
-/// Origin of a column used by a delivery-triggered check. Balance reads
+/// Origin of a delivery-triggered observation. Balance reads
 /// precede every posting at the delivery's logical instant.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ObservationSource {

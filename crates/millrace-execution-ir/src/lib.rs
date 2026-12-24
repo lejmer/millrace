@@ -2,7 +2,7 @@
 
 mod advance;
 mod ledger;
-pub use advance::AdvancePlan;
+pub use advance::{AdvanceGuardPlan, AdvancePlan, MoneyReadPlan};
 mod plan;
 mod schedule;
 mod slot;

@@ -1,6 +1,25 @@
-use crate::{AccountSlot, AdvanceSlot, ClaimSlot, DeliveryPlan, DeliverySlot, SettlementPlan};
+use crate::{AccountSlot, AdvanceSlot, DeliveryPlan, DeliverySlot, NoticeSlot, SettlementPlan};
 use millrace_core::{ClaimId, DeliveryId, InboxId, OccurrenceId};
 use millrace_symbols::{EventPayload, LogicalInstant};
+
+/// Only observations supplied by the settlement run can reach a guard.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MoneyReadPlan {
+    DeliveredMoney,
+    PreBalance(AccountSlot),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AdvanceGuardPlan {
+    Notice {
+        route: NoticeSlot,
+        disclosed: bool,
+    },
+    Greater {
+        left: MoneyReadPlan,
+        right: MoneyReadPlan,
+    },
+}
 
 /// Amount, parties and request time follow from the admitted offer.
 /// This table is ordered by offer time and then request address and ID.
@@ -10,13 +29,22 @@ pub struct AdvancePlan {
     pub lender: AccountSlot,
     pub borrower: AccountSlot,
     pub offer: DeliverySlot,
-    pub unless_notified: ClaimSlot,
+    pub guard: AdvanceGuardPlan,
     pub request: OccurrenceId,
     pub delivery: DeliveryId,
     pub inbox: InboxId,
 }
 
 impl AdvancePlan {
+    #[inline]
+    pub fn response_time(&self, plan: &SettlementPlan) -> LogicalInstant {
+        plan.schedule().deliveries()[self.offer.index()]
+            .available
+            .next_batch()
+            .expect("checked successor")
+    }
+
+    #[inline]
     pub fn request_delivery(&self, plan: &SettlementPlan) -> DeliveryPlan {
         let offer = plan.schedule().deliveries()[self.offer.index()];
         DeliveryPlan {
@@ -27,14 +55,12 @@ impl AdvancePlan {
             payload: offer.payload,
             recipient: offer.source,
             inbox: self.inbox,
-            available: LogicalInstant {
-                second: offer.available.second,
-                batch: offer.available.batch + 1,
-            },
+            available: self.response_time(plan),
             rank: None,
         }
     }
 
+    #[inline]
     pub fn amount_minor(&self, plan: &SettlementPlan) -> i64 {
         let EventPayload::Money { minor_units, .. } =
             plan.schedule().deliveries()[self.offer.index()].payload
@@ -65,14 +91,31 @@ impl SettlementPlan {
         let calendar = self.schedule().deliveries();
         for row in &rows {
             let offer = calendar.get(row.offer.index())?;
-            let guard = self.claims().get(row.unless_notified.index())?;
+            match row.guard {
+                AdvanceGuardPlan::Notice { route, .. } => {
+                    let notice = self.tables().notices.get(route.index())?;
+                    if notice.recipient != offer.recipient
+                        || self.claims()[notice.claim.index()].payee != row.borrower
+                    {
+                        return None;
+                    }
+                }
+                AdvanceGuardPlan::Greater { left, right } => {
+                    for read in [left, right] {
+                        if let MoneyReadPlan::PreBalance(slot) = read
+                            && !self.can_read_balance(offer.recipient, slot)
+                        {
+                            return None;
+                        }
+                    }
+                }
+            }
             if row.lender == row.borrower
                 || row.lender.index() >= self.accounts().len()
-                || guard.payee != row.borrower
+                || row.borrower.index() >= self.accounts().len()
                 || self.claim_slot(row.debt).is_some()
-                || self.tables().notices[guard.notice?.index()].recipient != offer.recipient
                 || offer.rank.is_some()
-                || offer.available.batch == u32::MAX
+                || offer.available.next_batch().is_none()
                 || offer.occurred >= offer.available
                 || !matches!(offer.payload, EventPayload::Money { currency, minor_units } if currency == self.currency() && minor_units > 0)
             {
@@ -96,12 +139,12 @@ impl SettlementPlan {
         }
         index.sort_unstable_by_key(|s| {
             let r = rows[s.index()];
-            (r.request_delivery(&self).available, r.lender)
+            (r.response_time(&self), r.lender)
         });
         let mut last = None;
         for slot in &index {
             let r = &rows[slot.index()];
-            let payment = (r.request_delivery(&self).available, r.lender);
+            let payment = (r.response_time(&self), r.lender);
             if Some(payment) == last
                 || self
                     .requests()

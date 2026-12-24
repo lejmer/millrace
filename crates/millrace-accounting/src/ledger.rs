@@ -86,16 +86,10 @@ impl<'plan> Ledger<'plan> {
     }
 
     pub fn balance(&self, reader: InstanceId, id: AccountId) -> Option<i64> {
-        let slot = self.plan.account_slot(id)?.index();
-        if reader == self.plan.owner()
-            || self.plan.accounts()[slot]
-                .reader
-                .is_some_and(|s| self.plan.tables().readers[s.index()] == reader)
-        {
-            Some(self.balances[slot])
-        } else {
-            None
-        }
+        let slot = self.plan.account_slot(id)?;
+        self.plan
+            .can_read_balance(reader, slot)
+            .then(|| self.balances[slot.index()])
     }
 
     pub fn settled_at(&self, id: ClaimId) -> Option<LogicalInstant> {
@@ -262,10 +256,7 @@ impl<'plan> Ledger<'plan> {
                 .advances()
                 .get(slot.index())
                 .ok_or(PostingError::InvalidDraw)?;
-            if last >= Some(slot)
-                || loans.is_funded(slot)
-                || rule.request_delivery(self.plan).available != at
-            {
+            if last >= Some(slot) || loans.is_funded(slot) || rule.response_time(self.plan) != at {
                 return Err(PostingError::InvalidDraw);
             }
             last = Some(slot);

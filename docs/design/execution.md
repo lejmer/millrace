@@ -532,21 +532,16 @@ depends on the policy's observations at delivery. Continuous guard
 detection remains future work.
 
 An `AdvanceIr` in the ledger reserves a new claim ID for the debt.
-It names a lender and borrower account, an offer delivery, the claim
-whose notice inhibits exercise, and a request occurrence, delivery and
-inbox. The [checker](../../crates/millrace-type-checker/src/advance.rs)
-requires a positive offer in ledger currency, an unranked delivery
-strictly after occurrence and at most one exercise rule for that
-occurrence. The guarded claim pays the borrower. Its notice must target
-the policy receiving the offer. The request inbox is a dedicated
-collecting money port at the offer source and must admit that policy.
+It names lender and borrower accounts, an offer delivery, a guard, a
+response delay and a request occurrence, delivery and inbox. The
+[checker](../../crates/millrace-type-checker/src/advance.rs) requires
+a positive offer in ledger currency, an unranked delivery strictly
+after occurrence and at most one exercise rule for that occurrence.
+The request inbox is a dedicated collecting money port at the offer
+source and must admit the policy receiving the offer.
 
-At offer delivery the runtime tests the issued notice bit and its
-availability, including a notice delivered in the current batch.
-Scheduled availability alone, a future payment and a payment without
-disclosure cannot suppress the request. When the notice is absent,
-publication emits a request for the offered amount to the next batch
-at the same second. An unrepresentable next batch fails validation.
+The example requests the offered amount unless the policy has received
+the notice for C7. Publication emits the request for the next batch.
 A suppressed offer creates no request or empty approval batch.
 
 The lender approves in full if opening cash covers the request.
@@ -562,6 +557,40 @@ The privileged run exposes `pending_draws()` and `loan(debt)`. A reserved
 debt has zero principal before funding. The committed batch exposes
 `issued_draws()` and `draws()` for requests created and decided, respectively.
 Recipient views see only addressed deliveries and authorised balances.
+
+### Advance guards and timing in M2.5d
+
+Each `AdvanceGuardIr` runs at the offer's delivery instant, with the
+recipient as reader. It can observe only the following facts.
+
+- `Notice { claim, disclosed }` tests whether disclosure equals the
+  configured Boolean. The claim must pay the borrower and the route
+  must address the policy. Disclosure requires actual issuance and
+  availability by this instant, including a notice due now. A scheduled
+  route alone or a settled but undisclosed payment leaves the test for
+  `disclosed: true` false.
+- `Greater { left, right }` compares two exact ledger amounts in minor
+  units. Each operand names `DeliveredMoney` for this offer or a
+  `PreBalance(account)` the recipient may read. The ledger owner and
+  the account's declared reader have access. All balances precede every
+  posting in this batch. Host columns and interventions are unavailable.
+
+For example, the [tests](../../crates/millrace/tests/funding/policy.rs)
+give the policy permission to read the buyer's cash. A guard asking
+whether cash exceeds SEK 40 sees SEK 80 at the sale instant and SEK 30
+one second later. The same scheduler handles both outcomes.
+
+`response_batches` must equal one, even if a guard would suppress the
+request. The [successor](../../crates/millrace-symbols/src/event.rs)
+keeps the second and checks batch overflow. Validation reserves the
+possible debit at exactly that instant. An offer arriving there sees
+the balances before the debit and may issue a new request for the next
+instant. Abandoning the batch preserves the original pending group.
+
+Longer delays require ordered pending work. Before admitting them, test
+two overlapping groups, intervening mail, a simultaneous debit, ordering
+and conflict handling, abandonment, retry and restore with both groups
+pending. Adjacent successor batches exercise only one pending group.
 
 ## 8. Replay, failure and client control
 

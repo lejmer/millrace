@@ -92,6 +92,13 @@ pending request and zero principal in the funding example. A rejected
 or suppressed request cannot reappear. Calendars without advances retain
 their M2.3 stamps.
 
+M2.5d includes the guard kind and either the stable claim ID and
+disclosure polarity or both ordered money sources with stable account
+IDs. The reconstructed delivery includes the response instant. A
+guard change invalidates a checkpoint even before any offer arrives.
+Earlier advance stamps are incompatible. The checkpoint envelope and
+calendars without advances are unchanged.
+
 ### Check origins in M2.5c
 
 The numerical stamp includes the check reader, inbox, sender, currency

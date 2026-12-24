@@ -48,10 +48,11 @@ pub use millrace_diagnostics::{
     BindingError, CompileError, LedgerError, ObservationError, ScheduleError, SemanticError,
 };
 pub use millrace_execution_ir::{
-    AccountPlan, AccountSlot, AdvancePlan, AdvanceSlot, CheckPlan, ClaimPlan, ClaimSlot,
-    DeliveryPlan, DeliverySlot, ExecutionPlan, InstanceValidationError, NoticePlan, NoticeSlot,
-    PlanInput, PlanInputSlot, PlanOperand, PlanOperation, PlanOutput, PlanStep, PlanStepId,
-    ReadPlan, ReaderSlot, RequestPlan, SchedulePlan, SettlementPlan, SettlementTables,
+    AccountPlan, AccountSlot, AdvanceGuardPlan, AdvancePlan, AdvanceSlot, CheckPlan, ClaimPlan,
+    ClaimSlot, DeliveryPlan, DeliverySlot, ExecutionPlan, InstanceValidationError, MoneyReadPlan,
+    NoticePlan, NoticeSlot, PlanInput, PlanInputSlot, PlanOperand, PlanOperation, PlanOutput,
+    PlanStep, PlanStepId, ReadPlan, ReaderSlot, RequestPlan, SchedulePlan, SettlementPlan,
+    SettlementTables,
 };
 pub use millrace_expression_ir::{BinaryOperator, ExpressionIr, OperandIr};
 pub use millrace_model::{
@@ -59,8 +60,8 @@ pub use millrace_model::{
     ModelBuilder,
 };
 pub use millrace_model_ir::{
-    AccountIr, AdvanceIr, CheckIr, ClaimIr, DeliveryIr, InboxIr, InputIr, LedgerIr, ModelIr,
-    NoticeIr, OccurrenceIr, ScheduleIr,
+    AccountIr, AdvanceGuardIr, AdvanceIr, CheckIr, ClaimIr, DeliveryIr, InboxIr, InputIr, LedgerIr,
+    ModelIr, NoticeIr, OccurrenceIr, ScheduleIr,
 };
 pub use millrace_numerics::{ArithmeticError, Rational};
 pub use millrace_protocol::{

@@ -185,8 +185,16 @@ orders the [rules](../../crates/millrace-execution-ir/src/advance.rs) by
 offer time, request recipient, inbox and request delivery ID. The amount
 and parties come from the shared offer delivery. A second array of F
 four-byte slots supports stable debt ID lookup in O(log(F + 1)). The
-runtime advances a cursor only through due rules. Reading a guard costs
-one route time comparison and at most one issued-bit test.
+runtime advances a cursor only through due rules. A notice guard reads
+one route time and at most one issued bit. A comparison reads two
+amounts by slot. Both take constant time per due offer.
+
+M2.5d stores the guard inline. On the [measured target](../benchmarks/policy.md)
+each immutable row occupies 56 bytes, including 12 bytes for the guard.
+The increase is 8F bytes shared by all runs. Direct notice slots remove
+a claim lookup. The offer supplies the response instant through its
+checked successor. No timing array, per-guard heap object or private
+observation buffer is needed.
 
 A request always reaches its lender in the next batch at the same second.
 No intervening instant is possible. The [runtime](../../crates/millrace-runtime/src/settlement/draws.rs)

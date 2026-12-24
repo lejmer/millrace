@@ -7,4 +7,4 @@ mod schedule;
 pub use model::{CheckIr, InputIr, ModelIr};
 pub use schedule::{DeliveryIr, InboxIr, OccurrenceIr, ScheduleIr};
 
-pub use ledger::{AccountIr, AdvanceIr, ClaimIr, LedgerIr, NoticeIr};
+pub use ledger::{AccountIr, AdvanceGuardIr, AdvanceIr, ClaimIr, LedgerIr, NoticeIr};

@@ -10,6 +10,14 @@ pub enum LedgerError {
     MissingLedger,
     InvalidOffer(ClaimId),
     InvalidNoticeGuard(ClaimId),
+    InvalidGuardRead {
+        debt: ClaimId,
+        source: millrace_symbols::ObservationSource,
+    },
+    UnsupportedResponse {
+        debt: ClaimId,
+        batches: u32,
+    },
     InvalidDrawInbox(ClaimId),
     DuplicateClaim(ClaimId),
     CompetingAdvance {

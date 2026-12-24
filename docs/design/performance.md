@@ -230,6 +230,9 @@ staging and reset separately and retain full drains with abort and retry.
 The [M2.5c probes](../benchmarks/provenance.md) compare host input edits
 with scheduled observations. Charge the join to context creation and
 include recording, reconstruction and comparison of the same evidence.
+The [M2.5d probes](../benchmarks/policy.md) compare notice and balance
+guards with identical request streams. Include permission checks,
+lowering, guard identity, wide and serial delivery, retry and recovery.
 Apply the [cost contracts](storage.md) to compare shared and private
 costs across revisions. Parallel replay and viewer workloads remain
 design targets.

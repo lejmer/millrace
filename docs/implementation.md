@@ -1,8 +1,8 @@
 # Millrace implementation plan
 
-**Status** · [M2.5c complete](#m25c-verification). The [M2 architecture
+**Status** · [M2.5d complete](#m25d-verification). The [M2 architecture
 review](reviews/m2.md) led to a [correction plan](#m2-architecture-review)
-covering all five findings. Next is M2.5d, policy and scheduling.
+covering all five findings. Next is M2.5e, explanation.
 
 The first proof of concept answers one question. **Can Millrace derive when
 a return in asset A triggers an order for asset B, execute the model, then
@@ -1619,12 +1619,13 @@ they depend on. Keep the ordinary controls running through every step.
   observations and enforce joint publication in live runs and replay.
   Keep explicit external and intervention inputs editable.
   [Verification](#m25c-verification).
-- [ ] **M2.5d. [Policy and scheduling](reviews/m2.md#4-policy-changes).**
+- [x] **M2.5d. [Policy and scheduling](reviews/m2.md#4-policy-changes).**
   Use the checked observations for authored guards. Give validation and
   planning one response-time rule. Retain the immediate successor path
   and test a different guard without changing the scheduler. Explicitly
   reject unsupported timing. Require ordering, conflict, abandonment
   and restore tests for overlapping groups before accepting longer delays.
+  [Verification](#m25d-verification).
 - [ ] **M2.5e. [Explanation](reviews/m2.md#3-explanation).** Trace
   issuance separately from delivery, using the same stable uses and
   permissions. Distinguish the changed premise, first affected computation
@@ -1694,6 +1695,26 @@ resumed the 144-byte C7 checkpoint with a different VM width, zero
 shortfall and one policy notice. The [release comparison](benchmarks/provenance.md)
 records the cost of checking the plans together, gathering pre-state
 and reconstructing the evidence.
+
+### M2.5d verification
+
+The [policy tests](../crates/millrace/tests/funding/policy.rs) switch
+between positive and negative disclosure and compare a permitted balance
+with the delivered offer in both directions. They cover same-batch
+observations, unissued notices, unauthorised reads, forged slots,
+unsupported delays, the last representable successor and a guard change
+before the first delivery. Adjacent offers exercise abort, retry and
+restore when a new request replaces one due now. The existing funding
+suite checks competing withdrawals and order. The [timing contract](design/execution.md#advance-guards-and-timing-in-m25d)
+keeps overlapping pending groups outside the supported case.
+
+Formatting and workspace Clippy passed. Debug and release passed 143
+tests each and all ten opt-in release checks passed. Funding reproduced
+SEK 0, 40 and 0 shortfalls. Settlement reproduced its timing cases.
+A fresh process resumed the 144-byte C7 checkpoint with exact replay,
+zero shortfall and one new notice. The [release comparison](benchmarks/policy.md)
+records the additional eight bytes per shared rule, unchanged worker
+allocations and the remaining construction and retry costs.
 
 ## M3. From assumptions to a generated hypothesis
 

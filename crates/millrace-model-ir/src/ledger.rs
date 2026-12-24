@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use millrace_core::{AccountId, ClaimId, DeliveryId, InboxId, InstanceId, OccurrenceId};
-use millrace_symbols::{Currency, LogicalInstant};
+use millrace_symbols::{Currency, LogicalInstant, ObservationSource};
 
 /// A closed, single-currency ledger. Only claim references delivered to
 /// the designated request inbox can initiate all-or-nothing settlement.
@@ -49,15 +49,30 @@ pub struct ClaimIr {
     pub notice: Option<NoticeIr>,
 }
 
+/// Evaluated by the offer recipient at delivery. Money comparisons can
+/// use the delivered offer and authorised pre-batch balances in ledger units.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AdvanceGuardIr {
+    Notice {
+        claim: ClaimId,
+        disclosed: bool,
+    },
+    Greater {
+        left: ObservationSource,
+        right: ObservationSource,
+    },
+}
+
 /// Single-use offer. Its authorised money delivery specifies the amount,
-/// lender and policy. Request it unless the policy has received the named
-/// claim's settlement notice. Approval creates one reciprocal debt.
+/// lender and policy. Approval creates one reciprocal debt.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct AdvanceIr {
     pub lender: AccountId,
     pub borrower: AccountId,
     pub offer: DeliveryId,
-    pub unless_notified: ClaimId,
+    pub guard: AdvanceGuardIr,
+    /// Relative to offer delivery. Only the immediate successor is supported.
+    pub response_batches: u32,
     pub request: OccurrenceId,
     pub delivery: DeliveryId,
     pub inbox: InboxId,

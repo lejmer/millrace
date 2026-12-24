@@ -659,10 +659,10 @@ for verification. Only the runtime can advance the replay cursor.
 ### Scheduled advances in M2.4
 
 An [advance rule](../../crates/millrace-model-ir/src/ledger.rs) names
-an offer use, notice guard, accounts, principal identity and response
-route. The selected settlement plan retains these links. The runtime
-checks disclosure on offer delivery and stages a request for the
-next batch. Accounting reconciles the proposed transfer with ordinary
+an offer use, an observation guard, accounts, principal identity,
+response delay and route. The runtime evaluates the checked guard at
+offer delivery and stages any request for the next batch.
+Accounting reconciles the proposed transfer with ordinary
 claims using opening balances. The runtime commits both sides of the
 principal, cash, queue consumption and any numerical check together.
 
@@ -683,6 +683,25 @@ M2.5b keeps [schedule shape and time bounds](storage.md#settlement-scheduling-in
 in the immutable plans. These facts follow from structurally checked
 tables. Accounting still checks payments when the time bounds overlap.
 Only the runtime knows which notices were issued and which are due.
+
+### Advance policies in M2.5d
+
+The [checker](../../crates/millrace-type-checker/src/advance.rs) binds
+the policy reader to the offer recipient and accepts only a one-batch
+delay. It shares balance permissions with scheduled checks. Conflict
+validation and execution use the same [checked successor](../../crates/millrace-symbols/src/event.rs).
+[Lowering](../../crates/millrace-lowering/src/ledger.rs) resolves each
+guard to a notice slot or two money reads. This is the entire policy
+input surface.
+
+The [evaluator](../../crates/millrace-runtime/src/settlement/policy.rs)
+sees the checked rule, committed balances and issued notices. The
+[queue](../../crates/millrace-runtime/src/settlement/draws.rs) asks
+whether each due rule permits a request and rotates the accepted slots
+on commit. A new combination of declared observations changes model
+data alone. Extending the set of predicates requires validation, lowering,
+evaluation and replay identity. Extending time requires a separate
+[scheduling review](execution.md#advance-guards-and-timing-in-m25d).
 
 ### Scheduled observation bindings in M2.5c
 
@@ -756,18 +775,18 @@ is prohibited. If ownership needs to change, revise this contract and the
 | Crate | Responsibility |
 | --- | --- |
 | `millrace-core` | Stable identity types and shared indexing primitives |
-| `millrace-symbols` | Structural and named types, units, domains, bindings, logical instants, event types and observation sources |
+| `millrace-symbols` | Structural and named types, units, domains, bindings, logical instants and their successor, event types and observation sources |
 | `millrace-diagnostics` | Shared error classifications and references to failing definitions and uses |
 | `millrace-expression-ir` | Pure operators, operands, branches and expression data |
 | `millrace-assumption-ir` | Premise declarations, metadata and catalogue storage |
-| `millrace-model-ir` | Economic model data, expression roots, scheduled checks, inboxes, occurrences, deliveries, claims and conditional advance declarations |
+| `millrace-model-ir` | Economic model data, expression roots, scheduled checks, inboxes, occurrences, deliveries, claims, advance guards and response delays |
 | `millrace-model` | Rust builders for the shared semantic IR |
 | `millrace-dependency-analysis` | Reachable definitions, first uses, topological order and cycle detection |
 | `millrace-assumption-resolver` | Effective bindings and premise identities for a selected model snapshot |
 | `millrace-type-checker` | Operator signatures, units, access, observation, schedule and ledger validation and certified selections |
 | `millrace-value-analysis` | Conservative value facts and access to their operands and premises |
 | `millrace-execution-ir` | Immutable numerical, calendar and settlement plans, structural checks, destinations and input contracts |
-| `millrace-lowering` | Execution lowering of a validated semantic selection, including observation slots |
+| `millrace-lowering` | Execution lowering of a validated semantic selection, including observation and guard slots |
 | `millrace-compilation` | Compilation entry points and pass orchestration, eventually compilation units, caching and invalidation |
 | `millrace-numerics` | Checked exact rational primitives and arithmetic failures. Future numerical methods, solver kernels and convergence diagnostics. |
 | `millrace-backend` | Preparation and worker contracts, typed borrowed batch views, scratch requirements and kernel errors |
@@ -777,7 +796,7 @@ is prohibited. If ownership needs to change, revise this contract and the
 | `millrace-vm` | Backend adapter, preparation and vector execution of verified programs |
 | `millrace-storage` | Typed population columns, instance IDs, block views and result buffers. Future relationship indexes, slots and active sets. |
 | `millrace-accounting` | Opening balance binding, ledger state, settlement rules, loan principal, checked postings and reconciliation |
-| `millrace-runtime` | Per-run workers, observation gathering, activation, atomic publication, discrete time, external calendars, conditional notices and draw requests, fixed-calendar checkpoints, branches and exact trace comparison. Future general scheduling and solver coordination. |
+| `millrace-runtime` | Per-run workers, observation gathering, activation, atomic publication, discrete time, external calendars, conditional notices, guard evaluation and draw requests, fixed-calendar checkpoints, branches and exact trace comparison. Future general scheduling and solver coordination. |
 | `millrace-expression-evaluator` | Pure, demand-driven evaluation of a plan for one set of bindings, including realised dependencies |
 | `millrace-protocol` | Versioned result views, decision explanations and JSON export. Future observations and commands. |
 | `millrace` | Public Rust API, assembly, examples and integration tests |

@@ -1,6 +1,5 @@
-use super::Notices;
 use millrace_core::{InboxId, InstanceId};
-use millrace_execution_ir::{AdvanceSlot, SettlementPlan};
+use millrace_execution_ir::{AdvancePlan, AdvanceSlot, SettlementPlan};
 use millrace_symbols::LogicalInstant;
 
 use super::SettlementInbox;
@@ -32,11 +31,11 @@ impl<'a> Draws<'a> {
     #[inline]
     pub fn next(&self) -> Option<LogicalInstant> {
         let rule = &self.plan.advances()[self.pending.first()?.index()];
-        Some(rule.request_delivery(self.plan).available)
+        Some(rule.response_time(self.plan))
     }
 
     #[inline]
-    pub fn stage(&mut self, notices: &Notices<'_>, at: LogicalInstant) {
+    pub fn stage(&mut self, at: LogicalInstant, permits: impl Fn(&AdvancePlan) -> bool) {
         debug_assert!(self.next().is_none_or(|due| due == at));
         self.staged.clear();
         self.staged_cursor = self.cursor;
@@ -45,11 +44,7 @@ impl<'a> Draws<'a> {
             if offer.available != at {
                 break;
             }
-            // Reconstruct the policy's observation, including notices due
-            // in this batch. Neither a settled but undisclosed payment nor
-            // an unissued route is an observation.
-            let claim = &self.plan.claims()[rule.unless_notified.index()];
-            if !notices.disclosed(claim.notice.expect("checked guard"), at) {
+            if permits(rule) {
                 self.staged
                     .push(AdvanceSlot::new(self.staged_cursor).expect("checked offer count"));
             }

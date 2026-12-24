@@ -184,6 +184,13 @@ impl SettlementPlan {
     pub fn accounts(&self) -> &[AccountPlan] {
         &self.tables.accounts
     }
+    pub fn can_read_balance(&self, reader: InstanceId, slot: AccountSlot) -> bool {
+        self.accounts().get(slot.index()).is_some_and(|a| {
+            reader == self.owner()
+                || a.reader
+                    .is_some_and(|s| self.tables.readers[s.index()] == reader)
+        })
+    }
     pub fn claims(&self) -> &[ClaimPlan] {
         &self.tables.claims
     }

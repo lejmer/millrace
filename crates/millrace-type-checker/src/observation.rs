@@ -1,7 +1,8 @@
 use millrace_assumption_resolver::ResolvedInput;
-use millrace_core::{ColumnId, InboxId, InlineIndex, InstanceId};
+use millrace_core::{AccountId, ColumnId, InboxId, InlineIndex, InstanceId};
 use millrace_dependency_analysis::ExpressionDependencyGraph;
 use millrace_diagnostics::{CompileError, ObservationError};
+use millrace_model_ir::ModelIr;
 use millrace_symbols::{
     BindingSource, Currency, EventType, InboxPolicy, ObservationSource, QuantityType, Unit,
 };
@@ -72,23 +73,10 @@ pub(super) fn resolve_check(
         }
         seen.insert(column, ());
         let money = match source {
-            ObservationSource::PreBalance(account) => {
-                let bad = fail(ObservationError::InvalidBalance { input, account });
-                let ledger = model.ledger.as_ref().ok_or(bad)?;
-                let a = ledger.accounts.get(&account).ok_or(bad)?;
-                let owner = model
-                    .schedule
-                    .inboxes
-                    .get(&ledger.requests)
-                    .ok_or(bad)?
-                    .recipient;
-                if ledger.accounts.len() > u32::MAX as usize
-                    || (owner != check.reader && a.reader != Some(check.reader))
-                {
-                    return Err(bad);
-                }
-                Some(ledger.currency)
-            }
+            ObservationSource::PreBalance(account) => Some(
+                balance_currency(model, check.reader, account)
+                    .ok_or_else(|| fail(ObservationError::InvalidBalance { input, account }))?,
+            ),
             ObservationSource::DeliveredMoney => Some(currency),
             ObservationSource::External | ObservationSource::Intervention => None,
         };
@@ -116,4 +104,17 @@ pub(super) fn resolve_check(
         currency,
         reads,
     }))
+}
+
+/// Shared authority check for numerical inputs and conditional requests.
+pub(super) fn balance_currency(
+    model: &ModelIr,
+    reader: InstanceId,
+    account: AccountId,
+) -> Option<Currency> {
+    let ledger = model.ledger.as_ref()?;
+    let a = ledger.accounts.get(&account)?;
+    let owner = model.schedule.inboxes.get(&ledger.requests)?.recipient;
+    (ledger.accounts.len() <= u32::MAX as usize && (reader == owner || a.reader == Some(reader)))
+        .then_some(ledger.currency)
 }

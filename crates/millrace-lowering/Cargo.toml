@@ -12,5 +12,6 @@ workspace = true
 millrace-core.workspace = true
 millrace-execution-ir.workspace = true
 millrace-expression-ir.workspace = true
+millrace-model-ir.workspace = true
 millrace-symbols.workspace = true
 millrace-type-checker.workspace = true

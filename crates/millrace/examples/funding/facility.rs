@@ -1,9 +1,9 @@
 use super::scenario::{self, C7, CHECKER, DEADLINE, FUND, POLICY, SHORTFALL, Timing, sek};
 use millrace::{
-    AccountId, AccountIr, AdvanceIr, BytecodeBackend, ClaimId, Column, Currency, DeliveryId,
-    DeliveryIr, EventType, InboxId, InboxIr, InboxPolicy, InstanceId, LogicalInstant, ModelIr,
-    NumericalBinding, OccurrenceId, OccurrenceIr, OpeningBalances, PreparedModel, ReplayContext,
-    ReplayRevision, ReplayRun, Target, compile_output, compile_settlement,
+    AccountId, AccountIr, AdvanceGuardIr, AdvanceIr, BytecodeBackend, ClaimId, Column, Currency,
+    DeliveryId, DeliveryIr, EventType, InboxId, InboxIr, InboxPolicy, InstanceId, LogicalInstant,
+    ModelIr, NumericalBinding, OccurrenceId, OccurrenceIr, OpeningBalances, PreparedModel,
+    ReplayContext, ReplayRevision, ReplayRun, Target, compile_output, compile_settlement,
 };
 use std::error::Error;
 
@@ -86,7 +86,11 @@ pub fn build(delay_seconds: u64, check_batch: u32) -> Result<ModelIr, Box<dyn Er
             lender: RESERVE,
             borrower: FUND,
             offer: DeliveryId(106),
-            unless_notified: C7,
+            guard: AdvanceGuardIr::Notice {
+                claim: C7,
+                disclosed: false,
+            },
+            response_batches: 1,
             request: OccurrenceId(6),
             delivery: DeliveryId(107),
             inbox: DRAW,

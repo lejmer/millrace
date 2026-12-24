@@ -1,8 +1,8 @@
 use crate::{ResolvedRequest, ValidatedSchedule};
-use millrace_core::ClaimId;
+use millrace_core::{ClaimId, InstanceId};
 use millrace_diagnostics::LedgerError;
-use millrace_model_ir::{LedgerIr, ModelIr};
-use millrace_symbols::{EventPayload, EventType, InboxPolicy, LogicalInstant};
+use millrace_model_ir::{AdvanceGuardIr, LedgerIr, ModelIr};
+use millrace_symbols::{EventPayload, EventType, InboxPolicy, ObservationSource};
 
 pub(super) fn validate_advances(
     model: &ModelIr,
@@ -91,19 +91,20 @@ pub(super) fn validate_advances(
                 if currency == ledger.currency && minor_units > 0)
             || d.delivery.rank.is_some()
             || d.occurrence.at >= available
-            || available.batch == u32::MAX
         {
             return Err(LedgerError::InvalidOffer(id));
         }
         uses.push((d.delivery.occurrence, id));
-        let guard = ledger.claims.get(&rule.unless_notified);
-        if !guard.is_some_and(|c| {
-            c.payee == rule.borrower
-                && c.notice
-                    .is_some_and(|n| model.schedule.inboxes[&n.inbox].recipient == d.recipient)
-        }) {
-            return Err(LedgerError::InvalidNoticeGuard(id));
+        if rule.response_batches != 1 {
+            return Err(LedgerError::UnsupportedResponse {
+                debt: id,
+                batches: rule.response_batches,
+            });
         }
+        let at = available
+            .next_batch()
+            .ok_or(LedgerError::InvalidOffer(id))?;
+        validate_guard(model, ledger, id, d.recipient, rule)?;
         if !model.schedule.inboxes.get(&rule.inbox).is_some_and(|p| {
             p.payload == EventType::Money(ledger.currency)
                 && p.recipient == d.occurrence.source
@@ -114,10 +115,6 @@ pub(super) fn validate_advances(
         }
         // The next batch is the only possible exercise. No implicit priority
         // between a draw and another withdrawal from the same account.
-        let at = LogicalInstant {
-            second: available.second,
-            batch: available.batch + 1,
-        };
         let payer = rule.lender;
         let key = |r: &ResolvedRequest| {
             (
@@ -148,4 +145,40 @@ pub(super) fn validate_advances(
         return Err(LedgerError::CompetingAdvance { debt, payer, at });
     }
     Ok(resolved)
+}
+
+fn validate_guard(
+    model: &ModelIr,
+    ledger: &LedgerIr,
+    debt: ClaimId,
+    reader: InstanceId,
+    rule: &millrace_model_ir::AdvanceIr,
+) -> Result<(), LedgerError> {
+    match rule.guard {
+        AdvanceGuardIr::Notice { claim, .. } => {
+            if !ledger.claims.get(&claim).is_some_and(|c| {
+                c.payee == rule.borrower
+                    && c.notice
+                        .is_some_and(|n| model.schedule.inboxes[&n.inbox].recipient == reader)
+            }) {
+                return Err(LedgerError::InvalidNoticeGuard(debt));
+            }
+        }
+        AdvanceGuardIr::Greater { left, right } => {
+            for source in [left, right] {
+                let allowed = match source {
+                    ObservationSource::DeliveredMoney => true,
+                    ObservationSource::PreBalance(id) => {
+                        crate::observation::balance_currency(model, reader, id)
+                            == Some(ledger.currency)
+                    }
+                    ObservationSource::External | ObservationSource::Intervention => false,
+                };
+                if !allowed {
+                    return Err(LedgerError::InvalidGuardRead { debt, source });
+                }
+            }
+        }
+    }
+    Ok(())
 }

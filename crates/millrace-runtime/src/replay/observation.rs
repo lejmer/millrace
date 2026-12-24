@@ -42,10 +42,7 @@ pub(super) fn validate_binding(
             ObservationSource::PreBalance(id) => {
                 let slot = read.account.ok_or_else(invalid)?;
                 let a = plan.accounts().get(slot.index()).ok_or_else(invalid)?;
-                if a.id != id
-                    || (plan.owner() != check.reader
-                        && a.reader.map(|r| plan.tables().readers[r.index()]) != Some(check.reader))
-                {
+                if a.id != id || !plan.can_read_balance(check.reader, slot) {
                     return Err(invalid());
                 }
                 plan.currency()

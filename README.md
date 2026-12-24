@@ -136,6 +136,13 @@ batch and leaves SEK 100. C7 settles at 16:01 and the policy receives
 its notice at 16:02. See the [execution rules](docs/design/execution.md#scheduled-advances-in-m24)
 and [measurements](docs/benchmarks/funding.md).
 
+The [advance policy](docs/design/execution.md#advance-guards-and-timing-in-m25d)
+can require a notice, require its absence or compare the delivered
+amount and authorised pre-batch balances. The offer recipient is the
+reader. Set `response_batches` to one. Other delays fail validation.
+The [benchmarks](docs/benchmarks/policy.md) compare both kinds of guard
+on identical request streams.
+
 ## Resume C7 in a fresh process
 
 ```sh

@@ -1,7 +1,10 @@
 use millrace_execution_ir::{
-    AccountPlan, AccountSlot, AdvancePlan, ClaimPlan, ClaimSlot, DeliverySlot, NoticePlan,
-    NoticeSlot, ReaderSlot, RequestPlan, SettlementPlan, SettlementTables,
+    AccountPlan, AccountSlot, AdvanceGuardPlan, AdvancePlan, ClaimPlan, ClaimSlot, DeliverySlot,
+    MoneyReadPlan, NoticePlan, NoticeSlot, ReaderSlot, RequestPlan, SettlementPlan,
+    SettlementTables,
 };
+use millrace_model_ir::AdvanceGuardIr;
+use millrace_symbols::ObservationSource;
 use millrace_type_checker::ValidatedSettlement;
 
 use crate::lower_to_schedule_plan;
@@ -71,20 +74,39 @@ pub fn lower_to_settlement_plan(checked: &ValidatedSettlement<'_>) -> Settlement
             }
         })
         .collect();
+    let money = |source| match source {
+        ObservationSource::DeliveredMoney => MoneyReadPlan::DeliveredMoney,
+        ObservationSource::PreBalance(id) => MoneyReadPlan::PreBalance(account(id)),
+        ObservationSource::External | ObservationSource::Intervention => {
+            unreachable!("checked guard read")
+        }
+    };
     let advances = checked
         .advances()
         .iter()
         .map(|&(debt, index)| {
             let rule = ledger.advances[&debt];
-            let guard = claims
-                .binary_search_by_key(&rule.unless_notified, |c| c.id)
-                .expect("validated notice guard");
+            let guard = match rule.guard {
+                AdvanceGuardIr::Notice { claim, disclosed } => {
+                    let i = claims
+                        .binary_search_by_key(&claim, |c| c.id)
+                        .expect("validated guard claim");
+                    AdvanceGuardPlan::Notice {
+                        route: claims[i].notice.expect("validated route"),
+                        disclosed,
+                    }
+                }
+                AdvanceGuardIr::Greater { left, right } => AdvanceGuardPlan::Greater {
+                    left: money(left),
+                    right: money(right),
+                },
+            };
             AdvancePlan {
                 debt,
                 lender: account(rule.lender),
                 borrower: account(rule.borrower),
                 offer: DeliverySlot::new(index).expect("validated offer"),
-                unless_notified: ClaimSlot::new(guard).expect("validated claim count"),
+                guard,
                 request: rule.request,
                 delivery: rule.delivery,
                 inbox: rule.inbox,

@@ -7,11 +7,12 @@ pub mod facility;
 pub mod scenario;
 use facility::{DEBT, DRAW, LENDER, OFFER, RESERVE, START, at, build, shortfall};
 use millrace::{
-    AccountId, AdvanceIr, BytecodeBackend, ClaimId, DeliveryId, DeliveryIr, ModelIr,
-    NumericalBinding, OccurrenceId, OpeningBalances, PreparedModel, ReplayContext, ReplayRevision,
-    ReplayRun, Target, compile_output, lower_to_settlement_plan, validate_settlement,
+    AccountId, AdvanceGuardIr, AdvanceIr, BytecodeBackend, ClaimId, DeliveryId, DeliveryIr,
+    ModelIr, NumericalBinding, ObservationSource, OccurrenceId, OpeningBalances, PreparedModel,
+    ReplayContext, ReplayRevision, ReplayRun, Target, compile_output, lower_to_settlement_plan,
+    validate_settlement,
 };
-use scenario::{CHECKER, DEADLINE, FUND, LEDGER, NOTICE, POLICY, SHORTFALL};
+use scenario::{BUYER, CHECKER, DEADLINE, FUND, LEDGER, NOTICE, POLICY, SHORTFALL};
 use stats_alloc::{INSTRUMENTED_SYSTEM, Region, Stats, StatsAlloc};
 use std::alloc::System;
 use std::hint::black_box;
@@ -23,6 +24,14 @@ static ALLOCATOR: &StatsAlloc<System> = &INSTRUMENTED_SYSTEM;
 fn fixture(n: u64, wide: bool) -> ModelIr {
     let mut ir = build(120, 1).unwrap();
     let ledger = ir.ledger.as_mut().unwrap();
+    // Keep the entire request stream identical. The sale follows all offers.
+    if std::env::args().any(|arg| arg == "--balance") {
+        ledger.accounts.get_mut(&BUYER).unwrap().reader = Some(POLICY);
+        ledger.advances.get_mut(&DEBT).unwrap().guard = AdvanceGuardIr::Greater {
+            left: ObservationSource::PreBalance(BUYER),
+            right: ObservationSource::DeliveredMoney,
+        };
+    }
     let rule = ledger.advances[&DEBT];
     for i in 1..n {
         let lender = AccountId(100 + i);
@@ -96,6 +105,10 @@ fn drain(run: &mut ReplayRun<'_>, n: u64, retry: bool) {
 
 fn probe(n: u64, wide: bool) {
     let ir = fixture(n, wide);
+    println!(
+        "guard={:?}",
+        ir.ledger.as_ref().unwrap().advances[&DEBT].guard
+    );
     let (checked, validate, validation) = measure(|| validate_settlement(&ir).unwrap());
     let (plan, lower, lowering) = measure(|| lower_to_settlement_plan(&checked));
     drop(checked);
