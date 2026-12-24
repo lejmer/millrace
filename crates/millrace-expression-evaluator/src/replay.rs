@@ -1,5 +1,5 @@
 use millrace_core::{ColumnId, ExpressionId, InputId};
-use millrace_execution_ir::{ExecutionPlan, PlanOperand, PlanOperation};
+use millrace_execution_ir::{ExecutionPlan, PlanInput, PlanOperand, PlanOperation};
 use millrace_numerics::ArithmeticError;
 use millrace_symbols::{BindingSource, InputDomainError, ScalarValue};
 
@@ -25,6 +25,16 @@ impl Evaluation {
             PlanOperand::Result(step) => self.steps[step.index()],
         }
     }
+}
+
+/// Validate and canonicalise one assignment without executing an expression.
+/// A checked rational has a positive denominator and reduction cannot overflow.
+pub fn normalise_input(input: &PlanInput, value: ScalarValue) -> Result<ScalarValue, ReplayError> {
+    input
+        .binding
+        .check_value(value)
+        .map_err(|e| ReplayError::InvalidInput(input.id, e))?;
+    Ok(normalise(value, input.binding.ty).expect("validated input domain"))
 }
 
 /// Follow actual uses from every output of an already checked plan.
@@ -67,11 +77,7 @@ pub fn evaluate_plan(
                             }
                             BindingSource::Fixed(v) => v,
                         };
-                        input
-                            .binding
-                            .check_value(value)
-                            .map_err(|e| ReplayError::InvalidInput(input.id, e))?;
-                        let value = normalise(value, input.binding.ty).map_err(error)?;
+                        let value = normalise_input(&input, value)?;
                         trace.inputs[slot.index()] = Some(value);
                         Ok(Some(value))
                     }

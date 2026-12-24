@@ -2,4 +2,4 @@
 mod arithmetic;
 mod replay;
 
-pub use replay::{Evaluation, ReplayError, evaluate_plan};
+pub use replay::{Evaluation, ReplayError, evaluate_plan, normalise_input};

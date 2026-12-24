@@ -27,6 +27,7 @@ fn main() {
     measure_workers();
     measure_activations();
     measure_observation();
+    measure_comparison();
     measure_retained_capacity();
 }
 
@@ -224,6 +225,67 @@ fn measure_retained_capacity() {
         println!(
             "fund capacity={capacity} additional={retained} total={} init={init:?}",
             release.bytes_deallocated
+        );
+    }
+}
+
+fn measure_comparison() {
+    use millrace::{AssumptionId, Observable, PreparedModel, RESULT_VERSION, project_results};
+    use std::time::Instant;
+    let plan = fund_plan();
+    let model = PreparedModel::prepare(&plan, &cases::VM, target(256)).unwrap();
+    let (a, _) = fixture(13);
+    let mut b = a.clone();
+    b.lot_size.fill(2);
+    let [a, b] = [a, b].map(|p| {
+        let mut run = p.start(&model, 3);
+        run.activate(Selection::Sparse(&[6, 7, 10])).unwrap();
+        run
+    });
+    let x = project_results(&a, RESULT_VERSION).unwrap();
+    let y = project_results(&b, RESULT_VERSION).unwrap();
+    for position in 0..3 {
+        let compare = || {
+            x.compare(&y, position, AssumptionId(fund::LOT_SIZE.0))
+                .unwrap()
+        };
+        let (control, baseline) =
+            measure(|| (x.explain(position).unwrap(), y.explain(position).unwrap()));
+        let (pair, traffic) = measure(compare);
+        assert_eq!(baseline, traffic);
+        assert_eq!((&pair.left, &pair.right), (&control.0, &control.1));
+        let (_, reads) = measure(|| {
+            for _ in 0..128 {
+                black_box(
+                    pair.observe(Observable::Positive(fund::OUTPUTS[1]))
+                        .unwrap(),
+                );
+            }
+        });
+        assert_eq!(reads, Stats::default());
+        let mut times = [[0.; 7]; 2];
+        for pass in 0..8 {
+            for j in 0..2 {
+                let mode = (j + pass) % 2;
+                let start = Instant::now();
+                for _ in 0..1000 {
+                    if mode == 0 {
+                        black_box((x.explain(position).unwrap(), y.explain(position).unwrap()));
+                    } else {
+                        black_box(compare());
+                    }
+                }
+                if pass != 0 {
+                    times[mode][pass - 1] = start.elapsed().as_secs_f64() * 1e6;
+                }
+            }
+        }
+        for row in &mut times {
+            row.sort_by(f64::total_cmp);
+        }
+        println!(
+            "pair={position} two_ns={:.2?} compare_ns={:.2?} {traffic:?}",
+            times[0], times[1]
         );
     }
 }

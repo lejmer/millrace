@@ -499,6 +499,10 @@ fn measure<const RUNS: usize>(opening: &OpeningBalances<'_>, case: Case, n: u64)
 mod checkpoints;
 
 fn main() {
+    if std::env::args().any(|arg| arg == "comparisons") {
+        checkpoints::comparisons();
+        return;
+    }
     if std::env::args().any(|arg| arg == "checkpoints") {
         checkpoints::run();
         return;

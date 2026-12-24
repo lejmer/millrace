@@ -607,7 +607,10 @@ A numerical tolerance on a balance does not automatically excuse a different
 default decision. For an exact comparison, identify the first divergent
 commit, then its pre-state, inputs, ordering rule, assumptions, driver
 references and solver results. For an intervention, distinguish the intended
-change from the first different downstream consequence.
+change from the first different downstream consequence. M2.5e exposes
+[decision comparisons](results.md#comparing-one-premise-in-m25e) and
+[separate issuance and disclosure evidence](restore.md#notice-evidence-in-m25e).
+Only delivered messages may inform a recipient's comparison.
 
 Checkpoint only at a consistent commit boundary. Persist or reconstruct all
 of the following under a pinned manifest.

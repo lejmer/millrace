@@ -335,6 +335,11 @@ lot to zero. At $r=0.005$, the same replacement changes the order from two
 lots to one. In the second case the submitted **share count** stays at two
 and $H$ stays true. The intervention result depends on the chosen observable.
 
+The [M2.5e comparison](results.md#comparing-one-premise-in-m25e)
+executes both pairs and a closed-venue control with the same stable
+instances. Its first changed operation is the lot cost when the venue
+is open. The evidence applies to each fixed background separately.
+
 The derivation concerns submission. It supplies no prediction about fills
 or subsequent returns without additional mechanisms and observable evidence.
 

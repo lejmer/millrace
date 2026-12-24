@@ -762,6 +762,17 @@ an explanation. Stable input, expression and root references replace
 plan slots at the client boundary. Neither the VM nor the runtime
 depends on the protocol or performs client formatting.
 
+### Comparing evidence in M2.5e
+
+The [runtime](../../crates/millrace-runtime/src/replay/trace.rs)
+compares privileged settlement effects and separately projects a
+single reader's delivered inbox. Both derive notices from the same
+route and committed payment. The [protocol](results.md#comparing-one-premise-in-m25e)
+checks a named intervention and compares verified realised steps on
+demand. The execution plan supplies stable observation identities for
+both paths. No comparison state enters the VM, journal or recipient
+handle.
+
 ## AR08. Rust workspace boundaries
 
 Each component below owns its implementation from the first milestone
@@ -796,9 +807,9 @@ is prohibited. If ownership needs to change, revise this contract and the
 | `millrace-vm` | Backend adapter, preparation and vector execution of verified programs |
 | `millrace-storage` | Typed population columns, instance IDs, block views and result buffers. Future relationship indexes, slots and active sets. |
 | `millrace-accounting` | Opening balance binding, ledger state, settlement rules, loan principal, checked postings and reconciliation |
-| `millrace-runtime` | Per-run workers, observation gathering, activation, atomic publication, discrete time, external calendars, conditional notices, guard evaluation and draw requests, fixed-calendar checkpoints, branches and exact trace comparison. Future general scheduling and solver coordination. |
+| `millrace-runtime` | Per-run workers, observation gathering, activation, atomic publication, discrete time, external calendars, conditional notices, guard evaluation and draw requests, fixed-calendar checkpoints, branches, privileged trace and recipient inbox comparisons. Future general scheduling and solver coordination. |
 | `millrace-expression-evaluator` | Pure, demand-driven evaluation of a plan for one set of bindings, including realised dependencies |
-| `millrace-protocol` | Versioned result views, decision explanations and JSON export. Future observations and commands. |
+| `millrace-protocol` | Versioned result views, decision explanations, premise comparisons and JSON export. Future observations and commands. |
 | `millrace` | Public Rust API, assembly, examples and integration tests |
 
 ### Planned components

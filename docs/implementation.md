@@ -1,8 +1,8 @@
 # Millrace implementation plan
 
-**Status** · [M2.5d complete](#m25d-verification). The [M2 architecture
+**Status** · [M2.5e complete](#m25e-verification). The [M2 architecture
 review](reviews/m2.md) led to a [correction plan](#m2-architecture-review)
-covering all five findings. Next is M2.5e, explanation.
+covering all five findings. Next is M2.5f, paired execution cost.
 
 The first proof of concept answers one question. **Can Millrace derive when
 a return in asset A triggers an order for asset B, execute the model, then
@@ -1626,11 +1626,12 @@ they depend on. Keep the ordinary controls running through every step.
   reject unsupported timing. Require ordering, conflict, abandonment
   and restore tests for overlapping groups before accepting longer delays.
   [Verification](#m25d-verification).
-- [ ] **M2.5e. [Explanation](reviews/m2.md#3-explanation).** Trace
+- [x] **M2.5e. [Explanation](reviews/m2.md#3-explanation).** Trace
   issuance separately from delivery, using the same stable uses and
   permissions. Distinguish the changed premise, first affected computation
   and observable in the 0.40%, 0.50% and closed-venue fund pairs.
   Verify that privileged evidence stays out of recipient views.
+  [Verification](#m25e-verification).
 - [ ] **M2.5f. [Paired execution cost](reviews/m2.md#checkpoints-share-bytes-but-repeat-computation).**
   Compare direct decision evidence with full replay. Vary prefix length,
   branch count and divergence position. Check identical, late mismatch
@@ -1715,6 +1716,29 @@ A fresh process resumed the 144-byte C7 checkpoint with exact replay,
 zero shortfall and one new notice. The [release comparison](benchmarks/policy.md)
 records the additional eight bytes per shared rule, unchanged worker
 allocations and the remaining construction and retry costs.
+
+### M2.5e verification
+
+The [fund comparison](../crates/millrace/tests/reference/comparison.rs)
+identifies the changed lot-size assignment and the first changed
+calculation on open paths. At 0.40% the order disappears. At 0.50%
+the order remains two shares. The closed venue skips lot pricing and
+rounding. A branch switch with equal outputs counts as a changed choice.
+The tests include fixed revisions, later edits, unrelated changes,
+instance identity and a premise behind an inactive arm.
+
+The [notice pair](../crates/millrace/tests/funding/notice.rs) first
+differs in privileged issuance at commit five and in the policy inbox
+at six. A refusal produces no issuance. The [settlement test](../crates/millrace/tests/settlement/boundary.rs)
+removes one of two routes and checks the remaining use stays aligned.
+
+Formatting, workspace Clippy, 150 tests in each of debug and release
+and all ten opt-in release checks passed. The lot comparison, settlement
+and funding examples reproduced their cases. A second process resumed
+the 144-byte C7 checkpoint with exact replay. The [release probes](benchmarks/explanation.md)
+measure the cost of the new checks, including independent plans and a
+backlog of 100,000 notices. Full reconstruction remains in place for
+the paired execution review.
 
 ## M3. From assumptions to a generated hypothesis
 

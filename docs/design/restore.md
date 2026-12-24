@@ -125,7 +125,7 @@ It exposes permitted current balances and admitted messages from the
 latest settlement. A privileged [trace cursor](../../crates/millrace-runtime/src/replay/trace.rs)
 reconstructs the ordered commits from the beginning with a private
 worker. Each item distinguishes a settlement, numerical activation or
-both. It includes all external contenders, delivered notices, outcomes
+both. It includes all external contenders, issued and delivered notices, outcomes
 and numerical evidence through the corresponding batch views.
 For a numerical commit, follow `TraceCommit::plan` to the input slots
 and their origins. The settlement inbox identifies the actual delivery.
@@ -136,13 +136,43 @@ both input values agree.
 `first_divergence` streams two traces. It reports the first different
 combined commit, both settlement instants when present and the differing
 records. It compares external records, delivered notices, new draw requests,
-loan decisions, payment decisions
-and numerical evidence in that order. On a payment mismatch it recovers
+loan decisions, each payment decision and its issuance, then numerical
+evidence. On a payment mismatch it recovers
 the two pre-states by replaying the common prefix and returns use IDs,
 priority, payer, payee, amount, disposition and balances. An ended trace
 differs from a longer one. Run IDs and unused model differences alone
 do not count as different economic events. Compare experiment revisions
 separately to identify the intended intervention.
+
+### Notice evidence in M2.5e
+
+`SettlementBatch::issued_notices()` derives creations in payment order
+from committed paid uses. It joins each paid claim to its optional
+route. The route and the payment instant reconstruct exactly the message
+later returned by `delivered_notices()`. A refusal, duplicate or already
+settled claim cannot issue a notice. Abandonment publishes no evidence.
+
+For matching payments, `Difference::NoticeIssued` compares the two
+reserved uses, including their occurrence, delivery, claim, source,
+recipient, inbox and times. A missing route on one side leaves that side
+empty. Match the payment first so an omitted notice cannot shift a later
+one onto the wrong claim. Shared plans with equal payments imply identical
+issuance. Neither comparison scans the pending set.
+
+`ReplayRun::first_inbox_divergence` is a host operation. Authenticate the
+same reader for both histories before selecting a single inbox. Compare
+only nonempty visible batches in delivery order, using the same filtering
+as `RecipientView`. A hidden commit or a longer history with no new
+visible message produces no difference. `InboxDifference` contains only
+the two delivered records, with an absent side when appropriate. Keep
+the runs, replay diagnostics and global commit counts private.
+
+In the [funding pair](../../crates/millrace/tests/funding/notice.rs)
+C7 pays at 16:01 on commit five. The privileged comparison sees delivery
+104 scheduled for 16:02 versus 16:03 immediately. The policy sees
+nothing at that boundary. After each run's sixth commit it can compare
+the two delivery times. A different reader sees neither. With no cash
+to settle C7 the changed route produces no difference in either view.
 
 ## One consistent boundary
 

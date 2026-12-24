@@ -19,6 +19,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut inspect = false;
     let mut input = None;
     let mut position = None;
+    let mut compare_lot = None;
     let mut json = false;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -32,6 +33,13 @@ fn main() -> Result<(), Box<dyn Error>> {
                 )
             }
             "--json" => json = true,
+            "--compare-lot" => {
+                compare_lot = Some(
+                    args.next()
+                        .ok_or("missing shares per lot")?
+                        .parse::<i64>()?,
+                )
+            }
             "--input" => {
                 input = Some(std::fs::read_to_string(
                     args.next().ok_or("missing input path")?,
@@ -39,6 +47,9 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             _ => return Err(format!("unknown argument {arg}").into()),
         }
+    }
+    if compare_lot.is_some() && (inspect || position.is_some() || json) {
+        return Err("--compare-lot takes a size and optionally --input PATH".into());
     }
     if json && (position.is_none() || inspect) {
         return Err(
@@ -105,6 +116,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         .map_err(|error| format!("activation failed {error:?}"))?;
     let results =
         project_results(&run, RESULT_VERSION).map_err(|e| format!("projection failed {e:?}"))?;
+    if let Some(size) = compare_lot {
+        return explain::compare_lot(&results, csv, size, &backend);
+    }
     let decision = position
         .map(|pos| results.explain(pos))
         .transpose()

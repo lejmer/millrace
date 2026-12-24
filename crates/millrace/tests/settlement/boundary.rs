@@ -258,3 +258,41 @@ fn priority_intervention_reports_first_changed_use_after_common_prefix() {
     assert_eq!((l.opening_cash, r.opening_cash), (10_000, 10_000));
     assert_eq!((l.payer_after, r.payer_after), (3_000, 5_000));
 }
+
+#[test]
+fn missing_first_route_cannot_shift_the_next_paid_use() {
+    let build = |first| {
+        let mut a = claim(BUYER, FUND, 1000, Some(0));
+        a.notice = first;
+        let mut b = claim(BUYER, THIRD, 1000, Some(1));
+        b.notice = Some(notice(101, 5));
+        model([2000, 0, 0], &[(C7, a), (C8, b)], &[(1, C7, 0), (2, C8, 0)])
+    };
+    let a = build(Some(notice(100, 4)));
+    let b = build(None);
+    let pa = compile_settlement(&a).unwrap();
+    let pb = compile_settlement(&b).unwrap();
+    let oa = bind(&pa, &a);
+    let ob = bind(&pb, &b);
+    let mut left = ReplayContext::new(REV, &oa, None)
+        .unwrap()
+        .start(1, 0)
+        .unwrap();
+    let mut right = ReplayContext::new(REV, &ob, None)
+        .unwrap()
+        .start(2, 0)
+        .unwrap();
+    for run in [&mut left, &mut right] {
+        run.stage_next(0).unwrap().unwrap().commit().unwrap();
+    }
+    let change = left.first_divergence(&right).unwrap().unwrap();
+    let Difference::NoticeIssued(Some(issued), None) = change.difference else {
+        panic!("missing C7 route")
+    };
+    assert_eq!(issued.id, DeliveryId(100));
+    assert_eq!(issued.payload, millrace::EventPayload::Claim(C7));
+    assert_eq!(
+        left.first_inbox_divergence(&right, POLICY, NOTICE).unwrap(),
+        None
+    );
+}

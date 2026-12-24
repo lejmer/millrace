@@ -39,7 +39,51 @@ fixed. The example prints the catalogue name and statement beside it.
 V1 covers readable model inputs. A restricted binding prevents projection.
 A request can also fail with an unsupported version, no commit, an
 unknown position, a replay error or a divergent output. These failures
-leave the run unchanged. Recipient-specific disclosure rules enter in M2.
+leave the run unchanged. Keep this research projection with a host
+authorised to inspect both decisions. Use [recipient views](restore.md#inspection-and-comparison)
+for participant disclosure.
+
+## Comparing one premise in M2.5e
+
+Call `left.compare(&right, position, premise_id)` on two readable
+projections. The [comparison](../../crates/millrace-protocol/src/comparison.rs)
+covers a controlled intervention in one selected decision. It owns
+both verified decisions, so subsequent activations cannot change the
+answer. The caller retains the run and model revision identities.
+
+1. **Assignment.** Require the same instance at this selection position,
+   the same ordered expressions, operand uses, roots, input identities,
+   types and scheduled origins. Other assignments must agree, including
+   the frozen values behind skipped arms. A different background or
+   instance fails comparison. The named premise must change in revision
+   or effective value. Its two `PremiseValue` records preserve ID,
+   revision, type and exact value, including fixed bindings and unused
+   assignments. Only realised reads appear in `Decision::inputs`.
+2. **Computation.** Replay both decisions with `explain` and check
+   every committed output. Merge the realised steps by expression ID
+   in shared dependency order. A different value or branch choice at
+   the first common changed definition sets `first_effect`. A switched
+   branch can change the path even when both arms produce zero. Each
+   trace names the selected operand and the side taken. Steps present
+   on only one arm are never paired with unrelated steps. A changed
+   input alone leaves `first_effect` empty.
+3. **Observable.** Ask `pair.observe(Observable::Value(root))` for the
+   two exact results or `pair.observe(Observable::Positive(root))`
+   for two strict positivity tests on a quantity. Both return baseline
+   first. Unknown roots and Boolean positivity queries fail explicitly.
+   Further questions reuse the evidence without replay.
+
+The first effect covers the union of selected roots. A changed step
+can leave a particular observable unchanged. In the [lot example](assumptions.md#a-different-question-about-a-particular-decision)
+the desired adjustment stays at SEK 60 for the 0.50% shock. The cost
+per lot changes first. Two lots become one, two shares remain two,
+and the order is still present. The same change removes the order
+at 0.40%. A closed venue skips both lot pricing and rounding.
+
+This is evidence about the supplied pair. The API does not infer a
+unique cause across different models, align reordered plans, or prove
+necessity. The comparison is an in-process API. Each underlying decision
+retains the existing v1 JSON representation.
 
 ## JSON contract
 

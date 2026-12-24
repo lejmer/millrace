@@ -1,5 +1,6 @@
 mod adapter;
 mod cases;
+mod comparison;
 mod conformance;
 mod contracts;
 mod fixture;

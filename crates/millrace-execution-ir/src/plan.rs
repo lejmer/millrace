@@ -144,6 +144,25 @@ impl ExecutionPlan {
         Some(self)
     }
 
+    /// Compare authored origins across plans whose local account slots may differ.
+    pub fn same_observations(&self, other: &Self) -> bool {
+        match (self.check(), other.check()) {
+            (None, None) => true,
+            (Some(p), Some(q)) => {
+                (p.reader, p.inbox, p.sender, p.currency)
+                    == (q.reader, q.inbox, q.sender, q.currency)
+                    && p.reads
+                        .iter()
+                        .map(|r| (self.inputs()[r.input.index()].id, r.column, r.source))
+                        .eq(q
+                            .reads
+                            .iter()
+                            .map(|r| (other.inputs()[r.input.index()].id, r.column, r.source)))
+            }
+            _ => false,
+        }
+    }
+
     pub fn check(&self) -> Option<&CheckPlan> {
         self.check.as_deref()
     }

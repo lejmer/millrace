@@ -41,6 +41,10 @@ const AFTER_B: ExpressionId = ExpressionId(18);
 pub const OUTPUTS: [RootId; 3] = [RootId(101), RootId(102), RootId(103)];
 
 pub fn build_model() -> Result<ModelBuilder, Box<dyn Error>> {
+    build_with_lot(BindingSource::Column(ColumnId(LOT_SIZE.0)), 1)
+}
+
+pub fn build_with_lot(lot: BindingSource, revision: u32) -> Result<ModelBuilder, Box<dyn Error>> {
     let mut model = ModelBuilder::new();
     let money = QuantityType::rational(Unit::Money(Currency::SEK));
     let ratio = QuantityType::rational(Unit::Scalar);
@@ -105,7 +109,7 @@ pub fn build_model() -> Result<ModelBuilder, Box<dyn Error>> {
             "Positive whole shares per lot",
             "Quantise submitted demand",
             grid.into(),
-            column(LOT_SIZE),
+            lot,
         ),
         (
             OPEN,
@@ -136,8 +140,9 @@ pub fn build_model() -> Result<ModelBuilder, Box<dyn Error>> {
         ),
     ] {
         let id = AssumptionId(input.0);
+        let revision = if input == LOT_SIZE { revision } else { 1 };
         model.declare_assumption(AssumptionIr {
-            reference: AssumptionRef { id, revision: 1 },
+            reference: AssumptionRef { id, revision },
             name: name.into(),
             category,
             statement: statement.into(),

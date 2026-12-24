@@ -79,3 +79,90 @@ pub(super) fn show(decision: &Decision, assumptions: &AssumptionCatalogue) {
         );
     }
 }
+
+pub(super) fn compare_lot(
+    baseline: &millrace::ResultProjection<'_>,
+    csv: &str,
+    size: i64,
+    backend: &millrace::BytecodeBackend,
+) -> Result<(), Box<dyn std::error::Error>> {
+    use millrace::{
+        AssumptionId, BindingSource, ColumnId, Observable, PreparedModel, RESULT_VERSION,
+        Selection, Target, compile_outputs, project_results,
+    };
+    // Keep the original instance identities, replacing the institutional
+    // rule with a fixed revision for every fund.
+    let model = fund::build_with_lot(BindingSource::Fixed(ScalarValue::Integer(size)), 2)?;
+    let plan = compile_outputs(model.as_ir(), &fund::OUTPUTS)?;
+    let prepared = PreparedModel::prepare(
+        &plan,
+        backend,
+        Target {
+            max_lanes: 4.try_into()?,
+        },
+    )
+    .map_err(|e| format!("preparation failed {e:?}"))?;
+    let data = super::population::read(csv)?;
+    let count = data.instances.len();
+    let columns = data
+        .columns
+        .into_iter()
+        .filter(|(id, _)| *id != ColumnId(fund::LOT_SIZE.0));
+    let mut run = prepared
+        .start(data.instances, columns, count)
+        .map_err(|e| format!("binding failed {e:?}"))?;
+    run.activate(Selection::Dense { start: 0, count })
+        .map_err(|e| format!("activation failed {e:?}"))?;
+    let revised =
+        project_results(&run, RESULT_VERSION).map_err(|e| format!("projection failed {e:?}"))?;
+    let premise = AssumptionId(fund::LOT_SIZE.0);
+    for (i, label) in data.labels.iter().enumerate() {
+        let pair = baseline
+            .compare(&revised, i, premise)
+            .map_err(|e| format!("comparison failed {e:?}"))?;
+        let [before, after] = pair.premise;
+        println!(
+            "{label}  premise {}@{} → {}@{}  shares per lot {} → {}",
+            before.reference.id.0,
+            before.reference.revision,
+            after.reference.id.0,
+            after.reference.revision,
+            exact(before.value),
+            exact(after.value)
+        );
+        if let Some(id) = pair.first_effect {
+            let value =
+                |d: &Decision| exact(d.steps.iter().find(|s| s.expression == id).unwrap().value);
+            let name = if id == fund::COST {
+                "cost per lot in öre"
+            } else {
+                "value"
+            };
+            println!(
+                "  First change at expression {} ({name})  {} → {}",
+                id.0,
+                value(&pair.left),
+                value(&pair.right)
+            );
+        } else {
+            println!("  No changed computation");
+        }
+        if pair.left.steps.iter().any(|s| {
+            s.expression == fund::LOTS
+                && matches!(s.operation, RealisedOperation::Branch { taken: false, .. })
+        }) {
+            println!("  Venue closed in both runs. The purchase and rounding branch was skipped.");
+        }
+        let [adjustment, lots, shares] = fund::OUTPUTS;
+        for (name, query) in [
+            ("Adjustment in öre", Observable::Value(adjustment)),
+            ("Lots", Observable::Value(lots)),
+            ("Shares", Observable::Value(shares)),
+            ("Order present", Observable::Positive(lots)),
+        ] {
+            let [a, b] = pair.observe(query).expect("declared fund output");
+            println!("  {name}  {} → {}", exact(a), exact(b));
+        }
+    }
+    Ok(())
+}

@@ -65,15 +65,16 @@ pub use millrace_model_ir::{
 };
 pub use millrace_numerics::{ArithmeticError, Rational};
 pub use millrace_protocol::{
-    Decision, InputRead, OutputColumn, OutputValue, ProjectionError, RESULT_VERSION,
-    RealisedOperation, ReplayError, ResultProjection, StepValue, project_results,
+    ComparisonError, Decision, DecisionComparison, InputRead, Observable, OutputColumn,
+    OutputValue, PremiseValue, ProjectionError, RESULT_VERSION, RealisedOperation, ReplayError,
+    ResultProjection, StepValue, project_results,
 };
 pub use millrace_runtime::{
     ActivationError, CheckedSettlement, Checkpoint, CheckpointError, CheckpointManifest,
-    CommitDifference, CommittedBatch, Difference, EventBatch, EventQueue, NumericalBinding,
-    PaymentDecision, PreparedModel, RecipientView, RecordedAttempt, ReplayContext, ReplayRevision,
-    ReplayRun, RunError, SettlementAttempt, SettlementBatch, SettlementInbox, SettlementRun,
-    Simulation, StagedBatch, TraceCommit, TraceCursor,
+    CommitDifference, CommittedBatch, Difference, EventBatch, EventQueue, InboxDifference,
+    NumericalBinding, PaymentDecision, PreparedModel, RecipientView, RecordedAttempt,
+    ReplayContext, ReplayRevision, ReplayRun, RunError, SettlementAttempt, SettlementBatch,
+    SettlementInbox, SettlementRun, Simulation, StagedBatch, TraceCommit, TraceCursor,
 };
 pub use millrace_storage::{ColumnData, Population, PopulationError};
 pub use millrace_symbols::{

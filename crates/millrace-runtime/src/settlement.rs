@@ -238,6 +238,23 @@ impl<'a> SettlementBatch<'a> {
         self.record.external
     }
 
+    /// Privileged creations in payment order. Publication does not imply
+    /// that the recipient can see these messages yet.
+    pub fn issued_notices(&self) -> impl Iterator<Item = DeliveryPlan> + '_ {
+        self.outcomes()
+            .zip(self.ledger.committed_requests())
+            .filter(|(outcome, _)| outcome.status == millrace_accounting::SettlementStatus::Paid)
+            .filter_map(|(_, request)| self.issued_notice(request))
+    }
+
+    pub(crate) fn issued_notice(
+        &self,
+        paid: &millrace_execution_ir::RequestPlan,
+    ) -> Option<DeliveryPlan> {
+        let notices = &self.conditional.notices;
+        Some(notices.message(notices.route(paid)?, self.instant()))
+    }
+
     /// Privileged view of all issued notices delivered in this batch.
     pub fn delivered_notices(&self) -> SettlementInbox<'a> {
         self.conditional

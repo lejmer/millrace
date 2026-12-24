@@ -1,9 +1,9 @@
 use super::journal::{Action, Commands};
 use super::{CheckpointError, ReplayContext, ReplayRun, State, observation};
 use crate::{CommittedBatch, SettlementBatch};
-use millrace_accounting::{LoanPosition, SettlementOutcome};
+use millrace_accounting::{LoanPosition, SettlementOutcome, SettlementStatus};
 use millrace_backend::{Column, Selection};
-use millrace_core::{AccountId, ColumnId, InstanceId, RootId};
+use millrace_core::{AccountId, ColumnId, InboxId, InstanceId, RootId};
 use millrace_execution_ir::{DeliveryPlan, ExecutionPlan, SettlementPlan};
 use millrace_symbols::{LogicalInstant, ScalarValue};
 
@@ -135,7 +135,10 @@ pub enum Difference {
     Settlement,
     External(Option<DeliveryPlan>, Option<DeliveryPlan>),
     Payment(Option<PaymentDecision>, Option<PaymentDecision>),
+    /// Recipient delivery, after any delay.
     Notice(Option<DeliveryPlan>, Option<DeliveryPlan>),
+    /// Privileged creation at payment, possibly before either delivery.
+    NoticeIssued(Option<DeliveryPlan>, Option<DeliveryPlan>),
     Request(Option<DeliveryPlan>, Option<DeliveryPlan>),
     Loan(
         Option<(DeliveryPlan, LoanPosition)>,
@@ -229,6 +232,30 @@ impl ReplayRun<'_> {
         Ok(())
     }
 
+    /// Host inspection for one authenticated reader. Align only visible
+    /// messages, so a hidden commit cannot shift or date a difference.
+    pub fn first_inbox_divergence(
+        &self,
+        other: &Self,
+        reader: InstanceId,
+        inbox: InboxId,
+    ) -> Result<Option<InboxDifference>, CheckpointError> {
+        let mut a = self.trace()?;
+        let mut b = other.trace()?;
+        loop {
+            let left = a.next_inbox(reader, inbox)?;
+            let right = b.next_inbox(reader, inbox)?;
+            if left.is_none() && right.is_none() {
+                return Ok(None);
+            }
+            if let Some((left, right)) =
+                first_change(left.into_iter().flatten(), right.into_iter().flatten())
+            {
+                return Ok(Some(InboxDifference { left, right }));
+            }
+        }
+    }
+
     /// Compare realised commits, independently of run IDs and intended
     /// changes to unused declarations or worker layout.
     pub fn first_divergence(
@@ -238,6 +265,10 @@ impl ReplayRun<'_> {
         let mut a = self.trace()?;
         let mut b = other.trace()?;
         let same_origins = same_origins(a.plan, b.plan);
+        let x = self.context.opening.plan();
+        let y = other.context.opening.plan();
+        let check_routes =
+            !std::ptr::eq(x, y) && (x.notice_capacity() != 0 || y.notice_capacity() != 0);
         for commit in 1u64.. {
             let left = a.next_commit()?;
             let right = b.next_commit()?;
@@ -247,8 +278,7 @@ impl ReplayRun<'_> {
             let mut difference = match (&left, &right) {
                 (None, None) => return Ok(None),
                 (Some(l), Some(r)) => {
-                    let Some(diff) = compare(self.context, l, other.context, r, same_origins)
-                    else {
+                    let Some(diff) = compare(x, l, y, r, same_origins, check_routes) else {
                         continue;
                     };
                     diff
@@ -272,6 +302,31 @@ impl ReplayRun<'_> {
     }
 }
 
+/// No global commit index, pending references or private ledger facts.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InboxDifference {
+    pub left: Option<DeliveryPlan>,
+    pub right: Option<DeliveryPlan>,
+}
+
+impl TraceCursor<'_, '_> {
+    fn next_inbox(
+        &mut self,
+        reader: InstanceId,
+        inbox: InboxId,
+    ) -> Result<Option<crate::SettlementInbox<'_>>, CheckpointError> {
+        while let Some(commit) = self.next_commit()? {
+            if commit
+                .settlement
+                .is_some_and(|batch| !batch.inbox(reader, inbox).is_empty())
+            {
+                return Ok(Some(self.state.settlement.recipient(reader).inbox(inbox)));
+            }
+        }
+        Ok(None)
+    }
+}
+
 fn first_change<T: PartialEq>(
     mut a: impl Iterator<Item = T>,
     mut b: impl Iterator<Item = T>,
@@ -291,28 +346,16 @@ fn same_origins(left: Option<&ExecutionPlan>, right: Option<&ExecutionPlan>) -> 
     let (Some(x), Some(y)) = (left, right) else {
         return true;
     };
-    match (x.check(), y.check()) {
-        (None, None) => true,
-        (Some(p), Some(q)) => {
-            (p.reader, p.inbox, p.sender, p.currency) == (q.reader, q.inbox, q.sender, q.currency)
-                && p.reads
-                    .iter()
-                    .map(|r| (x.inputs()[r.input.index()].id, r.column, r.source))
-                    .eq(q
-                        .reads
-                        .iter()
-                        .map(|r| (y.inputs()[r.input.index()].id, r.column, r.source)))
-        }
-        _ => false,
-    }
+    x.same_observations(y)
 }
 
 fn compare(
-    a: ReplayContext<'_>,
+    a: &SettlementPlan,
     left: &TraceCommit<'_>,
-    b: ReplayContext<'_>,
+    b: &SettlementPlan,
     right: &TraceCommit<'_>,
     same_origins: bool,
+    check_routes: bool,
 ) -> Option<Difference> {
     match (&left.settlement, &right.settlement) {
         (Some(l), Some(r)) => {
@@ -334,8 +377,8 @@ fn compare(
             if l.instant() != r.instant() {
                 return Some(Difference::Settlement);
             }
-            let mut p = payments(a.opening.plan(), l);
-            let mut q = payments(b.opening.plan(), r);
+            let mut p = payments(a, l);
+            let mut q = payments(b, r);
             let realised = |d: PaymentDecision| {
                 (
                     d.outcome,
@@ -346,6 +389,7 @@ fn compare(
                     d.payee_after,
                 )
             };
+            let mut index = 0;
             loop {
                 let x = p.next();
                 let y = q.next();
@@ -353,9 +397,17 @@ fn compare(
                 if x.map(realised) != y.map(realised) {
                     return Some(Difference::Payment(x, y));
                 }
-                if x.is_none() {
-                    break;
+                let Some(payment) = x else { break };
+                // Match by the paid use before comparing its route. A missing
+                // route cannot shift a later issuance onto a different claim.
+                if check_routes && payment.outcome.status == SettlementStatus::Paid {
+                    let left = l.issued_notice(&l.ledger.committed_requests()[index]);
+                    let right = r.issued_notice(&r.ledger.committed_requests()[index]);
+                    if left != right {
+                        return Some(Difference::NoticeIssued(left, right));
+                    }
                 }
+                index += 1;
             }
         }
         (None, None) => {}

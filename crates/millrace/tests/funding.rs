@@ -2,6 +2,8 @@
 mod driver;
 #[path = "../examples/funding/facility.rs"]
 mod facility;
+#[path = "funding/notice.rs"]
+mod notice;
 #[path = "funding/policy.rs"]
 mod policy;
 #[path = "../examples/settlement/scenario.rs"]

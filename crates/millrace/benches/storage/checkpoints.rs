@@ -152,3 +152,69 @@ pub(super) fn run() {
         }
     }
 }
+
+/// Separate the cost of checking independently lowered routes from
+/// the shared-plan shortcut. Both histories stop before disclosure.
+pub(super) fn comparisons() {
+    for n in [1_000, 100_000] {
+        for case in [Case::Backlog, Case::Refused] {
+            let model = case.build(n);
+            let plans = [0, 1].map(|_| compile_settlement(model.as_ir()).unwrap());
+            let ledger = model.as_ir().ledger.as_ref().unwrap();
+            let openings = plans.each_ref().map(|plan| {
+                OpeningBalances::bind(plan, ledger.currency, ledger.openings()).unwrap()
+            });
+            drop(model);
+            let contexts = openings.each_ref().map(|o| {
+                ReplayContext::new(
+                    ReplayRevision {
+                        model: 1,
+                        calendar: 1,
+                        data: 1,
+                    },
+                    o,
+                    None,
+                )
+                .unwrap()
+            });
+            let runs = contexts.map(|context| {
+                let mut run = context.start(1, 0).unwrap();
+                let (counts, traffic, _) = measure(|| advance(&mut run, 2 * n - 1));
+                assert_eq!(traffic, Stats::default());
+                assert_eq!(counts, (n as usize, 0));
+                assert_eq!(
+                    run.settlement().pending(),
+                    if case == Case::Backlog { n as usize } else { 0 }
+                );
+                run
+            });
+            assert_eq!(
+                runs[0].checkpoint().as_bytes(),
+                runs[1].checkpoint().as_bytes()
+            );
+            let mut times = [[0.; 7]; 2];
+            let mut traffic = None;
+            for pass in 0..8 {
+                for j in 0..2 {
+                    let i = (j + pass) % 2;
+                    let (diff, stats, us) = measure(|| runs[0].first_divergence(&runs[i]).unwrap());
+                    assert!(diff.is_none());
+                    assert_eq!(*traffic.get_or_insert(stats), stats);
+                    assert_eq!(stats.bytes_allocated, stats.bytes_deallocated);
+                    if pass != 0 {
+                        times[i][pass - 1] = us;
+                    }
+                }
+            }
+            for row in &mut times {
+                row.sort_by(f64::total_cmp);
+            }
+            println!(
+                "{case:?} n={n} shared_us={:.2?} separate_us={:.2?} {:?}",
+                times[0],
+                times[1],
+                traffic.unwrap()
+            );
+        }
+    }
+}

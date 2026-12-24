@@ -233,6 +233,10 @@ include recording, reconstruction and comparison of the same evidence.
 The [M2.5d probes](../benchmarks/policy.md) compare notice and balance
 guards with identical request streams. Include permission checks,
 lowering, guard identity, wide and serial delivery, retry and recovery.
+The [M2.5e probes](../benchmarks/explanation.md) compare a controlled
+intervention with two standalone explanations. Measure privileged and
+recipient replay separately. Hold the history fixed while varying plan
+sharing and pending route count.
 Apply the [cost contracts](storage.md) to compare shared and private
 costs across revisions. Parallel replay and viewer workloads remain
 design targets.

@@ -115,6 +115,27 @@ impl<'plan> Notices<'plan> {
         }
     }
 
+    /// Issuance and delivery refer to the same reserved occurrence and use.
+    #[inline]
+    pub(super) fn message(&self, route: &NoticePlan, occurred: LogicalInstant) -> DeliveryPlan {
+        DeliveryPlan {
+            id: route.delivery,
+            occurrence: route.occurrence,
+            source: self.plan.owner(),
+            occurred,
+            payload: EventPayload::Claim(self.plan.claims()[route.claim.index()].id),
+            recipient: route.recipient,
+            inbox: route.inbox,
+            available: route.available(),
+            rank: None,
+        }
+    }
+
+    pub(super) fn route(&self, request: &RequestPlan) -> Option<&NoticePlan> {
+        let slot = self.plan.claims()[request.claim.index()].notice?;
+        Some(&self.plan.tables().notices[slot.index()])
+    }
+
     #[inline]
     pub(super) fn delivered<'a>(
         &'a self,
@@ -273,21 +294,11 @@ impl Iterator for SettlementInbox<'_> {
                     notices.issued.next_from(*cursor).expect("counted notice")
                 };
                 *cursor = index + 1;
-                let plan = notices.plan;
-                let n = &plan.tables().notices[index];
-                Some(DeliveryPlan {
-                    id: n.delivery,
-                    occurrence: n.occurrence,
-                    source: plan.owner(),
-                    occurred: ledger
-                        .settled_at_slot(n.claim)
-                        .expect("issued by a committed payment"),
-                    payload: EventPayload::Claim(plan.claims()[n.claim.index()].id),
-                    recipient: n.recipient,
-                    inbox: n.inbox,
-                    available: n.available(),
-                    rank: None,
-                })
+                let route = &notices.plan.tables().notices[index];
+                let occurred = ledger
+                    .settled_at_slot(route.claim)
+                    .expect("issued by a committed payment");
+                Some(notices.message(route, occurred))
             }
         }
     }

@@ -25,7 +25,7 @@ pub(super) fn measure(opening: &OpeningBalances<'_>, model: &PreparedModel<'_>, 
     )
     .unwrap();
     println!("recording n={n} bind={:?}", clock.elapsed());
-    let mut samples = [[0.; 7]; 5];
+    let mut samples = [[0.; 7]; 6];
     for pass in 0..=7 {
         let all = Region::new(ALLOCATOR);
         let mut run = context.start(1, n as usize * 14).unwrap();
@@ -72,9 +72,25 @@ pub(super) fn measure(opening: &OpeningBalances<'_>, model: &PreparedModel<'_>, 
         let resumed = context.restore(&loaded, 0).unwrap();
         let rebuild = clock.elapsed().as_secs_f64() * 1e6;
         let setup = restore.change();
+        let region = Region::new(ALLOCATOR);
         let clock = Instant::now();
         assert_eq!(resumed.first_divergence(&run).unwrap(), None);
         let compare = clock.elapsed().as_secs_f64() * 1e6;
+        let privileged = region.change();
+        let region = Region::new(ALLOCATOR);
+        let clock = Instant::now();
+        assert_eq!(
+            resumed
+                .first_inbox_divergence(&run, POLICY, NOTICE)
+                .unwrap(),
+            None
+        );
+        let inbox = clock.elapsed().as_secs_f64() * 1e6;
+        let scoped = region.change();
+        assert_eq!(privileged, scoped);
+        if pass == 0 {
+            println!("comparison={privileged:?}");
+        }
         assert_eq!(resumed.checkpoint().as_bytes(), saved.as_bytes());
         if pass == 0 {
             println!(
@@ -82,7 +98,10 @@ pub(super) fn measure(opening: &OpeningBalances<'_>, model: &PreparedModel<'_>, 
                 saved.as_bytes().len()
             );
         } else {
-            for (row, v) in samples.iter_mut().zip([hot, save, load, rebuild, compare]) {
+            for (row, v) in samples
+                .iter_mut()
+                .zip([hot, save, load, rebuild, compare, inbox])
+            {
                 row[pass - 1] = v;
             }
         }
@@ -96,6 +115,7 @@ pub(super) fn measure(opening: &OpeningBalances<'_>, model: &PreparedModel<'_>, 
         "parse_us",
         "rebuild_us",
         "compare_us",
+        "inbox_us",
     ]
     .into_iter()
     .zip(samples)

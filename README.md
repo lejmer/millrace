@@ -166,6 +166,10 @@ and replays its committed prefix, so restore time grows with history.
 
 Lend `run.settlement().recipient(reader)` to an authorised recipient.
 Keep `run.trace()` and `first_divergence` with the privileged host.
+A successful payment can issue a notice before anyone receives it.
+For an authenticated reader, the host can use `first_inbox_divergence`
+to compare delivered messages at one address without revealing pending
+messages or the global commit number.
 See the [format and limits](docs/design/restore.md#checkpoint-format-v1)
 and [release measurements](docs/benchmarks/checkpoints.md).
 
@@ -197,6 +201,29 @@ export one decision. [Result v1](docs/design/results.md) describes the
 wire format and how to resolve assumption revisions. The
 [release probes](docs/implementation.md#m15-verification) cover up to
 one million decisions and measure inspection separately.
+
+## Compare a change in lot size
+
+```sh
+cargo run --locked --release -p millrace --example rebalance -- --compare-lot 2
+```
+
+The [example](crates/millrace/examples/rebalance/explain.rs) replaces
+the original lot-size column with a fixed two-share rule. Each row
+compares the same fund and shock across both revisions. For funds
+starting with one share per lot, the first changed calculation at an
+open venue is the cost per lot, from SEK 25 to SEK 50.
+
+| Return on A | Venue | Desired purchase | Lots | Shares | Order present |
+| --- | --- | ---: | --- | --- | --- |
+| 0.40% | Open | SEK 48 | 1 → 0 | 1 → 0 | Yes → No |
+| 0.50% | Open | SEK 60 | 2 → 1 | 2 → 2 | Yes → Yes |
+| 0.40% | Closed | SEK 48 | 0 → 0 | 0 → 0 | No → No |
+
+The closed venue skips pricing and rounding. The [comparison API](docs/design/results.md#comparing-one-premise-in-m25e)
+keeps the assigned premise, changed computation and requested outcome
+separate. See the [release measurements](docs/benchmarks/explanation.md)
+for comparison costs.
 
 ## Activate a population
 

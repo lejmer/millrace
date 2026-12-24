@@ -18,7 +18,9 @@ use millrace_symbols::ScalarValue;
 use std::fmt;
 
 pub use checkpoint::{Checkpoint, CheckpointManifest};
-pub use trace::{CommitDifference, Difference, PaymentDecision, TraceCommit, TraceCursor};
+pub use trace::{
+    CommitDifference, Difference, InboxDifference, PaymentDecision, TraceCommit, TraceCursor,
+};
 
 #[derive(Debug)]
 pub enum CheckpointError {

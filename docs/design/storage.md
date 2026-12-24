@@ -294,6 +294,14 @@ range. Derive paid requests from the same statuses for notice activation
 and claim discharge. A durable trace must retain the matching revision
 or export resolved identities before replacing that publication.
 
+M2.5e reconstructs [issuance](restore.md#notice-evidence-in-m25e) on demand.
+Iterating a batch costs one scan of its committed decisions and one
+optional route lookup per paid claim. The comparator already visits
+those decisions and checks each matched paid route in place. Shared
+plans skip the route comparison. No new queue, journal record or
+per-payment payload survives a commit. The [comparison probes](../benchmarks/explanation.md)
+account separately for the replay workers and owned numerical evidence.
+
 The [write set](../../crates/millrace-accounting/src/postings.rs) uses
 account slots assigned in stable ID order as group keys. For N accounts
 and B > 1, use direct indexing when N ≤ B + 1. This covers a connected

@@ -7,7 +7,7 @@ mod replay;
 mod settlement;
 
 pub use replay::{
-    Checkpoint, CheckpointError, CheckpointManifest, CommitDifference, Difference,
+    Checkpoint, CheckpointError, CheckpointManifest, CommitDifference, Difference, InboxDifference,
     NumericalBinding, PaymentDecision, RecordedAttempt, ReplayContext, ReplayRevision, ReplayRun,
     TraceCommit, TraceCursor,
 };
