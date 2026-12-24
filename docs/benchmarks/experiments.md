@@ -30,3 +30,18 @@ only aggregates should measure a borrowed comparison before retaining
 whole histories. The warning changes no numerical work. Replay controls
 and the [tests](../../crates/millrace/tests/experiments.rs) check the
 same outputs, equal-result cases and background refusal.
+
+## Research export
+
+The same probe now isolates `Trial::record` and JSON encoding after
+one pair. Reuse an already sized byte vector and black-box its contents.
+Two processes, one first call and 1,000 individual timings per target,
+4.69–5.23 MB peak working set. The warning record used 19,685 B at
+16.1–16.4 µs median and 21.8–23.1 µs p99. The ordinary pair used
+19,646 B at 16.0–16.3 µs median and 20.8–22.1 µs p99. Zero allocator
+traffic after sizing on this four-candidate workload. The sink, storage
+and reader are separate costs. Export streams the traces, proof steps,
+classification and witnesses. Classification alone has one entry per
+subset. The background index can spill onto the heap for larger models.
+For repeated research results compare referencing one immutable proof
+with repeating the full evidence before introducing a shared dictionary.

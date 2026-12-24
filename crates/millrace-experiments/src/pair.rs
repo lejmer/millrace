@@ -173,3 +173,15 @@ impl<'a, 'q, 'm> PairedRun<'a, 'q, 'm> {
         Ok(case)
     }
 }
+
+impl<'q, 'm> Trial<'_, 'q, 'm> {
+    pub fn record(&self) -> millrace_protocol::ResearchRecord<'_, 'q, 'm> {
+        millrace_protocol::ResearchRecord::Pair(millrace_protocol::ResearchPair {
+            analysis: self.analysis,
+            comparison: &self.comparison,
+            target: self.target,
+            cases: self.cases,
+            no_path: self.warning.is_some(),
+        })
+    }
+}

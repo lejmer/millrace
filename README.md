@@ -125,6 +125,19 @@ one to zero. At 0.5%, two lots become one and both sides still submit
 two shares. Closing access instead changes the submission branch.
 See [paired decisions](docs/design/results.md#paired-decisions-in-m33).
 
+## Read research results outside Rust
+
+```sh
+cargo run --locked --release -p millrace --example research | python crates/millrace/examples/read_research.py
+```
+
+The [reader](crates/millrace/examples/read_research.py) checks six
+[research records](docs/design/results.md#research-records-in-m34)
+using only the Python standard library. The stream includes a rejected
+selection, an aborted activation, an open proof, partial observations
+and the same decision pair with two different targets. These records
+are for an authorised research host.
+
 ## Run the C7 deadline check
 
 ```sh

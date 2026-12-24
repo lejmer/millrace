@@ -63,8 +63,8 @@ pub use millrace_experiments::{
 };
 pub use millrace_expression_ir::{BinaryOperator, ExpressionIr, OperandIr};
 pub use millrace_hypotheses::{
-    DecisionCase, Observation, PremiseStatus, PremiseTest, Region, SearchBudget, SearchError,
-    SubsetOutcome, SupportAnalysis, analyze_supports,
+    DecisionCase, Observation, PremiseStatus, PremiseTerm, PremiseTest, Region, SearchBudget,
+    SearchError, SubsetOutcome, SupportAnalysis, analyze_supports,
 };
 pub use millrace_model::{
     DuplicateEventDeclaration, DuplicateExpression, DuplicateInput, DuplicateLedger, DuplicateRoot,
@@ -76,9 +76,10 @@ pub use millrace_model_ir::{
 };
 pub use millrace_numerics::{ArithmeticError, Rational};
 pub use millrace_protocol::{
-    ComparisonError, Decision, DecisionComparison, InputRead, Observable, OutputColumn,
-    OutputValue, PremiseValue, ProjectionError, RESULT_VERSION, RealisedOperation, ReplayError,
-    ResultProjection, StepValue, project_results,
+    Audience, ComparisonError, Decision, DecisionComparison, InputRead, Observable, OutputColumn,
+    OutputValue, PremiseValue, ProjectionError, RESEARCH_VERSION, RESULT_VERSION,
+    RealisedOperation, ReplayError, ResearchPair, ResearchRecord, ResearchScope, ResultProjection,
+    StepValue, project_results,
 };
 pub use millrace_runtime::{
     ActivationError, BranchPoint, CheckedSettlement, Checkpoint, CheckpointError,

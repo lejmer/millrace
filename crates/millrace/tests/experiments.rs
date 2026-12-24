@@ -132,6 +132,29 @@ fn warning_is_structural_pairs_preserve_the_background_and_separate_shares_from_
         target: lots,
         ..design()
     });
+    let mut output = Vec::new();
+    let scope = millrace::ResearchScope {
+        audience: millrace::Audience::Participant,
+        model_revision: 1,
+        experiment: 1,
+    };
+    assert_eq!(
+        a.record()
+            .write_json(scope, &mut output)
+            .unwrap_err()
+            .kind(),
+        std::io::ErrorKind::PermissionDenied
+    );
+    assert!(output.is_empty());
+    let scope = millrace::ResearchScope {
+        audience: millrace::Audience::PrivilegedResearch,
+        ..scope
+    };
+    a.record().write_json(scope, &mut output).unwrap();
+    let mut again = Vec::new();
+    a.record().write_json(scope, &mut again).unwrap();
+    assert_eq!(output, again);
+    assert!(a.record().write_json(scope, &mut [0u8; 8][..]).is_err());
     let b = tested.run(row("open")).unwrap();
     assert!(b.warning.is_none());
     assert_eq!(a.comparison, b.comparison);

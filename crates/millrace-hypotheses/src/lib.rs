@@ -3,5 +3,5 @@ mod partition;
 mod predicate;
 mod search;
 pub use partition::{DecisionCase, Region};
-pub use predicate::{Observation, PremiseStatus, PremiseTest};
+pub use predicate::{Observation, PremiseStatus, PremiseTerm, PremiseTest};
 pub use search::{SearchBudget, SearchError, SubsetOutcome, SupportAnalysis, analyze_supports};

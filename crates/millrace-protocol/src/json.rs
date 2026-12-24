@@ -60,14 +60,14 @@ impl Decision {
     }
 }
 
-fn separator(out: &mut impl Write, i: usize) -> io::Result<()> {
+pub(super) fn separator(out: &mut impl Write, i: usize) -> io::Result<()> {
     if i != 0 {
         out.write_all(b",")?;
     }
     Ok(())
 }
 
-fn operand(out: &mut impl Write, v: OperandIr) -> io::Result<()> {
+pub(super) fn operand(out: &mut impl Write, v: OperandIr) -> io::Result<()> {
     match v {
         OperandIr::Expression(id) => write!(out, r#"{{"expression":"{}"}}"#, id.0),
         OperandIr::Input(id) => write!(out, r#"{{"input":"{}"}}"#, id.0),
@@ -112,7 +112,13 @@ fn operation(out: &mut impl Write, operation: RealisedOperation) -> io::Result<(
     }
 }
 
-fn quantity(out: &mut impl Write, ty: ValueType, value: ScalarValue) -> io::Result<()> {
+pub(super) fn quantity(out: &mut impl Write, ty: ValueType, value: ScalarValue) -> io::Result<()> {
+    value_type(out, ty)?;
+    out.write_all(br#""value":"#)?;
+    scalar(out, value)
+}
+
+pub(super) fn value_type(out: &mut impl Write, ty: ValueType) -> io::Result<()> {
     match ty {
         ValueType::Boolean => out.write_all(br#""domain":"boolean","#)?,
         ValueType::Quantity(q) => {
@@ -142,15 +148,19 @@ fn quantity(out: &mut impl Write, ty: ValueType, value: ScalarValue) -> io::Resu
             }
         }
     }
+    Ok(())
+}
+
+pub(super) fn scalar(out: &mut impl Write, value: ScalarValue) -> io::Result<()> {
     match value {
-        ScalarValue::Boolean(v) => write!(out, r#""value":{v}"#),
-        ScalarValue::Integer(v) => write!(out, r#""value":"{v}""#),
+        ScalarValue::Boolean(v) => write!(out, "{v}"),
+        ScalarValue::Integer(v) => write!(out, r#""{v}""#),
         ScalarValue::Ratio {
             numerator,
             denominator,
         } => write!(
             out,
-            r#""value":{{"numerator":"{numerator}","denominator":"{denominator}"}}"#
+            r#"{{"numerator":"{numerator}","denominator":"{denominator}"}}"#
         ),
     }
 }

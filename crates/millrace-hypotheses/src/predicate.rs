@@ -34,7 +34,7 @@ impl From<DecisionCase> for Observation {
 }
 
 #[derive(Clone, Copy, Debug)]
-enum Atom {
+pub enum PremiseTerm {
     Variable,
     Parameter,
     Guard,
@@ -42,7 +42,7 @@ enum Atom {
     Unsupported,
 }
 
-impl Atom {
+impl PremiseTerm {
     fn value(self, obs: Observation) -> Option<ScalarValue> {
         match self {
             Self::Variable => obs.variable.map(scalar),
@@ -58,13 +58,18 @@ impl Atom {
 pub struct PremiseTest {
     pub reference: AssumptionRef,
     pub role: ConstraintRole,
-    guard: Atom,
-    left: Atom,
+    guard: PremiseTerm,
+    left: PremiseTerm,
     pub op: Comparison,
-    right: Atom,
+    right: PremiseTerm,
 }
 
 impl PremiseTest {
+    /// Applicability, left operand and right operand under this background.
+    pub fn terms(&self) -> [PremiseTerm; 3] {
+        [self.guard, self.left, self.right]
+    }
+
     pub fn status(&self, obs: Observation) -> PremiseStatus {
         use PremiseStatus::*;
         match self.guard.value(obs) {
@@ -91,7 +96,8 @@ impl PremiseTest {
 
     pub(super) fn boundary(&self) -> Option<Rational> {
         match (self.left, self.right) {
-            (Atom::Variable, Atom::Fixed(v)) | (Atom::Fixed(v), Atom::Variable) => rational(v).ok(),
+            (PremiseTerm::Variable, PremiseTerm::Fixed(v))
+            | (PremiseTerm::Fixed(v), PremiseTerm::Variable) => rational(v).ok(),
             _ => None,
         }
     }
@@ -103,7 +109,7 @@ pub(super) fn tests(
     proof: &ThresholdDerivation<'_, '_>,
     domain: ThresholdDomain<'_>,
 ) -> Result<Vec<PremiseTest>, SearchError> {
-    use Atom::*;
+    use PremiseTerm::*;
     let selection = proof.selection();
     let graph = selection.dependencies();
     let typed = analyze_constraints(graph.model_ir(), &[proof.query().root])

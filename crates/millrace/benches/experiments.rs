@@ -70,6 +70,20 @@ fn main() {
                 )
                 .unwrap()
         });
+        let trial = pair.run(row).unwrap();
+        let scope = millrace::ResearchScope {
+            audience: millrace::Audience::PrivilegedResearch,
+            model_revision: 1,
+            experiment: 1,
+        };
+        let mut bytes = Vec::new();
+        trial.record().write_json(scope, &mut bytes).unwrap();
+        println!("record_bytes={}", bytes.len());
+        measure("export", true, || {
+            bytes.clear();
+            trial.record().write_json(scope, &mut bytes).unwrap();
+            std::hint::black_box(&bytes);
+        });
         for count in [1, 16, 128] {
             println!("pairs={count}");
             measure("activate_compare", false, || {

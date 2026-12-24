@@ -272,12 +272,17 @@ dependencies = [
 name = "millrace-protocol"
 version = "0.1.0"
 dependencies = [
+ "millrace-assumption-ir",
  "millrace-backend",
  "millrace-core",
+ "millrace-diagnostics",
  "millrace-execution-ir",
  "millrace-expression-evaluator",
  "millrace-expression-ir",
+ "millrace-hypotheses",
+ "millrace-numerics",
  "millrace-runtime",
+ "millrace-symbolic-analysis",
  "millrace-symbols",
 ]
 

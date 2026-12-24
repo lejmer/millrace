@@ -166,3 +166,55 @@ and the supporting derivation. A failed side yields no trial. The two
 private sequence counters need not advance together after a failure.
 Only independent single decisions are supported. Stateful continuation
 requires a common committed boundary and the M2 branching contract.
+
+## Research records in M3.4
+
+The [writer](../../crates/millrace-protocol/src/research.rs) streams
+one UTF-8 object per call. The [example](../../crates/millrace/examples/research.rs)
+writes one object per line. Buffer the sink, discard incomplete lines
+and reject unknown schemas, versions, kinds, operators or proof rules.
+IDs and quantities keep the decision format's exact encodings. Fixed
+assignments on a rejection can preserve unreduced input fractions.
+Ratios in the evaluated trace use canonical form.
+
+Every record carries `schema = millrace.research`, `version = 1`,
+`model_revision`, `experiment`, `observer`, `horizon`, `kind` and
+`diagnostics`. The latter contains stable code and outcome pairs. The
+host assigns model and experiment identities and supplies authorised
+assignments for rejected attempts. It must authenticate readers and
+retain the matching catalogue and graph. The audience flag selects the
+projection after that decision. Participant requests fail before writing
+any bytes. The trusted host must keep both projections and any exported
+files separate. There is no transport or access token in this format.
+
+| Kind | Evidence |
+| --- | --- |
+| `rejected` | `MR-C005`, conflicting assignments, exact operands, root and premise revision, no plan and null run |
+| `aborted` | `MR-R004`, the same comparison evidence, instance and physical row, no publication |
+| `open` | `MR-O001`, query, bindings, unresolved comparison, reason and step budget, null conclusion |
+| `observation` | Complete analysis with per-premise status for the supplied partial observation |
+| `pair` | Optional `MR-W001`, target, structural path flag, both intervention assignments, first effect, prediction and trace for each decision, and the complete supporting analysis |
+
+Each query compares a named output and expression to a typed minimum.
+A binding with `fixed` belongs to the background. The domain names the
+variable, parameter values and Boolean guard. Read the parameter input ID
+from the query. A step compares its operand to offset plus coefficient
+times the parameter. Follow `equivalent`, `select`, `either` and `both`
+edges by local step index. Leaves are `known`, `input` or `open`.
+
+Restrictions use axis or constant terms. A false guard satisfies the
+implication. `premises` reports each reference and its role. Unknown and
+inapplicable observations omit compared values. A candidate violation
+preserves the valid decision. In `classification`, array position is
+the subset mask, with bit zero referring to the first candidate. Each
+minimal support includes an inhabited witness and a counterexample per
+removed bit. The threshold prediction would fail if an admitted case
+with the same background and observation point produced a different
+truth value for the query. The claim concerns submission under the model.
+It says nothing about fills or empirical predictive power.
+
+The [independent reader](../../crates/millrace/examples/read_research.py)
+uses rational arithmetic, the exported derivation and restriction terms.
+It checks both traced outcomes and the five single deletions. The
+[export measurements](../benchmarks/experiments.md#research-export)
+include both a warning and a successful pair without a warning.

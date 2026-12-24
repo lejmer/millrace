@@ -3,6 +3,8 @@ mod comparison;
 mod decision;
 mod json;
 mod projection;
+mod research;
+pub use research::{Audience, RESEARCH_VERSION, ResearchPair, ResearchRecord, ResearchScope};
 
 pub use comparison::{ComparisonError, DecisionComparison, Observable, PremiseValue};
 pub use decision::{Decision, InputRead, OutputValue, RealisedOperation, StepValue};

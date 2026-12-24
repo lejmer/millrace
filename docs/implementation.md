@@ -1,7 +1,7 @@
 # Millrace implementation plan
 
-**Status** · [M3.3 complete](#m33-verification). Next is
-[M3.4](#m3-from-assumptions-to-a-generated-hypothesis), research result export.
+**Status** · [M3.4 complete](#m34-verification). Next is
+[M3.5](#m3-from-assumptions-to-a-generated-hypothesis), architecture review.
 
 The first proof of concept must answer two questions.
 
@@ -1811,7 +1811,7 @@ over economic mechanisms is outside this milestone.
      changing the lot rule or venue access. Distinguish changed requests,
      lots and shares. Include the changed premise, supporting derivation and
      first downstream difference.
-4. **M3.4.** Export one versioned, language-neutral result with the query, fixed
+4. **[M3.4 complete](#m34-verification).** Export one versioned, language-neutral result with the query, fixed
    background, observable inputs, prediction, falsifier, support sets,
    counterexamples and authorised references to the graph and trace.
    For a concrete case, report each tested premise by ID and revision
@@ -2005,6 +2005,21 @@ cargo bench --locked -p millrace --bench experiments
 
 Formatting, Clippy and 193 release tests passed. See the [experiment
 costs](benchmarks/experiments.md).
+
+### M3.4 verification
+
+```sh
+cargo run --locked --release -p millrace --example research | python crates/millrace/examples/read_research.py
+cargo test --locked --release -p millrace --test experiments
+cargo bench --locked -p millrace --bench experiments
+```
+
+The independent reader verified six [records](design/results.md#research-records-in-m34),
+all four outcomes, both supports, five deletion witnesses and both
+decision traces. It recovered the predictions from the derivation.
+The tests deny participant export before writing any bytes and exercise
+deterministic encoding and a short sink. Clippy, formatting and 193
+release tests passed. See the [costs](benchmarks/experiments.md#research-export).
 
 ## Performance evidence through the prototype
 
