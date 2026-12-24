@@ -4,6 +4,8 @@ mod advance;
 mod ledger;
 pub use advance::{AdvanceGuardPlan, AdvancePlan, MoneyReadPlan};
 mod plan;
+mod requirement;
+pub use requirement::{RequirementCondition, RequirementPlan};
 mod schedule;
 mod slot;
 

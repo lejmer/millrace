@@ -10,10 +10,11 @@ workspace = true
 
 [dependencies]
 millrace-backend.workspace = true
-millrace-bytecode.workspace = true
 millrace-bytecode-emitter.workspace = true
 millrace-bytecode-verifier.workspace = true
+millrace-bytecode.workspace = true
 millrace-core.workspace = true
 millrace-execution-ir.workspace = true
+millrace-expression-ir.workspace = true
 millrace-numerics.workspace = true
 millrace-symbols.workspace = true

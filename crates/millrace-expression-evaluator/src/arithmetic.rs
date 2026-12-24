@@ -2,14 +2,14 @@ use millrace_expression_ir::BinaryOperator;
 use millrace_numerics::{ArithmeticError, Rational};
 use millrace_symbols::{NumberDomain, ScalarValue, ValueType};
 
-pub(super) fn scalar(value: Rational) -> ScalarValue {
+pub fn scalar(value: Rational) -> ScalarValue {
     ScalarValue::Ratio {
         numerator: value.numerator(),
         denominator: value.denominator(),
     }
 }
 
-pub(super) fn rational(value: ScalarValue) -> Result<Rational, ArithmeticError> {
+pub fn rational(value: ScalarValue) -> Result<Rational, ArithmeticError> {
     match value {
         ScalarValue::Integer(n) => Ok(n.into()),
         ScalarValue::Ratio {
@@ -20,7 +20,7 @@ pub(super) fn rational(value: ScalarValue) -> Result<Rational, ArithmeticError> 
     }
 }
 
-pub(super) fn normalise(value: ScalarValue, ty: ValueType) -> Result<ScalarValue, ArithmeticError> {
+pub fn normalise(value: ScalarValue, ty: ValueType) -> Result<ScalarValue, ArithmeticError> {
     if let ValueType::Quantity(q) = ty
         && q.domain == NumberDomain::Rational
     {
@@ -29,7 +29,7 @@ pub(super) fn normalise(value: ScalarValue, ty: ValueType) -> Result<ScalarValue
     Ok(value)
 }
 
-pub(super) fn binary(
+pub fn binary(
     op: BinaryOperator,
     left: ScalarValue,
     right: ScalarValue,
@@ -56,4 +56,20 @@ pub(super) fn binary(
         Max => a.max(b),
         Greater => return Ok(ScalarValue::Boolean(a > b)),
     }))
+}
+
+/// Operands have already passed the shared type and domain checks.
+pub fn compare(
+    op: millrace_expression_ir::Comparison,
+    left: ScalarValue,
+    right: ScalarValue,
+) -> bool {
+    match (left, right) {
+        (ScalarValue::Boolean(a), ScalarValue::Boolean(b)) => op.holds(a, b),
+        (ScalarValue::Integer(a), ScalarValue::Integer(b)) => op.holds(a, b),
+        (a, b) => op.holds(
+            rational(a).expect("checked number"),
+            rational(b).expect("checked number"),
+        ),
+    }
 }

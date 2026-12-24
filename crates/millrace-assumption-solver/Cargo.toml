@@ -1,0 +1,20 @@
+[package]
+name = "millrace-assumption-solver"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+millrace-assumption-ir.workspace = true
+millrace-assumption-resolver.workspace = true
+millrace-core.workspace = true
+millrace-dependency-analysis.workspace = true
+millrace-diagnostics.workspace = true
+millrace-expression-evaluator.workspace = true
+millrace-expression-ir.workspace = true
+millrace-numerics.workspace = true
+millrace-symbols.workspace = true

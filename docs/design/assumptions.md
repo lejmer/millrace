@@ -19,7 +19,7 @@ required for each answer. It leaves the storage format and choice of solver open
 ## 1. One catalogue for code and data
 
 Assumption IR stores declarations and revisions. The resolver selects
-applicable declarations. The planned proof solver determines what follows
+applicable declarations. The solver determines what follows
 from them and reports unknown when evidence is incomplete. Predicates
 and constraints must reference the shared [Expression IR](expressions.md)
 with the same types and evaluation rules as mechanism expressions.
@@ -28,8 +28,9 @@ The current implementation resolves fixed values and instance columns
 for a single model snapshot. It validates binding domains.
 [M3.1](expressions.md#threshold-derivation-in-m31) derives conditional
 thresholds with explicit background values and free inputs.
-[M3.2a](#typed-constraints-in-m32a) adds scoped predicates. Time-dependent
-resolution and proof search remain design requirements.
+[M3.2a](#typed-constraints-in-m32a) adds scoped predicates and
+[M3.2b](#enforcement-in-m32b) enforces individual requirements.
+Joint consistency, time-dependent resolution and proof search remain open.
 
 An **assumption** is an identifiable premise used to construct, execute or
 analyse a model. The catalogue also indexes definitions, observations and
@@ -126,13 +127,44 @@ each root. It returns a `TypedConstraintSelection`. Inspect
 test a predicate. Its truth is a separate question.
 
 Execution validation ignores candidates, including a malformed research
-query. For now it skips fixed-inactive requirements and rejects other
-required uses as unproven (`MR-C004`), even if later analysis could prove
-them. This prevents a plan from silently dropping a check. M3.2b adds
-discharge, violation evidence and deferred checks under the
-[required assumption rules](#checking-required-assumptions).
+query. The [required assumption rules](#checking-required-assumptions)
+apply to the requirements attached to the selected outputs.
 See the [example](../../crates/millrace/examples/constraints.rs) and
 [tests](../../crates/millrace/tests/constraints.rs).
+
+### Enforcement in M3.2b
+
+`validate_outputs` solves each required use independently after type
+checking. Inspect `requirements()` on the validated selection for the
+authored declaration, use, output index and resolution. A false guard
+gives `Inactive`. A predicate established whenever applicable gives
+`Proven`. Both retain the use and revision without emitting a comparison.
+
+The [solver](../../crates/millrace-assumption-solver/src/solve.rs)
+propagates exact fixed values, totality and known faults in expression
+order. It can also use positive prices, integer lot sizes of at least one
+and comparisons of an operand with itself when evaluation is total.
+For example, a required one-share lot rejects a fixed two-share rule.
+A column of valid lot sizes guarantees at least one share but leaves
+equality to one open. A domain proof retains the column check even
+when no output otherwise reads it.
+
+An active contradiction produces `MR-C005`. A demanded, statically
+known arithmetic fault produces `MR-C006`. A fault in an inactive arm
+is harmless. When the solver cannot decide, `RequiredStatic` rejects
+the selection with `MR-C004`. Ordinary `Required` gives `Deferred`.
+For example, a false predicate behind a column guard only fails on
+rows where that guard holds.
+
+`ExecutionPlan::validate_instance` checks column domains. Inputs can
+change afterwards. Each activation checks the actual selected values
+before evaluating outputs, including observations supplied by the
+scheduler. A false predicate gives `MR-R004` with the physical row,
+instance, output, revision and comparison evidence. Arithmetic faults
+remain `MR-R003`. The runtime publishes no part of a failed batch.
+The [example](../../crates/millrace/examples/requirements.rs) uses
+the model assignments or failed input row to explain the total.
+This pass does not yet test the joint feasibility of deferred constraints.
 
 ## 2. Resolution in space and time
 

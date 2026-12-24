@@ -83,12 +83,14 @@ pub(super) enum Action {
     Else,
     EndIf,
     Store(ScheduledValueId),
+    Require(u32, ScheduledValueId, Option<ScheduledValueId>),
 }
 
 impl Action {
     // Liveness counts distinct reads. A repeated operand has just one slot to release.
     pub fn reads(self) -> [Option<ScheduledValueId>; 2] {
         match self {
+            Self::Require(_, left, right) => [Some(left), right.filter(|&r| r != left)],
             Self::Binary(_, _, left, right) => [Some(left), (left != right).then_some(right)],
             Self::Copy(_, value)
             | Self::Promote(_, value)
@@ -105,7 +107,9 @@ impl Action {
             | Self::Copy(dst, _)
             | Self::Promote(dst, _)
             | Self::Floor(dst, _) => Some(dst),
-            Self::BeginIf(_) | Self::Else | Self::EndIf | Self::Store(_) => None,
+            Self::BeginIf(_) | Self::Else | Self::EndIf | Self::Store(_) | Self::Require(..) => {
+                None
+            }
         }
     }
 }
@@ -188,15 +192,39 @@ pub(super) fn schedule_outputs(
         definitions: Vec::with_capacity(plan.steps().len().min(limit)),
         tasks: Vec::new(),
     };
+    for (index, requirement) in plan.requirements().iter().enumerate() {
+        use millrace_execution_ir::RequirementCondition;
+        let RequirementCondition::Check {
+            guard, left, right, ..
+        } = requirement.condition
+        else {
+            continue;
+        };
+        let source = BytecodeSource {
+            step: plan.outputs()[requirement.output].step,
+            demand: BytecodeOutputSlot(slot(requirement.output)?),
+        };
+        let checkpoint = if let Some(g) = guard {
+            let value = scheduler.evaluate(g, source.demand)?;
+            scheduler.push(source, Action::BeginIf(value))?;
+            Some(scheduler.definitions.len())
+        } else {
+            None
+        };
+        let a = scheduler.evaluate(left, source.demand)?;
+        let b = right
+            .map(|r| scheduler.evaluate(r, source.demand))
+            .transpose()?;
+        scheduler.push(source, Action::Require(slot(index)?, a, b))?;
+        if let Some(start) = checkpoint {
+            scheduler.close_scope(start);
+            scheduler.push(source, Action::Else)?;
+            scheduler.push(source, Action::EndIf)?;
+        }
+    }
     for (index, output) in plan.outputs().iter().enumerate() {
         let demand = BytecodeOutputSlot(slot(index)?);
-        scheduler
-            .tasks
-            .push(Task::Demand(PlanOperand::Result(output.step)));
-        while let Some(task) = scheduler.tasks.pop() {
-            scheduler.visit(task, demand)?;
-        }
-        let value = scheduler.lookup(PlanOperand::Result(output.step));
+        let value = scheduler.evaluate(PlanOperand::Result(output.step), demand)?;
         scheduler.push(
             BytecodeSource {
                 step: output.step,
@@ -210,6 +238,18 @@ pub(super) fn schedule_outputs(
 }
 
 impl Scheduler<'_> {
+    fn evaluate(
+        &mut self,
+        operand: PlanOperand,
+        demand: BytecodeOutputSlot,
+    ) -> Result<ScheduledValueId, BytecodeEmissionError> {
+        self.tasks.push(Task::Demand(operand));
+        while let Some(task) = self.tasks.pop() {
+            self.visit(task, demand)?;
+        }
+        Ok(self.lookup(operand))
+    }
+
     fn push(
         &mut self,
         source: BytecodeSource,

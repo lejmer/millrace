@@ -356,3 +356,68 @@ fn measure_verification() {
     measure("chain 10000", &chain(10_000, false), 20);
     measure("shared branches", &chain(10, true), 50);
 }
+
+#[test]
+fn requirement_cannot_be_removed_retargeted_or_given_a_different_operand() {
+    use millrace::{
+        AssumptionId, AssumptionRef, Comparison, PlanInputSlot, RequirementCondition,
+        RequirementPlan,
+    };
+    let plan = fund_plan();
+    let input = |id| {
+        PlanOperand::Input(PlanInputSlot(
+            plan.inputs().iter().position(|v| v.id == id).unwrap(),
+        ))
+    };
+    let condition = RequirementCondition::Check {
+        guard: Some(input(super::fund::OPEN)),
+        left: input(super::fund::WEIGHT_A),
+        op: Comparison::Less,
+        right: Some(input(super::fund::WEIGHT_B)),
+    };
+    let plan = plan
+        .with_requirements(Box::new([RequirementPlan {
+            reference: AssumptionRef {
+                id: AssumptionId(120),
+                revision: 1,
+            },
+            output: 0,
+            condition,
+            static_only: false,
+        }]))
+        .unwrap();
+    let raw = emit_bytecode(&plan, 100).unwrap();
+    let pc = raw
+        .instructions()
+        .iter()
+        .position(|op| matches!(op, Op::RequireRational(..)))
+        .unwrap();
+    assert!(
+        verify_bytecode(rebuild(&raw, |t| {
+            t.code.remove(pc);
+            t.sources.remove(pc);
+        }))
+        .is_err()
+    );
+    reject(
+        &raw,
+        |t| {
+            let Op::RequireRational(i, ..) = &mut t.code[pc] else {
+                unreachable!()
+            };
+            *i = 1;
+        },
+        pc,
+        Violation::WrongOperation,
+    );
+    assert!(
+        verify_bytecode(rebuild(&raw, |t| {
+            let Op::RequireRational(_, a, b) = &mut t.code[pc] else {
+                unreachable!()
+            };
+            *a = *b;
+        }))
+        .is_err()
+    );
+    verify_bytecode(raw).unwrap();
+}

@@ -49,15 +49,51 @@ enum Task {
 }
 
 impl Check<'_> {
+    fn evaluate(&mut self, operand: PlanOperand) -> Result<Value, Violation> {
+        self.tasks.push(Task::Require(operand));
+        while let Some(task) = self.tasks.pop() {
+            self.visit(task)?;
+        }
+        Ok(self.lookup(operand))
+    }
+
     fn outputs(&mut self) -> Result<(), Violation> {
+        let plan = self.cursor.program.plan();
+        for (index, r) in plan.requirements().iter().enumerate() {
+            let millrace_execution_ir::RequirementCondition::Check {
+                guard, left, right, ..
+            } = r.condition
+            else {
+                continue;
+            };
+            self.cursor.output = r.output;
+            let step = plan.outputs()[r.output].step;
+            let checkpoint = if let Some(g) = guard {
+                let value = self.evaluate(g)?;
+                self.cursor.begin(step, value)?;
+                self.depth += 1;
+                self.max_depth = self.max_depth.max(self.depth);
+                Some(self.definitions.len())
+            } else {
+                None
+            };
+            let a = self.evaluate(left)?;
+            let b = right.map(|v| self.evaluate(v)).transpose()?;
+            self.cursor.require(step, index, a, b)?;
+            if let Some(start) = checkpoint {
+                self.cursor.end_requirement(step)?;
+                for local in self.definitions.drain(start..) {
+                    self.visible[local.index()] = None;
+                }
+                self.depth -= 1;
+            }
+        }
+
         for (index, output) in self.cursor.program.plan().outputs().iter().enumerate() {
             self.cursor.output = index;
             let root = PlanOperand::Result(output.step);
-            self.tasks.push(Task::Require(root));
-            while let Some(task) = self.tasks.pop() {
-                self.visit(task)?;
-            }
-            self.cursor.store(output.step, self.lookup(root))?;
+            let value = self.evaluate(root)?;
+            self.cursor.store(output.step, value)?;
         }
         if self.cursor.pc != self.cursor.program.instructions().len() {
             return Err(Violation::TrailingInstruction);

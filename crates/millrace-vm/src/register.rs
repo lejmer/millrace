@@ -92,6 +92,13 @@ impl<T: Element> Bank<T> {
         }
     }
 
+    pub fn at(&self, value: Read<T>, lane: usize) -> T {
+        match value {
+            Read::Scalar(x) => x,
+            Read::Vector(offset) => T::read(&self.vectors, offset, lane),
+        }
+    }
+
     pub fn put(&mut self, slot: usize, lane: usize, value: T) {
         T::write(&mut self.vectors, slot * self.stride, lane, value);
     }

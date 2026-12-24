@@ -6,15 +6,7 @@ use millrace_core::{AssumptionId, RootId};
 use millrace_expression_ir::OperandIr;
 use millrace_symbols::AssumptionRef;
 
-/// Comparison of quantities of the same type. Equality also accepts Booleans.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Comparison {
-    Equal,
-    Less,
-    AtMost,
-    Greater,
-    AtLeast,
-}
+pub use millrace_expression_ir::Comparison;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PredicateIr {

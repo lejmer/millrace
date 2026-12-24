@@ -31,6 +31,10 @@ pub struct BytecodeBinary<T, Output = T> {
 /// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BytecodeInstruction {
+    /// The indexed plan requirement supplies the comparison and provenance.
+    RequireInteger(u32, BytecodeOperand<i64>, BytecodeOperand<i64>),
+    RequireRational(u32, BytecodeOperand<Rational>, BytecodeOperand<Rational>),
+    RequireBoolean(u32, BytecodeOperand<bool>, Option<BytecodeOperand<bool>>),
     AddInteger(BytecodeBinary<i64>),
     SubtractInteger(BytecodeBinary<i64>),
     MultiplyInteger(BytecodeBinary<i64>),

@@ -92,7 +92,8 @@ pub(super) fn compare_lot(
     };
     // Keep the original instance identities, replacing the institutional
     // rule with a fixed revision for every fund.
-    let model = fund::build_with_lot(BindingSource::Fixed(ScalarValue::Integer(size)), 2)?;
+    let mut model = fund::build_with_lot(BindingSource::Fixed(ScalarValue::Integer(size)), 2)?;
+    super::mandate::attach(&mut model, false)?;
     let plan = compile_outputs(model.as_ir(), &fund::OUTPUTS)?;
     let prepared = PreparedModel::prepare(
         &plan,

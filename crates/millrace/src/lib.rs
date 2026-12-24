@@ -54,8 +54,8 @@ pub use millrace_execution_ir::{
     AccountPlan, AccountSlot, AdvanceGuardPlan, AdvancePlan, AdvanceSlot, CheckPlan, ClaimPlan,
     ClaimSlot, DeliveryPlan, DeliverySlot, ExecutionPlan, InstanceValidationError, MoneyReadPlan,
     NoticePlan, NoticeSlot, PlanInput, PlanInputSlot, PlanOperand, PlanOperation, PlanOutput,
-    PlanStep, PlanStepId, ReadPlan, ReaderSlot, RequestPlan, SchedulePlan, SettlementPlan,
-    SettlementTables,
+    PlanStep, PlanStepId, ReadPlan, ReaderSlot, RequestPlan, RequirementCondition, RequirementPlan,
+    SchedulePlan, SettlementPlan, SettlementTables,
 };
 pub use millrace_expression_ir::{BinaryOperator, ExpressionIr, OperandIr};
 pub use millrace_model::{
@@ -91,9 +91,9 @@ pub use millrace_symbols::{
     ScalarValue, Unit, ValueType,
 };
 pub use millrace_type_checker::{
-    Applicability, ResolvedCheck, ResolvedConstraint, ResolvedInput, ResolvedRead, ResolvedRequest,
-    TypedConstraintSelection, ValidatedModelSelection, ValidatedSchedule, ValidatedSettlement,
-    analyze_constraints,
+    Applicability, RequirementResolution, ResolvedCheck, ResolvedConstraint, ResolvedInput,
+    ResolvedRead, ResolvedRequest, ResolvedRequirement, TypedConstraintSelection,
+    ValidatedModelSelection, ValidatedSchedule, ValidatedSettlement, analyze_constraints,
 };
 pub use millrace_value_analysis::{ValueFact, ValueFactTable, analyze_values};
 

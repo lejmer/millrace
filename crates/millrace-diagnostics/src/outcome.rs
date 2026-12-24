@@ -13,6 +13,9 @@ pub enum DiagnosticCode {
     InvalidPremise,
     InvalidConstraint,
     UnprovenRequirement,
+    RequirementViolated,
+    UndefinedRequirement,
+    RuntimeRequirementViolated,
     InvalidBatch,
     InvalidInput,
     ArithmeticFailure,
@@ -28,6 +31,9 @@ impl DiagnosticCode {
             Self::InvalidPremise => "MR-C002",
             Self::InvalidConstraint => "MR-C003",
             Self::UnprovenRequirement => "MR-C004",
+            Self::RequirementViolated => "MR-C005",
+            Self::UndefinedRequirement => "MR-C006",
+            Self::RuntimeRequirementViolated => "MR-R004",
             Self::InvalidBatch => "MR-R001",
             Self::InvalidInput => "MR-R002",
             Self::ArithmeticFailure => "MR-R003",
@@ -41,10 +47,13 @@ impl DiagnosticCode {
             Self::InvalidSelection
             | Self::InvalidPremise
             | Self::InvalidConstraint
+            | Self::UndefinedRequirement
+            | Self::RequirementViolated
             | Self::UnprovenRequirement => DiagnosticOutcome::CompileTimeError,
-            Self::InvalidBatch | Self::InvalidInput | Self::ArithmeticFailure => {
-                DiagnosticOutcome::RuntimeError
-            }
+            Self::InvalidBatch
+            | Self::RuntimeRequirementViolated
+            | Self::InvalidInput
+            | Self::ArithmeticFailure => DiagnosticOutcome::RuntimeError,
             Self::NoDependencyPath => DiagnosticOutcome::Warning,
             Self::OpenThreshold => DiagnosticOutcome::OpenObligation,
         }

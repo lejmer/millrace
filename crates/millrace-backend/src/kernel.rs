@@ -63,6 +63,15 @@ pub enum PrepareError {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum EvalError {
+    Requirement {
+        row: usize,
+        instance: InstanceId,
+        root: RootId,
+        reference: millrace_symbols::AssumptionRef,
+        left: millrace_symbols::ScalarValue,
+        op: millrace_expression_ir::Comparison,
+        right: millrace_symbols::ScalarValue,
+    },
     TooManyLanes {
         requested: usize,
         capacity: usize,
@@ -101,6 +110,7 @@ impl millrace_diagnostics::Diagnostic for EvalError {
     fn code(&self) -> millrace_diagnostics::DiagnosticCode {
         use millrace_diagnostics::DiagnosticCode;
         match self {
+            Self::Requirement { .. } => DiagnosticCode::RuntimeRequirementViolated,
             Self::InvalidInput { .. } => DiagnosticCode::InvalidInput,
             Self::Arithmetic { .. } => DiagnosticCode::ArithmeticFailure,
             _ => DiagnosticCode::InvalidBatch,

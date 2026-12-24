@@ -11,6 +11,7 @@ workspace = true
 [dependencies]
 millrace-assumption-ir.workspace = true
 millrace-assumption-resolver.workspace = true
+millrace-assumption-solver.workspace = true
 millrace-core.workspace = true
 millrace-dependency-analysis.workspace = true
 millrace-diagnostics.workspace = true

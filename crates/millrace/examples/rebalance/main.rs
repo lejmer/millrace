@@ -2,7 +2,9 @@
 
 mod explain;
 mod fund;
+mod mandate;
 mod population;
+mod report;
 
 use std::error::Error;
 use std::num::NonZeroUsize;
@@ -61,7 +63,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         .unwrap_or(include_str!("../../../../docs/fixtures/rebalance.csv"));
     let population = population::read(csv)?;
     let count = population.instances.len();
-    let model = fund::build_model()?;
+    let mut model = fund::build_model()?;
+    mandate::attach(&mut model, false)?;
     let selection = validate_outputs(model.as_ir(), &fund::OUTPUTS)?;
     let plan = lower_to_execution_plan(&selection);
     if inspect {
@@ -112,8 +115,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut run = prepared
         .start(population.instances, population.columns, count)
         .map_err(|error| format!("binding failed {error:?}"))?;
-    run.activate(Selection::Dense { start: 0, count })
-        .map_err(|error| format!("activation failed {error:?}"))?;
+    if let Err(error) = run.activate(Selection::Dense { start: 0, count }) {
+        return Err(report::describe(&run, error).into());
+    }
     let results =
         project_results(&run, RESULT_VERSION).map_err(|e| format!("projection failed {e:?}"))?;
     if let Some(size) = compare_lot {

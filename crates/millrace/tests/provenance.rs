@@ -383,3 +383,75 @@ fn declared_edits_survive_failure_and_remain_distinct_from_observations() -> Res
     }
     Ok(())
 }
+
+#[test]
+fn scheduled_requirement_failure_preserves_settlement_and_its_revision_invalidates_replay() -> Result
+{
+    use millrace::{
+        AssumptionCategory, AssumptionContentIr, AssumptionId, AssumptionIr, AssumptionRef,
+        Comparison, ConstraintIr, ConstraintRole, ConstraintUseIr, EvalError, OperandIr,
+        PredicateIr,
+    };
+    let scenario = |revision, op| -> Result<ModelIr> {
+        let mut model = build(120, 1)?;
+        let reference = AssumptionRef {
+            id: AssumptionId(999),
+            revision,
+        };
+        model.assumptions.insert(AssumptionIr {
+            reference,
+            category: AssumptionCategory::Scenario,
+            name: "coverage".into(),
+            statement: "compare cash with observed amount".into(),
+            scope: "check".into(),
+            origin: file!().into(),
+            rationale: "test atomicity".into(),
+            content: AssumptionContentIr::Constraint(ConstraintIr {
+                guard: None,
+                predicate: PredicateIr::Compare {
+                    left: OperandIr::Input(CASH),
+                    op,
+                    right: OperandIr::Input(AMOUNT),
+                },
+            }),
+        })?;
+        model.constraints.insert(ConstraintUseIr {
+            root: SHORTFALL,
+            reference,
+            role: ConstraintRole::Required,
+        })?;
+        Ok(model)
+    };
+    experiment(&scenario(1, Comparison::AtLeast)?, 1, |context| {
+        let mut run = context.start(1, 128)?;
+        for _ in 0..2 {
+            run.stage_next(DEADLINE)?.unwrap().commit()?;
+        }
+        let before = run.checkpoint();
+        for _ in 0..2 {
+            let error = run.stage_next(DEADLINE)?.unwrap().commit().err().unwrap();
+            assert!(
+                matches!(
+                    error,
+                    CheckpointError::Activation(ActivationError::Evaluation(
+                        EvalError::Requirement {
+                            instance: CHECKER,
+                            root: SHORTFALL,
+                            ..
+                        }
+                    ))
+                ),
+                "{error:?}"
+            );
+            assert_eq!(before.as_bytes(), run.checkpoint().as_bytes());
+            assert_eq!(run.settlement().outstanding(DEBT), Some(0));
+        }
+        experiment(&scenario(2, Comparison::AtLeast)?, 1, |changed| {
+            assert!(matches!(
+                changed.restore(&before, 0),
+                Err(CheckpointError::Incompatible("numerical plan"))
+            ));
+            Ok(())
+        })
+    })
+}

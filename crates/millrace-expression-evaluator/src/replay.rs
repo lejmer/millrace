@@ -7,6 +7,7 @@ use crate::arithmetic::{binary, normalise, rational};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReplayError {
+    Requirement(millrace_core::RootId, millrace_symbols::AssumptionRef),
     MissingColumn(ColumnId),
     InvalidInput(InputId, InputDomainError),
     Arithmetic(ExpressionId, ArithmeticError),
@@ -49,8 +50,26 @@ pub fn evaluate_plan(
         steps: vec![None; plan.steps().len()],
     };
     let mut pending = Vec::with_capacity(plan.steps().len());
-    for output in plan.outputs() {
-        pending.push(output.step);
+    let mut load = |trace: &mut Evaluation,
+                    slot: millrace_execution_ir::PlanInputSlot|
+     -> Result<ScalarValue, ReplayError> {
+        if let Some(value) = trace.inputs[slot.index()] {
+            return Ok(value);
+        }
+        let input = plan.inputs()[slot.index()];
+        let value = match input.binding.source {
+            BindingSource::Column(col) => read(col).ok_or(ReplayError::MissingColumn(col))?,
+            BindingSource::Fixed(v) => v,
+        };
+        let value = normalise_input(&input, value)?;
+        trace.inputs[slot.index()] = Some(value);
+        Ok(value)
+    };
+    let mut evaluate = |operand: PlanOperand| -> Result<ScalarValue, ReplayError> {
+        match operand {
+            PlanOperand::Input(slot) => return load(&mut trace, slot),
+            PlanOperand::Result(step) => pending.push(step),
+        }
         while let Some(&id) = pending.last() {
             if trace.steps[id.index()].is_some() {
                 pending.pop();
@@ -69,18 +88,7 @@ pub fn evaluate_plan(
                         pending.push(child);
                         Ok(None)
                     }
-                    PlanOperand::Input(slot) => {
-                        let input = plan.inputs()[slot.index()];
-                        let value = match input.binding.source {
-                            BindingSource::Column(col) => {
-                                read(col).ok_or(ReplayError::MissingColumn(col))?
-                            }
-                            BindingSource::Fixed(v) => v,
-                        };
-                        let value = normalise_input(&input, value)?;
-                        trace.inputs[slot.index()] = Some(value);
-                        Ok(Some(value))
-                    }
+                    PlanOperand::Input(slot) => load(&mut trace, slot).map(Some),
                 }
             };
             let value = match step.operation {
@@ -118,6 +126,37 @@ pub fn evaluate_plan(
             trace.steps[id.index()] = Some(value);
             pending.pop();
         }
+        Ok(trace.get(operand).expect("demanded value"))
+    };
+    for r in plan.requirements() {
+        let millrace_execution_ir::RequirementCondition::Check {
+            guard,
+            left,
+            op,
+            right,
+        } = r.condition
+        else {
+            continue;
+        };
+        if let Some(g) = guard
+            && evaluate(g)? == ScalarValue::Boolean(false)
+        {
+            continue;
+        }
+        let a = evaluate(left)?;
+        let b = match right {
+            Some(value) => evaluate(value)?,
+            None => ScalarValue::Boolean(true),
+        };
+        if !crate::arithmetic::compare(op, a, b) {
+            return Err(ReplayError::Requirement(
+                plan.outputs()[r.output].root,
+                r.reference,
+            ));
+        }
+    }
+    for output in plan.outputs() {
+        evaluate(PlanOperand::Result(output.step))?;
     }
     Ok(trace)
 }

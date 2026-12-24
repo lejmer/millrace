@@ -4,6 +4,7 @@ members = [
     "crates/millrace-accounting",
     "crates/millrace-assumption-ir",
     "crates/millrace-assumption-resolver",
+    "crates/millrace-assumption-solver",
     "crates/millrace-backend",
     "crates/millrace-bytecode",
     "crates/millrace-bytecode-emitter",
@@ -40,6 +41,7 @@ publish = false
 millrace-accounting = { path = "crates/millrace-accounting" }
 millrace-assumption-ir = { path = "crates/millrace-assumption-ir" }
 millrace-assumption-resolver = { path = "crates/millrace-assumption-resolver" }
+millrace-assumption-solver = { path = "crates/millrace-assumption-solver" }
 millrace-backend = { path = "crates/millrace-backend" }
 millrace-bytecode = { path = "crates/millrace-bytecode" }
 millrace-bytecode-emitter = { path = "crates/millrace-bytecode-emitter" }

@@ -4,7 +4,10 @@ mod comparison;
 mod conformance;
 mod contracts;
 mod fixture;
+#[path = "../../examples/rebalance/mandate.rs"]
+mod mandate;
 mod projection;
+mod requirements;
 mod runtime;
 mod scale;
 mod vm;

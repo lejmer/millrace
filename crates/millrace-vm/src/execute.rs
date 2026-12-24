@@ -17,39 +17,80 @@ impl Worker<'_> {
         let mut failure = None;
         let mut pc = 0;
         while let Some(&op) = program.instructions().get(pc) {
-            match op {
+            let failed = match op {
                 Op::BeginIf(guard) => {
                     let bank = &self.registers.booleans;
                     let value = bank.resolve(guard, layout, &pool.booleans);
                     self.masks.enter(lanes, |word| bank.guard(value, word));
+                    None
                 }
-                Op::Else => self.masks.otherwise(lanes),
-                Op::EndIf => self.masks.leave(),
+                Op::Else => {
+                    self.masks.otherwise(lanes);
+                    None
+                }
+                Op::EndIf => {
+                    self.masks.leave();
+                    None
+                }
+                Op::RequireInteger(i, ..)
+                | Op::RequireRational(i, ..)
+                | Op::RequireBoolean(i, ..) => {
+                    let plan = program.plan();
+                    let requirement = &plan.requirements()[i as usize];
+                    let millrace_execution_ir::RequirementCondition::Check {
+                        op: comparison, ..
+                    } = requirement.condition
+                    else {
+                        unreachable!("verified requirement")
+                    };
+                    let Err((lane, (left, right))) =
+                        self.registers.check(op, comparison, layout, pool, active)
+                    else {
+                        pc += 1;
+                        continue;
+                    };
+                    let row = batch.selection.row(lane).expect("validated lane");
+                    Some((
+                        lane,
+                        EvalError::Requirement {
+                            row,
+                            instance: batch.instances[row],
+                            root: plan.outputs()[requirement.output].root,
+                            reference: requirement.reference,
+                            left,
+                            op: comparison,
+                            right,
+                        },
+                    ))
+                }
                 _ => match self.registers.apply(op, layout, pool, active) {
                     Ok(()) => {
                         pc += 1;
                         continue;
                     }
                     Err((lane, reason)) => {
-                        // Only an earlier lane can outrank this fault. It may
-                        // still fail in another arm or a later output. Finish
-                        // that prefix without replaying any successful work.
                         let source = program.sources()[pc];
                         let row = batch.selection.row(lane).expect("validated lane");
                         let plan = program.plan();
-                        let error = EvalError::Arithmetic {
-                            instance: batch.instances[row],
-                            root: plan.outputs()[source.demand.0 as usize].root,
-                            expression: plan.steps()[source.step.index()].source,
-                            reason,
-                        };
-                        if lane == 0 {
-                            return Err(error);
-                        }
-                        failure = Some(error);
-                        lanes = lane;
+                        Some((
+                            lane,
+                            EvalError::Arithmetic {
+                                instance: batch.instances[row],
+                                root: plan.outputs()[source.demand.0 as usize].root,
+                                expression: plan.steps()[source.step.index()].source,
+                                reason,
+                            },
+                        ))
                     }
                 },
+            };
+            // Only an earlier lane can outrank this fault. Finish that prefix.
+            if let Some((lane, error)) = failed {
+                if lane == 0 {
+                    return Err(error);
+                }
+                failure = Some(error);
+                lanes = lane;
             }
             active = self.masks.active(lanes);
             pc = if active.first.is_some() {
@@ -135,7 +176,12 @@ impl Registers {
                 flags.resolve(value, layout, b),
                 active,
             ),
-            Op::BeginIf(_) | Op::Else | Op::EndIf => {
+            Op::RequireInteger(..)
+            | Op::RequireRational(..)
+            | Op::RequireBoolean(..)
+            | Op::BeginIf(_)
+            | Op::Else
+            | Op::EndIf => {
                 unreachable!("control marker in data instruction")
             }
         }

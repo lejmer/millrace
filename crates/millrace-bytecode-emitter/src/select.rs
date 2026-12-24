@@ -123,6 +123,28 @@ pub(super) fn select_instruction(
         }
         Action::Else => Else,
         Action::EndIf => EndIf,
+        Action::Require(index, left, right) => {
+            let a = get(left);
+            let b = right.map(get);
+            if b.is_some_and(|v| v.domain != a.domain) {
+                return Err(invalid);
+            }
+            match a.domain {
+                Integer => BytecodeInstruction::RequireInteger(
+                    index,
+                    a.operand(),
+                    b.ok_or(invalid)?.operand(),
+                ),
+                Rational => BytecodeInstruction::RequireRational(
+                    index,
+                    a.operand(),
+                    b.ok_or(invalid)?.operand(),
+                ),
+                Boolean => {
+                    BytecodeInstruction::RequireBoolean(index, a.operand(), b.map(|x| x.operand()))
+                }
+            }
+        }
         Action::Store(input) => {
             let a = get(input);
             let output = source.demand;

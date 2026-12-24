@@ -12,6 +12,7 @@ pub use binary::binary_result_type;
 pub use check::{ValidatedModelSelection, type_check_selection};
 pub use constraint::{TypedConstraintSelection, analyze_constraints};
 pub use millrace_assumption_resolver::{Applicability, ResolvedConstraint, ResolvedInput};
+pub use millrace_assumption_solver::{RequirementResolution, ResolvedRequirement};
 pub use observation::{ResolvedCheck, ResolvedRead};
 pub use schedule::{ResolvedDelivery, ValidatedSchedule, validate_schedule};
 

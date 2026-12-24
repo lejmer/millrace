@@ -83,3 +83,7 @@ harness = false
 [[bench]]
 name = "constraints"
 harness = false
+
+[[bench]]
+name = "requirements"
+harness = false

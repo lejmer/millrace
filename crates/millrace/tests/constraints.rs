@@ -108,17 +108,13 @@ fn same_definition_different_roles_and_no_candidate_columns_in_execution() {
     );
     assert!(typed.dependencies().input_index(ONE).is_some());
     assert_eq!(compile_output(m.as_ir(), ROOT).unwrap(), plan);
-    let error = compile_outputs(m.as_ir(), &[ROOT, ALIAS]).unwrap_err();
-    assert_eq!(
-        error,
-        CompileError::Constraint {
-            root: ALIAS,
-            reference: REF,
-            reason: ConstraintError::UnprovenRequirement
-        }
-    );
-    assert_eq!(error.code().id(), "MR-C004");
-    assert_eq!(error.outcome(), DiagnosticOutcome::CompileTimeError);
+    let joint = compile_outputs(m.as_ir(), &[ROOT, ALIAS]).unwrap();
+    assert_eq!(joint.requirements().len(), 1);
+    assert_eq!(joint.requirements()[0].output, 1);
+    assert!(matches!(
+        joint.requirements()[0].condition,
+        millrace::RequirementCondition::Check { guard: Some(_), .. }
+    ));
 }
 
 #[test]
@@ -145,11 +141,17 @@ fn a_fixed_guard_resolves_independently_of_the_predicate() {
             assert_eq!(selection.applicability(0), Some(Applicability::Active));
             assert_eq!(
                 compile_output(m.as_ir(), ROOT).unwrap_err().code(),
-                DiagnosticCode::UnprovenRequirement
+                DiagnosticCode::RequirementViolated
             );
         } else {
             assert_eq!(selection.applicability(0), Some(Applicability::Inactive));
-            assert_eq!(compile_output(m.as_ir(), ROOT).unwrap(), plan);
+            let inactive = compile_output(m.as_ir(), ROOT).unwrap();
+            assert_eq!(inactive.inputs(), plan.inputs());
+            assert_eq!(inactive.steps(), plan.steps());
+            assert_eq!(
+                inactive.requirements()[0].condition,
+                millrace::RequirementCondition::Inactive
+            );
         }
     }
 }
@@ -394,7 +396,7 @@ fn guarded_uses_preserve_the_expression_and_all_overlapping_requirements() {
     assert_eq!(typed.dependencies().definitions().len(), 18);
     assert_eq!(
         compile_output(m.as_ir(), ROOT).unwrap_err().code(),
-        DiagnosticCode::UnprovenRequirement
+        DiagnosticCode::RequirementViolated
     );
 }
 
@@ -436,4 +438,178 @@ fn a_stale_candidate_blocks_only_the_query_that_uses_it() {
         compile_output(stale.as_ir(), ROOT).unwrap(),
         compile_output(corrected.as_ir(), ROOT).unwrap()
     );
+}
+
+#[test]
+fn required_one_share_is_an_error_but_a_candidate_leaves_two_shares_available() {
+    let mut m = model();
+    m.declare_assumption(premise(None, one_share())).unwrap();
+    m.attach_constraint(usage(ROOT, ConstraintRole::Required))
+        .unwrap();
+    m.attach_constraint(usage(ALIAS, ConstraintRole::Candidate))
+        .unwrap();
+    assert_eq!(
+        compile_output(m.as_ir(), ROOT).unwrap_err(),
+        CompileError::Constraint {
+            root: ROOT,
+            reference: REF,
+            reason: ConstraintError::Violation {
+                left: ScalarValue::Integer(2),
+                op: Comparison::Equal,
+                right: ScalarValue::Integer(1)
+            }
+        }
+    );
+    let plan = compile_output(m.as_ir(), ALIAS).unwrap();
+    assert!(plan.requirements().is_empty());
+    assert_eq!(
+        plan.inputs()
+            .iter()
+            .find(|x| x.id == fund::LOT_SIZE)
+            .unwrap()
+            .binding
+            .source,
+        BindingSource::Fixed(ScalarValue::Integer(2))
+    );
+}
+
+#[test]
+fn static_only_unknown_is_distinct_from_domain_proof_and_contradiction() {
+    let build = |op| {
+        let mut m = model().into_ir();
+        m.inputs.insert(
+            fund::LOT_SIZE,
+            InputIr::Direct(InputBinding::column(
+                ColumnId(6),
+                QuantityType::integer(Unit::SharesPerLot(fund::B)),
+            )),
+        );
+        m.assumptions
+            .insert(premise(
+                None,
+                PredicateIr::Compare {
+                    left: LOT,
+                    op,
+                    right: OperandIr::Input(ONE),
+                },
+            ))
+            .unwrap();
+        m.constraints
+            .insert(usage(ROOT, ConstraintRole::RequiredStatic))
+            .unwrap();
+        compile_output(&m, ROOT)
+    };
+    let proven = build(Comparison::AtLeast).unwrap();
+    assert_eq!(
+        proven.requirements()[0].condition,
+        millrace::RequirementCondition::Proven
+    );
+    assert!(!proven.inputs().iter().any(|x| x.id == ONE));
+    assert_eq!(
+        build(Comparison::Equal).unwrap_err().code(),
+        DiagnosticCode::UnprovenRequirement
+    );
+    assert_eq!(
+        build(Comparison::Less).unwrap_err().code(),
+        DiagnosticCode::RequirementViolated
+    );
+}
+
+#[test]
+fn discharged_column_bound_still_rejects_an_invalid_lot_on_an_unrelated_output() {
+    let mut m = model().into_ir();
+    let root = fund::OUTPUTS[0];
+    m.inputs.insert(
+        fund::LOT_SIZE,
+        InputIr::Direct(InputBinding::column(
+            ColumnId(6),
+            QuantityType::integer(Unit::SharesPerLot(fund::B)),
+        )),
+    );
+    m.assumptions
+        .insert(premise(
+            None,
+            PredicateIr::Compare {
+                left: LOT,
+                op: Comparison::AtLeast,
+                right: OperandIr::Input(ONE),
+            },
+        ))
+        .unwrap();
+    m.constraints
+        .insert(usage(root, ConstraintRole::RequiredStatic))
+        .unwrap();
+    let plan = compile_output(&m, root).unwrap();
+    assert_eq!(
+        plan.requirements()[0].condition,
+        millrace::RequirementCondition::Proven
+    );
+    let check = |lot| {
+        plan.validate_instance(|id| {
+            Some(ScalarValue::Integer(if id == ColumnId(6) {
+                lot
+            } else {
+                1
+            }))
+        })
+    };
+    check(1).unwrap();
+    assert!(check(0).is_err());
+}
+
+#[test]
+fn a_known_zero_divisor_is_only_a_compile_error_if_demanded() {
+    use OperandIr::{Expression, Input};
+    let zero = ExpressionId(90);
+    let division = ExpressionId(91);
+    let never = ExpressionId(92);
+    let build = |guard| {
+        let mut m = model();
+        m.define_expression(
+            zero,
+            ExpressionIr::Zero(QuantityType::rational(Unit::Scalar)),
+        )
+        .unwrap();
+        m.define_expression(
+            division,
+            ExpressionIr::binary(
+                BinaryOperator::Divide,
+                Input(fund::WEIGHT_A),
+                Expression(zero),
+            ),
+        )
+        .unwrap();
+        m.define_expression(
+            never,
+            ExpressionIr::binary(BinaryOperator::Greater, Expression(zero), Expression(zero)),
+        )
+        .unwrap();
+        m.declare_assumption(premise(
+            guard,
+            PredicateIr::Compare {
+                left: Expression(division),
+                op: Comparison::AtLeast,
+                right: Expression(zero),
+            },
+        ))
+        .unwrap();
+        m.attach_constraint(usage(ROOT, ConstraintRole::Required))
+            .unwrap();
+        compile_output(m.as_ir(), ROOT)
+    };
+    let error = build(None).unwrap_err();
+    assert_eq!(error.code().id(), "MR-C006");
+    assert!(
+        matches!(error,CompileError::Constraint{reason:ConstraintError::Undefined{expression,..},..} if expression==division)
+    );
+    let inactive = build(Some(Expression(never))).unwrap();
+    assert_eq!(
+        inactive.requirements()[0].condition,
+        millrace::RequirementCondition::Inactive
+    );
+    assert!(!inactive.steps().iter().any(|s| s.source == division));
+    assert!(matches!(
+        build(Some(OPEN)).unwrap().requirements()[0].condition,
+        millrace::RequirementCondition::Check { guard: Some(_), .. }
+    ));
 }

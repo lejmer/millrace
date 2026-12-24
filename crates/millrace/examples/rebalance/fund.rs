@@ -27,7 +27,7 @@ const MARKED_WEALTH: ExpressionId = ExpressionId(3);
 const TARGET_B: ExpressionId = ExpressionId(4);
 const CURRENT_B: ExpressionId = ExpressionId(5);
 pub const ADJUSTMENT: ExpressionId = ExpressionId(6);
-const ZERO_MONEY: ExpressionId = ExpressionId(7);
+pub const ZERO_MONEY: ExpressionId = ExpressionId(7);
 const PURCHASE: ExpressionId = ExpressionId(8);
 pub const COST: ExpressionId = ExpressionId(9);
 const FRACTIONAL_LOTS: ExpressionId = ExpressionId(10);
@@ -46,6 +46,14 @@ pub fn build_model() -> Result<ModelBuilder, Box<dyn Error>> {
 }
 
 pub fn build_with_lot(lot: BindingSource, revision: u32) -> Result<ModelBuilder, Box<dyn Error>> {
+    build_with_sources(lot, revision, None)
+}
+
+pub fn build_with_sources(
+    lot: BindingSource,
+    revision: u32,
+    weights: Option<(u32, [ScalarValue; 2])>,
+) -> Result<ModelBuilder, Box<dyn Error>> {
     let mut model = ModelBuilder::new();
     let money = QuantityType::rational(Unit::Money(Currency::SEK));
     let ratio = QuantityType::rational(Unit::Scalar);
@@ -56,7 +64,11 @@ pub fn build_with_lot(lot: BindingSource, revision: u32) -> Result<ModelBuilder,
     // The logical columns use exact amounts in ore, unit fractions for weights,
     // a signed ratio for A's return, whole shares per lot and a Boolean guard.
     let fixed_zero = BindingSource::Fixed(ScalarValue::Integer(0));
-    let column = |input: InputId| BindingSource::Column(ColumnId(input.0));
+    let column = |input: InputId| match (input, weights) {
+        (WEIGHT_A, Some((_, [a, _]))) => BindingSource::Fixed(a),
+        (WEIGHT_B, Some((_, [_, b]))) => BindingSource::Fixed(b),
+        _ => BindingSource::Column(ColumnId(input.0)),
+    };
     for (input, name, category, statement, rationale, ty, source) in [
         (
             WEALTH,
@@ -141,7 +153,11 @@ pub fn build_with_lot(lot: BindingSource, revision: u32) -> Result<ModelBuilder,
         ),
     ] {
         let id = AssumptionId(input.0);
-        let revision = if input == LOT_SIZE { revision } else { 1 };
+        let revision = match (input, source) {
+            (LOT_SIZE, _) => revision,
+            (WEIGHT_A | WEIGHT_B, BindingSource::Fixed(_)) => weights.expect("fixed weights").0,
+            _ => 1,
+        };
         let reference = AssumptionRef { id, revision };
         model.declare_assumption(AssumptionIr {
             reference,

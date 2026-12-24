@@ -68,12 +68,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "millrace-assumption-solver"
+version = "0.1.0"
+dependencies = [
+ "millrace-assumption-ir",
+ "millrace-assumption-resolver",
+ "millrace-core",
+ "millrace-dependency-analysis",
+ "millrace-diagnostics",
+ "millrace-expression-evaluator",
+ "millrace-expression-ir",
+ "millrace-numerics",
+ "millrace-symbols",
+]
+
+[[package]]
 name = "millrace-backend"
 version = "0.1.0"
 dependencies = [
  "millrace-core",
  "millrace-diagnostics",
  "millrace-execution-ir",
+ "millrace-expression-ir",
  "millrace-numerics",
  "millrace-symbols",
 ]
@@ -144,6 +160,7 @@ version = "0.1.0"
 dependencies = [
  "millrace-core",
  "millrace-expression-ir",
+ "millrace-numerics",
  "millrace-symbols",
 ]
 
@@ -179,6 +196,7 @@ dependencies = [
 name = "millrace-lowering"
 version = "0.1.0"
 dependencies = [
+ "millrace-assumption-ir",
  "millrace-core",
  "millrace-execution-ir",
  "millrace-expression-ir",
@@ -279,6 +297,7 @@ version = "0.1.0"
 dependencies = [
  "millrace-assumption-ir",
  "millrace-assumption-resolver",
+ "millrace-assumption-solver",
  "millrace-core",
  "millrace-dependency-analysis",
  "millrace-diagnostics",
@@ -307,6 +326,7 @@ dependencies = [
  "millrace-bytecode-verifier",
  "millrace-core",
  "millrace-execution-ir",
+ "millrace-expression-ir",
  "millrace-numerics",
  "millrace-symbols",
 ]

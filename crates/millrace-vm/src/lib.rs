@@ -5,6 +5,7 @@ mod execute;
 mod mask;
 mod prepare;
 mod register;
+mod requirement;
 
 use millrace_backend::{
     BatchInputs, BatchOutputs, EvalError, KernelWorker, PreparedProgram, ScratchLayout,

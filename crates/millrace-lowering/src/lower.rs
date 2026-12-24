@@ -73,6 +73,52 @@ pub fn lower_to_execution_plan(selection: &ValidatedModelSelection<'_>) -> Execu
         .collect();
     let plan = ExecutionPlan::from_parts(inputs, steps, outputs)
         .expect("validated dependencies are topological");
+    let plan = if selection.requirements().is_empty() {
+        plan
+    } else {
+        use millrace_assumption_ir::{Comparison, ConstraintRole, PredicateIr};
+        use millrace_execution_ir::{RequirementCondition, RequirementPlan};
+        use millrace_type_checker::RequirementResolution;
+        let mut first = millrace_core::InlineIndex::default();
+        let requirements = selection
+            .requirements()
+            .iter()
+            .enumerate()
+            .map(|(index, item)| {
+                let declaration = item.constraint.declaration;
+                let condition = match item.resolution {
+                    RequirementResolution::Inactive => RequirementCondition::Inactive,
+                    RequirementResolution::Proven => RequirementCondition::Proven,
+                    RequirementResolution::Deferred => {
+                        let (left, op, right) = match declaration.predicate {
+                            PredicateIr::Holds(value) => (value, Comparison::Equal, None),
+                            PredicateIr::Compare { left, op, right } => (left, op, Some(right)),
+                        };
+                        let id = item.constraint.usage.reference.id;
+                        if let Some(prior) = first.get(id) {
+                            RequirementCondition::Shared(prior)
+                        } else {
+                            first.insert(id, index);
+                            RequirementCondition::Check {
+                                guard: declaration.guard.map(plan_operand),
+                                left: plan_operand(left),
+                                op,
+                                right: right.map(plan_operand),
+                            }
+                        }
+                    }
+                };
+                RequirementPlan {
+                    output: item.output,
+                    reference: item.constraint.usage.reference,
+                    static_only: item.constraint.usage.role == ConstraintRole::RequiredStatic,
+                    condition,
+                }
+            })
+            .collect();
+        plan.with_requirements(requirements)
+            .expect("checked predicate operands")
+    };
     let Some(check) = selection.check() else {
         return plan;
     };

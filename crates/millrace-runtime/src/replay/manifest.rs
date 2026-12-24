@@ -286,6 +286,53 @@ fn numerical(s: &mut Stamp, k: NumericalBinding<'_>) {
             }
         }
     }
+    if !p.requirements().is_empty() {
+        use millrace_execution_ir::RequirementCondition;
+        use millrace_expression_ir::Comparison;
+        // Outside the step count range. Leave existing manifests unchanged.
+        s.word(u64::MAX - 1);
+        s.word(p.requirements().len() as u64);
+        for r in p.requirements() {
+            s.word(p.outputs()[r.output].root.0);
+            s.word(r.reference.id.0);
+            s.word(r.reference.revision.into());
+            s.word(r.static_only.into());
+            match r.condition {
+                RequirementCondition::Shared(first) => {
+                    s.word(4);
+                    s.word(first as u64);
+                }
+                RequirementCondition::Inactive => s.word(1),
+                RequirementCondition::Proven => s.word(2),
+                RequirementCondition::Check {
+                    guard,
+                    left,
+                    op,
+                    right,
+                } => {
+                    s.word(3);
+                    if let Some(g) = guard {
+                        operand(s, g);
+                    } else {
+                        s.word(0);
+                    }
+                    operand(s, left);
+                    s.word(match op {
+                        Comparison::Equal => 1,
+                        Comparison::Less => 2,
+                        Comparison::AtMost => 3,
+                        Comparison::Greater => 4,
+                        Comparison::AtLeast => 5,
+                    });
+                    if let Some(b) = right {
+                        operand(s, b);
+                    } else {
+                        s.word(0);
+                    }
+                }
+            }
+        }
+    }
     s.word(p.steps().len() as u64);
     for step in p.steps() {
         s.word(step.source.0);

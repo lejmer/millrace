@@ -211,6 +211,24 @@ checks over the extended graph. Execution validation consults only
 required uses. A candidate cannot add a numerical column, change
 the plan or supply a proof. See the [costs](../benchmarks/constraints.md).
 
+### Requirement enforcement in M3.2b
+
+The [assumption solver](assumptions.md#enforcement-in-m32b) consumes
+the checked graph and resolved inputs. It uses the pure evaluator's
+checked arithmetic. Only deferred predicates introduce evaluation
+steps. A static decision can remove dependencies, so validation rebuilds
+the smaller graph in that case. The execution plan records every
+required use in output order. Uses of the same deferred declaration
+and revision on the same row share the first check. The plan comparison
+and replay manifest include these decisions and their revisions.
+
+The emitter schedules checks before output stores. Guards use the
+ordinary mask stack. The verifier checks the demand order, guard scope,
+requirement index and typed operands against the plan. The VM preserves
+selection order across faults and evaluates the predicate only on active
+lanes. The scalar evaluator follows the same demand order for replay.
+No solver runs in the activation loop. See the [costs](../benchmarks/requirements.md).
+
 ## AR04. A replaceable kernel backend
 
 [The backend contract](../../crates/millrace-backend/src/kernel.rs) prepares
@@ -851,6 +869,7 @@ is prohibited. If ownership needs to change, revise this contract and the
 | `millrace-model` | Rust builders for the shared semantic IR |
 | `millrace-dependency-analysis` | Reachable output and predicate dependencies, first uses, topological order and cycle detection |
 | `millrace-assumption-resolver` | Pinned binding and constraint resolution and guard applicability for one snapshot |
+| `millrace-assumption-solver` | Independent requirement proofs, contradictions, known faults and deferred checks. Future joint consistency, satisfiability and entailment. |
 | `millrace-type-checker` | Operator signatures, predicate and guard types, units, access, observation, schedule and ledger validation and certified selections |
 | `millrace-value-analysis` | Conservative value facts and access to their operands and premises |
 | `millrace-symbolic-analysis` | Guarded threshold derivation and open predicates over validated semantic selections. Future symbolic transformations and sensitivity analysis. |
@@ -883,7 +902,6 @@ Add each crate with its first implementation. No empty packages are required.
 | `millrace-bound-tree` | Resolved syntax with symbol references and binding information |
 | `millrace-semantic-lowering` | Bound tree to semantic IR with source mappings |
 | `millrace-control-flow` | Reachability, control dependencies and path conditions |
-| `millrace-assumption-solver` | Consistency, satisfiability, entailment, proof obligations and unknown outcomes |
 | `millrace-optimizer` | Justified plan transformations and specialisation |
 | `millrace-codegen` | Code generation work demonstrated to be common to backends |
 | `millrace-hypotheses` | Generation and transformation of candidate mechanisms and testable claims |

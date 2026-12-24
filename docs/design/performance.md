@@ -241,6 +241,9 @@ The [M3.1 threshold probe](../benchmarks/threshold.md) varies expression
 depth, sharing and proof budget. The [M3.2a constraint probe](../benchmarks/constraints.md)
 varies premise counts, includes rejected references and checks the cost
 of skipping research candidates in execution validation.
+The [M3.2b requirement probe](../benchmarks/requirements.md) holds the
+fund and input rows fixed, varies enforcement, and checks allocations
+through late rejection and corrected retry.
 Apply the [cost contracts](storage.md) to compare shared and private
 costs across revisions. Parallel replay and viewer workloads remain
 design targets.

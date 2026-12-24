@@ -91,6 +91,7 @@ impl ResultProjection<'_> {
         if !std::ptr::eq(a, b)
             && (a.steps() != b.steps()
                 || a.outputs() != b.outputs()
+                || a.requirements() != b.requirements()
                 || a.inputs().len() != b.inputs().len()
                 || !a.same_observations(b))
         {

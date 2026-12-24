@@ -1,8 +1,8 @@
 # Millrace implementation plan
 
-**Status** · [M3.2a complete](#m32a-verification). Next is
-[M3.2b](#m3-from-assumptions-to-a-generated-hypothesis), enforcing
-required predicates during compilation and at binding or activation.
+**Status** · [M3.2b complete](#m32b-verification). Next is
+[M3.2c](#m3-from-assumptions-to-a-generated-hypothesis), joint consistency
+and definedness.
 
 The first proof of concept must answer two questions.
 
@@ -1791,7 +1791,7 @@ over economic mechanisms is outside this milestone.
      predicates from candidates under investigation. Define the [four
      diagnostic outcomes](design/language.md#diagnostic-outcomes) and
      preserve the open predicates already produced by M3.1.
-   - **M3.2b.** Enforce [required assumptions](design/assumptions.md#checking-required-assumptions)
+   - **[M3.2b complete](#m32b-verification).** Enforce [required assumptions](design/assumptions.md#checking-required-assumptions)
      at the earliest justified point. Discharge proven checks, reject
      static violations and retain necessary dynamic checks. A fixed
      two-share lot must fail compilation if one share is required. Testing
@@ -1906,8 +1906,8 @@ totality over a proposed domain.
 can reference inputs and expression definitions beyond the numerical
 output. Each use pins a root, premise ID, revision and role. Inspection
 distinguishes guard applicability from predicate truth. Execution
-validation skips candidates and fixed-inactive requirements. Other
-requirements block lowering as unproven pending M3.2b.
+validation in M3.2a skipped candidates and fixed-inactive requirements.
+M3.2b replaces the provisional rejection of other requirements.
 
 ```sh
 cargo run --locked --release -p millrace --example constraints
@@ -1930,7 +1930,7 @@ condition and the inclusive return threshold $L_B/480$ in 12 steps.
 The [tests](../crates/millrace/tests/threshold.rs) retain the open case
 and compare the complete derivations against 96 VM decisions.
 
-The [diagnostic contract](design/language.md#shared-codes-in-m32a)
+The [diagnostic contract](design/language.md#shared-diagnostic-codes)
 defines all four outcomes. The stale reference exercise is separate
 from the mandate violation required for M3.2b. The paired warning
 remains in M3.3a. [Constraint tests](../crates/millrace/tests/constraints.rs)
@@ -1940,6 +1940,31 @@ Formatting, Clippy, 174 tests each in debug and release, and ten
 opt-in release checks passed. The fund, settlement, funding and
 two-process replay examples passed. The [release measurements](benchmarks/constraints.md)
 cover 1 to 4,096 uses and the unconstrained compiler controls.
+
+### M3.2b verification
+
+**Compile-time and runtime acceptance cases passed.** The
+[example](../crates/millrace/examples/requirements.rs) reports both
+assignments and the exact sum of 130% against a 100% limit. Output 101
+uses premise 101 at revision 1. Fixed weights produce `MR-C005` before
+lowering. Exactly 100% passes and leverage permits 130%. Dynamic weights
+produce `MR-R004` for instance 3 in the final block. Batch 1 survives.
+Correcting B to 20% publishes batch 2 once.
+
+```sh
+cargo run --locked --release -p millrace --example requirements
+cargo test --locked --release -p millrace --test constraints --test reference --test bytecode --test provenance
+cargo bench --locked -p millrace --bench requirements
+```
+
+[Constraint tests](../crates/millrace/tests/constraints.rs) separate
+the two-share rule from a candidate, mandatory static proof, domain
+contradiction and guarded arithmetic faults. [Backend tests](../crates/millrace/tests/reference/requirements.rs)
+check wealth and return boundaries, sparse selection, masked division,
+error ordering, exact evidence and retry. A failed scheduled requirement
+preserves the checkpoint byte for byte. Revising it invalidates restore.
+Formatting, Clippy, 185 tests each in debug and release, ten opt-in checks
+and two-process replay passed. See the [measurements](benchmarks/requirements.md).
 
 ## Performance evidence through the prototype
 

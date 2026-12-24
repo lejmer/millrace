@@ -12,6 +12,7 @@ use crate::binary::binary_result_type;
 pub struct ValidatedModelSelection<'a> {
     graph: ExpressionDependencyGraph<'a>,
     tables: SelectionTables,
+    requirements: Vec<millrace_assumption_solver::ResolvedRequirement<'a>>,
 }
 
 pub(super) struct SelectionTables {
@@ -36,6 +37,10 @@ impl<'a> ValidatedModelSelection<'a> {
         self.tables.check.as_ref()
     }
 
+    pub fn requirements(&self) -> &[millrace_assumption_solver::ResolvedRequirement<'a>] {
+        &self.requirements
+    }
+
     pub fn expression_types(&self) -> &[ValueType] {
         &self.tables.types
     }
@@ -52,13 +57,30 @@ impl<'a> ValidatedModelSelection<'a> {
 pub fn type_check_selection(
     graph: ExpressionDependencyGraph<'_>,
 ) -> Result<ValidatedModelSelection<'_>, CompileError> {
-    let graph = if graph.model_ir().constraints.has_requirements() {
-        crate::constraint::check_requirements(graph)?
-    } else {
-        graph
-    };
+    if graph.model_ir().constraints.has_requirements() {
+        return crate::constraint::check_requirements(graph);
+    }
+    certify(graph, Vec::new())
+}
+
+pub(super) fn certify<'a>(
+    graph: ExpressionDependencyGraph<'a>,
+    requirements: Vec<millrace_assumption_solver::ResolvedRequirement<'a>>,
+) -> Result<ValidatedModelSelection<'a>, CompileError> {
     let tables = check_graph(&graph)?;
-    Ok(ValidatedModelSelection { graph, tables })
+    Ok(certified_with_checks(graph, tables, requirements))
+}
+
+pub(super) fn certified_with_checks<'a>(
+    graph: ExpressionDependencyGraph<'a>,
+    tables: SelectionTables,
+    requirements: Vec<millrace_assumption_solver::ResolvedRequirement<'a>>,
+) -> ValidatedModelSelection<'a> {
+    ValidatedModelSelection {
+        graph,
+        tables,
+        requirements,
+    }
 }
 
 pub(super) fn check_graph(

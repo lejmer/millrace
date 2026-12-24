@@ -99,7 +99,7 @@ inference. For dynamic failures, identify the instance and decision
 point when available. Respect the reader's access to values and derived
 facts. The textual frontend can add source spans to the same diagnostic.
 
-### Shared codes in M3.2a
+### Shared diagnostic codes
 
 Use [`Diagnostic::code()`](../../crates/millrace-diagnostics/src/outcome.rs)
 and `outcome()` on the typed evidence. `DiagnosticCode::id()` gives
@@ -111,18 +111,22 @@ a diagnostic. The same code always has the same consequence.
 | `MR-C001` | Other output validation failure in `CompileError` |
 | `MR-C002` | Missing, stale or wrong-kind premise |
 | `MR-C003` | Invalid guard, Boolean predicate or comparison types |
-| `MR-C004` | Unproven required predicate prevents execution |
+| `MR-C004` | A mandatory static proof is missing |
+| `MR-C005` | An active requirement contradicts fixed values or an admitted domain |
+| `MR-C006` | A required computation is known to fail, with expression and arithmetic error |
 | `MR-R001` | Kernel batch or layout error in `EvalError` |
 | `MR-R002` | Input domain failure for an instance |
 | `MR-R003` | Arithmetic failure with instance, root and expression |
+| `MR-R004` | A selected instance violates a requirement, with row, output, premise revision and compared values |
 | `MR-W001` | Reserved for an intervention with no dependency path to the target in M3.3a |
 | `MR-O001` | Open threshold comparison, with the original step, reason and analysis budget |
 
 `ThresholdDerivation::open_obligations()` borrows the unresolved steps.
 Look up their units, background and resolved inputs through the same
 derivation. Increasing a budget starts a new query. The original evidence
-remains available. A concrete failing mandate and a warning alongside
-a successful pair still need the [M3 demonstrations](../implementation.md#m3-diagnostic-acceptance-cases).
+remains available. The [mandate example](../../crates/millrace/examples/requirements.rs)
+uses the same premise for both error outcomes. The warning alongside
+a successful pair remains in the [M3 demonstrations](../implementation.md#m3-diagnostic-acceptance-cases).
 
 ## Assumption errors
 

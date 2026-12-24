@@ -69,6 +69,47 @@ impl KernelWorker for ScalarWorker<'_> {
             let instance = batch.instances[row];
             self.bind(batch, row, instance)?;
             self.cache.fill(None);
+            for requirement in self.program.plan.requirements() {
+                let millrace::RequirementCondition::Check {
+                    guard,
+                    left,
+                    op,
+                    right,
+                } = requirement.condition
+                else {
+                    continue;
+                };
+                let root = self.program.plan.outputs()[requirement.output].root;
+                let mut evaluate = |operand| match operand {
+                    PlanOperand::Input(slot) => Ok(self.inputs[slot.index()]),
+                    PlanOperand::Result(step) => self.demand(step, instance, root),
+                };
+                if let Some(g) = guard
+                    && matches!(evaluate(g)?, Value::Boolean(false))
+                {
+                    continue;
+                }
+                let a = evaluate(left)?;
+                let b = match right {
+                    Some(v) => evaluate(v)?,
+                    None => Value::Boolean(true),
+                };
+                let holds = match (a, b) {
+                    (Value::Boolean(x), Value::Boolean(y)) => x == y,
+                    _ => op.holds(a.rational(), b.rational()),
+                };
+                if !holds {
+                    return Err(EvalError::Requirement {
+                        row,
+                        instance,
+                        root,
+                        reference: requirement.reference,
+                        left: a.scalar(),
+                        op,
+                        right: b.scalar(),
+                    });
+                }
+            }
             for (index, out) in self.program.plan.outputs().iter().enumerate() {
                 let value = self.demand(out.step, instance, out.root)?;
                 self.staged[index * lanes + lane] = value;

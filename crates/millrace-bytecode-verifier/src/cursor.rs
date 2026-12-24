@@ -219,6 +219,52 @@ impl<'a> Cursor<'a> {
         Ok(self.write(slot))
     }
 
+    pub fn require(
+        &mut self,
+        id: PlanStepId,
+        index: usize,
+        a: Value,
+        b: Option<Value>,
+    ) -> Result<(), Violation> {
+        let invalid = Violation::WrongOperation;
+        let actual = match self.at(id)? {
+            Op::RequireInteger(i, left, right) => {
+                self.read(a, left)?;
+                self.read(b.ok_or(invalid)?, right)?;
+                i
+            }
+            Op::RequireRational(i, left, right) => {
+                self.read(a, left)?;
+                self.read(b.ok_or(invalid)?, right)?;
+                i
+            }
+            Op::RequireBoolean(i, left, right) => {
+                self.read(a, left)?;
+                match (b, right) {
+                    (Some(expected), Some(value)) => self.read(expected, value)?,
+                    (None, None) => {}
+                    _ => return Err(invalid),
+                }
+                i
+            }
+            _ => return Err(invalid),
+        };
+        if actual as usize != index {
+            return Err(invalid);
+        }
+        self.pc += 1;
+        Ok(())
+    }
+
+    pub fn end_requirement(&mut self, id: PlanStepId) -> Result<(), Violation> {
+        self.otherwise(id)?;
+        if self.at(id)? != Op::EndIf {
+            return Err(Violation::InvalidScope);
+        }
+        self.pc += 1;
+        Ok(())
+    }
+
     pub fn store(&mut self, id: PlanStepId, expected: Value) -> Result<(), Violation> {
         let output = match self.at(id)? {
             Op::StoreInteger { output, value } => {

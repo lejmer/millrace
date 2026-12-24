@@ -75,6 +75,7 @@ pub struct ExecutionPlan {
     steps: Box<[PlanStep]>,
     outputs: Box<[PlanOutput]>,
     check: Option<Box<CheckPlan>>,
+    requirements: Box<[crate::RequirementPlan]>,
 }
 
 impl ExecutionPlan {
@@ -112,7 +113,39 @@ impl ExecutionPlan {
             steps,
             outputs,
             check: None,
+            requirements: Box::new([]),
         })
+    }
+
+    /// Only typed requirements may be attached. Check slots and physical
+    /// types even for hosts constructing plans without the Rust frontend.
+    pub fn with_requirements(
+        mut self,
+        requirements: Box<[crate::RequirementPlan]>,
+    ) -> Option<Self> {
+        if !self.requirements.is_empty() {
+            return None;
+        }
+        for (i, r) in requirements.iter().enumerate() {
+            if !r.valid(&self) {
+                return None;
+            }
+            if let crate::RequirementCondition::Shared(first) = r.condition {
+                let prior = requirements[..i].get(first)?;
+                if r.static_only
+                    || prior.reference != r.reference
+                    || !matches!(prior.condition, crate::RequirementCondition::Check { .. })
+                {
+                    return None;
+                }
+            }
+        }
+        self.requirements = requirements;
+        Some(self)
+    }
+
+    pub fn requirements(&self) -> &[crate::RequirementPlan] {
+        &self.requirements
     }
 
     /// Attach a checked schedule without changing the backend's column ABI.
@@ -169,7 +202,8 @@ impl ExecutionPlan {
 
     /// Retained heap capacity of the plan tables, excluding allocator metadata.
     pub fn allocated_bytes(&self) -> usize {
-        size_of_val(self.inputs())
+        size_of_val(self.requirements())
+            + size_of_val(self.inputs())
             + size_of_val(self.steps())
             + size_of_val(self.outputs())
             + self
@@ -204,7 +238,8 @@ pub enum InstanceValidationError {
 }
 
 impl ExecutionPlan {
-    /// Check a candidate row at binding time. No evaluation or materialisation.
+    /// Check column domains at binding time. The kernel evaluates deferred
+    /// requirements on the actual selected rows at activation.
     pub fn validate_instance(
         &self,
         mut read: impl FnMut(ColumnId) -> Option<ScalarValue>,

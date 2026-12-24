@@ -105,6 +105,24 @@ pub fn collect_expression_dependencies<'a>(
 }
 
 impl<'a> ExpressionDependencyGraph<'a> {
+    fn visit_constraint(
+        &mut self,
+        resolved: ResolvedConstraint<'a>,
+        work: &mut Vec<TraversalTask<'a>>,
+    ) -> Result<(), CompileError> {
+        let usage = resolved.usage;
+        let root = usage.root;
+        for operand in resolved.declaration.operands() {
+            match operand {
+                OperandIr::Expression(id) => self.visit(root, id, work)?,
+                OperandIr::Input(id) => {
+                    self.record_read(root, InputSite::Constraint(usage.reference), id)
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn record_read(&mut self, root: RootId, site: InputSite, id: InputId) {
         if self.inputs.get(id).is_none() {
             self.inputs.insert(id, self.reads.len());
@@ -170,6 +188,10 @@ pub struct ConstraintDependencies<'a> {
 }
 
 impl<'a> ConstraintDependencies<'a> {
+    pub fn into_graph(self) -> ExpressionDependencyGraph<'a> {
+        self.graph
+    }
+
     pub fn graph(&self) -> &ExpressionDependencyGraph<'a> {
         &self.graph
     }
@@ -195,16 +217,26 @@ pub fn collect_constraint_dependencies<'a>(
             .flatten();
         for usage in required.chain(candidates) {
             let resolved = resolve_constraint(model, usage)?;
-            for operand in resolved.declaration.operands() {
-                match operand {
-                    OperandIr::Expression(id) => graph.visit(root, id, &mut work)?,
-                    OperandIr::Input(id) => {
-                        graph.record_read(root, InputSite::Constraint(usage.reference), id)
-                    }
-                }
-            }
+            graph.visit_constraint(resolved, &mut work)?;
             constraints.push(resolved);
         }
     }
     Ok(ConstraintDependencies { graph, constraints })
+}
+
+/// Rebuild the smaller executable graph only when static checks removed
+/// dependencies. Keep output order and first-use diagnostics unchanged.
+pub fn collect_deferred_dependencies<'a>(
+    mut graph: ExpressionDependencyGraph<'a>,
+    checks: impl Iterator<Item = ResolvedConstraint<'a>>,
+    domain_reads: impl Iterator<Item = FirstInputUse>,
+) -> Result<ExpressionDependencyGraph<'a>, CompileError> {
+    let mut work = Vec::new();
+    for resolved in checks {
+        graph.visit_constraint(resolved, &mut work)?;
+    }
+    for read in domain_reads {
+        graph.record_read(read.root, read.site, read.id);
+    }
+    Ok(graph)
 }

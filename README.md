@@ -18,8 +18,9 @@ The [M2 reassessment](docs/reviews/m2-closeout.md) sets out the guarantees
 behind M3. The first M3 slice derives the conditions for submitting an order.
 The [POC exit checks](docs/implementation.md#m3-diagnostic-acceptance-cases)
 also require runnable examples of compile-time errors, runtime errors,
-warnings and open obligations. The open obligation case runs today.
-The remaining three demonstrations follow in M3.2b and M3.3a.
+warnings and open obligations. The [mandate](#inspect-constraints-and-open-obligations)
+and threshold examples cover both errors and the open obligation.
+The paired intervention warning follows in M3.3a.
 
 ## Run the fund model
 
@@ -36,6 +37,9 @@ The [fund example](crates/millrace/examples/rebalance/main.rs) compiles
 13 fund decisions as a single batch in four VM calls. It prints each
 signed adjustment in exact öre, submitted lots, shares and venue decision.
 A positive quantity is a buy request. The example models no fills.
+The [fund mandate](crates/millrace/examples/rebalance/mandate.rs) requires
+positive starting wealth, a simple return on A above −100% and a combined
+weight of at most 100%. One invalid row rejects the batch.
 
 Pass `-- --input path.csv` after `--example rebalance` to try other
 decisions. Use the first nine columns of the [fixture](docs/fixtures/rebalance.csv)
@@ -72,6 +76,7 @@ sufficient assumptions follows in M3.2.
 ```sh
 cargo run --locked --release -p millrace --example constraints
 cargo run --locked --release -p millrace --example threshold -- --limited
+cargo run --locked --release -p millrace --example requirements
 ```
 
 The [constraint example](crates/millrace/examples/constraints.rs) asks
@@ -82,9 +87,17 @@ for analysis. Both versions compile to the same numerical plan.
 The second command leaves the first-lot comparison open with `MR-O001`.
 It runs a valid decision and then increases the analysis budget to recover
 the threshold. The [four outcomes](docs/design/language.md#diagnostic-outcomes)
-have stable codes. The [constraint API](docs/design/assumptions.md#typed-constraints-in-m32a)
-checks scope, references and types. Execution with an active or unresolved
-requirement remains blocked pending enforcement in M3.2b.
+have stable codes.
+
+The [requirements example](crates/millrace/examples/requirements.rs)
+fixes the fund weights at 80% and 50%. The compiler reports 130% against
+the 100% limit and rejects the selection with `MR-C005`. A 100% portfolio
+passes. Allowing leverage also permits the original 130% portfolio.
+
+When those weights arrive in a later row, the VM reports `MR-R004` for
+instance 3. Batch 1 remains visible. Correcting B to 20% publishes batch 2.
+See the [enforcement rules](docs/design/assumptions.md#enforcement-in-m32b)
+and [release measurements](docs/benchmarks/requirements.md).
 
 ## Run the C7 deadline check
 

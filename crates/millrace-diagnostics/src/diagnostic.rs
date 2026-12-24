@@ -2,7 +2,8 @@ use std::error::Error;
 use std::fmt;
 
 use millrace_core::{ColumnId, ExpressionId, InputId, OperationId, RootId};
-use millrace_expression_ir::{BinaryOperator, OperandIr};
+use millrace_expression_ir::{BinaryOperator, Comparison, OperandIr};
+use millrace_symbols::ScalarValue;
 use millrace_symbols::{AssumptionRef, InputDomainError, QuantityType, ValueType};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -202,7 +203,20 @@ pub enum ConstraintError {
     Premise(PremiseError),
     InvalidGuard(OperandIr, ValueType),
     ExpectedBoolean(OperandIr, ValueType),
-    IncompatibleOperands { left: ValueType, right: ValueType },
+    IncompatibleOperands {
+        left: ValueType,
+        right: ValueType,
+    },
+    ImpossibleComparison,
+    Violation {
+        left: ScalarValue,
+        op: Comparison,
+        right: ScalarValue,
+    },
+    Undefined {
+        expression: ExpressionId,
+        reason: millrace_numerics::ArithmeticError,
+    },
     UnprovenRequirement,
 }
 
@@ -219,6 +233,14 @@ impl crate::Diagnostic for CompileError {
                 reason: ConstraintError::UnprovenRequirement,
                 ..
             } => DiagnosticCode::UnprovenRequirement,
+            Self::Constraint {
+                reason: ConstraintError::Violation { .. } | ConstraintError::ImpossibleComparison,
+                ..
+            } => DiagnosticCode::RequirementViolated,
+            Self::Constraint {
+                reason: ConstraintError::Undefined { .. },
+                ..
+            } => DiagnosticCode::UndefinedRequirement,
             Self::Constraint { .. } => DiagnosticCode::InvalidConstraint,
             _ => DiagnosticCode::InvalidSelection,
         }
@@ -261,6 +283,16 @@ impl fmt::Display for ConstraintError {
             Self::IncompatibleOperands { left, right } => write!(
                 f,
                 "Comparison requires identical types. The operands have types {left:?} and {right:?}."
+            ),
+            Self::ImpossibleComparison => f.write_str(
+                "The comparison cannot hold for any value in the declared input domain.",
+            ),
+            Self::Violation { left, op, right } => {
+                write!(f, "Required comparison failed ({left:?} {op:?} {right:?}).")
+            }
+            Self::Undefined { expression, reason } => write!(
+                f,
+                "Cannot evaluate {expression:?} in this requirement ({reason:?})."
             ),
             Self::UnprovenRequirement => f.write_str(
                 "The required predicate has not been established. Execution is blocked.",

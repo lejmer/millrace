@@ -106,36 +106,62 @@ fn check_constraints(
     Ok(selection)
 }
 
-/// Until enforcement is available, no active or conditional requirement
-/// can disappear between semantic validation and execution lowering.
 pub(super) fn check_requirements(
     graph: ExpressionDependencyGraph<'_>,
-) -> Result<ExpressionDependencyGraph<'_>, CompileError> {
+) -> Result<crate::ValidatedModelSelection<'_>, CompileError> {
+    use millrace_assumption_solver::{RequirementResolution, solve_requirements};
     let model = graph.model_ir();
     if !graph
         .roots()
         .iter()
         .any(|&(root, _)| model.constraints.required_for(root).next().is_some())
     {
-        return Ok(graph);
+        return crate::check::certify(graph, Vec::new());
     }
     let selection = check_constraints(graph, false)?;
-    for (i, resolved) in selection.constraints().iter().enumerate() {
-        if selection.applicability(i) != Some(Applicability::Inactive) {
-            return Err(CompileError::Constraint {
-                root: resolved.usage.root,
-                reference: resolved.usage.reference,
-                reason: ConstraintError::UnprovenRequirement,
-            });
-        }
+    let decisions = solve_requirements(&selection.dependencies, selection.resolved_inputs())?;
+    if decisions
+        .iter()
+        .all(|d| d.resolution == RequirementResolution::Deferred)
+    {
+        return Ok(crate::check::certified_with_checks(
+            selection.dependencies.into_graph(),
+            selection.tables,
+            decisions,
+        ));
     }
-    // Discard all inactive dependencies, including otherwise unused columns.
     let roots: Vec<_> = selection
         .dependencies()
         .roots()
         .iter()
         .map(|&(root, _)| root)
         .collect();
+    // A comparison proved by a column's domain still needs the domain
+    // check, even if the selected numerical output never reads that column.
+    let domain_reads = decisions
+        .iter()
+        .filter(|d| d.resolution == RequirementResolution::Proven)
+        .flat_map(|d| d.constraint.declaration.operands())
+        .filter_map(|operand| {
+            let OperandIr::Input(id) = operand else {
+                return None;
+            };
+            let graph = selection.dependencies();
+            let slot = graph.input_index(id).expect("checked input");
+            matches!(
+                selection.resolved_inputs()[slot].binding.source,
+                millrace_symbols::BindingSource::Column(_)
+            )
+            .then(|| graph.first_input_uses()[slot])
+        });
+    let graph = millrace_dependency_analysis::collect_deferred_dependencies(
+        collect_expression_dependencies(model, &roots)?,
+        decisions
+            .iter()
+            .filter(|d| d.resolution == RequirementResolution::Deferred)
+            .map(|d| d.constraint),
+        domain_reads,
+    )?;
     drop(selection);
-    collect_expression_dependencies(model, &roots)
+    crate::check::certify(graph, decisions)
 }
