@@ -24,6 +24,13 @@ impl LoanBook {
         }
     }
 
+    pub(crate) fn fork(&self) -> Self {
+        Self {
+            funded: self.funded.clone(),
+            approved: Vec::with_capacity(self.approved.capacity()),
+        }
+    }
+
     pub(crate) fn is_funded(&self, slot: AdvanceSlot) -> bool {
         self.funded[slot.index() / 64] & (1 << (slot.index() % 64)) != 0
     }

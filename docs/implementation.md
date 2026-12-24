@@ -1,8 +1,9 @@
 # Millrace implementation plan
 
-**Status** · [M2.5e complete](#m25e-verification). The [M2 architecture
-review](reviews/m2.md) led to a [correction plan](#m2-architecture-review)
-covering all five findings. Next is M2.5f, paired execution cost.
+**Status** · [M2 complete](#m25f-verification). The
+[architecture reassessment](reviews/m2-closeout.md) closes the five
+findings for the measured M2 workloads. Next is [M3](#m3-from-assumptions-to-a-generated-hypothesis),
+starting with backwards derivation of the order condition.
 
 The first proof of concept answers one question. **Can Millrace derive when
 a return in asset A triggers an order for asset B, execute the model, then
@@ -1148,7 +1149,7 @@ boundary used in M1.
    priority and replay. Continuous detection of that trigger comes later.
 6. **[End-of-M2 architecture review](reviews/m2.md) complete.** The
    assessment includes [failure and scaling probes](reviews/m2-probes.md).
-   Corrective work remains open.
+   [All six corrections](#m2-architecture-review) have been reassessed.
 
 | Case | Expected observation |
 | --- | --- |
@@ -1603,8 +1604,8 @@ checks, overflow, mixed postings and changed contractual priority.
 
 The [assessment against AR01–AR09 and P01–P09](reviews/m2.md) recommends
 retaining immutable plans, sparse execution and isolated replay workers.
-Work through all findings before M3. Sequence changes by the guarantees
-they depend on. Keep the ordinary controls running through every step.
+The [closing review](reviews/m2-closeout.md) tests those choices against
+the original failure cases and identifies what must be checked again in M3.
 
 - [x] **M2.5a. [Accounting](reviews/m2.md#1-accounting).** Give each
   ledger exclusive ownership of principal and publish it with the same
@@ -1632,12 +1633,12 @@ they depend on. Keep the ordinary controls running through every step.
   and observable in the 0.40%, 0.50% and closed-venue fund pairs.
   Verify that privileged evidence stays out of recipient views.
   [Verification](#m25e-verification).
-- [ ] **M2.5f. [Paired execution cost](reviews/m2.md#checkpoints-share-bytes-but-repeat-computation).**
+- [x] **M2.5f. [Paired execution cost](reviews/m2.md#checkpoints-share-bytes-but-repeat-computation).**
   Compare direct decision evidence with full replay. Vary prefix length,
   branch count and divergence position. Check identical, late mismatch
   and changed-opening cases. Quantify retained memory, invalidations,
   allocations and CPU cost. Keep full replay as the reference when
-  deciding whether to reuse work. Reassess all findings before M3.
+  deciding whether to reuse work. Reassess all findings before M3. [Verification](#m25f-verification).
 
 ### M2.5a verification
 
@@ -1738,7 +1739,36 @@ and funding examples reproduced their cases. A second process resumed
 the 144-byte C7 checkpoint with exact replay. The [release probes](benchmarks/explanation.md)
 measure the cost of the new checks, including independent plans and a
 backlog of 100,000 notices. Full reconstruction remains in place for
-the paired execution review.
+the paired execution review in M2.5f.
+
+### M2.5f verification
+
+The [paired probe](benchmarks/pairs.md) measures one selected decision
+and the first different commit separately. For the latter, two live
+siblings can start comparison from their [branch point](design/restore.md#live-branches-in-m25f).
+The ordinary full replay path remains available for every comparison.
+No on-disk fields changed. At 100,000 prior fund activations, sealing
+once cost 1.03–1.32 ms and copying one child cost 1.6 µs. Full recovery
+per child cost 62.93–72.70 ms. Copying was slower for an empty history
+with 65,536 reserved rows.
+
+[Replay tests](../crates/millrace/tests/replay.rs) cover changed openings,
+unpublished edits, different histories that converge, failure, mixed
+commit numbering and nested recovery. [Funding tests](../crates/millrace/tests/funding.rs)
+compare children at every boundary after staging and abandoning work.
+Formatting, workspace Clippy, 154 tests each in debug and release and
+ten opt-in release checks passed. The lot, settlement and funding
+examples reproduced the decisions. A separate process recovered the
+144-byte checkpoint, compared siblings and verified its full history
+against uninterrupted execution.
+
+```sh
+git log -1 --format=%H --fixed-strings --grep="Implement M2.5f live branching and close the M2 architecture review"
+cargo test --locked --release --workspace
+cargo bench --locked -p millrace --bench pairs
+cargo run --locked --release -p millrace --example replay -- save target/m2.mrcp
+cargo run --locked --release -p millrace --example replay -- resume target/m2.mrcp
+```
 
 ## M3. From assumptions to a generated hypothesis
 
@@ -1768,9 +1798,10 @@ over economic mechanisms is outside this milestone.
    Audit dependency invalidation, provenance, authority, replay and
    search growth. Measure memory, allocation traffic and CPU scaling
    across premise counts and run counts. Rerun the M2 controls, including
-   refusal, permuted delivery and retry cases. Reassess the open M2
-   findings. For each material design claim, cite its contract, try a
-   counterexample or a change to the workload, and state what the evidence
+   refusal, permuted delivery and retry cases. Reassess the residual M2
+   risks in the [M2 reassessment](reviews/m2-closeout.md). For each
+   material design claim, cite its contract, try a counterexample or
+   a change to the workload, and state what the evidence
    establishes. Rank remaining risks, compare the cost of alternatives
    and give each proposed correction a verification check. State which
    parts are ready to build on before closing the proof of concept.

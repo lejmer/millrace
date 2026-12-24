@@ -1,4 +1,5 @@
 //! Exact replay of a fixed settlement calendar with optional numerical checks.
+mod branch;
 mod checkpoint;
 mod journal;
 mod manifest;
@@ -17,6 +18,7 @@ use millrace_storage::ColumnData;
 use millrace_symbols::ScalarValue;
 use std::fmt;
 
+pub use branch::BranchPoint;
 pub use checkpoint::{Checkpoint, CheckpointManifest};
 pub use trace::{
     CommitDifference, Difference, InboxDifference, PaymentDecision, TraceCommit, TraceCursor,
@@ -78,6 +80,8 @@ pub struct ReplayContext<'a> {
 struct State<'a> {
     settlement: SettlementRun<'a>,
     simulation: Option<Simulation<'a>>,
+    // A joint activation already counts as a settlement commit.
+    independent: u64,
 }
 
 impl<'a> ReplayContext<'a> {
@@ -118,6 +122,7 @@ impl<'a> ReplayContext<'a> {
             .transpose()
             .map_err(CheckpointError::Setup)?;
         Ok(State {
+            independent: 0,
             settlement: SettlementRun::new(self.opening),
             simulation,
         })
@@ -193,6 +198,7 @@ impl<'a> ReplayRun<'a> {
             .map_err(CheckpointError::Activation)?;
         self.journal
             .record(self.state.settlement.sequence(), false, selection, result);
+        self.state.independent += 1;
         Ok(result)
     }
 

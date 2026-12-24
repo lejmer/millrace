@@ -7,9 +7,9 @@ mod replay;
 mod settlement;
 
 pub use replay::{
-    Checkpoint, CheckpointError, CheckpointManifest, CommitDifference, Difference, InboxDifference,
-    NumericalBinding, PaymentDecision, RecordedAttempt, ReplayContext, ReplayRevision, ReplayRun,
-    TraceCommit, TraceCursor,
+    BranchPoint, Checkpoint, CheckpointError, CheckpointManifest, CommitDifference, Difference,
+    InboxDifference, NumericalBinding, PaymentDecision, RecordedAttempt, ReplayContext,
+    ReplayRevision, ReplayRun, TraceCommit, TraceCursor,
 };
 
 pub use activation::{ActivationError, CommittedBatch, Simulation};

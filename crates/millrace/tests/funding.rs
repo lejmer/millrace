@@ -579,3 +579,56 @@ fn independent_deadline_blocks_cannot_change_same_batch_cash() -> Result {
     }
     Ok(())
 }
+
+#[test]
+fn live_branches_match_recovery_at_every_funding_boundary() -> Result {
+    for delay in [60, 120] {
+        experiment(&build(delay, 1)?, 1, |context| {
+            let mut parent = context.start(1, 128)?;
+            loop {
+                // Leave unpublished postings or a proposed draw in scratch.
+                let before = parent.checkpoint();
+                let more = parent.stage_next(u64::MAX)?.is_some();
+                let point = parent.branch_point();
+                let mut live = point.branch(2, 128)?;
+                let mut replayed = context.branch(point.checkpoint(), 2, 128)?;
+                loop {
+                    assert_eq!(
+                        live.checkpoint().as_bytes(),
+                        replayed.checkpoint().as_bytes()
+                    );
+                    let ledger = live.settlement();
+                    let expected = replayed.settlement();
+                    assert_eq!(ledger.loan(DEBT), expected.loan(DEBT));
+                    assert!(ledger.pending_draws().eq(expected.pending_draws()));
+                    assert_eq!(ledger.next_instant(), expected.next_instant());
+                    assert_eq!(shortfall(&live), shortfall(&replayed));
+                    if let Some(batch) = expected.latest() {
+                        let actual = ledger.latest().unwrap();
+                        assert!(actual.issued_draws().eq(batch.issued_draws()));
+                        assert!(actual.draws().eq(batch.draws()));
+                        assert!(actual.delivered_notices().eq(batch.delivered_notices()));
+                        assert!(actual.outcomes().eq(batch.outcomes()));
+                    }
+                    assert_eq!(point.first_divergence(&live, &replayed)?, None);
+                    if !driver::step(&mut live)? {
+                        assert!(!driver::step(&mut replayed)?);
+                        break;
+                    }
+                    assert_eq!(
+                        point.first_divergence(&live, &replayed)?,
+                        live.first_divergence(&replayed)?
+                    );
+                    assert!(driver::step(&mut replayed)?);
+                }
+                assert_eq!(parent.checkpoint().as_bytes(), before.as_bytes());
+                assert_eq!(driver::step(&mut parent)?, more);
+                if !more {
+                    break;
+                }
+            }
+            Ok(())
+        })?;
+    }
+    Ok(())
+}

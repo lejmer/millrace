@@ -46,6 +46,19 @@ impl<'plan> SettlementRun<'plan> {
         }
     }
 
+    pub(crate) fn fork(&self) -> Self {
+        Self {
+            ledger: self.ledger.fork(),
+            external: self.external.clone(),
+            conditional: Conditional {
+                notices: self.conditional.notices.clone(),
+                draws: self.conditional.draws.as_ref().map(|d| Box::new(d.fork())),
+            },
+            records: [self.records[self.published].clone(), Record::buffer()],
+            published: 0,
+        }
+    }
+
     pub fn sequence(&self) -> u64 {
         self.records[self.published].sequence
     }
@@ -192,6 +205,7 @@ impl<'a> RecipientView<'a> {
     }
 }
 
+#[derive(Clone)]
 struct Record<'plan> {
     sequence: u64,
     instant: LogicalInstant,

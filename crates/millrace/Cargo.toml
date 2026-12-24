@@ -70,3 +70,7 @@ harness = false
 [[bench]]
 name = "settlement_phases"
 harness = false
+
+[[bench]]
+name = "pairs"
+harness = false

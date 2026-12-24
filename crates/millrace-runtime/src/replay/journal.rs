@@ -52,6 +52,13 @@ impl Journal {
         ]
     }
 
+    /// Only a live, shared allocation proves which cut the suffix follows.
+    /// Independently decoded bytes take the full replay path.
+    pub(super) fn suffix_after(&self, cut: &Checkpoint) -> Option<&[u8]> {
+        let prefix = self.prefix.as_ref()?;
+        std::ptr::eq(prefix.as_bytes(), cut.as_bytes()).then_some(&self.suffix)
+    }
+
     fn require(&self, bytes: usize) -> Result<()> {
         if bytes > self.limit - self.suffix.len() {
             return Err(CheckpointError::Capacity);

@@ -28,6 +28,14 @@ impl<'a> Draws<'a> {
         }
     }
 
+    pub(super) fn fork(&self) -> Self {
+        let mut copy = Self::new(self.plan);
+        copy.cursor = self.cursor;
+        copy.pending.extend_from_slice(&self.pending);
+        copy.latest.extend_from_slice(&self.latest);
+        copy
+    }
+
     #[inline]
     pub fn next(&self) -> Option<LogicalInstant> {
         let rule = &self.plan.advances()[self.pending.first()?.index()];

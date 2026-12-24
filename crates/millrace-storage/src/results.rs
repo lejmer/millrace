@@ -28,6 +28,15 @@ impl ResultBuffer {
         })
     }
 
+    /// Copy typed storage, reserving fresh block views at the original width.
+    pub fn fork(&self) -> Self {
+        Self {
+            capacity: self.capacity,
+            columns: self.columns.clone(),
+            views: Vec::with_capacity(self.columns.len()),
+        }
+    }
+
     pub fn capacity(&self) -> usize {
         self.capacity
     }

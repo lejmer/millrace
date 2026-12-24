@@ -315,3 +315,131 @@ fn host_step(run: &mut ReplayRun<'_>) -> Result<bool, CheckpointError> {
     }
     Ok(true)
 }
+
+#[test]
+fn live_cut_keeps_frozen_and_edited_values_and_counts_mixed_commits() {
+    with_context(false, 1, 0, 1, |context| {
+        let cash = |r: &mut ReplayRun<'_>, n| {
+            r.edit(ColumnId(CASH.0), 0, ScalarValue::Integer(n))
+                .unwrap()
+        };
+        let mut parent = context.start(1, 512).unwrap();
+        parent.activate(ONE).unwrap();
+        assert!(host_step(&mut parent).unwrap()); // joint
+        assert!(host_step(&mut parent).unwrap()); // calendar only
+        cash(&mut parent, 7000);
+        let point = parent.branch_point();
+        assert!(matches!(
+            point.branch(1, 0),
+            Err(CheckpointError::Incompatible("child identity"))
+        ));
+        assert!(matches!(
+            point.branch(2, usize::MAX),
+            Err(CheckpointError::Capacity)
+        ));
+        let mut a = point.branch(2, 256).unwrap();
+        let mut b = context.branch(point.checkpoint(), 2, 256).unwrap();
+        for r in [&mut a, &mut b] {
+            assert_eq!(gap(r), Some(4000));
+            assert!(r.activate(Selection::Sparse(&[1])).is_err());
+            r.activate(ONE).unwrap();
+            assert_eq!(gap(r), Some(3000));
+        }
+        assert_eq!(a.checkpoint().as_bytes(), b.checkpoint().as_bytes());
+        cash(&mut a, 8000);
+        assert_eq!(point.first_divergence(&a, &b).unwrap(), None);
+        a.activate(ONE).unwrap();
+        let check = |a: &ReplayRun<'_>, b: &ReplayRun<'_>| {
+            let full = a.first_divergence(b).unwrap();
+            assert_eq!(point.first_divergence(a, b).unwrap(), full);
+            let d = full.unwrap();
+            assert_eq!(d.commit, 5);
+            d.difference
+        };
+        assert_eq!(check(&a, &b), Difference::End { left_ended: false });
+        b.activate(ONE).unwrap();
+        cash(&mut a, 7000);
+        for r in [&mut a, &mut b] {
+            r.activate(ONE).unwrap();
+            assert!(host_step(r).unwrap());
+        }
+        assert_eq!(gap(&a), gap(&b));
+        assert!(matches!(check(&a, &b), Difference::Input { .. }));
+        assert_eq!(gap(&parent), Some(4000));
+        assert_eq!(
+            point.checkpoint().as_bytes(),
+            parent.checkpoint().as_bytes()
+        );
+
+        let restored = context.restore(&a.checkpoint(), 0).unwrap();
+        let nested = restored.branch_point();
+        let mut x = nested.branch(3, 32).unwrap();
+        let y = nested.branch(4, 0).unwrap();
+        x.activate(ONE).unwrap();
+        let d = nested.first_divergence(&x, &y).unwrap();
+        assert_eq!(d, x.first_divergence(&y).unwrap());
+        assert_eq!(d.unwrap().commit, 8);
+    });
+}
+
+#[test]
+fn equal_ids_lengths_and_final_values_do_not_identify_a_shared_history() {
+    with_context(false, 0, 0, 1, |context| {
+        let make = |n| {
+            let mut r = context.start(1, 128).unwrap();
+            for value in [n, 10] {
+                r.edit(ColumnId(AMOUNT.0), 0, ScalarValue::Integer(value))
+                    .unwrap();
+                r.activate(ONE).unwrap();
+            }
+            r
+        };
+        let parent = make(8);
+        let point = parent.branch_point();
+        let a = point.branch(2, 0).unwrap();
+        let b = make(9).branch_point().branch(2, 0).unwrap();
+        assert_eq!(gap(&a), gap(&b));
+        let diff = point.first_divergence(&a, &b).unwrap();
+        assert_eq!(diff, a.first_divergence(&b).unwrap());
+        assert_eq!(diff.unwrap().commit, 1);
+    });
+}
+
+#[test]
+fn changed_opening_with_unchanged_revisions_requires_full_payment_evidence() {
+    let mut model = scenario::build(timing(0, 1)).unwrap().into_ir();
+    model.checks.clear();
+    let plan = compile_settlement(&model).unwrap();
+    let ledger = model.ledger.as_ref().unwrap();
+    let opening = OpeningBalances::bind(&plan, ledger.currency, ledger.openings()).unwrap();
+    let changed = OpeningBalances::bind(
+        &plan,
+        ledger.currency,
+        ledger
+            .openings()
+            .map(|(id, n)| (id, if id == scenario::BUYER { 0 } else { n })),
+    )
+    .unwrap();
+    let mut a = ReplayContext::new(REV, &opening, None)
+        .unwrap()
+        .start(1, 0)
+        .unwrap();
+    let other = ReplayContext::new(REV, &changed, None).unwrap();
+    let mut b = other.start(1, 0).unwrap();
+    for run in [&mut a, &mut b] {
+        while driver::step(run).unwrap() {}
+    }
+    let cut = a.branch_point();
+    assert!(matches!(
+        other.branch(cut.checkpoint(), 2, 0),
+        Err(CheckpointError::Incompatible(_))
+    ));
+    let left = cut.branch(2, 0).unwrap();
+    let right = b.branch_point().branch(3, 0).unwrap();
+    let diff = cut.first_divergence(&left, &right).unwrap();
+    assert_eq!(diff, left.first_divergence(&right).unwrap());
+    let Difference::Payment(Some(l), Some(r)) = diff.unwrap().difference else {
+        panic!("expected payment")
+    };
+    assert_eq!((l.opening_cash, r.opening_cash), (8000, 0));
+}

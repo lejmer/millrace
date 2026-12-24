@@ -395,6 +395,17 @@ A new capture copies the used history into one contiguous file image.
 Charge the overlap with previous checkpoints and the cost of replaying
 the prefix. See the [capacity measurements](../benchmarks/checkpoints.md).
 
+A [live branch point](restore.md#live-branches-in-m25f) pins the source
+run and one sealed image. Its additional heap cost is the image plus
+shared ownership metadata. The parent still holds its own history.
+Each child copies the current population, the frozen input and published
+result buffers at full capacity, and committed ledger and scheduler state.
+It reserves new scratch and a suffix. The replay state adds one u64 to
+count independent activations. Ordinary settlements need no counter.
+Budget two transient workers for comparison, even on a short suffix.
+[Measurements](../benchmarks/pairs.md) include a case where rebuilding
+from an empty history is cheaper than copying a wide publication.
+
 The [branch probe](../benchmarks/review.md#copying-or-sharing-balances)
 compares contiguous copies with 4 KiB and 64 KiB shared chunks. Start
 with private contiguous columns on writable restore. Share immutable

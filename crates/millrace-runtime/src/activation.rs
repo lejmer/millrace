@@ -84,6 +84,26 @@ impl<'model> Simulation<'model> {
         }
     }
 
+    /// Current inputs may differ from the frozen publication after edits.
+    /// Keep both, but never inherit worker scratch or provisional outputs.
+    pub(crate) fn fork(&self) -> Self {
+        let committed = &self.committed;
+        let latest = &committed.buffers[committed.published];
+        let staged = ResultBuffer::new(self.plan, latest.capacity()).expect("validated capacity");
+        Self {
+            plan: self.plan,
+            program: self.program,
+            worker: self.program.create_worker(),
+            population: self.population.fork(),
+            committed: CommittedBatch {
+                sequence: committed.sequence,
+                buffers: [latest.fork(), staged],
+                published: 0,
+                inputs: committed.inputs.clone(),
+            },
+        }
+    }
+
     pub fn plan(&self) -> &ExecutionPlan {
         self.plan
     }

@@ -76,7 +76,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let snapshot = Checkpoint::load(path, 4096)?;
-    let mut run = context.restore(&snapshot, 512)?;
+    let parent = context.restore(&snapshot, 0)?;
+    let point = parent.branch_point();
+    let mut run = point.branch(3, 512)?;
+    let mut sibling = point.branch(4, 512)?;
     let mut notices = 0;
     while driver::step(&mut run)? {
         let batch = run.settlement().latest().unwrap();
@@ -87,6 +90,9 @@ fn main() -> Result<(), Box<dyn Error>> {
             batch.instant()
         );
     }
+    // The host can inspect continuations without repeating the shared prefix.
+    while driver::step(&mut sibling)? {}
+    assert_eq!(point.first_divergence(&run, &sibling)?, None);
     let mut uninterrupted = context.start(2, 512)?;
     while driver::step(&mut uninterrupted)? {}
     assert_eq!(uninterrupted.first_divergence(&run)?, None);

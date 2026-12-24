@@ -29,6 +29,15 @@ pub struct Population {
 }
 
 impl Population {
+    /// Preserve checked column order and reserve independent view scratch.
+    pub fn fork(&self) -> Self {
+        Self {
+            instances: self.instances.clone(),
+            columns: self.columns.clone(),
+            views: Vec::with_capacity(self.columns.len()),
+        }
+    }
+
     /// Bind columns once, by identity. Values are checked only when selected.
     pub fn new(
         plan: &ExecutionPlan,
@@ -148,6 +157,7 @@ impl Population {
     }
 }
 
+#[derive(Clone)]
 pub struct InputSnapshot {
     instances: Box<[InstanceId]>,
     columns: Vec<(ColumnId, usize, ColumnData)>,

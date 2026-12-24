@@ -31,14 +31,23 @@ impl<'a, 'history> TraceCursor<'a, 'history> {
         commands: Commands<'history>,
         end: u64,
     ) -> Result<Self, CheckpointError> {
-        Ok(Self {
-            state: context.initial()?,
+        Ok(Self::from_state(context, context.initial()?, commands, end))
+    }
+
+    pub(super) fn from_state(
+        context: ReplayContext<'a>,
+        state: State<'a>,
+        commands: Commands<'history>,
+        end: u64,
+    ) -> Self {
+        Self {
+            state,
             plan: context.kernel.map(|k| k.model.plan()),
             commands,
             end,
             capacity: context.kernel.map_or(0, |k| k.capacity),
             rows: Vec::new(),
-        })
+        }
     }
     pub(super) fn into_state(self) -> State<'a> {
         self.state
@@ -71,6 +80,7 @@ impl<'a, 'history> TraceCursor<'a, 'history> {
                 let result = sim
                     .activate(selection(dense))
                     .map_err(CheckpointError::Activation)?;
+                state.independent += 1;
                 (None, Some(result))
             }
             Action::Settlement | Action::Numerical { joint: true, .. } => {
@@ -262,14 +272,22 @@ impl ReplayRun<'_> {
         &self,
         other: &Self,
     ) -> Result<Option<CommitDifference>, CheckpointError> {
-        let mut a = self.trace()?;
-        let mut b = other.trace()?;
+        self.compare_from(other, self.trace()?, other.trace()?, 0)
+    }
+
+    pub(super) fn compare_from(
+        &self,
+        other: &Self,
+        mut a: TraceCursor<'_, '_>,
+        mut b: TraceCursor<'_, '_>,
+        prefix: u64,
+    ) -> Result<Option<CommitDifference>, CheckpointError> {
         let same_origins = same_origins(a.plan, b.plan);
         let x = self.context.opening.plan();
         let y = other.context.opening.plan();
         let check_routes =
             !std::ptr::eq(x, y) && (x.notice_capacity() != 0 || y.notice_capacity() != 0);
-        for commit in 1u64.. {
+        for commit in prefix + 1.. {
             let left = a.next_commit()?;
             let right = b.next_commit()?;
             let instant = |x: &TraceCommit<'_>| x.settlement.as_ref().map(SettlementBatch::instant);

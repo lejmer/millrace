@@ -1,5 +1,6 @@
 /// Append-only set of notice slots. Each summary bit identifies a nonempty
 /// word one level below it. All levels live in one allocation, leaves first.
+#[derive(Clone)]
 pub(super) struct Issued {
     words: Box<[u64]>,
     leaves: usize,

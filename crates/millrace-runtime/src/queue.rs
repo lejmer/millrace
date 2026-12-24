@@ -4,6 +4,7 @@ use millrace_symbols::LogicalInstant;
 
 /// One run over a finite calendar of external occurrences.
 /// Future messages live in the shared plan, never in an agent's inbox.
+#[derive(Clone)]
 pub struct EventQueue<'plan> {
     plan: &'plan SchedulePlan,
     consumed: usize,

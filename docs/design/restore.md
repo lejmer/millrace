@@ -42,11 +42,42 @@ the current selection ignores them.
    prepare one again. The caller must supply a backend that implements
    the exact contract. Restore checks every recorded numerical output
    and replaces the replay worker before live use.
-5. `branch` performs the same validation, records the parent ID,
+5. `ReplayContext::branch` performs the same validation, records the parent ID,
    settlement position and checkpoint checksum, and starts an independent
    suffix. The caller assigns unique IDs across siblings. Branching
    permits authorised future edits under the same plan. A priority or
    calendar change requires a separate experiment.
+
+### Live branches in M2.5f
+
+[BranchPoint](../../crates/millrace-runtime/src/replay/branch.rs)
+borrows a committed run and creates one ordinary checkpoint. Borrowing
+prevents the parent from advancing during reuse. The host can save the
+checkpoint or create children without decoding the prefix. Each child
+inherits the exact pinned context, parent tuple and additional journal
+budget rules of `ReplayContext::branch`. No change to MRCP0001 is needed.
+A live copy trusts the running engine and its prepared kernel. Use
+`restore` for verification, including after loading a file.
+
+Preserve balances, successful deliveries, principal, event positions,
+issued and pending effects, latest records and numerical evidence.
+Copy current inputs separately from the frozen selection. A recorded edit
+can precede the next publication. Allocate fresh private workers, write
+sets, provisional buffers and queue scratch at their checked capacities.
+Unpublished approvals and failed results cannot become child state.
+
+`BranchPoint::first_divergence` skips the common history only if both
+journals still reference this exact sealed allocation and both runs have
+the same revisions, opening binding, prepared model, instance and column
+slices and capacity. A freshly decoded checkpoint, a different cut or a
+different binding uses `ReplayRun::first_divergence` from the start.
+Run IDs, checksums and equal final results alone never authorize reuse.
+Each comparison cursor starts with a private copy and reads only its
+suffix up to the absolute settlement position. The one-based offset
+counts all prior settlements plus independent activations. Joint commits
+count once. Recovery reconstructs that extra counter from the journal.
+Both paths use the same record comparator. Inbox comparisons still replay
+the full reader-visible history.
 
 ### Durable representation
 
@@ -133,7 +164,8 @@ When earlier trace fields agree, a changed scheduled source produces
 `Difference::Observation` at the first affected activation even when
 both input values agree.
 
-`first_divergence` streams two traces. It reports the first different
+`ReplayRun::first_divergence` streams two traces from the opening.
+It reports the first different
 combined commit, both settlement instants when present and the differing
 records. It compares external records, delivered notices, new draw requests,
 loan decisions, each payment decision and its issuance, then numerical

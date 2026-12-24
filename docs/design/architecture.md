@@ -656,6 +656,17 @@ settlement runs and simulations still operate without a journal.
 Accounting exposes committed balances and successful delivery identities
 for verification. Only the runtime can advance the replay cursor.
 
+### Reusing committed work in M2.5f
+
+The runtime owns the [live branch boundary](restore.md#live-branches-in-m25f).
+Storage copies typed columns and fixed-capacity publication buffers.
+Accounting copies a committed book with fresh posting scratch. The
+scheduler owns cursor and pending-effect copies. The backend creates an
+independent worker from the same prepared program. A live branch point
+retains its source by borrow, so it needs no snapshot cache or eviction
+policy. The protocol continues to compare selected decision evidence
+without depending on journal layout or replay state.
+
 ### Scheduled advances in M2.4
 
 An [advance rule](../../crates/millrace-model-ir/src/ledger.rs) names
@@ -805,9 +816,9 @@ is prohibited. If ownership needs to change, revise this contract and the
 | `millrace-bytecode-emitter` | Guarded scheduling, typed instruction selection, liveness and physical register allocation |
 | `millrace-bytecode-verifier` | Register initialisation, bounds, types and control-flow verification |
 | `millrace-vm` | Backend adapter, preparation and vector execution of verified programs |
-| `millrace-storage` | Typed population columns, instance IDs, block views and result buffers. Future relationship indexes, slots and active sets. |
-| `millrace-accounting` | Opening balance binding, ledger state, settlement rules, loan principal, checked postings and reconciliation |
-| `millrace-runtime` | Per-run workers, observation gathering, activation, atomic publication, discrete time, external calendars, conditional notices, guard evaluation and draw requests, fixed-calendar checkpoints, branches, privileged trace and recipient inbox comparisons. Future general scheduling and solver coordination. |
+| `millrace-storage` | Typed population columns, instance IDs, block views, result buffers and private copies for live branches. Future relationship indexes, slots and active sets. |
+| `millrace-accounting` | Opening balance binding, ledger state and committed copies, settlement rules, loan principal, checked postings and reconciliation |
+| `millrace-runtime` | Per-run workers, observation gathering, activation, atomic publication, discrete time, external calendars, conditional notices, guard evaluation and draw requests, fixed-calendar checkpoints, live branches, exact recovery, privileged trace and recipient inbox comparisons. Future general scheduling and solver coordination. |
 | `millrace-expression-evaluator` | Pure, demand-driven evaluation of a plan for one set of bindings, including realised dependencies |
 | `millrace-protocol` | Versioned result views, decision explanations, premise comparisons and JSON export. Future observations and commands. |
 | `millrace` | Public Rust API, assembly, examples and integration tests |

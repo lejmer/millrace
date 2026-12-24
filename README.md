@@ -14,6 +14,8 @@ The textual frontend is planned after the proof of concept.
 The [implementation plan](docs/implementation.md) starts with one fund
 decision and defines three milestones for the proof of concept. It includes
 [acceptance cases](docs/fixtures/rebalance.csv) for the first Rust example.
+M2 is complete. The [architecture reassessment](docs/reviews/m2-closeout.md)
+sets out what the M3 hypothesis generator can rely on.
 
 ## Run the fund model
 
@@ -153,7 +155,8 @@ cargo run --locked --release -p millrace --example replay -- resume target/c7.mr
 The [example](crates/millrace/examples/replay/main.rs) pays C7 at 16:00
 in batch 0 and saves before batch 1. The second process prepares the VM
 at a different width, checks the fund in batch 1, delivers one notice at
-16:02 and compares all commits with an uninterrupted run.
+16:02 and compares two live continuations. It also checks the entire
+history against an uninterrupted run.
 
 Use `ReplayContext::new(revision, &opening, kernel)?` with a pinned opening
 binding, revision IDs and optional numerical binding. Start a `ReplayRun`
@@ -163,6 +166,14 @@ columns through the run or its staged attempt. Capture with `checkpoint()`, then
 checkpoint. Use `restore` to continue or `branch` for an independent child.
 Supply the same validated inputs on reload. The file refers to the model
 and replays its committed prefix, so restore time grows with history.
+
+For several continuations of a live parent, seal once with
+`let point = run.branch_point();` and call `point.branch(id, bytes)?`
+per child. Each gets private writable state. Keep the point to compare
+siblings with `point.first_divergence(&a, &b)?` or save its checkpoint.
+Drop it to advance the parent. Children remain usable. For a single
+fund decision, compare the two projections directly. See the
+[paired measurements](docs/benchmarks/pairs.md) for costs and limits.
 
 Lend `run.settlement().recipient(reader)` to an authorised recipient.
 Keep `run.trace()` and `first_divergence` with the privileged host.

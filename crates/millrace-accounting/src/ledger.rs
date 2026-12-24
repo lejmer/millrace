@@ -73,6 +73,25 @@ impl<'plan> Ledger<'plan> {
         }
     }
 
+    /// Copy the published book with independent posting scratch. The
+    /// unpublished buffer may still contain an abandoned attempt.
+    pub fn fork(&self) -> Self {
+        let buffer = || Vec::with_capacity(self.plan.max_requests());
+        let mut latest = buffer();
+        latest.extend_from_slice(&self.decisions[self.published]);
+        Self {
+            plan: self.plan,
+            balances: self.balances.clone(),
+            settled: self.settled.clone(),
+            cursor: self.cursor,
+            changes: WriteSet::new(self.plan),
+            loans: self.loans.fork(),
+            paid_count: 0,
+            decisions: [latest, buffer()],
+            published: 0,
+        }
+    }
+
     /// Privileged, end-of-batch state for checkpoint verification.
     pub fn balances(&self) -> &[i64] {
         &self.balances

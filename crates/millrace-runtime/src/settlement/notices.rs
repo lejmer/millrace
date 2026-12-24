@@ -9,6 +9,7 @@ use super::issued::Issued;
 
 /// Slots are in delivery order. Issued bits remain readable after commit.
 /// The minimum and count distinguish pending work from earlier deliveries.
+#[derive(Clone)]
 pub(super) struct Notices<'plan> {
     plan: &'plan SettlementPlan,
     issued: Issued,

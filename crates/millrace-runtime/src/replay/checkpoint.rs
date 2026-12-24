@@ -106,6 +106,14 @@ impl ReplayRun<'_> {
 }
 
 impl Checkpoint {
+    pub(super) fn child_lineage(&self, id: u64) -> Result<(u64, u64, u64)> {
+        let m = self.manifest;
+        if id == m.run_id {
+            return Err(CheckpointError::Incompatible("child identity"));
+        }
+        Ok((m.run_id, m.settlements, self.checksum))
+    }
+
     pub fn manifest(&self) -> CheckpointManifest {
         self.manifest
     }
@@ -285,13 +293,10 @@ impl<'a> ReplayContext<'a> {
         child_id: u64,
         additional_bytes: usize,
     ) -> Result<ReplayRun<'a>> {
-        let m = checkpoint.manifest;
-        if child_id == m.run_id {
-            return Err(CheckpointError::Incompatible("child identity"));
-        }
+        let parent = checkpoint.child_lineage(child_id)?;
         let mut child = self.restore(checkpoint, additional_bytes)?;
         child.run_id = child_id;
-        child.parent = Some((m.run_id, m.settlements, checkpoint.checksum));
+        child.parent = Some(parent);
         Ok(child)
     }
 }
