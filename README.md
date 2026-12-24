@@ -23,6 +23,12 @@ exercise the working model and common setup mistakes. The [mandate](#inspect-con
 and threshold examples cover both errors and the open obligation.
 The [paired experiment](#compare-interventions) demonstrates the warning.
 
+The [M3 follow-up](docs/reviews/m3-followup.md) adds resumable search,
+source locations, session-bound research export and reusable comparison
+buffers. Run the support example to see a paused query resume. The
+[measurements](docs/benchmarks/m3-followup.md) compare both search and
+evidence paths.
+
 ## Run the fund model
 
 The workspace pins Rust 1.100.1. From the repository root, run

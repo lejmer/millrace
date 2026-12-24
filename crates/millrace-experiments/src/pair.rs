@@ -14,6 +14,7 @@ use millrace_symbols::{BindingSource, ScalarValue};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PairError {
     PlanMismatch,
+    AccessDenied,
     Start(RunError),
     Activation(ActivationError),
     Comparison(ComparisonError),
@@ -29,10 +30,10 @@ pub struct PairedRun<'a, 'q, 'm> {
     analysis: &'a SupportAnalysis<'q, 'm>,
 }
 
-pub struct Trial<'a, 'q, 'm> {
+pub struct Trial<'a, 'q, 'm, C = DecisionComparison> {
     pub target: Observable,
     pub warning: Option<ExperimentWarning>,
-    pub comparison: DecisionComparison,
+    pub comparison: C,
     pub cases: [DecisionCase; 2],
     pub analysis: &'a SupportAnalysis<'q, 'm>,
 }
@@ -104,6 +105,28 @@ impl<'a> ValidatedExperiment<'a> {
 
 impl<'a, 'q, 'm> PairedRun<'a, 'q, 'm> {
     pub fn run(&mut self, row: usize) -> Result<Trial<'a, 'q, 'm>, PairError> {
+        self.evaluate_pair(row, |a, b, change| a.compare(&b, 0, change))
+    }
+
+    /// The caller can reuse one scratch area across a sweep. A failed
+    /// arm never lends the previous comparison.
+    pub fn run_in<'s>(
+        &mut self,
+        row: usize,
+        scratch: &'s mut millrace_protocol::ComparisonScratch,
+    ) -> Result<Trial<'a, 'q, 'm, &'s DecisionComparison>, PairError> {
+        self.evaluate_pair(row, |a, b, change| a.compare_in(&b, 0, change, scratch))
+    }
+
+    fn evaluate_pair<C>(
+        &mut self,
+        row: usize,
+        compare: impl FnOnce(
+            millrace_protocol::ResultProjection<'_>,
+            millrace_protocol::ResultProjection<'_>,
+            millrace_core::AssumptionId,
+        ) -> Result<C, ComparisonError>,
+    ) -> Result<Trial<'a, 'q, 'm, C>, PairError> {
         let rows = [row];
         let selection = Selection::Sparse(&rows);
         self.baseline
@@ -116,9 +139,8 @@ impl<'a, 'q, 'm> PairedRun<'a, 'q, 'm> {
             .map_err(|e| PairError::Comparison(ComparisonError::Projection(e)))?;
         let b = project_results(&self.changed, RESULT_VERSION)
             .map_err(|e| PairError::Comparison(ComparisonError::Projection(e)))?;
-        let comparison = a
-            .compare(&b, 0, self.experiment.design.change.id)
-            .map_err(PairError::Comparison)?;
+        let comparison =
+            compare(a, b, self.experiment.design.change.id).map_err(PairError::Comparison)?;
         let cases = [self.case(&self.baseline)?, self.case(&self.changed)?];
         Ok(Trial {
             target: self.experiment.design.target,
@@ -174,14 +196,43 @@ impl<'a, 'q, 'm> PairedRun<'a, 'q, 'm> {
     }
 }
 
-impl<'q, 'm> Trial<'_, 'q, 'm> {
-    pub fn record(&self) -> millrace_protocol::ResearchRecord<'_, 'q, 'm> {
-        millrace_protocol::ResearchRecord::Pair(millrace_protocol::ResearchPair {
-            analysis: self.analysis,
-            comparison: &self.comparison,
+impl<'a, 'q, 'm> Trial<'a, 'q, 'm, &DecisionComparison> {
+    pub fn capture(&self) -> Trial<'a, 'q, 'm> {
+        Trial {
             target: self.target,
+            warning: self.warning,
+            comparison: self.comparison.clone(),
             cases: self.cases,
-            no_path: self.warning.is_some(),
-        })
+            analysis: self.analysis,
+        }
+    }
+}
+
+impl<'a, 'q, 'm> PairedRun<'a, 'q, 'm> {
+    /// Bind identity and authority before either arm executes. A caller
+    /// cannot re-label an old Trial or swap its public fields into a record.
+    pub fn run_recorded<'s, 'b>(
+        &mut self,
+        session: &'s millrace_protocol::ResearchSession,
+        row: usize,
+        scratch: &'b mut millrace_protocol::ComparisonScratch,
+    ) -> Result<millrace_protocol::ResearchEnvelope<'s, 'b, 'q, 'm>, PairError>
+    where
+        'a: 'b,
+    {
+        let capture = session.begin().map_err(|_| PairError::AccessDenied)?;
+        let trial = self.run_in(row, scratch)?;
+        capture
+            .capture(millrace_protocol::ResearchRecord::Pair(
+                millrace_protocol::ResearchPair {
+                    analysis: trial.analysis,
+                    comparison: trial.comparison,
+                    target: trial.target,
+                    cases: trial.cases,
+                    no_path: trial.warning.is_some_and(|w| !w.cancelled),
+                    cancelled: trial.warning.is_some_and(|w| w.cancelled),
+                },
+            ))
+            .map_err(|_| PairError::AccessDenied)
     }
 }

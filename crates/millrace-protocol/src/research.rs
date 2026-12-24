@@ -2,6 +2,8 @@
 //! access. A participant projection must never include these records.
 mod analysis;
 mod derivation;
+mod session;
+pub use session::{ResearchCapture, ResearchEnvelope, ResearchSession};
 
 use crate::{
     DecisionComparison, Observable,
@@ -37,16 +39,17 @@ pub struct ResearchPair<'a, 'q, 'm> {
     pub target: Observable,
     pub cases: [DecisionCase; 2],
     pub no_path: bool,
+    pub cancelled: bool,
 }
 
 pub enum ResearchRecord<'a, 'q, 'm> {
     Rejected {
-        error: &'a CompileError,
-        assignments: &'a [(InputId, ScalarValue)],
+        error: CompileError,
+        assignments: Vec<(InputId, ScalarValue)>,
     },
     Aborted {
-        error: &'a EvalError,
-        assignments: &'a [(InputId, ScalarValue)],
+        error: EvalError,
+        assignments: Vec<(InputId, ScalarValue)>,
     },
     Open(&'a ThresholdDerivation<'q, 'm>),
     Observation(&'a SupportAnalysis<'q, 'm>, Observation),
@@ -58,9 +61,8 @@ fn invalid() -> io::Error {
 }
 
 impl ResearchRecord<'_, '_, '_> {
-    /// Write one record. The host supplies revision identities and
-    /// authorised assignment evidence. Discard a partial record on I/O error.
-    pub fn write_json(&self, scope: ResearchScope, mut out: impl Write) -> io::Result<()> {
+    // Only the session can select the header and release this payload.
+    fn write_json(&self, scope: ResearchScope, mut out: impl Write) -> io::Result<()> {
         if scope.audience != Audience::PrivilegedResearch {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
@@ -94,6 +96,9 @@ impl ResearchRecord<'_, '_, '_> {
                 "open_obligation",
             ),
             Self::Observation(..) => ("observation", "", ""),
+            Self::Pair(pair) if pair.cancelled => {
+                ("pair", DiagnosticCode::CancelledDependency.id(), "warning")
+            }
             Self::Pair(pair) if pair.no_path => {
                 ("pair", DiagnosticCode::NoDependencyPath.id(), "warning")
             }
@@ -115,7 +120,7 @@ impl ResearchRecord<'_, '_, '_> {
                     root,
                     reference,
                     reason: ConstraintError::Violation { left, op, right },
-                } = **error
+                } = *error
                 else {
                     return Err(invalid());
                 };
@@ -131,7 +136,7 @@ impl ResearchRecord<'_, '_, '_> {
                     left,
                     op,
                     right,
-                } = **error
+                } = *error
                 else {
                     return Err(invalid());
                 };

@@ -90,7 +90,7 @@ fn main() {
                 )
                 .unwrap()
         });
-        let trial = pair.run(row).unwrap();
+        let mut scratch = millrace::ComparisonScratch::default();
         let scope = millrace::ResearchScope {
             audience: millrace::Audience::PrivilegedResearch,
             model_revision: 1,
@@ -98,24 +98,46 @@ fn main() {
         };
         let mut bytes = Vec::new();
         let proof = derive_threshold(&selection, q, &fixed, 2).unwrap();
-        let open = millrace::ResearchRecord::Open(&proof);
-        open.write_json(scope, &mut bytes).unwrap();
+        let open_host = millrace::ResearchSession::new(scope);
+        let open = millrace::capture_open(&open_host, &proof).unwrap();
+        let host = millrace::ResearchSession::new(millrace::ResearchScope {
+            experiment: 2,
+            ..scope
+        });
+        let region = stats_alloc::Region::new(timing::ALLOCATOR);
+        let record = pair.run_recorded(&host, row, &mut scratch).unwrap();
+        let stats = region.change();
+        println!(
+            "capture calls={} grow={} requested={} retained={}",
+            stats.allocations,
+            stats.reallocations,
+            stats.bytes_allocated,
+            stats.bytes_allocated - stats.bytes_deallocated
+        );
+        open_host.write_json(&open, &mut bytes).unwrap();
         println!("open_bytes={}", bytes.len());
         measure("open_export", true, || {
             bytes.clear();
-            open.write_json(scope, &mut bytes).unwrap();
+            open_host.write_json(&open, &mut bytes).unwrap();
             std::hint::black_box(&bytes);
         });
         bytes.clear();
-        trial.record().write_json(scope, &mut bytes).unwrap();
+        host.write_json(&record, &mut bytes).unwrap();
         println!("record_bytes={}", bytes.len());
         measure("export", true, || {
             bytes.clear();
-            trial.record().write_json(scope, &mut bytes).unwrap();
+            host.write_json(&record, &mut bytes).unwrap();
             std::hint::black_box(&bytes);
         });
+
         for count in [1, 16, 128] {
             println!("pairs={count}");
+            measure("borrowed", true, || {
+                for _ in 0..count {
+                    let trial = std::hint::black_box(pair.run_in(row, &mut scratch).unwrap());
+                    assert_eq!(trial.comparison.first_effect, Some(effect));
+                }
+            });
             measure("activate_compare", false, || {
                 for _ in 0..count {
                     let trial = std::hint::black_box(pair.run(row).unwrap());
@@ -123,5 +145,11 @@ fn main() {
                 }
             });
         }
+        let release = stats_alloc::Region::new(timing::ALLOCATOR);
+        drop(scratch);
+        assert_eq!(
+            release.change().bytes_deallocated,
+            stats.bytes_allocated - stats.bytes_deallocated
+        );
     }
 }

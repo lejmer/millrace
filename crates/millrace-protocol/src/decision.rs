@@ -1,6 +1,6 @@
 use millrace_core::{ColumnId, ExpressionId, InputId, InstanceId, RootId};
 use millrace_execution_ir::{PlanInputSlot, PlanOperand, PlanOperation, PlanStepId};
-use millrace_expression_evaluator::evaluate_plan;
+use millrace_expression_evaluator::ReplayScratch;
 use millrace_expression_ir::{BinaryOperator, OperandIr};
 use millrace_symbols::{AssumptionRef, BindingSource, ScalarValue, ValueType};
 
@@ -51,7 +51,7 @@ pub struct OutputValue {
 }
 
 /// Owned evidence for one occurrence, independent of later commits.
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Decision {
     pub version: u32,
     pub sequence: u64,
@@ -66,16 +66,34 @@ impl ResultProjection<'_> {
     /// Replay one position, including all roots. Refuse to explain any
     /// result whose exact value disagrees with the committed output.
     pub fn explain(&self, position: usize) -> Result<Decision, ProjectionError> {
+        self.explain_with(position, &mut ReplayScratch::default(), None)
+    }
+
+    pub(super) fn explain_with(
+        &self,
+        position: usize,
+        scratch: &mut ReplayScratch,
+        previous: Option<Decision>,
+    ) -> Result<Decision, ProjectionError> {
         let instance = *self
             .instances()
             .get(position)
             .ok_or(ProjectionError::UnknownPosition(position))?;
         let plan = self.plan;
-        let trace = evaluate_plan(plan, |column| {
-            self.batch.input(column).map(|v| at(v, position))
-        })
-        .map_err(ProjectionError::Replay)?;
-        let mut outputs = Vec::with_capacity(plan.outputs().len());
+        let trace = scratch
+            .evaluate(plan, |column| {
+                self.batch.input(column).map(|v| at(v, position))
+            })
+            .map_err(ProjectionError::Replay)?;
+        let (mut outputs, mut inputs, mut steps) = previous
+            .map(|d| (d.outputs, d.inputs, d.steps))
+            .unwrap_or_default();
+        outputs.clear();
+        inputs.clear();
+        steps.clear();
+        outputs.reserve_exact(plan.outputs().len());
+        inputs.reserve_exact(plan.inputs().len());
+        steps.reserve_exact(plan.steps().len());
         for (output, source) in self.outputs().zip(plan.outputs()) {
             let value = at(output.values, position);
             if trace.get(PlanOperand::Result(source.step)) != Some(value) {
@@ -88,7 +106,6 @@ impl ResultProjection<'_> {
                 value,
             });
         }
-        let mut inputs = Vec::with_capacity(plan.inputs().len());
         for (i, input) in plan.inputs().iter().enumerate() {
             if let Some(value) = trace.get(PlanOperand::Input(PlanInputSlot(i))) {
                 let column = match input.binding.source {
@@ -108,7 +125,6 @@ impl ResultProjection<'_> {
             PlanOperand::Input(slot) => OperandIr::Input(plan.inputs()[slot.index()].id),
             PlanOperand::Result(id) => OperandIr::Expression(plan.steps()[id.index()].source),
         };
-        let mut steps = Vec::with_capacity(plan.steps().len());
         for (index, step) in plan.steps().iter().enumerate() {
             let Some(value) = trace.get(PlanOperand::Result(PlanStepId(index))) else {
                 continue;

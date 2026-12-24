@@ -7,48 +7,18 @@ mod research;
 #[path = "../examples/rebalance/threshold.rs"]
 mod threshold;
 
+#[path = "../tests/reference/candidates.rs"]
+mod candidates;
 #[path = "common/measure.rs"]
 mod timing;
-use millrace::{
-    AssumptionCategory, AssumptionContentIr, AssumptionId, AssumptionIr, AssumptionRef,
-    ConstraintIr, ConstraintRole, ConstraintUseIr, OperandIr, PredicateIr, SearchBudget,
-    analyze_supports, derive_threshold, validate_outputs,
-};
+use millrace::{MinimalSearch, SearchBudget, analyze_supports, derive_threshold, validate_outputs};
 use timing::measure;
 
 fn main() {
     let q = threshold::query();
     let fixed = threshold::background(10_000_000, 2500);
     for k in [4, 8, 12, 16] {
-        let mut model = research::build().unwrap();
-        for i in 4..k {
-            let reference = AssumptionRef {
-                id: AssumptionId(400 + i),
-                revision: 1,
-            };
-            model
-                .declare_assumption(AssumptionIr {
-                    reference,
-                    name: "also open".into(),
-                    category: AssumptionCategory::Scenario,
-                    statement: "open".into(),
-                    rationale: "measure independent candidate IDs".into(),
-                    scope: "decision".into(),
-                    origin: file!().into(),
-                    content: AssumptionContentIr::Constraint(ConstraintIr {
-                        guard: None,
-                        predicate: PredicateIr::Holds(OperandIr::Input(fund::OPEN)),
-                    }),
-                })
-                .unwrap();
-            model
-                .attach_constraint(ConstraintUseIr {
-                    root: q.root,
-                    reference,
-                    role: ConstraintRole::Candidate,
-                })
-                .unwrap();
-        }
+        let model = candidates::expanded(k);
         let selection = validate_outputs(model.as_ir(), &[q.root]).unwrap();
         let domain = research::domain(&[1, 2]);
         println!("candidates={k}");
@@ -68,5 +38,15 @@ fn main() {
             report
         });
         println!("regions={}", report.regions().len());
+        let visits = measure("minimal", false, || {
+            let proof = derive_threshold(&selection, q, &fixed, 128).unwrap();
+            let mut search = MinimalSearch::new(proof, domain, research::BUDGET.regions).unwrap();
+            let mut found = 0;
+            let visits = search.advance(1 << k, |_| found += 1);
+            assert!(search.is_complete());
+            assert_eq!(found, 2 * (k - 3));
+            (search, visits)
+        });
+        println!("visited={}", visits.1);
     }
 }

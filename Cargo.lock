@@ -14,6 +14,7 @@ version = "0.1.0"
 dependencies = [
  "millrace-accounting",
  "millrace-assumption-ir",
+ "millrace-assumption-resolver",
  "millrace-backend",
  "millrace-bytecode",
  "millrace-bytecode-emitter",
@@ -163,6 +164,7 @@ dependencies = [
  "millrace-core",
  "millrace-expression-ir",
  "millrace-numerics",
+ "millrace-source",
  "millrace-symbols",
 ]
 
@@ -185,6 +187,7 @@ dependencies = [
  "millrace-diagnostics",
  "millrace-execution-ir",
  "millrace-expression-evaluator",
+ "millrace-expression-ir",
  "millrace-hypotheses",
  "millrace-numerics",
  "millrace-protocol",
@@ -299,6 +302,10 @@ dependencies = [
  "millrace-storage",
  "millrace-symbols",
 ]
+
+[[package]]
+name = "millrace-source"
+version = "0.1.0"
 
 [[package]]
 name = "millrace-storage"

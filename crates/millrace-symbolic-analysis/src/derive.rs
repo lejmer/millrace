@@ -96,6 +96,16 @@ pub struct OpenThreshold<'a> {
 }
 
 impl Diagnostic for OpenThreshold<'_> {
+    fn sites(&self) -> [Option<millrace_diagnostics::DiagnosticSite>; 2] {
+        use millrace_diagnostics::DiagnosticSite::{Expression, Input, Query};
+        [
+            Some(Query(self.root)),
+            Some(match self.predicate.operand {
+                OperandIr::Expression(id) => Expression(id),
+                OperandIr::Input(id) => Input(id),
+            }),
+        ]
+    }
     fn code(&self) -> DiagnosticCode {
         DiagnosticCode::OpenThreshold
     }

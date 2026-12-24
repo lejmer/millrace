@@ -107,6 +107,21 @@ pub enum EvalError {
 }
 
 impl millrace_diagnostics::Diagnostic for EvalError {
+    fn sites(&self) -> [Option<millrace_diagnostics::DiagnosticSite>; 2] {
+        use millrace_diagnostics::DiagnosticSite::{
+            Constraint, Expression, Input, Output, Premise,
+        };
+        match *self {
+            Self::Requirement {
+                root, reference, ..
+            } => [Some(Constraint(root, reference)), Some(Premise(reference))],
+            Self::Arithmetic {
+                root, expression, ..
+            } => [Some(Expression(expression)), Some(Output(root))],
+            Self::InvalidInput { input, .. } => [Some(Input(input)), None],
+            _ => [None, None],
+        }
+    }
     fn code(&self) -> millrace_diagnostics::DiagnosticCode {
         use millrace_diagnostics::DiagnosticCode;
         match self {

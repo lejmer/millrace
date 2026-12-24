@@ -149,7 +149,12 @@ values, unknown targets and scheduled models. A fixed rule change that
 needs recompilation remains available through the two-plan comparison.
 
 Walk the target's value dependencies through the guard and both arms.
-The warning means no structural path in this decision. A reachable path
+`MR-W001` means no structural path in this decision. `MR-W002` means
+all structural paths from the intervention to the selected value cancel
+on successful executions. It recognises subtraction or strict comparison
+of an operand with itself and a guard choosing between identical operands.
+The latter still depends on the common arm. Preserve the structural path
+flag, checked arithmetic and both executions. A reachable path
 can still produce the same result twice. Admission checks can reject the
 trial without computing the target. An intervention on a rule relevant
 only to admission can therefore still produce a no-path warning.
@@ -167,6 +172,13 @@ private sequence counters need not advance together after a failure.
 Only independent single decisions are supported. Stateful continuation
 requires a common committed boundary and the M2 branching contract.
 
+For repeated trials pass caller-owned `ComparisonScratch` to `run_in`.
+A borrowed trial cannot outlive the next mutable use of the scratch.
+Call `capture()` to retain an independent copy. Use `run` for one owned
+result. A single scratch holds two trace buffers and one replay stack
+with its value tables. Drop the scratch to release its high-water capacity
+after a sweep. A failed operation never returns an old comparison.
+
 ## Research records in M3.4
 
 The [writer](../../crates/millrace-protocol/src/research.rs) streams
@@ -180,12 +192,25 @@ Ratios in the evaluated trace use canonical form.
 Every record carries `schema = millrace.research`, `version = 1`,
 `model_revision`, `experiment`, `observer`, `horizon`, `kind` and
 `diagnostics`. The latter contains stable code and outcome pairs. The
-host assigns model and experiment identities and supplies authorised
-assignments for rejected attempts. It must authenticate readers and
-retain the matching catalogue and graph. The audience flag selects the
-projection after that decision. Participant requests fail before writing
-any bytes. The trusted host must keep both projections and any exported
-files separate. There is no transport or access token in this format.
+trusted host authenticates the reader, assigns the revision and experiment
+IDs and creates one [session](../../crates/millrace-protocol/src/research/session.rs)
+per operation. Keep the matching catalogue and graph. The session binds
+the immutable scope before execution. Each new attempt needs a fresh
+session, including after failure. Only the original session can write
+its opaque envelope. Check revocation and identity before each write.
+A participant, another session with identical numbers or a revoked
+grant receives no bytes. Revocation cannot recall earlier writes.
+
+The [host API](../../crates/millrace/src/research.rs) takes the authorised
+input IDs. `compile_research` reads fixed bindings from the failing model.
+`activate_research` copies the selected inputs at the failing physical
+row before the next edit. A successful activation publishes normally.
+`capture_open` and `capture_observation` bind the proof or observation.
+`PairedRun::run_recorded` lends evidence from the same execution through
+the scratch borrow. Call `session.write_json(&envelope, sink)` without
+supplying header fields or assignments. The host retains exclusive
+control of session creation, low-level producer APIs and sink selection.
+The format does not authenticate a remote party or provide transport.
 
 | Kind | Evidence |
 | --- | --- |
@@ -193,7 +218,7 @@ files separate. There is no transport or access token in this format.
 | `aborted` | `MR-R004`, the same comparison evidence, instance and physical row, no publication |
 | `open` | `MR-O001`, query, bindings, unresolved comparison, reason and step budget, null conclusion |
 | `observation` | Complete analysis with per-premise status for the supplied partial observation |
-| `pair` | Optional `MR-W001`, target, structural path flag, both intervention assignments, first effect, prediction and trace for each decision, and the complete supporting analysis |
+| `pair` | Optional `MR-W001` or `MR-W002`, target, structural path flag, both intervention assignments, first effect, prediction and trace for each decision, and the complete supporting analysis |
 
 Each query compares a named output and expression to a typed minimum.
 A binding with `fixed` belongs to the background. The domain names the

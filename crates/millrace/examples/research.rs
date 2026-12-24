@@ -11,10 +11,10 @@ mod threshold;
 mod population;
 
 use millrace::{
-    ActivationError, AssumptionId, AssumptionRef, Audience, BindingSource, BytecodeBackend,
-    ColumnData, ColumnId, ExperimentDesign, Observable, Observation, PreparedModel, Rational,
-    ResearchRecord, ResearchScope, ScalarValue, Selection, Target, analyze_supports,
-    compile_outputs, derive_threshold, validate_experiment, validate_outputs,
+    AssumptionId, AssumptionRef, Audience, BindingSource, BytecodeBackend, ColumnData, ColumnId,
+    ExperimentDesign, Observable, Observation, PreparedModel, Rational, ResearchScope,
+    ResearchSession, ScalarValue, Selection, Target, analyze_supports, compile_outputs,
+    derive_threshold, validate_experiment, validate_outputs,
 };
 use std::error::Error;
 use std::io::{BufWriter, Write};
@@ -23,18 +23,19 @@ const CSV: &str = include_str!("../../../docs/fixtures/rebalance.csv");
 
 fn main() -> Result<(), Box<dyn Error>> {
     let mut out = BufWriter::new(std::io::stdout().lock());
-    let mut emit =
-        |model_revision, experiment, record: ResearchRecord<'_, '_, '_>| -> std::io::Result<()> {
-            record.write_json(
-                ResearchScope {
-                    audience: Audience::PrivilegedResearch,
-                    model_revision,
-                    experiment,
-                },
-                &mut out,
-            )?;
-            writeln!(out)
-        };
+    let session = |model_revision, experiment| {
+        ResearchSession::new(ResearchScope {
+            audience: Audience::PrivilegedResearch,
+            model_revision,
+            experiment,
+        })
+    };
+    let mut emit = |host: &ResearchSession,
+                    record: &millrace::ResearchEnvelope<'_, '_, '_, '_>|
+     -> std::io::Result<()> {
+        host.write_json(record, &mut out)?;
+        writeln!(out)
+    };
     let ratio = |numerator| ScalarValue::Ratio {
         numerator,
         denominator: 100,
@@ -46,15 +47,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some((2, assignments.map(|x| x.1))),
     )?;
     mandate::attach(&mut invalid, false)?;
-    let error = compile_outputs(invalid.as_ir(), &fund::OUTPUTS).unwrap_err();
-    emit(
-        2,
-        1,
-        ResearchRecord::Rejected {
-            error: &error,
-            assignments: &assignments,
-        },
-    )?;
+    let host = session(2, 1);
+    let inputs = assignments.map(|x| x.0);
+    let attempt = millrace::compile_research(&host, invalid.as_ir(), &fund::OUTPUTS, &inputs)?;
+    emit(&host, &attempt.evidence.ok_or("expected rejection")?)?;
 
     let model = research::build()?;
     let plan = compile_outputs(model.as_ir(), &fund::OUTPUTS)?;
@@ -90,19 +86,17 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut run = prepared
         .start(invalid.instances, invalid.columns, 3)
         .map_err(|e| format!("{e:?}"))?;
-    let Some(ActivationError::Evaluation(error)) =
-        run.activate(Selection::Dense { start: 0, count: 3 }).err()
-    else {
-        return Err("expected rejected activation".into());
-    };
+    let host = session(1, 2);
+    let attempt = millrace::activate_research(
+        &host,
+        &mut run,
+        Selection::Dense { start: 0, count: 3 },
+        &inputs,
+    )?;
     assert!(run.latest().is_none());
     emit(
-        1,
-        2,
-        ResearchRecord::Aborted {
-            error: &error,
-            assignments: &assignments,
-        },
+        &host,
+        &attempt.evidence.ok_or("expected aborted activation")?,
     )?;
     drop(run);
 
@@ -111,13 +105,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     let selection = validate_outputs(model.as_ir(), &[q.root])?;
     let derive =
         |limit| derive_threshold(&selection, q, &fixed, limit).map_err(|e| format!("{e:?}"));
-    emit(1, 3, ResearchRecord::Open(&derive(2)?))?;
+    let host = session(1, 3);
+    emit(&host, &millrace::capture_open(&host, &derive(2)?)?)?;
     let report = analyze_supports(derive(128)?, research::domain(&[1, 2]), research::BUDGET)
         .map_err(|e| format!("{e:?}"))?;
+    let host = session(1, 4);
     emit(
-        1,
-        4,
-        ResearchRecord::Observation(&report, Observation::default()),
+        &host,
+        &millrace::capture_observation(&host, &report, Observation::default())?,
     )?;
     for (i, target) in fund::OUTPUTS[..2].iter().enumerate() {
         let data = population::read(CSV)?;
@@ -136,8 +131,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         let mut pair = checked
             .start(&prepared, &report, data.instances, data.columns)
             .map_err(|e| format!("{e:?}"))?;
-        let trial = pair.run(row).map_err(|e| format!("{e:?}"))?;
-        emit(1, 5 + i as u64, trial.record())?;
+        let host = session(1, 5 + i as u64);
+        let mut scratch = millrace::ComparisonScratch::default();
+        let record = pair
+            .run_recorded(&host, row, &mut scratch)
+            .map_err(|e| format!("{e:?}"))?;
+        emit(&host, &record)?;
     }
     out.flush()?;
     Ok(())

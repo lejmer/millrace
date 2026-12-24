@@ -33,6 +33,28 @@ fn main() -> Result<(), Box<dyn Error>> {
                 .collect::<Vec<_>>()
                 .join(", ")
         };
+        // The second query illustrates interruption without claiming a
+        // complete classification from a partial list of minimal supports.
+        let proof = derive_threshold(&selection, q, &fixed, 128).map_err(|e| format!("{e:?}"))?;
+        let mut sparse = millrace::MinimalSearch::new(
+            proof,
+            research::domain(parameters),
+            research::BUDGET.regions,
+        )
+        .map_err(|e| format!("{e:?}"))?;
+        let mut masks = Vec::new();
+        let mut visits = sparse.advance(1, |mask| masks.push(mask));
+        println!(
+            "After one branch the remaining search is {:?}",
+            sparse.frontier()
+        );
+        visits += sparse.advance(research::BUDGET.subsets - 1, |mask| masks.push(mask));
+        if !sparse.is_complete() {
+            return Err(format!("Open branches {:?}", sparse.frontier()).into());
+        }
+        masks.sort_unstable();
+        assert!(report.minimal_supports().eq(masks));
+        println!("Resumed search confirmed the minimal supports in {visits} visits.");
         for mask in report.minimal_supports() {
             println!(
                 "Sufficient for submission under this model with {}",

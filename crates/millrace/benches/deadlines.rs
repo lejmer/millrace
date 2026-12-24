@@ -208,6 +208,83 @@ fn check_retries(opening: &OpeningBalances<'_>, model: &PreparedModel<'_>, n: u6
 #[path = "deadlines/checkpoints.rs"]
 mod checkpoints;
 
+// Isolate the same four verified instructions from staging, evidence
+// capture and settlement. Include validation, gather and publication.
+fn measure_kernel(plan: &ExecutionPlan) {
+    use millrace_backend::{Backend, BatchInputs, Destination, InputColumn, OutputColumn};
+    let program = BytecodeBackend {
+        instruction_limit: 1000,
+    }
+    .prepare(
+        plan,
+        Target {
+            max_lanes: 1.try_into().unwrap(),
+        },
+    )
+    .unwrap();
+    let mut worker = program.create_worker();
+    for fail in [false, true] {
+        let cash = [6_000];
+        let due = [if fail { i64::MIN } else { 10_000 }];
+        let columns = plan
+            .inputs()
+            .iter()
+            .map(|input| {
+                let millrace::BindingSource::Column(id) = input.binding.source else {
+                    panic!()
+                };
+                let values = match input.id {
+                    AMOUNT => &due,
+                    CASH => &cash,
+                    _ => panic!(),
+                };
+                InputColumn {
+                    id,
+                    values: Column::Integer(values),
+                }
+            })
+            .collect::<Vec<_>>();
+        let mut times = [0.; 7];
+        let hot = Region::new(ALLOCATOR);
+        for pass in 0..=times.len() {
+            let start = Instant::now();
+            for _ in 0..100_000 {
+                let mut dst = [-1];
+                let result = worker.evaluate(
+                    black_box(BatchInputs {
+                        instances: &[CHECKER],
+                        columns: &columns,
+                        selection: Selection::Dense { start: 0, count: 1 },
+                    }),
+                    &mut [OutputColumn {
+                        root: SHORTFALL,
+                        values: Destination::Integer(&mut dst),
+                    }],
+                );
+                if fail {
+                    assert!(matches!(
+                        result,
+                        Err(EvalError::Arithmetic {
+                            reason: ArithmeticError::Overflow,
+                            ..
+                        })
+                    ));
+                    assert_eq!(dst, [-1]);
+                } else {
+                    result.unwrap();
+                    assert_eq!(dst, [4000]);
+                }
+            }
+            if pass != 0 {
+                times[pass - 1] = start.elapsed().as_secs_f64() * 1e4;
+            }
+        }
+        assert_eq!(hot.change(), Stats::default());
+        times.sort_by(f64::total_cmp);
+        println!("kernel overflow={fail} ns/check={times:.2?}");
+    }
+}
+
 fn main() {
     println!(
         "expression={} input={} operand={} step={} instruction={} source={}",
@@ -263,6 +340,9 @@ fn main() {
         let control = host::unscheduled(m);
         let expression = compile_output(&control, SHORTFALL).unwrap();
         let prepared = prepare(&expression, 1);
+        if n == 100_000 {
+            measure_kernel(&expression);
+        }
         measure::<false>(&opening, &prepared, n);
         measure::<true>(&opening, &prepared, n);
         check_retries(&opening, &prepared, n);

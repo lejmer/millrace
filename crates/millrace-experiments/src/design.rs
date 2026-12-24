@@ -28,6 +28,19 @@ pub enum ExperimentError {
 }
 
 impl Diagnostic for ExperimentError {
+    fn sites(&self) -> [Option<millrace_diagnostics::DiagnosticSite>; 2] {
+        use millrace_diagnostics::DiagnosticSite::{Input, Output, Premise};
+        let site = match *self {
+            Self::UnknownTarget(root) | Self::BooleanTarget(root) => Output(root),
+            Self::ConflictingInstructions(r)
+            | Self::DuplicateHold(r)
+            | Self::UnknownRevision(r)
+            | Self::FixedBinding(r) => Premise(r),
+            Self::SharedColumn(_, id) => Input(id),
+            Self::InvalidReplacement(_) | Self::ScheduledDecision => return [None, None],
+        };
+        [Some(site), None]
+    }
     fn code(&self) -> DiagnosticCode {
         DiagnosticCode::InvalidExperiment
     }
@@ -35,12 +48,23 @@ impl Diagnostic for ExperimentError {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ExperimentWarning {
+    /// A structural path exists but cannot affect a successful output.
+    pub cancelled: bool,
     pub change: AssumptionRef,
     pub target: Observable,
 }
 impl Diagnostic for ExperimentWarning {
+    fn sites(&self) -> [Option<millrace_diagnostics::DiagnosticSite>; 2] {
+        use millrace_diagnostics::DiagnosticSite::{Intervention, Output};
+        let (Observable::Value(root) | Observable::Positive(root)) = self.target;
+        [Some(Intervention(root, self.change)), Some(Output(root))]
+    }
     fn code(&self) -> DiagnosticCode {
-        DiagnosticCode::NoDependencyPath
+        if self.cancelled {
+            DiagnosticCode::CancelledDependency
+        } else {
+            DiagnosticCode::NoDependencyPath
+        }
     }
 }
 
@@ -130,27 +154,54 @@ pub fn validate_experiment<'a>(
 
     // Follow every possible value path, including guard and both arms.
     // A requirement can reject a row but does not compute this observable.
+    use millrace_expression_ir::BinaryOperator::{Greater, Subtract};
+    // Keep structural reachability even across exact cancellation. This
+    // describes values on successful runs and never elides a VM operation.
+    #[derive(Clone, Copy, Eq, PartialEq, Ord, PartialOrd)]
+    enum Path {
+        Absent,
+        Cancelled,
+        Possible,
+    }
     let mut affected = Vec::with_capacity(output.step.index() + 1);
     for step in &plan.steps()[..=output.step.index()] {
         let path = |op| match op {
             PlanOperand::Input(slot) => {
-                plan.inputs()[slot.index()].assumption == Some(design.change)
+                if plan.inputs()[slot.index()].assumption == Some(design.change) {
+                    Path::Possible
+                } else {
+                    Path::Absent
+                }
             }
             PlanOperand::Result(id) => affected[id.index()],
         };
         let depends = match step.operation {
-            PlanOperation::Zero(_) | PlanOperation::One => false,
+            PlanOperation::Zero(_) | PlanOperation::One => Path::Absent,
             PlanOperation::Floor(v) => path(v),
-            PlanOperation::Binary { left, right, .. } => path(left) || path(right),
+            PlanOperation::Binary {
+                op: Subtract | Greater,
+                left,
+                right,
+            } if left == right => path(left).min(Path::Cancelled),
+            PlanOperation::Binary { left, right, .. } => path(left).max(path(right)),
             PlanOperation::Branch {
                 guard,
                 when_true,
                 when_false,
-            } => path(guard) || path(when_true) || path(when_false),
+            } => {
+                let condition = if when_true == when_false {
+                    path(guard).min(Path::Cancelled)
+                } else {
+                    path(guard)
+                };
+                condition.max(path(when_true)).max(path(when_false))
+            }
         };
         affected.push(depends);
     }
-    let warning = (!affected[output.step.index()]).then_some(ExperimentWarning {
+    let dependency = affected[output.step.index()];
+    let warning = (dependency != Path::Possible).then_some(ExperimentWarning {
+        cancelled: dependency == Path::Cancelled,
         change: design.change,
         target: design.target,
     });

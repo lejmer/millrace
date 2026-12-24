@@ -1,7 +1,7 @@
 use crate::{NumberDomain, Unit, ValueType};
 use millrace_core::{AssumptionId, ColumnId};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct AssumptionRef {
     pub id: AssumptionId,
     pub revision: u32,

@@ -15,6 +15,7 @@ millrace-core.workspace = true
 millrace-diagnostics.workspace = true
 millrace-execution-ir.workspace = true
 millrace-expression-evaluator.workspace = true
+millrace-expression-ir.workspace = true
 millrace-hypotheses.workspace = true
 millrace-numerics.workspace = true
 millrace-protocol.workspace = true

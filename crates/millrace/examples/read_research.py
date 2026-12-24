@@ -95,6 +95,9 @@ def main():
     if not __debug__:
         raise RuntimeError("run the acceptance reader with assertions enabled")
     rejected, aborted, opened, partial, warned, normal = map(decode, sys.stdin)
+    records = (rejected, aborted, opened, partial, warned, normal)
+    assert [r["model_revision"] for r in records] == ["2", "1", "1", "1", "1", "1"]
+    assert [r["experiment"] for r in records] == list(map(str, range(1, 7)))
     assert [r["diagnostics"] for r in (rejected, aborted, opened, warned)] == [
         [{"code": code, "outcome": kind}]
         for code, kind in [("MR-C005", "compile_error"), ("MR-R004", "runtime_error"),
@@ -103,6 +106,8 @@ def main():
     assert rejected["run"] is None and not rejected["plan_created"]
     assert not aborted["published"] and aborted["instance"] == "3"
     for r in (rejected, aborted):
+        assert [x["input"] for x in r["assignments"]] == ["2", "3"]
+        assert [exact(x["value"]) for x in r["assignments"]] == [Fraction(4, 5), Fraction(1, 2)]
         assert sum(exact(x["value"]) for x in r["assignments"]) == exact(r["left"]) == Fraction(13, 10)
         assert exact(r["right"]) == 1 and r["op"] == "le"
     assert opened["conclusion"] is None

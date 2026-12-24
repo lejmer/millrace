@@ -248,6 +248,10 @@ The [M3 exit controls](../benchmarks/m3-review.md) also measure early
 rejection, proof growth, paired interventions and all four diagnostic
 exports. Compare old workloads separately to identify regressions
 even when a model uses none of the new checks.
+The [M3 follow-up](../benchmarks/m3-followup.md) isolates the verified
+kernel and overflow path, tracks source map allocations and compares
+borrowed trials and sparse support search with their owned and dense
+controls.
 Apply the [cost contracts](storage.md) to compare shared and private
 costs across revisions. Parallel replay and viewer workloads remain
 design targets.
