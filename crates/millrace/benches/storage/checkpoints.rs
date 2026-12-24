@@ -21,7 +21,7 @@ fn advance(run: &mut ReplayRun<'_>, through: u64) -> (usize, usize) {
     let mut requests = 0;
     let mut notices = 0;
     while let Some(attempt) = run.stage_next(through).unwrap() {
-        let batch = attempt.commit();
+        let batch = attempt.commit().unwrap();
         for outcome in batch.outcomes() {
             black_box(outcome);
             requests += 1;
@@ -120,6 +120,7 @@ pub(super) fn run() {
                     &opening,
                     None,
                 )
+                .unwrap()
             });
             assert_eq!(setup, Stats::default());
             let mut parent = context.start(1, 0).unwrap();

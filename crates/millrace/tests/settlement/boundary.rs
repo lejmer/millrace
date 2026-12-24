@@ -82,7 +82,7 @@ fn successful_delivery_and_closed_batch_reconstruct_pending_notices() {
     );
     let plan = compile_settlement(&ir).unwrap();
     let opening = bind(&plan, &ir);
-    let context = ReplayContext::new(REV, &opening, None);
+    let context = ReplayContext::new(REV, &opening, None).unwrap();
     let mut history = context.start(1, 0).unwrap();
     let mut run = start(&plan, &ir);
     let mut paid = BTreeMap::new();
@@ -104,7 +104,7 @@ fn successful_delivery_and_closed_batch_reconstruct_pending_notices() {
             }
         }
         last = Some(instant);
-        history.stage_next(5).unwrap().unwrap().commit();
+        history.stage_next(5).unwrap().unwrap().commit().unwrap();
         let recovered = context.restore(&history.checkpoint(), 0).unwrap();
         check_frontier(&ir, recovered.settlement(), &paid, last);
         assert_eq!(cash(recovered.settlement()), cash(&run));
@@ -139,10 +139,10 @@ fn restored_mixed_batch_preserves_privileged_and_recipient_order() {
     let ir = mixed_due_model();
     let plan = compile_settlement(&ir).unwrap();
     let opening = bind(&plan, &ir);
-    let context = ReplayContext::new(REV, &opening, None);
+    let context = ReplayContext::new(REV, &opening, None).unwrap();
     let mut run = context.start(1, 0).unwrap();
     for _ in 0..5 {
-        run.stage_next(5).unwrap().unwrap().commit();
+        run.stage_next(5).unwrap().unwrap().commit().unwrap();
     }
     let snapshot = run.checkpoint();
     let mut recovered = context.restore(&snapshot, 0).unwrap();
@@ -180,7 +180,7 @@ fn restored_mixed_batch_preserves_privileged_and_recipient_order() {
     );
     for r in [&mut run, &mut recovered] {
         while let Some(batch) = r.stage_next(9).unwrap() {
-            batch.commit();
+            batch.commit().unwrap();
         }
         assert_eq!(r.checkpoint().manifest().external_batches, 5);
         assert_eq!(r.settlement().sequence(), 7);
@@ -188,7 +188,9 @@ fn restored_mixed_batch_preserves_privileged_and_recipient_order() {
     assert_eq!(run.first_divergence(&recovered).unwrap(), None);
     let changed = ReplayRevision { calendar: 4, ..REV };
     assert!(matches!(
-        ReplayContext::new(changed, &opening, None).restore(&snapshot, 0),
+        ReplayContext::new(changed, &opening, None)
+            .unwrap()
+            .restore(&snapshot, 0),
         Err(CheckpointError::Incompatible("authored revisions"))
     ));
     let ledger = ir.ledger.as_ref().unwrap();
@@ -199,7 +201,9 @@ fn restored_mixed_batch_preserves_privileged_and_recipient_order() {
     )
     .unwrap();
     assert!(matches!(
-        ReplayContext::new(REV, &other, None).restore(&snapshot, 0),
+        ReplayContext::new(REV, &other, None)
+            .unwrap()
+            .restore(&snapshot, 0),
         Err(CheckpointError::Incompatible("initial data or capacity"))
     ));
 }
@@ -223,20 +227,20 @@ fn priority_intervention_reports_first_changed_use_after_common_prefix() {
     let pb = compile_settlement(&b).unwrap();
     let oa = bind(&pa, &a);
     let ob = bind(&pb, &b);
-    let ca = ReplayContext::new(REV, &oa, None);
-    let cb = ReplayContext::new(REV, &ob, None);
+    let ca = ReplayContext::new(REV, &oa, None).unwrap();
+    let cb = ReplayContext::new(REV, &ob, None).unwrap();
     let mut left = ca.start(1, 0).unwrap();
     let mut right = cb.start(2, 0).unwrap();
-    left.stage_next(0).unwrap().unwrap().commit();
-    right.stage_next(0).unwrap().unwrap().commit();
+    left.stage_next(0).unwrap().unwrap().commit().unwrap();
+    right.stage_next(0).unwrap().unwrap().commit().unwrap();
     assert_eq!(left.first_divergence(&right).unwrap(), None);
     assert!(cb.restore(&left.checkpoint(), 0).is_err());
-    left.stage_next(1).unwrap().unwrap().commit();
+    left.stage_next(1).unwrap().unwrap().commit().unwrap();
     assert!(matches!(
         left.first_divergence(&right).unwrap().unwrap().difference,
         Difference::End { left_ended: false }
     ));
-    right.stage_next(1).unwrap().unwrap().commit();
+    right.stage_next(1).unwrap().unwrap().commit().unwrap();
     let report = left.first_divergence(&right).unwrap().unwrap();
     assert_eq!(
         (report.commit, report.left_at, report.right_at),

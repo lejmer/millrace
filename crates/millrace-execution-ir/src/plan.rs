@@ -74,6 +74,7 @@ pub struct ExecutionPlan {
     inputs: Box<[PlanInput]>,
     steps: Box<[PlanStep]>,
     outputs: Box<[PlanOutput]>,
+    check: Option<Box<CheckPlan>>,
 }
 
 impl ExecutionPlan {
@@ -110,12 +111,51 @@ impl ExecutionPlan {
             inputs,
             steps,
             outputs,
+            check: None,
         })
+    }
+
+    /// Attach a checked schedule without changing the backend's column ABI.
+    pub fn with_check(mut self, check: CheckPlan) -> Option<Self> {
+        let mut columns = millrace_core::InlineIndex::default();
+        let mut reads = check.reads.iter();
+        for (i, input) in self.inputs.iter().enumerate() {
+            if let BindingSource::Column(column) = input.binding.source {
+                if columns.get(column).is_some() {
+                    return None;
+                }
+                columns.insert(column, ());
+                let read = reads.next()?;
+                if read.input.index() != i
+                    || column != read.column
+                    || matches!(
+                        read.source,
+                        millrace_symbols::ObservationSource::PreBalance(_)
+                    ) != read.account.is_some()
+                {
+                    return None;
+                }
+            }
+        }
+        if self.outputs.len() != 1 || reads.next().is_some() {
+            return None;
+        }
+        self.check = Some(Box::new(check));
+        Some(self)
+    }
+
+    pub fn check(&self) -> Option<&CheckPlan> {
+        self.check.as_deref()
     }
 
     /// Retained heap capacity of the plan tables, excluding allocator metadata.
     pub fn allocated_bytes(&self) -> usize {
-        size_of_val(self.inputs()) + size_of_val(self.steps()) + size_of_val(self.outputs())
+        size_of_val(self.inputs())
+            + size_of_val(self.steps())
+            + size_of_val(self.outputs())
+            + self
+                .check()
+                .map_or(0, |c| size_of_val(c) + size_of_val(&*c.reads))
     }
 
     pub fn inputs(&self) -> &[PlanInput] {
@@ -167,4 +207,22 @@ impl ExecutionPlan {
         }
         Ok(())
     }
+}
+
+/// One read per distinct physical column in first-use order.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ReadPlan {
+    pub input: PlanInputSlot,
+    pub column: ColumnId,
+    pub source: millrace_symbols::ObservationSource,
+    pub account: Option<crate::AccountSlot>,
+}
+
+#[derive(Debug, Eq, PartialEq)]
+pub struct CheckPlan {
+    pub reader: millrace_core::InstanceId,
+    pub inbox: millrace_core::InboxId,
+    pub sender: millrace_core::InstanceId,
+    pub currency: millrace_symbols::Currency,
+    pub reads: Box<[ReadPlan]>,
 }

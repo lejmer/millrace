@@ -15,10 +15,20 @@ pub enum InputIr {
 /// expression. The maps describe declarations, including unresolved references.
 #[derive(Debug, Default)]
 pub struct ModelIr {
+    pub checks: BTreeMap<RootId, CheckIr>,
     pub ledger: Option<crate::LedgerIr>,
     pub schedule: crate::ScheduleIr,
     pub assumptions: AssumptionCatalogue,
     pub inputs: BTreeMap<InputId, InputIr>,
     pub expressions: BTreeMap<ExpressionId, ExpressionIr>,
     pub roots: BTreeMap<RootId, ExpressionId>,
+}
+
+/// One activation per delivery to this single-valued inbox. Each reachable
+/// column input needs an explicit origin. Fixed inputs retain their bindings.
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub struct CheckIr {
+    pub reader: millrace_core::InstanceId,
+    pub inbox: millrace_core::InboxId,
+    pub inputs: BTreeMap<InputId, millrace_symbols::ObservationSource>,
 }

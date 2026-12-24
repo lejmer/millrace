@@ -2,11 +2,11 @@
 use std::error::Error;
 
 use millrace::{
-    AccountId, AccountIr, BinaryOperator, BytecodeBackend, ClaimId, ClaimIr, Column, ColumnData,
-    ColumnId, Currency, DeliveryId, DeliveryIr, DeliveryPlan, Destination, EventPayload, EventType,
-    ExpressionId, ExpressionIr, InboxId, InboxIr, InboxPolicy, InputId, InstanceId, LedgerIr,
-    LogicalInstant, ModelBuilder, NoticeIr, OccurrenceId, OccurrenceIr, OpeningBalances, OperandIr,
-    PreparedModel, QuantityType, RootId, Selection, SettlementRun, Simulation, Target, Unit,
+    AccountId, AccountIr, BinaryOperator, BytecodeBackend, CheckIr, ClaimId, ClaimIr, Column,
+    Currency, DeliveryId, DeliveryIr, EventPayload, EventType, ExpressionId, ExpressionIr, InboxId,
+    InboxIr, InboxPolicy, InputId, InstanceId, LedgerIr, LogicalInstant, ModelBuilder, NoticeIr,
+    NumericalBinding, ObservationSource, OccurrenceId, OccurrenceIr, OpeningBalances, OperandIr,
+    PreparedModel, QuantityType, ReplayContext, ReplayRevision, RootId, Target, Unit,
     compile_output, compile_settlement,
 };
 
@@ -33,17 +33,6 @@ pub(crate) fn sek(minor_units: i64) -> EventPayload {
         currency: Currency::SEK,
         minor_units,
     }
-}
-
-pub(crate) fn amount(report: &DeliveryPlan) -> i64 {
-    let EventPayload::Money {
-        currency: Currency::SEK,
-        minor_units,
-    } = report.payload
-    else {
-        unreachable!("checked SEK inbox")
-    };
-    minor_units
 }
 
 pub struct Timing {
@@ -168,7 +157,19 @@ pub(crate) fn build(timing: Timing) -> Result<ModelBuilder, Box<dyn Error>> {
             OperandIr::Expression(gap),
         ),
     )?;
-    model.declare_output(SHORTFALL, result)?;
+    model.declare_check(
+        SHORTFALL,
+        result,
+        CheckIr {
+            reader: CHECKER,
+            inbox: DUE,
+            inputs: [
+                (CASH, ObservationSource::PreBalance(FUND)),
+                (AMOUNT, ObservationSource::DeliveredMoney),
+            ]
+            .into(),
+        },
+    )?;
     Ok(model)
 }
 
@@ -179,37 +180,6 @@ pub struct Observation {
     pub fund_ore: i64,
     pub outstanding_ore: i64,
     pub notice_at: LogicalInstant,
-}
-
-pub(crate) fn bind_checker<'a>(
-    model: &'a PreparedModel<'_>,
-    cash: i64,
-    due: i64,
-) -> Result<Simulation<'a>, Box<dyn Error>> {
-    Ok(model
-        .start(
-            vec![CHECKER],
-            [
-                (ColumnId(CASH.0), ColumnData::Integer(Box::new([cash]))),
-                (ColumnId(AMOUNT.0), ColumnData::Integer(Box::new([due]))),
-            ],
-            1,
-        )
-        .map_err(|e| format!("binding failed {e:?}"))?)
-}
-
-pub(crate) fn load_checker(
-    run: &mut Simulation<'_>,
-    cash: i64,
-    due: i64,
-) -> Result<(), Box<dyn Error>> {
-    for (id, value) in [(CASH, cash), (AMOUNT, due)] {
-        let Some(Destination::Integer([slot])) = run.input_mut(ColumnId(id.0)) else {
-            return Err("invalid checker column".into());
-        };
-        *slot = value;
-    }
-    Ok(())
 }
 
 pub fn evaluate(timing: Timing) -> Result<Observation, Box<dyn Error>> {
@@ -228,32 +198,38 @@ pub fn evaluate(timing: Timing) -> Result<Observation, Box<dyn Error>> {
     .map_err(|e| format!("preparation failed {e:?}"))?;
     let ledger = model.as_ir().ledger.as_ref().ok_or("missing ledger")?;
     let opening = OpeningBalances::bind(&plan, ledger.currency, ledger.openings())?;
-    let mut queue = SettlementRun::new(&opening);
-    let mut checker = bind_checker(&prepared, 0, 0)?;
-    let mut shortfall = None;
+    let context = ReplayContext::new(
+        ReplayRevision {
+            model: 1,
+            calendar: 1,
+            data: 1,
+        },
+        &opening,
+        Some(NumericalBinding {
+            model: &prepared,
+            instances: &[CHECKER],
+            columns: &[],
+            capacity: 1,
+        }),
+    )?;
+    let mut run = context.start(1, 16)?;
     let mut notice_at = None;
-    while let Some(batch) = queue.stage_next(u64::MAX)? {
-        let committed = if let Some(deadline) = batch.inbox(CHECKER, DUE).next() {
-            let cash = batch.balance(CHECKER, FUND).ok_or("no balance access")?;
-            load_checker(&mut checker, cash, amount(&deadline))?;
-            let (committed, result) = batch
-                .stage_check(&mut checker, Selection::Dense { start: 0, count: 1 })
-                .map_err(|e| format!("check failed {e:?}"))?
-                .commit();
-            let Some(Column::Integer([gap])) = result.column(SHORTFALL) else {
-                return Err("missing shortfall".into());
-            };
-            shortfall = Some(*gap);
-            committed
-        } else {
-            batch.commit()
-        };
+    while let Some(attempt) = run.stage_next(u64::MAX)? {
+        let committed = attempt.commit()?;
         if let Some(notice) = committed.inbox(POLICY, NOTICE).next() {
             notice_at = Some(notice.available);
         }
     }
+    let queue = run.settlement();
+    let Some(Column::Integer([gap])) = run
+        .simulation()
+        .and_then(|s| s.latest())
+        .and_then(|r| r.column(SHORTFALL))
+    else {
+        return Err("missing shortfall".into());
+    };
     Ok(Observation {
-        shortfall_ore: shortfall.ok_or("missing check")?,
+        shortfall_ore: *gap,
         buyer_ore: queue.balance(LEDGER, BUYER).ok_or("missing buyer")?,
         fund_ore: queue.balance(LEDGER, FUND).ok_or("missing fund")?,
         outstanding_ore: queue.outstanding(C7).ok_or("missing C7")?,

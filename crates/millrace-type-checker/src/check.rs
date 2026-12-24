@@ -13,6 +13,7 @@ pub struct ValidatedModelSelection<'a> {
     graph: ExpressionDependencyGraph<'a>,
     bindings: Vec<ResolvedInput>,
     types: Vec<ValueType>,
+    check: Option<crate::ResolvedCheck>,
 }
 
 impl<'a> ValidatedModelSelection<'a> {
@@ -27,6 +28,10 @@ impl<'a> ValidatedModelSelection<'a> {
     }
 
     #[inline]
+    pub fn check(&self) -> Option<&crate::ResolvedCheck> {
+        self.check.as_ref()
+    }
+
     pub fn expression_types(&self) -> &[ValueType] {
         &self.types
     }
@@ -86,6 +91,7 @@ pub fn type_check_selection(
         bindings.push(input);
     }
 
+    let check = crate::observation::resolve_check(&graph, &bindings)?;
     let mut types = Vec::with_capacity(graph.definitions().len());
     for node in graph.definitions() {
         let lookup = |operand| match operand {
@@ -111,6 +117,7 @@ pub fn type_check_selection(
     Ok(ValidatedModelSelection {
         graph,
         bindings,
+        check,
         types,
     })
 }

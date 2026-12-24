@@ -33,15 +33,20 @@ fn timing(payment: u32, check: u32) -> Timing {
 }
 
 fn with_context<T>(
+    scheduled: bool,
     payment: u32,
     check: u32,
     width: usize,
     work: impl FnOnce(ReplayContext<'_>) -> T,
 ) -> T {
     let model = scenario::build(timing(payment, check)).unwrap();
-    let plan = compile_settlement(model.as_ir()).unwrap();
-    let expression = compile_output(model.as_ir(), SHORTFALL).unwrap();
-    let ledger = model.as_ir().ledger.as_ref().unwrap();
+    let mut model = model.into_ir();
+    if !scheduled {
+        model.checks.clear();
+    }
+    let plan = compile_settlement(&model).unwrap();
+    let expression = compile_output(&model, SHORTFALL).unwrap();
+    let ledger = model.ledger.as_ref().unwrap();
     let opening = OpeningBalances::bind(&plan, ledger.currency, ledger.openings()).unwrap();
     let prepared = PreparedModel::prepare(
         &expression,
@@ -54,16 +59,19 @@ fn with_context<T>(
     )
     .unwrap();
     let columns = [CASH, AMOUNT].map(|id| (ColumnId(id.0), ColumnData::Integer(Box::new([0]))));
-    work(ReplayContext::new(
-        REV,
-        &opening,
-        Some(NumericalBinding {
-            model: &prepared,
-            instances: &[CHECKER],
-            columns: &columns,
-            capacity: 1,
-        }),
-    ))
+    work(
+        ReplayContext::new(
+            REV,
+            &opening,
+            Some(NumericalBinding {
+                model: &prepared,
+                instances: &[CHECKER],
+                columns: if scheduled { &[] } else { &columns },
+                capacity: 1,
+            }),
+        )
+        .unwrap(),
+    )
 }
 
 fn gap(run: &ReplayRun<'_>) -> Option<i64> {
@@ -77,7 +85,7 @@ fn gap(run: &ReplayRun<'_>) -> Option<i64> {
 fn recover_every_cut_with_new_plans_workers_and_identical_immediate_views() {
     for (pay, check) in [(0, 1), (0, 0), (1, 0)] {
         let expected = scenario::evaluate(timing(pay, check)).unwrap();
-        let cuts = with_context(pay, check, 1, |context| {
+        let cuts = with_context(true, pay, check, 1, |context| {
             let mut run = context.start(1, 141).unwrap();
             let mut cuts = Vec::new();
             loop {
@@ -88,7 +96,7 @@ fn recover_every_cut_with_new_plans_workers_and_identical_immediate_views() {
             }
             cuts
         });
-        with_context(pay, check, 64, |context| {
+        with_context(true, pay, check, 64, |context| {
             let mut reference = context.start(2, 141).unwrap();
             while driver::step(&mut reference).unwrap() {}
             for (index, bytes) in cuts.iter().enumerate() {
@@ -136,7 +144,7 @@ fn recover_every_cut_with_new_plans_workers_and_identical_immediate_views() {
 
 #[test]
 fn overflow_abandonment_and_full_journal_never_publish_half_a_batch() {
-    with_context(0, 0, 1, |context| {
+    with_context(false, 0, 0, 1, |context| {
         let mut run = context.start(11, 256).unwrap();
         let mut attempted = run.stage_next(DEADLINE).unwrap().unwrap();
         attempted
@@ -183,7 +191,7 @@ fn overflow_abandonment_and_full_journal_never_publish_half_a_batch() {
             assert_eq!(retry.checkpoint().as_bytes(), prior.as_bytes());
             assert_eq!(retry.settlement().balance(CHECKER, FUND), Some(6000));
         }
-        assert!(driver::step(&mut retry).unwrap());
+        assert!(host_step(&mut retry).unwrap());
         assert_eq!(gap(&retry), Some(4000));
         assert_eq!(retry.settlement().pending(), 1);
     });
@@ -191,9 +199,9 @@ fn overflow_abandonment_and_full_journal_never_publish_half_a_batch() {
 
 #[test]
 fn siblings_retain_frozen_explanations_and_report_first_changed_input() {
-    with_context(0, 0, 1, |context| {
+    with_context(false, 0, 0, 1, |context| {
         let mut parent = context.start(7, 512).unwrap();
-        driver::step(&mut parent).unwrap();
+        host_step(&mut parent).unwrap();
         let before = parent.checkpoint();
         let explain = |r: &ReplayRun<'_>| {
             project_results(r.simulation().unwrap(), RESULT_VERSION)
@@ -232,7 +240,7 @@ fn siblings_retain_frozen_explanations_and_report_first_changed_input() {
             .restore(&Checkpoint::from_bytes(fork.as_bytes()).unwrap(), 0)
             .unwrap();
         assert_eq!(gap(&continued), Some(0));
-        assert!(driver::step(&mut continued).unwrap());
+        assert!(host_step(&mut continued).unwrap());
         assert_eq!(b.settlement().pending(), 1);
         assert_eq!(gap(&b), Some(4000));
     });
@@ -240,7 +248,7 @@ fn siblings_retain_frozen_explanations_and_report_first_changed_input() {
 
 #[test]
 fn reject_torn_files_stale_plans_and_wrong_revisions_without_replacing_a_good_file() {
-    let snapshot = with_context(0, 0, 1, |context| {
+    let snapshot = with_context(true, 0, 0, 1, |context| {
         let mut run = context.start(1, 256).unwrap();
         driver::step(&mut run).unwrap();
         run.checkpoint()
@@ -254,7 +262,7 @@ fn reject_torn_files_stale_plans_and_wrong_revisions_without_replacing_a_good_fi
         corrupt[i] ^= 1;
         assert!(Checkpoint::from_bytes(&corrupt).is_err());
     }
-    with_context(1, 0, 1, |context| {
+    with_context(true, 1, 0, 1, |context| {
         assert!(matches!(
             context.restore(&snapshot, 0),
             Err(CheckpointError::Incompatible("settlement plan"))
@@ -287,4 +295,23 @@ fn reject_torn_files_stale_plans_and_wrong_revisions_without_replacing_a_good_fi
     snapshot.save(&path).unwrap();
     std::fs::remove_file(path).unwrap();
     std::fs::remove_dir(dir).unwrap();
+}
+
+// Deliberately host-driven fixture for testing external input corrections.
+fn host_step(run: &mut ReplayRun<'_>) -> Result<bool, CheckpointError> {
+    let Some(mut pending) = run.stage_next(u64::MAX)? else {
+        return Ok(false);
+    };
+    if let Some(mail) = pending.pending().inbox(CHECKER, scenario::DUE).next() {
+        let cash = pending.pending().balance(CHECKER, FUND).unwrap();
+        let millrace::EventPayload::Money { minor_units, .. } = mail.payload else {
+            unreachable!()
+        };
+        pending.edit(ColumnId(CASH.0), 0, ScalarValue::Integer(cash))?;
+        pending.edit(ColumnId(AMOUNT.0), 0, ScalarValue::Integer(minor_units))?;
+        pending.commit_checked(ONE)?;
+    } else {
+        pending.commit()?;
+    }
+    Ok(true)
 }

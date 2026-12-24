@@ -12,6 +12,7 @@ pub enum ActivationError {
         capacity: usize,
     },
     SequenceExhausted,
+    InvalidTrigger,
     /// InvalidRow uses the position in the entire selection.
     Evaluation(EvalError),
 }
@@ -37,6 +38,10 @@ impl CommittedBatch {
     /// Committed inputs in result order, independent of subsequent edits.
     pub fn input(&self, column: ColumnId) -> Option<Column<'_>> {
         self.inputs.column(column)
+    }
+
+    pub(crate) fn inputs(&self) -> impl ExactSizeIterator<Item = (ColumnId, Column<'_>)> {
+        self.inputs.columns()
     }
 
     pub fn columns(&self) -> impl ExactSizeIterator<Item = (RootId, Column<'_>)> {
@@ -88,6 +93,14 @@ impl<'model> Simulation<'model> {
     }
 
     pub fn input_mut(&mut self, column: ColumnId) -> Option<Destination<'_>> {
+        if self.plan.check().is_some_and(|check| {
+            check
+                .reads
+                .iter()
+                .any(|r| r.column == column && r.source.is_derived())
+        }) {
+            return None;
+        }
         self.population.column_mut(column)
     }
 
@@ -106,6 +119,9 @@ impl<'model> Simulation<'model> {
         &mut self,
         selection: Selection<'_>,
     ) -> Result<&CommittedBatch, ActivationError> {
+        if self.plan.check().is_some() {
+            return Err(ActivationError::InvalidTrigger);
+        }
         Ok(self.stage(selection)?.commit())
     }
 
@@ -121,6 +137,50 @@ impl<'model> Simulation<'model> {
             selection,
             sequence,
         })
+    }
+
+    /// The inbox has one delivery and the plan has one authorised reader.
+    /// No fallible work follows publication. On failure restore working
+    /// observations from frozen evidence, including the initial empty cut.
+    #[inline]
+    pub(crate) fn observe(
+        &mut self,
+        balances: &[i64],
+        amount: i64,
+    ) -> Result<&CommittedBatch, ActivationError> {
+        let check = self.plan.check().expect("scheduled check");
+        let selection = Selection::Dense { start: 0, count: 1 };
+        let load = |population: &mut Population, previous: Option<&CommittedBatch>| {
+            for (i, read) in check.reads.iter().enumerate() {
+                if !read.source.is_derived() {
+                    continue;
+                }
+                let value = population
+                    .single_integer_mut(i, read.column)
+                    .expect("bound money column");
+                *value = match previous {
+                    None => read.account.map_or(amount, |a| balances[a.index()]),
+                    Some(batch) if batch.sequence() == 0 => 0,
+                    Some(batch) => {
+                        let Some(Column::Integer([v])) = batch.input(read.column) else {
+                            unreachable!("committed money column")
+                        };
+                        *v
+                    }
+                };
+            }
+        };
+        load(&mut self.population, None);
+        let sequence = self
+            .evaluate(selection)
+            .inspect_err(|_| load(&mut self.population, Some(&self.committed)))?;
+        Ok(StagedActivation {
+            population: &self.population,
+            committed: &mut self.committed,
+            selection,
+            sequence,
+        }
+        .commit())
     }
 
     fn evaluate(&mut self, selection: Selection<'_>) -> Result<u64, ActivationError> {

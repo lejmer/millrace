@@ -71,6 +71,62 @@ pub fn lower_to_execution_plan(selection: &ValidatedModelSelection<'_>) -> Execu
             step: plan_step_id(id),
         })
         .collect();
-    ExecutionPlan::from_parts(inputs, steps, outputs)
-        .expect("validated dependencies are topological")
+    let plan = ExecutionPlan::from_parts(inputs, steps, outputs)
+        .expect("validated dependencies are topological");
+    let Some(check) = selection.check() else {
+        return plan;
+    };
+    plan.with_check(lower_to_check_plan(selection, check))
+        .expect("validated destinations")
+}
+
+fn lower_to_check_plan(
+    selection: &ValidatedModelSelection<'_>,
+    check: &millrace_type_checker::ResolvedCheck,
+) -> millrace_execution_ir::CheckPlan {
+    use millrace_execution_ir::{AccountSlot, CheckPlan, ReadPlan};
+    use millrace_symbols::ObservationSource;
+
+    let mut reads: Box<[_]> = check
+        .reads
+        .iter()
+        .map(|r| ReadPlan {
+            input: PlanInputSlot(r.input_index),
+            column: r.column,
+            source: r.source,
+            account: None,
+        })
+        .collect();
+    // Merge in stable account order. Never build an account-sized reverse
+    // index or restart the ledger scan for each observation.
+    let mut balances: Vec<_> = reads
+        .iter_mut()
+        .filter_map(|r| match r.source {
+            ObservationSource::PreBalance(id) => Some((id, r)),
+            _ => None,
+        })
+        .collect();
+    if !balances.is_empty() {
+        balances.sort_unstable_by_key(|r| r.0);
+        let ledger = selection
+            .dependencies()
+            .model_ir()
+            .ledger
+            .as_ref()
+            .expect("checked balance");
+        let mut accounts = ledger.accounts.keys().enumerate().peekable();
+        for (id, read) in balances {
+            while accounts.next_if(|(_, key)| **key < id).is_some() {}
+            let &(index, key) = accounts.peek().expect("checked account");
+            debug_assert_eq!(*key, id);
+            read.account = AccountSlot::new(index);
+        }
+    }
+    CheckPlan {
+        reader: check.reader,
+        inbox: check.inbox,
+        sender: check.sender,
+        currency: check.currency,
+        reads,
+    }
 }

@@ -423,7 +423,8 @@ fn checkpoint_replays_ordered_evidence_then_restores_edited_working_inputs() {
                 columns: &columns,
                 capacity: 13,
             }),
-        );
+        )
+        .unwrap();
         let mut run = ctx.start(99, 2048).unwrap();
         check(run.activate(sparse).unwrap(), 1, &p.ids, &expected, sparse);
         let decision = project_results(run.simulation().unwrap(), RESULT_VERSION)
@@ -467,7 +468,7 @@ fn checkpoint_replays_ordered_evidence_then_restores_edited_working_inputs() {
             columns: &columns,
             capacity: 13,
         };
-        let ctx = ReplayContext::new(rev, &opening, Some(binding));
+        let ctx = ReplayContext::new(rev, &opening, Some(binding)).unwrap();
         let smaller = ReplayContext::new(
             rev,
             &opening,
@@ -475,7 +476,8 @@ fn checkpoint_replays_ordered_evidence_then_restores_edited_working_inputs() {
                 capacity: 12,
                 ..binding
             }),
-        );
+        )
+        .unwrap();
         assert!(smaller.restore(&snapshot, 0).is_err());
         let mut run = ctx
             .restore(&Checkpoint::from_bytes(snapshot.as_bytes()).unwrap(), 2048)

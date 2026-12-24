@@ -1,3 +1,5 @@
+#[path = "schedule/host.rs"]
+mod host;
 #[path = "../examples/settlement/scenario.rs"]
 mod scenario;
 
@@ -412,12 +414,13 @@ fn scalar_inbox_rejects_simultaneous_updates_instead_of_choosing_by_id() {
 
 #[test]
 fn failed_or_abandoned_check_preserves_both_publications_and_can_retry() {
+    use host::{bind_checker, load_checker};
     use millrace::{
         ActivationError, ArithmeticError, BytecodeBackend, Column, ColumnId, EvalError,
         OpeningBalances, PreparedModel, RESULT_VERSION, Selection, SettlementRun, Target,
         compile_output, compile_settlement, project_results,
     };
-    use scenario::{CASH, SHORTFALL, bind_checker, load_checker};
+    use scenario::{CASH, SHORTFALL};
 
     let model = scenario::build(Timing {
         settlement: at(DEADLINE, 0),
@@ -425,11 +428,12 @@ fn failed_or_abandoned_check_preserves_both_publications_and_can_retry() {
         notice: at(DEADLINE + 1, 0),
     })
     .unwrap();
-    let ledger = model.as_ir().ledger.as_ref().unwrap();
-    let plan = compile_settlement(model.as_ir()).unwrap();
+    let model = host::unscheduled(model);
+    let ledger = model.ledger.as_ref().unwrap();
+    let plan = compile_settlement(&model).unwrap();
     let opening = OpeningBalances::bind(&plan, ledger.currency, ledger.openings()).unwrap();
     let mut queue = SettlementRun::new(&opening);
-    let expression = compile_output(model.as_ir(), SHORTFALL).unwrap();
+    let expression = compile_output(&model, SHORTFALL).unwrap();
     let prepared = PreparedModel::prepare(
         &expression,
         &BytecodeBackend {
@@ -480,7 +484,7 @@ fn failed_or_abandoned_check_preserves_both_publications_and_can_retry() {
         .inbox(scenario::CHECKER, scenario::DUE)
         .next()
         .unwrap();
-    load_checker(&mut checker, cash, scenario::amount(&mail)).unwrap();
+    load_checker(&mut checker, cash, host::amount(&mail)).unwrap();
     // No cleanup is required to restore the previous evidence.
     let _ = std::mem::ManuallyDrop::new(
         payment

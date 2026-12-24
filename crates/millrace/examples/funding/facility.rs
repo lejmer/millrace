@@ -1,12 +1,9 @@
-use super::scenario::{
-    self, AMOUNT, C7, CASH, CHECKER, DEADLINE, FUND, POLICY, SHORTFALL, Timing, sek,
-};
+use super::scenario::{self, C7, CHECKER, DEADLINE, FUND, POLICY, SHORTFALL, Timing, sek};
 use millrace::{
-    AccountId, AccountIr, AdvanceIr, BytecodeBackend, ClaimId, Column, ColumnData, ColumnId,
-    Currency, DeliveryId, DeliveryIr, EventType, InboxId, InboxIr, InboxPolicy, InstanceId,
-    LogicalInstant, ModelIr, NumericalBinding, OccurrenceId, OccurrenceIr, OpeningBalances,
-    PreparedModel, ReplayContext, ReplayRevision, ReplayRun, Target, compile_output,
-    compile_settlement,
+    AccountId, AccountIr, AdvanceIr, BytecodeBackend, ClaimId, Column, Currency, DeliveryId,
+    DeliveryIr, EventType, InboxId, InboxIr, InboxPolicy, InstanceId, LogicalInstant, ModelIr,
+    NumericalBinding, OccurrenceId, OccurrenceIr, OpeningBalances, PreparedModel, ReplayContext,
+    ReplayRevision, ReplayRun, Target, compile_output, compile_settlement,
 };
 use std::error::Error;
 
@@ -117,7 +114,6 @@ pub fn experiment<T>(
         },
     )
     .map_err(|e| format!("VM preparation failed {e:?}"))?;
-    let columns = [CASH, AMOUNT].map(|id| (ColumnId(id.0), ColumnData::Integer(Box::new([0]))));
     work(ReplayContext::new(
         ReplayRevision {
             model: 24,
@@ -128,10 +124,10 @@ pub fn experiment<T>(
         Some(NumericalBinding {
             model: &prepared,
             instances: &[CHECKER],
-            columns: &columns,
+            columns: &[],
             capacity: 1,
         }),
-    ))
+    )?)
 }
 
 pub fn shortfall(run: &ReplayRun<'_>) -> Option<i64> {

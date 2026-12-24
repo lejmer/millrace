@@ -1,14 +1,13 @@
-use super::{ALLOCATOR, AMOUNT, CASH, CHECKER, DUE, FUND, NOTICE, POLICY, SHORTFALL, at, scenario};
+use super::{ALLOCATOR, AMOUNT, CASH, CHECKER, NOTICE, POLICY, SHORTFALL, at};
 use millrace::{
-    Checkpoint, Column, ColumnData, ColumnId, NumericalBinding, OpeningBalances, PreparedModel,
-    ReplayContext, ReplayRevision, ScalarValue, Selection,
+    Checkpoint, Column, ColumnId, NumericalBinding, OpeningBalances, PreparedModel, ReplayContext,
+    ReplayRevision,
 };
 use stats_alloc::{Region, Stats};
 use std::hint::black_box;
 use std::time::Instant;
 
 pub(super) fn measure(opening: &OpeningBalances<'_>, model: &PreparedModel<'_>, n: u64) {
-    let columns = [CASH, AMOUNT].map(|id| (ColumnId(id.0), ColumnData::Integer(Box::new([0]))));
     let clock = Instant::now();
     let context = ReplayContext::new(
         ReplayRevision {
@@ -19,43 +18,33 @@ pub(super) fn measure(opening: &OpeningBalances<'_>, model: &PreparedModel<'_>, 
         opening,
         Some(NumericalBinding {
             model,
-            columns: &columns,
+            columns: &[],
             instances: &[CHECKER],
             capacity: 1,
         }),
-    );
+    )
+    .unwrap();
     println!("recording n={n} bind={:?}", clock.elapsed());
     let mut samples = [[0.; 7]; 5];
     for pass in 0..=7 {
         let all = Region::new(ALLOCATOR);
-        let mut run = context.start(1, n as usize * 46).unwrap();
+        let mut run = context.start(1, n as usize * 14).unwrap();
         let init = all.change();
         let region = Region::new(ALLOCATOR);
         let clock = Instant::now();
         let mut notices = 0;
         for i in 0..n {
-            let mut attempt = run.stage_next(u64::MAX).unwrap().unwrap();
-            let mail = attempt.pending().inbox(CHECKER, DUE).next().unwrap();
-            let cash = attempt.pending().balance(CHECKER, FUND).unwrap();
-            let due = scenario::amount(&mail);
-            attempt
-                .edit(ColumnId(CASH.0), 0, ScalarValue::Integer(cash))
-                .unwrap();
-            attempt
-                .edit(ColumnId(AMOUNT.0), 0, ScalarValue::Integer(due))
-                .unwrap();
-            let (batch, result) = attempt
-                .commit_checked(Selection::Dense { start: 0, count: 1 })
-                .unwrap();
+            let attempt = run.stage_next(u64::MAX).unwrap().unwrap();
+            let batch = attempt.commit().unwrap();
+            let cash = if i <= n / 2 { 6000 } else { 11000 };
+            let due = 10_000 + (i % 2001) as i64;
             assert_eq!(batch.instant(), at(i));
             assert_eq!(batch.sequence(), i + 1);
             assert_eq!(batch.outcomes().len(), usize::from(i == n / 2));
             notices += batch.inbox(POLICY, NOTICE).len();
-            let expected = if i <= n / 2 { 6000 } else { 11000 };
-            assert_eq!(cash, expected);
-            assert_eq!(due, 10_000 + (i % 2001) as i64);
+            let result = run.simulation().unwrap().latest().unwrap();
             assert!(
-                matches!(result.column(SHORTFALL),Some(Column::Integer([gap])) if *gap==(due-expected).max(0))
+                matches!(result.column(SHORTFALL),Some(Column::Integer([gap])) if *gap==(due-cash).max(0))
             );
             assert_eq!(result.instances(), [CHECKER]);
             assert_eq!(result.sequence(), i + 1);

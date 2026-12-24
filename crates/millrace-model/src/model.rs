@@ -31,6 +31,18 @@ impl ModelBuilder {
         self.ir.assumptions.insert(premise)
     }
 
+    /// Declare an output together with the observations that drive it.
+    pub fn declare_check(
+        &mut self,
+        root: RootId,
+        expression: ExpressionId,
+        check: millrace_model_ir::CheckIr,
+    ) -> Result<(), DuplicateRoot> {
+        self.declare_output(root, expression)?;
+        self.ir.checks.insert(root, check);
+        Ok(())
+    }
+
     pub fn declare_ledger(
         &mut self,
         ledger: millrace_model_ir::LedgerIr,

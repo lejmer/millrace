@@ -26,6 +26,10 @@ pub enum SemanticError {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CompileError {
+    Observation {
+        root: RootId,
+        reason: ObservationError,
+    },
     EmptyOutputs,
     DuplicateOutput(RootId),
     UnknownRoot(RootId),
@@ -73,6 +77,9 @@ pub enum CompileError {
 impl fmt::Display for CompileError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Observation { root, reason } => {
+                write!(f, "{root:?} has invalid observation {reason:?}")
+            }
             Self::EmptyOutputs => f.write_str("select at least one result"),
             Self::DuplicateOutput(root) => write!(f, "duplicate output {root:?}"),
             Self::UnknownRoot(root) => write!(f, "unknown result {root:?}"),
@@ -143,3 +150,22 @@ impl fmt::Display for CompileError {
 }
 
 impl Error for CompileError {}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ObservationError {
+    MixedRoots,
+    InvalidTrigger(millrace_core::InboxId),
+    WrongReader(millrace_core::InstanceId),
+    InvalidBalance {
+        input: InputId,
+        account: millrace_core::AccountId,
+    },
+    MissingOrigin(InputId),
+    InvalidDestination(InputId),
+    AliasedColumn(ColumnId),
+    WrongUnit {
+        input: InputId,
+        expected: ValueType,
+        actual: ValueType,
+    },
+}

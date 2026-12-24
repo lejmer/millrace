@@ -1,6 +1,8 @@
 //! Full C7 deadline path, including cash, mail, VM, evidence and publication.
 #[path = "../examples/rebalance/fund.rs"]
 mod fund;
+#[path = "../tests/schedule/host.rs"]
+mod host;
 #[path = "../examples/settlement/scenario.rs"]
 mod scenario;
 
@@ -76,7 +78,7 @@ fn sweep<const REUSE: bool>(
     let setup = Region::new(ALLOCATOR);
     let clock = Instant::now();
     let mut queue = SettlementRun::new(opening);
-    let mut reusable = REUSE.then(|| scenario::bind_checker(model, 0, 0).unwrap());
+    let mut reusable = REUSE.then(|| host::bind_checker(model, 0, 0).unwrap());
     let setup_us = clock.elapsed().as_secs_f64() * 1e6;
     let init = setup.change();
     let region = Region::new(ALLOCATOR);
@@ -86,13 +88,13 @@ fn sweep<const REUSE: bool>(
         let batch = queue.stage_next(u64::MAX).unwrap().unwrap();
         let mail = batch.inbox(CHECKER, DUE).next().unwrap();
         let cash = batch.balance(CHECKER, FUND).unwrap();
-        let due = scenario::amount(&mail);
+        let due = host::amount(&mail);
         let mut fresh;
         let run = if let Some(run) = &mut reusable {
-            scenario::load_checker(run, cash, due).unwrap();
+            host::load_checker(run, cash, due).unwrap();
             run
         } else {
-            fresh = scenario::bind_checker(model, cash, due).unwrap();
+            fresh = host::bind_checker(model, cash, due).unwrap();
             &mut fresh
         };
         let (committed, result) = batch
@@ -157,15 +159,15 @@ fn measure<const REUSE: bool>(opening: &OpeningBalances<'_>, model: &PreparedMod
 
 fn check_retries(opening: &OpeningBalances<'_>, model: &PreparedModel<'_>, n: u64) {
     let mut queue = SettlementRun::new(opening);
-    let mut run = scenario::bind_checker(model, 0, 0).unwrap();
+    let mut run = host::bind_checker(model, 0, 0).unwrap();
     let selection = Selection::Dense { start: 0, count: 1 };
     let hot = Region::new(ALLOCATOR);
     let clock = Instant::now();
     for i in 0..n {
         let payment = queue.stage_next(u64::MAX).unwrap().unwrap();
         let cash = payment.balance(CHECKER, FUND).unwrap();
-        let due = scenario::amount(&payment.inbox(CHECKER, DUE).next().unwrap());
-        scenario::load_checker(&mut run, cash, i64::MIN).unwrap();
+        let due = host::amount(&payment.inbox(CHECKER, DUE).next().unwrap());
+        host::load_checker(&mut run, cash, i64::MIN).unwrap();
         assert!(matches!(
             payment.stage_check(&mut run, selection),
             Err(ActivationError::Evaluation(EvalError::Arithmetic {
@@ -173,7 +175,7 @@ fn check_retries(opening: &OpeningBalances<'_>, model: &PreparedModel<'_>, n: u6
                 ..
             }))
         ));
-        scenario::load_checker(&mut run, cash, due).unwrap();
+        host::load_checker(&mut run, cash, due).unwrap();
         {
             let _aborted = queue
                 .stage_next(u64::MAX)
@@ -257,9 +259,12 @@ fn main() {
         let prepared = prepare(&expression, 1);
         let opening =
             OpeningBalances::bind(&settlement, ledger.currency, ledger.openings()).unwrap();
+        checkpoints::measure(&opening, &prepared, n);
+        let control = host::unscheduled(m);
+        let expression = compile_output(&control, SHORTFALL).unwrap();
+        let prepared = prepare(&expression, 1);
         measure::<false>(&opening, &prepared, n);
         measure::<true>(&opening, &prepared, n);
         check_retries(&opening, &prepared, n);
-        checkpoints::measure(&opening, &prepared, n);
     }
 }

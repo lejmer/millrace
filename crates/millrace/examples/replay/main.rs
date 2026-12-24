@@ -3,11 +3,10 @@ mod driver;
 #[path = "../settlement/scenario.rs"]
 mod scenario;
 use millrace::{
-    BytecodeBackend, Checkpoint, Column, ColumnData, ColumnId, LogicalInstant, NumericalBinding,
-    OpeningBalances, PreparedModel, ReplayContext, ReplayRevision, Target, compile_output,
-    compile_settlement,
+    BytecodeBackend, Checkpoint, Column, LogicalInstant, NumericalBinding, OpeningBalances,
+    PreparedModel, ReplayContext, ReplayRevision, Target, compile_output, compile_settlement,
 };
-use scenario::{AMOUNT, CASH, CHECKER, DEADLINE, NOTICE, POLICY, SHORTFALL, Timing};
+use scenario::{CHECKER, DEADLINE, NOTICE, POLICY, SHORTFALL, Timing};
 use std::error::Error;
 
 fn timing() -> Timing {
@@ -49,7 +48,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         },
     )
     .map_err(|error| format!("VM preparation failed {error:?}"))?;
-    let columns = [CASH, AMOUNT].map(|id| (ColumnId(id.0), ColumnData::Integer(Box::new([0]))));
     let context = ReplayContext::new(
         ReplayRevision {
             model: 1,
@@ -60,10 +58,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some(NumericalBinding {
             model: &prepared,
             instances: &[CHECKER],
-            columns: &columns,
+            columns: &[],
             capacity: 1,
         }),
-    );
+    )?;
     if saving {
         let mut run = context.start(1, 0)?;
         assert!(driver::step(&mut run)?);

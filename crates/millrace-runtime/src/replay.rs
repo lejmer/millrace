@@ -2,6 +2,7 @@
 mod checkpoint;
 mod journal;
 mod manifest;
+mod observation;
 mod trace;
 
 use crate::{
@@ -26,6 +27,7 @@ pub enum CheckpointError {
     Capacity,
     InvalidEdit { column: ColumnId, row: usize },
     MissingKernel,
+    MissingActivation,
     Setup(RunError),
     Activation(ActivationError),
     Settlement(PostingError),
@@ -81,21 +83,35 @@ impl<'a> ReplayContext<'a> {
         revision: ReplayRevision,
         opening: &'a OpeningBalances<'a>,
         kernel: Option<NumericalBinding<'a>>,
-    ) -> Self {
-        Self {
+    ) -> Result<Self, CheckpointError> {
+        if let Some(binding) = kernel {
+            observation::validate_binding(opening.plan(), binding)?;
+        }
+        Ok(Self {
             revision,
             opening,
             kernel,
             stamps: manifest::stamps(opening, kernel),
-        }
+        })
     }
 
     fn initial(&self) -> Result<State<'a>, CheckpointError> {
         let simulation = self
             .kernel
             .map(|k| {
-                k.model
-                    .start(k.instances.to_vec(), k.columns.iter().cloned(), k.capacity)
+                let derived = k
+                    .model
+                    .plan()
+                    .check()
+                    .into_iter()
+                    .flat_map(|check| check.reads.iter())
+                    .filter(|read| read.source.is_derived())
+                    .map(|read| (read.column, ColumnData::Integer(Box::new([0]))));
+                k.model.start_bound(
+                    k.instances.to_vec(),
+                    k.columns.iter().cloned().chain(derived),
+                    k.capacity,
+                )
             })
             .transpose()
             .map_err(CheckpointError::Setup)?;
@@ -220,13 +236,35 @@ impl<'run, 'a> RecordedAttempt<'run, 'a> {
         self.journal
             .edit(self.simulation, self.sequence, column, row, value)
     }
-    pub fn commit(self) -> SettlementBatch<'run> {
-        self.attempt.commit()
+    /// Run any required check. The host cannot commit only the cash half.
+    pub fn commit(self) -> Result<SettlementBatch<'run>, CheckpointError> {
+        if let Some(check) = self.simulation.as_ref().and_then(|s| s.plan().check())
+            && let Some(amount) = self.attempt.trigger(check)
+        {
+            return Ok(self.commit_observation(amount)?.0);
+        }
+        Ok(self.attempt.commit())
+    }
+
+    fn commit_observation(
+        self,
+        amount: i64,
+    ) -> Result<(SettlementBatch<'run>, &'run CommittedBatch), CheckpointError> {
+        let selection = observation::ROW;
+        self.journal.check_space(self.sequence, selection)?;
+        let sim = self.simulation.as_mut().expect("bound checker");
+        let (batch, result) = observation::publish(self.attempt, sim, amount)?;
+        self.journal.record(self.sequence, true, selection, result);
+        Ok((batch, result))
     }
     pub fn commit_checked(
         self,
         selection: Selection<'_>,
     ) -> Result<(SettlementBatch<'run>, &'run CommittedBatch), CheckpointError> {
+        if let Some(check) = self.simulation.as_ref().and_then(|s| s.plan().check()) {
+            let amount = observation::require_trigger(&self.attempt, check, selection)?;
+            return self.commit_observation(amount);
+        }
         let sim = self
             .simulation
             .as_mut()

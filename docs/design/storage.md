@@ -329,11 +329,32 @@ rows each need their own result position. No per-position explanation
 graph is retained. The borrowed view and an owned explanation have
 different lifetimes and costs.
 
-The [C7 host](../../crates/millrace/examples/settlement/scenario.rs)
-binds a checker before processing the calendar. It loads the authorised
-opening balance and due amount, then lends the checker to the settlement
-attempt. The runtime alone publishes both results. See the [measurements](../benchmarks/numerical-storage.md)
-for full deadline, failure, publication and observation costs.
+For the [scheduled C7 check](execution.md#scheduled-checks-in-m25c),
+the shared numerical plan owns the reader, trigger and one mapping per
+column in first-use order. The ledger already keeps accounts in stable
+ID order. For K column inputs, lowering sorts B balance references
+and merges them against A accounts once. The merge and sort cost
+O(A + B log(B + 1)) time and O(B) temporary space. Structural column
+checks use O(K log(K + 1)) time and O(K) temporary space at worst.
+There is no second account index. The checked mapping is shared across
+compatible runs. Different account ordering requires fresh lowering.
+
+When binding the plans, find the trigger port in the existing inbox
+index, check its D deliveries and validate the K input mappings once.
+This adds O(log(Q + 1) + D + K) work for Q scheduled deliveries and
+no second delivery table.
+Each attempt searches only the current external batch for the trigger.
+With width W that takes O(log(W + 1)) comparisons for a nonempty
+batch. A hit gathers K inputs in O(K) work using resolved positions.
+The one-reader check uses the ordinary reusable population and result
+buffers. After an evaluation failure, restoring derived columns from
+the sorted frozen snapshot takes at most O(K log(K + 1)) work. The
+runtime resets those columns to zero if no check has yet succeeded.
+
+See the [provenance measurements](../benchmarks/provenance.md) for
+shared plan, journal, activation, restore and comparison costs. The
+[host control](../benchmarks/numerical-storage.md) measures independent
+numerical roots with manually supplied inputs.
 
 ### Branches, evidence and durable state
 

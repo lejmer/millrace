@@ -11,8 +11,8 @@ pub use ledger::{
     AccountPlan, ClaimPlan, NoticePlan, RequestPlan, SettlementPlan, SettlementTables,
 };
 pub use plan::{
-    ExecutionPlan, InstanceValidationError, PlanInput, PlanInputSlot, PlanOperand, PlanOperation,
-    PlanOutput, PlanStep, PlanStepId,
+    CheckPlan, ExecutionPlan, InstanceValidationError, PlanInput, PlanInputSlot, PlanOperand,
+    PlanOperation, PlanOutput, PlanStep, PlanStepId, ReadPlan,
 };
 pub use schedule::{DeliveryPlan, SchedulePlan};
 pub use slot::{AccountSlot, AdvanceSlot, ClaimSlot, DeliverySlot, NoticeSlot, ReaderSlot};

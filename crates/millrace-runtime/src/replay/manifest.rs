@@ -243,6 +243,28 @@ fn numerical(s: &mut Stamp, k: NumericalBinding<'_>) {
             s.word(p.steps()[step.index()].source.0);
         }
     };
+    if let Some(check) = p.check() {
+        use millrace_symbols::ObservationSource;
+        // Outside the valid step count range. Keep ordinary v1 plans stable.
+        s.word(u64::MAX);
+        s.word(check.reader.0);
+        s.word(check.inbox.0);
+        s.word(check.sender.0);
+        s.currency(check.currency);
+        s.word(check.reads.len() as u64);
+        for read in &check.reads {
+            s.word(p.inputs()[read.input.index()].id.0);
+            match read.source {
+                ObservationSource::PreBalance(id) => {
+                    s.word(1);
+                    s.word(id.0);
+                }
+                ObservationSource::DeliveredMoney => s.word(2),
+                ObservationSource::External => s.word(3),
+                ObservationSource::Intervention => s.word(4),
+            }
+        }
+    }
     s.word(p.steps().len() as u64);
     for step in p.steps() {
         s.word(step.source.0);

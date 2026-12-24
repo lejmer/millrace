@@ -7,12 +7,11 @@ pub mod facility;
 pub mod scenario;
 use facility::{DEBT, DRAW, LENDER, OFFER, RESERVE, START, at, build, shortfall};
 use millrace::{
-    AccountId, AdvanceIr, BytecodeBackend, ClaimId, ColumnData, ColumnId, DeliveryId, DeliveryIr,
-    ModelIr, NumericalBinding, OccurrenceId, OpeningBalances, PreparedModel, ReplayContext,
-    ReplayRevision, ReplayRun, Target, compile_output, lower_to_settlement_plan,
-    validate_settlement,
+    AccountId, AdvanceIr, BytecodeBackend, ClaimId, DeliveryId, DeliveryIr, ModelIr,
+    NumericalBinding, OccurrenceId, OpeningBalances, PreparedModel, ReplayContext, ReplayRevision,
+    ReplayRun, Target, compile_output, lower_to_settlement_plan, validate_settlement,
 };
-use scenario::{AMOUNT, CASH, CHECKER, DEADLINE, FUND, LEDGER, NOTICE, POLICY, SHORTFALL};
+use scenario::{CHECKER, DEADLINE, FUND, LEDGER, NOTICE, POLICY, SHORTFALL};
 use stats_alloc::{INSTRUMENTED_SYSTEM, Region, Stats, StatsAlloc};
 use std::alloc::System;
 use std::hint::black_box;
@@ -115,7 +114,6 @@ fn probe(n: u64, wide: bool) {
         },
     )
     .unwrap();
-    let columns = [CASH, AMOUNT].map(|id| (ColumnId(id.0), ColumnData::Integer(Box::new([0]))));
     let (context, stamp, _) = measure(|| {
         ReplayContext::new(
             ReplayRevision {
@@ -127,10 +125,11 @@ fn probe(n: u64, wide: bool) {
             Some(NumericalBinding {
                 model: &prepared,
                 instances: &[CHECKER],
-                columns: &columns,
+                columns: &[],
                 capacity: 1,
             }),
         )
+        .unwrap()
     });
     println!(
         "n={n} wide={wide} plan={} validation_us={validate:.2} lowering_us={lower:.2} binding_us={bind:.2} stamp_us={stamp:.2} validate={validation:?} lower={lowering:?}",

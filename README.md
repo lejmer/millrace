@@ -54,14 +54,13 @@ Settlement in an earlier batch leaves no shortfall. In the check's own
 batch or later, the checker still sees SEK 60 and reports a SEK 40 gap.
 Only successful settlement issues the policy's 16:02 notice.
 
-For repeated deadlines, bind a checker with `PreparedModel::start` once.
-Use `input_mut` to fill its columns from the staged balance and inbox.
-`attempt.stage_check(&mut checker, selection)?` returns a
-`CheckedSettlement`. Its `commit()` publishes both batches and returns
-the settlement and numerical results. A failed or abandoned check leaves
-both previous results readable. The host can refill its working inputs for
-a retry. The [deadline benchmark](docs/benchmarks/numerical-storage.md)
-compares this path with creating a numerical run at each deadline.
+The model declares a [scheduled check](docs/design/execution.md#scheduled-checks-in-m25c)
+on the contract inbox. The runtime reads the delivered amount and the
+fund's pre-batch balance. Calling `commit()?` on a recorded attempt
+runs the check when due and publishes it together with settlement.
+A failed check leaves cash, debt and the previous result unchanged.
+The [provenance measurements](docs/benchmarks/provenance.md) compare
+recording, checkpoint size and replay with the earlier host driver.
 
 The [storage review](docs/benchmarks/review.md) compares settlement,
 numerical evidence and branch storage costs. The [restore contract](docs/design/restore.md)
@@ -149,10 +148,11 @@ in batch 0 and saves before batch 1. The second process prepares the VM
 at a different width, checks the fund in batch 1, delivers one notice at
 16:02 and compares all commits with an uninterrupted run.
 
-Use `ReplayContext` with a pinned opening binding, revision IDs and
-optional numerical binding. Start a `ReplayRun` with a byte budget for
-numerical history. Record host input edits through the run or its staged
-attempt. Capture with `checkpoint()`, then save or share the immutable
+Use `ReplayContext::new(revision, &opening, kernel)?` with a pinned opening
+binding, revision IDs and optional numerical binding. Start a `ReplayRun`
+with a byte budget for numerical history. Supply only external and
+intervention columns for a scheduled check. Record edits to those
+columns through the run or its staged attempt. Capture with `checkpoint()`, then save or share the immutable
 checkpoint. Use `restore` to continue or `branch` for an independent child.
 Supply the same validated inputs on reload. The file refers to the model
 and replays its committed prefix, so restore time grows with history.

@@ -4,6 +4,8 @@ mod advance;
 mod binary;
 mod check;
 mod ledger;
+mod observation;
+pub use observation::{ResolvedCheck, ResolvedRead};
 mod schedule;
 
 pub use binary::binary_result_type;

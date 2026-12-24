@@ -45,13 +45,13 @@ pub use millrace_core::{
     InstanceId, InstrumentId, OccurrenceId, OperationId, RootId,
 };
 pub use millrace_diagnostics::{
-    BindingError, CompileError, LedgerError, ScheduleError, SemanticError,
+    BindingError, CompileError, LedgerError, ObservationError, ScheduleError, SemanticError,
 };
 pub use millrace_execution_ir::{
-    AccountPlan, AccountSlot, AdvancePlan, AdvanceSlot, ClaimPlan, ClaimSlot, DeliveryPlan,
-    DeliverySlot, ExecutionPlan, InstanceValidationError, NoticePlan, NoticeSlot, PlanInput,
-    PlanInputSlot, PlanOperand, PlanOperation, PlanOutput, PlanStep, PlanStepId, ReaderSlot,
-    RequestPlan, SchedulePlan, SettlementPlan, SettlementTables,
+    AccountPlan, AccountSlot, AdvancePlan, AdvanceSlot, CheckPlan, ClaimPlan, ClaimSlot,
+    DeliveryPlan, DeliverySlot, ExecutionPlan, InstanceValidationError, NoticePlan, NoticeSlot,
+    PlanInput, PlanInputSlot, PlanOperand, PlanOperation, PlanOutput, PlanStep, PlanStepId,
+    ReadPlan, ReaderSlot, RequestPlan, SchedulePlan, SettlementPlan, SettlementTables,
 };
 pub use millrace_expression_ir::{BinaryOperator, ExpressionIr, OperandIr};
 pub use millrace_model::{
@@ -59,8 +59,8 @@ pub use millrace_model::{
     ModelBuilder,
 };
 pub use millrace_model_ir::{
-    AccountIr, AdvanceIr, ClaimIr, DeliveryIr, InboxIr, InputIr, LedgerIr, ModelIr, NoticeIr,
-    OccurrenceIr, ScheduleIr,
+    AccountIr, AdvanceIr, CheckIr, ClaimIr, DeliveryIr, InboxIr, InputIr, LedgerIr, ModelIr,
+    NoticeIr, OccurrenceIr, ScheduleIr,
 };
 pub use millrace_numerics::{ArithmeticError, Rational};
 pub use millrace_protocol::{
@@ -77,11 +77,12 @@ pub use millrace_runtime::{
 pub use millrace_storage::{ColumnData, Population, PopulationError};
 pub use millrace_symbols::{
     AssumptionRef, BindingSource, Currency, EventPayload, EventType, InboxPolicy, InputAccess,
-    InputBinding, InputDomainError, LogicalInstant, NumberDomain, QuantityType, ScalarValue, Unit,
-    ValueType,
+    InputBinding, InputDomainError, LogicalInstant, NumberDomain, ObservationSource, QuantityType,
+    ScalarValue, Unit, ValueType,
 };
 pub use millrace_type_checker::{
-    ResolvedRequest, ValidatedModelSelection, ValidatedSchedule, ValidatedSettlement,
+    ResolvedCheck, ResolvedRead, ResolvedRequest, ValidatedModelSelection, ValidatedSchedule,
+    ValidatedSettlement,
 };
 pub use millrace_value_analysis::{ValueFact, ValueFactTable, analyze_values};
 

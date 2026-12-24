@@ -1,8 +1,8 @@
 # Millrace implementation plan
 
-**Status** · [M2.5b complete](#m25b-verification). The [M2 architecture
+**Status** · [M2.5c complete](#m25c-verification). The [M2 architecture
 review](reviews/m2.md) led to a [correction plan](#m2-architecture-review)
-covering all five findings. Next is M2.5c, input provenance.
+covering all five findings. Next is M2.5d, policy and scheduling.
 
 The first proof of concept answers one question. **Can Millrace derive when
 a return in asset A triggers an order for asset B, execute the model, then
@@ -1614,12 +1614,11 @@ they depend on. Keep the ordinary controls running through every step.
   directly and skip empty draw work. The [measurements](benchmarks/throughput.md)
   quantify remaining refusal, retry and standalone queue costs against
   M2.3 and M2.5a. [Verification](#m25b-verification).
-- [ ] **M2.5c. [Input provenance](reviews/m2.md#2-input-provenance).**
-  Declare observation sources, readers, units, read times, activation
-  conditions and destination uses. Validate and lower the bindings.
-  Reject wrong origins and omitted required activations, distinguish
-  external edits, and invalidate incompatible checkpoints. Exercise
-  both host variants in the [review probes](reviews/m2-probes.md).
+- [x] **M2.5c. [Input provenance](reviews/m2.md#2-input-provenance).**
+  Bind each check to its reader and trigger, lower the authorised
+  observations and enforce joint publication in live runs and replay.
+  Keep explicit external and intervention inputs editable.
+  [Verification](#m25c-verification).
 - [ ] **M2.5d. [Policy and scheduling](reviews/m2.md#4-policy-changes).**
   Use the checked observations for authored guards. Give validation and
   planning one response-time rule. Retain the immediate successor path
@@ -1676,6 +1675,25 @@ check that a published draw expires on the next commit. Formatting
 and workspace Clippy passed. Debug and release each passed 132 tests.
 All ten opt-in release checks passed. The funding example reproduced
 shortfalls of SEK 0, 40 and 0 with SEK 40 of final debt in each case.
+
+### M2.5c verification
+
+The [input contract](design/execution.md#scheduled-checks-in-m25c)
+covers one selected check triggered by an external money delivery.
+The [provenance suite](../crates/millrace/tests/provenance.rs) reruns
+both host variants from the review. The checker reads SEK 60 before
+the simultaneous advance and reports SEK 40 of shortfall. A changed
+source with equal cash fails checkpoint compatibility and differs
+at the first affected activation. Explicit interventions and external
+values survive retry and restore with distinct plan identities.
+
+Formatting and workspace Clippy passed. Debug and release each passed
+137 tests. All ten opt-in release checks passed. The settlement and
+funding examples reproduced their timing cases. A separate process
+resumed the 144-byte C7 checkpoint with a different VM width, zero
+shortfall and one policy notice. The [release comparison](benchmarks/provenance.md)
+records the cost of checking the plans together, gathering pre-state
+and reconstructing the evidence.
 
 ## M3. From assumptions to a generated hypothesis
 

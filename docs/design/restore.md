@@ -18,11 +18,12 @@ the current selection ignores them.
 
 1. Bind checked opening balances and optionally one prepared numerical
    model, its ordered roster, initial typed columns and logical result
-   capacity. `ReplayContext::new` computes compatibility stamps once.
+   capacity. `ReplayContext::new` checks the plan pairing and computes
+   compatibility stamps once.
    Keep the input column order stable. A new VM width is allowed.
-2. Start a run with an experiment-unique ID and a byte budget. The host
-   can record independent activations, inspect a staged payment, edit
-   inputs and publish a joint check. Authorise input data at the host.
+2. Start a run with an experiment-unique ID and a byte budget. For ordinary
+   roots the host may also activate independently. For scheduled checks
+   supply and edit only declared external and intervention columns.
    A successful edit is a recorded command even if evaluation fails.
    Journal exhaustion returns `CheckpointError::Capacity` before the
    affected edit or activation publishes. Earlier edits stand. Capture
@@ -91,6 +92,24 @@ pending request and zero principal in the funding example. A rejected
 or suppressed request cannot reappear. Calendars without advances retain
 their M2.3 stamps.
 
+### Check origins in M2.5c
+
+The numerical stamp includes the check reader, inbox, sender, currency
+and each input's origin, including the stable account ID for pre-batch
+cash. The existing plan fields identify units, columns and output uses.
+The settlement stamp pins delivery identities, occurrence and availability
+times, payloads and permissions. A change of source invalidates a checkpoint
+even if values and host revision labels coincide. Plans without a scheduled
+check retain their previous encoding.
+
+A scheduled activation uses one joint command in the v1 envelope.
+Regenerate the observations at that boundary. Only initial host columns
+and successful host edits need external values. Resolve each edit's
+column against the pinned source to distinguish an external observation
+from an intervention. Reject an edit to a derived column, a missing
+joint activation or an activation at the wrong delivery. Recompute
+the output words and verify them before returning the restored worker.
+
 ### Inspection and comparison
 
 Lend `SettlementRun::recipient(reader)` after authenticating the reader.
@@ -101,6 +120,11 @@ reconstructs the ordered commits from the beginning with a private
 worker. Each item distinguishes a settlement, numerical activation or
 both. It includes all external contenders, delivered notices, outcomes
 and numerical evidence through the corresponding batch views.
+For a numerical commit, follow `TraceCommit::plan` to the input slots
+and their origins. The settlement inbox identifies the actual delivery.
+When earlier trace fields agree, a changed scheduled source produces
+`Difference::Observation` at the first affected activation even when
+both input values agree.
 
 `first_divergence` streams two traces. It reports the first different
 combined commit, both settlement instants when present and the differing

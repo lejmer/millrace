@@ -8,6 +8,7 @@ use crate::Simulation;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RunError {
     Population(PopulationError),
+    RequiresSettlement,
     Capacity { requested: usize },
 }
 
@@ -39,6 +40,18 @@ impl<'plan> PreparedModel<'plan> {
 
     /// The logical capacity is independent of the worker width and population size.
     pub fn start(
+        &self,
+        instances: Vec<InstanceId>,
+        columns: impl IntoIterator<Item = (ColumnId, ColumnData)>,
+        capacity: usize,
+    ) -> Result<Simulation<'_>, RunError> {
+        if self.plan.check().is_some() {
+            return Err(RunError::RequiresSettlement);
+        }
+        self.start_bound(instances, columns, capacity)
+    }
+
+    pub(crate) fn start_bound(
         &self,
         instances: Vec<InstanceId>,
         columns: impl IntoIterator<Item = (ColumnId, ColumnData)>,

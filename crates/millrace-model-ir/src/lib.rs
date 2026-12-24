@@ -4,7 +4,7 @@ mod ledger;
 mod model;
 mod schedule;
 
-pub use model::{InputIr, ModelIr};
+pub use model::{CheckIr, InputIr, ModelIr};
 pub use schedule::{DeliveryIr, InboxIr, OccurrenceIr, ScheduleIr};
 
 pub use ledger::{AccountIr, AdvanceIr, ClaimIr, LedgerIr, NoticeIr};

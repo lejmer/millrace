@@ -639,8 +639,8 @@ once and links each to its claim. The [runtime index](storage.md#three-sources-o
 records which slots fired. Accounting supplies the committed occurrence
 instant. Recipient views reconstruct deliveries on demand.
 
-Numerical roots still compile independently. The C7 host reuses one
-bound simulation for deadline checks. The [joint attempt](execution.md#a-numerical-check-in-a-settlement-batch)
+Numerical roots still compile independently. A host-driven root can reuse
+one bound simulation for repeated checks. The [joint attempt](execution.md#a-numerical-check-in-a-settlement-batch)
 holds provisional outputs and the payment write set together. The
 runtime publishes them without callbacks or fallible arithmetic. The
 backend contract and result protocol are unchanged.
@@ -683,6 +683,24 @@ M2.5b keeps [schedule shape and time bounds](storage.md#settlement-scheduling-in
 in the immutable plans. These facts follow from structurally checked
 tables. Accounting still checks payments when the time bounds overlap.
 Only the runtime knows which notices were issued and which are due.
+
+### Scheduled observation bindings in M2.5c
+
+The [type checker](../../crates/millrace-type-checker/src/observation.rs)
+resolves the selected root's trigger, reader and typed input origins.
+[Lowering](../../crates/millrace-lowering/src/lower.rs) preserves the
+input uses and produces account slots and first-use column order.
+The VM sees the same typed columns as before. No backend can read the
+ledger or choose an activation.
+
+[Context construction](../../crates/millrace-runtime/src/replay/observation.rs)
+checks the independently prepared numerical and settlement plans
+together. This prevents a stale slot or changed permission from
+authorising a read. The runtime gathers only the scheduled inputs
+at the [delivery boundary](execution.md#scheduled-checks-in-m25c).
+Live execution and reconstruction use the same pre-state and publication
+path. The privileged trace links the result to the plan, delivery and
+frozen values. Recipient views remain unchanged.
 
 ## AR07. Headless operation and external clients
 
@@ -738,18 +756,18 @@ is prohibited. If ownership needs to change, revise this contract and the
 | Crate | Responsibility |
 | --- | --- |
 | `millrace-core` | Stable identity types and shared indexing primitives |
-| `millrace-symbols` | Structural and named types, units, domains, bindings, logical instants and event types |
+| `millrace-symbols` | Structural and named types, units, domains, bindings, logical instants, event types and observation sources |
 | `millrace-diagnostics` | Shared error classifications and references to failing definitions and uses |
 | `millrace-expression-ir` | Pure operators, operands, branches and expression data |
 | `millrace-assumption-ir` | Premise declarations, metadata and catalogue storage |
-| `millrace-model-ir` | Economic model data, expression roots, inboxes, occurrences, deliveries, claims and conditional advance declarations |
+| `millrace-model-ir` | Economic model data, expression roots, scheduled checks, inboxes, occurrences, deliveries, claims and conditional advance declarations |
 | `millrace-model` | Rust builders for the shared semantic IR |
 | `millrace-dependency-analysis` | Reachable definitions, first uses, topological order and cycle detection |
 | `millrace-assumption-resolver` | Effective bindings and premise identities for a selected model snapshot |
-| `millrace-type-checker` | Operator signatures, units, access, schedule and ledger validation and certified selections |
+| `millrace-type-checker` | Operator signatures, units, access, observation, schedule and ledger validation and certified selections |
 | `millrace-value-analysis` | Conservative value facts and access to their operands and premises |
 | `millrace-execution-ir` | Immutable numerical, calendar and settlement plans, structural checks, destinations and input contracts |
-| `millrace-lowering` | Execution lowering of a validated semantic selection |
+| `millrace-lowering` | Execution lowering of a validated semantic selection, including observation slots |
 | `millrace-compilation` | Compilation entry points and pass orchestration, eventually compilation units, caching and invalidation |
 | `millrace-numerics` | Checked exact rational primitives and arithmetic failures. Future numerical methods, solver kernels and convergence diagnostics. |
 | `millrace-backend` | Preparation and worker contracts, typed borrowed batch views, scratch requirements and kernel errors |
@@ -759,7 +777,7 @@ is prohibited. If ownership needs to change, revise this contract and the
 | `millrace-vm` | Backend adapter, preparation and vector execution of verified programs |
 | `millrace-storage` | Typed population columns, instance IDs, block views and result buffers. Future relationship indexes, slots and active sets. |
 | `millrace-accounting` | Opening balance binding, ledger state, settlement rules, loan principal, checked postings and reconciliation |
-| `millrace-runtime` | Per-run workers, activation, atomic publication, discrete time, external calendars, conditional notices and draw requests, fixed-calendar checkpoints, branches and exact trace comparison. Future general scheduling and solver coordination. |
+| `millrace-runtime` | Per-run workers, observation gathering, activation, atomic publication, discrete time, external calendars, conditional notices and draw requests, fixed-calendar checkpoints, branches and exact trace comparison. Future general scheduling and solver coordination. |
 | `millrace-expression-evaluator` | Pure, demand-driven evaluation of a plan for one set of bindings, including realised dependencies |
 | `millrace-protocol` | Versioned result views, decision explanations and JSON export. Future observations and commands. |
 | `millrace` | Public Rust API, assembly, examples and integration tests |

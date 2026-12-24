@@ -523,7 +523,9 @@ fn independent_deadline_blocks_cannot_change_same_batch_cash() -> Result {
     };
     use scenario::{AMOUNT, SHORTFALL};
 
-    let ir = build(120, 1)?;
+    let mut ir = build(120, 1)?;
+    // This test uses an independent host kernel over six contracts.
+    ir.checks.clear();
     let plan = compile_settlement(&ir)?;
     let ledger = ir.ledger.as_ref().unwrap();
     let opening = OpeningBalances::bind(&plan, ledger.currency, ledger.openings())?;

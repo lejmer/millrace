@@ -325,6 +325,24 @@ impl<'run, 'plan> SettlementAttempt<'run, 'plan> {
         .read_inbox(recipient, inbox, true)
     }
 
+    /// Model checks see only the admitted external use at this instant.
+    #[inline]
+    pub(crate) fn trigger(&self, check: &millrace_execution_ir::CheckPlan) -> Option<i64> {
+        let mail = self
+            .external
+            .as_ref()?
+            .inbox(check.reader, check.inbox)
+            .first()?;
+        let millrace_symbols::EventPayload::Money { minor_units, .. } = mail.payload else {
+            unreachable!("validated check inbox")
+        };
+        Some(minor_units)
+    }
+
+    pub(crate) fn pre_balances(&self) -> &[i64] {
+        self.postings.ledger().balances()
+    }
+
     /// Evaluate a bound numerical check before either publication. The host
     /// fills its inputs from authorised reads of this attempt's pre-state.
     #[inline]

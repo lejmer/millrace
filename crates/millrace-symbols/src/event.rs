@@ -42,3 +42,19 @@ pub enum InboxPolicy {
     /// Exactly one message is visible when any are due. Lowest rank wins.
     FirstByRank,
 }
+
+/// Origin of a column used by a delivery-triggered check. Balance reads
+/// precede every posting at the delivery's logical instant.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ObservationSource {
+    PreBalance(millrace_core::AccountId),
+    DeliveredMoney,
+    External,
+    Intervention,
+}
+
+impl ObservationSource {
+    pub fn is_derived(self) -> bool {
+        matches!(self, Self::PreBalance(_) | Self::DeliveredMoney)
+    }
+}

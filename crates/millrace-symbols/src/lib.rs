@@ -7,5 +7,5 @@ mod quantity;
 pub use binding::{
     AssumptionRef, BindingSource, InputAccess, InputBinding, InputDomainError, ScalarValue,
 };
-pub use event::{EventPayload, EventType, InboxPolicy, LogicalInstant};
+pub use event::{EventPayload, EventType, InboxPolicy, LogicalInstant, ObservationSource};
 pub use quantity::{Currency, NumberDomain, QuantityType, Unit, ValueType};

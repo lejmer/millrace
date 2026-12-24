@@ -342,6 +342,12 @@ contractual authority. The fund's policy has a separate observation port.
 | `ledger.settled` | Identified settlement event | `disclosure.input` |
 | `disclosure.delivered` | Notice available at 16:02 | `policy.inbox` |
 
+The [scheduled check](execution.md#scheduled-checks-in-m25c) implements
+the two incoming check ports. The same delivery triggers the calculation
+and supplies the amount due. Its authorised reader observes the fund
+balance before any same-batch postings. Only the privileged trace can
+join those bindings to the payment and the numerical result.
+
 Let $(b,f,q)$ denote buyer cash, fund cash and the outstanding claim in SEK.
 A valid settlement of C7 requires $q=50$ and $b\ge q$. Its atomic update is
 

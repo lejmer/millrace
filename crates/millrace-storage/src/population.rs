@@ -101,6 +101,16 @@ impl Population {
         Some(data.destination(0..data.len()))
     }
 
+    /// One-reader observation. The position is in plan first-use order.
+    #[inline]
+    pub fn single_integer_mut(&mut self, slot: usize, id: ColumnId) -> Option<&mut i64> {
+        let (key, ColumnData::Integer(data)) = self.columns.get_mut(slot)? else {
+            return None;
+        };
+        let [value] = data.as_mut() else { return None };
+        (*key == id).then_some(value)
+    }
+
     /// One preallocated copy of the inputs behind the latest commit.
     pub fn snapshot_buffer(&self, capacity: usize) -> Option<InputSnapshot> {
         let mut columns = Vec::with_capacity(self.columns.len());
@@ -147,6 +157,13 @@ pub struct InputSnapshot {
 impl InputSnapshot {
     pub fn instances(&self) -> &[InstanceId] {
         &self.instances[..self.count]
+    }
+
+    /// Frozen inputs in stable column order, including runtime observations.
+    pub fn columns(&self) -> impl ExactSizeIterator<Item = (ColumnId, Column<'_>)> {
+        self.columns
+            .iter()
+            .map(|(id, _, data)| (*id, data.prefix(self.count)))
     }
 
     /// Called only after the worker has validated every row and the run

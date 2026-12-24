@@ -154,6 +154,7 @@ uses separate routes for the checker and the policy.
 
 ### A numerical check in a settlement batch
 
+For a host-driven root without an observation declaration,
 `SettlementAttempt::stage_check` consumes the payment attempt and
 evaluates one selection on a bound simulation. The host supplies the
 checker inputs from permitted pre-state reads. The runtime does not
@@ -169,6 +170,51 @@ columns remain available for correction. The last committed decision
 still reads its frozen input evidence. Retrying uses the same opening
 cash until a settlement succeeds. A positive shortfall is a valid result
 and does not by itself veto a payment.
+
+### Scheduled checks in M2.5c
+
+A [CheckIr](../../crates/millrace-model-ir/src/model.rs) belongs to one
+output use. Its reader is both the recipient and the sole instance of
+this activation. Every external delivery on the named single-valued
+money inbox triggers one check at its availability instant, including
+the batch number. An earlier occurrence or an unrelated message at
+the same second cannot activate the check. The inbox must have one
+authorised sender. The selected calendar must contain a matching use.
+Multiple deadlines can reuse the same declaration.
+
+Each reachable column input has exactly one source. The root, input
+and column identities are distinct. Fixed values retain their own
+bindings and cannot also receive observations.
+
+| Source | Value at activation | Who can change the working column |
+| --- | --- | --- |
+| `PreBalance(account)` | Committed balance immediately before this batch | Runtime after checking owner or reader permission |
+| `DeliveredMoney` | Minor units of the admitted trigger delivery | Runtime |
+| `External` | Initial external value or most recent recorded edit | Host |
+| `Intervention` | Initial experimental value or most recent recorded edit | Host |
+
+The two derived sources require exact integer money in the source
+currency. A scalar with the same bits is invalid. The checker rejects
+undeclared, unreachable, aliased or fixed destinations. Selecting a
+scheduled root together with another root is unsupported. An independent
+selection of an ordinary root keeps its own input contract.
+
+The [C7 definition](../../crates/millrace/examples/settlement/scenario.rs)
+binds CASH to the fund account and AMOUNT to the delivered obligation.
+At (16:00, 1) the checker sees SEK 60 even if a simultaneous approval
+will raise cash to SEK 100. An earlier committed approval is visible.
+The host supplies no placeholders for either input. It cannot change
+those inputs by editing the run, editing an attempt or resuming a file.
+
+Use a `ReplayContext` to run a selected check. A plain `SettlementRun`
+executes only the ledger and calendar, without any numerical selection.
+A scheduled numerical plan cannot start as a standalone simulation.
+A recorded attempt's `commit()?` includes the required activation.
+`commit_checked` accepts only row zero once at the trigger. Independent
+activation and empty selections cannot substitute for the check.
+Capacity failure precedes evaluation. Evaluation failure restores
+working observations from the previous publication and leaves explicit
+host edits in place. Retrying sees the same pre-state.
 
 ## 2. Selecting the next instant
 
