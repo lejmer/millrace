@@ -1,9 +1,9 @@
 # Millrace
 
-Millrace is developing a **programming language for economic systems** and a
-headless Rust engine for analysing and simulating them. The research question
-is how local decisions, contracts and constraints interact across markets to
-produce observable behaviour.
+Millrace is a **programming language for economic systems** and a headless
+Rust engine for analysing and simulating them. The research question is how
+local decisions, contracts and constraints interact across markets to produce
+observable behaviour.
 
 Today, models are written through the Rust API. The [language design](docs/design/language.md)
 calls for a textual language in which researchers can read, edit and run
