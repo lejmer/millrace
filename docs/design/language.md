@@ -72,6 +72,25 @@ its equations. Keep the identity and revision of a referenced definition
 distinct from its local name and each instance's bindings. Module syntax,
 package distribution and file formats remain open.
 
+## Assumption errors
+
+**A provable violation of an applicable, required assumption is a
+compile-time error.** Shared semantic analysis checks this before
+execution lowering. Rust builders, generated models and the future
+textual frontend must agree on which selections are valid.
+
+For example, a scenario fixes the lot size of B at two shares while
+requiring `venue.B.one_share`. Reject that scenario. The textual
+diagnostic should highlight the conflicting value, point to the
+requirement and explain that one share per lot was required and two
+were supplied. Preserve the assumption ID, revision, affected use and
+scope even without source spans.
+
+The same two-share scenario is valid when a researcher asks whether
+the one-share premise holds. Report the failed premise and continue
+the analysis. See [checking required assumptions](assumptions.md#checking-required-assumptions)
+for the distinction and the rules for runtime inputs.
+
 ## Review every model feature now
 
 1. **Can a second frontend express it?** Identify the declarations, typed
@@ -123,3 +142,6 @@ offsets and private execution slots may differ.
 | Share one expression across two named results | A diagnostic identifies the failing use and its shared definition. Reformatting source cannot change which economic inputs the result reads. |
 | Emit and reparse a generated fund model | Compare bindings, units, guards, assumptions and effect permissions. Reproduce the original decision and its explanation under the declared replay guarantee. |
 | Edit the venue guard in source | Closing the venue blocks submission while leaving the desired adjustment intact. The explanation links the changed decision to the edited guard. |
+| Require one share per lot and bind two in the same scope | Reject compilation through every frontend. The textual error locates both the binding and the requirement. |
+| Supply the lot size at runtime under the same requirement | Where dynamic checking is permitted, accept one and reject two before any dependent effect is committed. |
+| Test the one-share premise as a candidate with a two-share binding | Report the failed candidate and keep other supports available. |

@@ -1783,15 +1783,22 @@ over economic mechanisms is outside this milestone.
 2. Resolve premises by catalogue ID. Check consistency and enumerate the
    16 candidate subsets in the [assumption example](design/assumptions.md).
    Use the derived return regions and their boundaries to cover the domain.
-   Sampling alone does not establish a proof.
+   Sampling alone does not establish a proof. Apply the
+   [assumption checks](design/assumptions.md#checking-required-assumptions)
+   to the worked predicates through shared semantic IR. A fixed two-share
+   lot must fail compilation if one share is required. Testing the same
+   predicate as a candidate must leave the scenario available for analysis.
 3. Run paired decisions with the same initial conditions while changing
    the lot rule or venue access. Distinguish changed requests, lots and
    shares. Include the changed premise, supporting derivation and first
    downstream difference.
 4. Export one versioned, language-neutral result with the query, fixed
    background, observable inputs, prediction, falsifier, support sets,
-   counterexamples and authorised references to the graph and trace. Read
-   it from a separate non-Rust process without importing private VM details.
+   counterexamples and authorised references to the graph and trace.
+   For a concrete case, report each tested premise by ID and revision
+   with its status and permitted evidence. Distinguish a failed candidate
+   from an unknown or inapplicable one. Read the result from a separate
+   non-Rust process without importing private VM details.
 5. **End-of-M3 architecture review.** After all four capabilities are
    integrated, review the complete path from shared semantic IR through
    derivation, consistency checks, paired execution and result export.

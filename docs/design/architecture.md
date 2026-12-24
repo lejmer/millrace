@@ -121,6 +121,11 @@ instantaneous cycles and identify joint problems, event triggers, read and
 write sets and effect authority. A guarded calculation must be valid in its
 declared domain. Retain any required execution checks on the guarded path.
 
+Apply the [assumption error rules](assumptions.md#checking-required-assumptions)
+here, before execution lowering. A statically established violation of
+a required assumption rejects the affected selection. All frontends
+share that decision and map the diagnostic to their own source uses.
+
 **Representations and transformations have separate ownership.** IR crates
 own data, structural invariants, identities and inspection. Passes own
 inference, semantic validation, proofs, optimisation and translation.

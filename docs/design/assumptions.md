@@ -129,6 +129,32 @@ participant's belief and the venue's validation rule then use different
 bindings. A corrected estimate published tomorrow cannot replace the
 researcher's observation in yesterday's decision.
 
+### Checking required assumptions
+
+Distinguish a requirement of the selected model or scenario from a
+candidate restriction a query is testing. Evaluate applicability first.
+For a required predicate, use the bindings and independent facts in
+scope. A predicate cannot serve as its own proof. Check the joint
+consistency of requirements as well.
+
+| Evidence available during compilation | Required behaviour |
+| --- | --- |
+| The declaration cannot apply | Skip the requirement in that scope. |
+| The predicate holds whenever applicable | Discharge the check and retain its dependencies. |
+| An applicable requirement is provably false, or active requirements conflict | Issue a [compiler error](language.md#assumption-errors) and reject the affected selection. |
+| Applicability or truth depends on a later input | Preserve a permitted guarded check at binding or activation, before relying on the predicate. If a static guarantee is required, report an unproven obligation and reject the selection. |
+
+A possible failing input alone does not violate a precondition on
+admitted inputs. An explicit guarantee over **all** admitted inputs,
+however, is disproved by one valid counterexample. Report the witness
+when authorised. Never label an incomplete proof as a violation.
+
+For a query about a particular case, distinguish satisfied, violated,
+unknown and inapplicable premises. A failed candidate can rule out one
+support for that case while another support holds. Keep counterexamples
+and inconsistent candidate subsets available as analysis results.
+They do not make the underlying model invalid.
+
 ## 3. What a reasoning query means
 
 A query fixes the target claim $H$, its quantifiers, instance scope,
