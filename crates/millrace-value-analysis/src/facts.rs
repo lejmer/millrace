@@ -1,6 +1,6 @@
 use millrace_core::ExpressionId;
 use millrace_expression_ir::{BinaryOperator, ExpressionIr, OperandIr};
-use millrace_symbols::{BindingSource, ScalarValue, Unit, ValueType};
+use millrace_symbols::{BindingSource, InputBinding, ScalarValue, Unit, ValueType};
 use millrace_type_checker::ValidatedModelSelection;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -11,6 +11,19 @@ pub enum ValueFact {
 }
 
 impl ValueFact {
+    /// Facts for successful reads, including column domain restrictions.
+    pub fn from_binding(binding: InputBinding) -> Self {
+        match (binding.source, binding.ty) {
+            (BindingSource::Fixed(value), _) => Self::Exact(value),
+            (BindingSource::Column(_), ValueType::Quantity(q))
+                if matches!(q.unit, Unit::Price(_, _) | Unit::SharesPerLot(_)) =>
+            {
+                Self::Positive
+            }
+            _ => Self::Unknown,
+        }
+    }
+
     pub fn is_positive(self) -> bool {
         match self {
             Self::Positive => true,
@@ -40,15 +53,7 @@ impl<'a, 'model> ValueFactTable<'a, 'model> {
             OperandIr::Expression(id) => self.values.get(graph.expression_index(id)?).copied(),
             OperandIr::Input(id) => {
                 let binding = self.selection.resolved_inputs()[graph.input_index(id)?].binding;
-                Some(match (binding.source, binding.ty) {
-                    (BindingSource::Fixed(value), _) => ValueFact::Exact(value),
-                    (BindingSource::Column(_), ValueType::Quantity(q))
-                        if matches!(q.unit, Unit::Price(_, _) | Unit::SharesPerLot(_)) =>
-                    {
-                        ValueFact::Positive
-                    }
-                    _ => ValueFact::Unknown,
-                })
+                Some(ValueFact::from_binding(binding))
             }
         }
     }

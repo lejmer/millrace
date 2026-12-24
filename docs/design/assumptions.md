@@ -25,7 +25,9 @@ and constraints must reference the shared [Expression IR](expressions.md)
 with the same types and evaluation rules as mechanism expressions.
 
 The current implementation resolves fixed values and instance columns
-for a single model snapshot. It validates binding domains. General
+for a single model snapshot. It validates binding domains.
+[M3.1](expressions.md#threshold-derivation-in-m31) derives conditional
+thresholds with explicit background values and free inputs. General
 predicate declarations, time-dependent resolution and proof search below
 are design requirements for subsequent milestones.
 

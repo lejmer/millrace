@@ -78,6 +78,10 @@ pub use millrace_runtime::{
     TraceCursor,
 };
 pub use millrace_storage::{ColumnData, Population, PopulationError};
+pub use millrace_symbolic_analysis::{
+    AffineBound, DerivationRule, DerivationStep, OpenReason, Relation, ThresholdDerivation,
+    ThresholdError, ThresholdQuery, derive_threshold,
+};
 pub use millrace_symbols::{
     AssumptionRef, BindingSource, Currency, EventPayload, EventType, InboxPolicy, InputAccess,
     InputBinding, InputDomainError, LogicalInstant, NumberDomain, ObservationSource, QuantityType,

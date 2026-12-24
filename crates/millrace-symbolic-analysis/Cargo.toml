@@ -1,0 +1,17 @@
+[package]
+name = "millrace-symbolic-analysis"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+millrace-core.workspace = true
+millrace-expression-ir.workspace = true
+millrace-numerics.workspace = true
+millrace-symbols.workspace = true
+millrace-type-checker.workspace = true
+millrace-value-analysis.workspace = true

@@ -14,8 +14,8 @@ The textual frontend is planned after the proof of concept.
 The [implementation plan](docs/implementation.md) starts with one fund
 decision and defines three milestones for the proof of concept. It includes
 [acceptance cases](docs/fixtures/rebalance.csv) for the first Rust example.
-M2 is complete. The [architecture reassessment](docs/reviews/m2-closeout.md)
-sets out what the M3 hypothesis generator can rely on.
+The [M2 reassessment](docs/reviews/m2-closeout.md) sets out the guarantees
+behind M3. The first M3 slice derives the conditions for submitting an order.
 
 ## Run the fund model
 
@@ -42,6 +42,26 @@ Add `--bytecode` to the example arguments to inspect the instructions.
 The [subtraction example](crates/millrace/examples/subtraction.rs)
 runs two instances through the VM and checks the signed adjustments
 of SEK 48 and SEK −5.
+
+## Derive the first buy lot
+
+```sh
+cargo run --locked --release -p millrace --example threshold
+cargo run --locked --release -p millrace --example threshold -- 20000000 2500
+```
+
+The [example](crates/millrace/examples/threshold.rs) asks when the fund
+submits at least one buy lot. Read the guard and input condition first,
+then follow the numbered equivalences back to the authored expressions.
+With the original wealth and price, the venue must be open and the return
+on A must be at least the lot size divided by 480. The second invocation
+doubles wealth at the same price, moving the divisor to 960. Both arguments
+use öre.
+
+[Symbolic analysis](docs/design/expressions.md#threshold-derivation-in-m31)
+uses the validated model directly. The result is conditional on successful
+evaluation. Unresolved steps remain visible. Searching for minimal
+sufficient assumptions follows in M3.2.
 
 ## Run the C7 deadline check
 

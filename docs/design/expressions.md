@@ -339,6 +339,59 @@ For an opaque operation without a suitable rule, return the remaining
 predicate as an open obligation. A search budget may limit case splitting.
 Report any unexplored regions rather than treating them as impossible.
 
+### Threshold derivation in M3.1
+
+`derive_threshold(selection, query, background, max_steps)` asks whether
+a named quantitative output is at least an exact rational in its declared
+unit. The background fixes selected columns for this question. All uses
+of one column receive the same value. A designated numeric input can
+remain symbolic as a parameter. Other unbound inputs may occur on the
+left of a comparison or in a guard. A fixed declaration keeps its
+original value. Reject duplicate or unknown assignments, a parameter
+that is already fixed, invalid domains and mismatched output units.
+
+The [forward pass](../../crates/millrace-symbolic-analysis/src/facts.rs)
+summarises each operand once as a constant, an affine function of the
+parameter, a Boolean, an unknown or an arithmetic failure. Failures stay
+local to the path that demands the operation. For example, an overflowing
+cost on a closed venue cannot invalidate the closed result. Positive
+parameter facts come from the validated binding domain.
+
+The [backwards pass](../../crates/millrace-symbolic-analysis/src/derive.rs)
+starts at step zero. A step compares its original operand with
+$h=a+b p$ where $p$ is the optional parameter. The bound has the operand's
+unit, so the coefficient converts parameter units into operand units.
+`step_type` resolves the original type. The right side can be fractional
+even against an integer operand.
+
+| Expression | Equivalent condition on successful evaluation |
+| --- | --- |
+| Conditional | Select the predicate for the active arm, preserving the original guard. Follow only the chosen arm for a known guard. |
+| Floor | For a constant bound, $\lfloor x\rfloor\ge h$ gives $x\ge\lceil h\rceil$ and $\lfloor x\rfloor\le h$ gives $x<\lfloor h\rfloor+1$. Apply the corresponding strict rules as well. |
+| Maximum | A lower bound needs either operand. An upper bound needs both. A known comparison may settle the result or leave only the other comparison. |
+| Sum or difference | Move a known affine operand across the relation. Reverse direction when isolating a subtrahend. |
+| Product | Divide through a known nonzero constant, reversing for a negative factor. Compare zero directly for a zero factor. |
+| Quotient | Multiply through a denominator with established sign when the resulting bound is affine. Reverse for a negative denominator. |
+
+All completed steps are equivalences. `conclusion(index)` follows
+unconditional steps to a truth value, input constraint, guarded choice,
+conjunction, disjunction or open predicate. Child indices form a graph.
+A shared operand can reuse a previous rewrite only for the same comparison
+and exact bound within this query. The guard remains on the incoming path.
+Use the retained selection to follow folded operands back to their
+bindings. Re-derive after changing a fixed value, revision or selection.
+
+A positive step budget bounds retained comparisons, including both
+children of a split. If either child would exceed the budget, keep the
+parent predicate open. Other open reasons include unresolved signs,
+non-affine bounds, symbolic rounding and bounded arithmetic errors.
+An operation rejected during semantic validation still produces its
+original compiler diagnostic. `is_complete()` says that no rewrite
+obligations remain. It does not certify that every input is admissible,
+that the root is defined everywhere or that an empirical claim is true.
+For example, substituting a lot size into `AffineBound::at` is arithmetic
+only. The caller must enforce the parameter domain and guard.
+
 ## 5. Worked example — a cross-asset trading threshold
 
 A fund starts at target weights $w_A,w_B$ in two assets denominated in SEK.

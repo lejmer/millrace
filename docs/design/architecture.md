@@ -170,6 +170,22 @@ replay requirements. Prepared code additionally depends on backend version,
 target capabilities and the implementations it calls. A cache miss or eviction
 must not change the result.
 
+### Threshold analysis in M3.1
+
+The [symbolic pass](../../crates/millrace-symbolic-analysis/src/derive.rs)
+borrows a `ValidatedModelSelection` before execution lowering. It shares
+the value analysis rules for binding domains. A derivation holds the query,
+its background and a reference to the original selection, keeping units,
+authored uses, guards and assumption revisions inspectable. Local indices
+link steps within a single query. Neither the VM nor the execution plan
+owns this analysis.
+
+[Conditional equivalences](expressions.md#threshold-derivation-in-m31)
+describe successful evaluations. Discharging the predicates of a
+particular scenario, proving consistency and establishing coverage are
+separate obligations. No threshold is used to suppress an execution
+check or change the model.
+
 ## AR04. A replaceable kernel backend
 
 [The backend contract](../../crates/millrace-backend/src/kernel.rs) prepares
@@ -812,6 +828,7 @@ is prohibited. If ownership needs to change, revise this contract and the
 | `millrace-assumption-resolver` | Effective bindings and premise identities for a selected model snapshot |
 | `millrace-type-checker` | Operator signatures, units, access, observation, schedule and ledger validation and certified selections |
 | `millrace-value-analysis` | Conservative value facts and access to their operands and premises |
+| `millrace-symbolic-analysis` | Guarded threshold derivation and open predicates over validated semantic selections. Future symbolic transformations and sensitivity analysis. |
 | `millrace-execution-ir` | Immutable numerical, calendar and settlement plans, structural checks, destinations and input contracts |
 | `millrace-lowering` | Execution lowering of a validated semantic selection, including observation and guard slots |
 | `millrace-compilation` | Compilation entry points and pass orchestration, eventually compilation units, caching and invalidation |
@@ -842,7 +859,6 @@ Add each crate with its first implementation. No empty packages are required.
 | `millrace-semantic-lowering` | Bound tree to semantic IR with source mappings |
 | `millrace-control-flow` | Reachability, control dependencies and path conditions |
 | `millrace-assumption-solver` | Consistency, satisfiability, entailment, proof obligations and unknown outcomes |
-| `millrace-symbolic-analysis` | Transformations, mathematical reasoning and sensitivity analysis |
 | `millrace-optimizer` | Justified plan transformations and specialisation |
 | `millrace-codegen` | Code generation work demonstrated to be common to backends |
 | `millrace-hypotheses` | Generation and transformation of candidate mechanisms and testable claims |

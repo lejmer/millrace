@@ -1,9 +1,8 @@
 # Millrace implementation plan
 
-**Status** · [M2 complete](#m25f-verification). The
-[architecture reassessment](reviews/m2-closeout.md) closes the five
-findings for the measured M2 workloads. Next is [M3](#m3-from-assumptions-to-a-generated-hypothesis),
-starting with backwards derivation of the order condition.
+**Status** · [M3.1 complete](#m31-verification). Next is
+[M3.2](#m3-from-assumptions-to-a-generated-hypothesis), checking required
+assumptions and finding minimal sufficient candidate sets.
 
 The first proof of concept answers one question. **Can Millrace derive when
 a return in asset A triggers an order for asset B, execute the model, then
@@ -1777,10 +1776,10 @@ a named output and a query such as `submitted_buy_lots >= 1`. Its task is
 to derive the conditions under which the query holds. A general search
 over economic mechanisms is outside this milestone.
 
-1. Walk backwards through the authored guard, floor, maximum and arithmetic.
+1. **[M3.1 complete](#m31-verification).** Walk backwards through the authored guard, floor, maximum and arithmetic.
    Track units, signs and inclusive boundaries. Return an open obligation
    for an unsupported operation. The expected formula belongs in tests.
-2. Resolve premises by catalogue ID. Check consistency and enumerate the
+2. **M3.2.** Resolve premises by catalogue ID. Check consistency and enumerate the
    16 candidate subsets in the [assumption example](design/assumptions.md).
    Use the derived return regions and their boundaries to cover the domain.
    Sampling alone does not establish a proof. Apply the
@@ -1788,18 +1787,18 @@ over economic mechanisms is outside this milestone.
    to the worked predicates through shared semantic IR. A fixed two-share
    lot must fail compilation if one share is required. Testing the same
    predicate as a candidate must leave the scenario available for analysis.
-3. Run paired decisions with the same initial conditions while changing
+3. **M3.3.** Run paired decisions with the same initial conditions while changing
    the lot rule or venue access. Distinguish changed requests, lots and
    shares. Include the changed premise, supporting derivation and first
    downstream difference.
-4. Export one versioned, language-neutral result with the query, fixed
+4. **M3.4.** Export one versioned, language-neutral result with the query, fixed
    background, observable inputs, prediction, falsifier, support sets,
    counterexamples and authorised references to the graph and trace.
    For a concrete case, report each tested premise by ID and revision
    with its status and permitted evidence. Distinguish a failed candidate
    from an unknown or inapplicable one. Read the result from a separate
    non-Rust process without importing private VM details.
-5. **End-of-M3 architecture review.** After all four capabilities are
+5. **M3.5. End-of-M3 architecture review.** After all four capabilities are
    integrated, review the complete path from shared semantic IR through
    derivation, consistency checks, paired execution and result export.
    Audit dependency invalidation, provenance, authority, replay and
@@ -1822,6 +1821,37 @@ Extending the lot domain to three shares must invalidate the old two-premise
 guarantee. Changing wealth or price must change the derived threshold without
 editing the generator. Report that this is a model-conditional submission
 prediction. Any empirical claim needs separate evidence.
+
+### M3.1 verification
+
+[Symbolic analysis](design/expressions.md#threshold-derivation-in-m31)
+starts at the authored lot output. For successful evaluations the
+[example](../crates/millrace/examples/threshold.rs) derives venue access
+and the inclusive return threshold $L_B/480$ in 12 steps. Doubling wealth
+gives $L_B/960$. The pass contains no fund identifiers or threshold
+constants. Fixed background assignments and the original selection stay
+attached to the result. Unresolved comparisons remain explicit.
+
+```sh
+git log -1 --format=%H --fixed-strings --grep="Implement M3.1 guarded threshold derivation from validated expressions"
+cargo run --locked --release -p millrace --example threshold
+cargo run --locked --release -p millrace --example threshold -- 20000000 2500
+cargo test --locked --release -p millrace --test threshold
+cargo bench --locked -p millrace --bench threshold
+```
+
+The [integration tests](../crates/millrace/tests/threshold.rs) cross-check
+96 decisions against the VM and exercise sign reversal, zero exposure,
+rounding, branch failures, sharing and incomplete derivations. Formatting,
+workspace Clippy, 165 tests in each of debug and release and all ten
+opt-in release checks passed. The settlement, funding, rebalance and
+two-process replay examples retained their expected outcomes. The
+[release measurements](benchmarks/threshold.md) cover validation,
+derivation, reuse, allocation and depth up to 100,000 additions.
+
+M3.2 still owns required-predicate diagnostics and support search.
+A complete M3.1 derivation alone establishes neither consistency nor
+totality over a proposed domain.
 
 ## Performance evidence through the prototype
 

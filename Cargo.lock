@@ -29,6 +29,7 @@ dependencies = [
  "millrace-protocol",
  "millrace-runtime",
  "millrace-storage",
+ "millrace-symbolic-analysis",
  "millrace-symbols",
  "millrace-type-checker",
  "millrace-value-analysis",
@@ -245,6 +246,18 @@ dependencies = [
  "millrace-execution-ir",
  "millrace-numerics",
  "millrace-symbols",
+]
+
+[[package]]
+name = "millrace-symbolic-analysis"
+version = "0.1.0"
+dependencies = [
+ "millrace-core",
+ "millrace-expression-ir",
+ "millrace-numerics",
+ "millrace-symbols",
+ "millrace-type-checker",
+ "millrace-value-analysis",
 ]
 
 [[package]]

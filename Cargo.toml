@@ -22,6 +22,7 @@ members = [
     "crates/millrace-protocol",
     "crates/millrace-runtime",
     "crates/millrace-storage",
+    "crates/millrace-symbolic-analysis",
     "crates/millrace-symbols",
     "crates/millrace-type-checker",
     "crates/millrace-value-analysis",
@@ -57,6 +58,7 @@ millrace-numerics = { path = "crates/millrace-numerics" }
 millrace-protocol = { path = "crates/millrace-protocol" }
 millrace-runtime = { path = "crates/millrace-runtime" }
 millrace-storage = { path = "crates/millrace-storage" }
+millrace-symbolic-analysis = { path = "crates/millrace-symbolic-analysis" }
 millrace-symbols = { path = "crates/millrace-symbols" }
 millrace-type-checker = { path = "crates/millrace-type-checker" }
 millrace-value-analysis = { path = "crates/millrace-value-analysis" }
