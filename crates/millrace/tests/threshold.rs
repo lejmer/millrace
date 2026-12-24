@@ -609,3 +609,51 @@ fn two_uses_of_a_single_column_share_the_parameter_and_assignment() {
         assert_eq!(proof.steps()[0].rule, DerivationRule::Known(false));
     }
 }
+
+#[test]
+fn definedness_separates_empty_domains_and_unproved_machine_bounds() {
+    use millrace::{DomainError, ThresholdDomain, check_definedness};
+    let model = fund::build_model().unwrap();
+    let selection = validate_outputs(model.as_ir(), &[query().root]).unwrap();
+    let fixed = background(10_000_000, 2500);
+    let proof = derive_threshold(&selection, query(), &fixed, 64).unwrap();
+    let domain = ThresholdDomain {
+        variable: fund::RETURN_A,
+        guard: fund::OPEN,
+        lower: 0.into(),
+        upper: q(1, 100),
+        parameters: &[1, 2, 3],
+        max_denominator: 1_000_000,
+    };
+    check_definedness(&proof, domain).unwrap();
+    assert_eq!(
+        check_definedness(
+            &proof,
+            ThresholdDomain {
+                parameters: &[],
+                ..domain
+            }
+        ),
+        Err(DomainError::Empty)
+    );
+    assert!(matches!(
+        check_definedness(
+            &proof,
+            ThresholdDomain {
+                max_denominator: i64::MAX,
+                ..domain
+            }
+        ),
+        Err(DomainError::PossibleOverflow(_))
+    ));
+    assert_eq!(
+        check_definedness(
+            &proof,
+            ThresholdDomain {
+                parameters: &[0],
+                ..domain
+            }
+        ),
+        Err(DomainError::InvalidParameter(0))
+    );
+}

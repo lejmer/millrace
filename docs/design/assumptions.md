@@ -30,7 +30,8 @@ for a single model snapshot. It validates binding domains.
 thresholds with explicit background values and free inputs.
 [M3.2a](#typed-constraints-in-m32a) adds scoped predicates and
 [M3.2b](#enforcement-in-m32b) enforces individual requirements.
-Joint consistency, time-dependent resolution and proof search remain open.
+[M3.2c and M3.2d](#executable-search-in-m32) check joint bounds and finite supports.
+Time-dependent resolution and general proof search remain open.
 
 An **assumption** is an identifiable premise used to construct, execute or
 analyse a model. The catalogue also indexes definitions, observations and
@@ -164,7 +165,12 @@ instance, output, revision and comparison evidence. Arithmetic faults
 remain `MR-R003`. The runtime publishes no part of a failed batch.
 The [example](../../crates/millrace/examples/requirements.rs) uses
 the model assignments or failed input row to explain the total.
-This pass does not yet test the joint feasibility of deferred constraints.
+M3.2c additionally intersects unconditional lower and upper bounds,
+including equalities, on a shared expression or physical column across
+the selected outputs. A clash identifies both uses and their revisions
+with `MR-C007`. Integer strictness excludes adjacent endpoints. The
+absence of a clash establishes no general feasibility claim. Unknown
+guards still require activation checks.
 
 ## 2. Resolution in space and time
 
@@ -451,6 +457,46 @@ is open. The evidence applies to each fixed background separately.
 
 The derivation concerns submission. It supplies no prediction about fills
 or subsequent returns without additional mechanisms and observable evidence.
+
+### Executable search in M3.2
+
+The [catalogue](../../crates/millrace/examples/rebalance/research.rs)
+declares E, R, S and T in that order. The generator receives no fund IDs
+or expected formula. `analyze_supports` consumes a single-root derivation,
+a `ThresholdDomain` and explicit subset and region budgets. The returned
+answer retains the derivation, domain, tested revisions, regions and
+indexes to both kinds of witnesses. Mask bits are local to the candidate
+order in that answer. Recompute when the domain or background changes.
+
+1. [Check definedness](../../crates/millrace-symbolic-analysis/src/domain.rs)
+   over the entire background, before restricting it with candidates.
+   Bound unreduced numerator magnitudes and denominators through every
+   operation, including both branches. A possible zero divisor or
+   overflow leaves the proof open even when a narrower proof might
+   succeed. Empty ranges and missing assignments have separate errors.
+2. [Resolve predicates](../../crates/millrace-hypotheses/src/predicate.rs)
+   from the same model. Admit fixed arithmetic, direct axis comparisons
+   and Boolean guards. A false guard satisfies the implication. A case
+   report calls it inapplicable and discloses no predicate values.
+   Missing observations remain unknown. Unsupported operations and
+   incomplete derivations stop inference.
+3. [Partition](../../crates/millrace-hypotheses/src/partition.rs) both
+   guard states and each allowed positive integer parameter. For each,
+   sort the interval endpoints, candidate and required cuts, and the
+   derived threshold. Keep every distinct point and every open interval.
+   The supported comparisons have constant truth inside each interval
+   because their only possible transition is at a cut. A mediant supplies
+   an interior witness. The proof covers the mathematical interval.
+   For checked execution the example certifies reduced input denominators
+   through 1,000,000. Larger values may execute but have no such guarantee.
+   An unrepresentable witness blocks classification.
+4. [Classify](../../crates/millrace-hypotheses/src/search.rs) admitted
+   regions by their satisfied candidate mask. Propagate a positive and
+   a negative witness independently to subsets. No witnesses means empty,
+   both means contingent, only negative means refuted and only positive
+   means entailed. Certify minimality only with a negative witness for
+   every single deletion. If the budget cannot cover the full partition
+   or subset table, the entire frontier stays open.
 
 ## 6. Evidence, invalidation and inspection
 

@@ -2,7 +2,9 @@
 //! These deductions never replace checked execution or certify totality.
 mod affine;
 mod derive;
+mod domain;
 mod facts;
+pub use domain::{DomainError, ThresholdDomain, check_definedness};
 
 pub use affine::{AffineBound, Relation};
 pub use derive::{

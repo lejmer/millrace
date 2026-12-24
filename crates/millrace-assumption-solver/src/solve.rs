@@ -126,6 +126,7 @@ pub fn solve_requirements<'a>(
         facts.push(value);
     }
     let get = |operand| fact(&facts, operand);
+    let mut bounds = crate::bounds::Bounds::default();
     let mut output = 0;
     let mut decisions = Vec::with_capacity(dependencies.constraints().len());
     for &constraint in dependencies.constraints() {
@@ -136,7 +137,7 @@ pub fn solve_requirements<'a>(
         while graph.roots()[output].0 != usage.root {
             output += 1;
         }
-        let decide = || {
+        let mut decide = || {
             use RequirementResolution::{Deferred, Inactive, Proven};
             let guard = constraint
                 .declaration
@@ -193,6 +194,20 @@ pub fn solve_requirements<'a>(
                     }
                 } else if active {
                     return Err(ConstraintError::Violation { left, op, right });
+                }
+            }
+            if active {
+                let predicate = constraint.declaration.predicate;
+                let bound = match (predicate, left, right) {
+                    (PredicateIr::Holds(x), _, Fact::Exact(b))
+                    | (PredicateIr::Compare { left: x, .. }, _, Fact::Exact(b)) => Some((x, op, b)),
+                    (PredicateIr::Compare { right: x, .. }, Fact::Exact(a), _) => {
+                        Some((x, op.reverse(), a))
+                    }
+                    _ => None,
+                };
+                if let Some((x, op, b)) = bound {
+                    bounds.restrict(x, op, b, usage, |id| binding(id).source)?;
                 }
             }
             if usage.role == ConstraintRole::RequiredStatic {

@@ -68,8 +68,21 @@ use öre.
 
 [Symbolic analysis](docs/design/expressions.md#threshold-derivation-in-m31)
 uses the validated model directly. The result is conditional on successful
-evaluation. Unresolved steps remain visible. Searching for minimal
-sufficient assumptions follows in M3.2.
+evaluation. Unresolved steps remain visible.
+
+## Find sufficient assumptions
+
+```sh
+cargo run --locked --release -p millrace --example supports
+```
+
+The [support search](docs/design/assumptions.md#executable-search-in-m32)
+partitions returns from 0% through 1% at the exact order and candidate
+boundaries. It checks all 16 subsets. For lots of one or two shares,
+access and a return of at least 1/240 suffice. Access, a one-share lot
+and a return of at least 1/480 also suffice. Admitting three shares
+invalidates the first guarantee. The example prints an order failure
+for each single deletion. These are model-conditional submission results.
 
 ## Inspect constraints and open obligations
 

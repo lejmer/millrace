@@ -58,6 +58,10 @@ pub use millrace_execution_ir::{
     SchedulePlan, SettlementPlan, SettlementTables,
 };
 pub use millrace_expression_ir::{BinaryOperator, ExpressionIr, OperandIr};
+pub use millrace_hypotheses::{
+    DecisionCase, Observation, PremiseStatus, PremiseTest, Region, SearchBudget, SearchError,
+    SubsetOutcome, SupportAnalysis, analyze_supports,
+};
 pub use millrace_model::{
     DuplicateEventDeclaration, DuplicateExpression, DuplicateInput, DuplicateLedger, DuplicateRoot,
     ModelBuilder,
@@ -82,8 +86,9 @@ pub use millrace_runtime::{
 };
 pub use millrace_storage::{ColumnData, Population, PopulationError};
 pub use millrace_symbolic_analysis::{
-    AffineBound, DerivationRule, DerivationStep, OpenReason, OpenThreshold, Relation,
-    ThresholdDerivation, ThresholdError, ThresholdQuery, derive_threshold,
+    AffineBound, DerivationRule, DerivationStep, DomainError, OpenReason, OpenThreshold, Relation,
+    ThresholdDerivation, ThresholdDomain, ThresholdError, ThresholdQuery, check_definedness,
+    derive_threshold,
 };
 pub use millrace_symbols::{
     AssumptionRef, BindingSource, Currency, EventPayload, EventType, InboxPolicy, InputAccess,

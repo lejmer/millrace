@@ -114,6 +114,7 @@ a diagnostic. The same code always has the same consequence.
 | `MR-C004` | A mandatory static proof is missing |
 | `MR-C005` | An active requirement contradicts fixed values or an admitted domain |
 | `MR-C006` | A required computation is known to fail, with expression and arithmetic error |
+| `MR-C007` | Jointly impossible bounds with both required uses and the affected operand |
 | `MR-R001` | Kernel batch or layout error in `EvalError` |
 | `MR-R002` | Input domain failure for an instance |
 | `MR-R003` | Arithmetic failure with instance, root and expression |

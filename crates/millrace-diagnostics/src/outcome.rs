@@ -15,6 +15,7 @@ pub enum DiagnosticCode {
     UnprovenRequirement,
     RequirementViolated,
     UndefinedRequirement,
+    ConflictingRequirements,
     RuntimeRequirementViolated,
     InvalidBatch,
     InvalidInput,
@@ -32,6 +33,7 @@ impl DiagnosticCode {
             Self::InvalidConstraint => "MR-C003",
             Self::UnprovenRequirement => "MR-C004",
             Self::RequirementViolated => "MR-C005",
+            Self::ConflictingRequirements => "MR-C007",
             Self::UndefinedRequirement => "MR-C006",
             Self::RuntimeRequirementViolated => "MR-R004",
             Self::InvalidBatch => "MR-R001",
@@ -47,6 +49,7 @@ impl DiagnosticCode {
             Self::InvalidSelection
             | Self::InvalidPremise
             | Self::InvalidConstraint
+            | Self::ConflictingRequirements
             | Self::UndefinedRequirement
             | Self::RequirementViolated
             | Self::UnprovenRequirement => DiagnosticOutcome::CompileTimeError,

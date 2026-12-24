@@ -869,10 +869,11 @@ is prohibited. If ownership needs to change, revise this contract and the
 | `millrace-model` | Rust builders for the shared semantic IR |
 | `millrace-dependency-analysis` | Reachable output and predicate dependencies, first uses, topological order and cycle detection |
 | `millrace-assumption-resolver` | Pinned binding and constraint resolution and guard applicability for one snapshot |
-| `millrace-assumption-solver` | Independent requirement proofs, contradictions, known faults and deferred checks. Future joint consistency, satisfiability and entailment. |
+| `millrace-assumption-solver` | Independent requirement proofs, contradictions, known faults and deferred checks. Joint bounds on shared operands. Future general satisfiability and entailment. |
 | `millrace-type-checker` | Operator signatures, predicate and guard types, units, access, observation, schedule and ledger validation and certified selections |
 | `millrace-value-analysis` | Conservative value facts and access to their operands and premises |
-| `millrace-symbolic-analysis` | Guarded threshold derivation and open predicates over validated semantic selections. Future symbolic transformations and sensitivity analysis. |
+| `millrace-symbolic-analysis` | Guarded threshold derivation, arithmetic bounds and open predicates over validated semantic selections. Future symbolic transformations and sensitivity analysis. |
+| `millrace-hypotheses` | Complete threshold partitions, premise status, subset classification and deletion witnesses. Future mechanism generation. |
 | `millrace-execution-ir` | Immutable numerical, calendar and settlement plans, structural checks, destinations and input contracts |
 | `millrace-lowering` | Execution lowering of a validated semantic selection, including observation and guard slots |
 | `millrace-compilation` | Compilation entry points and pass orchestration, eventually compilation units, caching and invalidation |
@@ -904,7 +905,6 @@ Add each crate with its first implementation. No empty packages are required.
 | `millrace-control-flow` | Reachability, control dependencies and path conditions |
 | `millrace-optimizer` | Justified plan transformations and specialisation |
 | `millrace-codegen` | Code generation work demonstrated to be common to backends |
-| `millrace-hypotheses` | Generation and transformation of candidate mechanisms and testable claims |
 | `millrace-stochastic` | Driver realisations, coupling, refinement and stochastic integration |
 | `millrace-experiments` | Run construction, parameter sweeps, paired experiments and comparison |
 | `millrace-cli` | Command-line operations through the same public contracts |

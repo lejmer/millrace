@@ -613,3 +613,59 @@ fn a_known_zero_divisor_is_only_a_compile_error_if_demanded() {
         millrace::RequirementCondition::Check { guard: Some(_), .. }
     ));
 }
+
+#[test]
+fn joint_bounds_name_both_uses_and_respect_strictness_and_scope() {
+    let build = |op, guard| {
+        let mut m = fund::build_model().unwrap();
+        let value = OperandIr::Input(fund::RETURN_A);
+        let id = ExpressionId(100);
+        m.define_expression(id, ExpressionIr::One).unwrap();
+        for (i, root, test) in [(0, ROOT, Comparison::AtLeast), (1, fund::OUTPUTS[0], op)] {
+            let reference = AssumptionRef {
+                id: AssumptionId(120 + i),
+                revision: 3,
+            };
+            let mut decl = premise(
+                if i == 1 { guard } else { None },
+                PredicateIr::Compare {
+                    left: value,
+                    op: test,
+                    right: OperandIr::Expression(id),
+                },
+            );
+            decl.reference = reference;
+            m.declare_assumption(decl).unwrap();
+            m.attach_constraint(ConstraintUseIr {
+                root,
+                reference,
+                role: ConstraintRole::Required,
+            })
+            .unwrap();
+            compile_output(m.as_ir(), root).unwrap();
+        }
+        compile_outputs(m.as_ir(), &[ROOT, fund::OUTPUTS[0]])
+    };
+    build(Comparison::AtMost, None).unwrap();
+    build(Comparison::Less, Some(OPEN)).unwrap();
+    let error = build(Comparison::Less, None).unwrap_err();
+    assert_eq!(error.code().id(), "MR-C007");
+    assert!(matches!(
+        error,
+        CompileError::Constraint {
+            reference: AssumptionRef {
+                id: AssumptionId(121),
+                ..
+            },
+            reason: ConstraintError::Conflict {
+                other: AssumptionRef {
+                    id: AssumptionId(120),
+                    ..
+                },
+                other_root: ROOT,
+                ..
+            },
+            ..
+        }
+    ));
+}

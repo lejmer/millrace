@@ -208,6 +208,11 @@ pub enum ConstraintError {
         right: ValueType,
     },
     ImpossibleComparison,
+    Conflict {
+        operand: OperandIr,
+        other_root: RootId,
+        other: AssumptionRef,
+    },
     Violation {
         left: ScalarValue,
         op: Comparison,
@@ -237,6 +242,10 @@ impl crate::Diagnostic for CompileError {
                 reason: ConstraintError::Violation { .. } | ConstraintError::ImpossibleComparison,
                 ..
             } => DiagnosticCode::RequirementViolated,
+            Self::Constraint {
+                reason: ConstraintError::Conflict { .. },
+                ..
+            } => DiagnosticCode::ConflictingRequirements,
             Self::Constraint {
                 reason: ConstraintError::Undefined { .. },
                 ..
@@ -283,6 +292,14 @@ impl fmt::Display for ConstraintError {
             Self::IncompatibleOperands { left, right } => write!(
                 f,
                 "Comparison requires identical types. The operands have types {left:?} and {right:?}."
+            ),
+            Self::Conflict {
+                operand,
+                other_root,
+                other,
+            } => write!(
+                f,
+                "The bound on {operand:?} conflicts with {other:?} required by {other_root:?}."
             ),
             Self::ImpossibleComparison => f.write_str(
                 "The comparison cannot hold for any value in the declared input domain.",

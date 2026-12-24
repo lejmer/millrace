@@ -1,8 +1,7 @@
 # Millrace implementation plan
 
-**Status** · [M3.2b complete](#m32b-verification). Next is
-[M3.2c](#m3-from-assumptions-to-a-generated-hypothesis), joint consistency
-and definedness.
+**Status** · [M3.2 complete](#m32c-and-m32d-verification). Next is
+[M3.3](#m3-from-assumptions-to-a-generated-hypothesis), controlled experiments.
 
 The first proof of concept must answer two questions.
 
@@ -1796,10 +1795,10 @@ over economic mechanisms is outside this milestone.
      static violations and retain necessary dynamic checks. A fixed
      two-share lot must fail compilation if one share is required. Testing
      that premise as a candidate must leave the scenario available.
-   - **M3.2c.** Check consistency and definedness. Explain conflicting
+   - **[M3.2c complete](#m32c-and-m32d-verification).** Check consistency and definedness. Explain conflicting
      requirements. Distinguish an empty domain, a counterexample and
      an unresolved obligation. A failed computation proves no claim.
-   - **M3.2d.** Enumerate the 16 candidate subsets in the
+   - **[M3.2d complete](#m32c-and-m32d-verification).** Enumerate the 16 candidate subsets in the
      [assumption example](design/assumptions.md). Use the derived return
      regions and their boundaries to cover the domain. Recover minimal
      sufficient sets with deletion witnesses. Sampling alone is insufficient.
@@ -1965,6 +1964,27 @@ error ordering, exact evidence and retry. A failed scheduled requirement
 preserves the checkpoint byte for byte. Revising it invalidates restore.
 Formatting, Clippy, 185 tests each in debug and release, ten opt-in checks
 and two-process replay passed. See the [measurements](benchmarks/requirements.md).
+
+### M3.2c and M3.2d verification
+
+The [search](design/assumptions.md#executable-search-in-m32) checks
+definedness before inference. Conflicting active bounds identify both
+uses with `MR-C007`. Empty subsets have no witnesses. A failed
+arithmetic certificate, missing proof step or insufficient budget
+returns no classification.
+
+```sh
+cargo run --locked --release -p millrace --example supports
+cargo test --locked --release -p millrace --test constraints --test threshold --test supports
+cargo bench --locked -p millrace --bench supports
+```
+
+All 16 masks were classified over 28 exact regions. Minimal supports
+were {E,T} and {E,R,S}. With a three-share option 44 regions gave
+{E,R,S} and {E,T,S}. The [tests](../crates/millrace/tests/supports.rs)
+verify each single deletion, cross-check every region against the VM,
+vary wealth and price and exercise budget refusal. Formatting, Clippy
+and 191 release tests passed. See the [search costs](benchmarks/supports.md).
 
 ## Performance evidence through the prototype
 
