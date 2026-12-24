@@ -16,6 +16,9 @@ decision and defines three milestones for the proof of concept. It includes
 [acceptance cases](docs/fixtures/rebalance.csv) for the first Rust example.
 The [M2 reassessment](docs/reviews/m2-closeout.md) sets out the guarantees
 behind M3. The first M3 slice derives the conditions for submitting an order.
+The [POC exit checks](docs/implementation.md#m3-diagnostic-acceptance-cases)
+also require runnable examples of compile-time errors, runtime errors,
+warnings and open obligations. These demonstrations are planned for M3.
 
 ## Run the fund model
 

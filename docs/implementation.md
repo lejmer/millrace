@@ -1,12 +1,17 @@
 # Millrace implementation plan
 
 **Status** · [M3.1 complete](#m31-verification). Next is
-[M3.2](#m3-from-assumptions-to-a-generated-hypothesis), checking required
-assumptions and finding minimal sufficient candidate sets.
+[M3.2a](#m3-from-assumptions-to-a-generated-hypothesis), declaring
+constraints and defining the shared diagnostic contract.
 
-The first proof of concept answers one question. **Can Millrace derive when
-a return in asset A triggers an order for asset B, execute the model, then
-explain why the order appeared or disappeared under an intervention?**
+The first proof of concept must answer two questions.
+
+1. Can Millrace derive when a return in asset A triggers an order for
+   asset B, execute the model and explain why the order appeared or
+   disappeared under an intervention?
+2. Can a researcher spot a mistake in the model or experiment, understand
+   its consequences and correct it? Demonstrate [all four diagnostic
+   outcomes](#m3-diagnostic-acceptance-cases) alongside the successful run.
 
 This is a test of the modelling and reasoning infrastructure. It makes no
 claim about fills, price impact or a trading edge.
@@ -26,7 +31,7 @@ emission outside these milestones.
 | --- | --- | --- |
 | M1 | Existing design | Define a fund in Rust, compile once, evaluate a population through the VM and inspect one decision |
 | M2 | M1 | Execute settlement against a deadline, replay from a checkpoint and explain the first divergent event |
-| M3 | M1 and M2 | Derive the order threshold from the authored expression and compare paired runs against that prediction |
+| M3 | M1 and M2 | Derive the order threshold, compare paired runs and demonstrate compile-time errors, runtime errors, warnings and open obligations |
 
 **The proof of concept ends at M3.** Work directly on `main` through these
 milestones. Switch to feature branches and pull requests afterwards. CI
@@ -1779,30 +1784,50 @@ over economic mechanisms is outside this milestone.
 1. **[M3.1 complete](#m31-verification).** Walk backwards through the authored guard, floor, maximum and arithmetic.
    Track units, signs and inclusive boundaries. Return an open obligation
    for an unsupported operation. The expected formula belongs in tests.
-2. **M3.2.** Resolve premises by catalogue ID. Check consistency and enumerate the
-   16 candidate subsets in the [assumption example](design/assumptions.md).
-   Use the derived return regions and their boundaries to cover the domain.
-   Sampling alone does not establish a proof. Apply the
-   [assumption checks](design/assumptions.md#checking-required-assumptions)
-   to the worked predicates through shared semantic IR. A fixed two-share
-   lot must fail compilation if one share is required. Testing the same
-   predicate as a candidate must leave the scenario available for analysis.
-3. **M3.3.** Run paired decisions with the same initial conditions while changing
-   the lot rule or venue access. Distinguish changed requests, lots and
-   shares. Include the changed premise, supporting derivation and first
-   downstream difference.
+2. **M3.2. Assumptions and diagnostic outcomes.**
+
+   - **M3.2a.** Represent scoped, typed constraints through shared semantic
+     IR. Resolve premises by catalogue ID and revision. Distinguish required
+     predicates from candidates under investigation. Define the [four
+     diagnostic outcomes](design/language.md#diagnostic-outcomes) and
+     preserve the open predicates already produced by M3.1.
+   - **M3.2b.** Enforce [required assumptions](design/assumptions.md#checking-required-assumptions)
+     at the earliest justified point. Discharge proven checks, reject
+     static violations and retain necessary dynamic checks. A fixed
+     two-share lot must fail compilation if one share is required. Testing
+     that premise as a candidate must leave the scenario available.
+   - **M3.2c.** Check consistency and definedness. Explain conflicting
+     requirements. Distinguish an empty domain, a counterexample and
+     an unresolved obligation. A failed computation proves no claim.
+   - **M3.2d.** Enumerate the 16 candidate subsets in the
+     [assumption example](design/assumptions.md). Use the derived return
+     regions and their boundaries to cover the domain. Recover minimal
+     sufficient sets with deletion witnesses. Sampling alone is insufficient.
+3. **M3.3. Controlled experiments.**
+
+   - **M3.3a.** Declare the target, intervention and held-fixed background.
+     Reject conflicting experiment instructions. Warn when the intervention
+     has no dependency path to the selected observable in the stated scope.
+   - **M3.3b.** Run paired decisions with the same initial conditions while
+     changing the lot rule or venue access. Distinguish changed requests,
+     lots and shares. Include the changed premise, supporting derivation and
+     first downstream difference.
 4. **M3.4.** Export one versioned, language-neutral result with the query, fixed
    background, observable inputs, prediction, falsifier, support sets,
    counterexamples and authorised references to the graph and trace.
    For a concrete case, report each tested premise by ID and revision
    with its status and permitted evidence. Distinguish a failed candidate
-   from an unknown or inapplicable one. Read the result from a separate
-   non-Rust process without importing private VM details.
+   from an unknown or inapplicable one. Export all four diagnostic outcomes,
+   including a rejected selection with no run and a warning alongside a
+   successful result. Read the cases from a separate non-Rust process
+   without importing private VM details or parsing rendered messages.
 5. **M3.5. End-of-M3 architecture review.** After all four capabilities are
    integrated, review the complete path from shared semantic IR through
    derivation, consistency checks, paired execution and result export.
    Audit dependency invalidation, provenance, authority, replay and
-   search growth. Measure memory, allocation traffic and CPU scaling
+   search growth. Review all four diagnostic cases for missed errors,
+   false alarms, evidence disclosure and the cost of checking valid runs.
+   Measure memory, allocation traffic and CPU scaling
    across premise counts and run counts. Rerun the M2 controls, including
    refusal, permuted delivery and retry cases. Reassess the residual M2
    risks in the [M2 reassessment](reviews/m2-closeout.md). For each
@@ -1812,7 +1837,8 @@ over economic mechanisms is outside this milestone.
    and give each proposed correction a verification check. State which
    parts are ready to build on before closing the proof of concept.
 
-**M3 exit.** Under the documented assumptions, recover the open-venue
+**M3 exit.** Pass all [diagnostic acceptance cases](#m3-diagnostic-acceptance-cases).
+Under the documented assumptions, recover the open-venue
 condition and the first-lot threshold $r_A\ge L_B/480$ for the original
 fund with SEK 100,000, weights 0.4 and 0.3 and a B price of SEK 25.
 Recover both minimal
@@ -1821,6 +1847,28 @@ Extending the lot domain to three shares must invalidate the old two-premise
 guarantee. Changing wealth or price must change the derived threshold without
 editing the generator. Report that this is a model-conditional submission
 prediction. Any empirical claim needs separate evidence.
+
+### M3 diagnostic acceptance cases
+
+Ship a runnable Rust example and automated tests covering **all four**
+outcomes before closing the POC. Start with the working fund, change one
+thing at a time and show the diagnostic, what remains valid and the
+effect of correcting the setup. Record the command and observed results
+here as each case ships. The textual frontend remains future work.
+
+| Outcome | Deliberate change | Acceptance check |
+| --- | --- | --- |
+| Compile-time error | Under a declared unleveraged mandate, change fixed weights from 80% and 20% to 80% and 50%. | Identify both assignments and the 130% total against the 100% limit. Reject the selection before execution lowering. A total of exactly 100% passes this check. |
+| Runtime error | Supply the same invalid weights in one input row after compilation. | Identify the failing instance and values before publication. Leave the last committed batch intact. Verify that a successful retry after correction publishes exactly once. |
+| Warning | Change lot size while asking about the desired adjustment before rounding. | Explain why lot size cannot influence this output. Still run the pair and return both adjustments. Selecting submitted lots instead removes this warning even if one particular pair happens to agree. |
+| Open obligation | Give the first-lot query a two-step budget, too small to retain both guard arms. | Expose the unsplit predicate and budget limit. Withhold the threshold claim while allowing valid numerical runs. Increase the budget and recover the guarded threshold. |
+
+Weights are constrained by this fund's declared mandate. An experiment
+explicitly permitting 130% exposure must pass this particular check.
+Also test the fund's positive initial wealth and simple return above
+−100% requirements. Keep those predicates in the model. A failed
+candidate premise or a falsified prediction is a legitimate research
+result. Neither should produce a model error.
 
 ### M3.1 verification
 
@@ -1867,6 +1915,7 @@ calls and bytes, peak memory, retained capacity and relevant work counters.
 | M1 repeated and sparse batches | Repeat at fixed capacity after warm-up, then hold active rows fixed as population grows | Count allocations, row visits and copied bytes. Include selection building and reset. |
 | M2 settlement | Total accounts with fixed touched accounts, claims and queue depth | Catch full scans or world copies. Measure latency, queue work, trace growth and restore cost separately. |
 | M3 paired experiments | Number of runs and which premises change | Count recompilations, shared plan bytes, invalidations and per-run memory. Report search coverage and cost separately. |
+| M3 diagnostics | Proven checks, dynamic checks, early and late failing rows, warning and open cases | Compare matched valid runs. Count retained checks, per-batch work and allocation traffic. Measure failure, retry and diagnostic export separately. |
 
 Do not extrapolate throughput from the 13 correctness cases. Use generated
 populations with the same declared economics. If a probe exceeds available

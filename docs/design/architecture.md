@@ -126,6 +126,15 @@ here, before execution lowering. A statically established violation of
 a required assumption rejects the affected selection. All frontends
 share that decision and map the diagnostic to their own source uses.
 
+The [four diagnostic outcomes](language.md#diagnostic-outcomes) must
+survive the boundaries between validation, analysis, execution and
+inspection. Successful validation can carry warnings. Analysis can
+return a partial derivation with open predicates. Keep those facts
+available to the caller without requiring a failed execution. A
+rejected selection must be diagnosable without a plan or run ID.
+Pass compact identities and typed evidence across these boundaries.
+Format messages outside the numerical loop.
+
 **Representations and transformations have separate ownership.** IR crates
 own data, structural invariants, identities and inspection. Passes own
 inference, semantic validation, proofs, optimisation and translation.
@@ -819,7 +828,7 @@ is prohibited. If ownership needs to change, revise this contract and the
 | --- | --- |
 | `millrace-core` | Stable identity types and shared indexing primitives |
 | `millrace-symbols` | Structural and named types, units, domains, bindings, logical instants and their successor, event types and observation sources |
-| `millrace-diagnostics` | Shared error classifications and references to failing definitions and uses |
+| `millrace-diagnostics` | Shared error classifications and references to definitions and uses. M3 adds common diagnostic codes and outcomes. Domain passes own the checks and supporting evidence. |
 | `millrace-expression-ir` | Pure operators, operands, branches and expression data |
 | `millrace-assumption-ir` | Premise declarations, metadata and catalogue storage |
 | `millrace-model-ir` | Economic model data, expression roots, scheduled checks, inboxes, occurrences, deliveries, claims, advance guards and response delays |

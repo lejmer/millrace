@@ -72,6 +72,33 @@ its equations. Keep the identity and revision of a referenced definition
 distinct from its local name and each instance's bindings. Module syntax,
 package distribution and file formats remain open.
 
+## Diagnostic outcomes
+
+The proof of concept must demonstrate all four outcomes through the
+Rust API and a [runnable experiment](../implementation.md#m3-diagnostic-acceptance-cases).
+Each outcome tells the researcher which action is still valid.
+
+| Outcome | When it applies | What the researcher can do |
+| --- | --- | --- |
+| Compile-time error | The selected model or experiment violates a known requirement, or a required static guarantee cannot be established. | Inspect the conflict or missing proof. Correct the affected selection before compiling it for execution. |
+| Runtime error | A required check depends on supplied data or live state and fails at binding or activation. | Inspect the failing instance and values. Correct the input and retry from the last valid boundary. No dependent effect may be committed. |
+| Warning | The specification is legal but there is concrete evidence of a likely mistake. | Inspect the reason and continue with the same model, results and evidence. |
+| Open obligation | The available analysis cannot settle a predicate needed for a conclusion. | Inspect the remaining predicate and the reason it is open. Retain independent findings and run valid cases. Withhold the unsupported conclusion. |
+
+These outcomes answer different questions. A warning can accompany a
+valid conclusion. An open obligation limits what can be claimed, even
+when execution succeeds. If the missing proof is mandatory for execution,
+enforce the [required assumption rules](assumptions.md#checking-required-assumptions).
+An observed counterexample to a research hypothesis is a result in its
+own right.
+
+Give each diagnostic a stable code, outcome, reason and affected use.
+Identify the relevant declarations and revisions. Include the expected
+condition, available evidence and the consequence for execution or
+inference. For dynamic failures, identify the instance and decision
+point when available. Respect the reader's access to values and derived
+facts. The textual frontend can add source spans to the same diagnostic.
+
 ## Assumption errors
 
 **A provable violation of an applicable, required assumption is a
