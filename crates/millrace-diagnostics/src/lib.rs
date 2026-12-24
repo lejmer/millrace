@@ -2,8 +2,11 @@
 
 mod diagnostic;
 mod ledger;
+mod location;
 mod outcome;
 mod schedule;
+pub use location::{DiagnosticSite, SourceMap};
+pub use millrace_source::{SourceFile, SourceRevision, SourceSpan};
 
 pub use diagnostic::{
     BindingError, CompileError, ConstraintError, InputSite, ObservationError, PremiseError,

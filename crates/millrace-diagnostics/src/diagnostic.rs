@@ -226,6 +226,9 @@ pub enum ConstraintError {
 }
 
 impl crate::Diagnostic for CompileError {
+    fn sites(&self) -> [Option<crate::DiagnosticSite>; 2] {
+        crate::location::compile_sites(*self)
+    }
     fn code(&self) -> crate::DiagnosticCode {
         use crate::DiagnosticCode;
         match self {

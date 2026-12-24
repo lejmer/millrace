@@ -6,6 +6,14 @@ use millrace_execution_ir::ExecutionPlan;
 
 use crate::{ColumnData, empty_views};
 
+fn view_scratch(count: usize) -> Vec<OutputColumn<'static>> {
+    if count <= 1 {
+        Vec::new()
+    } else {
+        Vec::with_capacity(count)
+    }
+}
+
 /// Fixed-capacity typed destinations, one per output root.
 /// The runtime controls which buffer is provisional and which is published.
 pub struct ResultBuffer {
@@ -23,7 +31,7 @@ impl ResultBuffer {
         }
         Some(Self {
             capacity,
-            views: Vec::with_capacity(columns.len()),
+            views: view_scratch(columns.len()),
             columns,
         })
     }
@@ -33,7 +41,7 @@ impl ResultBuffer {
         Self {
             capacity: self.capacity,
             columns: self.columns.clone(),
-            views: Vec::with_capacity(self.columns.len()),
+            views: view_scratch(self.columns.len()),
         }
     }
 
@@ -64,6 +72,12 @@ impl ResultBuffer {
         range: Range<usize>,
         fill: impl FnOnce(BatchOutputs<'_, '_>) -> R,
     ) -> R {
+        if let [(root, data)] = self.columns.as_mut_slice() {
+            return fill(&mut [OutputColumn {
+                root: *root,
+                values: data.destination(range),
+            }]);
+        }
         let mut views = std::mem::take(&mut self.views);
         for (root, data) in &mut self.columns {
             views.push(OutputColumn {

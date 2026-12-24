@@ -78,17 +78,15 @@ fn main() {
                 early,
                 ActivationError::Evaluation(EvalError::Requirement { row: 0, .. })
             ));
-            let ActivationError::Evaluation(ref error) = early else {
-                unreachable!()
-            };
-            let assignments = [(fund::WEIGHT_B, ScalarValue::Integer(2))];
-            measure_export(
-                "aborted_export",
-                millrace::ResearchRecord::Aborted {
-                    error,
-                    assignments: &assignments,
-                },
-            );
+            let host = session();
+            let attempt = millrace::activate_research(
+                &host,
+                &mut run,
+                dense,
+                &[fund::WEIGHT_A, fund::WEIGHT_B],
+            )
+            .unwrap();
+            measure_export("aborted_export", &host, &attempt.evidence.unwrap());
             set(&mut run, 0, first);
             let old = set(&mut run, ROWS - 1, Rational::from(2));
             let error = measure("abort", true, || run.activate(dense).err().unwrap());
@@ -117,31 +115,39 @@ fn main() {
             compile_outputs(black_box(model.as_ir()), &fund::OUTPUTS)
         });
         assert_eq!(plan.is_ok(), b == 20);
-        if let Err(ref error) = plan {
-            let assignments = [(fund::WEIGHT_A, ratio(80)), (fund::WEIGHT_B, ratio(b))];
-            measure_export(
-                "rejected_export",
-                millrace::ResearchRecord::Rejected {
-                    error,
-                    assignments: &assignments,
-                },
-            );
+        if plan.is_err() {
+            let host = session();
+            let attempt = millrace::compile_research(
+                &host,
+                model.as_ir(),
+                &fund::OUTPUTS,
+                &[fund::WEIGHT_A, fund::WEIGHT_B],
+            )
+            .unwrap();
+            measure_export("rejected_export", &host, &attempt.evidence.unwrap());
         }
     }
 }
 
-fn measure_export(name: &str, record: millrace::ResearchRecord<'_, '_, '_>) {
-    let scope = millrace::ResearchScope {
+fn session() -> millrace::ResearchSession {
+    millrace::ResearchSession::new(millrace::ResearchScope {
         audience: millrace::Audience::PrivilegedResearch,
         model_revision: 1,
         experiment: 1,
-    };
+    })
+}
+
+fn measure_export(
+    name: &str,
+    host: &millrace::ResearchSession,
+    record: &millrace::ResearchEnvelope<'_, '_, '_, '_>,
+) {
     let mut bytes = Vec::new();
-    record.write_json(scope, &mut bytes).unwrap();
+    host.write_json(record, &mut bytes).unwrap();
     println!("{name}_bytes={}", bytes.len());
     measure(name, true, || {
         bytes.clear();
-        record.write_json(scope, &mut bytes).unwrap();
+        host.write_json(record, &mut bytes).unwrap();
         black_box(&bytes);
     });
 }

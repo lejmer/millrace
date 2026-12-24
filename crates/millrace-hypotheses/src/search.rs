@@ -117,7 +117,7 @@ impl<'a, 'model> SupportAnalysis<'a, 'model> {
     }
 }
 
-fn bits(mut mask: usize) -> impl Iterator<Item = usize> {
+pub(super) fn bits(mut mask: usize) -> impl Iterator<Item = usize> {
     std::iter::from_fn(move || {
         if mask == 0 {
             return None;
@@ -135,18 +135,7 @@ pub fn analyze_supports<'a, 'model>(
     domain: ThresholdDomain<'a>,
     budget: SearchBudget,
 ) -> Result<SupportAnalysis<'a, 'model>, SearchError> {
-    if proof.selection().dependencies().roots().len() != 1 {
-        return Err(SearchError::MultipleOutputs);
-    }
-    check_definedness(&proof, domain).map_err(SearchError::Domain)?;
-    if let Some(step) = proof.open_obligations().next() {
-        return Err(SearchError::OpenStep(step.step));
-    }
-    let tests = tests(&proof, domain)?;
-    let candidates = tests
-        .iter()
-        .filter(|t| t.role == ConstraintRole::Candidate)
-        .count();
+    let (tests, candidates) = checked_tests(&proof, domain)?;
     let limit = SearchError::SubsetLimit { candidates };
     let count = 1usize
         .checked_shl(candidates.try_into().map_err(|_| limit)?)
@@ -182,4 +171,23 @@ pub fn analyze_supports<'a, 'model>(
         regions,
         subsets,
     })
+}
+
+pub(super) fn checked_tests(
+    proof: &ThresholdDerivation<'_, '_>,
+    domain: ThresholdDomain<'_>,
+) -> Result<(Vec<PremiseTest>, usize), SearchError> {
+    if proof.selection().dependencies().roots().len() != 1 {
+        return Err(SearchError::MultipleOutputs);
+    }
+    check_definedness(proof, domain).map_err(SearchError::Domain)?;
+    if let Some(step) = proof.open_obligations().next() {
+        return Err(SearchError::OpenStep(step.step));
+    }
+    let tests = tests(proof, domain)?;
+    let candidates = tests
+        .iter()
+        .filter(|t| t.role == ConstraintRole::Candidate)
+        .count();
+    Ok((tests, candidates))
 }

@@ -21,6 +21,16 @@ pub enum PopulationError {
     },
 }
 
+// Small activations can borrow their column views on the stack.
+const INLINE_COLUMNS: usize = 4;
+fn view_scratch(count: usize) -> Vec<InputColumn<'static>> {
+    if count <= INLINE_COLUMNS {
+        Vec::new()
+    } else {
+        Vec::with_capacity(count)
+    }
+}
+
 /// Fixed row identities and columns in the plan's first-use order.
 pub struct Population {
     instances: Box<[InstanceId]>,
@@ -34,7 +44,7 @@ impl Population {
         Self {
             instances: self.instances.clone(),
             columns: self.columns.clone(),
-            views: Vec::with_capacity(self.columns.len()),
+            views: view_scratch(self.columns.len()),
         }
     }
 
@@ -87,7 +97,7 @@ impl Population {
         }
         Ok(Self {
             instances: instances.into_boxed_slice(),
-            views: Vec::with_capacity(ordered.len()),
+            views: view_scratch(ordered.len()),
             columns: ordered,
         })
     }
@@ -144,6 +154,19 @@ impl Population {
         &mut self,
         use_views: impl FnOnce(&[InstanceId], &[InputColumn<'_>]) -> R,
     ) -> R {
+        if self.columns.len() <= INLINE_COLUMNS {
+            let mut views = [InputColumn {
+                id: ColumnId(0),
+                values: Column::Boolean(&[]),
+            }; INLINE_COLUMNS];
+            for (dst, (id, data)) in views.iter_mut().zip(&self.columns) {
+                *dst = InputColumn {
+                    id: *id,
+                    values: data.values(),
+                };
+            }
+            return use_views(&self.instances, &views[..self.columns.len()]);
+        }
         let mut views = std::mem::take(&mut self.views);
         for (id, data) in &self.columns {
             views.push(InputColumn {
@@ -207,6 +230,7 @@ impl InputSnapshot {
 fn gather<T: Copy>(dst: &mut [T], src: &[T], selection: Selection<'_>) {
     match selection {
         Selection::Dense { count: 0, .. } => {}
+        Selection::Dense { start, count: 1 } => dst[0] = src[start],
         Selection::Dense { start, count } => {
             dst[..count].copy_from_slice(&src[start..start + count])
         }

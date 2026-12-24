@@ -31,7 +31,7 @@ pub enum Observable {
     Positive(RootId),
 }
 
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DecisionComparison {
     pub premise: [PremiseValue; 2],
     /// First changed result or branch choice in shared dependency order.
@@ -65,6 +65,13 @@ impl DecisionComparison {
     }
 }
 
+/// Allocate lazily. Only a successful comparison can lend its contents.
+#[derive(Default)]
+pub struct ComparisonScratch {
+    replay: millrace_expression_evaluator::ReplayScratch,
+    pair: Option<DecisionComparison>,
+}
+
 impl ResultProjection<'_> {
     /// Compare the same selected occurrence under a single named assignment.
     /// Check the full frozen background, including values behind inactive arms.
@@ -75,6 +82,18 @@ impl ResultProjection<'_> {
         position: usize,
         premise: AssumptionId,
     ) -> Result<DecisionComparison, ComparisonError> {
+        let mut scratch = ComparisonScratch::default();
+        self.compare_in(other, position, premise, &mut scratch)?;
+        Ok(scratch.pair.expect("successful comparison"))
+    }
+
+    pub fn compare_in<'s>(
+        &self,
+        other: &Self,
+        position: usize,
+        premise: AssumptionId,
+        scratch: &'s mut ComparisonScratch,
+    ) -> Result<&'s DecisionComparison, ComparisonError> {
         let instance = |view: &Self| {
             view.instances()
                 .get(position)
@@ -138,18 +157,23 @@ impl ResultProjection<'_> {
         if change[0] == change[1] {
             return Err(ComparisonError::UnchangedPremise(premise));
         }
+        let (old_left, old_right) = scratch
+            .pair
+            .take()
+            .map(|p| (Some(p.left), Some(p.right)))
+            .unwrap_or_default();
         let left = self
-            .explain(position)
+            .explain_with(position, &mut scratch.replay, old_left)
             .map_err(ComparisonError::Projection)?;
         let right = other
-            .explain(position)
+            .explain_with(position, &mut scratch.replay, old_right)
             .map_err(ComparisonError::Projection)?;
-        Ok(DecisionComparison {
+        Ok(scratch.pair.insert(DecisionComparison {
             premise: change,
             first_effect: first_effect(a, &left.steps, &right.steps),
             left,
             right,
-        })
+        }))
     }
 
     fn assignment(&self, input: &PlanInput, position: usize) -> ScalarValue {

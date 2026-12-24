@@ -712,3 +712,6 @@ fn a_proof_only_binding_revision_still_invalidates_the_plan() {
     )
     .unwrap();
 }
+
+#[path = "constraints/locations.rs"]
+mod locations;

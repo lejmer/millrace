@@ -176,6 +176,14 @@ with `MR-C007`. Integer strictness excludes adjacent endpoints. The
 absence of a clash establishes no general feasibility claim. Unknown
 guards still require activation checks.
 
+The [bound checker](../../crates/millrace-assumption-solver/src/bounds.rs)
+also canonicalises pairs of dynamic values by expression or physical
+column. Reversing the pair reverses the comparison. Intersect their
+ordering against zero without computing a difference. Thus `x <= y`
+and `y < x` conflict, while `x <= y` and `y <= x` admit equality.
+This reasoning applies to unconditional requirements. Longer chains
+and nonlinear relationships may remain undecided.
+
 ## 2. Resolution in space and time
 
 A declaration may be global, local to a subsystem or bound to specific
@@ -501,6 +509,29 @@ order in that answer. Recompute when the domain or background changes.
    means entailed. Certify minimality only with a negative witness for
    every single deletion. If the budget cannot cover the full partition
    or subset table, the entire frontier stays open.
+
+### Resumable minimal support search
+
+Use [MinimalSearch](../../crates/millrace-hypotheses/src/sparse.rs)
+when only the minimal supports are needed. It shares the dense path's
+definedness checks and certified partition. One machine word holds the
+candidate mask. `advance(limit, emit)` bounds branch visits and streams
+only inhabited supports with negative witnesses for every single
+deletion. Use `witness(mask, prediction)` for the same representatives
+as the dense analysis. Retain the search object to continue.
+
+Each entry in `frontier()` describes masks containing all required bits
+and any subset of the optional bits. A negative case forces a future
+support to include a premise that case fails. Branch on the first such
+premise, removing earlier alternatives from later siblings. Each remaining
+minimal support belongs to exactly one branch. No positive case means
+no extension can be inhabited. An entailed mask excludes every strict
+superset from minimality. Only an empty frontier establishes completeness.
+
+The sparse path bounds live traversal storage by the candidate count
+and holds the partition once. Its worst-case time remains exponential.
+Complete subset export still requires the dense analysis. See the
+[controls](../benchmarks/m3-followup.md) for the crossover.
 
 ## 6. Evidence, invalidation and inspection
 

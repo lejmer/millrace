@@ -10,9 +10,29 @@ use millrace_symbols::{BindingSource, ScalarValue};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Eq, PartialEq, Ord, PartialOrd)]
-enum Key {
+enum Value {
     Column(ColumnId),
     Expression(ExpressionId),
+}
+
+#[derive(Clone, Copy, Eq, PartialEq, Ord, PartialOrd)]
+enum Key {
+    Single(Value),
+    // Compare the ordering of two values to zero. Never subtract them.
+    Order(Value, Value),
+}
+
+fn key(
+    operand: OperandIr,
+    binding: impl Fn(millrace_core::InputId) -> BindingSource,
+) -> Option<Value> {
+    match operand {
+        OperandIr::Expression(id) => Some(Value::Expression(id)),
+        OperandIr::Input(id) => match binding(id) {
+            BindingSource::Column(col) => Some(Value::Column(col)),
+            BindingSource::Fixed(_) => None,
+        },
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -40,14 +60,54 @@ impl Bounds {
         source: ConstraintUseIr,
         binding: impl Fn(millrace_core::InputId) -> BindingSource,
     ) -> Result<(), ConstraintError> {
-        use Comparison::{AtLeast, AtMost, Equal, Greater, Less};
-        let key = match operand {
-            OperandIr::Expression(id) => Key::Expression(id),
-            OperandIr::Input(id) => match binding(id) {
-                BindingSource::Column(col) => Key::Column(col),
-                BindingSource::Fixed(_) => return Ok(()),
-            },
+        let Some(value_key) = key(operand, binding) else {
+            return Ok(());
         };
+        self.0
+            .entry(Key::Single(value_key))
+            .or_default()
+            .intersect(operand, op, bound, source)
+    }
+
+    pub fn relate(
+        &mut self,
+        left: OperandIr,
+        op: Comparison,
+        right: OperandIr,
+        source: ConstraintUseIr,
+        binding: impl Fn(millrace_core::InputId) -> BindingSource,
+    ) -> Result<(), ConstraintError> {
+        let (Some(a), Some(b)) = (key(left, &binding), key(right, &binding)) else {
+            return Ok(());
+        };
+        if a == b {
+            return if op.holds(0, 0) {
+                Ok(())
+            } else {
+                Err(ConstraintError::ImpossibleComparison)
+            };
+        }
+        let (pair, order) = if a < b {
+            (Key::Order(a, b), op)
+        } else {
+            (Key::Order(b, a), op.reverse())
+        };
+        self.0
+            .entry(pair)
+            .or_default()
+            .intersect(left, order, ScalarValue::Integer(0), source)
+    }
+}
+
+impl Range {
+    fn intersect(
+        &mut self,
+        operand: OperandIr,
+        op: Comparison,
+        bound: ScalarValue,
+        source: ConstraintUseIr,
+    ) -> Result<(), ConstraintError> {
+        use Comparison::{AtLeast, AtMost, Equal, Greater, Less};
         let value = match bound {
             ScalarValue::Boolean(v) => Rational::from(i64::from(v)),
             n => rational(n).expect("checked bound"),
@@ -57,7 +117,7 @@ impl Bounds {
             strict: matches!(op, Less | Greater),
             source,
         };
-        let range = self.0.entry(key).or_default();
+        let range = self;
         if matches!(op, Greater | AtLeast | Equal)
             && range
                 .lower

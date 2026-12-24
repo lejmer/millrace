@@ -97,7 +97,21 @@ Identify the relevant declarations and revisions. Include the expected
 condition, available evidence and the consequence for execution or
 inference. For dynamic failures, identify the instance and decision
 point when available. Respect the reader's access to values and derived
-facts. The textual frontend can add source spans to the same diagnostic.
+facts. [Diagnostic sites](../../crates/millrace-diagnostics/src/location.rs)
+identify the primary occurrence and an optional related site. Map
+`Constraint(root, reference)` separately from the premise declaration.
+An incompatible bound points to both uses. An undefined requirement
+points to its use and the failing expression. Assign each query or
+experiment its own source map. Report unmapped sites by ID.
+
+The frontend builds one `SourceMap` from its locations per snapshot.
+A [source span](../../crates/millrace-source/src/span.rs) is a half-open
+UTF-8 byte range tagged by file and revision. Reject duplicate site
+bindings, invalid offsets and lookups against a different revision.
+The host supplies stable revision IDs. Source locations stay outside
+the plan and the VM. [Parsed fixture rows](../../crates/millrace/tests/constraints/locations.rs)
+check the mapping alongside direct IR and builder input. The language
+grammar and parser remain separate work.
 
 ### Shared diagnostic codes
 
@@ -121,6 +135,7 @@ a diagnostic. The same code always has the same consequence.
 | `MR-R003` | Arithmetic failure with instance, root and expression |
 | `MR-R004` | A selected instance violates a requirement, with row, output, premise revision and compared values |
 | `MR-W001` | No value dependency path from intervention to target in this decision |
+| `MR-W002` | A structural path exists but all paths from the intervention to the selected value cancel on successful runs |
 | `MR-O001` | Open threshold comparison, with the original step, reason and analysis budget |
 
 `ThresholdDerivation::open_obligations()` borrows the unresolved steps.

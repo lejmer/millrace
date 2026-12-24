@@ -252,7 +252,31 @@ fn measure_comparison() {
         let (control, baseline) =
             measure(|| (x.explain(position).unwrap(), y.explain(position).unwrap()));
         let (pair, traffic) = measure(compare);
-        assert_eq!(baseline, traffic);
+        // The pair retains both traces but reuses one replay stack and
+        // the two value tables. Check the saving and the steady path.
+        assert_eq!(baseline.allocations, traffic.allocations + 3);
+        assert_eq!(baseline.deallocations, traffic.deallocations + 3);
+        assert_eq!(traffic.reallocations, 0);
+        assert!(traffic.bytes_allocated < baseline.bytes_allocated);
+        assert_eq!(
+            baseline.bytes_allocated - baseline.bytes_deallocated,
+            traffic.bytes_allocated - traffic.bytes_deallocated
+        );
+        let mut scratch = millrace::ComparisonScratch::default();
+        let change = AssumptionId(fund::LOT_SIZE.0);
+        assert_eq!(
+            &pair,
+            x.compare_in(&y, position, change, &mut scratch).unwrap()
+        );
+        let (_, warm) = measure(|| {
+            for _ in 0..128 {
+                assert_eq!(
+                    &pair,
+                    x.compare_in(&y, position, change, &mut scratch).unwrap()
+                );
+            }
+        });
+        assert_eq!(warm, Stats::default());
         assert_eq!((&pair.left, &pair.right), (&control.0, &control.1));
         let (_, reads) = measure(|| {
             for _ in 0..128 {

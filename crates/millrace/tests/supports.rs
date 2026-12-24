@@ -228,3 +228,83 @@ fn guarded_candidates_are_implications_and_missing_observations_stay_unknown() {
     assert_eq!(t.evidence(closed), None);
     assert_eq!(report.minimal_supports().collect::<Vec<_>>(), [7, 9]);
 }
+
+#[path = "reference/candidates.rs"]
+mod candidates;
+
+#[test]
+fn sparse_search_resumes_and_matches_dense_evidence_for_every_mask() {
+    use millrace::MinimalSearch;
+    let q = threshold::query();
+    let fixed = threshold::background(10_000_000, 2500);
+    for k in [4, 8, 12, 16] {
+        let model = candidates::expanded(k);
+        let selection = validate_outputs(model.as_ir(), &[q.root]).unwrap();
+        let derive = || derive_threshold(&selection, q, &fixed, 128).unwrap();
+        for empty in [false, true] {
+            let mut domain = research::domain(&[1, 2, 3]);
+            if empty {
+                domain.upper = 0.into();
+            }
+            let dense = analyze_supports(
+                derive(),
+                domain,
+                SearchBudget {
+                    subsets: 1 << k,
+                    ..research::BUDGET
+                },
+            )
+            .unwrap();
+            let mut sparse =
+                MinimalSearch::new(derive(), domain, research::BUDGET.regions).unwrap();
+            assert!(sparse.candidates().eq(dense.candidates()));
+            assert_eq!(sparse.advance(0, |_| panic!()), 0);
+            assert_eq!(sparse.frontier().len(), 1);
+            let mut found = Vec::new();
+            while !sparse.is_complete() {
+                assert_eq!(sparse.advance(1, |m| found.push(m)), 1);
+                assert!(sparse.frontier().len() <= k as usize);
+                for m in dense.minimal_supports().filter(|m| !found.contains(m)) {
+                    assert_eq!(
+                        sparse
+                            .frontier()
+                            .iter()
+                            .filter(|b| m & b.required == b.required
+                                && m & !(b.required | b.optional) == 0)
+                            .count(),
+                        1
+                    );
+                }
+            }
+            found.sort_unstable();
+            assert_eq!(found, dense.minimal_supports().collect::<Vec<_>>());
+            for m in 0..=dense.subset_count() {
+                assert_eq!(sparse.outcome(m), dense.outcome(m));
+                for prediction in [false, true] {
+                    assert_eq!(sparse.witness(m, prediction), dense.witness(m, prediction));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn sparse_search_is_bounded_by_mask_width_without_a_power_set_allocation() {
+    let q = threshold::query();
+    let fixed = threshold::background(10_000_000, 2500);
+    for k in [usize::BITS, usize::BITS + 1] {
+        let model = candidates::expanded(k.into());
+        let selection = validate_outputs(model.as_ir(), &[q.root]).unwrap();
+        let proof = derive_threshold(&selection, q, &fixed, 128).unwrap();
+        let result = millrace::MinimalSearch::new(proof, research::domain(&[1, 2]), 512);
+        if k > usize::BITS {
+            assert!(matches!(result, Err(SearchError::SubsetLimit { .. })));
+        } else {
+            let mut search = result.unwrap();
+            let mut count = 0;
+            search.advance(4096, |_| count += 1);
+            assert!(search.is_complete());
+            assert_eq!(count, 2 * (k - 3));
+        }
+    }
+}

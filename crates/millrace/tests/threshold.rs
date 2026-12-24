@@ -111,6 +111,10 @@ fn boundaries_match_the_vm_under_changes_to_the_economic_inputs_and_query() {
         let open = pending.next().unwrap();
         assert!(pending.next().is_none());
         assert_eq!(open.code().id(), "MR-O001");
+        assert_eq!(
+            open.sites()[0],
+            Some(millrace::DiagnosticSite::Query(query.root))
+        );
         assert_eq!(open.outcome(), DiagnosticOutcome::OpenObligation);
         assert_eq!(open.root, query.root);
         assert_eq!(open.step, 0);

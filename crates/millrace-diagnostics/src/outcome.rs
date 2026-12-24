@@ -22,6 +22,7 @@ pub enum DiagnosticCode {
     InvalidInput,
     ArithmeticFailure,
     NoDependencyPath,
+    CancelledDependency,
     OpenThreshold,
 }
 
@@ -42,6 +43,7 @@ impl DiagnosticCode {
             Self::InvalidInput => "MR-R002",
             Self::ArithmeticFailure => "MR-R003",
             Self::NoDependencyPath => "MR-W001",
+            Self::CancelledDependency => "MR-W002",
             Self::OpenThreshold => "MR-O001",
         }
     }
@@ -60,7 +62,7 @@ impl DiagnosticCode {
             | Self::RuntimeRequirementViolated
             | Self::InvalidInput
             | Self::ArithmeticFailure => DiagnosticOutcome::RuntimeError,
-            Self::NoDependencyPath => DiagnosticOutcome::Warning,
+            Self::NoDependencyPath | Self::CancelledDependency => DiagnosticOutcome::Warning,
             Self::OpenThreshold => DiagnosticOutcome::OpenObligation,
         }
     }
@@ -69,6 +71,10 @@ impl DiagnosticCode {
 /// Passes keep their own structured evidence. Classification requires no formatting.
 pub trait Diagnostic {
     fn code(&self) -> DiagnosticCode;
+    /// Primary occurrence and an optional related declaration or use.
+    fn sites(&self) -> [Option<crate::DiagnosticSite>; 2] {
+        [None, None]
+    }
     fn outcome(&self) -> DiagnosticOutcome {
         self.code().outcome()
     }

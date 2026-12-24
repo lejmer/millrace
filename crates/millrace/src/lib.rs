@@ -26,6 +26,7 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
+mod research;
 pub use millrace_accounting::{
     LoanPosition, OpeningBalances, OpeningError, PostingError, SettlementOutcome, SettlementStatus,
 };
@@ -48,7 +49,8 @@ pub use millrace_core::{
 };
 pub use millrace_diagnostics::{
     BindingError, CompileError, ConstraintError, Diagnostic, DiagnosticCode, DiagnosticOutcome,
-    InputSite, LedgerError, ObservationError, PremiseError, ScheduleError, SemanticError,
+    DiagnosticSite, InputSite, LedgerError, ObservationError, PremiseError, ScheduleError,
+    SemanticError, SourceFile, SourceMap, SourceRevision, SourceSpan,
 };
 pub use millrace_execution_ir::{
     AccountPlan, AccountSlot, AdvanceGuardPlan, AdvancePlan, AdvanceSlot, CheckPlan, ClaimPlan,
@@ -63,8 +65,8 @@ pub use millrace_experiments::{
 };
 pub use millrace_expression_ir::{BinaryOperator, ExpressionIr, OperandIr};
 pub use millrace_hypotheses::{
-    DecisionCase, Observation, PremiseStatus, PremiseTerm, PremiseTest, Region, SearchBudget,
-    SearchError, SubsetOutcome, SupportAnalysis, analyze_supports,
+    DecisionCase, MinimalSearch, Observation, PremiseStatus, PremiseTerm, PremiseTest, Region,
+    SearchBudget, SearchError, SubsetOutcome, SupportAnalysis, SupportBranch, analyze_supports,
 };
 pub use millrace_model::{
     DuplicateEventDeclaration, DuplicateExpression, DuplicateInput, DuplicateLedger, DuplicateRoot,
@@ -76,10 +78,10 @@ pub use millrace_model_ir::{
 };
 pub use millrace_numerics::{ArithmeticError, Rational};
 pub use millrace_protocol::{
-    Audience, ComparisonError, Decision, DecisionComparison, InputRead, Observable, OutputColumn,
-    OutputValue, PremiseValue, ProjectionError, RESEARCH_VERSION, RESULT_VERSION,
-    RealisedOperation, ReplayError, ResearchPair, ResearchRecord, ResearchScope, ResultProjection,
-    StepValue, project_results,
+    Audience, ComparisonError, ComparisonScratch, Decision, DecisionComparison, InputRead,
+    Observable, OutputColumn, OutputValue, PremiseValue, ProjectionError, RESEARCH_VERSION,
+    RESULT_VERSION, RealisedOperation, ReplayError, ResearchEnvelope, ResearchScope,
+    ResearchSession, ResultProjection, StepValue, project_results,
 };
 pub use millrace_runtime::{
     ActivationError, BranchPoint, CheckedSettlement, Checkpoint, CheckpointError,
@@ -106,5 +108,8 @@ pub use millrace_type_checker::{
     ValidatedModelSelection, ValidatedSchedule, ValidatedSettlement, analyze_constraints,
 };
 pub use millrace_value_analysis::{ValueFact, ValueFactTable, analyze_values};
+pub use research::{
+    ResearchAttempt, activate_research, capture_observation, capture_open, compile_research,
+};
 
 pub use millrace_vm::BytecodeBackend;

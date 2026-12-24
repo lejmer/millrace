@@ -864,19 +864,20 @@ is prohibited. If ownership needs to change, revise this contract and the
 | Crate | Responsibility |
 | --- | --- |
 | `millrace-core` | Stable identity types and shared indexing primitives |
+| `millrace-source` | Borrowed UTF-8 source snapshots, checked spans and revision identities |
 | `millrace-symbols` | Structural and named types, units, domains, bindings, logical instants and their successor, event types and observation sources |
-| `millrace-diagnostics` | Shared diagnostic codes, outcomes and references to definitions and uses. Domain passes own the checks and supporting evidence. |
+| `millrace-diagnostics` | Shared diagnostic codes, outcomes, references to definitions and uses, and optional source maps. Domain passes own the checks and supporting evidence. |
 | `millrace-expression-ir` | Pure operators, operands, branches and expression data |
 | `millrace-assumption-ir` | Revisioned binding and constraint declarations, output scopes and catalogue storage |
 | `millrace-model-ir` | Economic model data, expression roots, scheduled checks, inboxes, occurrences, deliveries, claims, advance guards and response delays |
 | `millrace-model` | Rust builders for the shared semantic IR |
 | `millrace-dependency-analysis` | Reachable output and predicate dependencies, first uses, topological order and cycle detection |
 | `millrace-assumption-resolver` | Pinned binding and constraint resolution and guard applicability for one snapshot |
-| `millrace-assumption-solver` | Independent requirement proofs, contradictions, known faults and deferred checks. Joint bounds on shared operands. Future general satisfiability and entailment. |
+| `millrace-assumption-solver` | Independent requirement proofs, contradictions, known faults and deferred checks. Joint bounds on shared operands and ordered pairs. Future general satisfiability and entailment. |
 | `millrace-type-checker` | Operator signatures, predicate and guard types, units, access, observation, schedule and ledger validation and certified selections |
 | `millrace-value-analysis` | Conservative value facts and access to their operands and premises |
 | `millrace-symbolic-analysis` | Guarded threshold derivation, arithmetic bounds and open predicates over validated semantic selections. Future symbolic transformations and sensitivity analysis. |
-| `millrace-hypotheses` | Complete threshold partitions, premise status, subset classification and deletion witnesses. Future mechanism generation. |
+| `millrace-hypotheses` | Complete threshold partitions, premise status, dense subset classification, resumable minimal support search and deletion witnesses. Future mechanism generation. |
 | `millrace-execution-ir` | Immutable numerical, calendar and settlement plans, structural checks, destinations and input contracts |
 | `millrace-lowering` | Execution lowering of a validated semantic selection, including observation and guard slots |
 | `millrace-compilation` | Compilation entry points and pass orchestration, eventually compilation units, caching and invalidation |
@@ -890,8 +891,8 @@ is prohibited. If ownership needs to change, revise this contract and the
 | `millrace-accounting` | Opening balance binding, ledger state and committed copies, settlement rules, loan principal, checked postings and reconciliation |
 | `millrace-runtime` | Per-run workers, observation gathering, activation, atomic publication, discrete time, external calendars, conditional notices, guard evaluation and draw requests, fixed-calendar checkpoints, live branches, exact recovery, privileged trace and recipient inbox comparisons. Future general scheduling and solver coordination. |
 | `millrace-expression-evaluator` | Pure, demand-driven evaluation of a plan for one set of bindings, including realised dependencies |
-| `millrace-experiments` | Single-decision design checks, dependency warnings, paired runs and proof applicability. Future parameter sweeps. |
-| `millrace-protocol` | Versioned result views, decision explanations, premise comparisons and versioned decision and research JSON export. Future observations and commands. |
+| `millrace-experiments` | Single-decision design checks, dependency and cancellation warnings, paired runs, recorded trials and proof applicability. Future parameter sweeps. |
+| `millrace-protocol` | Versioned result views, decision explanations, reusable comparison scratch, session-bound research envelopes and versioned JSON export. Future observations and commands. |
 | `millrace` | Public Rust API, assembly, examples and integration tests |
 
 ### Planned components
@@ -900,7 +901,6 @@ Add each crate with its first implementation. No empty packages are required.
 
 | Crate | Responsibility |
 | --- | --- |
-| `millrace-source` | Source storage, revision identities and spans |
 | `millrace-syntax` | Tokens and syntax tree structures |
 | `millrace-parser` | Lexical analysis and parsing in one crate |
 | `millrace-binder` | Name resolution, scopes, imports, declarations and symbol creation |

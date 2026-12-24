@@ -208,6 +208,8 @@ pub fn solve_requirements<'a>(
                 };
                 if let Some((x, op, b)) = bound {
                     bounds.restrict(x, op, b, usage, |id| binding(id).source)?;
+                } else if let PredicateIr::Compare { left, right, .. } = predicate {
+                    bounds.relate(left, op, right, usage, |id| binding(id).source)?;
                 }
             }
             if usage.role == ConstraintRole::RequiredStatic {

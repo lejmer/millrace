@@ -1,8 +1,8 @@
 # Millrace implementation plan
 
 **Status** · [M3 complete](#m35-verification). The proof of concept is closed.
-See the [architecture review](reviews/m3.md) for what is ready to extend
-and the [measurements](benchmarks/m3-review.md) for remaining costs.
+The [exit review](reviews/m3.md) identified four risks. See the
+[follow-up](#m3-review-follow-up) for the repairs and remaining limits.
 
 The first proof of concept must answer two questions.
 
@@ -2066,6 +2066,35 @@ a proof and passed after the repair. [Experiments](../crates/millrace/tests/expe
 also reject changed origins and revisions and withhold the result on
 a second-arm failure. No syntax, general solver, parallel replay or
 network authority boundary is implied by these checks.
+
+### M3 review follow-up
+
+The [follow-up review](reviews/m3-followup.md) evaluates each repair
+against the original counterexamples. A research session binds one
+attempt to its captured result. Minimal support search can stop and
+resume without materialising a complete subset table. Frontends can
+locate individual diagnostic sites, including both sides of conflicting
+bounds. Paired comparisons can borrow reusable storage and retain
+selected trials explicitly.
+
+The [measurements](benchmarks/m3-followup.md) compare the same models
+at M3 exit and after the repairs. At 16 candidates the minimal search
+visited 111 branches and retained 6,976 bytes. The complete table held
+65,536 masks. Warm borrowed comparisons made no heap allocations across
+128 pairs. Small decisions needed three fewer setup allocations.
+Deadline timing ranges overlapped across revisions.
+
+```sh
+git log -1 --format=%H --fixed-strings --grep="Address M3 review findings in research capture, support search, diagnostics and trial reuse"
+```
+
+Repeating the [M3.5 checks](#m35-verification) passed formatting,
+Clippy, 201 tests in each profile and ten additional release checks.
+The independent reader verified six records, all four outcomes, both
+traces, two supports and five deletion witnesses. Both paired records
+matched the exit revision byte for byte. The aborted record now reports
+the failing row's assignments as reduced fractions. Cross-process replay
+again reproduced commits 2 and 3, zero shortfall and one new notice.
 
 ## Performance evidence through the prototype
 

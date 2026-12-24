@@ -113,6 +113,22 @@ fn main() {
             stats.allocations,
             stats.bytes_allocated - stats.bytes_deallocated
         );
+        let text = "require\n".repeat(count as usize);
+        let source = millrace::SourceFile {
+            revision: millrace::SourceRevision {
+                file: 1,
+                revision: 1,
+            },
+            text: &text,
+        };
+        measure("locations", repeat, || {
+            let mut entries = Vec::with_capacity(count as usize);
+            for (i, usage) in model.as_ir().constraints.candidates_for(root).enumerate() {
+                let key = millrace::DiagnosticSite::Constraint(usage.root, usage.reference);
+                entries.push((key, source.span(i * 8..i * 8 + 7).unwrap()));
+            }
+            millrace::SourceMap::new(entries).unwrap()
+        });
         measure("selected", repeat, || {
             let selection = analyze_constraints(black_box(model.as_ir()), &[root]).unwrap();
             assert_eq!(selection.constraints().len(), count as usize);

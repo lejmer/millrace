@@ -2,6 +2,8 @@
 mod partition;
 mod predicate;
 mod search;
+mod sparse;
 pub use partition::{DecisionCase, Region};
 pub use predicate::{Observation, PremiseStatus, PremiseTerm, PremiseTest};
 pub use search::{SearchBudget, SearchError, SubsetOutcome, SupportAnalysis, analyze_supports};
+pub use sparse::{MinimalSearch, SupportBranch};
