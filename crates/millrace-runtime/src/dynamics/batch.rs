@@ -27,7 +27,7 @@ fn message(
     data: &Snapshot,
     sends: &mut Vec<Delivery>,
     parent: &Delivery,
-    site: u32,
+    site: (&DynamicPlan, u32),
     route: u32,
     at: Time,
     fields: Payload,
@@ -38,15 +38,19 @@ fn message(
         .filter(|i| *i < u64::MAX)
         .ok_or(Fault::Exhausted)?;
 
+    let (plan, index) = site;
+
+    let origin = &plan.routes[parent.route as usize];
+
     // Queue sequence numbers must not couple interventions. Follow causal ancestry.
     let occurrence = super::occurrence(
         1,
         &[
             parent.occurrence,
             parent.revision,
-            parent.route.into(),
-            site.into(),
-            route.into(),
+            origin.identity.0,
+            origin.actions[index as usize].key,
+            plan.routes[route as usize].identity.0,
         ],
     );
 
@@ -245,7 +249,7 @@ impl Batch {
                             return Err(Fault::Provider);
                         }
 
-                        Outcome::Queued(message(data, &mut self.sends, e, site as u32, *route, at, values)?)
+                        Outcome::Queued(message(data, &mut self.sends, e, (plan, site as u32), *route, at, values)?)
                     }
                     EffectIr::Transfer { from, to, amount, posting, priority, notice } => {
                         let (Value::Account(from), Value::Account(to), Value::Money { unit, minor }) =
@@ -305,7 +309,16 @@ impl Batch {
                                 && g.active(next)
                             {
                                 let at = e.at.after(0).ok_or(Fault::InvalidTime)?;
-                                let id = message(data, &mut self.sends, e, site as u32, g.route, at, Payload::new())?;
+
+                                let id = message(
+                                    data,
+                                    &mut self.sends,
+                                    e,
+                                    (plan, site as u32),
+                                    g.route,
+                                    at,
+                                    Payload::new(),
+                                )?;
 
                                 self.records.push(record(data, e, Outcome::Queued(id)));
                             }
@@ -346,12 +359,22 @@ impl Batch {
                 self.current = Some(n.delivery);
 
                 let e = parent(n.delivery);
-                let id = message(data, &mut self.sends, e, n.site, n.route, n.at, n.fields)?;
+                let id = message(data, &mut self.sends, e, (plan, n.site), n.route, n.at, n.fields)?;
 
                 // Trade identity must survive unrelated simultaneous sends.
                 let pending = self.sends.last_mut().unwrap();
 
-                pending.occurrence = super::occurrence(3, &[pending.occurrence, n.cause[0], n.cause[1], n.cause[2]]);
+                pending.occurrence = super::occurrence(
+                    3,
+                    &[
+                        pending.occurrence,
+                        n.cause[0],
+                        n.cause[1],
+                        n.cause[2],
+                        n.cause[3],
+                    ],
+                );
+
                 self.records.push(record(data, e, Outcome::Queued(id)));
             }
         }
@@ -378,7 +401,7 @@ impl Batch {
                     Value::Money { unit: request.unit, minor: amount },
                 ]);
 
-                let id = message(data, &mut self.sends, e, request.site, route, at, fields)?;
+                let id = message(data, &mut self.sends, e, (plan, request.site), route, at, fields)?;
 
                 self.records.push(record(data, e, Outcome::Queued(id)));
             }

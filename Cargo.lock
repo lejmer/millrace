@@ -968,6 +968,7 @@ dependencies = [
  "millrace-source",
  "millrace-stochastic",
  "millrace-symbols",
+ "sha2",
 ]
 
 [[package]]

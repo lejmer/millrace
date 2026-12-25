@@ -102,7 +102,8 @@
         "from": 3,
         "to": 1,
         "amount": 4000,
-        "loan": true
+        "loan": true,
+        "key": 1
       }
     ],
     "routes": [
@@ -782,12 +783,14 @@
         {
           "venue": 0,
           "position": 0,
-          "side": "Buy"
+          "side": "Buy",
+          "key": 1
         },
         {
           "venue": 0,
           "position": 1,
-          "side": "Sell"
+          "side": "Sell",
+          "key": 2
         }
       ]
     }

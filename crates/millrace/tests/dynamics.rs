@@ -108,6 +108,7 @@ fn reject_forbidden_dormant_reads_duplicates_and_duplicate_consumption() {
     let mut s = funding(60, 1);
 
     s.routes[2].actions.push(ActionIr {
+        key: 0,
         when: Some(ReadIr::Literal(Value::Bool(false))),
         effect: EffectIr::Record(ReadIr::Present(5)),
     });

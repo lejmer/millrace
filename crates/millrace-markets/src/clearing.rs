@@ -56,7 +56,8 @@ impl Trial {
                     delivery: c.delivery,
                     site: c.site,
                     cause: [
-                        (u64::from(t.buy) << 32) | u64::from(t.sell),
+                        p.tickets[t.buy as usize].key,
+                        p.tickets[t.sell as usize].key,
                         t.filled.tick,
                         u64::from(t.filled.batch),
                     ],

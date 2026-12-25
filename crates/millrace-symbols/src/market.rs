@@ -109,6 +109,7 @@ pub enum Side {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Ticket {
+    pub key: u64,
     pub venue: u32,
     pub position: u32,
     pub side: Side,

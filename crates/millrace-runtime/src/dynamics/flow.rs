@@ -362,7 +362,7 @@ impl Run<'_> {
 
             self.data.next += 1;
 
-            let occurrence = super::occurrence(2, &[i as u64, flow.crossings]);
+            let occurrence = super::occurrence(2, &[self.plan.processes[i].key, flow.crossings]);
 
             flow.crossings += 1;
 

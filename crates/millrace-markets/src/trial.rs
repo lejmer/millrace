@@ -20,7 +20,7 @@ pub struct Command {
 pub struct Notice {
     pub delivery: u64,
     pub site: u32,
-    pub cause: [u64; 3],
+    pub cause: [u64; 4],
     pub route: u32,
     pub at: Time,
     pub fields: Payload,
@@ -530,7 +530,7 @@ impl Trial {
                 self.notices.push(Notice {
                     delivery: c.delivery,
                     site: c.site,
-                    cause: [venue.into(), 0, 0],
+                    cause: [0; 4],
                     route: v.clearing_route,
                     at: due,
                     fields: Payload::new(),

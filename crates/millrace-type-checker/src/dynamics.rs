@@ -5,11 +5,28 @@ use millrace_model_ir::dynamics::{Resolution, RouteIr, ScenarioIr};
 use millrace_symbols::dynamics::{Coupling, Delivery, Kind, Law, Time};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub struct ValidatedScenario(ScenarioIr);
+pub struct ValidatedScenario(ScenarioIr, Vec<millrace_core::InstanceId>, Vec<millrace_core::InboxId>);
+
+fn stable_names<T>(names: impl Iterator<Item = impl AsRef<str>>, wrap: impl Fn(u64) -> T) -> Result<Vec<T>, Fault> {
+    use sha2::{Digest, Sha256};
+
+    let mut keys = BTreeSet::new();
+
+    names
+        .map(|name| {
+            let digest = Sha256::digest(name.as_ref().as_bytes());
+            let id = u64::from_le_bytes(digest[..8].try_into().unwrap());
+
+            require(keys.insert(id), Fault::Duplicate)?;
+
+            Ok(wrap(id))
+        })
+        .collect()
+}
 
 impl ValidatedScenario {
-    pub fn into_scenario(self) -> ScenarioIr {
-        self.0
+    pub fn into_parts(self) -> (ScenarioIr, Vec<millrace_core::InstanceId>, Vec<millrace_core::InboxId>) {
+        (self.0, self.1, self.2)
     }
 }
 
@@ -123,7 +140,19 @@ fn check_route(s: &ScenarioIr, r: &RouteIr) -> Result<(), Fault> {
     let mut writes = BTreeSet::new();
     let ty = |x| read(s, r, x);
 
+    let mut edges = BTreeSet::new();
+
     for a in &r.actions {
+        let destination = match a.effect {
+            EffectIr::Send { route, .. } | EffectIr::Transfer { notice: Some((route, _)), .. } => Some(route),
+            EffectIr::Jump { process, .. } => get(&s.processes, process)?.guard.map(|g| g.route),
+            _ => None,
+        };
+
+        if let Some(to) = destination {
+            require(edges.insert((to, a.key)), Fault::Duplicate)?;
+        }
+
         if let Some(test) = a.when {
             require(ty(test)? == Kind::Bool, Fault::Type)?;
         }
@@ -289,6 +318,14 @@ pub fn validate_scenario(mut s: ScenarioIr) -> Result<ValidatedScenario, Failure
         }
     }
 
+    let mut identities = BTreeSet::new();
+
+    require(s.processes.iter().all(|p| identities.insert(p.key)), Fault::Duplicate)?;
+    identities.clear();
+    require(s.claims.iter().all(|c| identities.insert(c.key)), Fault::Duplicate)?;
+    identities.clear();
+    require(s.market.tickets.iter().all(|t| identities.insert(t.key)), Fault::Duplicate)?;
+
     for c in &s.claims {
         require(
             c.from != c.to && c.amount > 0 && get(&s.accounts, c.from)?.unit == get(&s.accounts, c.to)?.unit,
@@ -306,7 +343,7 @@ pub fn validate_scenario(mut s: ScenarioIr) -> Result<ValidatedScenario, Failure
         owner(d.owner)?;
 
         require(
-            driver_names.insert((d.owner, &d.name)) && keys.insert((d.owner, d.key)),
+            driver_names.insert((d.owner, &d.name)) && keys.insert((d.scope, d.key)),
             Fault::Duplicate,
         )?;
 
@@ -409,7 +446,10 @@ pub fn validate_scenario(mut s: ScenarioIr) -> Result<ValidatedScenario, Failure
         }
     }
 
-    Ok(ValidatedScenario(s))
+    let actors = stable_names(s.actors.iter(), millrace_core::InstanceId)?;
+    let routes = stable_names(s.routes.iter().map(|r| &r.name), millrace_core::InboxId)?;
+
+    Ok(ValidatedScenario(s, actors, routes))
 }
 
 use millrace_symbols::{Domain, Type};

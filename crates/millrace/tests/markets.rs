@@ -17,7 +17,13 @@ fn money(minor: i64) -> ReadIr {
 fn advance(s: &mut ScenarioIr, t: u64, from: u32, to: u32, n: i64) {
     let id = s.claims.len() as u32;
 
-    s.claims.push(Claim { from, to, amount: n, loan: true });
+    s.claims.push(Claim {
+        key: u64::from(id),
+        from,
+        to,
+        amount: n,
+        loan: true,
+    });
 
     action(
         s,
@@ -614,6 +620,7 @@ fn separate_venues_cannot_use_identity_as_a_liquidity_priority() {
     let mut ticket = s.market.tickets[0];
 
     ticket.venue = 1;
+    ticket.key = 15;
     s.market.tickets.push(ticket);
     instruction(&mut s, 1, 0, order(0, 0, 1, 100));
     instruction(&mut s, 1, 0, order(5, 0, 1, 100));
