@@ -1,4 +1,5 @@
 //! Text-facing snapshots and presentation services.
+pub mod dynamics;
 mod snapshot;
 
 pub use snapshot::{Workspace, bind_model};

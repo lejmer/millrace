@@ -1,9 +1,10 @@
 # Millrace implementation plan
 
-**Active phase — full implementation.** M1–M4 exit demonstrations pass.
+**Active phase — full implementation.** M1–M5 exit demonstrations pass.
 The [M4 review](reviews/m4.md) records the verified compiler scope,
 limitations and owners. [Edition 1](language/README.md) remains the
-normative language target. M5 is the next simulation milestone.
+normative language target. The [M5 review](reviews/m5.md) covers dynamic
+runs. M6 is next.
 Use the [coverage matrix](design/frontend-coverage.md) and
 [frontend plan](design/frontend.md) to compare concrete layouts, work
 and memory costs before choosing implementations.
@@ -20,7 +21,7 @@ both when scope changes. Retain the prototype results as regression controls.
 | [M2](#m2-transactions-time-and-replay) | M1 | Complete | Execute settlement against a deadline, replay from a checkpoint and explain the first divergent event |
 | [M3](#m35-verification) | M1, M2 | Complete | Derive the order threshold, compare paired runs and demonstrate all four diagnostic outcomes |
 | [M4](roadmap.md#m4-written-programs-and-the-compiler) | M3 | Exit demonstration complete | Write, check, run, explain and regenerate studies with declarative models and procedural functions |
-| [M5](roadmap.md#m5-time-information-and-stochastic-dynamics) | M4 | Planned | Combine continuous evolution, stochastic drivers, information and discrete events with replay |
+| [M5](roadmap.md#m5-time-information-and-stochastic-dynamics) | M4 | Exit demonstration complete | Combine continuous evolution, stochastic drivers, information and discrete events with replay |
 | [M6](roadmap.md#m6-markets-contracts-and-accounting) | M5 | Planned | Derive prices and carry orders through clearing, settlement, funding and disclosure |
 | [M7](roadmap.md#m7-interconnected-economies-and-resolution) | M6 | Planned | Compose an evolving economy, substitute mechanisms and migrate live state |
 | [M8](roadmap.md#m8-research-inference-and-hypothesis-discovery) | M4–M7 | Planned | Generate, derive, falsify and empirically test claims with inspectable evidence |
@@ -31,6 +32,26 @@ both when scope changes. Retain the prototype results as regression controls.
 These are delivery dependencies. Work on independent foundations can
 start earlier. In particular P01–P09 apply throughout, and M4 establishes
 the portable optimisation boundary before scaling it in M9.
+
+### M5 implementation log
+
+The [simulation guide](design/dynamics.md) records clock, information,
+integration and replay contracts. See [AR08](design/architecture.md#ar08-rust-workspace-boundaries),
+the [review](reviews/m5.md) and [release measurements](benchmarks/m5.md).
+
+| Step | Reproduce | Independent control and adversarial case |
+| --- | --- | --- |
+| M5.1 | `cargo test --locked -p millrace-cli --test dynamics` | Posting precedes disclosure. Reject a dormant unauthorized balance read and an injected output. Rust also checks duplicate consumption. |
+| M5.2 | `cargo test --locked -p millrace --test dynamics` | Reordered withdrawals leave SEK 30. Reject missing priority, ambiguous calendar times and unbounded feedback. |
+| M5.3 | `cargo run --locked --release -p millrace --example dynamics` | The linear capacity reaches 40 in 180 seconds. Splits and vetoes preserve one offer. Latency and check priority give shortfalls 0, 40 and 0. |
+| M5.4 | `cargo test --locked -p millrace --test processes` | Shared addresses agree across consumers. Unrelated sends and four workers preserve shocks. Reject rounded uniform endpoints and demanded unresolved drivers. |
+| M5.5 | `cargo test --locked --release -p millrace --test processes -- --nocapture` | Check bridge moments, oscillator, jump compensation, gamma, a delay law and arrival at 90 seconds. Reject mismatched integrals and indistinguishable hazard renewals. |
+| M5.6 | Run the CLI and process tests above, then `cargo bench --locked -p millrace --bench dynamics` | Cross-process restart before and after the crossing and before approval. Reject a changed source or damaged checkpoint. Report paired uncertainty and numerical disagreement separately. |
+
+The retained limits are the typed storage boundary, trusted extension and
+checkpoint contract, grid monitoring for non-monotone processes and
+model-specific approximation checks detailed in the guide. M6 can extend
+the accounting domain without changing the execution order.
 
 ### M4 implementation log
 

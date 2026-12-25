@@ -1,0 +1,120 @@
+//! Exact replay on the same arithmetic target. The manifest is supplied independently.
+use super::{Batch, Queue, Run, Snapshot, Solver};
+use bincode::Options;
+use millrace_diagnostics::dynamics::{Failure, Fault};
+use millrace_execution_ir::dynamics::DynamicPlan;
+use millrace_stochastic::CustomLaw;
+use millrace_symbols::dynamics::Delivery;
+use sha2::{Digest, Sha256};
+
+const MAGIC: &[u8; 8] = b"MRDYN001";
+const LIMIT: u64 = 512 * 1024 * 1024;
+
+impl<'a> Run<'a> {
+    pub fn checkpoint(&self) -> Result<Vec<u8>, Fault> {
+        let mut pending: Vec<_> = self.queue.pending().collect();
+
+        pending.sort_unstable_by_key(|e| (e.at, e.id));
+
+        let mut bytes = Vec::new();
+
+        bytes.extend_from_slice(MAGIC);
+        bytes.extend_from_slice(&self.plan.digest);
+
+        bincode::DefaultOptions::new()
+            .with_limit(LIMIT)
+            .serialize_into(&mut bytes, &(&self.data, pending))
+            .map_err(|_| Fault::Checkpoint)?;
+
+        let checksum = Sha256::digest(&bytes);
+
+        bytes.extend_from_slice(&checksum);
+
+        Ok(bytes)
+    }
+
+    pub fn restore(plan: &'a DynamicPlan, bytes: &[u8]) -> Result<Self, Failure> {
+        Self::restore_with_laws(plan, bytes, &[])
+    }
+
+    pub fn restore_with_laws(plan: &'a DynamicPlan, bytes: &[u8], laws: &[&'a dyn CustomLaw]) -> Result<Self, Failure> {
+        if bytes.len() < 72 || bytes.len() as u64 > LIMIT + 72 || &bytes[..8] != MAGIC {
+            return Err(Fault::Checkpoint.into());
+        }
+
+        let (body, hash) = bytes.split_at(bytes.len() - 32);
+
+        if Sha256::digest(body)[..] != *hash {
+            return Err(Fault::Checkpoint.into());
+        }
+
+        if body[8..40] != plan.digest {
+            return Err(Fault::Revision.into());
+        }
+
+        let (data, pending): (Snapshot, Vec<Delivery>) = bincode::DefaultOptions::new()
+            .with_limit(LIMIT)
+            .reject_trailing_bytes()
+            .deserialize(&body[40..])
+            .map_err(|_| Fault::Checkpoint)?;
+
+        if data.tick < plan.start
+            || data.tick > 1 << 62
+            || data.next < 1 << 63
+            || data.same_time > plan.batch_limit
+            || data.state.len() != plan.state.len()
+            || data.cash.len() != plan.accounts.len()
+            || data.posted.len() != plan.claims.len()
+            || data.history.len() != plan.routes.len()
+            || data.flows.len() != plan.processes.len()
+            || data.cash.iter().any(|&v| v < 0)
+            || data.last.is_some_and(|t| t.tick > data.tick)
+            || data
+                .state
+                .iter()
+                .zip(&plan.state)
+                .any(|(&v, s)| v.kind(&plan.accounts) != s.initial.kind(&plan.accounts))
+        {
+            return Err(Fault::Checkpoint.into());
+        }
+
+        let valid = |e: &Delivery| {
+            plan.routes.get(e.route as usize).is_some_and(|r| {
+                e.occurred <= e.at.tick
+                    && e.id < data.next
+                    && r.fields.len() == e.fields.len()
+                    && r.fields.iter().zip(&e.fields).all(|(&k, &v)| v.kind(&plan.accounts) == Some(k))
+            })
+        };
+
+        if pending
+            .iter()
+            .any(|e| !valid(e) || e.at.tick < data.tick || Some(e.at) <= data.last)
+        {
+            return Err(Fault::Checkpoint.into());
+        }
+
+        for (i, past) in data.history.iter().enumerate() {
+            if !past.is_sorted_by_key(|e| (e.at, e.precedence))
+                || past
+                    .iter()
+                    .any(|e| !valid(e) || e.route as usize != i || Some(e.at) > data.last)
+            {
+                return Err(Fault::Checkpoint.into());
+            }
+        }
+
+        let solver = Solver::new(plan, laws, data.realisation)?;
+
+        solver.validate_restored(plan, &data.flows, data.tick)?;
+
+        Ok(Self {
+            plan,
+            data,
+            queue: Queue::from_events(pending)?,
+            batch: Batch::default(),
+            solver,
+            due: Vec::new(),
+        })
+    }
+}

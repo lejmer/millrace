@@ -1,0 +1,66 @@
+//! Immutable, dense dispatch tables. An index is local to the pinned manifest.
+use millrace_expression_ir::dynamics::{ActionIr, CallIr};
+use millrace_symbols::dynamics::{
+    Account, CancellationRule, Claim, Delivery, Driver, Kind, Process, Realisation, State,
+};
+
+#[derive(Debug)]
+pub struct DispatchPlan {
+    pub name: String,
+    pub source: u32,
+    pub recipient: u32,
+    pub event: String,
+    pub fields: Box<[Kind]>,
+    pub validity: Option<u64>,
+    pub ordered: bool,
+    pub call: Option<CallIr>,
+    pub actions: Box<[ActionIr]>,
+}
+
+#[derive(Debug)]
+pub struct DynamicPlan(DynamicPlanTables);
+
+impl DynamicPlan {
+    /// Compiler boundary. Call only with validated, lowered tables.
+    #[doc(hidden)]
+    pub fn from_lowered(tables: DynamicPlanTables) -> Self {
+        Self(tables)
+    }
+}
+
+impl std::ops::Deref for DynamicPlan {
+    type Target = DynamicPlanTables;
+
+    fn deref(&self) -> &DynamicPlanTables {
+        &self.0
+    }
+}
+
+#[derive(Debug)]
+pub struct DynamicPlanTables {
+    pub digest: [u8; 32],
+    pub refinement_class: [u8; 32],
+    pub kernel_revision: [u8; 32],
+    pub revision: u64,
+    pub hz: u32,
+    pub start: u64,
+    pub batch_limit: u32,
+    pub work_limit: u64,
+    pub actors: Box<[String]>,
+    pub state: Box<[State]>,
+    pub accounts: Box<[Account]>,
+    pub claims: Box<[Claim]>,
+    pub routes: Box<[DispatchPlan]>,
+    pub events: Box<[Delivery]>,
+    pub drivers: Box<[Driver]>,
+    pub processes: Box<[Process]>,
+    pub realisation: Realisation,
+    pub cancellation: CancellationRule,
+}
+
+pub struct RoutineKernelPlan {
+    pub program: usize,
+    pub entries: Vec<usize>,
+    pub after: usize,
+    pub outputs: Vec<Kind>,
+}

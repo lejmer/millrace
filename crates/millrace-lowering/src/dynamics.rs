@@ -1,0 +1,43 @@
+use millrace_execution_ir::dynamics::{DispatchPlan, DynamicPlan, DynamicPlanTables};
+use millrace_type_checker::dynamics::ValidatedScenario;
+
+pub fn lower_to_dynamic_plan(checked: ValidatedScenario, digest: [u8; 32], refinement_class: [u8; 32]) -> DynamicPlan {
+    let s = checked.into_scenario();
+
+    let routes = s
+        .routes
+        .into_iter()
+        .map(|r| DispatchPlan {
+            name: r.name,
+            source: r.source,
+            recipient: r.recipient,
+            event: r.event,
+            fields: r.fields.into(),
+            validity: r.validity,
+            ordered: r.ordered,
+            call: r.call,
+            actions: r.actions.into(),
+        })
+        .collect();
+
+    DynamicPlan::from_lowered(DynamicPlanTables {
+        digest,
+        refinement_class,
+        kernel_revision: s.kernel_revision,
+        revision: s.revision,
+        hz: s.ticks_per_second,
+        start: s.start,
+        batch_limit: s.batch_limit,
+        work_limit: s.work_limit,
+        actors: s.actors.into(),
+        state: s.state.into(),
+        accounts: s.accounts.into(),
+        claims: s.claims.into(),
+        routes,
+        events: s.events.into(),
+        drivers: s.drivers.into(),
+        processes: s.processes.into(),
+        realisation: s.realisation,
+        cancellation: s.cancellation,
+    })
+}

@@ -1,0 +1,542 @@
+use millrace_diagnostics::dynamics::{Failure, Fault};
+use millrace_execution_ir::dynamics::DynamicPlan;
+use millrace_stochastic::{CustomLaw, HistoryPoint, Increment, Path, Stream, Trial};
+use millrace_symbols::dynamics::{Delivery, Dynamics, Guard, Method, Payload, Time};
+use serde::{Deserialize, Serialize};
+
+use super::{Outcome, Progress, Record, Run};
+
+#[derive(Serialize, Deserialize)]
+pub(super) struct Flow {
+    pub value: f64,
+    pub armed: bool,
+    crossings: u64,
+    anchor: HistoryPoint,
+    rate: f64,
+    guard: Option<Guard>,
+    history: Vec<HistoryPoint>,
+    retain: bool,
+}
+
+impl Flow {
+    fn hit(&self, next: f64) -> bool {
+        self.armed && self.guard.is_some_and(|g| g.active(next))
+    }
+
+    fn observe(&mut self, point: HistoryPoint) {
+        if let Some(g) = self.guard {
+            if g.active(point.value) {
+                self.armed = false;
+            } else if g.rearm {
+                self.armed = true;
+            }
+        }
+
+        self.value = point.value;
+
+        if self.retain {
+            self.history.push(point)
+        }
+    }
+
+    pub fn reset(&mut self, tick: u64, x: f64, rate: bool) {
+        if rate {
+            self.rate = x;
+        } else {
+            self.observe(HistoryPoint { tick, value: x });
+        }
+
+        self.anchor = HistoryPoint { tick, value: self.value };
+    }
+}
+
+pub(super) struct Solver<'a> {
+    realisation: millrace_symbols::dynamics::Realisation,
+    laws: Vec<Option<&'a dyn CustomLaw>>,
+    paths: Vec<Option<Path>>,
+    trial: Vec<f64>,
+    predicted: Vec<f64>,
+    hits: Vec<usize>,
+    renewals: Vec<(usize, f64)>,
+}
+
+impl<'a> Solver<'a> {
+    pub fn new(
+        plan: &DynamicPlan,
+        laws: &[&'a dyn CustomLaw],
+        realisation: millrace_symbols::dynamics::Realisation,
+    ) -> Result<Self, Failure> {
+        let n = plan.processes.len();
+        let mut selected = Vec::with_capacity(n);
+
+        for p in &plan.processes {
+            if let Dynamics::Custom { law, version } = p.dynamics {
+                let mut candidates = laws.iter().copied().filter(|l| {
+                    let c = l.interpretation();
+
+                    (c.law, c.version, c.method, c.integral) == (law, version, p.method, p.integral)
+                });
+
+                let chosen = candidates.next().ok_or(Fault::Incompatible)?;
+
+                if candidates.next().is_some() || !chosen.interpretation().refinable {
+                    return Err(Fault::Incompatible.into());
+                }
+
+                selected.push(Some(chosen));
+            } else {
+                selected.push(None);
+            }
+        }
+
+        let paths = plan
+            .processes
+            .iter()
+            .map(|p| {
+                p.driver
+                    .map(|i| Path::new(&plan.drivers[i as usize], realisation, plan.hz))
+                    .transpose()
+                    .map_err(|_| Fault::Incompatible)
+            })
+            .collect::<Result<_, _>>()?;
+
+        Ok(Self {
+            realisation,
+            paths,
+            laws: selected,
+            trial: vec![0.0; n],
+            predicted: vec![0.0; n],
+            hits: Vec::new(),
+            renewals: Vec::new(),
+        })
+    }
+
+    pub fn initial(&self, plan: &DynamicPlan) -> Result<Vec<Flow>, Fault> {
+        plan.processes
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                let mut guard = p.guard;
+
+                let rate = match p.dynamics {
+                    Dynamics::Affine { intercept, .. } => intercept,
+                    Dynamics::Hazard { intensity, threshold } => {
+                        let value = threshold.unwrap_or_else(|| {
+                            let d = &plan.drivers[p.driver.unwrap() as usize];
+
+                            Stream::new(d, self.realisation).exponential(0)
+                        });
+
+                        if !(value.is_finite() && value > 0.0) {
+                            return Err(Fault::Numerical);
+                        }
+
+                        guard.as_mut().unwrap().level = value;
+
+                        intensity
+                    }
+                    _ => 0.0,
+                };
+
+                let anchor = HistoryPoint { tick: plan.start, value: p.initial };
+                let retain = self.laws[i].is_some_and(|l| l.interpretation().history);
+
+                let history = if retain {
+                    vec![anchor]
+                } else {
+                    vec![]
+                };
+
+                Ok(Flow {
+                    crossings: 0,
+                    value: p.initial,
+                    armed: guard.is_some_and(|g| !g.active(p.initial) || g.initially_active),
+                    anchor,
+                    guard,
+                    rate,
+                    history,
+                    retain,
+                })
+            })
+            .collect()
+    }
+
+    /// The predictor and corrector each read one common vector across coupled coordinates.
+    fn trial(&mut self, plan: &DynamicPlan, flows: &[Flow], from: u64, to: u64) -> Result<(bool, f64), Fault> {
+        let h = (to - from) as f64 / f64::from(plan.hz);
+        let mut accepted = true;
+        let mut maximum = 0.0f64;
+
+        for (i, p) in plan.processes.iter().enumerate() {
+            let flow = &flows[i];
+            let x = flow.value;
+            let driver = p.driver.map(|d| &plan.drivers[d as usize]);
+            let path = self.paths[i];
+
+            let increment = |kind| {
+                path.ok_or(Fault::Missing)?
+                    .increment(kind, from, to)
+                    .map_err(|_| Fault::Numerical)
+            };
+
+            let (y, error) = match p.dynamics {
+                Dynamics::Affine { .. } if p.method == Method::Linear => (
+                    flow.anchor.value + flow.rate * ((to - flow.anchor.tick) as f64 / f64::from(plan.hz)),
+                    0.0,
+                ),
+                Dynamics::Hazard { .. } => (
+                    flow.anchor.value + flow.rate * ((to - flow.anchor.tick) as f64 / f64::from(plan.hz)),
+                    0.0,
+                ),
+                Dynamics::Affine { intercept, slope } => {
+                    let rhs = p
+                        .links
+                        .iter()
+                        .fold(intercept + slope * x, |sum, &(j, w)| sum + w * flows[j as usize].value);
+
+                    (x + h * rhs, 0.0)
+                }
+                Dynamics::Diffusion { drift, volatility, geometric } => {
+                    let noise = volatility * increment(Increment::Brownian)?;
+                    let change = drift * h + noise;
+
+                    let first = if geometric {
+                        x * change
+                    } else {
+                        change
+                    };
+
+                    let next = if geometric && p.method == Method::StochasticHeun {
+                        x + 0.5 * (first + (x + first) * change)
+                    } else {
+                        x + first
+                    };
+
+                    // This family has an analytic coupled control. It does not
+                    // require a new random variable, even on a one-tick trial.
+                    let error = if geometric {
+                        let correction = if p.method == Method::EulerMaruyama {
+                            0.5 * volatility * volatility * h
+                        } else {
+                            0.0
+                        };
+
+                        (next - x * (change - correction).exp()).abs()
+                    } else {
+                        0.0
+                    };
+
+                    (next, error)
+                }
+                Dynamics::Levy {
+                    drift,
+                    volatility,
+                    cutoff: _,
+                    small_variance,
+                    gaussian_tail,
+                } => {
+                    let path = path.ok_or(Fault::Missing)?;
+                    let mut y = x + drift * h;
+
+                    if volatility != 0.0 {
+                        y += volatility * increment(Increment::Brownian)?;
+                    }
+
+                    if gaussian_tail && small_variance > 0.0 {
+                        y += small_variance.sqrt()
+                            * path
+                                .component(u64::MAX)
+                                .increment(Increment::Brownian, from, to)
+                                .map_err(|_| Fault::Numerical)?;
+                    }
+
+                    for bin in &p.jumps {
+                        let count = path
+                            .component(bin.key)
+                            .increment(Increment::Count { intensity: bin.intensity }, from, to)
+                            .map_err(|_| Fault::Numerical)?;
+
+                        let compensator = if bin.size.abs() <= 1.0 {
+                            bin.intensity * h
+                        } else {
+                            0.0
+                        };
+
+                        y += bin.size * (count - compensator);
+                    }
+
+                    (y, 0.0)
+                }
+                Dynamics::CompoundPoisson { intensity, jump, drift } => {
+                    (x + drift * h + jump * increment(Increment::Count { intensity })?, 0.0)
+                }
+                Dynamics::Gamma { activity, scale } => (x + increment(Increment::Gamma { activity, scale })?, 0.0),
+                Dynamics::Custom { .. } => self.laws[i]
+                    .unwrap()
+                    .trial(Trial {
+                        from,
+                        to,
+                        hz: plan.hz,
+                        value: x,
+                        history: &flow.history,
+                        path,
+                        stream: driver.map(|d| Stream::new(d, self.realisation)),
+                        tolerance: p.tolerance,
+                    })
+                    .map_err(|_| Fault::Numerical)?,
+            };
+
+            if !y.is_finite() || !error.is_finite() || error < 0.0 {
+                return Err(Fault::Numerical);
+            }
+
+            accepted &= error <= p.tolerance;
+            maximum = maximum.max(error);
+            self.predicted[i] = y;
+        }
+
+        self.hits.clear();
+
+        for (i, p) in plan.processes.iter().enumerate() {
+            let flow = &flows[i];
+            let mut y = self.predicted[i];
+
+            if let Dynamics::Affine { intercept, slope } = p.dynamics
+                && p.method == Method::AdaptiveHeun
+            {
+                let rhs = p
+                    .links
+                    .iter()
+                    .fold(intercept + slope * y, |sum, &(j, w)| sum + w * self.predicted[j as usize]);
+
+                let corrected = 0.5 * (flow.value + y + h * rhs);
+                let error = (corrected - y).abs();
+
+                if !corrected.is_finite() {
+                    return Err(Fault::Numerical);
+                }
+
+                maximum = maximum.max(error);
+                accepted &= error <= p.tolerance;
+                y = corrected;
+            }
+
+            self.trial[i] = y;
+
+            if flow.hit(y) {
+                self.hits.push(i)
+            }
+        }
+
+        Ok((accepted, maximum))
+    }
+}
+
+impl Run<'_> {
+    pub(super) fn initial_guards(&mut self) -> Result<(), Failure> {
+        for (i, flow) in self.data.flows.iter().enumerate() {
+            if flow.hit(flow.value) {
+                self.solver.hits.push(i)
+            }
+        }
+
+        self.publish_hits()?;
+
+        Ok(())
+    }
+
+    fn publish_hits(&mut self) -> Result<(), Fault> {
+        self.data
+            .next
+            .checked_add(self.solver.hits.len() as u64)
+            .ok_or(Fault::Exhausted)?;
+
+        for &i in &self.solver.hits {
+            let flow = &mut self.data.flows[i];
+
+            flow.armed = false;
+
+            let g = flow.guard.unwrap();
+            let id = self.data.next;
+            let at = Time::new(self.data.tick, g.batch);
+
+            self.data.next += 1;
+
+            let occurrence = super::occurrence(2, &[i as u64, flow.crossings]);
+
+            flow.crossings += 1;
+
+            self.queue.insert(Delivery {
+                id,
+                occurrence,
+                revision: 0,
+                route: g.route,
+                occurred: at.tick,
+                at,
+                precedence: None,
+                fields: Payload::new(),
+            });
+
+            self.data.trace.push(Record {
+                at,
+                sequence: self.data.sequence,
+                route: g.route,
+                delivery: id,
+                outcome: Outcome::Crossing(i as u32),
+            });
+        }
+
+        Ok(())
+    }
+
+    pub(super) fn advance_prefix(
+        &mut self,
+        end: u64,
+        accept: impl FnOnce(Progress) -> Result<(), Fault>,
+    ) -> Result<Progress, Fault> {
+        let start = self.data.tick;
+        let mut step = end - start;
+        let mut grid = false;
+
+        for p in &self.plan.processes {
+            step = step.min(p.max_step);
+
+            if p.guard.is_some() && !matches!(p.method, Method::Linear | Method::IntegratedHazard) {
+                // For non-monotone paths the manifest explicitly monitors on every tick.
+                step = 1;
+                grid = true;
+            }
+        }
+
+        let mut rejected = 0;
+        let mut upper = None;
+        let mut lower = 0;
+
+        let error = loop {
+            let (ok, error) = self.solver.trial(self.plan, &self.data.flows, start, start + step)?;
+
+            if !ok {
+                if step == 1 {
+                    return Err(Fault::Numerical);
+                }
+
+                upper = None;
+                lower = 0;
+                step /= 2;
+                rejected += 1;
+                continue;
+            }
+
+            if !self.solver.hits.is_empty() {
+                if step == lower + 1 {
+                    break error;
+                }
+
+                upper = Some(step);
+            } else if upper.is_some() {
+                lower = step;
+            } else {
+                break error;
+            }
+
+            let hi = upper.unwrap();
+
+            step = lower + (hi - lower).div_ceil(2);
+            rejected += 1;
+        };
+
+        // A renewing hazard keeps overshoot. Two arrivals within a single
+        // tick cannot be ordered under this clock and must fail before commit.
+        self.solver.renewals.clear();
+
+        for &i in &self.solver.hits {
+            let p = &self.plan.processes[i];
+
+            if let Dynamics::Hazard { threshold, .. } = p.dynamics
+                && let Some(g) = self.data.flows[i].guard
+                && g.rearm
+            {
+                let spacing = threshold.unwrap_or_else(|| {
+                    Stream::new(&self.plan.drivers[p.driver.unwrap() as usize], self.data.realisation)
+                        .exponential(self.data.flows[i].crossings + 1)
+                });
+
+                let next = g.level + spacing;
+
+                if !next.is_finite() || next <= self.solver.trial[i] {
+                    return Err(Fault::Ordering);
+                }
+
+                self.solver.renewals.push((i, next));
+            }
+        }
+
+        let progress = Progress::Prefix(start + step);
+        let sequence = self.data.sequence.checked_add(1).ok_or(Fault::Exhausted)?;
+
+        self.data
+            .next
+            .checked_add(self.solver.hits.len() as u64)
+            .ok_or(Fault::Exhausted)?;
+
+        accept(progress)?;
+
+        self.data.tick = start + step;
+        self.data.same_time = 0;
+        self.data.sequence = sequence;
+        self.data.evidence.monitored_on_grid |= grid;
+        self.data.evidence.accepted_steps += 1;
+        self.data.evidence.rejected_steps += rejected;
+        self.data.evidence.max_local_error = self.data.evidence.max_local_error.max(error);
+
+        for (flow, &value) in self.data.flows.iter_mut().zip(&self.solver.trial) {
+            flow.observe(HistoryPoint { tick: self.data.tick, value });
+        }
+
+        self.publish_hits()?;
+
+        for &(i, level) in &self.solver.renewals {
+            let flow = &mut self.data.flows[i];
+
+            flow.guard.as_mut().unwrap().level = level;
+            flow.armed = true;
+        }
+
+        Ok(progress)
+    }
+}
+
+impl Solver<'_> {
+    pub fn validate_restored(&self, plan: &DynamicPlan, flows: &[Flow], tick: u64) -> Result<(), Fault> {
+        let initial = self.initial(plan)?;
+
+        for ((f, mut original), p) in flows.iter().zip(initial).zip(&plan.processes) {
+            if matches!(p.dynamics, Dynamics::Hazard { .. })
+                && let Some(g) = &mut original.guard
+                && g.rearm
+            {
+                let level = f.guard.ok_or(Fault::Checkpoint)?.level;
+
+                if !level.is_finite() || level < g.level || level <= f.value {
+                    return Err(Fault::Checkpoint);
+                }
+
+                g.level = level;
+            }
+
+            if !f.value.is_finite()
+                || !f.rate.is_finite()
+                || !f.anchor.value.is_finite()
+                || f.anchor.tick > tick
+                || f.retain != original.retain
+                || f.guard != original.guard
+                || !f.history.is_sorted_by_key(|p| p.tick)
+                || f.history.iter().any(|p| p.tick > tick || !p.value.is_finite())
+            {
+                return Err(Fault::Checkpoint);
+            }
+        }
+
+        Ok(())
+    }
+}

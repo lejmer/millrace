@@ -6,3 +6,5 @@ pub use design::{ExperimentDesign, ExperimentError, ExperimentWarning, Validated
 pub use pair::{PairError, PairedRun, Trial};
 
 pub mod cases;
+
+pub mod dynamics;

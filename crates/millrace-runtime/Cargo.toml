@@ -9,6 +9,11 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+serde.workspace = true
+bincode.workspace = true
+sha2.workspace = true
+millrace-stochastic.workspace = true
+millrace-source.workspace = true
 millrace-accounting.workspace = true
 millrace-backend.workspace = true
 millrace-core.workspace = true
@@ -18,3 +23,5 @@ millrace-numerics.workspace = true
 millrace-storage.workspace = true
 millrace-symbols.workspace = true
 smallvec = "1.15"
+
+millrace-diagnostics.workspace = true

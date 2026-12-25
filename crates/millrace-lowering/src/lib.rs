@@ -9,3 +9,5 @@ pub use lower::lower_to_execution_plan;
 pub use schedule::lower_to_schedule_plan;
 
 pub mod procedure;
+
+pub mod dynamics;

@@ -268,7 +268,7 @@ impl Workspace {
                 .tree
                 .roots()
                 .flat_map(|r| r.parts())
-                .filter(|n| matches!(n.kind(), K::Model | K::Query | K::Experiment | K::Hypothesis))
+                .filter(|n| matches!(n.kind(), K::Model | K::Mechanism | K::Query | K::Experiment | K::Hypothesis))
             {
                 c.check()?;
 
@@ -276,7 +276,14 @@ impl Workspace {
                     continue;
                 };
 
-                let result = if d.kind() == K::Model {
+                let result = if d.kind() == K::Mechanism
+                    || d.kind() == K::Model
+                        && d.parts().any(|p| {
+                            matches!(p.kind(), K::State | K::Driver)
+                                || p.kind() == K::Observation && p.child(K::Path).is_some()
+                        }) {
+                    crate::dynamics::check(&index, module, d).map(|_| vec![])
+                } else if d.kind() == K::Model {
                     let Some(result) = self.model(module, id.text(), c)? else {
                         continue;
                     };

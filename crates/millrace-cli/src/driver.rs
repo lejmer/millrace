@@ -44,6 +44,7 @@ pub fn execute(w: &mut Workspace, command: Command, out: &mut impl Write) -> Res
     let mut reports = vec![];
 
     match command {
+        cmd @ Command::Simulate { .. } => simulation::execute(w, cmd, out)?,
         Command::Study { input, name, steps } => {
             load(w, paths(input))?;
 
@@ -235,3 +236,5 @@ fn entry(w: &Workspace) -> String {
 
     index.module_for(0).expect("entry module indexed").to_owned()
 }
+
+mod simulation;

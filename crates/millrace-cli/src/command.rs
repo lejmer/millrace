@@ -34,6 +34,24 @@ pub enum Colour {
 
 #[derive(Subcommand)]
 pub enum Command {
+    /// Execute a pinned dynamic scenario and emit its committed trace as JSON.
+    Simulate {
+        #[command(flatten)]
+        input: Input,
+        #[arg(long)]
+        manifest: PathBuf,
+        /// Inclusive economic tick.
+        #[arg(long)]
+        through: u64,
+        /// Pause immediately after an existing batch without changing the integration horizon.
+        #[arg(long,requires="save",value_names=["TICK","BATCH"],num_args=2)]
+        pause_after: Vec<u64>,
+        #[arg(long)]
+        resume: Option<PathBuf>,
+        /// Write a new checkpoint exclusively.
+        #[arg(long)]
+        save: Option<PathBuf>,
+    },
     /// Run a named experiment, query or hypothesis.
     Study {
         #[command(flatten)]

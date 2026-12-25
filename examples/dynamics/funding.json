@@ -1,0 +1,327 @@
+{
+  "units": [
+    "funding.SEK"
+  ],
+  "bindings": [
+    {
+      "actor": 0,
+      "declaration": "Settlement",
+      "route": 4,
+      "transfers": [
+        {
+          "posting": {
+            "Settle": 0
+          },
+          "notice": [
+            5,
+            60
+          ]
+        }
+      ]
+    },
+    {
+      "actor": 1,
+      "declaration": "Fund",
+      "route": 5,
+      "schedules": [
+        3
+      ],
+      "inputs": {
+        "cash": {
+          "Balance": 1
+        }
+      },
+      "outputs": [
+        "receipts"
+      ]
+    },
+    {
+      "actor": 3,
+      "declaration": "Shock",
+      "route": 6,
+      "outputs": [
+        "centred"
+      ]
+    }
+  ],
+  "scenario": {
+    "revision": 1,
+    "ticks_per_second": 1,
+    "start": 57300,
+    "batch_limit": 32,
+    "work_limit": 10000,
+    "actors": [
+      "Buyer",
+      "Fund",
+      "Lender",
+      "Research"
+    ],
+    "accounts": [
+      {
+        "owner": 0,
+        "unit": 0,
+        "opening": 8000
+      },
+      {
+        "owner": 1,
+        "unit": 0,
+        "opening": 6000
+      },
+      {
+        "owner": 2,
+        "unit": 0,
+        "opening": 10000
+      }
+    ],
+    "claims": [
+      {
+        "from": 0,
+        "to": 1,
+        "amount": 5000,
+        "loan": false
+      },
+      {
+        "from": 2,
+        "to": 1,
+        "amount": 4000,
+        "loan": true
+      }
+    ],
+    "routes": [
+      {
+        "name": "Capacity",
+        "event": "Capacity",
+        "source": 2,
+        "recipient": 2,
+        "fields": [],
+        "actions": [
+          {
+            "effect": {
+              "Send": {
+                "route": 1,
+                "delay": 60,
+                "fields": []
+              }
+            }
+          }
+        ]
+      },
+      {
+        "name": "Offer",
+        "event": "Offer",
+        "source": 2,
+        "recipient": 1,
+        "fields": [],
+        "actions": [
+          {
+            "when": {
+              "Absent": 5
+            },
+            "effect": {
+              "Send": {
+                "route": 2,
+                "delay": 0,
+                "fields": []
+              }
+            }
+          }
+        ]
+      },
+      {
+        "name": "Request",
+        "event": "Request",
+        "source": 1,
+        "recipient": 2,
+        "fields": [],
+        "actions": [
+          {
+            "effect": {
+              "Transfer": {
+                "from": {
+                  "Literal": {
+                    "Account": 2
+                  }
+                },
+                "to": {
+                  "Literal": {
+                    "Account": 1
+                  }
+                },
+                "amount": {
+                  "Literal": {
+                    "Money": {
+                      "unit": 0,
+                      "minor": 4000
+                    }
+                  }
+                },
+                "posting": {
+                  "Advance": 1
+                }
+              }
+            }
+          },
+          {
+            "effect": {
+              "Rate": {
+                "process": 0,
+                "value": {
+                  "Literal": {
+                    "Real": 0
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "name": "Deadline",
+        "event": "Deadline",
+        "source": 1,
+        "recipient": 1,
+        "fields": [],
+        "actions": [
+          {
+            "effect": {
+              "Record": {
+                "Balance": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "name": "C7",
+        "event": "funding.Payment",
+        "source": 0,
+        "recipient": 0,
+        "fields": [
+          {
+            "Account": 0
+          },
+          {
+            "Account": 0
+          },
+          {
+            "Money": 0
+          }
+        ],
+        "actions": []
+      },
+      {
+        "name": "Notice",
+        "event": "funding.Receipt",
+        "source": 0,
+        "recipient": 1,
+        "fields": [
+          "Bool",
+          {
+            "Money": 0
+          }
+        ],
+        "actions": []
+      },
+      {
+        "name": "Sample",
+        "event": "Sample",
+        "source": 3,
+        "recipient": 3,
+        "fields": [],
+        "actions": []
+      }
+    ],
+    "events": [
+      {
+        "id": 7,
+        "occurrence": 7,
+        "revision": 0,
+        "route": 4,
+        "occurred": 57660,
+        "at": {
+          "tick": 57660
+        },
+        "fields": [
+          {
+            "Account": 0
+          },
+          {
+            "Account": 1
+          },
+          {
+            "Money": {
+              "unit": 0,
+              "minor": 5000
+            }
+          }
+        ]
+      },
+      {
+        "id": 8,
+        "occurrence": 8,
+        "revision": 0,
+        "route": 6,
+        "occurred": 57300,
+        "at": {
+          "tick": 57300
+        }
+      }
+    ],
+    "calendars": [
+      {
+        "route": 3,
+        "minute": 960,
+        "batch": 1,
+        "dates": [
+          {
+            "midnight": 0,
+            "offsets": [
+              0
+            ]
+          }
+        ],
+        "resolution": "Reject"
+      }
+    ],
+    "processes": [
+      {
+        "owner": 2,
+        "initial": 10,
+        "dynamics": {
+          "Affine": {
+            "intercept": 0.16666666666666666,
+            "slope": 0
+          }
+        },
+        "method": "Linear",
+        "integral": "Pathwise",
+        "tolerance": 1e-8,
+        "max_step": 600,
+        "guard": {
+          "level": 40,
+          "direction": "Rising",
+          "inclusive": true,
+          "initially_active": false,
+          "rearm": false,
+          "route": 0,
+          "batch": 0
+        }
+      }
+    ],
+    "drivers": [
+      {
+        "owner": 3,
+        "name": "innovation",
+        "key": 17,
+        "version": 1,
+        "law": {
+          "UniformOpen": {
+            "lower": 0,
+            "upper": 1
+          }
+        },
+        "coupling": "Independent"
+      }
+    ]
+  }
+}

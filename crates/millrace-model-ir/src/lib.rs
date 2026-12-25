@@ -15,3 +15,5 @@ pub use interface::Premise;
 pub use interface::{BoundModel, Computation, Condition};
 
 pub mod study;
+
+pub mod dynamics;

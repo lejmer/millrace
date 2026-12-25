@@ -6,8 +6,8 @@ Use Millrace to find out when a decision changes, compare the effects of
 different rules, or look for counterexamples to a hypothesis.
 
 Millrace is under development. The command-line tool runs static studies
-on a single model instance. The [Rust API](crates/millrace) also supports
-scheduled payments, funding decisions, and replay from checkpoints.
+and dynamic simulations. The [Rust API](crates/millrace) also lets you
+supply evolution laws and run coupled experiments.
 
 ## Try the text compiler
 
@@ -55,6 +55,23 @@ target/release/millrace study docs/language/examples/rebalancing.mr LargerLotsRe
 Millrace finds one at `return_a=1/200`. When asset A gains 0.5%, the fund
 wants to spend SEK 60 on B. It buys two shares either way, in two lots
 of one share or one lot of two.
+
+## Try a dynamic simulation
+
+A lender sends an offer when its capacity reaches SEK 40. Can the fund
+draw the loan before the 16:00 check? Run the [text model](examples/dynamics/funding.mr)
+and compare three timing rules in Rust.
+
+```sh
+target/release/millrace simulate examples/dynamics/funding.mr --manifest examples/dynamics/funding.json --through 57720
+cargo run --locked --release -p millrace --example dynamics
+```
+
+With a one-minute delay the shortfall is zero. A two-minute delay leaves
+a SEK 40 shortfall even though the loan posts in the same batch. Moving
+the check one batch later brings the shortfall back to zero. See
+[dynamic runs](docs/design/dynamics.md) for checkpoints, stochastic
+processes and the distinction between posting and disclosure.
 
 ## Documentation
 

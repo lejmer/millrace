@@ -9,6 +9,10 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+serde.workspace = true
+millrace-runtime.workspace = true
+millrace-model-ir.workspace = true
+millrace-stochastic.workspace = true
 millrace = { path = "../millrace" }
 millrace-frontend.workspace = true
 millrace-messages.workspace = true

@@ -19,3 +19,4 @@ millrace-execution-ir.workspace = true
 millrace-expression-ir.workspace = true
 millrace-numerics.workspace = true
 millrace-symbols.workspace = true
+millrace-diagnostics.workspace = true

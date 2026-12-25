@@ -1,0 +1,423 @@
+//! Validate all uses, including effects behind statically false guards.
+use millrace_diagnostics::dynamics::{Failure, Fault};
+use millrace_expression_ir::dynamics::{EffectIr, Posting, ReadIr};
+use millrace_model_ir::dynamics::{Resolution, RouteIr, ScenarioIr};
+use millrace_symbols::dynamics::{Coupling, Delivery, Kind, Law, Time};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub struct ValidatedScenario(ScenarioIr);
+
+impl ValidatedScenario {
+    pub fn into_scenario(self) -> ScenarioIr {
+        self.0
+    }
+}
+
+fn require(condition: bool, fault: Fault) -> Result<(), Fault> {
+    condition.then_some(()).ok_or(fault)
+}
+
+fn get<T>(items: &[T], id: u32) -> Result<&T, Fault> {
+    items.get(id as usize).ok_or(Fault::Missing)
+}
+
+fn read(s: &ScenarioIr, r: &RouteIr, x: ReadIr) -> Result<Kind, Fault> {
+    let owner = r.recipient;
+
+    Ok(match x {
+        ReadIr::Literal(v) => v.kind(&s.accounts).ok_or(Fault::Type)?,
+        ReadIr::Field(i) => *get(&r.fields, i)?,
+        ReadIr::State(i) => {
+            let st = get(&s.state, i)?;
+
+            require(st.owner == owner, Fault::Access)?;
+
+            st.initial.kind(&s.accounts).ok_or(Fault::Type)?
+        }
+        ReadIr::Balance(i) => {
+            let a = get(&s.accounts, i)?;
+
+            require(a.owner == owner, Fault::Access)?;
+
+            Kind::Money(a.unit)
+        }
+        ReadIr::Process(i) => {
+            require(get(&s.processes, i)?.owner == owner, Fault::Access)?;
+
+            Kind::Real
+        }
+        ReadIr::Draw(i) => {
+            let d = get(&s.drivers, i)?;
+
+            require(d.owner == owner, Fault::Access)?;
+            require(d.law != Law::Unresolved, Fault::Unresolved)?;
+            require(d.law != Law::Levy, Fault::Incompatible)?;
+
+            Kind::Real
+        }
+        ReadIr::Visible { route, field }
+        | ReadIr::Sample { route, field }
+        | ReadIr::Accumulate { route, field, .. } => {
+            let src = get(&s.routes, route)?;
+
+            require(src.recipient == owner, Fault::Access)?;
+
+            let k = *get(&src.fields, field)?;
+
+            require(
+                !matches!(x, ReadIr::Accumulate { .. }) || matches!(k, Kind::Int | Kind::Real | Kind::Money(_)),
+                Fault::Type,
+            )?;
+
+            k
+        }
+        ReadIr::Present(i) | ReadIr::Absent(i) => {
+            require(get(&s.routes, i)?.recipient == owner, Fault::Access)?;
+
+            Kind::Bool
+        }
+        ReadIr::Result(i) => *get(&r.call.as_ref().ok_or(Fault::Missing)?.outputs, i)?,
+    })
+}
+
+fn check_route(s: &ScenarioIr, r: &RouteIr) -> Result<(), Fault> {
+    get(&s.actors, r.source)?;
+    get(&s.actors, r.recipient)?;
+    require(!r.event.is_empty() && r.validity != Some(0), Fault::InvalidTime)?;
+
+    if let Some(call) = &r.call {
+        require(call.captured <= call.outputs.len(), Fault::Type)?;
+
+        for &(kind, x) in &call.inputs {
+            if let Some(x) = x {
+                require(!matches!(x, ReadIr::Result(_)) && read(s, r, x)? == kind, Fault::Type)?;
+            }
+        }
+    }
+
+    let mut writes = BTreeSet::new();
+    let ty = |x| read(s, r, x);
+
+    for a in &r.actions {
+        if let Some(test) = a.when {
+            require(ty(test)? == Kind::Bool, Fault::Type)?;
+        }
+
+        match &a.effect {
+            EffectIr::Next { slot, value } => {
+                require(ty(ReadIr::State(*slot))? == ty(*value)?, Fault::Type)?;
+                require(writes.insert(*slot), Fault::Conflict)?;
+            }
+            EffectIr::Check(x) | EffectIr::Require(x) => require(ty(*x)? == Kind::Bool, Fault::Type)?,
+            EffectIr::Record(x) => {
+                ty(*x)?;
+            }
+            EffectIr::Transfer { from, to, amount, posting, notice, .. } => {
+                let Kind::Account(unit) = ty(*from)? else {
+                    return Err(Fault::Type);
+                };
+
+                require(
+                    ty(*to)? == Kind::Account(unit) && ty(*amount)? == Kind::Money(unit),
+                    Fault::Type,
+                )?;
+
+                if let ReadIr::Literal(millrace_symbols::dynamics::Value::Account(i)) = from {
+                    let account = get(&s.accounts, *i)?;
+
+                    require(
+                        account.owner == r.recipient || account.delegates.contains(&r.recipient),
+                        Fault::Access,
+                    )?;
+                }
+
+                if let Posting::Advance(i) | Posting::Settle(i) = posting {
+                    let c = get(&s.claims, *i)?;
+
+                    require(c.loan == matches!(posting, Posting::Advance(_)), Fault::Type)?;
+                }
+
+                if let Some((i, _)) = notice {
+                    let target = get(&s.routes, *i)?;
+
+                    require(target.source == r.recipient, Fault::Access)?;
+                    require(!target.ordered, Fault::Ordering)?;
+                    require(target.fields == [Kind::Bool, Kind::Money(unit)], Fault::Type)?;
+                }
+            }
+            EffectIr::Send { route, fields, .. } => {
+                let target = get(&s.routes, *route)?;
+
+                require(target.source == r.recipient, Fault::Access)?;
+                require(!target.ordered, Fault::Ordering)?;
+                require(target.fields.len() == fields.len(), Fault::Type)?;
+
+                for (&field, &kind) in fields.iter().zip(&target.fields) {
+                    require(ty(field)? == kind, Fault::Type)?;
+                }
+            }
+            EffectIr::Rate { process, value }
+            | EffectIr::Intensity { process, value }
+            | EffectIr::Jump { process, value } => {
+                ty(ReadIr::Process(*process))?;
+                require(ty(*value)? == Kind::Real, Fault::Type)?;
+
+                let hazard = matches!(
+                    get(&s.processes, *process)?.dynamics,
+                    millrace_symbols::dynamics::Dynamics::Hazard { .. }
+                );
+
+                require(hazard == matches!(a.effect, EffectIr::Intensity { .. }), Fault::Incompatible)?;
+
+                require(
+                    !matches!(a.effect, EffectIr::Rate { .. })
+                        || get(&s.processes, *process)?.method == millrace_symbols::dynamics::Method::Linear,
+                    Fault::Incompatible,
+                )?;
+            }
+            EffectIr::Cancel(_) => require(a.when.is_none(), Fault::Cancellation)?,
+        }
+    }
+
+    Ok(())
+}
+
+fn calendar(s: &mut ScenarioIr) -> Result<(), Fault> {
+    let mut id = 1u64 << 62;
+
+    for c in &s.calendars {
+        let route = get(&s.routes, c.route)?;
+
+        require(c.minute < 1440 && route.fields.is_empty() && !route.ordered, Fault::Calendar)?;
+
+        let mut dates = BTreeSet::new();
+
+        for date in &c.dates {
+            require(dates.insert(date.midnight), Fault::Calendar)?;
+
+            let offset = match date.offsets.as_slice() {
+                [only] => *only,
+                _ if matches!(c.resolution, Resolution::Skip) => continue,
+                list => *match c.resolution {
+                    Resolution::Earlier => list.iter().max(),
+                    Resolution::Later => list.iter().min(),
+                    _ => None,
+                }
+                .ok_or(Fault::Calendar)?,
+            };
+
+            let second = date
+                .midnight
+                .checked_add_signed(i64::from(c.minute) * 60 - i64::from(offset))
+                .ok_or(Fault::Calendar)?;
+
+            let tick = second.checked_mul(s.ticks_per_second.into()).ok_or(Fault::InvalidTime)?;
+
+            if tick >= s.start {
+                s.events.push(Delivery {
+                    id,
+                    occurrence: date.midnight,
+                    revision: s.revision,
+                    route: c.route,
+                    occurred: tick,
+                    at: Time::new(tick, c.batch),
+                    precedence: None,
+                    fields: Default::default(),
+                });
+
+                id = id.checked_add(1).ok_or(Fault::Exhausted)?;
+            }
+        }
+    }
+
+    Ok(())
+}
+
+pub fn validate_scenario(mut s: ScenarioIr) -> Result<ValidatedScenario, Failure> {
+    require(
+        s.ticks_per_second != 0 && s.batch_limit != 0 && s.work_limit != 0 && s.start <= 1 << 62,
+        Fault::InvalidTime,
+    )?;
+
+    let owner = |i| get(&s.actors, i).map(|_| ());
+    let mut names = BTreeSet::new();
+
+    for actor in &s.actors {
+        require(!actor.is_empty() && names.insert(actor), Fault::Duplicate)?;
+    }
+
+    let mut states = BTreeSet::new();
+
+    for state in &s.state {
+        owner(state.owner)?;
+        require(states.insert((state.owner, &state.name)), Fault::Duplicate)?;
+        require(state.initial.kind(&s.accounts).is_some(), Fault::Type)?;
+    }
+
+    for a in &s.accounts {
+        owner(a.owner)?;
+        require(a.opening >= 0, Fault::Balance)?;
+
+        for &delegate in &a.delegates {
+            owner(delegate)?;
+        }
+    }
+
+    for c in &s.claims {
+        require(
+            c.from != c.to && c.amount > 0 && get(&s.accounts, c.from)?.unit == get(&s.accounts, c.to)?.unit,
+            Fault::Balance,
+        )?;
+    }
+
+    let mut keys = BTreeSet::new();
+    let mut driver_names = BTreeSet::new();
+    let mut streams = BTreeMap::new();
+
+    for d in &s.drivers {
+        owner(d.owner)?;
+
+        require(
+            driver_names.insert((d.owner, &d.name)) && keys.insert((d.owner, d.key)),
+            Fault::Duplicate,
+        )?;
+
+        millrace_stochastic::validate(d).map_err(|_| Fault::Incompatible)?;
+
+        if let Coupling::Shared(key) = d.coupling
+            && let Some(law) = streams.insert(key, d.law)
+        {
+            require(law == d.law, Fault::Incompatible)?;
+        }
+    }
+
+    for p in &s.processes {
+        owner(p.owner)?;
+
+        let d = p.driver.map(|i| get(&s.drivers, i)).transpose()?;
+
+        require(d.is_none_or(|d| d.owner == p.owner), Fault::Access)?;
+        require(d.is_none_or(|d| d.law != Law::Unresolved), Fault::Unresolved)?;
+        millrace_stochastic::validate_process(p, d).map_err(|_| Fault::Incompatible)?;
+
+        for &(id, weight) in &p.links {
+            require(get(&s.processes, id)?.owner == p.owner && weight.is_finite(), Fault::Access)?;
+        }
+
+        if let Some(g) = p.guard {
+            let target = get(&s.routes, g.route)?;
+
+            require(
+                !target.ordered && target.source == p.owner && target.fields.is_empty(),
+                Fault::Access,
+            )?;
+        }
+    }
+
+    let mut registry = BTreeSet::new();
+    let mut schemas = BTreeMap::new();
+
+    for (i, r) in s.routes.iter().enumerate() {
+        require(!r.name.is_empty() && registry.insert(&r.name), Fault::Duplicate)?;
+
+        if let Some(fields) = schemas.insert(&r.event, &r.fields) {
+            require(fields == &r.fields, Fault::Type)?;
+        }
+
+        check_route(&s, r).map_err(|fault| Failure { route: Some(i as u32), ..fault.into() })?;
+    }
+
+    require(s.events.iter().all(|e| e.id < 1 << 62), Fault::Duplicate)?;
+    calendar(&mut s)?;
+    s.events.sort_unstable_by_key(|e| (e.at, e.id));
+
+    let mut ids = BTreeSet::new();
+    let mut occurrences = BTreeSet::new();
+    let mut writes = BTreeSet::new();
+
+    for event in &s.events {
+        let r = get(&s.routes, event.route)?;
+
+        require(
+            ids.insert(event.id) && occurrences.insert((event.route, event.occurrence, event.revision)),
+            Fault::Duplicate,
+        )?;
+
+        require(
+            event.at.tick >= s.start && event.occurred <= event.at.tick && event.at.tick <= 1 << 62,
+            Fault::InvalidTime,
+        )?;
+
+        require(
+            event.fields.len() == r.fields.len()
+                && event
+                    .fields
+                    .iter()
+                    .zip(&r.fields)
+                    .all(|(&v, &k)| v.kind(&s.accounts) == Some(k)),
+            Fault::Type,
+        )?;
+
+        require(r.ordered == event.precedence.is_some(), Fault::Conflict)?;
+
+        for action in &r.actions {
+            if action.when.is_none()
+                && let EffectIr::Next { slot, .. } = action.effect
+            {
+                require(writes.insert((event.at, slot)), Fault::Conflict)?;
+            }
+        }
+    }
+
+    Ok(ValidatedScenario(s))
+}
+
+use millrace_symbols::{Domain, Type};
+
+pub fn boundary_kind(ty: &Type, units: &[String]) -> Result<Kind, Fault> {
+    let unit = |u: &millrace_symbols::Basis| {
+        if u.dimension.as_ref() != "std.finance.Currency" {
+            return Err(Fault::Type);
+        }
+
+        units
+            .iter()
+            .position(|k| k.as_str() == u.identity.as_ref())
+            .map(|i| i as u32)
+            .ok_or(Fault::Missing)
+    };
+
+    Ok(match ty {
+        Type::Bool => Kind::Bool,
+        Type::Number(Domain::Int, m) if m.0.is_empty() => Kind::Int,
+        Type::Number(Domain::Real, m) if m.0.is_empty() => Kind::Real,
+        Type::Number(Domain::Rational, m) if m.0.len() == 1 => {
+            let (u, p) = m.0.first_key_value().unwrap();
+
+            if *p != 1 {
+                return Err(Fault::Type);
+            }
+
+            Kind::Money(unit(u)?)
+        }
+        Type::Nominal(k, args) if k.as_ref() == "std.finance.Account" => {
+            let [Type::Unit(u)] = args.as_ref() else {
+                return Err(Fault::Type);
+            };
+
+            Kind::Account(unit(u)?)
+        }
+        _ => return Err(Fault::Type),
+    })
+}
+
+pub fn compatible_transfer(from: &Type, to: &Type, amount: &Type) -> bool {
+    if let Type::Nominal(k, args) = from
+        && k.as_ref() == "std.finance.Account"
+        && let [Type::Unit(u)] = args.as_ref()
+    {
+        to == from && amount == &Type::Number(Domain::Rational, millrace_symbols::Measure::basis(u.clone()))
+    } else {
+        false
+    }
+}

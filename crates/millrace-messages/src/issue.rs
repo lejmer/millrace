@@ -65,6 +65,32 @@ fn title(kind: IssueKind) -> Message<'static> {
         IssueKind::ResourceLimit => Message::ResourceLimit,
         IssueKind::RankLoss => Message::RankLoss,
         IssueKind::Solver => Message::Solver,
+        IssueKind::Dynamics(fault, _) => {
+            use millrace_diagnostics::dynamics::Fault;
+
+            match fault {
+                Fault::Missing => Message::DynamicsMissing,
+                Fault::Duplicate => Message::DynamicsDuplicate,
+                Fault::Access => Message::DynamicsAccess,
+                Fault::Type => Message::DynamicsType,
+                Fault::InvalidTime => Message::DynamicsInvalidTime,
+                Fault::Calendar => Message::DynamicsCalendar,
+                Fault::Conflict => Message::DynamicsConflict,
+                Fault::Balance => Message::DynamicsBalance,
+                Fault::Invariant => Message::DynamicsInvariant,
+                Fault::Exhausted => Message::DynamicsExhausted,
+                Fault::Feedback => Message::DynamicsFeedback,
+                Fault::Incompatible => Message::DynamicsIncompatible,
+                Fault::Unresolved => Message::DynamicsUnresolved,
+                Fault::Ordering => Message::DynamicsOrdering,
+                Fault::Numerical => Message::DynamicsNumerical,
+                Fault::Checkpoint => Message::DynamicsCheckpoint,
+                Fault::Revision => Message::DynamicsRevision,
+                Fault::Late => Message::DynamicsLate,
+                Fault::Cancellation => Message::DynamicsCancellation,
+                Fault::Kernel => Message::DynamicsKernel,
+            }
+        }
         IssueKind::Existing(code) => existing(code),
     }
 }

@@ -1,0 +1,542 @@
+use millrace::dynamics::{
+    ActionIr, Address, Coupling, CustomLaw, Delivery, Direction, Driver, Dynamics, EffectIr, Fault, Guard, Increment,
+    Integral, Interpretation, Intervention, JumpBin, Law, Method, Outcome, Path, Process, RandomError, ReadIr,
+    Realisation, RouteIr, Run, ScenarioIr, Time, Trial, Value, compare, compile_scenario, sample,
+};
+
+fn driver(key: u64, law: Law) -> Driver {
+    Driver {
+        name: format!("d{key}"),
+        owner: 0,
+        key,
+        version: 1,
+        law,
+        coupling: Coupling::Independent,
+    }
+}
+
+const NORMAL: Law = Law::Normal { mean: 0.0, deviation: 1.0 };
+
+fn process(dynamics: Dynamics, method: Method) -> Process {
+    Process {
+        owner: 0,
+        initial: 0.0,
+        dynamics,
+        method,
+        integral: Integral::Pathwise,
+        driver: None,
+        tolerance: 1e-4,
+        max_step: 256,
+        jumps: vec![],
+        links: vec![],
+        guard: None,
+    }
+}
+
+fn route(name: &str, actions: Vec<ActionIr>) -> RouteIr {
+    RouteIr {
+        name: name.into(),
+        source: 0,
+        recipient: 0,
+        event: name.into(),
+        fields: vec![],
+        validity: None,
+        ordered: false,
+        call: None,
+        actions,
+    }
+}
+
+fn event(id: u64, route: u32, tick: u64) -> Delivery {
+    Delivery {
+        id,
+        occurrence: id,
+        revision: 0,
+        route,
+        occurred: tick,
+        at: Time::new(tick, 0),
+        precedence: None,
+        fields: Default::default(),
+    }
+}
+
+fn scene() -> ScenarioIr {
+    ScenarioIr {
+        actors: vec!["Lab".into()],
+        ticks_per_second: 256,
+        batch_limit: 16,
+        work_limit: 10000,
+        ..ScenarioIr::default()
+    }
+}
+
+fn guard(route: u32, level: f64) -> Guard {
+    Guard {
+        level,
+        direction: Direction::Rising,
+        inclusive: true,
+        initially_active: false,
+        rearm: false,
+        route,
+        batch: 0,
+    }
+}
+
+#[test]
+fn addressed_innovations_and_law_validation() {
+    let a = Address { occurrence: 11, purpose: 0 };
+    let root = Realisation::default();
+    let mut x = driver(0, NORMAL);
+    let mut y = driver(1, NORMAL);
+
+    assert_ne!(sample(&x, root, a), sample(&y, root, a));
+    x.coupling = Coupling::Shared(33);
+    y.coupling = x.coupling;
+    y.owner = 1;
+    assert_eq!(sample(&x, root, a), sample(&y, root, a));
+
+    let uniform = driver(2, Law::UniformOpen { lower: -f64::MAX, upper: f64::MAX });
+
+    assert!(sample(&uniform, root, a).unwrap().is_finite());
+
+    assert_eq!(
+        sample(&driver(3, Law::UniformOpen { lower: 1., upper: 1f64.next_up() }), root, a),
+        Err(RandomError::InvalidLaw)
+    );
+
+    let mut s = scene();
+
+    s.actors.push("Consumer".into());
+    s.drivers = vec![x, y, driver(9, Law::Unresolved)];
+
+    let draw = |i| EffectIr::Record(ReadIr::Draw(i)).into();
+    let mut consumer = route("Other", vec![draw(1)]);
+
+    consumer.recipient = 1;
+    s.routes = vec![route("One", vec![draw(0), draw(0)]), consumer];
+    s.events = vec![event(4, 0, 0), Delivery { occurrence: 4, ..event(5, 1, 0) }];
+
+    let p = compile_scenario(s.clone()).unwrap();
+    let mut run = Run::new(&p).unwrap();
+    let saved = run.checkpoint().unwrap();
+
+    assert!(run.try_step(0, &mut (), |_| Err(Fault::Cancellation)).is_err());
+
+    let mut retry = Run::restore(&p, &saved).unwrap();
+
+    retry.advance(0, &mut ()).unwrap();
+    run.advance(0, &mut ()).unwrap();
+    assert_eq!(retry.trace(), run.trace());
+
+    let draws: Vec<_> = run
+        .trace()
+        .iter()
+        .filter_map(|r| {
+            if let Outcome::Record(x) = r.outcome {
+                Some(x)
+            } else {
+                None
+            }
+        })
+        .collect();
+
+    assert_eq!(draws, [draws[0]; 3]);
+    s.routes[0].actions.push(draw(2));
+    assert_eq!(compile_scenario(s).unwrap_err().fault, Fault::Unresolved);
+}
+
+#[test]
+fn bridge_innovations_have_the_conditional_split_law() {
+    let n = 2048;
+    let mut moments = [0.; 6];
+    let mut x = driver(11, NORMAL);
+    let mut y = driver(12, NORMAL);
+
+    x.coupling = Coupling::Gaussian { factor: 3, loading: 0.8 };
+    y.coupling = Coupling::Gaussian { factor: 3, loading: -0.5 };
+
+    for seed in 0..n {
+        let root = Realisation { seed, ..Realisation::default() };
+        let path = Path::new(&x, root, 256).unwrap();
+        let other = Path::new(&y, root, 256).unwrap();
+        let inc = |a, b| path.increment(Increment::Brownian, a, b).unwrap();
+        let parent = inc(256, 512);
+        let right = inc(320, 512);
+        let left = inc(256, 320);
+
+        assert!((left + right - parent).abs() < 2e-15);
+        assert_eq!(inc(256, 512).to_bits(), parent.to_bits());
+
+        let residual = (left - 0.25 * parent) / (0.25f64 * 0.75).sqrt();
+        let z = other.increment(Increment::Brownian, 256, 512).unwrap();
+
+        for (sum, v) in moments.iter_mut().zip([
+            residual,
+            residual * residual,
+            parent * residual,
+            parent * parent,
+            left * right,
+            parent * z,
+        ]) {
+            *sum += v;
+        }
+    }
+
+    for (sum, target) in moments.into_iter().zip([0., 1., 0., 1., 0., -0.4]) {
+        assert!((sum / n as f64 - target).abs() < 0.085, "{sum} vs {target}");
+    }
+}
+
+#[test]
+fn jump_increments_and_compensated_measure() {
+    for (law, kind, dynamics) in [
+        (
+            Law::Gamma { activity: 4., scale: 0.5 },
+            Increment::Gamma { activity: 4., scale: 0.5 },
+            Dynamics::Gamma { activity: 4., scale: 0.5 },
+        ),
+        (
+            Law::Poisson { mean: 7. },
+            Increment::Count { intensity: 7. },
+            Dynamics::CompoundPoisson { intensity: 7., jump: 1., drift: 0. },
+        ),
+    ] {
+        let mut s = scene();
+        let mut p = process(dynamics, Method::Increments);
+
+        p.driver = Some(0);
+        s.drivers.push(driver(7, law));
+        s.processes.push(p);
+
+        let path = Path::new(&s.drivers[0], s.realisation, 256).unwrap();
+        let parent = path.increment(kind, 0, 256).unwrap();
+
+        assert_eq!(path.increment(kind, 0, 256).unwrap(), parent);
+        assert!((parent - path.increment(kind, 0, 37).unwrap() - path.increment(kind, 37, 256).unwrap()).abs() < 1e-12);
+
+        let plan = compile_scenario(s).unwrap();
+        let mut run = Run::new(&plan).unwrap();
+
+        run.advance(37, &mut ()).unwrap();
+        run.advance(256, &mut ()).unwrap();
+        assert!((run.process(0).unwrap() - parent).abs() < 1e-12);
+    }
+
+    let mut s = scene();
+
+    let mut p = process(
+        Dynamics::Levy {
+            drift: 0.1,
+            volatility: 0.0,
+            cutoff: 0.1,
+            small_variance: 0.05,
+            gaussian_tail: true,
+        },
+        Method::Increments,
+    );
+
+    p.driver = Some(0);
+
+    p.jumps = vec![
+        JumpBin { key: 8, size: -0.5, intensity: 4. },
+        JumpBin { key: 1, size: 2., intensity: 1. },
+    ];
+
+    s.drivers.push(driver(8, Law::Levy));
+    s.processes.push(p);
+
+    let a = compile_scenario(s.clone()).unwrap();
+
+    s.processes[0].jumps.reverse();
+
+    let b = compile_scenario(s).unwrap();
+
+    assert_eq!(a.digest, b.digest);
+
+    let mut run = Run::new(&a).unwrap();
+
+    run.advance(256, &mut ()).unwrap();
+
+    let path = Path::new(&a.drivers[0], a.realisation, 256).unwrap();
+    let count = |key, intensity| path.component(key).increment(Increment::Count { intensity }, 0, 256).unwrap();
+    let tail = 0.05f64.sqrt() * path.component(u64::MAX).increment(Increment::Brownian, 0, 256).unwrap();
+    let control = 0.1 + tail + 2. * count(1, 1.) - 0.5 * (count(8, 4.) - 4.);
+
+    assert_eq!(run.process(0), Some(control));
+}
+
+#[test]
+fn changed_hazard_and_simultaneous_crossing() {
+    let mut s = scene();
+
+    s.ticks_per_second = 1;
+
+    s.routes = vec![
+        route("Arrival", vec![]),
+        route(
+            "Rate",
+            vec![
+                EffectIr::Intensity {
+                    process: 0,
+                    value: ReadIr::Literal(Value::Real(2. / 60.)),
+                }
+                .into(),
+            ],
+        ),
+        route("Barrier", vec![]),
+    ];
+
+    s.events.push(event(1, 1, 60));
+
+    let mut p = process(
+        Dynamics::Hazard { intensity: 0.5 / 60., threshold: Some(1.5) },
+        Method::IntegratedHazard,
+    );
+
+    p.guard = Some(guard(0, 0.));
+
+    let mut q = process(Dynamics::Affine { intercept: 1., slope: 0. }, Method::Linear);
+
+    q.guard = Some(guard(2, 90.));
+    s.processes = vec![p, q];
+
+    let plan = compile_scenario(s).unwrap();
+    let mut r = Run::new(&plan).unwrap();
+
+    r.advance(60, &mut ()).unwrap();
+    assert_eq!(r.process(0), Some(0.5));
+
+    let mut r = Run::restore(&plan, &r.checkpoint().unwrap()).unwrap();
+
+    r.advance(200, &mut ()).unwrap();
+
+    for route in [0, 2] {
+        let h = r.inbox(0, route).unwrap();
+
+        assert_eq!(h.len(), 1);
+        assert_eq!(h[0].at, Time::new(90, 0));
+    }
+}
+
+struct Delay;
+
+impl CustomLaw for Delay {
+    fn interpretation(&self) -> Interpretation {
+        Interpretation {
+            law: 8,
+            version: 1,
+            method: Method::Custom { id: 6, version: 3 },
+            integral: Integral::Custom(7),
+            history: true,
+            refinable: true,
+        }
+    }
+
+    fn trial(&self, t: Trial<'_>) -> Result<(f64, f64), RandomError> {
+        let past = t
+            .history
+            .iter()
+            .rev()
+            .find(|p| p.tick <= t.from.saturating_sub(1))
+            .unwrap()
+            .value;
+
+        Ok((t.value + past * (t.to - t.from) as f64, 0.))
+    }
+}
+
+#[test]
+fn custom_memory_replays_across_checkpoint_and_incompatible_methods_fail() {
+    let mut s = scene();
+    let mut p = process(Dynamics::Custom { law: 8, version: 1 }, Delay.interpretation().method);
+
+    p.initial = 1.;
+    p.integral = Integral::Custom(7);
+    p.max_step = 1;
+    s.processes.push(p);
+
+    let plan = compile_scenario(s).unwrap();
+
+    assert_eq!(Run::new(&plan).err().unwrap().fault, Fault::Incompatible);
+
+    let mut r = Run::with_laws(&plan, &[&Delay]).unwrap();
+
+    r.advance(4, &mut ()).unwrap();
+    assert_eq!(r.process(0), Some(8.));
+
+    let mut r = Run::restore_with_laws(&plan, &r.checkpoint().unwrap(), &[&Delay]).unwrap();
+
+    r.advance(6, &mut ()).unwrap();
+    assert_eq!(r.process(0), Some(21.));
+}
+
+#[test]
+fn adaptive_joint_solver_and_refinement() {
+    let mut s = scene();
+    let mut p = process(Dynamics::Affine { intercept: 0., slope: 0. }, Method::AdaptiveHeun);
+
+    p.initial = 1.;
+    p.links.push((1, -1.));
+
+    let mut q = p.clone();
+
+    q.initial = 0.;
+    q.links[0] = (0, 1.);
+    s.processes = vec![p, q];
+
+    let plan = compile_scenario(s).unwrap();
+    let mut r = Run::new(&plan).unwrap();
+
+    r.advance(256, &mut ()).unwrap();
+    assert!(r.evidence().rejected_steps > 0 && r.evidence().max_local_error <= 1e-4);
+    assert!((r.process(0).unwrap() - 1f64.cos()).abs() < 1e-4);
+    assert!((r.process(1).unwrap() - 1f64.sin()).abs() < 1e-4);
+}
+
+#[test]
+fn coupled_sweep_and_integral_conventions() {
+    let mut s = scene();
+
+    let mut p = process(
+        Dynamics::Diffusion { drift: 0., volatility: 0.25, geometric: true },
+        Method::EulerMaruyama,
+    );
+
+    p.driver = Some(0);
+    p.initial = 1.;
+    p.tolerance = 0.5;
+    p.max_step = 64;
+    p.integral = Integral::Stratonovich;
+    s.drivers.push(driver(1, NORMAL));
+    s.processes.push(p);
+    assert_eq!(compile_scenario(s.clone()).unwrap_err().fault, Fault::Incompatible);
+    s.processes[0].integral = Integral::Ito;
+
+    let a = compile_scenario(s.clone()).unwrap();
+
+    s.processes[0].max_step = 32;
+
+    let fine = compile_scenario(s.clone()).unwrap();
+
+    s.processes[0].method = Method::StochasticHeun;
+    s.processes[0].integral = Integral::Stratonovich;
+
+    let b = compile_scenario(s).unwrap();
+
+    let evaluate = |r: &mut Run<'_>, end| {
+        r.advance(end, &mut ())?;
+
+        Ok(r.process(0).unwrap())
+    };
+
+    let result = compare(&a, Intervention::Paired(&b), &fine, 256, 128, &[], evaluate).unwrap();
+
+    println!("{result:?}");
+    assert!(result.refinement_rms > 0.0 && result.refinement_rms < 0.05);
+    assert!((result.baseline.mean - 1.).abs() < 0.09);
+    assert!((result.difference.mean - (0.03125f64.exp() - 1.)).abs() < 0.02);
+
+    let independent = compare(
+        &a,
+        Intervention::Independent { plan: &b, group: 20 },
+        &fine,
+        256,
+        128,
+        &[],
+        evaluate,
+    )
+    .unwrap();
+
+    assert!(independent.difference.standard_error > result.difference.standard_error);
+}
+
+#[test]
+fn renewal_preserves_overshoot_and_fails_before_ambiguous_time() {
+    let mut s = scene();
+
+    s.ticks_per_second = 1;
+    s.routes = vec![route("Arrival", vec![])];
+
+    let mut p = process(
+        Dynamics::Hazard { intensity: 0.6, threshold: Some(1.) },
+        Method::IntegratedHazard,
+    );
+
+    p.guard = Some(Guard { rearm: true, ..guard(0, 0.) });
+    s.processes.push(p);
+
+    let plan = compile_scenario(s.clone()).unwrap();
+    let mut r = Run::new(&plan).unwrap();
+
+    r.advance(2, &mut ()).unwrap();
+
+    let mut r = Run::restore(&plan, &r.checkpoint().unwrap()).unwrap();
+
+    r.advance(5, &mut ()).unwrap();
+    assert_eq!(r.inbox(0, 0).unwrap().iter().map(|d| d.at.tick).collect::<Vec<_>>(), [2, 4, 5]);
+    s.processes[0].dynamics = Dynamics::Hazard { intensity: 3., threshold: Some(1.) };
+
+    let plan = compile_scenario(s).unwrap();
+    let mut r = Run::new(&plan).unwrap();
+    let before = r.checkpoint();
+
+    assert_eq!(r.advance(1, &mut ()).unwrap_err().fault, Fault::Ordering);
+    assert_eq!(before, r.checkpoint());
+}
+
+#[test]
+fn interleaved_replicates_and_unrelated_queued_work_preserve_shocks() {
+    let mut s = scene();
+
+    s.drivers.push(driver(8, NORMAL));
+
+    let send = |route| EffectIr::Send { route, delay: 1, fields: vec![] }.into();
+
+    s.routes = vec![
+        route("Signal", vec![send(1)]),
+        route("ReadShock", vec![EffectIr::Record(ReadIr::Draw(0)).into()]),
+        route("Extra", vec![send(3)]),
+        route("Ignored", vec![]),
+    ];
+
+    s.events.push(event(20, 0, 0));
+
+    let control = compile_scenario(s.clone()).unwrap();
+
+    s.events.push(event(15, 2, 0));
+
+    let extended = compile_scenario(s).unwrap();
+
+    let observe = |p: &millrace::dynamics::DynamicPlan, replicate| {
+        let mut r = Run::replicate(p, &[], Realisation { replicate, ..Default::default() }).unwrap();
+
+        r.advance(1, &mut ()).unwrap();
+
+        r.trace()
+            .iter()
+            .find_map(|e| {
+                if let Outcome::Record(x) = e.outcome {
+                    Some(x)
+                } else {
+                    None
+                }
+            })
+            .unwrap()
+    };
+
+    let expected: Vec<_> = (0..32).map(|i| observe(&control, i)).collect();
+
+    std::thread::scope(|scope| {
+        for chunk in (0..32).collect::<Vec<_>>().chunks(8) {
+            let expected = &expected;
+            let extended = &extended;
+            let ids = chunk.to_vec();
+
+            scope.spawn(move || {
+                for i in ids.into_iter().rev() {
+                    assert_eq!(observe(extended, i), expected[i as usize]);
+                }
+            });
+        }
+    });
+}

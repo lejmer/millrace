@@ -42,6 +42,7 @@ pub enum IssueKind {
     ResourceLimit,
     RankLoss,
     Solver,
+    Dynamics(crate::dynamics::Fault, bool),
     Existing(DiagnosticCode),
 }
 
@@ -66,6 +67,8 @@ impl IssueKind {
             Self::ResourceLimit => "MR-B012",
             Self::RankLoss => "MR-W003",
             Self::Solver => "MR-B013",
+            Self::Dynamics(_, true) => "MR-D002",
+            Self::Dynamics(_, false) => "MR-D001",
             Self::Existing(c) => c.id(),
         }
     }
@@ -74,6 +77,7 @@ impl IssueKind {
         match self {
             Self::Existing(c) => c.outcome(),
             Self::RankLoss => DiagnosticOutcome::Warning,
+            Self::Dynamics(_, true) => DiagnosticOutcome::RuntimeError,
             _ => DiagnosticOutcome::CompileTimeError,
         }
     }

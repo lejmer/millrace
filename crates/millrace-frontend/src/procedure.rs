@@ -31,7 +31,7 @@ pub fn warnings(solves: &[(SourceSpan, Solution)]) -> impl Iterator<Item = Issue
         .map(|(site, s)| Issue::rank_loss(*site, s.shape, s.rank))
 }
 
-fn failure(f: Failure, site: SourceSpan) -> Issue {
+pub(crate) fn failure(f: Failure, site: SourceSpan) -> Issue {
     let code = match f.cause {
         Cause::ConstantCycle => E::Cycle,
         Cause::Static | Cause::Contract => E::Contract,
@@ -51,7 +51,7 @@ fn failure(f: Failure, site: SourceSpan) -> Issue {
     }
 }
 
-fn compile(ir: &Routines, site: SourceSpan) -> Result<ProcedurePlan, Issue> {
+pub(crate) fn compile(ir: &Routines, site: SourceSpan) -> Result<ProcedurePlan, Issue> {
     compile_routines(ir).map_err(|e| e.diagnostic(site))
 }
 

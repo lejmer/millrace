@@ -9,6 +9,12 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+millrace-type-checker.workspace = true
+millrace-stochastic.workspace = true
+serde.workspace = true
+bincode.workspace = true
+millrace-runtime.workspace = true
+millrace-execution-ir.workspace = true
 millrace-model-ir.workspace = true
 millrace-symbols.workspace = true
 millrace = { path = "../millrace" }

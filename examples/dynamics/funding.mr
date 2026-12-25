@@ -1,0 +1,52 @@
+module funding;
+
+using std.finance;
+
+unit SEK: Currency(2);
+
+event Payment
+{
+    payer: Account<SEK>;
+    payee: Account<SEK>;
+    amount: Money<SEK>;
+}
+
+event Receipt
+{
+    accepted: bool;
+    amount: Money<SEK>;
+}
+
+mechanism Settlement
+{
+    on payment: Payment;
+
+    transfer(
+        from = payment.payer,
+        to = payment.payee,
+        amount = payment.amount,
+    );
+}
+
+mechanism Fund
+{
+    in cash: Money<SEK>;
+    on notice: Receipt;
+
+    state count: int = 0;
+    next count = count + 1;
+    out receipts: int = count;
+    def liquid = cash >= 100;
+
+    at 16:00
+    {
+        check liquid;
+    }
+}
+
+model Shock
+{
+    driver innovation: UniformOpen(0, 1);
+    def centred = innovation - 0.5;
+    out centred: real;
+}

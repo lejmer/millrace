@@ -1,0 +1,314 @@
+//! Moving-clock execution. The queue, continuous prefix and discrete
+//! effects all publish only after validation of their respective transition.
+mod batch;
+mod checkpoint;
+mod flow;
+mod queue;
+mod view;
+
+use millrace_backend::dynamics::Kernels;
+use millrace_diagnostics::dynamics::{Failure, Fault};
+use millrace_execution_ir::dynamics::DynamicPlan;
+use millrace_stochastic::CustomLaw;
+use millrace_symbols::dynamics::{Delivery, Time, Value};
+use serde::{Deserialize, Serialize};
+
+use batch::Batch;
+use flow::{Flow, Solver};
+use queue::Queue;
+
+fn occurrence(domain: u8, keys: &[u64]) -> u64 {
+    use sha2::{Digest, Sha256};
+
+    let mut hash = Sha256::new().chain_update(b"millrace.occurrence.v1").chain_update([domain]);
+
+    for key in keys {
+        hash.update(key.to_le_bytes());
+    }
+
+    u64::from_le_bytes(hash.finalize()[..8].try_into().unwrap())
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum Outcome {
+    Delivery,
+    Cancelled(u64),
+    Write(u32, Value),
+    Record(Value),
+    Payment {
+        from: u32,
+        to: u32,
+        amount: i64,
+        accepted: bool,
+    },
+    Crossing(u32),
+    Queued(u64),
+    Rate(u32, f64),
+    Intensity(u32, f64),
+    Jump(u32, f64),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Record {
+    pub at: Time,
+    pub sequence: u64,
+    pub route: u32,
+    pub delivery: u64,
+    pub outcome: Outcome,
+}
+
+#[derive(Default, Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct Evidence {
+    pub accepted_steps: u64,
+    pub rejected_steps: u64,
+    pub max_local_error: f64,
+    pub monitored_on_grid: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Snapshot {
+    realisation: millrace_symbols::dynamics::Realisation,
+    tick: u64,
+    last: Option<Time>,
+    sequence: u64,
+    same_time: u32,
+    next: u64,
+    state: Vec<Value>,
+    cash: Vec<i64>,
+    posted: Vec<bool>,
+    history: Vec<Vec<Delivery>>,
+    flows: Vec<Flow>,
+    evidence: Evidence,
+    trace: Vec<Record>,
+}
+
+pub struct Run<'a> {
+    plan: &'a DynamicPlan,
+    queue: Queue,
+    data: Snapshot,
+    batch: Batch,
+    solver: Solver<'a>,
+    due: Vec<Delivery>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Progress {
+    Prefix(u64),
+    Batch(Time),
+    Complete,
+}
+
+impl<'a> Run<'a> {
+    pub fn new(plan: &'a DynamicPlan) -> Result<Self, Failure> {
+        Self::with_laws(plan, &[])
+    }
+
+    pub fn with_laws(plan: &'a DynamicPlan, laws: &[&'a dyn CustomLaw]) -> Result<Self, Failure> {
+        Self::replicate(plan, laws, plan.realisation)
+    }
+
+    pub fn replicate(
+        plan: &'a DynamicPlan,
+        laws: &[&'a dyn CustomLaw],
+        realisation: millrace_symbols::dynamics::Realisation,
+    ) -> Result<Self, Failure> {
+        let solver = Solver::new(plan, laws, realisation)?;
+
+        let mut run = Self {
+            plan,
+            queue: Queue::from_events(plan.events.iter().cloned())?,
+            data: Snapshot {
+                realisation,
+                tick: plan.start,
+                last: None,
+                sequence: 0,
+                same_time: 0,
+                next: 1 << 63,
+                state: plan.state.iter().map(|s| s.initial).collect(),
+                cash: plan.accounts.iter().map(|a| a.opening).collect(),
+                posted: vec![false; plan.claims.len()],
+                history: vec![vec![]; plan.routes.len()],
+                flows: solver.initial(plan)?,
+                evidence: Evidence::default(),
+                trace: vec![],
+            },
+            batch: Batch::default(),
+            solver,
+            due: Vec::new(),
+        };
+
+        run.initial_guards()?;
+
+        Ok(run)
+    }
+
+    pub fn realisation(&self) -> millrace_symbols::dynamics::Realisation {
+        self.data.realisation
+    }
+
+    pub fn tick(&self) -> u64 {
+        self.data.tick
+    }
+
+    pub fn sequence(&self) -> u64 {
+        self.data.sequence
+    }
+
+    pub fn complete_through(&mut self, horizon: u64) -> bool {
+        self.tick() == horizon && self.queue.next().is_none_or(|t| t.tick > horizon)
+    }
+
+    pub fn pending(&self) -> usize {
+        self.queue.pending().count()
+    }
+
+    pub fn balances(&self) -> &[i64] {
+        &self.data.cash
+    }
+
+    pub fn state(&self) -> &[Value] {
+        &self.data.state
+    }
+
+    /// An unsettled trade or a drawn loan is simultaneously a claim and a liability.
+    pub fn exposure(&self, index: u32) -> Option<(u32, u32, i64)> {
+        let c = self.plan.claims.get(index as usize)?;
+        let active = self.data.posted[index as usize] == c.loan;
+
+        let (debtor, creditor) = if c.loan {
+            (c.to, c.from)
+        } else {
+            (c.from, c.to)
+        };
+
+        Some((
+            debtor,
+            creditor,
+            if active {
+                c.amount
+            } else {
+                0
+            },
+        ))
+    }
+
+    pub fn posted(&self) -> &[bool] {
+        &self.data.posted
+    }
+
+    pub fn trace(&self) -> &[Record] {
+        &self.data.trace
+    }
+
+    pub fn evidence(&self) -> Evidence {
+        self.data.evidence
+    }
+
+    pub fn process(&self, id: u32) -> Option<f64> {
+        self.data.flows.get(id as usize).map(|p| p.value)
+    }
+
+    pub fn inbox(&self, recipient: u32, route: u32) -> Result<&[Delivery], Fault> {
+        let r = self.plan.routes.get(route as usize).ok_or(Fault::Missing)?;
+
+        if r.recipient != recipient {
+            return Err(Fault::Access);
+        }
+
+        Ok(&self.data.history[route as usize])
+    }
+
+    pub fn advance(&mut self, horizon: u64, kernels: &mut impl Kernels) -> Result<(), Failure> {
+        for _ in 0..self.plan.work_limit {
+            if self.step(horizon, kernels)? == Progress::Complete {
+                return Ok(());
+            }
+        }
+
+        if self.complete_through(horizon) {
+            return Ok(());
+        }
+
+        Err(self.failure(Fault::Exhausted))
+    }
+
+    pub fn step(&mut self, horizon: u64, kernels: &mut impl Kernels) -> Result<Progress, Failure> {
+        self.try_step(horizon, kernels, |_| Ok(()))
+    }
+
+    /// The acceptance hook can veto a trial, for example on cancellation.
+    /// No proposed economic values are exposed to the caller.
+    pub fn try_step(
+        &mut self,
+        horizon: u64,
+        kernels: &mut impl Kernels,
+        accept: impl FnOnce(Progress) -> Result<(), Fault>,
+    ) -> Result<Progress, Failure> {
+        if horizon < self.data.tick || horizon > 1 << 62 {
+            return Err(self.failure(Fault::Late));
+        }
+
+        if kernels.revision() != self.plan.kernel_revision {
+            return Err(self.failure(Fault::Revision));
+        }
+
+        let next = self.queue.next();
+
+        if let Some(at) = next
+            && at.tick == self.data.tick
+        {
+            if self.data.same_time >= self.plan.batch_limit {
+                let mut failure = self.failure(Fault::Feedback);
+
+                failure.time = at;
+
+                return Err(failure);
+            }
+
+            self.queue.take(at, &mut self.due);
+
+            let progress = Progress::Batch(at);
+
+            let attempt = self
+                .batch
+                .prepare(self.plan, &self.data, &self.queue, &self.due, kernels)
+                .and_then(|_| accept(progress));
+
+            if let Err(fault) = attempt {
+                let mut failure = self.failure(fault);
+
+                failure.time = at;
+                failure.delivery = self.batch.current;
+                failure.route = self.due.iter().find(|e| Some(e.id) == failure.delivery).map(|e| e.route);
+
+                for e in self.due.drain(..) {
+                    self.queue.insert(e)
+                }
+
+                return Err(failure);
+            }
+
+            self.batch.commit(&mut self.data, &mut self.queue, &mut self.due);
+
+            return Ok(progress);
+        }
+
+        if horizon == self.data.tick {
+            return Ok(Progress::Complete);
+        }
+
+        let end = next.map_or(horizon, |at| horizon.min(at.tick));
+
+        self.advance_prefix(end, accept).map_err(|fault| self.failure(fault))
+    }
+
+    fn failure(&self, fault: Fault) -> Failure {
+        Failure {
+            fault,
+            sequence: self.data.sequence,
+            time: Time::new(self.data.tick, 0),
+            route: None,
+            delivery: None,
+        }
+    }
+}
