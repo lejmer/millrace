@@ -1,0 +1,82 @@
+//! One static study over a bound model. IDs refer to the same snapshot.
+use millrace_core::{InputId, RootId};
+use millrace_expression_ir::Comparison;
+use millrace_source::SourceSpan;
+use millrace_symbols::{ScalarValue as Value, Symbol};
+use std::collections::BTreeMap;
+
+#[derive(Clone, Debug)]
+pub enum Producer {
+    Fixed(Value),
+    Set(Vec<Value>),
+    Interval {
+        lo: Value,
+        hi: Value,
+        inclusive: bool,
+    },
+    Intervention {
+        baseline: Value,
+        treatment: Value,
+    },
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Arm {
+    Shared,
+    Baseline,
+    Treatment,
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Read {
+    Port(InputId),
+    Output(RootId),
+    Fixed(Value),
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Term {
+    pub arm: Arm,
+    pub read: Read,
+}
+impl Term {
+    pub fn fixed(v: Value) -> Self {
+        Self {
+            arm: Arm::Shared,
+            read: Read::Fixed(v),
+        }
+    }
+}
+#[derive(Clone, Copy, Debug)]
+pub struct Test {
+    pub left: Term,
+    pub relation: Comparison,
+    pub right: Term,
+    pub site: SourceSpan,
+}
+#[derive(Clone, Debug)]
+pub struct Candidate {
+    pub name: String,
+    pub predicate: Test,
+    pub revision: u32,
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Request {
+    Record,
+    Derive(InputId),
+    Supports,
+    Counterexample,
+    Prove,
+}
+#[derive(Debug)]
+pub struct Study {
+    pub site: SourceSpan,
+    pub instance: String,
+    pub model: Symbol,
+    pub request: Request,
+    pub producers: BTreeMap<InputId, (Producer, SourceSpan)>,
+    pub records: Vec<(String, Read, SourceSpan)>,
+    pub candidates: Vec<Candidate>,
+    pub filters: Vec<Test>,
+    pub requirements: Vec<Test>,
+    pub target: Option<Test>,
+    pub inclusions: Vec<(Symbol, SourceSpan)>,
+    pub explain: bool,
+}

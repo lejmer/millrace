@@ -110,7 +110,31 @@ impl PreparedActivation<'_> {
         &self,
         inputs: &BTreeMap<InputId, Cell>,
     ) -> Result<BTreeMap<RootId, Cell>, Issue> {
-        for (port, value) in &self.proven {
+        self.worker().evaluate(inputs)
+    }
+    pub fn worker(&self) -> ActivationWorker<'_> {
+        ActivationWorker {
+            model: self.model,
+            site: self.site,
+            proven: &self.proven,
+            outputs: self.outputs.worker(),
+            tests: self.tests.iter().map(|(c, p)| (*c, p.worker())).collect(),
+        }
+    }
+}
+pub struct ActivationWorker<'a> {
+    model: &'a BoundModel,
+    site: SourceSpan,
+    proven: &'a BTreeMap<InputId, Cell>,
+    outputs: millrace_runtime::SingleWorker<'a>,
+    tests: Vec<(&'a Condition, millrace_runtime::SingleWorker<'a>)>,
+}
+impl ActivationWorker<'_> {
+    pub fn evaluate(
+        &mut self,
+        inputs: &BTreeMap<InputId, Cell>,
+    ) -> Result<BTreeMap<RootId, Cell>, Issue> {
+        for (port, value) in self.proven {
             if inputs.get(port) != Some(value) {
                 return Err(Issue::new(
                     self.model.port_sites[port],
@@ -127,15 +151,15 @@ impl PreparedActivation<'_> {
         self.enforce(inputs, true)?;
         Ok(values)
     }
-    fn enforce(&self, inputs: &BTreeMap<InputId, Cell>, post: bool) -> Result<(), Issue> {
-        for (c, test) in &self.tests {
+    fn enforce(&mut self, inputs: &BTreeMap<InputId, Cell>, post: bool) -> Result<(), Issue> {
+        for (c, test) in &mut self.tests {
             if c.post != post || c.port.is_some_and(|i| !inputs.contains_key(&i)) {
                 continue;
             }
             let result = test
-                .evaluate(inputs)
+                .condition(inputs, c.test)
                 .map_err(|e| failure(self.model, c.span, e))?;
-            if result.get(&c.test) != Some(&Cell::Bool(true)) {
+            if !result {
                 return Err(Issue::new(
                     c.span,
                     Kind::Existing(Code::RuntimeRequirementViolated),
@@ -174,4 +198,14 @@ fn failure(model: &BoundModel, site: SourceSpan, error: SingleError) -> Issue {
             Issue::new(span.unwrap_or(site), Kind::Existing(e.code()), "")
         }
     }
+}
+
+pub fn default_inputs(m: &BoundModel) -> Result<BTreeMap<InputId, Cell>, Issue> {
+    m.defaults
+        .iter()
+        .map(|(key, &v)| {
+            let id = m.ports[key].0;
+            Ok((id, millrace_experiments::cases::cell(v, m.port_sites[&id])?))
+        })
+        .collect()
 }

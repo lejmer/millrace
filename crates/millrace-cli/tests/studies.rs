@@ -1,0 +1,103 @@
+use std::process::Command;
+
+const FUND: &str = include_str!("../../../docs/language/examples/rebalancing.mr");
+fn invoke(text: &str, name: &str, steps: usize) -> (bool, String, String) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("study.mr");
+    std::fs::write(&path, text).unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_millrace"))
+        .arg("study")
+        .arg(path)
+        .arg(name)
+        .arg("--steps")
+        .arg(steps.to_string())
+        .output()
+        .unwrap();
+    (
+        result.status.success(),
+        String::from_utf8(result.stdout).unwrap(),
+        String::from_utf8(result.stderr).unwrap(),
+    )
+}
+fn study(text: &str, name: &str) -> String {
+    let (ok, out, err) = invoke(text, name, 128);
+    assert!(ok, "{err}");
+    out
+}
+#[test]
+fn threshold_and_minimality() {
+    let out = study(FUND, "FirstBuyLot");
+    assert!(
+        out.contains("if venue_open then return_a >= lot_size / 480")
+            && out.contains("if !venue_open then false")
+    );
+    assert!(study(&FUND.replace("100_000", "50_000"), "FirstBuyLot").contains("lot_size / 240"));
+    let (ok, out, err) = invoke(FUND, "FirstBuyLot", 2);
+    assert!(
+        ok && out.contains("Open obligation") && err.contains("MR-O001") && !out.contains("480")
+    );
+    let out = study(FUND, "SufficientConditions");
+    assert!(out.contains("2 minimal supports"));
+    assert!(out.contains("{fund.VenueAvailable, StrongShock}"));
+    assert!(out.contains("{fund.VenueAvailable, PositiveShock, SingleShareLot}"));
+    assert_eq!(out.matches("remove ").count(), 5);
+    let more = study(
+        &FUND.replace("{ 1, 2 }", "{ 1, 2, 3 }"),
+        "SufficientConditions",
+    );
+    assert!(more.contains("{fund.VenueAvailable, StrongShock, SingleShareLot}"));
+    assert!(!more.contains("{fund.VenueAvailable, StrongShock}"));
+}
+#[test]
+fn intervention_and_falsification() {
+    let (ok, out, err) = invoke(FUND, "LotSizeEffect", 128);
+    assert!(
+        ok && out.contains("4800 -> 4800")
+            && out.matches("1 -> 0").count() == 2
+            && err.contains("MR-W001")
+    );
+    let s = study(FUND, "LargerLotsReduceDemand");
+    assert!(
+        s.contains("Counterexample")
+            && s.contains("return_a=1/200")
+            && s.matches("buy_shares=2").count() == 2
+    );
+    let non_exhaustive = FUND.replace(
+        " < baseline.fund.buy_shares",
+        " <= baseline.fund.buy_shares",
+    );
+    assert!(study(&non_exhaustive, "LargerLotsReduceDemand").contains("Open obligation"));
+    let duplicate = FUND.replace(
+        "intervene fund.lot_size",
+        "bind fund.lot_size=1; intervene fund.lot_size",
+    );
+    assert!(
+        invoke(&duplicate, "LotSizeEffect", 128)
+            .2
+            .contains("MR-C008")
+    );
+}
+#[test]
+fn closed_venue() {
+    let roles = include_str!("../../../docs/language/conformance.md")
+        .split("```mr\n")
+        .filter_map(|s| s.split_once("```"))
+        .map(|x| x.0)
+        .find(|s| s.starts_with("module controls.roles;"))
+        .unwrap();
+    assert!(study(roles, "Filter").contains("No eligible cases"));
+    assert!(study(roles, "Support").contains("0 minimal supports"));
+    assert!(study(roles, "Claim").contains("Counterexample"));
+    let bad = roles.replace("expt Filter {", "expt Filter requires(v.Available) {");
+    assert!(invoke(&bad, "Filter", 128).2.contains("MR-C005"));
+    let finite = roles
+        .replace("bind v.open = false;", "")
+        .replace(
+            "hyp Claim { using Closed;",
+            "hyp Claim { using Closed; domain v.open in {true,false};",
+        )
+        .replace("find counterexample;", "prove;");
+    assert!(study(&finite, "Claim").contains("Counterexample"));
+    let true_only = finite.replace("{true,false}", "{true}");
+    assert!(study(&true_only, "Claim").contains("Entailed"));
+}

@@ -191,6 +191,63 @@ pub fn derive_threshold<'a, 'model>(
     background: &'a [(ColumnId, ScalarValue)],
     max_steps: usize,
 ) -> Result<ThresholdDerivation<'a, 'model>, ThresholdError> {
+    derive(selection, query, background, max_steps, false)
+}
+
+/// Consume an unconditional positive port invariant only on the same model
+/// snapshot. A named premise by itself provides no proof.
+pub fn derive_constrained_threshold<'a, 'model>(
+    selection: &'a ValidatedModelSelection<'model>,
+    query: ThresholdQuery,
+    background: &'a [(ColumnId, ScalarValue)],
+    max_steps: usize,
+    model: &millrace_model_ir::BoundModel,
+) -> Result<ThresholdDerivation<'a, 'model>, ThresholdError> {
+    use millrace_model_ir::InputIr;
+    use millrace_symbols::BindingSource;
+    let zero = |id: &InputId| {
+        let Some(InputIr::Direct(binding)) = model.ir.inputs.get(id) else {
+            return false;
+        };
+        matches!(
+            binding.source,
+            BindingSource::Fixed(ScalarValue::Integer(0) | ScalarValue::Ratio { numerator: 0, .. })
+        )
+    };
+    let invariant = |id| {
+        model.contracts.iter().any(|c| {
+            if c.post || c.port != Some(id) || c.output.is_some() {
+                return false;
+            }
+            let Some(expr) = model
+                .ir
+                .roots
+                .get(&c.test)
+                .and_then(|i| model.ir.expressions.get(i))
+            else {
+                return false;
+            };
+            match expr {
+                ExpressionIr::Binary {
+                    op: BinaryOperator::Greater,
+                    left: OperandIr::Input(port),
+                    right: OperandIr::Input(rhs),
+                } => *port == id && zero(rhs),
+                _ => false,
+            }
+        })
+    };
+    let positive = std::ptr::eq(&model.ir, selection.dependencies().model_ir())
+        && query.parameter.is_some_and(invariant);
+    derive(selection, query, background, max_steps, positive)
+}
+fn derive<'a, 'model>(
+    selection: &'a ValidatedModelSelection<'model>,
+    query: ThresholdQuery,
+    background: &'a [(ColumnId, ScalarValue)],
+    max_steps: usize,
+    positive: bool,
+) -> Result<ThresholdDerivation<'a, 'model>, ThresholdError> {
     if max_steps == 0 {
         return Err(ThresholdError::EmptyBudget);
     }
@@ -204,7 +261,7 @@ pub fn derive_threshold<'a, 'model>(
     if !matches!(ty, ValueType::Quantity(q) if q.unit == query.unit) {
         return Err(ThresholdError::WrongOutputType(ty));
     }
-    let mut facts = Facts::build(selection, query.parameter, background)?;
+    let mut facts = Facts::build(selection, query.parameter, positive, background)?;
     let mut steps = Vec::with_capacity(
         max_steps
             .min(selection.expression_types().len() + 1)

@@ -20,4 +20,4 @@ pub use settlement::{
     SettlementRun,
 };
 mod single;
-pub use single::{Activation, Cell, SingleError};
+pub use single::{Activation, Cell, SingleError, SingleWorker};

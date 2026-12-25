@@ -17,7 +17,7 @@ pub use millrace_model_ir::{BoundModel, Condition};
 #[derive(Clone)]
 struct Value(Arg, T);
 type Checked<V> = Result<V, Issue>;
-type Evaluate = fn(
+pub(crate) type Evaluate = fn(
     &millrace_expression_ir::routine::Routines,
     millrace_source::SourceSpan,
 ) -> Checked<millrace_expression_ir::routine::Data>;
@@ -600,6 +600,8 @@ impl<'a> Binder<'a> {
                 _ => return Err(issue(tag, E::Unknown)),
             }
         }
+        let root = self.publish(v, n)?;
+        self.model.premise_roots.insert(key.into(), root);
         self.model.premises.insert(key.into(), p);
         Ok(())
     }

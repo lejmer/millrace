@@ -16,3 +16,4 @@ millrace-numerics.workspace = true
 millrace-symbols.workspace = true
 millrace-type-checker.workspace = true
 millrace-value-analysis.workspace = true
+millrace-model-ir.workspace = true

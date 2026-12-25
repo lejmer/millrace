@@ -31,6 +31,10 @@ def edit(version, a, b, text):
     send("textDocument/didChange", params)
 
 
+def fund_warning(report):
+    assert [(d["code"], d["severity"]) for d in report["diagnostics"]] == [("MR-W001", 2)]
+
+
 try:
     send("initialize", dict(locale="sv-SE"), 1)
     assert receive()["result"]["capabilities"]["positionEncoding"] == "utf-16"
@@ -38,7 +42,7 @@ try:
     uri = "file:///research/rebalancing.mr"
     source = Path("docs/language/examples/rebalancing.mr").read_text(encoding="utf-8")
     send("textDocument/didOpen", dict(textDocument=dict(uri=uri, version=1, text=source)))
-    assert not receive()["params"]["diagnostics"]
+    fund_warning(receive()["params"])
     doc = dict(textDocument=dict(uri=uri))
     send("textDocument/documentSymbol", doc, 2)
     assert "RebalancingFund" in [s["name"] for s in receive()["result"]]
@@ -56,13 +60,23 @@ try:
     edit(2, 0, 2, "stale")
     edit(3, 0, 2, "module")
     d = receive()["params"]
-    assert d["version"] == 3 and not d["diagnostics"]
+    assert d["version"] == 3
+    fund_warning(d)
     send("textDocument/semanticTokens/full", doc, 3)
     assert len(receive()["result"]["data"]) % 5 == 0
     send("textDocument/formatting", doc, 4)
     assert isinstance(receive()["result"], list)
-    edit(4, 0, 0, "// 😃\n" * 30000)
-    assert not receive()["params"]["diagnostics"]
+    for version, text in [(4, source.replace("0.40", "1.00")), (5, source)]:
+        send("textDocument/didChange", dict(textDocument=dict(uri=uri, version=version),
+                                            contentChanges=[dict(text=text)]))
+        report = receive()["params"]
+        assert report["version"] == version
+        if version == 4:
+            assert any(d["code"] == "MR-C005" and d["severity"] == 1 for d in report["diagnostics"])
+        else:
+            fund_warning(report)
+    edit(6, 0, 0, "// 😃\n" * 30000)
+    fund_warning(receive()["params"])
     send("textDocument/semanticTokens/full", doc, 5)
     send("$/cancelRequest", dict(id=5))
     assert receive()["error"]["code"] == -32800

@@ -94,6 +94,22 @@ the portable optimisation boundary before scaling it in M9.
   correctly rounded transcendentals remain incomplete. The solver rejects
   uncertified ranks. The array examples and exact reference cases run with
   `cargo test --release -p millrace-numerics -p millrace-frontend -p millrace-cli`.
+- **M4.7–4.8, static studies** — The CLI and editor share diagnostics
+  for concrete model and study bindings. Proofs over fixed inputs pin
+  those values for later activations. `millrace study FILE NAME` runs
+  all four [fund studies](language/examples/rebalancing.mr) and the
+  [closed venue cases](language/conformance.md#four-roles-for-one-proposition).
+  Scenarios expand by declaration identity. The binder checks producer
+  conflicts and request roles. The study runner reuses worker scratch,
+  partitions supported rational thresholds at the exact predicate cuts
+  and classifies minimal supports with M3's witness propagation.
+  Exhaustive proofs cover finite sets and bounded integer intervals.
+  Other rational hypotheses try endpoints and the midpoint, retaining
+  an open obligation if no witness refutes the claim. The partition
+  conclusion is conditional on successful evaluation. The text study
+  path currently handles one static instance, simple comparisons and
+  one rational interval. Multiple instances, arbitrary case expressions,
+  sampling and trajectory studies are outside this path.
 - **M4.1b.1** — [Edition 1](language/README.md) now defines
   [type declarations](language/types.md), [structural units](language/quantities.md),
   aliases and re-exports, [native arrays](language/arrays.md) and

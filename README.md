@@ -41,6 +41,22 @@ The compiler warns about rank loss at the solve operator. The portfolio
 is worth 8000 öre. The procedural example returns 12 through a function
 argument, a loop and an early return.
 
+Run the studies in the same source file with `millrace study FILE NAME`.
+For example,
+
+```sh
+target/release/millrace study docs/language/examples/rebalancing.mr FirstBuyLot
+target/release/millrace study docs/language/examples/rebalancing.mr SufficientConditions
+target/release/millrace study docs/language/examples/rebalancing.mr LotSizeEffect
+target/release/millrace study docs/language/examples/rebalancing.mr LargerLotsReduceDemand
+```
+
+`FirstBuyLot` derives the guarded threshold. Try `--steps 2` to leave the
+proof open. `SufficientConditions` reports minimal supports and witnesses
+for each removal. `LotSizeEffect` records both arms and warns that the
+adjustment has no value path from the intervention. The last study
+refutes a strict decrease with a return of `1/200`.
+
 External inputs and results use storage units. The adjustment is 4800
 öre (SEK 48), one lot and one share. Use `--out=adjustment_b` to select
 one result. `inspect` shows the port types and portable plan. `fmt`

@@ -130,6 +130,24 @@ fn main() {
             .unwrap()
             .unwrap()
     });
+    let vm = millrace::BytecodeBackend {
+        instruction_limit: 1_000_000,
+    };
+    for name in [
+        "FirstBuyLot",
+        "SufficientConditions",
+        "LotSizeEffect",
+        "LargerLotsReduceDemand",
+    ] {
+        let b = w
+            .study("research.rebalancing", name, &|| false)
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        sample(name, || {
+            millrace::study::run(b.model(), &b.study, &vm, Default::default()).unwrap()
+        });
+    }
     let deep = doc(
         &format!(
             "module m; const x: int = {}0{};",

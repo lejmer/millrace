@@ -94,3 +94,22 @@ Contraction with the column took 0.66, 6.99 and 118 µs at increasing sizes.
 Dense coefficients, wide exact intermediates, peak RSS and parallel
 throughput require separate measurements. The zero pattern favours LU.
 The samples give no performance guarantee for general dense solves.
+
+## Static studies
+
+Same toolchain and 21-sample probe as above. Each call starts from a bound
+study, recompiles the selection and runs the same study in process. Worker
+scratch now lives across trials of the same prepared activation and the
+small column lists stay inline. Timings are µs.
+
+| Study | Median before / after | p95 after | Allocations before / after | Allocated bytes after | Live bytes after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| FirstBuyLot | 36 / 35.9 | 52.2 | 365 / 357 | 86264 | 1056 |
+| SufficientConditions | 129.3 / 86.8 | 91.6 | 1690 / 558 | 155824 | 24224 |
+| LotSizeEffect | 53.5 / 53.6 | 63.8 | 616 / 534 | 127086 | 2184 |
+| LargerLotsReduceDemand | 76.4 / 72.2 | 75.8 | 977 / 764 | 166880 | 1888 |
+
+The CLI tests change wealth, add a third lot size, limit proof work,
+replay a false expectation and distinguish no eligible case from no
+support. A single paired trial showed no material time change. This
+probe excludes startup, binding, output formatting and editor latency.

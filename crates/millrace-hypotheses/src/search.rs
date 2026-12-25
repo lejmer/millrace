@@ -142,28 +142,15 @@ pub fn analyze_supports<'a, 'model>(
         .filter(|&n| n <= budget.subsets)
         .ok_or(limit)?;
     let regions = partition(&proof, domain, &tests, budget.regions)?;
-    let mut subsets = Vec::new();
-    subsets.try_reserve_exact(count).map_err(|_| limit)?;
-    subsets.resize(count, Evidence::default());
-    for (i, r) in regions.iter().enumerate().filter(|(_, r)| r.admitted) {
-        let e = &mut subsets[r.candidates];
-        let slot = if r.prediction { &mut e.yes } else { &mut e.no };
-        if slot.is_none() {
-            *slot = NonZeroUsize::new(i + 1)
-        }
-    }
-    // A witness satisfying S also satisfies every subset of S. Propagate
-    // both truth values down the subset lattice, retaining only indexes.
-    for i in 0..candidates {
-        let bit = 1 << i;
-        for chunk in subsets.chunks_exact_mut(2 * bit) {
-            let (without, with) = chunk.split_at_mut(bit);
-            for (dst, src) in without.iter_mut().zip(with) {
-                dst.yes = dst.yes.or(src.yes);
-                dst.no = dst.no.or(src.no);
-            }
-        }
-    }
+    let subsets = classify(
+        candidates,
+        count,
+        regions
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r.admitted)
+            .map(|(i, r)| (i, r.candidates, r.prediction)),
+    )?;
     Ok(SupportAnalysis {
         proof,
         domain,
@@ -190,4 +177,77 @@ pub(super) fn checked_tests(
         .filter(|t| t.role == ConstraintRole::Candidate)
         .count();
     Ok((tests, candidates))
+}
+
+fn classify(
+    candidates: usize,
+    count: usize,
+    rows: impl IntoIterator<Item = (usize, usize, bool)>,
+) -> Result<Vec<Evidence>, SearchError> {
+    let limit = SearchError::SubsetLimit { candidates };
+    let mut subsets = Vec::new();
+    subsets.try_reserve_exact(count).map_err(|_| limit)?;
+    subsets.resize(count, Evidence::default());
+    for (i, mask, prediction) in rows {
+        let e = subsets.get_mut(mask).ok_or(limit)?;
+        let slot = if prediction { &mut e.yes } else { &mut e.no };
+        if slot.is_none() {
+            *slot = NonZeroUsize::new(i + 1)
+        }
+    }
+    // A witness satisfying S also satisfies every subset of S. Propagate
+    // both truth values down the subset lattice, retaining only indexes.
+    for i in 0..candidates {
+        let bit = 1 << i;
+        for chunk in subsets.chunks_exact_mut(2 * bit) {
+            let (without, with) = chunk.split_at_mut(bit);
+            for (dst, src) in without.iter_mut().zip(with) {
+                dst.yes = dst.yes.or(src.yes);
+                dst.no = dst.no.or(src.no);
+            }
+        }
+    }
+
+    Ok(subsets)
+}
+/// Row indices refer to caller-owned cases in a complete finite partition.
+pub struct SupportWitnesses {
+    pub mask: usize,
+    pub consistency: usize,
+    pub removals: Vec<(usize, usize)>,
+}
+pub fn minimal_witnesses(
+    candidates: usize,
+    rows: impl IntoIterator<Item = (usize, bool)>,
+    budget: usize,
+) -> Result<Vec<SupportWitnesses>, SearchError> {
+    let limit = SearchError::SubsetLimit { candidates };
+    let count = 1usize
+        .checked_shl(candidates.try_into().map_err(|_| limit)?)
+        .filter(|n| *n <= budget)
+        .ok_or(limit)?;
+    let subsets = classify(
+        candidates,
+        count,
+        rows.into_iter()
+            .enumerate()
+            .map(|(i, (mask, yes))| (i, mask, yes)),
+    )?;
+    let mut out = vec![];
+    for (mask, entry) in subsets.iter().enumerate() {
+        if entry.outcome() != SubsetOutcome::Entailed {
+            continue;
+        }
+        let removals = bits(mask)
+            .map(|i| Some((i, subsets[mask ^ (1 << i)].no?.get() - 1)))
+            .collect::<Option<Vec<_>>>();
+        if let Some(removals) = removals {
+            out.push(SupportWitnesses {
+                mask,
+                consistency: entry.yes.unwrap().get() - 1,
+                removals,
+            })
+        }
+    }
+    Ok(out)
 }
