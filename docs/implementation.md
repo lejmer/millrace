@@ -1,8 +1,9 @@
 # Millrace implementation plan
 
-**Active phase — full implementation.** M1–M3 are complete. The
-[Edition 1 specification](language/README.md) defines the language before
-M4 compiler implementation. [Syntax and editor services](benchmarks/m4-frontend.md) are available. Semantic compilation is in progress.
+**Active phase — full implementation.** M1–M4 exit demonstrations pass.
+The [M4 review](reviews/m4.md) records the verified compiler scope,
+limitations and owners. [Edition 1](language/README.md) remains the
+normative language target. M5 is the next simulation milestone.
 Use the [coverage matrix](design/frontend-coverage.md) and
 [frontend plan](design/frontend.md) to compare concrete layouts, work
 and memory costs before choosing implementations.
@@ -18,7 +19,7 @@ both when scope changes. Retain the prototype results as regression controls.
 | [M1](#m1-a-fund-decision-from-definition-to-result) | Existing design | Complete | Define a fund in Rust, compile once, evaluate a population through the VM and inspect one decision |
 | [M2](#m2-transactions-time-and-replay) | M1 | Complete | Execute settlement against a deadline, replay from a checkpoint and explain the first divergent event |
 | [M3](#m35-verification) | M1, M2 | Complete | Derive the order threshold, compare paired runs and demonstrate all four diagnostic outcomes |
-| [M4](roadmap.md#m4-written-programs-and-the-compiler) | M3 | In progress | Write, check, run, explain and regenerate studies with declarative models and procedural functions |
+| [M4](roadmap.md#m4-written-programs-and-the-compiler) | M3 | Exit demonstration complete | Write, check, run, explain and regenerate studies with declarative models and procedural functions |
 | [M5](roadmap.md#m5-time-information-and-stochastic-dynamics) | M4 | Planned | Combine continuous evolution, stochastic drivers, information and discrete events with replay |
 | [M6](roadmap.md#m6-markets-contracts-and-accounting) | M5 | Planned | Derive prices and carry orders through clearing, settlement, funding and disclosure |
 | [M7](roadmap.md#m7-interconnected-economies-and-resolution) | M6 | Planned | Compose an evolving economy, substitute mechanisms and migrate live state |
@@ -57,8 +58,9 @@ the portable optimisation boundary before scaling it in M9.
   and [implementation interfaces](design/frontend.md#implemented-interfaces).
   The Rust parser consumes the Edition 1 cases and runs differential edit
   checks. The LSP transcript tests incremental sync and syntax services.
-  Open checks include production-specific mutation coverage, peak memory,
-  editor UI testing and the representation probes for semantic passes.
+  The [review probes](benchmarks/m4-frontend.md#review-controls) cover
+  mutations, peak working sets, semantic layouts and generic instance
+  reuse. The editor check runs at the protocol boundary.
 - **M4.3–4.4, first M4.7 and M4.9 paths** — The binder resolves module
   interfaces, imports, aliases and model definitions. Generic quantities
   expand from the Edition 1 finance source. Exact integer, rational and
@@ -70,10 +72,10 @@ the portable optimisation boundary before scaling it in M9.
   of each canonical module, with exclusive publication.
   `cargo test --release -p millrace-cli -p millrace-frontend` runs the
   subtraction, currency, contract, alias, incremental, package round trip
-  and all 13 fund rows. The model path supports a subset of predicates,
-  defaults, guarded preconditions and postconditions. `check` currently
-  validates module resolution, constants, concrete functions and exact models. Passing this check alone
-  does not certify every declaration, function, study or execution path.
+  and all 13 fund rows. Subsequent steps add typed calls, guards and postconditions.
+  `check` validates imports, constants, concrete procedures, model outputs
+  and supported study declarations. A successful check alone cannot certify
+  uninstantiated bodies or every dynamic execution path.
 - **CLI boundary** — Clap owns typed command arguments, usage and help.
   `ModelProgram` selects outputs and checks. `PreparedActivation` reuses
   their verified kernels across single-row calls. The client renders the
@@ -88,9 +90,8 @@ the portable optimisation boundary before scaling it in M9.
   constants during an evaluation. The CLI and editor surface rank loss.
   `eval --evidence` prints the solve method, effective rank and squared
   residual per column. See [measurements](benchmarks/m4-frontend.md#linear-algebra).
-  The first model bridge evaluated closed procedure calls. General generic
-  inference, arbitrary nonorthogonal cutoff decisions and
-  correctly rounded transcendentals remain incomplete. The solver rejects
+  The first model bridge evaluated closed procedure calls. For numerical limits and generic inference coverage, see the
+  [review](reviews/m4.md#remaining-risks). The solver rejects
   uncertified ranks. The array examples and exact reference cases run with
   `cargo test --release -p millrace-numerics -p millrace-frontend -p millrace-cli`.
 - **M4.7–4.8, static studies** — The CLI and editor share diagnostics
@@ -140,10 +141,11 @@ the portable optimisation boundary before scaling it in M9.
   compares 20 lexical and 79 syntactic productions with the updated
   index and coverage matrix. `python docs/language/check_solutions.py`
   verifies ten exact answers and rejects a non-minimiser and a non-minimum-norm
-  solution. These are specification checks. The current Rust engine still
-  uses its fixed economic vocabulary and has no general matrix solver.
-- **M4.1c onward** — open. Record each step's merged revision, commands,
-  evidence, costs and gaps under the [delivery rules](roadmap.md#how-to-ship-a-step).
+  solution. Compare these independent controls with the Rust solver in M4.5c.
+- **M4 exit review** — [Findings, counterexamples and revisions](reviews/m4.md)
+  and [review evidence](#m4-review-evidence). Generic calls use supplied
+  static types, expected results, callable signatures and unit cancellation.
+  Reject inconsistent parameters and changing recursive specialisations.
 
 Use the [architecture contract](design/architecture.md) and
 [performance rules](design/performance.md) for all milestones. Follow

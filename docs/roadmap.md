@@ -48,6 +48,9 @@ frontend, generated programs and Rust API must agree on the economics.
 
 ## M4. Written programs and the compiler
 
+The [M4 review](reviews/m4.md) records the exit demonstration, measured
+costs, corrections and limits. Retain the cases below as regression gates.
+
 **Exit demonstration.** Author, check, execute, explain, emit, edit and
 rerun the [complete fund program](design/syntax.md#a-complete-research-program)
 without changing Rust code. Use the existing Rust and direct IR cases as

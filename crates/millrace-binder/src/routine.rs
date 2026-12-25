@@ -3,6 +3,7 @@ mod body;
 mod boundary;
 mod call;
 mod expression;
+mod inference;
 pub(crate) mod model;
 use crate::index::issue;
 use crate::{Index, Types};
@@ -65,11 +66,23 @@ struct Instance<'a> {
 }
 struct World<'a> {
     first: usize,
+    current: Option<usize>,
+    parents: Vec<Option<std::num::NonZeroUsize>>,
     types: Types<'a>,
     entries: Vec<Instance<'a>>,
     intern: Map<(Symbol, Vec<T>), usize>,
 }
 impl<'a> World<'a> {
+    fn new(index: &'a Index, first: usize) -> Self {
+        Self {
+            first,
+            current: None,
+            parents: vec![],
+            types: Types::new(index),
+            entries: vec![],
+            intern: Map::new(),
+        }
+    }
     fn instance(&mut self, symbol: Symbol, mut actuals: Vec<T>, at: Node<'a>) -> Checked<usize> {
         let n = self
             .types
@@ -79,6 +92,23 @@ impl<'a> World<'a> {
         let m = &symbol.module;
         let env = self.types.parameters(m, n, &mut actuals)?;
         let key = (symbol.clone(), actuals);
+        // Polymorphic recursion can expand a single source call into
+        // infinitely many types. Check the instantiation path before reuse.
+        if !env.is_empty() {
+            let mut cursor = self.current;
+            while let Some(i) = cursor {
+                let ancestor = &self.entries[i];
+                if ancestor.symbol == symbol {
+                    if ancestor.env != env {
+                        return Err(
+                            issue(at, E::Cycle).with_related(ancestor.source.significant_span())
+                        );
+                    }
+                    break;
+                }
+                cursor = self.parents[i].map(|p| p.get() - 1);
+            }
+        }
         if let Some(i) = self.intern.get(&key) {
             return Ok(*i);
         }
@@ -106,6 +136,10 @@ impl<'a> World<'a> {
         }
         let signature = T::Callable(inputs.into(), result.into());
         let i = self.entries.len();
+        self.parents.push(
+            self.current
+                .and_then(|i| std::num::NonZeroUsize::new(i + 1)),
+        );
         self.entries.push(Instance {
             source: n,
             symbol,
@@ -117,12 +151,7 @@ impl<'a> World<'a> {
     }
 }
 pub fn bind_routines(index: &Index, roots: &[Symbol]) -> Checked<Routines> {
-    let mut world = World {
-        first: 0,
-        types: Types::new(index),
-        entries: vec![],
-        intern: Map::new(),
-    };
+    let mut world = World::new(index, 0);
     let mut ir = Routines::default();
     for root in roots {
         let n = index.node(root).expect("roots from module index");
@@ -145,12 +174,7 @@ pub(crate) fn closed<'a>(
     want: Option<&T>,
 ) -> Checked<Routines> {
     let symbol = Symbol::local(module, "<expression>");
-    let mut world = World {
-        first: 1,
-        types: Types::new(index),
-        entries: vec![],
-        intern: Map::new(),
-    };
+    let mut world = World::new(index, 1);
     let inst = Instance {
         source: n,
         symbol,
@@ -191,7 +215,9 @@ pub(crate) fn closed<'a>(
 }
 fn finish_world(mut world: World<'_>, mut ir: Routines) -> Checked<Routines> {
     while ir.entries.len() < world.first + world.entries.len() {
-        let inst = world.entries[ir.entries.len() - world.first].clone();
+        let current = ir.entries.len() - world.first;
+        world.current = Some(current);
+        let inst = world.entries[current].clone();
         let T::Callable(parameters, out) = &inst.signature else {
             unreachable!()
         };

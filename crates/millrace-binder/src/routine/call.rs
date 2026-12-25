@@ -1,13 +1,16 @@
 use super::{
     B, Builder, Checked, D, E, Instance, K, LocalScope, LocalSymbol, N, Node, Op, Slot, Symbol, T,
-    Token, V, args, expr, is_expr, issue, marker, name, params, type_node,
+    Token, V, args, expr, is_expr, issue, name, params, type_node,
 };
-use millrace_symbols::{Axis, Parameters};
+
 use std::sync::Arc;
 type Input = (Arc<str>, T, bool);
 
 /// Pairs in written order, pointing to their formal slot.
-fn order<'a>(list: Node<'a>, labels: &[(&str, bool)]) -> Checked<Vec<(usize, Node<'a>)>> {
+pub(super) fn order<'a>(
+    list: Node<'a>,
+    labels: &[(&str, bool)],
+) -> Checked<Vec<(usize, Node<'a>)>> {
     let mut named = false;
     let mut seen = vec![false; labels.len()];
     let mut out = vec![];
@@ -73,8 +76,9 @@ impl<'a> Builder<'_, 'a> {
                         self.world
                             .types
                             .args(&self.inst.symbol.module, list, &self.inst.env)?
-                    } else if let (Some(list), Some(_)) = (call, node.child(K::GenericList)) {
-                        self.infer(node, list)?
+                    } else if node.child(K::GenericList).is_some() {
+                        let expected = if parts.peek().is_none() { want } else { None };
+                        self.infer(&s, node, call, expected)?
                     } else {
                         vec![]
                     };
@@ -157,33 +161,6 @@ impl<'a> Builder<'_, 'a> {
             }
         }
         Ok(v)
-    }
-    fn infer(&mut self, decl: Node<'a>, args: Node<'a>) -> Checked<Vec<T>> {
-        let mut env = Parameters::default();
-        let ps: Vec<_> = params(decl).collect();
-        let labels = ps
-            .iter()
-            .map(|&p| Ok((name(p)?, marker(p, Token::Pos))))
-            .collect::<Checked<Vec<_>>>()?;
-        for (i, e) in order(args, &labels)? {
-            if let Some(t) = self.static_type(e) {
-                infer_type(type_node(ps[i])?, &t, &mut env)?
-            }
-        }
-        let mut out = vec![];
-        for g in decl
-            .child(K::GenericList)
-            .unwrap()
-            .parts()
-            .filter(|p| p.kind() == K::Generic)
-        {
-            if let Some(t) = env.remove(name(g)?) {
-                out.push(t)
-            } else {
-                break;
-            }
-        }
-        Ok(out)
     }
     fn invoke(
         &mut self,
@@ -372,30 +349,4 @@ impl<'a> Builder<'_, 'a> {
         }
         self.apply(list, op, &slots[..op.arity()])
     }
-}
-fn infer_type(node: Node<'_>, actual: &T, env: &mut Parameters) -> Checked<()> {
-    let Some(list) = node.child(K::TypeArguments) else {
-        if let Some(p) = node.child(K::Path) {
-            env.insert(crate::index::path(p), actual.clone());
-        }
-        return Ok(());
-    };
-    let components = match actual {
-        T::Vector(t, a, _) => vec![(**t).clone(), T::Axis(a.clone())],
-        T::Matrix(t, a, b) => vec![(**t).clone(), T::Axis(a.clone()), T::Axis(b.clone())],
-        T::Nominal(_, ts) => ts.to_vec(),
-        _ => return Ok(()),
-    };
-    for (p, t) in list
-        .parts()
-        .filter(|n| {
-            matches!(n.kind(), K::Type | K::Integer) || n.token_kind() == Some(Token::Question)
-        })
-        .zip(components)
-    {
-        if p.kind() == K::Type && !matches!(t, T::Axis(Axis::Dynamic)) {
-            infer_type(p, &t, env)?
-        }
-    }
-    Ok(())
 }

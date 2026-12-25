@@ -3,7 +3,7 @@ use crate::index::{issue, path};
 use millrace_diagnostics::{Issue, IssueKind as E};
 use millrace_symbols::{Axis, Basis, Domain as D, Measure, Type as T};
 use millrace_symbols::{Parameters, Symbol, TypeInstances};
-use millrace_syntax::{Kind as K, SyntaxNode as Node};
+use millrace_syntax::{Kind as K, SyntaxNode as Node, TokenKind as Token};
 use std::collections::{BTreeMap as Map, BTreeSet};
 use std::sync::Arc;
 type Checked<T> = Result<T, Issue>;
@@ -35,7 +35,9 @@ impl<'a> Types<'a> {
                             .parse()
                             .map_err(|_| issue(a, E::Domain))?,
                     ))),
-                    _ if a.text() == "?" => args.push(T::Axis(Axis::Dynamic)),
+                    _ if a.token_kind() == Some(Token::Question) => {
+                        args.push(T::Axis(Axis::Dynamic))
+                    }
                     _ => {}
                 }
             }
@@ -67,7 +69,7 @@ impl<'a> Types<'a> {
                                 .ok_or_else(|| issue(param, E::Missing))?,
                             env,
                         )?,
-                        param.parts().any(|k| k.text() == "pos"),
+                        param.parts().any(|k| k.token_kind() == Some(Token::Pos)),
                     ))
                 }
                 return Ok(T::Callable(params.into(), t.into()));
@@ -172,12 +174,12 @@ impl<'a> Types<'a> {
         let mut out = Measure::default();
         let mut sign = 1i64;
         for f in n.parts() {
-            match f.text() {
-                "*" => {
+            match f.token_kind() {
+                Some(Token::Star) => {
                     sign = 1;
                     continue;
                 }
-                "/" => {
+                Some(Token::Slash) => {
                     sign = -1;
                     continue;
                 }
@@ -193,10 +195,10 @@ impl<'a> Types<'a> {
             } else {
                 Measure::default()
             };
-            let exponent = if f.parts().any(|x| x.text() == "^") {
+            let exponent = if f.parts().any(|x| x.token_kind() == Some(Token::Power)) {
                 let raw = f
                     .parts()
-                    .skip_while(|x| x.text() != "^")
+                    .skip_while(|x| x.token_kind() != Some(Token::Power))
                     .skip(1)
                     .map(|x| x.text())
                     .collect::<String>()
@@ -233,8 +235,10 @@ impl<'a> Types<'a> {
             let t = &args[i];
             if let Some(bound) = p.child(K::Path) {
                 let ok = match path(bound).as_str() {
-                    "numeric" => matches!(t,T::Number(_,u) if u.0.is_empty()),
-                    "int" if p.parts().any(|x| x.text() == "const") => {
+                    "numeric" => {
+                        matches!(t,T::Number(D::Int|D::Rational|D::Real,u) if u.0.is_empty())
+                    }
+                    "int" if p.parts().any(|x| x.token_kind() == Some(Token::Const)) => {
                         matches!(t, T::Axis(Axis::Size(_)))
                     }
                     _ => {
@@ -255,6 +259,8 @@ impl<'a> Types<'a> {
                 if !ok {
                     return Err(issue(p, E::TypeMismatch));
                 }
+            } else if matches!(t, T::Unit(_) | T::Axis(_) | T::Pattern(_)) {
+                return Err(issue(p, E::TypeMismatch));
             }
             if env.insert(key.to_string(), t.clone()).is_some() {
                 return Err(issue(p, E::Duplicate));

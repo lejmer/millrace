@@ -235,3 +235,15 @@ Before the review the same 10,000 independent checks took 109.8 /
 storage cost about 1.7 MiB more at this size. Independent values gain
 little from sharing. Measure last-use eviction before retaining large
 array constants across whole modules.
+
+## Generic binding follow-up
+
+With generic header checks, inference and recursive instance tracking,
+the same explicit-application and labelled-axis control took 29.3, 172.8
+and 1408.4 µs median at 2, 16 and 128 labels. The 128-label p95 was
+1493.0 µs and teardown took 81.1 µs. Tracking specialisation parents
+added one allocation at each size and 2048 transient bytes at 128.
+Retained bytes were unchanged. This control measures the explicit
+path. It does not isolate the cost of inference. The 200-definition
+chain reran at 1072.1 µs separately and 13.7 µs batched. The shared
+1,000-iteration loop reran at 35.7 µs median with two allocations.

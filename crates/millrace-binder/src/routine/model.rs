@@ -2,7 +2,7 @@
 //! Ordinary functions only see the arguments explicitly passed to them.
 use super::{
     Action, Builder, Checked, E, Index, Instance, K, LocalScope, Map, Node, Op, Routine, Routines,
-    Symbol, T, Types, V, World, expr, finish_world, issue, name, type_node,
+    Symbol, T, V, World, expr, finish_world, issue, name, type_node,
 };
 use millrace_symbols::{MemberScope, ScalarValue};
 pub(crate) type EvaluateGroup =
@@ -221,12 +221,7 @@ pub(crate) fn scalar_initializers<'a>(
         return Ok(Map::new());
     }
     let order = ordered(n)?;
-    let mut world = World {
-        types: Types::new(index),
-        first: order.iter().filter(|(_, d)| initial(d.decl)).count(),
-        entries: vec![],
-        intern: Map::new(),
-    };
+    let mut world = World::new(index, order.iter().filter(|(_, d)| initial(d.decl)).count());
     let mut ir = Routines::default();
     let keys = initializers(
         &mut world,
@@ -260,12 +255,7 @@ pub(crate) fn bind<'a>(
         .iter()
         .filter(|(_, d)| d.decl.kind() == K::ParameterPort && initial(d.decl))
         .count();
-    let mut world = World {
-        types: Types::new(index),
-        first: order.len() + guards.len() + 2 + extra,
-        entries: vec![],
-        intern: Map::new(),
-    };
+    let mut world = World::new(index, order.len() + guards.len() + 2 + extra);
     let keys = initializers(&mut world, &scope, &order, &mut ir, &mut members)?;
     data.constants = members.values().map(|(i, _)| *i).collect();
     for (key, d) in order {

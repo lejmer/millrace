@@ -1035,7 +1035,7 @@ is prohibited. If ownership needs to change, revise this contract and the
 | `millrace-bytecode` | Typed instructions, physical register layouts, immutable program tables and source maps |
 | `millrace-bytecode-emitter` | Guarded scheduling, typed instruction selection, liveness and physical register allocation |
 | `millrace-bytecode-verifier` | Register initialisation, bounds, types and control-flow verification |
-| `millrace-vm` | Backend adapter, preparation and vector execution of verified programs |
+| `millrace-vm` | Verified batch kernels and typed procedure images, worker storage, bounded calls, loops, constant evaluation and solve evidence |
 | `millrace-storage` | Typed population columns, instance IDs, block views, result buffers and private copies for live branches. Future relationship indexes, slots and active sets. |
 | `millrace-accounting` | Opening balance binding, ledger state and committed copies, settlement rules, loan principal, checked postings and reconciliation |
 | `millrace-runtime` | Per-run workers, observation gathering, activation, atomic publication, discrete time, external calendars, conditional notices, guard evaluation and draw requests, fixed-calendar checkpoints, live branches, exact recovery, privileged trace and recipient inbox comparisons. Future general scheduling and solver coordination. |
@@ -1043,6 +1043,15 @@ is prohibited. If ownership needs to change, revise this contract and the
 | `millrace-experiments` | Single-decision design checks, dependency and cancellation warnings, paired runs, recorded trials and proof applicability. Future parameter sweeps. |
 | `millrace-protocol` | Versioned result views, decision explanations, reusable comparison scratch, session-bound research envelopes and versioned JSON export. Future observations and commands. |
 | `millrace` | Public Rust API, assembly, examples and integration tests |
+| `millrace-base` | Read-only cancellation and persistent paged directories. No economic IDs, filesystem or language dependencies. |
+| `millrace-messages` | Locale selection and message catalogue shared by CLI and editor clients. Client adapters own their presentation. |
+| `millrace-syntax` | Lossless immutable green nodes and tokens, trivia, recovery structures and lazy typed red views |
+| `millrace-parser` | On-demand lexer, cursor, recursive descent, recovery and incremental reparsing |
+| `millrace-frontend` | Text query storage, parser and binder orchestration, source projection, single-study generation and formatting shared by CLI and editor |
+| `millrace-lsp` | Language Server Protocol adapter, document revisions, editor requests, cancellation and publication of current results |
+| `millrace-binder` | Collect source declarations, resolve names and imports into the scope tables owned by `millrace-symbols` and lower to semantic IR. Keep syntax ordinals and occurrence mappings here. |
+| `millrace-optimizer` | Plan-bound affine proposals from observations and verified sharing of identical pure steps. Semantic validation independently derives the relation against the original selection. |
+| `millrace-cli` | Clap command schema, input and output adapters, codespan-reporting and JSON Lines diagnostics. Select and prepare models through the public Rust API |
 
 ### Planned components
 
@@ -1059,19 +1068,10 @@ consumer or dependency constraint before splitting another crate.
 
 | Crate | Responsibility |
 | --- | --- |
-| `millrace-base` | Shared strings and slices, read-only cancellation and reusable collection or graph primitives justified by their consumers. No economic IDs, filesystem or language dependencies. |
-| `millrace-messages` | Localisable message catalogue and diagnostic rendering for CLI and editor clients |
-| `millrace-syntax` | Lossless immutable green nodes and tokens, trivia, recovery structures and lazy typed red views |
-| `millrace-parser` | On-demand lexer, cursor, recursive descent, recovery and incremental reparsing |
-| `millrace-frontend` | Text query storage, parser and binder orchestration, source projection, single-study generation and formatting shared by CLI and editor |
-| `millrace-lsp` | Language Server Protocol adapter, document revisions, editor requests, cancellation and publication of current results |
-| `millrace-binder` | Collect source declarations, resolve names and imports into the scope tables owned by `millrace-symbols` and lower to semantic IR. Keep syntax ordinals and occurrence mappings here. |
 | `millrace-control-flow` | Reachability, control dependencies and path conditions |
-| `millrace-optimizer` | Plan-bound affine proposals from observations and verified sharing of identical pure steps. Semantic validation independently derives the relation against the original selection. |
 | `millrace-native` | Native adapter and target-specific compilation behind the backend contract |
 | `millrace-codegen` | Code generation work demonstrated to be common to backends |
 | `millrace-stochastic` | Driver realisations, coupling, refinement and stochastic integration |
-| `millrace-cli` | Clap command schema, input and output adapters, annotated source and machine-readable diagnostic rendering. Select and prepare models through the public Rust API |
 | `millrace-host` | External sessions, authority, transport and control through the versioned protocol |
 
 ### Edition 1 types and linear algebra
@@ -1100,9 +1100,10 @@ snapshots and lazy indexes alongside borrowed views. Diagnostics owns
 persistent bags and structured evidence. Messages consumes diagnostics.
 No semantic pass depends on message rendering or a selected locale.
 
-Compilation owns immutable compilation snapshots, shared query coordination,
-request tokens, invalidation and semantic queries. It accepts IR without
-requiring text. Frontend depends on compilation and the text components.
+Compilation owns shared query coordination and semantic compilation.
+It accepts IR independently of text. Frontend owns text workspace snapshots,
+revision dependency validation and concrete source queries. It depends on
+compilation and the text components.
 It keeps parser-specific keys, values and recovery data out of semantic
 crates. CLI and LSP share that adapter. Neither implements a separate
 binder or checker. Register concrete queries with their first consumers.
