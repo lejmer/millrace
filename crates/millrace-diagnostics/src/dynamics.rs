@@ -30,6 +30,7 @@ pub enum Fault {
     NoSolution,
     MultipleSolutions,
     SolverBudget,
+    RowDimension,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

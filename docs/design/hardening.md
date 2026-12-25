@@ -73,3 +73,19 @@ except for current solutions. Trades and obligations remain durable.
 Custom evolution laws that declare arbitrary history still retain it.
 A selected archive and a burst of messages inside a live window can
 grow with workload. The retention policy is pinned to each checkpoint.
+
+## M6.5e Joint equation units
+
+Constraint `unit` covers the sum and right side. Each coefficient is
+dimensionless unless its variable has an explicit entry in
+`coefficient_units`. The checker balances the powers of each currency
+and instrument independently, treating a price as currency per share.
+For example a slope in shares per price times a price yields shares.
+Algebraically equivalent products cancel. A currency and an instrument
+with equal slot numbers are different bases. Duplicate, absent or
+unused variable references fail before solving. The solver still uses
+the original integral coefficients and exact grid. The author selects
+minor units and increments. There is no implicit exchange or rounding.
+
+Run `cargo test --locked -p millrace --test markets` for the working
+auction and the wrong currency, asset, denominator and right-hand units.

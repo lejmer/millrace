@@ -27,6 +27,8 @@ fn price(i: &Instrument) -> Kind {
     Kind::Price { asset: i.asset, unit: i.unit }
 }
 
+mod units;
+
 fn validate_problem(p: &JointProblem) -> Result<(), Fault> {
     require(
         (1..=64).contains(&p.variables.len()) && !p.constraints.is_empty() && p.budget > 0,
@@ -59,6 +61,8 @@ fn validate_problem(p: &JointProblem) -> Result<(), Fault> {
                     .all(|&(i, k)| k != 0 && (i as usize) < p.variables.len() && used.insert(i)),
             Fault::Type,
         )?;
+
+        units::check_row(c, &p.variables)?;
     }
 
     if let Some(x) = &p.fallback {

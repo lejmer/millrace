@@ -156,9 +156,12 @@ The buyer pays 582 plus six in fees. Closing cash is
 
 The solver admits 1–64 named unknowns with finite inclusive aligned
 integer grids. Each row has an integral right side and a nonempty list
-of distinct variable indices and nonzero coefficients. Row coefficients
-are expressed in row units per storage unit. The author supplies the
-normalisation. Variables carry kinds and auction outputs must match
+of distinct variable indices and nonzero coefficients. Each row declares its right-hand unit. Coefficients default to
+dimensionless integers. For a dimensional coefficient supply its variable,
+numerator and denominator in `coefficient_units`. The checker verifies
+every product against the row, including currency and asset identities.
+Both price coefficients in the example carry shares per unit price.
+See [dimensional validation](hardening.md#m65e-joint-equation-units). Variables carry kinds and auction outputs must match
 the instrument's price and share kinds. Relations are `Equal`, `AtLeast`
 and `AtMost`. Search prunes prefixes with checked i128 interval bounds.
 Convergence means exact satisfaction of every row on the declared grid.
