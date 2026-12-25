@@ -100,6 +100,21 @@ try:
             assert d["code"] == "MR-B008" and d["relatedInformation"][0]["location"]["uri"] == lib
         else:
             assert not consumers["diagnostics"]
+    local_uri = "file:///local.mr"
+    source = ("module local; func sum(pos n:int)->int { let mut acc=0; "
+              "for i in 0..n { let part=i; acc+=part; } return acc; }")
+    send("textDocument/didOpen", dict(textDocument=dict(uri=local_uri, version=1, text=source)))
+    assert not receive()["params"]["diagnostics"]
+    local_doc = dict(textDocument=dict(uri=local_uri))
+    for use, declaration in [("i;", "i in"), ("part;", "part="), ("acc;", "acc=")]:
+        position = dict(line=0, character=source.index(use))
+        send("textDocument/definition", dict(**local_doc, position=position), 20)
+        assert receive()["result"]["range"]["start"]["character"] == source.index(declaration)
+    for use, expected in [("0..", {"acc"}), ("part;", {"acc", "part", "i"}), ("acc;", {"acc"})]:
+        position = dict(line=0, character=source.index(use))
+        send("textDocument/completion", dict(**local_doc, position=position), 21)
+        labels = {item["label"] for item in receive()["result"]}
+        assert labels & {"acc", "part", "i"} == expected, labels
     send("shutdown", {}, 6)
     assert receive()["result"] is None
     send("exit", {})

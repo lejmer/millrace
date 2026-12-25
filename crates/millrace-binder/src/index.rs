@@ -5,7 +5,48 @@ use millrace_syntax::{Kind as K, SyntaxNode as Node, SyntaxTree};
 use std::collections::{BTreeMap as Map, BTreeSet as Set};
 use std::sync::Arc;
 
-use millrace_symbols::{ModuleScopes, Scope, Symbol};
+use millrace_symbols::{LexicalScope, ModuleScopes, Scope, Symbol};
+
+/// Visit declarations in source order. The initializer cannot see its let,
+/// and the loop variable is visible only in the body.
+fn locals<'a>(
+    block: Node<'a>,
+    until: usize,
+    mut link: impl FnMut(Node<'a>, SourceSpan),
+) -> LexicalScope<'a, SourceSpan> {
+    let mut scope = LexicalScope::default();
+    let mut ends = vec![];
+    for n in block.descendants().take_while(|n| n.range().start <= until) {
+        let start = n.range().start;
+        while ends.last().is_some_and(|&end| end <= start) {
+            ends.pop();
+        }
+        match n.kind() {
+            K::Block => ends.push(n.range().end),
+            K::Let | K::Loop => {
+                let Some(id) = n.name() else { continue };
+                let visible = if n.kind() == K::Loop {
+                    let Some(body) = n.child(K::Block) else {
+                        continue;
+                    };
+                    body.range()
+                } else {
+                    n.range().end..ends.last().copied().unwrap_or(n.range().end)
+                };
+                scope.declare(id.text(), visible, id.span());
+            }
+            K::Postfix | K::Assign => {
+                if let Some(id) = n.parts().next().filter(|i| i.kind() == K::Identifier)
+                    && let Some(&target) = scope.lookup(id.text(), id.range().start)
+                {
+                    link(id, target);
+                }
+            }
+            _ => {}
+        }
+    }
+    scope
+}
 #[derive(Default, Debug)]
 pub struct Index {
     pub modules: ModuleScopes,
@@ -141,6 +182,12 @@ impl Index {
         }
         files.remove(&file);
         files
+    }
+    pub fn module_for(&self, file: u32) -> Option<&str> {
+        self.trees
+            .iter()
+            .find(|(_, t)| t.source().revision().file == file)
+            .map(|(name, _)| name.as_str())
     }
     pub fn tree(&self, m: &str) -> Option<&SyntaxTree> {
         self.trees.get(m)
@@ -386,6 +433,11 @@ impl Index {
                         }
                     }
                 }
+                if let Some(block) = d.child(K::Block) {
+                    locals(block, usize::MAX, |id, target| {
+                        self.links.insert(id.span(), target);
+                    });
+                }
             }
         }
         Ok(())
@@ -413,6 +465,9 @@ impl Index {
                 .find(|r| r.range().contains(&at))
                 .and_then(declaration)
             {
+                if let Some(block) = d.child(K::Block).filter(|b| b.range().contains(&at)) {
+                    names.extend(locals(block, at, |_, _| {}).names_at(at));
+                }
                 names.extend(
                     d.parts()
                         .chain(d.child(K::Parameters).into_iter().flat_map(|p| p.parts()))

@@ -10,6 +10,8 @@ pub struct ProcedurePlan {
 }
 #[derive(Debug)]
 pub struct Procedure {
+    /// A source procedure consumes call depth and work. A shared definition does not.
+    pub callable: bool,
     pub name: Arc<str>,
     pub parameters: millrace_symbols::Inputs,
     pub slots: Vec<Type>,

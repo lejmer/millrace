@@ -232,3 +232,53 @@ fn shared_model_evidence_and_static_proofs() {
     assert_eq!(run(&fixed, "M", &[]).unwrap().trim(), "answer = 1");
     assert!(run(&fixed, "M", &["x=0"]).unwrap_err().contains("MR-C005"));
 }
+
+#[test]
+fn independent_obligations() {
+    let s = "module m; model M {in x:int;in y:int;out v:int=x requires(x>1,x<2);out raw:int=x;}";
+    let selected = ["x=0", "y=0", "--out=v"];
+    for condition in ["x>1,x<2", "x>=2,x<=1", "x==2,x<2", "x>y,y>=x"] {
+        let text = s.replace("x>1,x<2", condition);
+        let err = run(&text, "M", &selected).unwrap_err();
+        assert!(err.contains("MR-C007"), "{condition} {err}");
+        assert_eq!(
+            run(&text, "M", &["x=-1", "--out=raw"]).unwrap().trim(),
+            "raw = -1"
+        );
+    }
+    let guard = s.replace("requires(x>1,x<2)", "when(x){requires(x>0)}");
+    assert!(run(&guard, "M", &selected).unwrap_err().contains("MR-C003"));
+    let guarded = s.replace("requires(x>1,x<2)", "when(false){static requires(x>0)}");
+    assert!(run(&guarded, "M", &selected).is_ok());
+    let identity = s.replace("requires(x>1,x<2)", "static requires(x==x)");
+    assert!(run(&identity, "M", &selected).is_ok());
+    let fixed = "module m;model M {param x:int=0;param flag:bool=false;out y:rational=if flag then 1/x else 0;}";
+    assert_eq!(run(fixed, "M", &[]).unwrap().trim(), "y = 0");
+    assert!(
+        run(fixed, "M", &["flag=true"])
+            .unwrap_err()
+            .contains("MR-C006")
+    );
+}
+
+#[test]
+fn check_initializers_without_ports() {
+    for f in ["", "func identity(pos a:int)->int=a;"] {
+        let value = if f.is_empty() {
+            "base"
+        } else {
+            "identity(base)"
+        };
+        let s = format!(
+            "module m; {f} model M {{in x:int; param y:int=base+1; const offset:int={value}; const base:int=2;out answer:int=x+y+offset;}}"
+        );
+        assert_eq!(run(&s, "M", &["x=1"]).unwrap().trim(), "answer = 6");
+        assert_eq!(run(&s, "M", &["x=1", "y=0"]).unwrap().trim(), "answer = 3");
+        for bad in ["x", "if false then x else 1", "y"] {
+            let modified = s.replace("base:int=2", &format!("base:int={bad}"));
+            assert!(run(&modified, "M", &["x=1"]).is_err(), "{modified}");
+        }
+        let failed = s.replace("in x:int;", "in x:int;const unused:rational=1/0;");
+        assert!(run(&failed, "M", &["x=1"]).is_err());
+    }
+}

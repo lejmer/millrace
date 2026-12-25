@@ -302,3 +302,37 @@ pub(crate) fn scan(s: &str, start: usize, c: &dyn Cancellation) -> Result<Token,
         end: i,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{T, scan};
+    #[test]
+    fn lexical_boundaries() {
+        for (k, good, bad) in [
+            (T::Space, " ", "\u{a0}"),
+            (T::Space, "\t", "\u{0b}"),
+            (T::Space, "\r\n", "\r"),
+            (T::Comment, "//€", "//\0"),
+            (T::Comment, "//", "#"),
+            (T::Identifier, "X9_", "_X"),
+            (T::Identifier, "a", "æ"),
+            (T::Integer, "2", "²"),
+            (T::Integer, "2_3", "2__3"),
+            (T::Integer, "123", "123_"),
+            (T::Clock, "23:59", "24:00"),
+            (T::Clock, "00:01", "00:60"),
+            (T::Decimal, "1.2_3", "1."),
+            (T::String, "\"a\"", "\"a"),
+            (T::String, "\"€\"", "\"\0\""),
+            (T::String, "\"\\r\"", "\"\\x\""),
+            (T::PowerAssign, "^=", "&"),
+        ] {
+            let complete = |s: &str| {
+                let token = scan(s, 0, &|| false).unwrap();
+                token.end == s.len() && token.kind == k
+            };
+            assert!(complete(good), "{good:?}");
+            assert!(!complete(bad), "{bad:?}");
+        }
+    }
+}

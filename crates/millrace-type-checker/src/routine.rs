@@ -11,14 +11,36 @@ impl<'a> Checked<'a> {
         self.0
     }
 }
-pub fn check(p: &Routines) -> Result<Checked<'_>, Option<SourceSpan>> {
+#[derive(Clone, Copy, Debug)]
+pub enum RoutineError {
+    Invalid(Option<SourceSpan>),
+    Cycle(SourceSpan),
+}
+impl RoutineError {
+    pub fn diagnostic(self, site: SourceSpan) -> millrace_diagnostics::Issue {
+        use millrace_diagnostics::{Issue, IssueKind};
+        match self {
+            Self::Invalid(at) => Issue::new(at.unwrap_or(site), IssueKind::TypeMismatch, ""),
+            Self::Cycle(at) => Issue::new(at, IssueKind::Cycle, ""),
+        }
+    }
+}
+pub fn check(p: &Routines, visit: impl FnMut(usize)) -> Result<Checked<'_>, RoutineError> {
+    validate(p).map_err(RoutineError::Invalid)?;
+    if let Some(s) = millrace_dependency_analysis::visit_definitions(p, visit) {
+        return Err(RoutineError::Cycle(s.site));
+    }
+    Ok(Checked(p))
+}
+fn validate(p: &Routines) -> Result<(), Option<SourceSpan>> {
     for (_, id) in &p.roots {
         if p.entries.get(*id).is_none_or(|f| !f.parameters.is_empty()) {
             return Err(None);
         }
     }
     for f in &p.entries {
-        if f.parameters.len() > f.slots.len()
+        if !f.callable && !f.parameters.is_empty()
+            || f.parameters.len() > f.slots.len()
             || !f
                 .parameters
                 .iter()
@@ -32,7 +54,7 @@ pub fn check(p: &Routines) -> Result<Checked<'_>, Option<SourceSpan>> {
             return Err(f.body.last().map(|s| s.site));
         }
     }
-    Ok(Checked(p))
+    Ok(())
 }
 fn block(
     p: &Routines,
@@ -58,7 +80,7 @@ fn block(
                     Operation::Constant(i) => p
                         .entries
                         .get(*i)
-                        .is_some_and(|r| r.parameters.is_empty() && &r.result == t),
+                        .is_some_and(|r| !r.callable && &r.result == t),
                     Operation::Literal(Data::Callable(i)) => {
                         let Some(r) = p.entries.get(*i) else {
                             return Err(error);
@@ -66,7 +88,7 @@ fn block(
                         let Type::Callable(ps, out) = t else {
                             return Err(error);
                         };
-                        &r.parameters == ps && **out == r.result
+                        r.callable && &r.parameters == ps && **out == r.result
                     }
                     Operation::Literal(Data::Bool(_)) => *t == Type::Bool,
                     Operation::Literal(Data::Num(n)) => {

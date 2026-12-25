@@ -61,17 +61,37 @@ impl Default for Limits {
 pub struct Image<'p> {
     code: Arc<Verified<'p>>,
     limits: Limits,
+    fixed: Option<Arc<[(usize, V)]>>,
 }
 impl<'p> Image<'p> {
     pub fn prepare(plan: &'p ProcedurePlan, limits: Limits) -> Option<Self> {
         let code = verify_procedures(emit_procedures(plan, limits.instructions)?)?;
         Some(Self {
             code: Arc::new(code),
+            fixed: None,
             limits,
         })
     }
+    /// Only values computed by this verified image with no ports supplied
+    /// may survive a change of activation. Never accept caller-supplied values.
+    pub fn precompute(mut self, entries: &[usize]) -> Result<Self, Failure> {
+        if !entries.is_empty() {
+            let values = self.worker().activate(entries, &[])?;
+            self.fixed = Some(entries.iter().copied().zip(values).collect());
+        }
+        Ok(self)
+    }
     pub fn worker(&self) -> Machine<'p> {
-        Machine::worker_for(self.code.clone(), self.limits)
+        let mut machine = Machine::worker_for(self.code.clone(), self.limits);
+        if let Some(fixed) = &self.fixed {
+            machine.constants.reserve(fixed.len());
+            for (id, value) in fixed.iter() {
+                machine.positions[*id] = machine.constants.len() + 2;
+                machine.constants.push(value.clone());
+            }
+            machine.fixed = machine.constants.len();
+        }
+        machine
     }
 }
 pub struct Machine<'p> {
@@ -84,6 +104,7 @@ pub struct Machine<'p> {
     positions: Vec<usize>,
     touched: Vec<usize>,
     constants: Vec<V>,
+    fixed: usize,
     evidence_remaining: usize,
     pub evidence: Vec<(SourceSpan, Solution)>,
 }
@@ -141,7 +162,7 @@ fn external(plan: &ProcedurePlan, t: &Type, v: &V, depth: usize) -> Result<(), C
         }
         (Type::Callable(inputs, out), V::Callable(id)) => {
             let callee = plan.routines.get(*id).ok_or(Cause::Invalid)?;
-            if &callee.parameters != inputs || callee.result != **out {
+            if !callee.callable || &callee.parameters != inputs || callee.result != **out {
                 return Err(Cause::Invalid);
             }
         }
@@ -167,7 +188,7 @@ impl<'p> Machine<'p> {
         for index in self.touched.drain(..) {
             self.positions[index] = 0;
         }
-        self.constants.clear();
+        self.constants.truncate(self.fixed);
         self.evidence.clear();
         self.evidence_remaining = self.limits.evidence_entries;
     }
@@ -180,6 +201,7 @@ impl<'p> Machine<'p> {
             frames: Vec::new(),
             loops: Vec::new(),
             constants: Vec::new(),
+            fixed: 0,
             touched: Vec::new(),
             evidence_remaining: limits.evidence_entries,
             evidence: Vec::new(),
@@ -213,25 +235,65 @@ impl<'p> Machine<'p> {
         values.clear();
         let mut remaining = self.limits.work;
         for &id in entries {
-            if let Some(&pos) = self.positions.get(id)
-                && pos >= 2
-            {
-                values.push(self.constants[pos - 2].clone());
-                continue;
-            }
-            let mut site = None;
-            match self.run(id, &[], ports, &mut remaining, &mut site) {
-                Ok(v) => {
-                    self.positions[id] = self.constants.len() + 2;
-                    self.touched.push(id);
-                    self.constants.push(v.clone());
-                    values.push(v);
-                }
-                Err(cause) => {
+            match self.demand(id, ports, &mut remaining) {
+                Ok(v) => values.push(v),
+                Err(failure) => {
                     values.clear();
                     self.reset();
-                    return Err(Failure { site, cause });
+                    return Err(failure);
                 }
+            }
+        }
+        Ok(())
+    }
+    fn demand(
+        &mut self,
+        id: usize,
+        ports: &[Option<V>],
+        remaining: &mut usize,
+    ) -> Result<V, Failure> {
+        if let Some(&pos) = self.positions.get(id)
+            && pos >= 2
+        {
+            return Ok(self.constants[pos - 2].clone());
+        }
+        let mut site = None;
+        let v = self
+            .run(id, &[], ports, remaining, &mut site)
+            .map_err(|cause| Failure { site, cause })?;
+        self.positions[id] = self.constants.len() + 2;
+        self.touched.push(id);
+        self.constants.push(v.clone());
+        Ok(v)
+    }
+    /// Validate a closed batch with one cache. Each declaration owns its
+    /// work and evidence budgets. The visitor sees only newly demanded solves.
+    pub fn check_constants(
+        &mut self,
+        entries: impl IntoIterator<Item = usize>,
+        mut report: impl FnMut(usize, &[(SourceSpan, Solution)]),
+    ) -> Result<(), (usize, Failure)> {
+        self.reset();
+        for id in entries {
+            self.evidence.clear();
+            self.evidence_remaining = self.limits.evidence_entries;
+            let cached = self.constants.len();
+            let touched = self.touched.len();
+            let mut work = self.limits.work;
+            if let Err(failure) = self.demand(id, &[], &mut work) {
+                self.reset();
+                return Err((id, failure));
+            }
+            if !self.evidence.is_empty() {
+                report(id, &self.evidence);
+            }
+            // Replaying a charged call from a different root would otherwise
+            // bypass its logical work and depth budgets. Retain pure data only.
+            if work != self.limits.work {
+                for i in self.touched.drain(touched..) {
+                    self.positions[i] = 0;
+                }
+                self.constants.truncate(cached);
             }
         }
         Ok(())
@@ -249,8 +311,11 @@ impl<'p> Machine<'p> {
             *w = w.checked_sub(1).ok_or(Cause::Limit)?;
             Ok(())
         };
-        charge(work)?;
         let root = code.plan.routines.get(entry).ok_or(Cause::Invalid)?;
+        let mut depth = usize::from(root.callable);
+        if root.callable {
+            charge(work)?;
+        }
         if self.limits.depth == 0 || root.parameters.len() != args.len() {
             return Err(Cause::Invalid);
         }
@@ -296,6 +361,9 @@ impl<'p> Machine<'p> {
                     self.registers.truncate(frame.base);
                     if self.frames.is_empty() {
                         return Ok(value);
+                    }
+                    if !frame.constant {
+                        depth -= 1;
                     }
                     if frame.constant {
                         self.positions[frame.id] = self.constants.len() + 2;
@@ -411,10 +479,16 @@ impl<'p> Machine<'p> {
                                 return Err(Cause::Invalid);
                             }
                             let caller = f.base;
-                            if self.frames.len() >= self.limits.depth {
-                                return Err(Cause::Limit);
+                            if constant == next.callable {
+                                return Err(Cause::Invalid);
                             }
-                            charge(work)?;
+                            if next.callable {
+                                if depth >= self.limits.depth {
+                                    return Err(Cause::Limit);
+                                }
+                                depth += 1;
+                                charge(work)?;
+                            }
                             let base = self.registers.len();
                             if next.slots.len() > self.limits.registers - base {
                                 return Err(Cause::Limit);

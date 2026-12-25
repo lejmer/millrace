@@ -1,7 +1,7 @@
 use millrace_assumption_ir::{ConstraintRole, PredicateIr};
 use millrace_assumption_resolver::{ResolvedConstraint, ResolvedInput};
 use millrace_core::ExpressionId;
-use millrace_dependency_analysis::ConstraintDependencies;
+use millrace_dependency_analysis::{ConstraintDependencies, ExpressionDependencyGraph};
 use millrace_diagnostics::{CompileError, ConstraintError};
 use millrace_expression_evaluator::arithmetic::{binary, compare, normalise, rational};
 use millrace_expression_ir::{BinaryOperator, Comparison, ExpressionIr, OperandIr};
@@ -62,6 +62,9 @@ fn fold(id: ExpressionId, expr: ExpressionIr, get: impl Fn(OperandIr) -> Fact) -
         },
         ExpressionIr::Binary { op, left, right } => match (get(left), get(right)) {
             (fault @ Fact::Fault(..), _) | (_, fault @ Fact::Fault(..)) => fault,
+            (a, _) if left == right && a.total() && op == BinaryOperator::Greater => {
+                Fact::Exact(ScalarValue::Boolean(false))
+            }
             (Fact::Exact(a), Fact::Exact(b)) => exact(binary(op, a, b)),
             (Fact::Total, Fact::Exact(b))
                 if op == BinaryOperator::Divide && rational(b) == Ok(0.into()) =>
@@ -106,7 +109,21 @@ pub fn solve_requirements<'a>(
     dependencies: &ConstraintDependencies<'a>,
     inputs: &[ResolvedInput],
 ) -> Result<Vec<ResolvedRequirement<'a>>, CompileError> {
-    let graph = dependencies.graph();
+    solve_selected(
+        dependencies.graph(),
+        inputs,
+        dependencies.constraints(),
+        &[],
+    )
+}
+/// Resolve typed requirements whose uses follow root order. Also check
+/// demanded outputs for independently established arithmetic failures.
+pub fn solve_selected<'a>(
+    graph: &ExpressionDependencyGraph<'_>,
+    inputs: &[ResolvedInput],
+    constraints: &[ResolvedConstraint<'a>],
+    outputs: &[millrace_core::RootId],
+) -> Result<Vec<ResolvedRequirement<'a>>, CompileError> {
     let binding = |id| inputs[graph.input_index(id).expect("checked input")].binding;
     let fact = |facts: &[Fact], operand| match operand {
         OperandIr::Expression(id) => facts[graph.expression_index(id).expect("checked expression")],
@@ -128,14 +145,20 @@ pub fn solve_requirements<'a>(
     let get = |operand| fact(&facts, operand);
     let mut bounds = crate::bounds::Bounds::default();
     let mut output = 0;
-    let mut decisions = Vec::with_capacity(dependencies.constraints().len());
-    for &constraint in dependencies.constraints() {
+    let mut decisions = Vec::with_capacity(constraints.len());
+    for &constraint in constraints {
         let usage = constraint.usage;
         if usage.role == ConstraintRole::Candidate {
             continue;
         }
-        while graph.roots()[output].0 != usage.root {
+        while let Some(&(id, _)) = graph.roots().get(output) {
+            if id == usage.root {
+                break;
+            }
             output += 1;
+        }
+        if output == graph.roots().len() {
+            return Err(CompileError::UnknownRoot(usage.root));
         }
         let mut decide = || {
             use RequirementResolution::{Deferred, Inactive, Proven};
@@ -227,6 +250,23 @@ pub fn solve_requirements<'a>(
             constraint,
             resolution,
         });
+    }
+    for &root in outputs {
+        let &id = graph
+            .model_ir()
+            .roots
+            .get(&root)
+            .ok_or(CompileError::UnknownRoot(root))?;
+        let index = graph
+            .expression_index(id)
+            .ok_or(CompileError::UnknownRoot(root))?;
+        if let Fact::Fault(expression, reason) = facts[index] {
+            return Err(CompileError::UndefinedOutput {
+                root,
+                expression,
+                reason,
+            });
+        }
     }
     Ok(decisions)
 }

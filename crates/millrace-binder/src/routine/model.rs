@@ -2,9 +2,11 @@
 //! Ordinary functions only see the arguments explicitly passed to them.
 use super::{
     Action, Builder, Checked, E, Index, Instance, K, LocalScope, Map, Node, Op, Routine, Routines,
-    Symbol, T, Types, V, World, closed, expr, finish_world, issue, name, type_node,
+    Symbol, T, Types, V, World, expr, finish_world, issue, name, type_node,
 };
-use crate::scalar::Evaluate;
+use millrace_symbols::{MemberScope, ScalarValue};
+pub(crate) type EvaluateGroup =
+    fn(&Routines, &[usize], millrace_source::SourceSpan) -> Checked<Vec<V>>;
 use millrace_core::{InputId, RootId};
 use millrace_model_ir::{BoundModel, Computation};
 use std::collections::BTreeSet;
@@ -119,7 +121,13 @@ fn ordered<'a>(n: Node<'a>) -> Checked<Vec<(&'a str, Definition<'a>)>> {
                 .into_iter()
                 .flat_map(references),
         ) {
-            if defs.contains_key(dependency) {
+            if let Some(target) = defs.get(dependency) {
+                if matches!(d.decl.kind(), K::Constant | K::ParameterPort)
+                    && target.decl.kind() != K::Constant
+                {
+                    return Err(issue(d.value, E::Inaccessible)
+                        .with_related(target.decl.significant_span()));
+                }
                 users.entry(dependency).or_default().push(key);
                 count += 1;
             }
@@ -145,11 +153,101 @@ fn ordered<'a>(n: Node<'a>) -> Checked<Vec<(&'a str, Definition<'a>)>> {
     }
     Ok(order)
 }
+fn scalar(v: &V) -> Option<ScalarValue> {
+    use millrace_numerics::Number as N;
+    Some(match v {
+        V::Bool(x) => ScalarValue::Boolean(*x),
+        V::Num(N::Int(x)) => ScalarValue::Integer(*x),
+        V::Num(N::Ratio(q)) => ScalarValue::Ratio {
+            numerator: q.numerator(),
+            denominator: q.denominator(),
+        },
+        _ => return None,
+    })
+}
+
+fn initial(d: Node<'_>) -> bool {
+    d.kind() == K::Constant || d.kind() == K::ParameterPort && expr(d).is_ok()
+}
+
+/// Bind constants and parameter defaults before model ports exist. These
+/// entries share one specialisation table and one compile-time activation.
+fn initializers<'a>(
+    world: &mut World<'a>,
+    scope: &Instance<'a>,
+    order: &[(&'a str, Definition<'a>)],
+    ir: &mut Routines,
+    members: &mut MemberScope,
+) -> Checked<Vec<&'a str>> {
+    let mut keys = vec![];
+    for &(key, ref d) in order {
+        if !initial(d.decl) {
+            continue;
+        }
+        let mut b = Builder::definition(world, scope, members, key);
+        let annotation = type_node(d.decl)?;
+        let ty = b.resolve(annotation)?;
+        let e = expr(d.decl)?;
+        let slot = b.expect(e, &ty)?;
+        b.quantity(annotation, slot)?;
+        b.f.result = ty.clone();
+        b.push(e, Action::Return(slot));
+        let routine = b.f;
+        if d.decl.kind() == K::Constant {
+            members.insert(key.into(), (ir.entries.len(), ty));
+        }
+        keys.push(key);
+        ir.entries.push(routine);
+    }
+    Ok(keys)
+}
+
+fn scope<'a>(n: Node<'a>, id: Symbol) -> Instance<'a> {
+    Instance {
+        source: n,
+        symbol: id,
+        env: Map::new(),
+        signature: T::Bool,
+    }
+}
+
+pub(crate) fn scalar_initializers<'a>(
+    index: &'a Index,
+    id: Symbol,
+    n: Node<'a>,
+    evaluate: EvaluateGroup,
+) -> Checked<Map<&'a str, ScalarValue>> {
+    if !n.parts().any(initial) {
+        return Ok(Map::new());
+    }
+    let order = ordered(n)?;
+    let mut world = World {
+        types: Types::new(index),
+        first: order.iter().filter(|(_, d)| initial(d.decl)).count(),
+        entries: vec![],
+        intern: Map::new(),
+    };
+    let mut ir = Routines::default();
+    let keys = initializers(
+        &mut world,
+        &scope(n, id),
+        &order,
+        &mut ir,
+        &mut MemberScope::new(),
+    )?;
+    let ir = finish_world(world, ir)?;
+    let entries: Vec<_> = (0..keys.len()).collect();
+    let values = evaluate(&ir, &entries, n.significant_span())?;
+    keys.into_iter()
+        .zip(values)
+        .map(|(key, value)| Ok((key, scalar(&value).ok_or_else(|| issue(n, E::Unsupported))?)))
+        .collect()
+}
 pub(crate) fn bind<'a>(
     index: &'a Index,
     id: Symbol,
     n: Node<'a>,
-    evaluate: Evaluate,
+    evaluate: EvaluateGroup,
 ) -> Checked<BoundModel> {
     let mut model = BoundModel::default();
     let mut data = Computation::default();
@@ -157,19 +255,23 @@ pub(crate) fn bind<'a>(
     let mut members = Map::new();
     let order = ordered(n)?;
     let guards: Vec<_> = n.parts().filter(|x| x.kind() == K::Guard).collect();
-    let scope = Instance {
-        source: n,
-        symbol: id.clone(),
-        env: Map::new(),
-        signature: T::Bool,
-    };
+    let scope = scope(n, id);
+    let extra = order
+        .iter()
+        .filter(|(_, d)| d.decl.kind() == K::ParameterPort && initial(d.decl))
+        .count();
     let mut world = World {
         types: Types::new(index),
-        first: order.len() + guards.len() + 2,
+        first: order.len() + guards.len() + 2 + extra,
         entries: vec![],
         intern: Map::new(),
     };
+    let keys = initializers(&mut world, &scope, &order, &mut ir, &mut members)?;
+    data.constants = members.values().map(|(i, _)| *i).collect();
     for (key, d) in order {
+        if d.decl.kind() == K::Constant {
+            continue;
+        }
         let decl = d.decl;
         let entry = ir.entries.len();
         let mut b = Builder::definition(&mut world, &scope, &members, key);
@@ -191,14 +293,6 @@ pub(crate) fn bind<'a>(
             data.boundaries.push(entry);
             model.ports.insert(key.into(), (port, t.clone()));
             model.port_sites.insert(port, decl.name().unwrap().span());
-            if let Ok(e) = expr(decl) {
-                let default = closed(index, &id.module, e, Some(&t))?;
-                if !millrace_type_checker::assignable(&t, &default.entries[0].result) {
-                    return Err(issue(e, E::TypeMismatch));
-                }
-                data.defaults
-                    .insert(port, evaluate(&default, e.significant_span())?);
-            }
             let v = b.emit(decl, t.clone(), Op::Port(port.0 as usize));
             b.quantity(type_node(decl)?, v)?;
             b.f.result = t;
@@ -268,24 +362,22 @@ pub(crate) fn bind<'a>(
         b.push(n, Action::Return(yes));
         ir.entries.push(b.f);
     }
-    for (name, (id, _)) in &model.ports {
-        let Some(v) = data.defaults.get(id) else {
-            continue;
-        };
-        use millrace_numerics::Number as N;
-        use millrace_symbols::ScalarValue as S;
-        let scalar = match v {
-            V::Bool(x) => S::Boolean(*x),
-            V::Num(N::Int(x)) => S::Integer(*x),
-            V::Num(N::Ratio(q)) => S::Ratio {
-                numerator: q.numerator(),
-                denominator: q.denominator(),
-            },
-            _ => continue,
-        };
-        model.defaults.insert(name.clone(), scalar);
-    }
     data.routines = finish_world(world, ir)?;
+    if extra > 0 {
+        let defaults: Vec<_> = keys
+            .into_iter()
+            .enumerate()
+            .filter(|(_, key)| model.ports.contains_key(*key))
+            .collect();
+        let entries: Vec<_> = defaults.iter().map(|(i, _)| *i).collect();
+        let values = evaluate(&data.routines, &entries, n.significant_span())?;
+        for ((_, key), v) in defaults.into_iter().zip(values) {
+            if let Some(value) = scalar(&v) {
+                model.defaults.insert(key.into(), value);
+            }
+            data.defaults.insert(model.ports[key].0, v);
+        }
+    }
     model.computation = Some(Box::new(data));
     Ok(model)
 }
@@ -301,6 +393,7 @@ impl<'w, 'a> Builder<'w, 'a> {
             members: Some(members),
             inst: scope.clone(),
             f: Routine {
+                callable: false,
                 name: format!("{}.{}", scope.symbol.qualified(), key).into(),
                 parameters: Default::default(),
                 slots: vec![],
@@ -309,6 +402,7 @@ impl<'w, 'a> Builder<'w, 'a> {
             },
             scope: LocalScope::default(),
             depth: 0,
+            defaults: vec![],
             known: Map::new(),
             guards: vec![],
             invariants: vec![],

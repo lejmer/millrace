@@ -159,6 +159,7 @@ pub(crate) fn closed<'a>(
     };
     let f = Routine {
         name: "<expression>".into(),
+        callable: false,
         parameters: Default::default(),
         slots: vec![],
         result: T::Bool,
@@ -172,6 +173,7 @@ pub(crate) fn closed<'a>(
         f,
         scope: LocalScope::default(),
         depth: 0,
+        defaults: vec![],
         known: Map::new(),
         guards: Vec::new(),
         invariants: Vec::new(),
@@ -193,27 +195,14 @@ fn finish_world(mut world: World<'_>, mut ir: Routines) -> Checked<Routines> {
         let T::Callable(parameters, out) = &inst.signature else {
             unreachable!()
         };
-        let mut f = Routine {
+        let f = Routine {
             name: inst.symbol.qualified().into(),
+            callable: inst.source.kind() != K::Constant,
             parameters: parameters.clone(),
-            slots: vec![],
+            slots: parameters.iter().map(|(_, t, _)| t.clone()).collect(),
             result: (**out).clone(),
             body: vec![],
         };
-        let mut scope = LocalScope::default();
-        for (i, (key, t, _)) in parameters.iter().enumerate() {
-            if scope.contains_key(&**key) {
-                return Err(issue(inst.source, E::Duplicate));
-            }
-            scope.insert(
-                key.to_string(),
-                LocalSymbol {
-                    slot: i,
-                    mutable: false,
-                },
-            );
-            f.slots.push(t.clone())
-        }
         let n = inst.source;
         let mut b = Builder {
             world: &mut world,
@@ -221,13 +210,26 @@ fn finish_world(mut world: World<'_>, mut ir: Routines) -> Checked<Routines> {
             guard_base: None,
             inst,
             f,
-            scope,
+            scope: LocalScope::default(),
             depth: 0,
+            defaults: vec![],
             known: Map::new(),
             guards: Vec::new(),
             invariants: Vec::new(),
             annotations: Map::new(),
         };
+        for (slot, parameter) in params(n).enumerate() {
+            if let Ok(e) = expr(parameter) {
+                // Check the declaration once, in the preceding parameter scope.
+                // Only an omitted argument emits runtime work at a call site.
+                let ty = b.ty(slot).clone();
+                b.default_value(e, &ty)?;
+                b.f.body.clear();
+                b.f.slots.truncate(b.f.parameters.len());
+                b.known.clear();
+            }
+            b.bind(parameter, slot, false)?;
+        }
         for (slot, parameter) in params(n).enumerate() {
             b.quantity(type_node(parameter)?, slot)?;
         }
@@ -251,6 +253,7 @@ struct Builder<'w, 'a> {
     f: Routine,
     scope: LocalScope,
     depth: usize,
+    defaults: Vec<millrace_source::SourceSpan>,
     known: Map<Slot, i64>,
     guards: Vec<Slot>,
     invariants: Vec<Symbol>,
@@ -314,6 +317,15 @@ impl<'a> Builder<'_, 'a> {
         } else {
             Ok(i)
         }
+    }
+    fn default_value(&mut self, e: Node<'a>, ty: &T) -> Checked<Slot> {
+        if self.defaults.contains(&e.span()) {
+            return Err(issue(e, E::Cycle));
+        }
+        self.defaults.push(e.span());
+        let result = self.expect(e, ty);
+        self.defaults.pop();
+        result
     }
     fn expect(&mut self, n: Node<'a>, ty: &T) -> Checked<Slot> {
         let i = self.value(n, Some(ty))?;

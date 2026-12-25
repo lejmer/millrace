@@ -221,7 +221,7 @@ impl<'a> Builder<'_, 'a> {
                     v
                 } else {
                     let e = expr(p).map_err(|_| issue(list, E::InvalidCall))?;
-                    let v = self.expect(e, &inputs[i].1)?;
+                    let v = self.default_value(e, &inputs[i].1)?;
                     slots[i] = Some(v);
                     v
                 };

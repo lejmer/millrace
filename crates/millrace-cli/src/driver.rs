@@ -6,7 +6,6 @@ use millrace::BytecodeBackend;
 use millrace_diagnostics::{DiagnosticBag, Issue, IssueKind};
 use millrace_frontend::{Workspace, format_tree};
 use millrace_source::{SourceRevision, SourceSnapshot};
-use millrace_syntax::Kind;
 use std::{
     io::{self, Write},
     path::{Path, PathBuf},
@@ -141,37 +140,20 @@ fn open(w: &mut Workspace, file: u32, path: &Path) -> Result<()> {
 }
 fn load(w: &mut Workspace, files: impl IntoIterator<Item = PathBuf>) -> Result<()> {
     let mut errors = vec![];
-    let mut finance = false;
     for (i, p) in files.into_iter().enumerate() {
         let id = i as u32;
         open(w, id, &p)?;
         let syntax = w.parse(id, &|| false).unwrap().unwrap();
         if syntax.diagnostics.has_errors() {
             errors.push(syntax.diagnostics.clone());
-            continue;
-        }
-        if let Some(header) = syntax.tree.roots().next().and_then(|n| n.child(Kind::Path)) {
-            finance |= header
-                .significant()
-                .map(|n| n.text())
-                .eq(["std", ".", "finance"]);
         }
     }
     if !errors.is_empty() {
         return Err(Problem::Reports(DiagnosticBag::merge(&errors)));
     }
-    if !finance {
-        let std = SourceSnapshot::new(
-            SourceRevision {
-                file: u32::MAX,
-                revision: 0,
-            },
-            "std.finance",
-            include_str!("../../../docs/language/examples/finance.mr"),
-        )
-        .unwrap();
-        *w = w.update(std).expect("reserved library id")
-    }
+    *w = w
+        .with_standard_library(u32::MAX)
+        .expect("reserved library id");
     let index = w.index(&|| false).unwrap();
     if index.diagnostics.has_errors() {
         return Err(Problem::Reports(index.diagnostics.clone()));
@@ -201,16 +183,8 @@ fn select(
 ) -> Result<Vec<Issue>> {
     load(w, paths(selection.input))?;
     let index = w.index(&|| false).unwrap();
-    let (module, tree) = index
-        .modules
-        .keys()
-        .find_map(|m| {
-            index
-                .tree(m)
-                .filter(|tree| tree.source().revision().file == 0)
-                .map(|t| (m, t))
-        })
-        .expect("entry module indexed");
+    let module = index.module_for(0).expect("entry module indexed");
+    let tree = index.tree(module).unwrap();
     let name = selection.model;
     let def = index
         .resolve(module, &name)
@@ -261,10 +235,8 @@ fn check(w: &Workspace, out: &mut impl Write, reports: &mut Vec<Issue>) -> Resul
 
 fn entry(w: &Workspace) -> String {
     let index = w.index(&|| false).unwrap();
-    let module = index
-        .modules
-        .keys()
-        .find(|m| index.tree(m).unwrap().source().revision().file == 0)
-        .expect("entry module indexed");
-    module.clone()
+    index
+        .module_for(0)
+        .expect("entry module indexed")
+        .to_owned()
 }

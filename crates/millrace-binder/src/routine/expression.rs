@@ -206,7 +206,8 @@ impl<'a> Builder<'_, 'a> {
                 .ok_or_else(|| issue(n, E::Domain))?;
             N::Real(x)
         } else {
-            let q = crate::parse_number(n.text(), scale).ok_or_else(|| issue(n, E::Domain))?;
+            let q = millrace_numerics::Rational::from_decimal(n.text(), scale)
+                .ok_or_else(|| issue(n, E::Domain))?;
             match d {
                 Domain::Int if q.denominator() == 1 => N::Int(q.numerator()),
                 Domain::Rational => N::Ratio(q),

@@ -315,3 +315,77 @@ fn quantity_boundaries() {
         );
     }
 }
+
+#[test]
+fn validate_defaults_at_declaration_and_evaluate_only_when_omitted() {
+    for s in [
+        "func f(x:int=y,y:int=1)->int=x;",
+        "func f(x:int=x)->int=x;",
+        "func f(x:int=true)->int=x;",
+        "func f(x:int=f())->int=x;",
+        "func f(x:int=g())->int=x;func g(y:int=f())->int=y;",
+    ] {
+        let w = files(&[&format!("module m; {s}")]);
+        assert!(
+            w.procedures("m", &|| false).unwrap().unwrap().is_err(),
+            "{s}"
+        );
+    }
+    let s = "func f(x:int=1,y:int=x+1,z:rational=1/0)->int=y; const answer:int=f(z=0);";
+    assert_eq!(value(s).unwrap(), "2");
+    assert!(value(&s.replace("z=0", "")).is_err());
+}
+
+#[test]
+fn cycles_include_dormant_constant_edges_but_not_ordinary_recursion() {
+    assert_eq!(
+        value("const answer:int=if true then 7 else other;const other:int=answer;"),
+        Err(IssueKind::Cycle)
+    );
+    assert_eq!(
+        value(
+            "func count(pos x:int)->int=if x>0 then count(x-1)+1 else 0; const answer:int=count(5);"
+        )
+        .unwrap(),
+        "5"
+    );
+}
+
+#[test]
+fn forward_constant_chain_uses_dependency_order_and_shares_evidence() {
+    use std::fmt::Write;
+    let mut source = String::from("module chain;");
+    for i in 0..1000 {
+        write!(source, "const x{i:04}:int=x{:04}+1;", i + 1).unwrap();
+    }
+    source.push_str("const x1000:int=0;");
+    let ws = files(&[&source]);
+    assert!(ws.procedures("chain", &|| false).unwrap().unwrap().is_ok());
+    assert_eq!(ws.evaluate("chain", "x0000").unwrap().to_string(), "1000");
+    let ws = files(&[include_str!("../../../docs/language/examples/algebra.mr")]);
+    let result = ws
+        .procedures("research.algebra", &|| false)
+        .unwrap()
+        .unwrap();
+    assert_eq!(result.as_ref().as_ref().unwrap().warnings.iter().count(), 1);
+}
+
+#[test]
+fn cached_constant_cannot_waive_the_next_roots_work_limit() {
+    let w = files(&["module m; const a:int=f(); const b:int=a+f(); func f()->int=1;"]);
+    let p = w.procedures("m", &|| false).unwrap().unwrap();
+    let plan = &p.as_ref().as_ref().unwrap().plan;
+    let mut vm = Machine::prepare(
+        plan,
+        Limits {
+            work: 1,
+            depth: 1,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let (id, err) = vm.check_constants([0, 1], |_, _| {}).unwrap_err();
+    assert_eq!(id, 1);
+    assert!(matches!(err.cause, Cause::Limit));
+    assert_eq!(vm.evaluate(0, &[]).unwrap().to_string(), "1");
+}

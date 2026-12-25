@@ -45,8 +45,7 @@ fn failure(f: ProcedureFailure, site: SourceSpan, fixed: bool) -> Issue {
 impl<'a> Computation<'a> {
     pub fn compile(graph: &'a Graph, roots: &[RootId], site: SourceSpan) -> Result<Self, Issue> {
         let invalid = || Issue::new(site, E::TypeMismatch, "");
-        let plan = compile_routines(&graph.routines)
-            .map_err(|at| Issue::new(at.unwrap_or(site), E::TypeMismatch, ""))?;
+        let plan = compile_routines(&graph.routines).map_err(|e| e.diagnostic(site))?;
         if graph.ports.len() != plan.ports.len() || graph.boundaries.len() != plan.ports.len() {
             return Err(invalid());
         }
@@ -99,7 +98,9 @@ impl<'a> Computation<'a> {
     }
     pub fn prepare(&self, fixed: &BTreeMap<InputId, Cell>) -> Result<Prepared<'_>, Issue> {
         let image = Image::prepare(&self.plan, Limits::default())
-            .ok_or_else(|| Issue::new(self.site, E::ResourceLimit, ""))?;
+            .ok_or_else(|| Issue::new(self.site, E::ResourceLimit, ""))?
+            .precompute(&self.graph.constants)
+            .map_err(|f| failure(f, self.site, true))?;
         let ports: Vec<_> = self
             .graph
             .ports

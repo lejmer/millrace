@@ -1,7 +1,6 @@
 //! Decode external values in storage units. JSON preserves array boundaries,
 //! and exact numbers are read from their original decimal spelling.
 use millrace::{Cell, Data};
-use millrace_binder::parse_number;
 use millrace_numerics::{Array, Fault, Number as N, Rational, Shape};
 use millrace_symbols::{Domain as D, Type};
 use serde_json::Value;
@@ -10,7 +9,7 @@ fn rational(s: &str) -> Option<Rational> {
     if let Some((a, b)) = s.split_once('/') {
         Rational::new(a.parse().ok()?, b.parse().ok()?).ok()
     } else {
-        parse_number(s, 0)
+        Rational::from_decimal(s, 0)
     }
 }
 pub fn scalar(ty: &Type, s: &str) -> Option<Cell> {
