@@ -22,7 +22,6 @@ pub(crate) type Evaluate = fn(
     millrace_source::SourceSpan,
 ) -> Checked<millrace_expression_ir::routine::Data>;
 struct Binder<'a> {
-    evaluate: Evaluate,
     types: Types<'a>,
     module: &'a str,
     model: BoundModel,
@@ -116,8 +115,10 @@ pub fn bind_model<'a>(
     if n.kind() != K::Model {
         return Err(issue(n, E::TypeMismatch));
     }
+    if crate::routine::model::requires_routines(index, &id, n) {
+        return crate::routine::model::bind(index, id, n, evaluate);
+    }
     let mut b = Binder {
-        evaluate,
         types: Types::new(index),
         module,
         model: BoundModel::default(),
@@ -456,22 +457,6 @@ impl<'a> Binder<'a> {
                                 .resolve(self.module, key)
                                 .and_then(|s| self.types.index.node(&s))
                                 .ok_or_else(|| issue(first, E::Unknown))?;
-                            if function.kind() == K::Function {
-                                use millrace_expression_ir::routine::Data;
-                                use millrace_numerics::Number;
-                                let ir =
-                                    crate::routine::closed(self.types.index, self.module, n, want)?;
-                                let scalar = match (self.evaluate)(&ir, n.significant_span())? {
-                                    Data::Num(Number::Int(i)) => Scalar::Integer(i),
-                                    Data::Num(Number::Ratio(q)) => Scalar::Ratio {
-                                        numerator: q.numerator(),
-                                        denominator: q.denominator(),
-                                    },
-                                    Data::Bool(v) => Scalar::Boolean(v),
-                                    _ => return Err(issue(n, E::Unsupported)),
-                                };
-                                return self.fixed(n, scalar, ir.entries[0].result.clone());
-                            }
                             if function.kind() != K::Predicate {
                                 return Err(issue(n, E::Unsupported));
                             }

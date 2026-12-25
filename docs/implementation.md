@@ -88,9 +88,8 @@ the portable optimisation boundary before scaling it in M9.
   constants during an evaluation. The CLI and editor surface rank loss.
   `eval --evidence` prints the solve method, effective rank and squared
   residual per column. See [measurements](benchmarks/m4-frontend.md#linear-algebra).
-  The model bridge currently evaluates closed procedure calls. Calls with
-  model-dependent arguments, general generic inference, static proof
-  through indirect calls, arbitrary nonorthogonal cutoff decisions and
+  The first model bridge evaluated closed procedure calls. General generic
+  inference, arbitrary nonorthogonal cutoff decisions and
   correctly rounded transcendentals remain incomplete. The solver rejects
   uncertified ranks. The array examples and exact reference cases run with
   `cargo test --release -p millrace-numerics -p millrace-frontend -p millrace-cli`.
@@ -126,6 +125,14 @@ the portable optimisation boundary before scaling it in M9.
   arbitrarily authored IR and revision migration across package editions
   remain separate work.
 - **M4 review, contracts and demand** — The typed VM checks raw input shapes, finite values and callable signatures. Raw records require typed construction. Stack slots and retained solver evidence have separate budgets. Parameter, result, component, field and mutable local quantity boundaries retain their obligations. Function guards are sampled at entry. Static studies sample guards, enforce entry conditions, apply filters, demand per-arm results and check postconditions before returning a case. See [measurements](benchmarks/m4-frontend.md#arm-and-phase-isolation).
+- **M4 review, model calls** — Dynamic function calls and typed data
+  now use the same routine compiler as constants. The model binder
+  preserves dependencies, lazy selection and separate result contracts.
+  The VM shares a demanded definition within an activation. `run` accepts
+  array and complex inputs and exposes solve evidence. Static proofs over
+  general calls conservatively require fixed demanded values. Symbolic
+  threshold analysis is limited to the exact arithmetic graph.
+  [Probe and controls](benchmarks/m4-frontend.md#shared-model-definitions).
 - **M4.1b.1** — [Edition 1](language/README.md) now defines
   [type declarations](language/types.md), [structural units](language/quantities.md),
   aliases and re-exports, [native arrays](language/arrays.md) and

@@ -71,6 +71,7 @@ fn warnings(model: &BoundModel, study: &Study, cases: &Cases) -> Result<Vec<Issu
         for (key, read, site) in &study.records {
             let depends = match read {
                 Read::Port(i) => cases.treatment.contains_key(i),
+                Read::Output(_) if model.computation.is_some() => continue,
                 Read::Output(r) => {
                     let selection = validate_outputs(&model.ir, &[*r])
                         .map_err(|_| Issue::new(*site, E::TypeMismatch, key.as_str()))?;
@@ -175,6 +176,9 @@ pub fn run(
         Ok(report)
     };
     if let Request::Derive(variable) = study.request {
+        if model.computation.is_some() {
+            return open(report);
+        }
         if let Some(p) = selected(model, study)? {
             p.prepare_with_fixed(backend, &cases.fixed)?;
         }
@@ -216,6 +220,9 @@ pub fn run(
                     "",
                 ));
             } else if study.request == Request::Supports {
+                if model.computation.is_some() {
+                    return open(report);
+                }
                 let Some(points) = threshold::partition(model, study, &point, axis, budget.steps)?
                 else {
                     return open(report);

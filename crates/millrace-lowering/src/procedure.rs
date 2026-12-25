@@ -20,6 +20,7 @@ pub fn lower_procedures(checked: Checked<'_>) -> ProcedurePlan {
         })
         .collect();
     ProcedurePlan {
+        ports: ir.ports.clone(),
         routines,
         roots: ir.roots.clone(),
     }

@@ -1,6 +1,7 @@
 //! Headless compiler entry point.
 mod command;
 mod driver;
+mod input;
 mod report;
 mod run;
 

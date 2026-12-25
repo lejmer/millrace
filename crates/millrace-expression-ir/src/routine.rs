@@ -94,6 +94,8 @@ pub enum Operation {
         arguments: Box<[Slot]>,
     },
     Constant(usize),
+    /// Immutable port in the enclosing model activation.
+    Port(usize),
     Sequence(Box<[Slot]>),
     Record(Box<[Slot]>),
     Array(millrace_numerics::Shape, Domain, Box<[Slot]>),
@@ -132,6 +134,7 @@ pub struct Routine {
 }
 #[derive(Clone, Debug, Default)]
 pub struct Routines {
+    pub ports: Vec<Type>,
     pub entries: Vec<Routine>,
     pub roots: Vec<(String, usize)>,
 }

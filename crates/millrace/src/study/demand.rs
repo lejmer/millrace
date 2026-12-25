@@ -69,7 +69,8 @@ pub(super) fn compile<'a>(
         .chain([Phase::Result])
         .chain(conditions(true));
     let paired = !cases.treatment.is_empty();
-    let separate = paired && model.contracts.iter().any(|c| c.fixed);
+    let separate =
+        paired && (model.computation.is_some() || model.contracts.iter().any(|c| c.fixed));
     let mut keys = BTreeMap::new();
     let mut programs = vec![];
     let stages = phases

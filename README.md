@@ -41,6 +41,12 @@ The compiler warns about rank loss at the solve operator. The portfolio
 is worth 8000 öre. The procedural example returns 12 through a function
 argument, a loop and an early return.
 
+`run` accepts JSON arrays for vectors, nested rows for matrices and
+`[real,imag]` for complex components. Quote fractional components inside
+JSON, for example `'b=["1/3",2]'`. Use `--evidence` with `run` or `eval`
+to inspect rank, method and squared residuals. Use `--out NAME` to demand
+just one output and its applicable checks.
+
 Run the studies in the same source file with `millrace study FILE NAME`.
 For example,
 

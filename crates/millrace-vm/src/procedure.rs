@@ -7,7 +7,7 @@ use millrace_expression_ir::routine::{Data as V, Operation as Op};
 use millrace_numerics::{Array, Fault, Number, Shape, Solution, SolveBudget};
 use millrace_source::SourceSpan;
 use millrace_symbols::{Axis, Type};
-use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 #[derive(Debug)]
 pub struct Failure {
@@ -22,6 +22,7 @@ pub enum Cause {
     Limit,
     Invalid,
     ConstantCycle,
+    MissingPort(usize),
 }
 impl From<Fault> for Cause {
     fn from(f: Fault) -> Self {
@@ -55,14 +56,35 @@ impl Default for Limits {
         }
     }
 }
+/// Immutable verified instructions. Each worker owns its own storage.
+#[derive(Clone)]
+pub struct Image<'p> {
+    code: Arc<Verified<'p>>,
+    limits: Limits,
+}
+impl<'p> Image<'p> {
+    pub fn prepare(plan: &'p ProcedurePlan, limits: Limits) -> Option<Self> {
+        let code = verify_procedures(emit_procedures(plan, limits.instructions)?)?;
+        Some(Self {
+            code: Arc::new(code),
+            limits,
+        })
+    }
+    pub fn worker(&self) -> Machine<'p> {
+        Machine::worker_for(self.code.clone(), self.limits)
+    }
+}
 pub struct Machine<'p> {
-    code: Verified<'p>,
+    code: Arc<Verified<'p>>,
     limits: Limits,
     registers: Vec<Option<V>>,
     frames: Vec<Frame>,
     loops: Vec<Counter>,
-    constants: BTreeMap<usize, V>,
-    active: BTreeSet<usize>,
+    // Zero = absent, one = active. Other values index the packed cache.
+    positions: Vec<usize>,
+    touched: Vec<usize>,
+    constants: Vec<V>,
+    evidence_remaining: usize,
     pub evidence: Vec<(SourceSpan, Solution)>,
 }
 struct Frame {
@@ -136,39 +158,98 @@ fn external(plan: &ProcedurePlan, t: &Type, v: &V, depth: usize) -> Result<(), C
 }
 impl<'p> Machine<'p> {
     pub fn prepare(plan: &'p ProcedurePlan, limits: Limits) -> Option<Self> {
-        let code = verify_procedures(emit_procedures(plan, limits.instructions)?)?;
-        Some(Self {
+        Some(Image::prepare(plan, limits)?.worker())
+    }
+    fn reset(&mut self) {
+        self.registers.clear();
+        self.frames.clear();
+        self.loops.clear();
+        for index in self.touched.drain(..) {
+            self.positions[index] = 0;
+        }
+        self.constants.clear();
+        self.evidence.clear();
+        self.evidence_remaining = self.limits.evidence_entries;
+    }
+    fn worker_for(code: Arc<Verified<'p>>, limits: Limits) -> Self {
+        Self {
+            positions: vec![0; code.code().routines.len()],
             code,
             limits,
             registers: Vec::new(),
             frames: Vec::new(),
             loops: Vec::new(),
-            constants: BTreeMap::new(),
-            active: BTreeSet::new(),
+            constants: Vec::new(),
+            touched: Vec::new(),
+            evidence_remaining: limits.evidence_entries,
             evidence: Vec::new(),
-        })
+        }
     }
     pub fn evaluate(&mut self, entry: usize, args: &[V]) -> Result<V, Failure> {
-        self.registers.clear();
-        self.frames.clear();
-        self.loops.clear();
-        self.active.clear();
-        self.constants.clear();
-        self.evidence.clear();
+        self.reset();
         let mut site = None;
-        self.run(entry, args, &mut site).map_err(|cause| {
-            self.evidence.clear();
-            Failure { site, cause }
-        })
-    }
-    fn run(&mut self, entry: usize, args: &[V], site: &mut Option<SourceSpan>) -> Result<V, Cause> {
-        let code = self.code.code();
         let mut work = self.limits.work;
+        self.run(entry, args, &[], &mut work, &mut site)
+            .map_err(|cause| {
+                self.evidence.clear();
+                Failure { site, cause }
+            })
+    }
+    /// Evaluate a sequence of selected definitions against a single immutable
+    /// snapshot. Cache definitions only within this activation. A failure
+    /// drops every provisional result, including solve evidence.
+    pub fn activate(&mut self, entries: &[usize], ports: &[Option<V>]) -> Result<Vec<V>, Failure> {
+        let mut values = Vec::with_capacity(entries.len());
+        self.activate_into(entries, ports, &mut values)?;
+        Ok(values)
+    }
+    pub fn activate_into(
+        &mut self,
+        entries: &[usize],
+        ports: &[Option<V>],
+        values: &mut Vec<V>,
+    ) -> Result<(), Failure> {
+        self.reset();
+        values.clear();
+        let mut remaining = self.limits.work;
+        for &id in entries {
+            if let Some(&pos) = self.positions.get(id)
+                && pos >= 2
+            {
+                values.push(self.constants[pos - 2].clone());
+                continue;
+            }
+            let mut site = None;
+            match self.run(id, &[], ports, &mut remaining, &mut site) {
+                Ok(v) => {
+                    self.positions[id] = self.constants.len() + 2;
+                    self.touched.push(id);
+                    self.constants.push(v.clone());
+                    values.push(v);
+                }
+                Err(cause) => {
+                    values.clear();
+                    self.reset();
+                    return Err(Failure { site, cause });
+                }
+            }
+        }
+        Ok(())
+    }
+    fn run(
+        &mut self,
+        entry: usize,
+        args: &[V],
+        ports: &[Option<V>],
+        work: &mut usize,
+        site: &mut Option<SourceSpan>,
+    ) -> Result<V, Cause> {
+        let code = self.code.code();
         let charge = |w: &mut usize| -> Result<(), Cause> {
             *w = w.checked_sub(1).ok_or(Cause::Limit)?;
             Ok(())
         };
-        charge(&mut work)?;
+        charge(work)?;
         let root = code.plan.routines.get(entry).ok_or(Cause::Invalid)?;
         if self.limits.depth == 0 || root.parameters.len() != args.len() {
             return Err(Cause::Invalid);
@@ -176,7 +257,7 @@ impl<'p> Machine<'p> {
         if root.slots.len() > self.limits.registers {
             return Err(Cause::Limit);
         }
-        let mut evidence_remaining = self.limits.evidence_entries;
+        let evidence_remaining = &mut self.evidence_remaining;
         self.registers.resize(root.slots.len(), None);
         for (i, v) in args.iter().enumerate() {
             external(code.plan, &root.slots[i], v, self.limits.depth.min(128))?;
@@ -217,8 +298,8 @@ impl<'p> Machine<'p> {
                         return Ok(value);
                     }
                     if frame.constant {
-                        self.active.remove(&frame.id);
-                        self.constants.insert(frame.id, value.clone());
+                        self.positions[frame.id] = self.constants.len() + 2;
+                        self.constants.push(value.clone());
                     }
                     self.registers[frame.destination] = Some(value)
                 }
@@ -265,7 +346,7 @@ impl<'p> Machine<'p> {
                         self.loops.pop();
                         continue;
                     }
-                    charge(&mut work)?;
+                    charge(work)?;
                     let value = if end.is_some() {
                         V::Num(Number::Int(current))
                     } else {
@@ -289,6 +370,15 @@ impl<'p> Machine<'p> {
                     };
                     let value = match op {
                         Op::Literal(v) => v.clone(),
+                        Op::Port(port) => {
+                            let v = ports
+                                .get(*port)
+                                .and_then(Option::as_ref)
+                                .ok_or(Cause::MissingPort(*port))?;
+                            let ty = code.plan.ports.get(*port).ok_or(Cause::Invalid)?;
+                            external(code.plan, ty, v, self.limits.depth.min(128))?;
+                            v.clone()
+                        }
                         Op::Copy(i) => read(*i)?.clone(),
                         Op::Call { .. } | Op::Constant(_) => {
                             let (id, params, constant) = match op {
@@ -299,12 +389,18 @@ impl<'p> Machine<'p> {
                                     (*id, arguments.as_ref(), false)
                                 }
                                 Op::Constant(id) => {
-                                    if let Some(cached) = self.constants.get(id) {
-                                        self.registers[dst] = Some(cached.clone());
-                                        continue;
-                                    }
-                                    if !self.active.insert(*id) {
-                                        return Err(Cause::ConstantCycle);
+                                    let pos = self.positions.get_mut(*id).ok_or(Cause::Invalid)?;
+                                    match *pos {
+                                        0 => {
+                                            *pos = 1;
+                                            self.touched.push(*id);
+                                        }
+                                        1 => return Err(Cause::ConstantCycle),
+                                        k => {
+                                            self.registers[dst] =
+                                                Some(self.constants[k - 2].clone());
+                                            continue;
+                                        }
                                     }
                                     (*id, &[][..], true)
                                 }
@@ -318,7 +414,7 @@ impl<'p> Machine<'p> {
                             if self.frames.len() >= self.limits.depth {
                                 return Err(Cause::Limit);
                             }
-                            charge(&mut work)?;
+                            charge(work)?;
                             let base = self.registers.len();
                             if next.slots.len() > self.limits.registers - base {
                                 return Err(Cause::Limit);
@@ -375,7 +471,7 @@ impl<'p> Machine<'p> {
                                 *dst = read(*slot)?
                             }
                             apply(*op, &operands[..a.len()], *d, self.limits.solve, |e| {
-                                evidence_remaining = evidence_remaining
+                                *evidence_remaining = evidence_remaining
                                     .checked_sub(1)
                                     .and_then(|n| n.checked_sub(e.residual_squared.len()))
                                     .and_then(|n| n.checked_sub(e.value.shape().count().ok()?))

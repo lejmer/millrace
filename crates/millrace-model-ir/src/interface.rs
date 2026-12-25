@@ -7,6 +7,9 @@ use millrace_symbols::{ScalarValue as Scalar, Type as T};
 use std::collections::BTreeMap as Map;
 #[derive(Debug, Default)]
 pub struct BoundModel {
+    /// General pure definitions. Exact scalar selections may instead use
+    /// the arithmetic graph for vector execution and symbolic derivation.
+    pub computation: Option<Box<Computation>>,
     pub ir: ModelIr,
     pub port_sites: Map<InputId, SourceSpan>,
     pub ports: Map<String, (InputId, T)>,
@@ -38,4 +41,15 @@ pub struct Premise {
     pub revision: u32,
     pub origin: Option<String>,
     pub rationale: Option<String>,
+}
+
+#[derive(Debug, Default)]
+pub struct Computation {
+    pub routines: millrace_expression_ir::routine::Routines,
+    pub entries: Map<RootId, usize>,
+    pub defaults: Map<InputId, millrace_expression_ir::routine::Data>,
+    pub ports: Vec<InputId>,
+    pub boundaries: Vec<usize>,
+    pub before: usize,
+    pub after: usize,
 }

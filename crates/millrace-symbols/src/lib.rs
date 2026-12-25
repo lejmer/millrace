@@ -13,4 +13,4 @@ mod measure;
 pub use measure::{Axis, Basis, Domain, Inputs, Measure, Type};
 mod scope;
 pub use scope::{LocalScope, LocalSymbol};
-pub use scope::{ModuleScopes, Parameters, Scope, Symbol, TypeInstances};
+pub use scope::{MemberScope, ModuleScopes, Parameters, Scope, Symbol, TypeInstances};

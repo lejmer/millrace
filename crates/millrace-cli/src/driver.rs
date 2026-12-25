@@ -79,20 +79,8 @@ pub fn execute(w: &mut Workspace, command: Command, out: &mut impl Write) -> Res
             load(w, paths(input))?;
             let module = &entry(w);
             let result = w.evaluate_with_evidence(module, &name)?;
-            reports.extend(millrace_frontend::warnings(&result.solves));
             writeln!(out, "{name} = {}", result.value)?;
-            if evidence {
-                for (_, solution) in result.solves {
-                    writeln!(
-                        out,
-                        "{:?} v1  {} × {}  rank = {}",
-                        solution.method, solution.shape.0, solution.shape.1, solution.rank
-                    )?;
-                    for (i, squared) in solution.residual_squared.iter().enumerate() {
-                        writeln!(out, "residual_squared[{i}] = {squared}")?
-                    }
-                }
-            }
+            reports.extend(run::solves(out, &result.solves, evidence)?);
         }
         Command::Fmt { file } => {
             open(w, 0, &file)?;
@@ -127,11 +115,12 @@ pub fn execute(w: &mut Workspace, command: Command, out: &mut impl Write) -> Res
             publish(&destination, |file| w.emit_package(file))
                 .map_err(Problem::file(&destination))?
         }
-        Command::Inspect(selection) => select(w, selection, None, out)?,
+        Command::Inspect(selection) => reports.extend(select(w, selection, None, false, out)?),
         Command::Run {
             selection,
             bindings,
-        } => select(w, selection, Some(bindings), out)?,
+            evidence,
+        } => reports.extend(select(w, selection, Some(bindings), evidence, out)?),
     }
     out.flush()?;
     Ok(reports.into_iter().collect())
@@ -207,8 +196,9 @@ fn select(
     w: &mut Workspace,
     selection: Selection,
     bindings: Option<Vec<Binding>>,
+    evidence: bool,
     out: &mut impl Write,
-) -> Result<()> {
+) -> Result<Vec<Issue>> {
     load(w, paths(selection.input))?;
     let index = w.index(&|| false).unwrap();
     let (module, tree) = index
@@ -243,6 +233,7 @@ fn select(
         site,
         bindings.as_deref(),
         selection.output.as_deref(),
+        evidence,
         out,
     )
 }

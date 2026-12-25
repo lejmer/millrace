@@ -9,20 +9,20 @@ use millrace_runtime::{Activation, SingleError};
 use millrace_symbols::BindingSource;
 use std::collections::BTreeMap;
 
-pub struct ModelProgram<'model> {
+pub struct ScalarProgram<'model> {
     model: &'model BoundModel,
     site: SourceSpan,
     outputs: ExecutionPlan,
     tests: Vec<(&'model Condition, ExecutionPlan)>,
 }
-pub struct PreparedActivation<'a> {
+pub struct ScalarActivation<'a> {
     model: &'a BoundModel,
     site: SourceSpan,
     outputs: Activation<'a>,
     tests: Vec<(&'a Condition, Activation<'a>)>,
     proven: BTreeMap<InputId, Cell>,
 }
-impl<'model> ModelProgram<'model> {
+impl<'model> ScalarProgram<'model> {
     pub fn compile(
         model: &'model BoundModel,
         roots: &[RootId],
@@ -49,16 +49,13 @@ impl<'model> ModelProgram<'model> {
     pub fn plan(&self) -> &ExecutionPlan {
         &self.outputs
     }
-    pub fn prepare(&self, backend: &dyn Backend) -> Result<PreparedActivation<'_>, Issue> {
-        self.prepare_with_fixed(backend, &BTreeMap::new())
-    }
     /// Prove obligations against a run configuration. Retain the actual values
     /// used by proofs so a caller cannot silently reuse them after an edit.
     pub fn prepare_with_fixed(
         &self,
         backend: &dyn Backend,
         fixed: &BTreeMap<InputId, Cell>,
-    ) -> Result<PreparedActivation<'_>, Issue> {
+    ) -> Result<ScalarActivation<'_>, Issue> {
         let mut proven = BTreeMap::new();
         let outputs = Activation::prepare(&self.outputs, backend)
             .map_err(|e| failure(self.model, self.site, e))?;
@@ -96,7 +93,7 @@ impl<'model> ModelProgram<'model> {
             }
             tests.push((*c, test))
         }
-        Ok(PreparedActivation {
+        Ok(ScalarActivation {
             model: self.model,
             site: self.site,
             outputs,
@@ -105,15 +102,9 @@ impl<'model> ModelProgram<'model> {
         })
     }
 }
-impl PreparedActivation<'_> {
-    pub fn evaluate(
-        &self,
-        inputs: &BTreeMap<InputId, Cell>,
-    ) -> Result<BTreeMap<RootId, Cell>, Issue> {
-        self.worker().evaluate(inputs)
-    }
-    pub fn worker(&self) -> ActivationWorker<'_> {
-        ActivationWorker {
+impl ScalarActivation<'_> {
+    pub fn worker(&self) -> ScalarWorker<'_> {
+        ScalarWorker {
             model: self.model,
             site: self.site,
             proven: &self.proven,
@@ -122,14 +113,14 @@ impl PreparedActivation<'_> {
         }
     }
 }
-pub struct ActivationWorker<'a> {
+pub struct ScalarWorker<'a> {
     model: &'a BoundModel,
     site: SourceSpan,
     proven: &'a BTreeMap<InputId, Cell>,
     outputs: millrace_runtime::SingleWorker<'a>,
     tests: Vec<(&'a Condition, millrace_runtime::SingleWorker<'a>)>,
 }
-impl ActivationWorker<'_> {
+impl ScalarWorker<'_> {
     pub fn evaluate(
         &mut self,
         inputs: &BTreeMap<InputId, Cell>,
@@ -208,4 +199,20 @@ pub fn default_inputs(m: &BoundModel) -> Result<BTreeMap<InputId, Cell>, Issue> 
             Ok((id, millrace_experiments::cases::cell(v, m.port_sites[&id])?))
         })
         .collect()
+}
+impl ScalarWorker<'_> {
+    pub(super) fn values(
+        &mut self,
+        inputs: &BTreeMap<InputId, crate::Data>,
+    ) -> Result<BTreeMap<RootId, crate::Data>, Issue> {
+        let cells = inputs
+            .iter()
+            .map(|(&id, v)| Ok((id, crate::selection::cell(v, self.site)?)))
+            .collect::<Result<_, Issue>>()?;
+        Ok(self
+            .evaluate(&cells)?
+            .into_iter()
+            .map(|(k, v)| (k, crate::selection::data(v)))
+            .collect())
+    }
 }
