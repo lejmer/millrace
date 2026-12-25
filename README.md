@@ -5,11 +5,12 @@ Rust engine for analysing and simulating them. The research question is how
 local decisions, contracts and constraints interact across markets to produce
 observable behaviour.
 
-Today, models are written through the Rust API. The [language design](docs/design/language.md)
-calls for a textual language in which researchers can read, edit and run
-the same models that a visual editor or hypothesis generator produces.
-All frontends share one semantic IR and one set of economic rules.
-The textual frontend is planned after the proof of concept.
+Today, models run through the Rust API. The [language design](docs/design/language.md)
+defines one semantic IR and one set of economic rules for every frontend.
+The [textual syntax draft](docs/design/syntax.md) includes a
+[complete research program](docs/design/syntax.md#a-complete-research-program)
+showing how a researcher could write the fund model and test a hypothesis.
+The textual frontend is still in design.
 
 **[M1–M3 are complete](docs/implementation.md#m35-verification).**
 The proof of concept derives when a fund submits an order, identifies
