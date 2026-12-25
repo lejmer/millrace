@@ -693,3 +693,23 @@ fn loan_discharge_survives_expiry_but_increasing_exposure_does_not() {
     assert_eq!(r.advance(3, &mut ()).unwrap_err().fault, Fault::Provider);
     assert_eq!(r.exposure(0), Some((0, 4, 100)));
 }
+
+#[test]
+fn untraced_solutions_retain_only_the_current_vector() {
+    let mut s = exchange();
+
+    s.retention = millrace::dynamics::Retention::Required { archive: vec![], trace: false };
+    s.market.problems.push(system());
+
+    for tick in 1..=12 {
+        instruction(&mut s, tick, 3, Op::Solve { problem: 0 })
+    }
+
+    let p = compile_scenario(s).unwrap();
+    let r = run(&p, 12);
+
+    assert_eq!(r.market().solution(0).unwrap(), [97, 6]);
+    assert_eq!(r.market().solutions.len(), 2);
+    assert_eq!(r.market().events.len(), 1);
+    assert!(r.trace().is_empty());
+}

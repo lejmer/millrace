@@ -450,12 +450,12 @@ impl Batch {
         Ok(())
     }
 
-    pub fn commit(&mut self, data: &mut Snapshot, queue: &mut Queue, due: &mut Vec<Delivery>) {
+    pub fn commit(&mut self, plan: &DynamicPlan, data: &mut Snapshot, queue: &mut Queue, due: &mut Vec<Delivery>) {
         data.last = Some(due[0].at);
         data.sequence += 1;
         data.same_time += 1;
         self.ledger.commit(&mut data.cash, &mut data.posted, &mut data.resources);
-        self.market.commit(&mut data.market, due[0].at);
+        self.market.commit(&mut data.market, due[0].at, plan.trace);
 
         for (&slot, &v) in &self.writes {
             data.state[slot as usize] = v
@@ -480,16 +480,16 @@ impl Batch {
         for &i in &self.visible {
             let e = &mut due[i];
 
-            let history = &mut data.history[e.route as usize];
-
-            if history.capacity() == 0 {
-                history.reserve_exact(1)
-            }
-
-            history.push(Delivery { fields: std::mem::take(&mut e.fields), ..*e });
+            data.expirations
+                .commit(&mut data.history[e.route as usize], plan.routes[e.route as usize].history, e);
         }
 
+        data.expirations.advance(plan, &mut data.history, data.tick);
         due.clear();
+
+        if !plan.trace {
+            return;
+        }
 
         for r in self.records.drain(..) {
             data.trace.push(r)

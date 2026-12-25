@@ -72,14 +72,26 @@ fn main() {
     assert_eq!(r.balances(), [3000, 15000, 6000]);
 
     for n in [1024, 16384, 65536] {
-        let authored = series(n);
+        let mut authored = series(n);
+        let bounded = std::env::var_os("MILLRACE_BENCH_REQUIRED").is_some();
+
+        if bounded {
+            authored.retention = millrace::dynamics::Retention::Required { archive: vec![], trace: false };
+        }
+
         let all = Region::new(ALLOCATOR);
         let plan = measure("compile_scenario", n, || compile_scenario(authored.clone()).unwrap());
         let mut r = measure("prepare", n, || Run::new(&plan).unwrap());
 
         measure("first", n, || r.advance(0, &mut ()).unwrap());
         measure("drain", n, || r.advance(n, &mut ()).unwrap());
-        assert_eq!(r.trace().len() as u64, 2 * n);
+
+        if bounded {
+            assert!(r.trace().is_empty());
+            assert_eq!(r.retained_deliveries(0), Some(2));
+        } else {
+            assert_eq!(r.trace().len() as u64, 2 * n);
+        }
 
         let bytes = measure("save", n, || r.checkpoint().unwrap());
         let recovered = measure("restore", n, || Run::restore(&plan, &bytes).unwrap());

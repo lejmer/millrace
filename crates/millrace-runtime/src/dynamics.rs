@@ -3,6 +3,7 @@
 mod batch;
 mod checkpoint;
 mod flow;
+mod history;
 mod queue;
 mod trace;
 mod view;
@@ -82,7 +83,9 @@ struct Snapshot {
     resources: millrace_accounting::market::Resources,
     cash: Vec<i64>,
     posted: Vec<bool>,
-    history: Vec<Vec<Delivery>>,
+    history: Vec<history::Inbox>,
+    #[serde(skip)]
+    expirations: history::Expirations,
     flows: Vec<Flow>,
     evidence: Evidence,
     trace: trace::Log,
@@ -135,7 +138,8 @@ impl<'a> Run<'a> {
                 market: millrace_markets::State::new(&plan.market),
                 cash: plan.accounts.iter().map(|a| a.opening).collect(),
                 posted: vec![false; plan.claims.len()],
-                history: vec![vec![]; plan.routes.len()],
+                history: vec![Default::default(); plan.routes.len()],
+                expirations: Default::default(),
                 flows: solver.initial(plan)?,
                 evidence: Evidence::default(),
                 trace: Default::default(),
@@ -230,10 +234,14 @@ impl<'a> Run<'a> {
         self.data.flows.get(id as usize).map(|p| p.value)
     }
 
-    pub fn inbox(&self, recipient: u32, route: u32) -> Result<&[Delivery], Fault> {
+    pub fn retained_deliveries(&self, route: u32) -> Option<usize> {
+        self.data.history.get(route as usize).map(|h| h.len())
+    }
+
+    pub fn inbox(&self, recipient: u32, route: u32) -> Result<&std::collections::VecDeque<Delivery>, Fault> {
         let r = self.plan.routes.get(route as usize).ok_or(Fault::Missing)?;
 
-        if r.recipient != recipient {
+        if r.recipient != recipient || !r.history.archive {
             return Err(Fault::Access);
         }
 
@@ -310,7 +318,7 @@ impl<'a> Run<'a> {
                 return Err(failure);
             }
 
-            self.batch.commit(&mut self.data, &mut self.queue, &mut self.due);
+            self.batch.commit(self.plan, &mut self.data, &mut self.queue, &mut self.due);
 
             return Ok(progress);
         }

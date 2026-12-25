@@ -377,13 +377,15 @@ impl Run<'_> {
                 fields: Payload::new(),
             });
 
-            self.data.trace.push(Record {
-                at,
-                sequence: self.data.sequence,
-                route: g.route,
-                delivery: id,
-                outcome: Outcome::Crossing(i as u32),
-            });
+            if self.plan.trace {
+                self.data.trace.push(Record {
+                    at,
+                    sequence: self.data.sequence,
+                    route: g.route,
+                    delivery: id,
+                    outcome: Outcome::Crossing(i as u32),
+                });
+            }
         }
 
         Ok(())
@@ -482,6 +484,7 @@ impl Run<'_> {
         accept(progress)?;
 
         self.data.tick = start + step;
+        self.data.expirations.advance(self.plan, &mut self.data.history, self.data.tick);
         self.data.same_time = 0;
         self.data.sequence = sequence;
         self.data.evidence.monitored_on_grid |= grid;

@@ -98,9 +98,12 @@ impl Trial {
         self.book.reset(&old.book);
     }
 
-    pub fn commit(&mut self, s: &mut State, at: Time) {
+    pub fn commit(&mut self, s: &mut State, at: Time, trace: bool) {
         self.book.commit(&mut s.book);
-        s.solutions.append(&mut self.solutions);
+
+        if trace {
+            s.solutions.append(&mut self.solutions);
+        }
 
         for (&venue, &end) in &self.cleared {
             for &id in &s.by_venue[venue][s.cursor[venue]..end] {
@@ -115,9 +118,36 @@ impl Trial {
             s.trades.push(trade);
         }
 
-        for event in self.events.drain(..) {
-            if let Decision::Solution { problem, .. } = event.decision {
-                s.latest[problem as usize] = Some(s.events.len())
+        let base = s.solutions.len();
+
+        for mut event in self.events.drain(..) {
+            if let Decision::Solution { problem, ref mut values, .. } = event.decision {
+                let latest = &mut s.latest[problem as usize];
+
+                if !trace {
+                    // Each problem has fixed arity. Retain its current vector only.
+                    let range = values.start - base..values.end - base;
+
+                    if let Some(i) = *latest {
+                        let Decision::Solution { values: old, .. } = &s.events[i].decision else {
+                            unreachable!()
+                        };
+
+                        s.solutions[old.clone()].copy_from_slice(&self.solutions[range]);
+                        *values = old.clone();
+                        s.events[i] = event;
+                        continue;
+                    }
+
+                    let start = s.solutions.len();
+
+                    s.solutions.extend_from_slice(&self.solutions[range]);
+                    *values = start..s.solutions.len();
+                }
+
+                *latest = Some(s.events.len())
+            } else if !trace {
+                continue;
             }
 
             s.events.push(event);

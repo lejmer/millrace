@@ -111,7 +111,7 @@ impl<'a> Run<'a> {
         }
 
         for (i, past) in data.history.iter().enumerate() {
-            if !past.is_sorted_by_key(|e| (e.at, e.precedence))
+            if !past.iter().is_sorted_by_key(|e| (e.at, e.precedence))
                 || past
                     .iter()
                     .any(|e| !valid(e) || e.route as usize != i || Some(e.at) > data.last)
@@ -129,9 +129,14 @@ impl<'a> Run<'a> {
         }
 
         for inbox in &mut data.history {
-            trim_log(inbox)
+            let spare = inbox.capacity() - inbox.len();
+
+            if spare > inbox.len() / 2 && spare.saturating_mul(size_of::<Delivery>()) >= 1024 * 1024 {
+                inbox.shrink_to_fit();
+            }
         }
 
+        data.expirations = super::history::Expirations::rebuild(plan, &data.history);
         trim_log(&mut data.market.events);
         trim_log(&mut data.market.trades);
 

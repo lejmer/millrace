@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 #[serde(deny_unknown_fields)]
 pub struct ScenarioIr {
     #[serde(default)]
+    pub retention: Retention,
+    #[serde(default)]
     pub market: crate::market::MarketIr,
     pub revision: u64,
     pub ticks_per_second: u32,
@@ -134,4 +136,17 @@ pub struct ActivationIr {
     pub boundaries: Vec<BoundaryIr>,
     pub handlers: Vec<HandlerIr>,
     pub outputs: Map<String, usize>,
+}
+
+/// Full history is the default research contract. Required keeps the
+/// dependencies inferred by lowering plus explicitly archived inboxes.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum Retention {
+    #[default]
+    Full,
+    Required {
+        archive: Vec<u32>,
+        trace: bool,
+    },
 }
