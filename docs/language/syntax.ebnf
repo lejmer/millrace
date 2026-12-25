@@ -1,82 +1,202 @@
-program = "module" path ";" { import } { declaration } ;
-path = identifier { "." identifier } ;
-import = "using" path ";" ;
-declaration = [ "export" ] ( identity | constant | function | predicate
-            | model | event | mechanism | scenario | study ) ;
-identity = "currency" identifier [ "(" integer ")" ] ";" | "asset" identifier ";" ;
-constant = "const" identifier ":" type "=" expression ";" ;
+program        = "module" path ";" { import } { declaration } ;
+path           = identifier { "." identifier } ;
+import         = "using" path ";" ;
 
-type = path [ "<" type { "," type } [ "," ] ">" ]
-     | "[" type "]" | "func" "(" [ signature-list ] ")" "->" type ;
+declaration    = [ "export" ]
+                 ( identity
+                 | constant
+                 | function
+                 | predicate
+                 | model
+                 | event
+                 | mechanism
+                 | scenario
+                 | study
+                 )
+               ;
+
+identity       = "currency" identifier [ "(" integer ")" ] ";"
+               | "asset" identifier ";"
+               ;
+
+constant       = "const" identifier ":" type "=" expression ";" ;
+
+type           = path [ "<" type { "," type } [ "," ] ">" ]
+               | "[" type "]"
+               | "func" "(" [ signature-list ] ")" "->" type
+               ;
+
 signature-list = signature-item { "," signature-item } [ "," ] ;
 signature-item = [ "pos" ] identifier ":" type ;
-parameters = "(" [ parameter { "," parameter } [ "," ] ] ")" ;
-parameter = signature-item [ "=" expression ] ;
-function = "func" identifier parameters "->" type contracts
-           ( "=" expression ";" | block ) ;
-predicate = "pred" identifier parameters "=" expression ";" ;
-contracts = { obligation | guarded } ;
-obligation = ( [ "static" ] "requires" | "ensures" ) "(" expressions ")" ;
-guarded = "when" "(" expression ")" "{" obligation { obligation } "}" ;
 
-model = "model" identifier contracts "{" { member } "}" ;
-member = port | definition | output | premise | instance | constant
-       | state | driver ;
-port = "in" identifier ":" type ";"
-     | "param" identifier ":" type [ "=" expression ] ";"
-     | "obs" identifier ":" type [ "from" path [ "delay" duration ] ] ";" ;
-definition = "def" identifier [ ":" type ] "=" expression ";" ;
-output = "out" identifier ":" type [ "=" expression ] contracts ";" ;
-instance = "model" identifier ":" path ";" ;
-premise = { metadata } [ category ] "premise" identifier "=" expression ";" ;
-metadata = "@" identifier "(" ( string | integer ) ")" ;
-category = "initial" | "behavioural" | "scenario" | "institutional" | "observation" ;
+parameters     = "(" [ parameter { "," parameter } [ "," ] ] ")" ;
+parameter      = signature-item [ "=" expression ] ;
 
-block = "{" { statement } "}" ;
-statement = local | assignment | branch | loop | "return" expression ";" ;
-local = "let" [ "mut" ] identifier [ ":" type ] "=" expression ";" ;
-assignment = identifier ( "=" | "+=" | "-=" | "*=" | "/=" ) expression ";" ;
-branch = "if" expression block [ "else" ( block | branch ) ] ;
-loop = "for" identifier "in" expression [ range-op expression ] block ;
-range-op = ".." | "..=" ;
+function       = "func" identifier parameters "->" type contracts
+                 ( "=" expression ";"
+                 | block
+                 )
+               ;
 
-expression = "if" expression "then" expression "else" expression | disjunction ;
-disjunction = conjunction { "||" conjunction } ;
-conjunction = comparison { "&&" comparison } ;
-comparison = sum [ ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) sum ] ;
-sum = product { ( "+" | "-" ) product } ;
-product = unary { ( "*" | "/" ) unary } ;
-unary = ( "-" | "!" ) unary | postfix ;
-postfix = primary { "." identifier | "[" expression "]" | arguments } ;
-primary = identifier | "true" | "false" | integer | decimal | "result"
-        | "baseline" | "treatment" | "(" expression ")"
-        | "[" [ expressions ] "]" ;
-expressions = expression { "," expression } [ "," ] ;
-arguments = "(" [ argument { "," argument } [ "," ] ] ")" ;
-argument = [ identifier "=" ] expression ;
+predicate      = "pred" identifier parameters "=" expression ";" ;
 
-scenario = "scenario" identifier contracts "{" { background } "}" ;
-background = import | instance | binding | premise | definition ;
-binding = "bind" path "=" expression ";" ;
-study = ( "expt" | "query" | "hyp" ) identifier contracts "{" { study-item } "}" ;
-study-item = background | domain | intervention | request
-           | "given" expression ";" | "expect" expression ";"
-           | "candidate" path ";" | "target" expression ";" ;
-domain = "domain" path "in" ( "{" expressions "}" | expression range-op expression ) ";" ;
-intervention = "intervene" path "{" arm arm "}" ;
-arm = ( "baseline" | "treatment" ) "=" expression ";" ;
-request = "record" path ";" | "derive" path ";" | "prove" ";"
-        | "find" ( "minimal" "supports" | "counterexample" ) ";"
-        | "explain" ( "difference" | "derivation" | "counterexamples" ) ";" ;
+contracts      = { obligation | guarded } ;
+obligation     = ( [ "static" ] "requires" | "ensures" ) "(" expressions ")" ;
+guarded        = "when" "(" expression ")" "{" obligation { obligation } "}" ;
 
-event = "event" identifier "{" field { field } "}" ;
-field = identifier ":" type ";" ;
-state = "state" identifier ":" type "=" expression ";" ;
-driver = "driver" identifier ":" path arguments ";" ;
-duration = integer ( "seconds" | "minutes" | "hours" ) ;
-mechanism = "mechanism" identifier contracts "{" { mechanism-item } "}" ;
-mechanism-item = member | "on" identifier ":" path ";" | effect
-               | "at" clock "{" effect { effect } "}" ;
-effect = "check" path ";" | "transfer" "(" posting { "," posting } [ "," ] ")" ";"
-       | "next" identifier "=" expression ";" ;
-posting = ( "from" | identifier ) "=" expression ;
+model          = "model" identifier contracts "{" { member } "}" ;
+
+member         = port
+               | definition
+               | output
+               | premise
+               | instance
+               | constant
+               | state
+               | driver
+               ;
+
+port           = "in" identifier ":" type ";"
+               | "param" identifier ":" type [ "=" expression ] ";"
+               | "obs" identifier ":" type
+                     [ "from" path [ "delay" duration ] ] ";"
+               ;
+
+definition     = "def" identifier [ ":" type ] "=" expression ";" ;
+output         = "out" identifier ":" type [ "=" expression ] contracts ";" ;
+instance       = "model" identifier ":" path ";" ;
+
+premise        = { metadata } [ category ]
+                 "premise" identifier "=" expression ";"
+               ;
+
+metadata       = "@" identifier "(" ( string | integer ) ")" ;
+
+category       = "initial"
+               | "behavioural"
+               | "scenario"
+               | "institutional"
+               | "observation"
+               ;
+
+block          = "{" { statement } "}" ;
+
+statement      = local
+               | assignment
+               | branch
+               | loop
+               | "return" expression ";"
+               ;
+
+local          = "let" [ "mut" ] identifier [ ":" type ] "=" expression ";" ;
+assignment     = identifier ( "=" | "+=" | "-=" | "*=" | "/=" ) expression ";" ;
+branch         = "if" expression block [ "else" ( block | branch ) ] ;
+
+loop           = "for" identifier "in"
+                 expression [ range-op expression ] block
+               ;
+
+range-op       = ".." | "..=" ;
+
+expression     = "if" expression "then" expression "else" expression
+               | disjunction
+               ;
+
+disjunction    = conjunction { "||" conjunction } ;
+conjunction    = comparison { "&&" comparison } ;
+comparison     = sum [ ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) sum ] ;
+sum            = product { ( "+" | "-" ) product } ;
+product        = unary { ( "*" | "/" ) unary } ;
+
+unary          = ( "-" | "!" ) unary
+               | postfix
+               ;
+
+postfix        = primary
+                 { "." identifier
+                 | "[" expression "]"
+                 | arguments
+                 }
+               ;
+
+primary        = identifier
+               | "true"
+               | "false"
+               | integer
+               | decimal
+               | "result"
+               | "baseline"
+               | "treatment"
+               | "(" expression ")"
+               | "[" [ expressions ] "]"
+               ;
+
+expressions    = expression { "," expression } [ "," ] ;
+arguments      = "(" [ argument { "," argument } [ "," ] ] ")" ;
+argument       = [ identifier "=" ] expression ;
+
+scenario       = "scenario" identifier contracts "{" { background } "}" ;
+
+background     = import
+               | instance
+               | binding
+               | premise
+               | definition
+               ;
+
+binding        = "bind" path "=" expression ";" ;
+
+study          = ( "expt" | "query" | "hyp" ) identifier contracts
+                 "{" { study-item } "}"
+               ;
+
+study-item     = background
+               | domain
+               | intervention
+               | request
+               | "given" expression ";"
+               | "expect" expression ";"
+               | "candidate" path ";"
+               | "target" expression ";"
+               ;
+
+domain         = "domain" path "in"
+                 ( "{" expressions "}"
+                 | expression range-op expression
+                 ) ";"
+               ;
+
+intervention   = "intervene" path "{" arm arm "}" ;
+arm            = ( "baseline" | "treatment" ) "=" expression ";" ;
+
+request        = "record" path ";"
+               | "derive" path ";"
+               | "prove" ";"
+               | "find" ( "minimal" "supports" | "counterexample" ) ";"
+               | "explain" ( "difference"
+                           | "derivation"
+                           | "counterexamples"
+                           ) ";"
+               ;
+
+event          = "event" identifier "{" field { field } "}" ;
+field          = identifier ":" type ";" ;
+
+state          = "state" identifier ":" type "=" expression ";" ;
+driver         = "driver" identifier ":" path arguments ";" ;
+duration       = integer ( "seconds" | "minutes" | "hours" ) ;
+
+mechanism      = "mechanism" identifier contracts "{" { mechanism-item } "}" ;
+
+mechanism-item = member
+               | "on" identifier ":" path ";"
+               | effect
+               | "at" clock "{" effect { effect } "}"
+               ;
+
+effect         = "check" path ";"
+               | "transfer" "(" posting { "," posting } [ "," ] ")" ";"
+               | "next" identifier "=" expression ";"
+               ;
+
+posting        = ( "from" | identifier ) "=" expression ;
