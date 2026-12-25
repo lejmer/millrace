@@ -1,0 +1,293 @@
+//! Wire-independent identities and physical boundary types for evolving systems.
+use serde::{Deserialize, Serialize};
+use smallvec::SmallVec;
+
+#[derive(Clone, Copy, Default, Debug, Eq, PartialEq, Ord, PartialOrd, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Time {
+    pub tick: u64,
+    #[serde(default)]
+    pub batch: u32,
+}
+
+impl Time {
+    pub const fn new(tick: u64, batch: u32) -> Self {
+        Self { tick, batch }
+    }
+
+    pub fn after(self, delay: u64) -> Option<Self> {
+        if delay == 0 {
+            Some(Self::new(self.tick, self.batch.checked_add(1)?))
+        } else {
+            Some(Self::new(self.tick.checked_add(delay).filter(|&t| t <= 1 << 62)?, 0))
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum Kind {
+    Bool,
+    Int,
+    Real,
+    Money(u32),
+    Account(u32),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Value {
+    Bool(bool),
+    Int(i64),
+    Real(f64),
+    Money {
+        unit: u32,
+        minor: i64,
+    },
+    Account(u32),
+}
+
+impl Value {
+    pub fn kind(self, accounts: &[Account]) -> Option<Kind> {
+        Some(match self {
+            Self::Bool(_) => Kind::Bool,
+            Self::Int(_) => Kind::Int,
+            Self::Real(x) if x.is_finite() => Kind::Real,
+            Self::Real(_) => return None,
+            Self::Money { unit, .. } => Kind::Money(unit),
+            Self::Account(id) => Kind::Account(accounts.get(id as usize)?.unit),
+        })
+    }
+
+    pub fn checked_add(self, rhs: Self) -> Option<Self> {
+        match (self, rhs) {
+            (Self::Int(a), Self::Int(b)) => Some(Self::Int(a.checked_add(b)?)),
+            (Self::Real(a), Self::Real(b)) if (a + b).is_finite() => Some(Self::Real(a + b)),
+            (Self::Money { unit, minor }, Self::Money { unit: u, minor: n }) if u == unit => {
+                Some(Self::Money { unit, minor: minor.checked_add(n)? })
+            }
+            _ => None,
+        }
+    }
+}
+
+pub type Payload = SmallVec<[Value; 3]>;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Account {
+    pub owner: u32,
+    pub unit: u32,
+    pub opening: i64,
+    #[serde(default)]
+    pub delegates: Vec<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct State {
+    pub owner: u32,
+    pub name: String,
+    pub initial: Value,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub enum Law {
+    UniformOpen {
+        lower: f64,
+        upper: f64,
+    },
+    Normal {
+        mean: f64,
+        deviation: f64,
+    },
+    Exponential {
+        rate: f64,
+    },
+    Poisson {
+        mean: f64,
+    },
+    Gamma {
+        activity: f64,
+        scale: f64,
+    },
+    /// The jump measure and continuous coefficients are pinned by the process.
+    Levy,
+    Recorded(f64),
+    Unresolved,
+}
+
+/// A factor and the residual stream are independent. Shared scope is explicit.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub enum Coupling {
+    Independent,
+    Shared(u64),
+    Gaussian {
+        factor: u64,
+        loading: f64,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Driver {
+    pub name: String,
+    pub owner: u32,
+    pub key: u64,
+    pub version: u32,
+    pub law: Law,
+    pub coupling: Coupling,
+}
+
+#[derive(Debug, Default, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Realisation {
+    pub seed: u64,
+    pub replicate: u64,
+    pub group: u64,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum Integral {
+    Ito,
+    Stratonovich,
+    Pathwise,
+    Custom(u64),
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub enum Dynamics {
+    /// dx/dt = intercept + slope*x + sum(c_j*x_j)
+    Affine {
+        intercept: f64,
+        slope: f64,
+    },
+    Diffusion {
+        drift: f64,
+        volatility: f64,
+        geometric: bool,
+    },
+    CompoundPoisson {
+        intensity: f64,
+        jump: f64,
+        drift: f64,
+    },
+    /// A gamma subordinator with shape per second and scale.
+    Gamma {
+        activity: f64,
+        scale: f64,
+    },
+    /// LÃ©vy triplet under truncation x * 1(|x| <= 1). The small-jump
+    /// variance is per second below cutoff, either omitted or matched by Brownian noise.
+    Levy {
+        drift: f64,
+        volatility: f64,
+        cutoff: f64,
+        small_variance: f64,
+        gaussian_tail: bool,
+    },
+    Hazard {
+        intensity: f64,
+        threshold: Option<f64>,
+    },
+    Custom {
+        law: u64,
+        version: u32,
+    },
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum Method {
+    Linear,
+    AdaptiveHeun,
+    EulerMaruyama,
+    StochasticHeun,
+    Increments,
+    IntegratedHazard,
+    Custom {
+        id: u64,
+        version: u32,
+    },
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum Direction {
+    Rising,
+    Falling,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Guard {
+    pub level: f64,
+    pub direction: Direction,
+    pub inclusive: bool,
+    pub initially_active: bool,
+    pub rearm: bool,
+    pub route: u32,
+    pub batch: u32,
+}
+
+impl Guard {
+    pub fn active(self, x: f64) -> bool {
+        let v = match self.direction {
+            Direction::Rising => x - self.level,
+            Direction::Falling => self.level - x,
+        };
+
+        v > 0.0 || self.inclusive && v == 0.0
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct JumpBin {
+    pub key: u64,
+    pub size: f64,
+    pub intensity: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Process {
+    #[serde(default)]
+    pub jumps: Vec<JumpBin>,
+    pub owner: u32,
+    pub initial: f64,
+    pub dynamics: Dynamics,
+    pub method: Method,
+    pub integral: Integral,
+    pub driver: Option<u32>,
+    pub tolerance: f64,
+    pub max_step: u64,
+    #[serde(default)]
+    pub links: Vec<(u32, f64)>,
+    pub guard: Option<Guard>,
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+pub enum CancellationRule {
+    #[default]
+    RejectTie,
+    CancelFirst,
+    ExecuteFirst,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Claim {
+    pub from: u32,
+    pub to: u32,
+    pub amount: i64,
+    pub loan: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Delivery {
+    pub id: u64,
+    pub occurrence: u64,
+    pub revision: u64,
+    pub route: u32,
+    pub occurred: u64,
+    pub at: Time,
+    pub precedence: Option<u32>,
+    #[serde(default)]
+    pub fields: Payload,
+}

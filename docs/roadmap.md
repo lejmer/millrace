@@ -99,6 +99,10 @@ their own steps before running the complete Edition 1 program in M4.8.
 
 ## M5. Time, information and stochastic dynamics
 
+Delivered in the [M5 implementation log](implementation.md#m5-implementation-log).
+See [dynamic runs](design/dynamics.md) for executable examples and
+[the architecture review](reviews/m5.md) for the numerical and storage limits.
+
 **Exit demonstration.** Replace the scheduled funding approximation with
 a continuous crossing. Replay the decision after a retry, an interval
 refinement and a checkpoint with an outstanding request.

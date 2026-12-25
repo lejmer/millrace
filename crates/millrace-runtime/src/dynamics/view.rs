@@ -1,0 +1,127 @@
+use millrace_accounting::dynamics::Transaction;
+use millrace_diagnostics::dynamics::Fault;
+use millrace_execution_ir::dynamics::DynamicPlan;
+use millrace_expression_ir::dynamics::ReadIr;
+use millrace_stochastic::{Address, sample};
+use millrace_symbols::dynamics::{Delivery, Value};
+use std::collections::HashMap;
+
+use super::Snapshot;
+
+pub(super) struct View<'a> {
+    pub plan: &'a DynamicPlan,
+    pub data: &'a Snapshot,
+    pub event: &'a Delivery,
+    pub due: &'a [Delivery],
+    pub visible: &'a [usize],
+    pub post: Option<(&'a Transaction, &'a HashMap<u32, Value>)>,
+}
+
+impl View<'_> {
+    fn deliveries(&self, route: u32) -> impl DoubleEndedIterator<Item = &Delivery> {
+        let start = self.visible.partition_point(|&i| self.due[i].route < route);
+        let end = self.visible.partition_point(|&i| self.due[i].route <= route);
+        let now = self.event.at.tick;
+        let ttl = self.plan.routes[route as usize].validity;
+        let history = &self.data.history[route as usize];
+        let first = history.partition_point(|e| ttl.is_some_and(|n| now - e.at.tick >= n));
+
+        history[first..]
+            .iter()
+            .chain(self.visible[start..end].iter().map(|&i| &self.due[i]))
+    }
+
+    pub fn read(&self, x: ReadIr, results: &[Value]) -> Result<Value, Fault> {
+        let e = self.event;
+
+        let value = match x {
+            ReadIr::Literal(v) => v,
+            ReadIr::Field(i) => *e.fields.get(i as usize).ok_or(Fault::Missing)?,
+            ReadIr::State(i) => self
+                .post
+                .and_then(|(_, writes)| writes.get(&i).copied())
+                .unwrap_or(self.data.state[i as usize]),
+            ReadIr::Balance(i) => Value::Money {
+                unit: self.plan.accounts[i as usize].unit,
+                minor: self
+                    .post
+                    .map_or_else(|| self.data.cash[i as usize], |(ledger, _)| ledger.balance(&self.data.cash, i)),
+            },
+            ReadIr::Process(i) => Value::Real(self.data.flows[i as usize].value),
+            ReadIr::Draw(i) => {
+                let d = &self.plan.drivers[i as usize];
+                let address = Address { occurrence: e.occurrence, purpose: e.revision };
+
+                Value::Real(sample(d, self.data.realisation, address).map_err(|_| Fault::Numerical)?)
+            }
+            ReadIr::Present(i) => Value::Bool(self.deliveries(i).next_back().is_some()),
+            ReadIr::Absent(i) => Value::Bool(self.deliveries(i).next_back().is_none()),
+            ReadIr::Visible { route, field } | ReadIr::Sample { route, field } => {
+                let mut history = self.deliveries(route).rev();
+                let d = history.next().ok_or(Fault::Missing)?;
+
+                if history
+                    .next()
+                    .is_some_and(|other| other.at == d.at && other.precedence == d.precedence)
+                {
+                    return Err(Fault::Ordering);
+                }
+
+                if matches!(x, ReadIr::Sample { .. }) && d.at != e.at {
+                    return Err(Fault::Missing);
+                }
+
+                d.fields[field as usize]
+            }
+            ReadIr::Accumulate { route, field, ticks, include_start, include_end } => {
+                let now = e.at.tick;
+                let mut total: Option<Value> = None;
+
+                for d in self.deliveries(route).rev() {
+                    let age = now - d.at.tick;
+
+                    if age > ticks || age == ticks && !include_start {
+                        break;
+                    }
+
+                    if age == 0 && !include_end {
+                        continue;
+                    }
+
+                    let v = d.fields[field as usize];
+
+                    total = Some(match total {
+                        None => v,
+                        Some(a) => a.checked_add(v).ok_or(Fault::Numerical)?,
+                    });
+                }
+
+                total.ok_or(Fault::Missing)?
+            }
+            ReadIr::Result(i) => *results.get(i as usize).ok_or(Fault::Kernel)?,
+        };
+
+        Ok(value)
+    }
+
+    pub fn inputs(&self, ports: &mut Vec<Option<Value>>) -> Result<(), Fault> {
+        ports.clear();
+
+        let call = self.plan.routes[self.event.route as usize].call.as_ref().ok_or(Fault::Kernel)?;
+
+        for &(_, x) in &call.inputs {
+            let Some(x) = x else {
+                ports.push(None);
+                continue;
+            };
+
+            ports.push(match self.read(x, &[]) {
+                Ok(v) => Some(v),
+                Err(Fault::Missing) => None,
+                Err(f) => return Err(f),
+            });
+        }
+
+        Ok(())
+    }
+}

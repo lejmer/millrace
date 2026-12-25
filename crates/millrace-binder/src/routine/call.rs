@@ -224,7 +224,7 @@ impl<'a> Builder<'_, 'a> {
             .ok_or_else(|| issue(list, E::InvalidCall))
     }
 
-    fn fields(&mut self, t: &T, at: Node<'a>) -> Checked<(Instance<'a>, Vec<Input>)> {
+    pub(super) fn fields(&mut self, t: &T, at: Node<'a>) -> Checked<(Instance<'a>, Vec<Input>)> {
         let T::Nominal(key, types) = t else {
             return Err(issue(at, E::TypeMismatch));
         };

@@ -651,6 +651,11 @@ the [graph interface](graph.md). It can drop display frames and request a
 fresh snapshot. It cannot change a rate, trigger an event or consume a random
 draw merely by observing the system.
 
+The [M5 implementation contract](dynamics.md) specifies the tick grid,
+release rules, sampler versions, integrator pairings and checkpoint format
+used to exercise the continuous example. The scheduled version remains a
+control.
+
 ## 9. Minimum conformance checks
 
 | Perturbation | Required outcome |

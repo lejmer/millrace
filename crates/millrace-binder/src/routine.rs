@@ -6,6 +6,8 @@ mod expression;
 mod inference;
 pub(crate) mod model;
 
+pub use model::activation::bind_activation;
+
 use crate::index::issue;
 use crate::{Index, Types};
 use millrace_diagnostics::{Issue, IssueKind as E};

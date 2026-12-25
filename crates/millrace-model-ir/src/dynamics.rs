@@ -1,0 +1,135 @@
+//! Authoring data for a dynamic run. Source and Rust builders share this boundary.
+use millrace_expression_ir::dynamics::{ActionIr, CallIr};
+use millrace_symbols::dynamics::{
+    Account, CancellationRule, Claim, Delivery, Driver, Kind, Process, Realisation, State,
+};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScenarioIr {
+    pub revision: u64,
+    pub ticks_per_second: u32,
+    pub start: u64,
+    pub batch_limit: u32,
+    pub work_limit: u64,
+    pub actors: Vec<String>,
+    #[serde(default)]
+    pub state: Vec<State>,
+    #[serde(default)]
+    pub accounts: Vec<Account>,
+    #[serde(default)]
+    pub claims: Vec<Claim>,
+    pub routes: Vec<RouteIr>,
+    #[serde(default)]
+    pub events: Vec<Delivery>,
+    #[serde(default)]
+    pub calendars: Vec<CalendarIr>,
+    #[serde(default)]
+    pub drivers: Vec<Driver>,
+    #[serde(default)]
+    pub realisation: Realisation,
+    #[serde(default)]
+    pub processes: Vec<Process>,
+    #[serde(default)]
+    pub cancellation: CancellationRule,
+    #[serde(default)]
+    pub kernel_revision: [u8; 32],
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RouteIr {
+    pub name: String,
+    pub source: u32,
+    pub recipient: u32,
+    pub event: String,
+    pub fields: Vec<Kind>,
+    pub validity: Option<u64>,
+    #[serde(default)]
+    pub ordered: bool,
+    pub call: Option<CallIr>,
+    #[serde(default)]
+    pub actions: Vec<ActionIr>,
+}
+
+/// An explicit civil mapping. Each date supplies all the possible UTC offsets
+/// for the selected local instant, including gaps and repeated clock readings.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CalendarIr {
+    pub route: u32,
+    pub minute: u16,
+    pub batch: u32,
+    pub dates: Vec<Date>,
+    pub resolution: Resolution,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Date {
+    pub midnight: u64,
+    pub offsets: Vec<i32>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub enum Resolution {
+    Reject,
+    Earlier,
+    Later,
+    Skip,
+}
+
+use crate::Computation;
+use millrace_source::SourceSpan;
+use millrace_symbols::Type as T;
+use std::collections::BTreeMap as Map;
+
+#[derive(Debug)]
+pub enum Role {
+    Trigger(String),
+    Observation {
+        source: Option<String>,
+        delay: u64,
+    },
+    State,
+    Parameter,
+    Input,
+    UniformOpen,
+}
+
+pub struct BoundaryIr {
+    pub name: String,
+    pub role: Role,
+    pub ty: T,
+    pub first: usize,
+    pub width: usize,
+    pub fields: Vec<T>,
+
+    pub site: SourceSpan,
+}
+
+pub enum ProposalIr {
+    Next(String, usize),
+    Check(usize),
+    Transfer {
+        from: usize,
+        to: usize,
+        amount: usize,
+    },
+}
+
+#[derive(Default)]
+pub struct HandlerIr {
+    pub minute: Option<u16>,
+    pub entries: Vec<usize>,
+    pub effects: Vec<ProposalIr>,
+}
+
+pub struct ActivationIr {
+    pub guards: std::ops::Range<usize>,
+    pub defaults: Map<String, usize>,
+    pub initial: Vec<(usize, Vec<usize>)>,
+    pub computation: Box<Computation>,
+    pub boundaries: Vec<BoundaryIr>,
+    pub handlers: Vec<HandlerIr>,
+    pub outputs: Map<String, usize>,
+}

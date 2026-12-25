@@ -1,0 +1,96 @@
+//! One launch prints one measured sample per phase. Run several launches.
+#[path = "../examples/dynamics/scenario.rs"]
+mod scenario;
+
+use millrace::dynamics::{EffectIr, Fault, Progress, ReadIr, Run, ScenarioIr, compile_scenario};
+use scenario::{DEADLINE, delivery, funding, route};
+use stats_alloc::{INSTRUMENTED_SYSTEM, Region, StatsAlloc};
+use std::alloc::System;
+use std::hint::black_box;
+use std::time::Instant;
+
+#[global_allocator]
+static ALLOCATOR: &StatsAlloc<System> = &INSTRUMENTED_SYSTEM;
+
+fn measure<T>(phase: &str, n: u64, f: impl FnOnce() -> T) -> T {
+    let region = Region::new(ALLOCATOR);
+    let start = Instant::now();
+    let result = black_box(f());
+    let ns = start.elapsed().as_nanos();
+    let stats = region.change();
+    let live = stats.bytes_allocated as i64 - stats.bytes_deallocated as i64;
+
+    println!(
+        "{phase},{n},{ns},{},{},{},{live}",
+        stats.allocations, stats.reallocations, stats.bytes_allocated
+    );
+
+    result
+}
+
+fn series(n: u64) -> ScenarioIr {
+    ScenarioIr {
+        actors: vec!["Venue".into()],
+        revision: 1,
+        ticks_per_second: 1,
+        batch_limit: 16,
+        work_limit: 4 * n,
+        routes: vec![route(
+            "Signal",
+            0,
+            0,
+            vec![EffectIr::Record(ReadIr::Present(0)).into()],
+        )],
+        events: (0..n).map(|i| delivery(i, 0, i)).collect(),
+        ..ScenarioIr::default()
+    }
+}
+
+fn main() {
+    println!("phase,n,ns,allocations,reallocations,allocated,net");
+
+    let warm = compile_scenario(series(128)).unwrap();
+
+    Run::new(&warm).unwrap().advance(128, &mut ()).unwrap();
+
+    let plan = compile_scenario(funding(60, 1)).unwrap();
+    let mut r = Run::new(&plan).unwrap();
+
+    r.advance(DEADLINE - 121, &mut ()).unwrap();
+
+    let reject = |_: Progress| Err(Fault::Cancellation);
+
+    assert!(r.try_step(DEADLINE, &mut (), reject).is_err());
+
+    measure("veto", 10000, || {
+        for _ in 0..10000 {
+            assert!(r.try_step(DEADLINE, &mut (), reject).is_err());
+        }
+    });
+
+    r.advance(DEADLINE + 120, &mut ()).unwrap();
+    assert_eq!(r.balances(), [3000, 15000, 6000]);
+
+    for n in [1024, 16384, 65536] {
+        let authored = series(n);
+        let all = Region::new(ALLOCATOR);
+        let plan = measure("compile_scenario", n, || compile_scenario(authored.clone()).unwrap());
+        let mut r = measure("prepare", n, || Run::new(&plan).unwrap());
+
+        measure("first", n, || r.advance(0, &mut ()).unwrap());
+        measure("drain", n, || r.advance(n, &mut ()).unwrap());
+        assert_eq!(r.trace().len() as u64, 2 * n);
+
+        let bytes = measure("save", n, || r.checkpoint().unwrap());
+        let recovered = measure("restore", n, || Run::restore(&plan, &bytes).unwrap());
+
+        assert_eq!(r.trace(), recovered.trace());
+        println!("size,{n},0,0,0,{},0", bytes.len());
+        measure("drop", n, || drop((r, recovered, bytes)));
+        drop(plan);
+
+        let total = all.change();
+
+        assert_eq!(total.bytes_allocated, total.bytes_deallocated);
+    }
+}

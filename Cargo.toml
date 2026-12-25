@@ -33,6 +33,7 @@ members = [
     "crates/millrace-protocol",
     "crates/millrace-runtime",
     "crates/millrace-source",
+    "crates/millrace-stochastic",
     "crates/millrace-storage",
     "crates/millrace-symbolic-analysis",
     "crates/millrace-symbols",
@@ -53,6 +54,10 @@ rust-version = "1.100"
 publish = false
 
 [workspace.dependencies]
+millrace-stochastic = { path = "crates/millrace-stochastic" }
+serde = { version = "1", features = ["derive"] }
+bincode = "1.3"
+sha2 = "0.10.9"
 millrace-accounting = { path = "crates/millrace-accounting" }
 millrace-assumption-ir = { path = "crates/millrace-assumption-ir" }
 millrace-assumption-resolver = { path = "crates/millrace-assumption-resolver" }

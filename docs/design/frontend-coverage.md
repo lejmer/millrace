@@ -1,5 +1,11 @@
 # M4.1b · Edition 1 coverage
 
+For the subsequent M5 implementation see [dynamic runs](dynamics.md).
+The text compiler now binds event handlers, schedules, state, observations,
+UniformOpen, checks and transfers. Runtime process and coupling declarations
+use the shared run manifest. See the [review](../reviews/m5.md) for the
+payload boundary and numerical guarantees.
+
 This inventory maps the revised Edition 1 to the Rust baseline in [Millrace after PR 4](https://github.com/lejmer/millrace/tree/f9821bd2fa45eb1aac3f9bbda73e94f16986cbc3/crates).
 Read with the [production index](../language/conformance.md#production-index)
 and [frontend plan](frontend.md). The tables retain the original design inventory.

@@ -1,5 +1,7 @@
 //! Model members are memoised zero-argument routines in the activation.
 //! Ordinary functions only see the arguments explicitly passed to them.
+pub(crate) mod activation;
+
 use super::{
     Action, Builder, Checked, E, Index, Instance, K, LocalScope, Map, Node, Op, Routine, Routines, Symbol, T, V, World,
     expr, finish_world, issue, name, type_node,
@@ -14,7 +16,7 @@ use std::collections::BTreeSet;
 
 impl Builder<'_, '_> {
     pub(super) fn member(&self, key: &str) -> Option<&(usize, T)> {
-        if self.inst.source.kind() != K::Model {
+        if !matches!(self.inst.source.kind(), K::Model | K::Mechanism) {
             return None;
         }
 
@@ -72,7 +74,7 @@ struct Definition<'a> {
     value: Node<'a>,
 }
 
-fn ordered<'a>(n: Node<'a>) -> Checked<Vec<(&'a str, Definition<'a>)>> {
+fn ordered<'a>(n: Node<'a>, dynamic: bool) -> Checked<Vec<(&'a str, Definition<'a>)>> {
     let mut defs = Map::new();
     let mut outputs = vec![];
 
@@ -82,6 +84,9 @@ fn ordered<'a>(n: Node<'a>) -> Checked<Vec<(&'a str, Definition<'a>)>> {
                 defs.insert(name(d)?, Definition { decl: d, value: d });
             }
             K::Output => outputs.push(d),
+            K::Trigger | K::Driver | K::State if dynamic => {
+                defs.insert(name(d)?, Definition { decl: d, value: d });
+            }
             K::Instance | K::Driver | K::State => return Err(issue(d, E::Unsupported)),
             _ => {}
         }
@@ -232,7 +237,7 @@ pub(crate) fn scalar_initializers<'a>(
         return Ok(Map::new());
     }
 
-    let order = ordered(n)?;
+    let order = ordered(n, false)?;
     let mut world = World::new(index, order.iter().filter(|(_, d)| initial(d.decl)).count());
     let mut ir = Routines::default();
     let keys = initializers(&mut world, &scope(n, id), &order, &mut ir, &mut MemberScope::new())?;
@@ -247,11 +252,30 @@ pub(crate) fn scalar_initializers<'a>(
 }
 
 pub(crate) fn bind<'a>(index: &'a Index, id: Symbol, n: Node<'a>, evaluate: EvaluateGroup) -> Checked<BoundModel> {
+    bind_inner(index, id, n, Target::Pure(evaluate))
+}
+
+enum Target<'a> {
+    Pure(EvaluateGroup),
+    Dynamic(&'a mut activation::Binding),
+}
+
+fn bind_inner<'a>(index: &'a Index, id: Symbol, n: Node<'a>, mut target: Target<'_>) -> Checked<BoundModel> {
+    let mut dynamic = match &mut target {
+        Target::Dynamic(b) => Some(b),
+        Target::Pure(_) => None,
+    };
+
     let mut model = BoundModel::default();
     let mut data = Computation::default();
     let mut ir = Routines::default();
     let mut members = Map::new();
-    let order = ordered(n)?;
+    let order = ordered(n, dynamic.is_some())?;
+
+    if let Some(binding) = &mut dynamic {
+        binding.check_scope(n, &order)?;
+    }
+
     let guards: Vec<_> = n.parts().filter(|x| x.kind() == K::Guard).collect();
     let scope = scope(n, id);
 
@@ -260,7 +284,11 @@ pub(crate) fn bind<'a>(index: &'a Index, id: Symbol, n: Node<'a>, evaluate: Eval
         .filter(|(_, d)| d.decl.kind() == K::ParameterPort && initial(d.decl))
         .count();
 
-    let mut world = World::new(index, order.len() + guards.len() + 2 + extra);
+    let mut world = World::new(
+        index,
+        order.len() + guards.len() + 2 + extra + dynamic.as_ref().map_or(0, |_| activation::extra_entries(n)),
+    );
+
     let keys = initializers(&mut world, &scope, &order, &mut ir, &mut members)?;
 
     data.constants = members.values().map(|(i, _)| *i).collect();
@@ -282,7 +310,14 @@ pub(crate) fn bind<'a>(index: &'a Index, id: Symbol, n: Node<'a>, evaluate: Eval
             None
         };
 
-        if matches!(decl.kind(), K::Input | K::Observation | K::ParameterPort) {
+        if let Some(binding) = &mut dynamic
+            && matches!(
+                decl.kind(),
+                K::Input | K::Observation | K::State | K::Trigger | K::ParameterPort | K::Driver
+            )
+        {
+            binding.port(&mut b, decl, ty, &mut ir)?;
+        } else if matches!(decl.kind(), K::Input | K::Observation | K::ParameterPort) {
             if decl.child(K::Path).is_some() {
                 return Err(issue(decl, E::Inaccessible));
             }
@@ -375,7 +410,19 @@ pub(crate) fn bind<'a>(index: &'a Index, id: Symbol, n: Node<'a>, evaluate: Eval
             data.before = ir.entries.len()
         }
 
-        b.guard_base = Some(first);
+        if post && let Some(binding) = &mut dynamic {
+            binding.guards = first..first + guards.len();
+
+            for &guard in &guards {
+                let slot = b.emit(guard, T::Bool, Op::Port(ir.ports.len()));
+
+                ir.ports.push(T::Bool);
+                b.guards.push(slot);
+            }
+        } else {
+            b.guard_base = Some(first);
+        }
+
         b.obligations(n, post)?;
 
         let yes = b.emit(n, T::Bool, Op::Literal(V::Bool(true)));
@@ -384,9 +431,17 @@ pub(crate) fn bind<'a>(index: &'a Index, id: Symbol, n: Node<'a>, evaluate: Eval
         ir.entries.push(b.f);
     }
 
+    if let Some(binding) = &mut dynamic {
+        binding.effects(&mut world, &scope, &members, &mut ir)?;
+    }
+
     data.routines = finish_world(world, ir)?;
 
-    if extra > 0 {
+    if let Target::Dynamic(binding) = target {
+        binding.defaults = keys.into_iter().enumerate().map(|(i, k)| (k.to_owned(), i)).collect();
+    } else if let Target::Pure(evaluate) = target
+        && extra > 0
+    {
         let defaults: Vec<_> = keys
             .into_iter()
             .enumerate()

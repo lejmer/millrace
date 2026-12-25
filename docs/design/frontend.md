@@ -217,6 +217,14 @@ time, allocations, peak live and retained bytes and teardown.
 
 ## Implemented interfaces
 
+The [simulation interface](dynamics.md) adds `simulate` to the CLI.
+`check` and editor diagnostics bind mechanism bodies and stateful models
+without requiring a job. Required parameters can defer initializer values
+to job construction. The job resolves instances, observation sources,
+schedules, currency identities, driver keys and transfer authority. Compile
+the same activation routines for all instances of a declaration in one
+job. VM execution uses one reusable worker per distinct program.
+
 ```mermaid
 flowchart TD
     LSP --> frontend

@@ -1042,9 +1042,10 @@ under `crates/` may depend on them.
 | `millrace-vm` | Verified batch kernels and typed procedure images, worker storage, bounded calls, loops, constant evaluation and solve evidence |
 | `millrace-storage` | Typed population columns, instance IDs, block views, result buffers and private copies for live branches. Future relationship indexes, slots and active sets. |
 | `millrace-accounting` | Opening balance binding, ledger state and committed copies, settlement rules, loan principal, checked postings and reconciliation |
-| `millrace-runtime` | Per-run workers, observation gathering, activation, atomic publication, discrete time, external calendars, conditional notices, guard evaluation and draw requests, fixed-calendar checkpoints, live branches, exact recovery, privileged trace and recipient inbox comparisons. Future general scheduling and solver coordination. |
+| `millrace-runtime` | Per-run workers, observation gathering, activation, atomic publication, discrete time, external calendars, conditional notices, guard evaluation and draw requests, fixed and moving calendars, cancellation, continuous solver coordination, checkpoints, live branches, exact recovery, privileged trace and recipient inbox comparisons. |
+| `millrace-stochastic` | [Addressed realisations, path refinement, law and integration compatibility and custom process contracts](dynamics.md) |
 | `millrace-expression-evaluator` | Pure, demand-driven evaluation of a plan for one set of bindings, including realised dependencies |
-| `millrace-experiments` | Single-decision design checks, dependency and cancellation warnings, paired runs, recorded trials and proof applicability. Future parameter sweeps. |
+| `millrace-experiments` | Single-decision design checks, dependency and cancellation warnings, paired runs, recorded trials and proof applicability. Streaming stochastic comparisons with paired and independent interventions. |
 | `millrace-protocol` | Versioned result views, decision explanations, reusable comparison scratch, session-bound research envelopes and versioned JSON export. Future observations and commands. |
 | `millrace` | Public Rust API, assembly, examples and integration tests |
 | `millrace-base` | Read-only cancellation and persistent paged directories. No economic IDs, filesystem or language dependencies. |
@@ -1056,6 +1057,15 @@ under `crates/` may depend on them.
 | `millrace-binder` | Collect source declarations, resolve names and imports into the scope tables owned by `millrace-symbols` and lower to semantic IR. Keep syntax ordinals and occurrence mappings here. |
 | `millrace-optimizer` | Plan-bound affine proposals from observations and verified sharing of identical pure steps. Semantic validation independently derives the relation against the original selection. |
 | `millrace-cli` | Clap command schema, input and output adapters, codespan-reporting and JSON Lines diagnostics. Select and prepare models through the public Rust API |
+
+The [dynamic execution path](dynamics.md) keeps declarations in Model IR,
+reads and proposals in Expression IR, and units and law descriptors in
+Symbols. The type checker validates every port and effect. Lowering consumes
+a validated scenario and constructs immutable dispatch tables. The VM
+implements the backend contract over borrowed authorized inputs. It cannot
+inspect the scheduler. The runtime alone freezes due work, requests noise,
+coordinates trials and publishes the accounting transaction. M2 remains
+the independent fixed-calendar control.
 
 ### Planned components
 
@@ -1075,7 +1085,6 @@ consumer or dependency constraint before splitting another crate.
 | `millrace-control-flow` | Reachability, control dependencies and path conditions |
 | `millrace-native` | Native adapter and target-specific compilation behind the backend contract |
 | `millrace-codegen` | Code generation work demonstrated to be common to backends |
-| `millrace-stochastic` | Driver realisations, coupling, refinement and stochastic integration |
 | `millrace-host` | External sessions, authority, transport and control through the versioned protocol |
 
 ### Edition 1 types and linear algebra
