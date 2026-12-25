@@ -71,6 +71,15 @@ flowchart TD
     A --> F["Value facts"]
 ```
 
+The [type system](../language/types.md) separates nominal identity from
+[structural quantities](../language/quantities.md). Resolve dimensions,
+normalised unit products, shape variables and ordered labels in shared
+analysis. Carry residual checks and solver evidence into the plan.
+Preserve contraction order, transpose semantics and the selected
+[minimum-norm solution](../language/solve.md) across backends. Storage
+layouts are implementation choices. The M1–M3 currency and instrument
+enums describe a limited implementation of the language.
+
 An assumption predicate, an access guard and an order formula use the
 same expression vocabulary and typing rules. For instance, dividing
 money by a share price can yield a share quantity with no source type

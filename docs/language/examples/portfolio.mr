@@ -1,0 +1,19 @@
+module research.portfolio;
+
+using research.declarations.Probability;
+export using research.declarations.{CashFlow, Range};
+using std.finance;
+
+export alias Likelihood = research.declarations.Probability;
+alias finance = std.finance;
+
+unit SEK: Currency(2);
+unit A: Instrument;
+unit B: Instrument;
+axis Basket = { A, B };
+
+const prices: vector<Price<SEK, Basket>, Basket> = [25, 30];
+const held: vector<Shares<Basket>, Basket> = [2, 1];
+
+const market_value: finance.Money<SEK> = prices' @ held;
+const forecast: Likelihood = Probability(0.75);

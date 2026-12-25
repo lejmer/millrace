@@ -4,7 +4,7 @@
 
 ## F1. Signatures and calls
 
-`func` declares a pure function. `pred` declares a pure Boolean function
+`func` declares a pure function. Resolve generic parameters by [T4](types.md#t4-generics). `pred` declares a pure Boolean function
 with an expression body. A predicate call has no enforcement effect by
 itself. Expression and block bodies have identical call, contract and
 failure behaviour. Check the expression or each return against the
@@ -47,9 +47,12 @@ A block executes statements in source order. Each nested block has a new
 lexical scope. Bind a local only after evaluating its initializer. Infer
 the type unless annotated. Local types never change. An assignment may
 target only a visible `let mut` name in this activation. For `x += e`,
-`x -= e`, `x *= e` and `x /= e` read the previous value once, evaluate
+`x -= e`, `x *= e`, `x /= e`, `x @= e`, `x \= e` and `x ^= e`,
+read the previous value once, evaluate
 `e` once and apply the corresponding binary operator. Apply the same
-assignment compatibility as `x = e`. Failure stores nothing.
+assignment compatibility as `x = e`, including invariants and shape.
+`A \= B` means `A = A \ B`. Use `A = A';` for transpose assignment.
+Failure stores nothing.
 
 An `if` statement requires a Boolean condition. Execute the chosen block
 or the next `else if`. A missing `else` performs no work on false. A
@@ -58,7 +61,7 @@ must return on all syntactic paths. A return guarantees exit, as does a
 conditional whose two arms both guarantee exit. A loop alone never
 guarantees exit. Reject statements following a guaranteed exit.
 
-`for item in xs` evaluates a sequence once and visits its elements in
+`for item in xs` evaluates a sequence or homogeneous vector once and visits its elements in
 ascending index order. `for i in lo..hi` and `for i in lo..=hi` evaluate
 the two dimensionless integer bounds once, left to right. Visit ascending
 integers with an excluded or included upper endpoint respectively. A
@@ -119,7 +122,8 @@ A declaration's obligations are inherited by each use in its scope.
 | `mechanism` | Trigger, inputs and permitted pre-state | Proposed successful post-state and readable outputs before publication. No implicit `result`. |
 | `scenario`, `expt`, `query`, `hyp` | Each instantiated case in scope | Over completed case values. No implicit `result` and no dependence on the requested conclusion. |
 
-All other declaration forms reject contract clauses. In a subject without
+T2 additionally allows construction invariants on distinct types,
+records and quantities. Other declaration forms reject clauses. In a subject without
 a unique result, refer to named values. A precondition cannot depend on
 an output whose evaluation it licenses. A postcondition referencing an
 additional value adds that dependency. Reject a circular demand. A

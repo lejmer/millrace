@@ -26,3 +26,29 @@ module bad; mechanism M { at 9:00 { check ready; } }
 module bad; model M { in x: Money<SEK; }
 module bad; model M { def x = 1 ||| false; }
 module bad; model M { def x = 1;
+module bad; currency SEK;
+module bad; asset A;
+module bad; using finance.Option as EquityOption;
+module bad; export using finance.{};
+module bad; using finance.{Option as EquityOption};
+module bad; alias = A;
+module bad; type Pair<T> { a: T; b: T }
+module bad; type Empty {}
+module bad; opaque type Id = int;
+module bad; type P = rational requires();
+module bad; dim Energy = real;
+module bad; unit MWh;
+module bad; qty Energy = real[MWh /];
+module bad; axis A = {};
+module bad; func f<>() -> real = 0;
+module bad; func f<const N>() -> int = N;
+module bad; const a: matrix<real,,3> = [];
+module bad; const x: int = a[1,2,3];
+module bad; const x: real = a @ ;
+module bad; const x: real = a ^ ^ b;
+module bad; const x: real = a \ ;
+module bad; const x: int = 'c';
+module bad; func f() -> int { a '=; return a; }
+module bad; func f() -> int { a @=; return a; }
+module bad; func f() -> int { a ^=; return a; }
+module bad; func f() -> int { a \=; return a; }

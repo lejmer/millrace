@@ -17,13 +17,17 @@ referenced chapters for interacting rules, including S4–S5 on outcomes.
 | --- | --- |
 | `source`, `trivia`, `spacing`, `space`, `tab`, `line-end`, `comment`, `comment-char` | [L1](source.md#l1-source-and-token-selection) |
 | `token`, `word`, `letter`, `digit`, `digits`, `clock`, `integer`, `decimal`, `string`, `string-char`, `escape`, `symbol` | L1, V2, M3 |
-| `program`, `path`, `import`, `declaration`, `identity`, `constant` | [L2–L5](source.md#l2-modules-and-external-names), V1, R1 |
+| `program`, `path`, `module-import`, `selection`, `import`, `declaration`, `constant` | [L2–L5](source.md#l2-modules-and-external-names), V1, R1 |
+| `alias`, `nominal`, `opaque`, `invariants` | [L2](source.md#l2-modules-and-external-names), [T1–T3](types.md), Q2 |
+| `generics`, `generic`, `type-args`, `type-arg` | [T4](types.md#t4-generics), A1 |
+| `dimension`, `measure`, `quantity`, `unit-product`, `unit-factor` | [Q1–Q4](quantities.md) |
+| `axis` | [A1–A2](arrays.md) |
 | `type`, `signature-list`, `signature-item` | [V1](values.md#v1-type-formation), F1 |
 | `parameters`, `parameter`, `function`, `predicate`, `arguments`, `argument` | [F1](functions.md#f1-signatures-and-calls) |
 | `contracts`, `obligation`, `guarded`, `premise`, `metadata`, `category` | [F3–F5](functions.md#f3-premise-declarations) |
 | `model`, `member`, `port`, `definition`, `output`, `instance` | [M1–M2](models.md#m1-model-interfaces) |
-| `block`, `statement`, `local`, `assignment`, `branch`, `loop`, `range-op` | [F2](functions.md#f2-procedural-bodies), R3 |
-| `expression`, `disjunction`, `conjunction`, `comparison`, `sum`, `product`, `unary`, `postfix`, `primary`, `expressions` | [V2–V5](values.md#v2-literals-and-inference), L3, F1, F4, R4 |
+| `block`, `statement`, `local`, `assignment`, `assign-op`, `branch`, `loop`, `range-op` | [F2](functions.md#f2-procedural-bodies), R3 |
+| `expression`, `disjunction`, `conjunction`, `comparison`, `sum`, `product`, `unary`, `power`, `postfix`, `primary`, `expressions` | [V2–V6](values.md#v2-literals-and-inference), L3, F1, F4, R4, [A1–A5](arrays.md), [S6–S9](solve.md) |
 | `scenario`, `background`, `binding`, `study`, `study-item`, `domain`, `intervention`, `arm`, `request` | [R1–R7](studies.md#r1-background-and-binding) |
 | `event`, `field`, `state`, `driver`, `duration`, `mechanism`, `mechanism-item`, `effect`, `posting` | [M1–M6](models.md#m1-model-interfaces) |
 
@@ -31,24 +35,28 @@ referenced chapters for interacting rules, including S4–S5 on outcomes.
 
 ```mr
 module controls.values;
-currency SEK;
+using std.finance;
+
+unit SEK: Currency(2);
 const fraction: rational = 1 / 480;
 const cash: Money<SEK> = 100_000;
-const unit: complex<rational> = cartesian(0.0, 1.0);
-const square: rational = real_part(unit * unit);
+const imaginary: complex<rational> = cartesian(0.0, 1.0);
+const square: rational = real_part(imaginary * imaginary);
 const guarded: bool = true || (1 / 0 > 0);
 const order: int = 9 - 2 * 3 - 1;
 ```
 
 V1–V5 require `1/480`, 10,000,000 minor units, `(0,1)`, `-1`,
 `true` and `2` respectively. Replace `true` with `false` to demand the
-division and reject the constant. Reject `unit < unit` in either branch.
+division and reject the constant. Reject `imaginary < imaginary` in either branch.
 Changing the currency scale to zero gives 100,000 minor units.
 
 ```mr
 module controls.units;
-currency SEK;
-currency EUR;
+using std.finance;
+
+unit SEK: Currency(2);
+unit EUR: Currency(2);
 model M {
     in a: Money<SEK>;
     in b: Money<EUR>;
@@ -88,6 +96,179 @@ and `adjust(2, x = 1)` both fail F1. Removing the return fails F2.
 The [algorithm program](examples/algorithms.mr) must yield 12 through
 an indirect call and early return. A depth limit of one cannot evaluate
 its nested call. A resource failure cannot count as a successful cap.
+
+## Declarations and modules
+
+The [finance interface](examples/finance.mr), [declarations](examples/declarations.mr)
+and [portfolio](examples/portfolio.mr) form an import graph. The library
+pins its opaque provider. Declare each module once in the test manifest.
+The declarations program produces EUR 100, a checked interval and a
+nominal cash flow. The portfolio produces SEK 80.
+
+```mr
+module controls.exports;
+using research.portfolio;
+
+export alias Forecast = research.portfolio.Likelihood;
+const good: Forecast = Forecast(0.75);
+```
+
+`Forecast`, `Likelihood` and the original `Probability` share identity.
+Reaching the same public name via two re-export paths to that identity
+coalesces it. A different target with the same public name is an error.
+A consumer importing only the portfolio cannot refer to `Probability`
+by its original name or to its private holdings. Reject a private alias
+leak, an import cycle, an alias cycle and an unimported qualified target.
+
+```mr
+module controls.invariants;
+using research.declarations;
+
+const bad: Probability = Probability(1.1);
+```
+
+Reject construction under T2. With a dynamic argument, fail on the
+offending input before publishing the value. Replacing the initializer
+with a plain `0.5` still fails nominal typing. `Probability(0.5).value`
+is a rational. In the declarations example swap the interval bounds
+to trigger its invariant, omit a field to trigger argument checking,
+or instantiate `Interval<bool>` to reject ordering Booleans.
+
+```mr
+module controls.forgery;
+using std.finance;
+
+unit SEK: Currency(2);
+const forged: Account<SEK> = Account::<SEK>(1);
+```
+
+Reject the opaque constructor even with a valid numeric ledger ID.
+
+```mr
+module controls.units_power;
+dim Distance;
+unit Metre: Distance;
+unit Foot: Distance;
+qty Area = real[Metre ^ 2];
+const side: real[Metre] = 3;
+const area: Area = side ^ 2;
+const width: real[Metre] = sqrt(area);
+const ratio: real[Metre / Foot] = 0.3048;
+```
+
+Require area 9 and width 3 in their declared units. Reject a dimensioned
+base raised to a runtime exponent, adding a foot to a metre, or treating
+the conversion ratio as a dimensionless scalar. A unit expression
+`Metre / Foot * Foot` normalises to `Metre`. A currency per squared
+distance converts the currency scale exactly once.
+
+## Operators and shapes
+
+```mr
+module controls.operators;
+const a: int = 2 ^ 3 ^ 2;
+const b: int = -2 ^ 2;
+const c: int = (-2) ^ 2;
+const d: rational = 2 ^ -3;
+const x: vector<int, 2> = [2, 3];
+const y: vector<int, 2> = [4, 5];
+const inner: int = x' @ y;
+const pairwise: vector<int, 2> = x * y;
+const cross: matrix<int, 2, 2> = x @ y';
+const entry: int = cross'[1, 0];
+const squared: matrix<int, 2, 2> = cross ^ 2;
+const contracted: matrix<int, 2, 2> = cross @ cross;
+```
+
+Require 512, −4, 4 and 1/8, then inner product 23, pairwise product
+`[8, 15]`, outer product `[[8, 10], [12, 15]]` and entry 10.
+The upper left entries of squared and contracted are 64 and 184.
+For `z = [i]` with i the imaginary unit, `z' @ z` is −1 while
+`adjoint(z) @ z` is 1. Reject a same-orientation vector contraction,
+silent scalar addition, or indexing a vector by two coordinates.
+
+```mr
+module controls.shapes;
+func multiply(pos a: matrix<real, ?, 2>, pos b: vector<real, ?>)
+    -> vector<real, ?>
+    = a @ b;
+```
+
+A two-element b yields one value per row. A dynamic length three fails
+even with zero rows. Changing b's declared length to three makes this
+a static error. In the portfolio, reversing the axis of only `held`
+fails contraction even at equal lengths. `prices[0]` has unit SEK per
+A. Indexing the same heterogeneous vector by a runtime integer fails.
+
+In [algebra](examples/algebra.mr) infer N = 2 for the variance and
+return 3. The explicit fit gives `[7/10, 7/10]` with residual
+`[-2/5, 1/5]` and squared norm 1/5. Changing the first explicit extent
+to three fails argument checking. A `matrix<real, 2, 3>` local cannot
+store its own transpose. In `update` every assignment preserves shape
+and domain. Failure of an operation leaves the old value intact.
+
+## Linear system oracles
+
+Each row specifies exact ordered component values. Columns of B are
+independent right-hand sides. For a single column also test a vector
+and require a vector result. Fractions in quotes denote exact values
+in these test tables only. The [certificate checker](check_solutions.py)
+checks rank, normal-equation residuals and minimum norm independently
+of any factorisation chosen by a backend.
+
+| Case | A | B | Rank | Required X |
+| --- | --- | --- | --- | --- |
+| Square | `[[2,0],[0,3]]` | `[[4],[9]]` | 2 | `[[2],[3]]` |
+| Singular consistent | `[[1,1],[2,2]]` | `[[2],[4]]` | 1 | `[[1],[1]]` |
+| Singular inconsistent | `[[1,1],[2,2]]` | `[[1],[3]]` | 1 | `[["7/10"],["7/10"]]` |
+| Tall consistent | `[[1],[2],[3]]` | `[[2],[4],[6]]` | 1 | `[[2]]` |
+| Tall inconsistent | `[[1],[1],[1]]` | `[[1],[2],[6]]` | 1 | `[[3]]` |
+| Tall deficient | `[[1,2],[2,4],[0,0]]` | `[[1],[2],[5]]` | 1 | `[["1/5"],["2/5"]]` |
+| Wide full row rank | `[[1,1,0],[0,0,1]]` | `[[4],[3]]` | 2 | `[[2],[2],[3]]` |
+| Wide deficient | `[[1,1,0],[2,2,0]]` | `[[1],[3]]` | 1 | `[["7/10"],["7/10"],[0]]` |
+| Zero matrix | `[[0,0],[0,0]]` | `[[3],[4]]` | 0 | `[[0],[0]]` |
+| Multiple columns | `[[1,1],[2,2]]` | `[[2,1],[4,3]]` | 1 | `[[1,"7/10"],[1,"7/10"]]` |
+
+- Reject `[2,0]` as a minimum-norm answer for the singular consistent
+  row even though its residual is zero. Reject a zero solution for the
+  singular inconsistent row. `inverse` must fail on both matrices.
+- For complex A with single row `[1,i]` and b = 1, return the column
+  `[1/2,−i/2]`. Plain transpose in the optimality test gives a wrong
+  result. A zero-by-three system with an empty vector returns three
+  zeros. A two-by-zero matrix with two right-hand sides returns a
+  zero-by-two matrix.
+- For real `diag(1, t)` let t be respectively 2⁻⁵², 2⁻⁵¹ and 2⁻⁵⁰.
+  The cutoff is 2⁻⁵¹. Require effective ranks 1, 1 and 2. With b equal
+  to `[1,t]` the reference answers are `[1,0]`, `[1,0]` and `[1,1]`.
+  Only the first two produce rank-loss warnings. For exact rational
+  inputs all three ranks are two. A solver unable to resolve the tie
+  must fail explicitly.
+- Reject mismatched equation labels, even if m agrees. A money vector
+  divided on the left by a price matrix gives rational shares in the
+  unknown axis. A non-finite result, an out-of-range exact answer or
+  exhaustion before accuracy is established publishes no component.
+
+```mr
+module controls.complex_solve;
+
+alias Z = complex<rational>;
+const zero: Z = cartesian(0, 0);
+const one: Z = cartesian(1, 0);
+const i: Z = cartesian(0, 1);
+
+const a: matrix<Z, 1, 2> = [[one, i]];
+const b: vector<Z, 1> = [one];
+const x: vector<Z, 2> = a \ b;
+const r: int = rank(a);
+const h: matrix<Z, 2, 1> = adjoint(a);
+const g: matrix<Z, 1, 1> = inverse(a @ h);
+```
+
+Require r = 1, `h[1, 0] == -i` and real component 1/2 for
+`g[0, 0]`. Substituting `a'` for `adjoint(a)` makes the matrix
+passed to `inverse` singular. Replacing the first row with two
+zeros yields rank zero and a zero minimum-norm solution when the
+inverse is omitted.
 
 ## Independent obligations
 

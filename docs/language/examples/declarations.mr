@@ -1,0 +1,38 @@
+module research.declarations;
+
+export using std.finance.{Currency, Money};
+
+export type Probability = rational
+    requires(value >= 0, value <= 1);
+
+export type Interval<T>
+    requires(lower <= upper)
+{
+    lower: T;
+    upper: T;
+}
+
+export type CashFlow<C: Currency>
+{
+    amount: Money<C>;
+    likelihood: Probability;
+}
+
+export alias Range = Interval<rational>;
+
+dim Energy;
+unit MWh: Energy;
+unit EUR: Currency(2);
+
+qty EnergyPrice<C: Currency> = rational[C / MWh];
+qty EnergySquared = rational[MWh ^ 2];
+
+const production: rational[MWh] = 4;
+const price: EnergyPrice<EUR> = 25;
+const revenue: Money<EUR> = production * price;
+const bounds: Range = Range(lower = 0, upper = 1);
+
+const payment: CashFlow<EUR> = CashFlow::<EUR>(
+    amount = revenue,
+    likelihood = Probability(0.75),
+);

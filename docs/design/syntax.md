@@ -121,21 +121,64 @@ module research.portfolios;
 
 using std.finance;
 
-currency SEK;
-asset EquityB;
+unit SEK: Currency(2);
+unit EquityB: Instrument;
 ```
 
 | Form | Meaning |
 | --- | --- |
 | `module research.portfolios;` | Name the enclosing module. |
-| `using std.finance;` | Bring a module's direct exports into scope. The library path is illustrative. |
-| `currency SEK;` | Introduce a currency identity. |
-| `asset EquityB;` | Introduce an instrument identity. |
+| `using std.finance;` | Bring a module's direct exports into scope. |
+| `unit SEK: Currency(2);` | Introduce a currency identity. |
+| `unit EquityB: Instrument;` | Introduce an instrument identity. |
 | `const LIMIT: int = 10;` | Give a fixed compile-time value a name. |
 | `@revision(2)` and `@origin("Fund mandate")` | Attach metadata to the following declaration. Preserve revision and provenance through imports and generated source. |
 
 An import does not create another copy of a model. A local instance has
 its own bindings and state while retaining the identity of its definition.
+
+### Imports and aliases
+
+```text
+module finance;
+
+using finance.derivatives.Option;
+export using finance.instruments.{Equity, Bond};
+
+export alias EquityOption = finance.derivatives.Option;
+```
+
+Read an alias from the left to find its local or public name. An alias
+retains the original identity. `export using finance.instruments;` would
+forward the whole public interface and its module namespace. Importing
+a module privately and then publishing just an alias keeps the original
+name private here. [L2](../language/source.md#l2-modules-and-external-names)
+defines repeated routes, collisions and cycles.
+
+### User-defined types
+
+```text
+alias Return = rational;
+
+type Probability = rational
+    requires(value >= 0, value <= 1);
+
+type Interval<T>
+    requires(lower <= upper)
+{
+    lower: T;
+    upper: T;
+}
+
+const p: Probability = Probability(0.75);
+const range: Interval<int> = Interval(lower = 1, upper = 3);
+```
+
+`Return` and `rational` are interchangeable. `Probability` is distinct.
+Read its checked value through `p.value`. Records have named fields,
+construction checks and immutable values. `opaque type Handle;` delegates
+issuance to a provider. Events additionally give payloads a nominal
+delivery type. See [T1–T4](../language/types.md).
 
 ### Values and units
 
@@ -148,6 +191,17 @@ its own bindings and state while retaining the identity of its definition.
 | `Shares<EquityB>`, `Lots<EquityB>` | Quantities in shares and lots |
 | `SharesPerLot<EquityB>`, `CostPerLot<SEK, EquityB>` | The conversion between lots and shares and the monetary cost of a lot |
 | `[real]`, `func(pos x: real) -> real` | Sequence and callable types for algorithms |
+
+The [standard finance module](../language/examples/finance.mr) defines
+the economic vocabulary. User modules can declare their own.
+
+```text
+dim Energy;
+unit MWh: Energy;
+
+qty ElectricityPrice<C: Currency> = rational[C / MWh];
+qty Electricity = rational[MWh];
+```
 
 Economic unit and numerical domain are independent. Money divided by cost
 per lot gives a possibly fractional number of lots. `floor` gives whole
@@ -174,8 +228,9 @@ def lots = if venue_open then floor(purchase / cost) else 0;
 
 Use `+`, `-`, `*`, `/` and parentheses for arithmetic, `==`, `!=`, `<`,
 `<=`, `>`, `>=` for comparisons and `!`, `&&`, `||` for Boolean operations.
-Multiplication and division bind more tightly than addition and
-subtraction. Operators at either arithmetic level group left to right.
+Postfix transpose binds most tightly. Powers associate to the right,
+above prefix negation. Multiplication, division, `@` and `\` share one
+level above addition and subtraction. Both levels group left to right.
 Preserve short-circuit evaluation of `&&` and `||`.
 Use `=` in definitions, bindings and named arguments. Only a mutable
 local in procedural code can be reassigned. `if condition then a else b`
@@ -188,6 +243,33 @@ A definition is directional. `def y = 2 * x + 1;` derives `y` from `x`.
 asks a solver to infer missing values. Reject instantaneous definition
 cycles. A future joint clearing problem needs explicit unknowns and
 solution semantics.
+
+### Native linear algebra
+
+```text
+func variance<const N: int>(
+    weights: vector<real, N>,
+    covariance: matrix<real, N, N>,
+) -> real
+    = weights' @ covariance @ weights;
+
+func fit<const M: int, const N: int>(
+    design: matrix<real, M, N>,
+    data: vector<real, M>,
+) -> vector<real, N>
+    = design \ data;
+```
+
+`'` transposes without conjugation. `adjoint(A)` conjugates too. Use
+`A * B` for element-wise products and `A @ B` for contraction. `A ^ 2`
+squares entries. `matrix_power(A, 2)` computes the matrix square. A `?`
+extent is dynamic. Ordered labels prevent mismatched portfolios from
+passing a length check. See [arrays](../language/arrays.md).
+
+`design \ data` returns the minimum-norm least-squares fit, including
+for singular systems. The [solve rules](../language/solve.md) define
+rank, accuracy and reporting. Check consistency explicitly when a
+least-squares fit would be unacceptable.
 
 ## Models and quantities
 
@@ -471,9 +553,11 @@ is the executable reference for the decision.
 ```text
 module research.rebalancing;
 
-currency SEK;
-asset EquityA;
-asset EquityB;
+using std.finance;
+
+unit SEK: Currency(2);
+unit EquityA: Instrument;
+unit EquityB: Instrument;
 
 pred valid_return(pos r: rational) = r > -1;
 
@@ -658,7 +742,9 @@ for the requested analyses and mandatory replay. Follow the
 
 | Design choice | Rule |
 | --- | --- |
-| Modules | Use braced models and explicit exports. Qualify ambiguous imports under [L2](../language/source.md#l2-modules-and-external-names). |
+| Modules | Use braced models and explicit exports. Resolve imports, aliases and re-exports under [L2](../language/source.md#l2-modules-and-external-names). |
+| Types | Use [nominal types, invariants and generics](../language/types.md) and [structural unit algebra](../language/quantities.md). |
+| Arrays | Check [shape and axis identity](../language/arrays.md) before contraction or a [linear solve](../language/solve.md). |
 | Ports | Keep `in`, `param` and `obs` distinct. Each has a separate source and lifetime under [M1](../language/models.md#m1-model-interfaces). |
 | Numbers | Infer literal units from context, preserve exact decimal values until conversion and identify complex component domains under [V1–V4](../language/values.md). |
 | Assumptions | Name a `premise` and use `given` for conditional eligibility. There is no unchecked `assume`. See [R3](../language/studies.md#r3-cases-and-filters). |

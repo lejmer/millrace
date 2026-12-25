@@ -102,7 +102,9 @@ is invalid. The default batch at an external instant is zero. A schedule
 may designate a later batch explicitly. Duplicate blocks remain separate
 activations. No effect is implicitly sequenced after another.
 
-A payload binding is in scope only for its trigger. A definition or
+A nested T1 record in a payload retains its own nominal identity and
+invariants. A record with the same fields as an event is never itself
+a delivery. A payload binding is in scope only for its trigger. A definition or
 premise depending on that binding inherits this restriction transitively.
 Reject any demand outside the matching activation, including one through
 a scheduled check or an unconditional contract. Validate mechanism
@@ -118,7 +120,8 @@ contracts on every activation. A pure output demand has no payload.
 
 A posting must supply each of `from`, `to` and `amount` exactly once in
 any order. Reject all other labels. Evaluate arguments in written order.
-Accounts must be distinct live `Account<C>` values of the same currency.
+Accounts must be distinct live `Account<C>` values of the same currency
+from [std.finance](examples/finance.mr), subject to T3.
 The amount must be `Money<C>` in its exact default domain, positive and
 an integral number of minor units. Check authority, applicable constraints
 and ledger revision before settlement. An invalid proposal fails the

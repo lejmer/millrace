@@ -31,24 +31,63 @@ digits on each side of `:`. Reject hours outside 00–23 or minutes outside
 with a separator when closing a type before an initializer, since `>=`
 is one token. String tokens occur only in metadata. Escape `\"`, `\\`, `\n`,
 `\r` and `\t` as quote, backslash, LF, CR and tab. All other escapes fail.
+Outside strings, `\` denotes left division and `'` is a postfix operator.
+There are no character literals. `@` starts metadata before a premise
+and denotes contraction in an expression. `::` introduces explicit generic
+arguments on a named callable or constructor. `?` marks a dynamic extent.
+For example `A'==B` tokenises as A, transpose, equality and B. The
+backslash assignment token is `\=`. The backslash has no line-continuation
+meaning.
 
 ## L2. Modules and external names
 
-Each file defines one module. Resolve its dotted module path in a manifest
-mapping paths to unique immutable module revisions. Reject a missing entry,
-two providers for a path, duplicate imports, self-imports or import cycles.
-A dependency graph may share a module. Bind each revision once. All
-top-level declarations are private unless marked `export`. An export
-exposes the declared interface, preserving all identities and constraints.
-Reject an exported signature referring to a private type or economic identity.
+Each file defines one module. Resolve its dotted path in the manifest
+mapping paths to unique immutable module revisions. Directory layout
+confers no visibility. Bind each revision once. Reject missing or duplicate
+providers, self-imports and cycles, including cycles through re-exports.
+Resolve dependencies before dependents. Declare imports after the module
+header and before declarations. Their order has no significance.
 
-At module scope `using a.b;` permits access to the direct exports of `a.b`
-by short name and by the full path `a.b.name`. It never re-exports them.
-There is no implicit transitive import. A short name with multiple matches
-is ambiguous. Qualification must select exactly one provider. Reject a
-module declaration that collides with an imported short name. Use the
-longest imported path prefix for a qualified reference. Resolve remaining
-segments as members. No search of unrelated files is allowed.
+| Module directive | Names introduced |
+| --- | --- |
+| `using p;` for a module p | Its full namespace p and all direct public names as short names. This includes explicit re-exports. |
+| `using p.X;` for one public member X | X and the qualified spelling p.X. No siblings. |
+| `using p.{X, Y};` | Exactly the selected public members, each as in the preceding row. |
+| `export using ...;` | The same import plus publication of those short names. A whole module also publishes its namespace under its final segment, permitting downstream qualification through that module. |
+| `alias b = p.X;` | A local name for an already accessible target. The qualified path alone grants no import. |
+| `export alias b = p.X;` | Publish the alias. A private `using` still keeps the original name out of this module's public interface. |
+
+Use the longest accessible module prefix, then follow exported members
+and module aliases. For a directive, match an exact manifest module or
+an exported member path through a manifest module. If both designate
+different entities, reject the ambiguous directive. A selection starts
+from a module and can select a namespace. A reference through an imported
+namespace can reach only its public interface. A plain import never
+forwards its names implicitly. Repeating an identical directive or a
+selection name is an error. Distinct routes to the same identity and
+specialisation coalesce, preserving all origins. For different targets
+a short use is ambiguous and a conflicting public export is invalid.
+Disambiguate with qualification and an explicit alias. Reject a local
+declaration colliding with an imported short name. There is no `as` form.
+
+`alias` accepts a type expression or a path to any visible module-level
+entity, including a module, dimension, unit, axis, constant, function,
+predicate, model, event, mechanism, scenario or study. For a bare path
+the grammar's `type` production is resolved in the target's kind. An
+unapplied generic path forwards its complete parameter list. A type
+application binds its supplied arguments. A parameterised alias must
+expand to a type. Reject cycles even through generic substitutions.
+Aliases preserve the target's kind, identity, invariants, permissions,
+labels and obligations. They create no new instances or runtime work.
+
+Only declarations marked `export` and explicit re-exports are public.
+An exported alias cannot expose a private entity. Each named constituent
+of a public signature, including fields, units, axes and generic bounds,
+must itself be public in its defining module. Private imports of public
+targets may appear in an interface. Link their identities by revision.
+Validate export conflicts even for unused names. Index public signatures,
+contracts, defaults and required generic definitions independently of
+private implementation details.
 
 A library supplied by the manifest must expose the same typed interface
 as an ordinary module. Its external functions must declare identity,
@@ -58,9 +97,9 @@ an affected run. Lack of a symbolic rule yields an unknown deduction.
 
 ## L3. Scopes and kinds
 
-A module declares identities, constants, callables, model and mechanism
-types, event types, scenarios and studies. A braced declaration introduces
-a nested scope. There is no unbraced model. A study or scenario `using`
+A module declares types, dimensions, units, quantities, axes, aliases,
+constants, callables, models, mechanisms, events, scenarios and studies.
+A braced declaration introduces a nested scope. There is no unbraced model. A study or scenario `using`
 selects a scenario under [R1](studies.md#r1-background-and-binding).
 It never imports a module.
 
@@ -68,8 +107,9 @@ Collect names before resolving uses in a declarative scope. Headers see
 the members of their own body, including imported scenario instances.
 A `func` or `pred` header sees its parameters, module and imports. Procedure
 locals follow [F2](functions.md#f2-procedural-bodies). Other bodies cannot
-see them. Only type names may appear in type position, including currency
-and instrument identities as type arguments. Constants, functions,
+see them. Type positions require a type.
+[Generic slots](types.md#t4-generics) determine the required kind of each
+argument, including units, axes and compile-time extents. Constants, functions,
 parameters, observations, inputs, state, evaluated premises, outputs and
 local bindings are values. A predicate call yields a Boolean. A module,
 type, scenario, study or model instance alone is never a scalar value.
@@ -79,7 +119,9 @@ overloading and shadowing of visible declarations or built-ins are
 errors. Distinct scopes may use the same member name. Field names and
 argument labels are local to their respective interfaces. The sole
 same-name output exception is [M1](models.md#m1-model-interfaces).
-A use of `a.b` must be a permitted projection from the resolved `a`.
+A field name may coincide with a module name. In a record invariant
+unqualified fields take precedence over outer names. A use of `a.b`
+must be a permitted projection from the resolved `a`.
 A study can refer to an instance's inputs, parameters, observations,
 premises and outputs subject to the study's access rights. A model can
 read its own members and the exposed outputs of a contained instance

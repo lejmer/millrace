@@ -1,6 +1,6 @@
 # M4.1b · Edition 1 coverage
 
-This inventory uses [Millrace after PR 4](https://github.com/lejmer/millrace/tree/f9821bd2fa45eb1aac3f9bbda73e94f16986cbc3/crates).
+This inventory maps the revised Edition 1 to the Rust baseline in [Millrace after PR 4](https://github.com/lejmer/millrace/tree/f9821bd2fa45eb1aac3f9bbda73e94f16986cbc3/crates).
 Read with the [production index](../language/conformance.md#production-index)
 and [frontend plan](frontend.md). This is a design inventory. All source
 forms need M4.2 syntax support. Existing support below refers to Rust or
@@ -46,7 +46,11 @@ analysis, hypotheses or experiments outside the kernel.
 | `clock` | Text then runtime. Parse HH:MM and resolve through the calendar. | Schedule occurrence. Reject invalid hour or minute and unresolved clock mapping. | M4.2e, M5.2 |
 | `program`, `declaration` | Extend. Binder collects module interfaces and exports before bodies. Symbols own named interfaces. | Module revision and declaration ID. Reject duplicate declarations and private type leakage. | M4.3 |
 | `path`, `import` | Extend. Bind module dependencies and qualified names. Study imports instead resolve scenarios. | Segment use and resolved target. Diagnose cycles, ambiguity, inaccessible and missing names. | M4.3, M4.8 |
-| `identity`, `type` | Direct for Boolean and exact quantities using SEK, EUR and instrument IDs. Extend symbols for declared currencies, scales, real, complex, callable and sequence types. Runtime for records and accounts. | Type use, constructor, asset and currency IDs. Reject arity, kind, layout cycles and unit mismatch. | M4.3–6, M5.1, M6.1 |
+| `module-import`, `selection`, `alias` | Extend binder and public interfaces to handle re-exports, qualification, transparent aliases and selected members. | Preserve original IDs across paths. Reject conflicting exports, hidden names and alias cycles. | M4.3 |
+| `type`, `nominal`, `invariants`, `opaque` | Direct for Boolean and exact scalar quantities. Extend symbols, constructors, invariant uses and provider validation. | Nominal declaration, field, constructor and use IDs. Reject layout cycles, failed invariants and forged handles. | M4.3–7, M6.1 |
+| `generic`, `generics`, `type-arg`, `type-args` | Extend symbols and binder with type, numeric, unit and integer parameters. Check instantiated uses in shared analysis. | Parameter, normalised substitution and use IDs. Reject kind, shape and inference conflicts or expanding recursion. | M4.3–6 |
+| `dimension`, `measure`, `quantity`, `unit-product`, `unit-factor` | Extend the fixed SEK/EUR and instrument subset to canonical unit maps, scaled literals and library quantities. | Dimension, unit, quantity and exponent uses. Reject mixed identities, invalid ratios at boundaries and scale overflow. | M4.3–5 |
+| `axis` | Extend symbols and shape checking with ordered labels and unit patterns. | Carry axis identities to inputs and outputs. Reject repeated labels, reorderings and incompatible term types. | M4.5b |
 | `constant` | Extend. Shared constant evaluation checks dependencies and budgets. Desugar successful values into typed constants with origin. | Constant declaration and each reference. Reject cycles, runtime dependencies and demanded faults. | M4.4–6 |
 
 ## Values, calls and obligations
@@ -56,14 +60,15 @@ analysis, hypotheses or experiments outside the kernel.
 | `expression` | Direct for the supported lazy `If`. Type checker validates both arms. Lowering emits `Branch`. | Guard use and each arm. Reject non-Boolean guards or incompatible values. Fault only on the demanded path. | M4.4 |
 | `disjunction`, `conjunction` | Desugar to lazy Boolean conditionals after adding Boolean constants. | Preserve operator and operand occurrences, short-circuit paths and first fault. | M4.4 |
 | `comparison` | Direct for value `>` and restricted constraint comparisons. Extend value operations to other relations. | Comparison use and ordered operands. Reject mixed units, chained comparisons and complex ordering. | M4.4–5 |
-| `sum`, `product` | Direct for supported exact arithmetic. Extend type checking, evaluation, plan and backend together for remaining V3 signatures. | Operator occurrence and operand order. Preserve intermediate overflow and zero-divisor errors. | M4.3–5 |
+| `sum`, `product` | Direct for supported exact scalars. Extend evaluation, plan and backend for pointwise operations, `@` and `\`. | Operator, component, reduction and RHS column uses. Preserve fault order and rank evidence. Reject incompatible axes and uncertified results. | M4.3–5c |
+| `power` | Extend scalar and element-wise exponentiation with V6 grouping and Q3 unit constraints. | Base, exponent and operator uses. Reject dynamic unit powers and demanded zero reciprocals. | M4.5a–b |
 | `unary` | Extend for signed literals and negation. Desugar Boolean negation to a conditional. | Sign use and literal range. Preserve minimum signed integer and real signed zero. | M4.4–5 |
-| `postfix` | Extend for projections, indexing and calls. Binder resolves members, checker verifies permissions and signatures. | Each field, index and invocation. Reject forbidden reads, wrong receivers and invalid indices. | M4.3–6, M5.1 |
-| `primary` | Direct for input and expression references, typed zero and one. Desugar grouping. Extend general literals, `result`, arm names and sequence construction. | Track reference, result owner, arm and element index. Reject unavailable names and ambiguous empty sequences. | M4.3–8 |
+| `postfix` | Extend for projections, specialisation, transpose, indexing and calls. Binder resolves members, checker verifies permissions and signatures. | Each field, index and invocation. Reject forbidden reads, wrong receivers and invalid indices. | M4.3–6, M5.1 |
+| `primary` | Direct for input and expression references, typed zero and one. Desugar grouping. Extend general literals, `result`, arm names, sequence and array literals. | Track reference, result owner, arm and element index. Reject unavailable names and ambiguous empty sequences. | M4.3–8 |
 | `expressions`, `arguments`, `argument` | Desugar lists to ordered uses. Direct for supported `max` and `floor`. Extend calls and remaining built-ins. | Track written order and destination slot separately. Reject duplicate, missing and unknown labels and invalid domains. | M4.4–6 |
 | `signature-list`, `signature-item`, `parameters`, `parameter` | Extend symbols with ordered callable signatures. Bind defaults in the preceding parameter scope. | Signature and parameter IDs. Reject incompatible callable types, invalid positional groups and forward defaults. | M4.5–6 |
 | `function`, `predicate` | Extend expression IR with callable definitions and invocation. Desugar a predicate to a named Boolean callable while preserving its kind. | Function, call and result IDs. Reject impure capture, invalid returns and unverified indirect obligations. | M4.5–7 |
-| `block`, `statement`, `local`, `assignment` | Extend expression IR with ordered blocks and local slots. Control-flow analysis checks paths. Desugar compound assignment with one previous read. | Block, local, write and return uses. Reject shadowing, immutable writes and unreachable statements. | M4.6 |
+| `block`, `statement`, `local`, `assignment`, `assign-op` | Extend expression IR with ordered blocks and local slots. Control-flow analysis checks paths. Desugar compound assignment with one previous read. | Block, local, write and return uses. Reject shadowing, immutable writes and unreachable statements. | M4.6 |
 | `branch`, `loop`, `range-op` | Extend control flow, lowering and VM with branch, iteration and return edges. Study intervals use the same endpoint spelling. | Condition, bounds and iterator uses. Check return coverage and resource exhaustion. Never increment past maximum. | M4.6, M4.8 |
 | `premise`, `metadata`, `category` | Direct for revisioned binding and constraint catalogue entries and five named categories. Extend for general premises and typed metadata validation. | Premise ID, revision and consuming use. Reject stale references, repeated keys and invalid provenance. | M4.7, M8.1 |
 | `contracts`, `obligation`, `guarded` | Direct for supported guarded, required and static result constraints. Extend to all subjects, individual repeated uses, exit checks and entry guard capture. | Subject, use, guard and phase. Distinguish inactive, refuted, missing static proof and dynamic failure. | M4.7–8, M5.1 |
@@ -80,13 +85,13 @@ analysis, hypotheses or experiments outside the kernel.
 | `domain` | Direct for specialised finite partitions. Extend hypotheses with typed sets, intervals and general domains. | Port and endpoint uses. Reject duplicate elements. Preserve openness, empty ranges and coverage limits. | M4.8, M8.2 |
 | `intervention`, `arm` | Direct for a validated single change on one decision. Extend experiments to joint changes. Runtime for coupled trajectories. | Intervention, arm, held inputs and observation rights. Reject conflicting holds or a failed comparison. | M4.8, M5.6, M8.4 |
 | `request` | Direct for restricted traces, threshold derivation and support search. Extend typed recording, explanations, proofs and counterexample search. | Request, target, premise set and witness. Report unsupported operations and exhausted budgets separately. | M4.8, M8.2–4 |
-| `event`, `field` | Direct for fixed claim and money payloads. Runtime for general nominal records and routes. | Event type, field and delivery IDs. Reject duplicate fields, malformed payloads and mismatched routes. | M5.1 |
+| `event`, `field` | Extend ordinary record fields in M4. Direct for fixed claim and money payloads. Runtime for general event records and routes. | Event type, field and delivery IDs. Reject duplicate fields, malformed payloads and mismatched routes. | M4.3–5, M5.1 |
 | `state`, `mechanism`, `mechanism-item` | Runtime. Model IR records owner, initializer, trigger and effects. Runtime activates against a snapshot. | Owner, state and activation IDs. Reject unauthorised writes, illegal trigger reads and duplicate transitions. | M5.1–2 |
 | `duration` | Desugar exact units to a canonical duration. Direct for fixed seconds and batch indices. Runtime for recurring schedules. | Occurrence and delivery instants. Reject overflow and unsupported clock conversions. | M5.1–2 |
 | `driver` | Runtime. Symbols describe versioned laws. Stochastic services supply draws to the runtime. | Law, instance, coupling and activation key. Reject incomplete dependence declarations or invalid support. | M5.4–6 |
 | `effect`, `posting` | Direct for limited scheduled checks and settlement plans. Runtime for general `next`, `check` and `transfer` with accounting validation. | Proposal, posting, account and commit IDs. Distinguish refusal from invalid amounts, conflicts and unbalanced publication. | M5.1–2, M6.1–4 |
 
-## Six end-to-end checks
+## End-to-end checks
 
 1. **Subtraction.** Bind the [adjustment](language.md#acceptance-checks)
    inputs and both operand uses. [Model IR](../../crates/millrace-model-ir/src/model.rs)
@@ -122,6 +127,17 @@ analysis, hypotheses or experiments outside the kernel.
    together. Replay a refused transfer and verify no posting. A same-batch
    observer must see opening balances.
 
+7. **Portfolio.** Bind [holdings](../language/examples/portfolio.mr)
+   through re-exports. Expand the two indexed unit pairs. Check labelled
+   axes before contracting to SEK 80. Reversing one axis rejects the
+   program even with matching lengths.
+8. **Linear system.** Specialise [fit](../language/examples/algebra.mr)
+   at two rows and two columns. Preserve the solve operation, units,
+   rank policy and failure site through the plan. Verify the minimum-norm
+   fit and residual using the [oracles](../language/conformance.md#linear-system-oracles).
+   Ordinary scalar division and matrix inversion cannot implement
+   this operation for singular or rectangular inputs.
+
 Use the [conformance cases](../language/conformance.md) as independent
 oracles. M4.1c specifies concrete interfaces and measures representations.
 M4.1d turns the rows into parser, recovery and semantic fixtures. A row
@@ -130,21 +146,8 @@ moves from design to implemented status only with the corresponding
 
 ## Reproducing the inventory check
 
-Run `python docs/language/check.py` from the repository root. Then run
-the following Python to detect omitted, duplicated or renamed productions
-in the tables. This compares names only. The six traces above check the
-classification against compiler and runtime behaviour.
-
-```python
-from collections import Counter
-from pathlib import Path
-import re
-import runpy
-
-grammar = runpy.run_path("docs/language/check.py")
-matrix = Path("docs/design/frontend-coverage.md").read_text(encoding="utf-8")
-columns = [line.split("|")[1] for line in matrix.splitlines() if line.startswith("| `")]
-actual = Counter(re.findall(r"`([a-z-]+)`", " ".join(columns)))
-expected = Counter([*grammar["lex"], *grammar["syntax"]])
-assert actual == expected, (expected - actual, actual - expected)
-```
+Run `python docs/language/check.py` from the repository root. It compares
+the matrix and production index against both grammars and rejects missing,
+duplicate or unknown entries. This compares names only. The traces above
+specify the expected compiler and runtime behaviour. Run
+`python docs/language/check_solutions.py` for the exact solve certificates.

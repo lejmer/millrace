@@ -4,13 +4,20 @@
 conforming implementation must preserve. The [delivery plan](../roadmap.md)
 tracks implementation separately. A source file has extension `.mr`. A
 compilation selects an edition, a dependency manifest and a set of roots.
-The [fund program](examples/rebalancing.mr) is a complete example.
+The [fund program](examples/rebalancing.mr) imports [std.finance](examples/finance.mr).
+The [linear algebra program](examples/algebra.mr) exercises the operator
+and solver rules. The EBNF and normative library interface in this
+revision supersede earlier drafts of Edition 1.
 
 | Chapter | Rules |
 | --- | --- |
 | [Lexical EBNF](lexical.ebnf) and [syntax EBNF](syntax.ebnf) | Exact spelling and composition of every source form |
 | [Source and binding](source.md) | Tokens, names, scopes, imports, declarations, identities and selection |
-| [Types and evaluation](values.md) | Type formation, literal inference, units, numerical failures, operators and built-ins |
+| [Type declarations](types.md) | Aliases, nominal records and wrappers, invariants, opaque handles and first-order generics |
+| [Dimensions and quantities](quantities.md) | Unit algebra, storage scales and the standard economic vocabulary |
+| [Values and evaluation](values.md) | Type formation, literal inference, numerical failures, powers, precedence and built-ins |
+| [Native arrays](arrays.md) | Vectors, matrices, labelled axes, transposition, indexing and contraction |
+| [Linear systems](solve.md) | `A \ B`, rank, singular systems, least squares, minimum norm and numerical acceptance |
 | [Functions and contracts](functions.md) | Calls, algorithms, predicates, premises, activation, proof and failure |
 | [Models and time](models.md) | Ports, results, composition, state, events, drivers and commits |
 | [Studies and evidence](studies.md) | Scenarios, experiments, quantification, interventions, derivations, supports and hypotheses |
@@ -33,7 +40,9 @@ observable guarantees. A spelling or implicit operation absent from the
 grammar and rules is invalid. The concept of a possible future construct
 in a design document grants no syntax. Extensions implemented by a
 library use ordinary declared names and pinned signatures. No library
-may reinterpret an operator or add syntax.
+may reinterpret an operator or add syntax. Reserved vocabulary and
+predefined operations are defined by L1, T4, V5–V6, A1–A5 and S6–S9.
+A module supplies application-specific names through its exports.
 
 ## S2. Notation
 
@@ -165,4 +174,7 @@ repository root. This documentation check reads both grammars, checks
 references, reachability and production index coverage, recognises the
 source examples and the syntax of semantic cases, and rejects
 the [malformed fixtures](invalid.txt). It does not execute programs or
-decide the semantic cases. The grammar and rules above remain authoritative.
+decide the semantic cases. It checks the [frontend matrix](../design/frontend-coverage.md)
+against the grammars. Run `python docs/language/check_solutions.py` to
+verify the exact linear-system answers by independent rational certificates.
+Neither command runs a Millrace solver.

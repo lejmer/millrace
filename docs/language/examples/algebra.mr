@@ -1,0 +1,52 @@
+module research.algebra;
+
+export func portfolio_variance<const N: int>(
+    weights: vector<real, N>,
+    covariance: matrix<real, N, N>,
+) -> real
+    = weights' @ covariance @ weights;
+
+export func fit<const M: int, const N: int>(
+    design: matrix<rational, M, N>,
+    observations: vector<rational, M>,
+) -> vector<rational, N>
+    = design \ observations;
+
+export func project(
+    design: matrix<real, ?, ?>,
+    observations: vector<real, ?>,
+) -> vector<real, ?>
+{
+    let coefficients = design \ observations;
+    return design @ coefficients;
+}
+
+func update(pos x: matrix<rational, 2, 2>) -> rational
+{
+    let mut a = x;
+
+    a = a';
+    a @= x;
+    a ^= 2;
+    a \= x;
+
+    return a[0, 0];
+}
+
+const weights_ab: vector<real, 2> = [0.5, 0.5];
+const cov_ab: matrix<real, 2, 2> = [[4, 0], [0, 8]];
+
+const variance: real = portfolio_variance(
+    weights = weights_ab,
+    covariance = cov_ab,
+);
+
+const design_ab: matrix<rational, 2, 2> = [[1, 1], [2, 2]];
+const observed: vector<rational, 2> = [1, 3];
+const estimate: vector<rational, 2> = fit::<2, 2>(
+    design = design_ab,
+    observations = observed,
+);
+
+const residual: vector<rational, 2> = observed - design_ab @ estimate;
+const rss: rational = residual' @ residual;

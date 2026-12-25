@@ -1,9 +1,18 @@
-program        = "module" path ";" { import } { declaration } ;
+program        = "module" path ";" { module-import } { declaration } ;
 path           = identifier { "." identifier } ;
+module-import  = [ "export" ] "using" path [ "." selection ] ";" ;
+selection      = "{" identifier { "," identifier } [ "," ] "}" ;
+
 import         = "using" path ";" ;
 
 declaration    = [ "export" ]
-                 ( identity
+                 ( alias
+                 | nominal
+                 | opaque
+                 | dimension
+                 | measure
+                 | quantity
+                 | axis
                  | constant
                  | function
                  | predicate
@@ -15,13 +24,41 @@ declaration    = [ "export" ]
                  )
                ;
 
-identity       = "currency" identifier [ "(" integer ")" ] ";"
-               | "asset" identifier ";"
+alias          = "alias" identifier [ generics ] "=" type ";" ;
+
+nominal        = "type" identifier [ generics ]
+                 ( "=" type invariants ";"
+                 | invariants "{" field { field } "}"
+                 )
+               ;
+
+invariants     = { [ "static" ] "requires" "(" expressions ")" } ;
+opaque         = "opaque" "type" identifier [ generics ] ";" ;
+
+dimension      = "dim" identifier ";" ;
+measure        = "unit" identifier [ generics ] ":" path
+                 [ "(" integer ")" ] ";"
+               ;
+quantity       = "qty" identifier [ generics ] "=" type invariants ";" ;
+axis           = "axis" identifier "=" "{" type { "," type } [ "," ] "}" ";" ;
+
+generics       = "<" generic { "," generic } [ "," ] ">" ;
+
+generic        = "const" identifier ":" path
+               | identifier [ ":" path ] [ "=" type ]
+               ;
+
+type-args      = "<" type-arg { "," type-arg } [ "," ] ">" ;
+type-arg       = type | integer | "?" ;
+
+unit-product   = unit-factor { ( "*" | "/" ) unit-factor } ;
+unit-factor    = ( path [ type-args ] | "1" | "(" unit-product ")" )
+                 [ "^" [ "-" ] integer ]
                ;
 
 constant       = "const" identifier ":" type "=" expression ";" ;
 
-type           = path [ "<" type { "," type } [ "," ] ">" ]
+type           = path [ type-args ] [ "[" unit-product "]" ]
                | "[" type "]"
                | "func" "(" [ signature-list ] ")" "->" type
                ;
@@ -32,13 +69,15 @@ signature-item = [ "pos" ] identifier ":" type ;
 parameters     = "(" [ parameter { "," parameter } [ "," ] ] ")" ;
 parameter      = signature-item [ "=" expression ] ;
 
-function       = "func" identifier parameters "->" type contracts
+function       = "func" identifier [ generics ] parameters "->" type contracts
                  ( "=" expression ";"
                  | block
                  )
                ;
 
-predicate      = "pred" identifier parameters "=" expression ";" ;
+predicate      = "pred" identifier [ generics ] parameters
+                 "=" expression ";"
+               ;
 
 contracts      = { obligation | guarded } ;
 obligation     = ( [ "static" ] "requires" | "ensures" ) "(" expressions ")" ;
@@ -89,7 +128,8 @@ statement      = local
                ;
 
 local          = "let" [ "mut" ] identifier [ ":" type ] "=" expression ";" ;
-assignment     = identifier ( "=" | "+=" | "-=" | "*=" | "/=" ) expression ";" ;
+assignment     = identifier assign-op expression ";" ;
+assign-op      = "=" | "+=" | "-=" | "*=" | "/=" | "@=" | "^=" | "\\=" ;
 branch         = "if" expression block [ "else" ( block | branch ) ] ;
 
 loop           = "for" identifier "in"
@@ -106,15 +146,19 @@ disjunction    = conjunction { "||" conjunction } ;
 conjunction    = comparison { "&&" comparison } ;
 comparison     = sum [ ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) sum ] ;
 sum            = product { ( "+" | "-" ) product } ;
-product        = unary { ( "*" | "/" ) unary } ;
+product        = unary { ( "*" | "/" | "@" | "\\" ) unary } ;
 
 unary          = ( "-" | "!" ) unary
-               | postfix
+               | power
                ;
+
+power          = postfix [ "^" unary ] ;
 
 postfix        = primary
                  { "." identifier
-                 | "[" expression "]"
+                 | "[" expression [ "," expression ] "]"
+                 | "'"
+                 | "::" type-args
                  | arguments
                  }
                ;
