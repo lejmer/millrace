@@ -478,3 +478,79 @@ fn compact_delivery_layouts_preserve_the_wire_sequence() {
         assert_eq!(serde_json::to_string(&data).unwrap(), json);
     }
 }
+
+#[test]
+fn required_history_keeps_only_live_dependencies_across_restore() {
+    use millrace::dynamics::Retention;
+
+    let mut s = simple();
+
+    s.work_limit = 500;
+
+    let mut prices = route("Price", 0, 0, vec![]);
+
+    prices.fields = vec![Kind::Int];
+
+    s.routes = vec![
+        prices,
+        route(
+            "Read",
+            0,
+            0,
+            vec![
+                EffectIr::Record(ReadIr::Accumulate {
+                    route: 0,
+                    field: 0,
+                    ticks: 3,
+                    include_start: true,
+                    include_end: true,
+                })
+                .into(),
+            ],
+        ),
+    ];
+
+    for tick in 0..100 {
+        let mut e = delivery(tick, 0, tick);
+
+        e.fields.push(Value::Int(tick as i64));
+        s.events.push(e);
+    }
+
+    s.events.push(delivery(100, 1, 100));
+
+    let full = compile_scenario(s.clone()).unwrap();
+    let mut control = Run::new(&full).unwrap();
+
+    control.advance(110, &mut ()).unwrap();
+    s.retention = Retention::Required { archive: vec![1], trace: true };
+
+    let p = compile_scenario(s).unwrap();
+    let mut r = Run::new(&p).unwrap();
+
+    r.advance(99, &mut ()).unwrap();
+    assert_eq!(r.retained_deliveries(0), Some(4));
+    assert_eq!(r.inbox(0, 0).unwrap_err(), Fault::Access);
+
+    let mut restored = Run::restore(&p, &r.checkpoint().unwrap()).unwrap();
+
+    restored.advance(110, &mut ()).unwrap();
+    assert_eq!(restored.trace(), control.trace());
+    assert_eq!(restored.inbox(0, 1).unwrap().len(), 1);
+    assert_eq!(restored.retained_deliveries(0), Some(0));
+    assert_eq!(restored.trace().last().unwrap().outcome, Outcome::Record(Value::Int(294)));
+}
+
+#[test]
+fn unobserved_funding_run_preserves_cash_without_trace() {
+    let mut s = funding(60, 1);
+
+    s.retention = millrace::dynamics::Retention::Required { archive: vec![], trace: false };
+
+    let p = compile_scenario(s).unwrap();
+    let mut r = Run::new(&p).unwrap();
+
+    r.advance(DEADLINE + 120, &mut ()).unwrap();
+    assert_eq!(r.balances(), [3000, 15000, 6000]);
+    assert!(r.trace().is_empty());
+}

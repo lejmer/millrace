@@ -6,6 +6,7 @@ use millrace_symbols::dynamics::{
 
 #[derive(Debug)]
 pub struct DispatchPlan {
+    pub history: HistoryNeed,
     pub identity: millrace_core::InboxId,
     pub name: String,
     pub source: u32,
@@ -39,6 +40,7 @@ impl std::ops::Deref for DynamicPlan {
 
 #[derive(Debug)]
 pub struct DynamicPlanTables {
+    pub trace: bool,
     pub actor_ids: Box<[millrace_core::InstanceId]>,
     pub market: crate::market::MarketPlan,
     pub digest: [u8; 32],
@@ -66,4 +68,11 @@ pub struct RoutineKernelPlan {
     pub entries: Vec<usize>,
     pub after: usize,
     pub outputs: Vec<Kind>,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct HistoryNeed {
+    pub archive: bool,
+    pub latest: bool,
+    pub window: Option<u64>,
 }

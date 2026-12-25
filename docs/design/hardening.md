@@ -55,3 +55,21 @@ flat event schema. The split checkpoint layout uses `MRDYN003`.
 
 The dynamics tests bound cell sizes and round-trip all layouts.
 The dynamics and market benchmarks cover retained bytes and replay.
+
+## M6.5d Observation and replay
+
+`scenario.retention` defaults to `"Full"`. To bound research history use
+`{"Required":{"archive":[1],"trace":false}}`. Here only route 1 has a full
+inspectable inbox. Asking for an unarchived inbox fails explicitly.
+The compiler visits guards, kernel inputs and every action operand.
+Samples need only the current batch. Presence and latest reads retain
+at most two prior deliveries to detect ambiguous ties. Accumulations
+retain the widest requested lookback, capped by validity. Combining
+uses takes their union. Expired windows drain even when the route is
+idle. The expiry heap is rebuilt from committed history at restore.
+
+Turning tracing off discards the diagnostic trace and market decisions
+except for current solutions. Trades and obligations remain durable.
+Custom evolution laws that declare arbitrary history still retain it.
+A selected archive and a burst of messages inside a live window can
+grow with workload. The retention policy is pinned to each checkpoint.

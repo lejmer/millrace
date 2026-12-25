@@ -393,6 +393,16 @@ pub fn validate_scenario(mut s: ScenarioIr) -> Result<ValidatedScenario, Failure
     }
 
     require(s.events.iter().all(|e| e.id < 1 << 62), Fault::Duplicate)?;
+
+    if let millrace_model_ir::dynamics::Retention::Required { archive, .. } = &s.retention {
+        let mut seen = BTreeSet::new();
+
+        for &i in archive {
+            get(&s.routes, i)?;
+            require(seen.insert(i), Fault::Duplicate)?;
+        }
+    }
+
     calendar(&mut s)?;
     s.events.sort_unstable_by_key(|e| (e.at, e.id));
 

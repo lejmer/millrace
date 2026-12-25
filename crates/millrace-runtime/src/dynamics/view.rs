@@ -26,8 +26,8 @@ impl View<'_> {
         let history = &self.data.history[route as usize];
         let first = history.partition_point(|e| ttl.is_some_and(|n| now - e.at.tick >= n));
 
-        history[first..]
-            .iter()
+        history
+            .range(first..)
             .chain(self.visible[start..end].iter().map(|&i| &self.due[i]))
     }
 
