@@ -90,7 +90,11 @@ fn warnings(model: &BoundModel, study: &Study, cases: &Cases) -> Result<Vec<Issu
             };
 
             let cancellation = if let Read::Output(r) = read {
-                matches!(model.ir.expressions[&model.ir.roots[r]],crate::ExpressionIr::Binary{op:crate::BinaryOperator::Subtract,left,right} if left==right)
+                matches!(
+                    model.ir.expressions[&model.ir.roots[r]],
+                    crate::ExpressionIr::Binary { op: crate::BinaryOperator::Subtract, left, right }
+                        if left == right
+                )
             } else {
                 false
             };

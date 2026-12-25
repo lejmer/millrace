@@ -583,9 +583,11 @@ fn a_known_zero_divisor_is_only_a_compile_error_if_demanded() {
 
     assert_eq!(error.code().id(), "MR-C006");
 
-    assert!(
-        matches!(error,CompileError::Constraint{reason:ConstraintError::Undefined{expression,..},..} if expression==division)
-    );
+    assert!(matches!(
+        error,
+        CompileError::Constraint { reason: ConstraintError::Undefined { expression, .. }, .. }
+            if expression == division
+    ));
 
     let inactive = build(Some(Expression(never))).unwrap();
 

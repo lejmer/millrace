@@ -92,7 +92,10 @@ fn recover_every_cut_with_new_plan_and_prepared_worker() -> Result {
 
                     let check = run.simulation().unwrap().latest().unwrap();
 
-                    assert!(matches!(check.input(ColumnId(CASH.0)),Some(Column::Integer([x])) if *x == 10000-expected));
+                    assert!(matches!(
+                        check.input(ColumnId(CASH.0)),
+                        Some(Column::Integer([x])) if *x == 10000 - expected
+                    ));
                 }
 
                 seen.0 += batch.draws().count();
@@ -351,9 +354,11 @@ fn refusal_consumes_the_offer_and_trace_names_the_first_changed_draw() -> Result
 
             assert_eq!(change.commit, 3);
 
-            assert!(
-                matches!(change.difference,Difference::Loan(Some((_,l)),Some((_,r))) if l.principal_minor==0 && r.principal_minor==4000)
-            );
+            assert!(matches!(
+                change.difference,
+                Difference::Loan(Some((_, l)), Some((_, r)))
+                    if l.principal_minor == 0 && r.principal_minor == 4000
+            ));
 
             Ok(())
         })

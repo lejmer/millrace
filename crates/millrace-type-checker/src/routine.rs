@@ -109,7 +109,7 @@ fn block(
                             fixed = Some(*i)
                         }
 
-                        matches!(t,Type::Number(d,_) if *d==n.domain())
+                        matches!(t, Type::Number(d, _) if *d == n.domain())
                     }
                     Operation::Literal(_) => false,
                     Operation::Call { callee, arguments } => {

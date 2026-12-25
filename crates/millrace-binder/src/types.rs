@@ -252,7 +252,7 @@ impl<'a> Types<'a> {
             if let Some(bound) = p.child(K::Path) {
                 let ok = match path(bound).as_str() {
                     "numeric" => {
-                        matches!(t,T::Number(D::Int|D::Rational|D::Real,u) if u.0.is_empty())
+                        matches!(t, T::Number(D::Int | D::Rational | D::Real, u) if u.0.is_empty())
                     }
                     "int" if p.parts().any(|x| x.token_kind() == Some(Token::Const)) => {
                         matches!(t, T::Axis(Axis::Size(_)))

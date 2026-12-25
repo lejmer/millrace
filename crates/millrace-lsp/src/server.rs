@@ -62,11 +62,11 @@ impl Drop for Server {
 fn pos(s: &SourceSnapshot, i: usize) -> Value {
     let p = s.position(i, Utf16).expect("token boundary");
 
-    json!({"line":p.line,"character":p.character})
+    json!({ "line": p.line, "character": p.character })
 }
 
 fn range(s: &SourceSnapshot, r: std::ops::Range<usize>) -> Value {
-    json!({"start":pos(s,r.start),"end":pos(s,r.end)})
+    json!({ "start": pos(s, r.start), "end": pos(s, r.end) })
 }
 
 fn offset(s: &SourceSnapshot, p: &Value) -> Option<usize> {
@@ -110,11 +110,11 @@ fn update(old: Option<&SourceSnapshot>, file: u32, uri: &str, p: &Value) -> Opti
 }
 
 fn answer(id: &Value, value: Value) -> io::Result<()> {
-    send(json!({"jsonrpc":"2.0","id":id,"result":value}))
+    send(json!({ "jsonrpc": "2.0", "id": id, "result": value }))
 }
 
 fn error(id: &Value, code: i64, msg: &str) -> io::Result<()> {
-    send(json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":msg}}))
+    send(json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": msg } }))
 }
 
 impl Server {
@@ -159,28 +159,33 @@ impl Server {
                         let (uri, _) = self.ids.iter().find(|(_, id)| **id == span.source().file)?;
 
                         let location = json!({
-                           "uri":uri,
-                           "range":range(document,span.range())
+                            "uri": uri,
+                            "range": range(document, span.range())
                         });
 
-                        Some(json!({"location":location,"message":render(d,self.locale)}))
+                        Some(json!({ "location": location, "message": render(d, self.locale) }))
                     })
                     .collect();
 
                 json!({
-                   "relatedInformation":related,
-                   "range":range(source,d.span.range()),
-                   "code":d.kind.code(),
-                   "severity":severity,
-                   "source":"millrace",
-                   "message":render(d,self.locale)
+                    "relatedInformation": related,
+                    "range": range(source, d.span.range()),
+                    "code": d.kind.code(),
+                    "severity": severity,
+                    "source": "millrace",
+                    "message": render(d, self.locale)
                 })
             })
             .collect();
 
         send(json!({
-            "jsonrpc":"2.0","method":"textDocument/publishDiagnostics",
-            "params":{"uri":uri,"version":source.revision().revision,"diagnostics":reports}
+            "jsonrpc": "2.0",
+            "method": "textDocument/publishDiagnostics",
+            "params": {
+                "uri": uri,
+                "version": source.revision().revision,
+                "diagnostics": reports
+            }
         }))
     }
 
@@ -206,7 +211,23 @@ impl Server {
 
                 answer(
                     id,
-                    json!({"capabilities":{"textDocumentSync":{"openClose":true,"change":2},"positionEncoding":"utf-16","definitionProvider":true,"completionProvider":{},"documentSymbolProvider":true,"documentFormattingProvider":true,"semanticTokensProvider":{"legend":{"tokenTypes":["keyword","variable","number","string","comment","operator"],"tokenModifiers":[]},"full":true}}}),
+                    json!({
+                        "capabilities": {
+                            "textDocumentSync": { "openClose": true, "change": 2 },
+                            "positionEncoding": "utf-16",
+                            "definitionProvider": true,
+                            "completionProvider": {},
+                            "documentSymbolProvider": true,
+                            "documentFormattingProvider": true,
+                            "semanticTokensProvider": {
+                                "legend": {
+                                    "tokenTypes": ["keyword", "variable", "number", "string", "comment", "operator"],
+                                    "tokenModifiers": []
+                                },
+                                "full": true
+                            }
+                        }
+                    }),
                 )?
             }
             "shutdown" => {
@@ -239,8 +260,9 @@ impl Server {
             }
             "textDocument/didClose" => {
                 send(json!({
-                    "jsonrpc":"2.0","method":"textDocument/publishDiagnostics",
-                    "params":{"uri":uri,"diagnostics":[]}
+                    "jsonrpc": "2.0",
+                    "method": "textDocument/publishDiagnostics",
+                    "params": { "uri": uri, "diagnostics": [] }
                 }))?;
 
                 if let Some(file) = self.ids.remove(uri) {
@@ -293,13 +315,13 @@ impl Server {
                                     index
                                         .completions(file, at)
                                         .into_iter()
-                                        .map(|name| json!({"label":name}))
+                                        .map(|name| json!({ "label": name }))
                                         .collect(),
                                 )
                             } else if let Some(dest) = parsed.tree.token_at(at).and_then(|n| index.definition(n.span()))
                                 && let Some(source) = snapshot.source(dest.source().file)
                             {
-                                json!({"uri":source.origin(),"range":range(source,dest.range())})
+                                json!({ "uri": source.origin(), "range": range(source, dest.range()) })
                             } else {
                                 Value::Null
                             }
@@ -333,7 +355,10 @@ fn present(tree: &SyntaxTree, method: &str, c: &dyn Cancellation) -> Value {
             return json!([]);
         }
 
-        return json!([{"range":range(source,0..source.text().len()),"newText":formatted}]);
+        return json!([{
+            "range": range(source, 0..source.text().len()),
+            "newText": formatted
+        }]);
     }
 
     if method.ends_with("documentSymbol") {
@@ -356,7 +381,12 @@ fn present(tree: &SyntaxTree, method: &str, c: &dyn Cancellation) -> Value {
                     _ => 5,
                 };
 
-                symbols.push(json!({"name":name.text(),"kind":kind,"range":range(source,node.range()),"selectionRange":range(source,name.range())}))
+                symbols.push(json!({
+                    "name": name.text(),
+                    "kind": kind,
+                    "range": range(source, node.range()),
+                    "selectionRange": range(source, name.range())
+                }))
             }
         }
 
@@ -399,5 +429,5 @@ fn present(tree: &SyntaxTree, method: &str, c: &dyn Cancellation) -> Value {
         (line, col) = (p.line, p.character)
     }
 
-    json!({"data":data})
+    json!({ "data": data })
 }

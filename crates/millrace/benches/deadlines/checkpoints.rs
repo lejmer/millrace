@@ -52,11 +52,15 @@ pub(super) fn measure(opening: &OpeningBalances<'_>, model: &PreparedModel<'_>, 
 
             let result = run.simulation().unwrap().latest().unwrap();
 
-            assert!(matches!(result.column(SHORTFALL),Some(Column::Integer([gap])) if *gap==(due-cash).max(0)));
+            assert!(matches!(
+                result.column(SHORTFALL),
+                Some(Column::Integer([gap])) if *gap == (due - cash).max(0)
+            ));
+
             assert_eq!(result.instances(), [CHECKER]);
             assert_eq!(result.sequence(), i + 1);
-            assert!(matches!(result.input(ColumnId(CASH.0)),Some(Column::Integer([v])) if *v==cash));
-            assert!(matches!(result.input(ColumnId(AMOUNT.0)),Some(Column::Integer([v])) if *v==due));
+            assert!(matches!(result.input(ColumnId(CASH.0)), Some(Column::Integer([v])) if *v == cash));
+            assert!(matches!(result.input(ColumnId(AMOUNT.0)), Some(Column::Integer([v])) if *v == due));
             black_box(result);
         }
 

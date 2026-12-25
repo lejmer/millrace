@@ -30,9 +30,13 @@ impl Sources<'_> {
         let id = span.source();
         let location = Files::location(self, id, span.range().start)?;
 
-        Ok(
-            json!({"path":self.name(id)?,"revision":id.revision,"bytes":[span.range().start,span.range().end],"line":location.line_number,"column":location.column_number}),
-        )
+        Ok(json!({
+            "path": self.name(id)?,
+            "revision": id.revision,
+            "bytes": [span.range().start, span.range().end],
+            "line": location.line_number,
+            "column": location.column_number
+        }))
     }
 }
 
@@ -140,7 +144,13 @@ impl Renderer {
                 writeln!(
                     io::stderr().lock(),
                     "{}",
-                    json!({"code":code,"severity":level,"message":message,"primary":primary,"related":notes})
+                    json!({
+                        "code": code,
+                        "severity": level,
+                        "message": message,
+                        "primary": primary,
+                        "related": notes
+                    })
                 )?;
 
                 Ok(())

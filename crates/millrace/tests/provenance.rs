@@ -119,7 +119,10 @@ fn neither_host_variant_can_change_the_deadline() -> Result {
                 _ => panic!("unexpected origin"),
             };
 
-            assert!(matches!(commit.numerical.unwrap().input(r.column),Some(Column::Integer([x])) if *x==expected));
+            assert!(matches!(
+                commit.numerical.unwrap().input(r.column),
+                Some(Column::Integer([x])) if *x == expected
+            ));
         }
 
         Ok(())

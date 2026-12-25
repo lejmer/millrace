@@ -481,13 +481,20 @@ fn checkpoint_replays_ordered_evidence_then_restores_edited_working_inputs() {
         check(sim.latest().unwrap(), 1, &p.ids, &expected, sparse);
         assert_eq!(project_results(sim, RESULT_VERSION).unwrap().explain(4).unwrap(), decision);
 
-        assert!(
-            matches!(sim.population().column(ColumnId(4)),Some(Column::Rational(v)) if v[9].numerator()==3 && v[9].denominator()==8)
-        );
+        assert!(matches!(
+            sim.population().column(ColumnId(4)),
+            Some(Column::Rational(v)) if v[9].numerator() == 3 && v[9].denominator() == 8
+        ));
 
-        assert!(
-            matches!(run.activate(Selection::Dense{start:0,count:13}),Err(CheckpointError::Activation(ActivationError::Evaluation(EvalError::Arithmetic{instance,reason:ArithmeticError::Overflow,..}))) if instance==p.ids[12])
-        );
+        assert!(matches!(
+            run.activate(Selection::Dense { start: 0, count: 13 }),
+            Err(CheckpointError::Activation(
+                ActivationError::Evaluation(
+                    EvalError::Arithmetic { instance, reason: ArithmeticError::Overflow, .. }
+                )
+            ))
+                if instance == p.ids[12]
+        ));
 
         assert_eq!(run.checkpoint().as_bytes(), snapshot.as_bytes());
         run.activate(Selection::Sparse(&[])).unwrap();

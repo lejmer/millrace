@@ -85,28 +85,33 @@ impl Array {
         let (_, n) = shape.extents();
 
         macro_rules! buffer {
-            ($variant:ident,$pattern:pat=>$item:expr) => {{
+            ($variant:ident, $pattern:pat => $item:expr) => {{
                 let mut v = Vec::new();
+
                 v.try_reserve_exact(count).map_err(|_| Fault::Limit)?;
+
                 for i in 0..count {
                     let r = i / n;
                     let c = i % n;
+
                     let x = match f(r, c).map_err(|e| at(e, r, c, None))? {
                         $pattern => $item,
                         _ => return Err(Fault::Domain),
                     };
+
                     v.push(x)
                 }
+
                 Storage::$variant(Arc::new(v))
             }};
         }
 
         let data = match domain {
-            D::Int => buffer!(Int,N::Int(x)=>x),
-            D::Rational => buffer!(Rational,N::Ratio(x)=>x),
-            D::Real => buffer!(Real,N::Real(x)=>finite(x)?),
-            D::ExactComplex => buffer!(ExactComplex,N::ExactComplex(x,y)=>(x,y)),
-            D::Complex => buffer!(Complex,N::Complex(x,y)=>(finite(x)?,finite(y)?)),
+            D::Int => buffer!(Int, N::Int(x) => x),
+            D::Rational => buffer!(Rational, N::Ratio(x) => x),
+            D::Real => buffer!(Real, N::Real(x) => finite(x)?),
+            D::ExactComplex => buffer!(ExactComplex, N::ExactComplex(x, y) => (x, y)),
+            D::Complex => buffer!(Complex, N::Complex(x, y) => (finite(x)?, finite(y)?)),
         };
 
         Ok(Self { shape, data, strides: (n, 1) })

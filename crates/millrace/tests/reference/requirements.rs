@@ -183,7 +183,11 @@ fn mandate_domains_apply_to_selected_rows_and_first_failure_follows_lane_order()
                 )
                 .unwrap_err();
 
-            assert!(matches!(failure,EvalError::Requirement{row:r,reference,..} if r==row && reference.id==id));
+            assert!(matches!(
+                failure,
+                EvalError::Requirement { row: r, reference, .. } if r == row && reference.id == id
+            ));
+
             assert_eq!(out, previous);
         }
     }
@@ -241,9 +245,11 @@ fn a_dynamic_guard_masks_undefined_arithmetic_across_mask_words() {
         run(&p).unwrap();
         p.open[129] = true;
 
-        assert!(
-            matches!(run(&p),Err(EvalError::Arithmetic{instance,expression,..}) if instance==p.ids[129] && expression==division)
-        );
+        assert!(matches!(
+            run(&p),
+            Err(EvalError::Arithmetic { instance, expression, .. })
+                if instance == p.ids[129] && expression == division
+        ));
 
         p.returns[64] = 1.into();
 
@@ -333,7 +339,11 @@ fn boolean_truth_and_integer_comparisons_report_exact_operands() {
             let failure = run.activate(Selection::Sparse(&[1])).err().unwrap();
 
             assert!(
-                matches!(failure,ActivationError::Evaluation(EvalError::Requirement{left:a,right:b,row:1,..}) if (a,b)==(left,right)),
+                matches!(
+                    failure,
+                    ActivationError::Evaluation(EvalError::Requirement { left: a, right: b, row: 1, .. })
+                        if (a, b) == (left, right)
+                ),
                 "{failure:?}"
             );
         }

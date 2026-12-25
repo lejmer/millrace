@@ -173,7 +173,11 @@ fn compare(context: ReplayContext<'_>, n: usize, tail: usize, change: usize) {
         let d = reference.unwrap();
 
         assert_eq!(d.commit, (n + change) as u64);
-        assert!(matches!(d.difference,Difference::Input {column, ..} if column == ColumnId(fund::LOT_SIZE.0)));
+
+        assert!(matches!(
+            d.difference,
+            Difference::Input { column, .. } if column == ColumnId(fund::LOT_SIZE.0)
+        ));
     }
 
     // Ask exactly the same selected question after recovery and while live.

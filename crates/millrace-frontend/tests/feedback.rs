@@ -78,7 +78,12 @@ fn revalidate_plan_observation_after_changing_wealth() {
     context.remove(&variable);
     assert!(matches!(revalidate(&m.ir, &proposal, &context), Validation::Confirmed(_)));
     context.insert(id("wealth"), ScalarValue::Integer(5_000_000));
-    assert!(matches!(revalidate(&m.ir,&proposal,&context),Validation::Different(v) if v.coefficient==Q::from(600_000)));
+
+    assert!(matches!(
+        revalidate(&m.ir, &proposal, &context),
+        Validation::Different(v) if v.coefficient == Q::from(600_000)
+    ));
+
     context.remove(&id("net_flow"));
     assert_eq!(revalidate(&m.ir, &proposal, &context), Validation::Open);
 }

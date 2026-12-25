@@ -162,7 +162,7 @@ pub fn bind_routines(index: &Index, roots: &[Symbol]) -> Checked<Routines> {
 
         let i = world.instance(root.clone(), vec![], n)?;
 
-        if matches!(&world.entries[i].signature,T::Callable(args,_) if args.is_empty()) {
+        if matches!(&world.entries[i].signature, T::Callable(args, _) if args.is_empty()) {
             ir.roots.push((root.qualified(), i))
         }
     }

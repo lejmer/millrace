@@ -197,7 +197,11 @@ pub fn result_type(op: B, args: &[&T], constant: Option<i64>) -> Option<T> {
         }
         B::MatrixPower
             if *args[1] == int
-                && matches!(a,T::Matrix(t,m,n) if aligned(m,n)&&matches!(&**t,T::Number(_,u) if u.0.is_empty())) =>
+                && matches!(
+                    a,
+                    T::Matrix(t, m, n)
+                        if aligned(m, n) && matches!(&**t, T::Number(_, u) if u.0.is_empty())
+                ) =>
         {
             a.clone()
         }

@@ -98,7 +98,11 @@ fn main() {
             let old = set(&mut run, ROWS - 1, Rational::from(2));
             let error = measure("abort", true, || run.activate(dense).err().unwrap());
 
-            assert!(matches!(error,ActivationError::Evaluation(EvalError::Requirement{row,..}) if row==ROWS-1));
+            assert!(matches!(
+                error,
+                ActivationError::Evaluation(EvalError::Requirement { row, .. }) if row == ROWS - 1
+            ));
+
             assert_eq!(run.latest().unwrap().sequence(), 2002);
             set(&mut run, ROWS - 1, old);
             measure("retry", true, || run.activate(dense).unwrap().sequence());

@@ -131,8 +131,8 @@ fn sweep<const REUSE: bool>(
             }
         );
 
-        assert!(matches!(result.input(ColumnId(CASH.0)),Some(Column::Integer([v])) if *v==cash));
-        assert!(matches!(result.input(ColumnId(AMOUNT.0)),Some(Column::Integer([v])) if *v==due));
+        assert!(matches!(result.input(ColumnId(CASH.0)), Some(Column::Integer([v])) if *v == cash));
+        assert!(matches!(result.input(ColumnId(AMOUNT.0)), Some(Column::Integer([v])) if *v == due));
         black_box(result);
     }
 
@@ -225,7 +225,7 @@ fn check_retries(opening: &OpeningBalances<'_>, model: &PreparedModel<'_>, n: u6
 
         assert_eq!(batch.instant(), at(i));
         assert_eq!(batch.sequence(), result.sequence());
-        assert!(matches!(result.column(SHORTFALL),Some(Column::Integer([gap])) if *gap==(due-cash).max(0)));
+        assert!(matches!(result.column(SHORTFALL), Some(Column::Integer([gap])) if *gap == (due - cash).max(0)));
     }
 
     let elapsed = clock.elapsed();

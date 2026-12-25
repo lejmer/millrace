@@ -216,9 +216,15 @@ fn warning_is_structural_pairs_preserve_the_background_and_separate_shares_from_
     });
 
     for _ in 0..2 {
-        assert!(
-            matches!(invalid.run_in(row("open"),&mut scratch),Err(PairError::Activation(millrace::ActivationError::Evaluation(millrace::EvalError::Requirement{reference:r,..}))) if r.id==mandate::RETURN)
-        );
+        assert!(matches!(
+            invalid.run_in(row("open"), &mut scratch),
+            Err(PairError::Activation(
+                millrace::ActivationError::Evaluation(
+                    millrace::EvalError::Requirement { reference: r, .. }
+                )
+            ))
+                if r.id == mandate::RETURN
+        ));
     }
 
     let resumed = independent.run_in(row("two_lots"), &mut scratch).unwrap();

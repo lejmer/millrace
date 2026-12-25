@@ -149,7 +149,10 @@ fn conform(t: &Type, v: &V) -> Result<(), Cause> {
             _ => false,
         },
         (Type::Matrix(_, a, b), V::Array(array)) => {
-            matches!(array.shape(),Shape::Matrix(m,n) if axis(a,m)&&axis(b,n)&&t.domain()==Some(array.domain()))
+            matches!(
+                array.shape(),
+                Shape::Matrix(m, n) if axis(a, m) && axis(b, n) && t.domain() == Some(array.domain())
+            )
         }
         (Type::Number(d, _), V::Num(n)) => *d == n.domain(),
         (Type::Bool, V::Bool(_))
