@@ -157,8 +157,20 @@ pub struct Unknown {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct CoefficientUnit {
+    pub variable: u32,
+    pub numerator: crate::dynamics::Kind,
+    pub denominator: crate::dynamics::Kind,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Constraint {
-    /// Integral coefficients carry the row's unit per unknown's storage unit.
+    /// Unit of the entire row, including the right side.
+    pub unit: crate::dynamics::Kind,
+    /// Omitted coefficients are dimensionless integers.
+    #[serde(default)]
+    pub coefficient_units: Vec<CoefficientUnit>,
     pub terms: Vec<(u32, i64)>,
     pub relation: Relation,
     pub rhs: i64,

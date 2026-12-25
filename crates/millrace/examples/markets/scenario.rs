@@ -65,6 +65,12 @@ pub fn system() -> JointProblem {
         step: 1,
     };
 
+    let slope = || millrace::market::CoefficientUnit {
+        variable: 0,
+        numerator: Kind::Shares(1),
+        denominator: Kind::Price { unit: 0, asset: 1 },
+    };
+
     JointProblem {
         owner: 3,
         variables: vec![
@@ -73,16 +79,22 @@ pub fn system() -> JointProblem {
         ],
         constraints: vec![
             Constraint {
+                unit: Kind::Shares(1),
+                coefficient_units: vec![slope()],
                 terms: vec![(0, 2), (1, 1)],
                 relation: Relation::Equal,
                 rhs: 200,
             },
             Constraint {
+                unit: Kind::Shares(1),
+                coefficient_units: vec![slope()],
                 terms: vec![(0, -2), (1, 1)],
                 relation: Relation::Equal,
                 rhs: -188,
             },
             Constraint {
+                unit: Kind::Shares(1),
+                coefficient_units: vec![],
                 terms: vec![(1, 1)],
                 relation: Relation::AtLeast,
                 rhs: 0,

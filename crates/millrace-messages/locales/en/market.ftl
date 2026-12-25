@@ -6,3 +6,4 @@ dynamics-quote = Incompatible, expired or inexact currency quote
 dynamics-no-solution = No admissible joint solution
 dynamics-multiple-solutions = The joint solution is not unique
 dynamics-solver-budget = Joint search budget exhausted
+dynamics-row-dimension = A coefficient times its unknown must have the unit of the constraint row

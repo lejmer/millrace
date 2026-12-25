@@ -4,6 +4,6 @@ pub use millrace_expression_ir::market::MarketOpIr;
 pub use millrace_markets::{Decision, Event, Order, Refusal, State, Status, Trade};
 pub use millrace_model_ir::market::MarketIr;
 pub use millrace_symbols::market::{
-    Constraint, Grant, Instrument, JointProblem, Netting, Position, Provider, Quote, Relation, ResourceChange,
-    Selection, Service, Side, Ticket, Unknown, Venue,
+    CoefficientUnit, Constraint, Grant, Instrument, JointProblem, Netting, Position, Provider, Quote, Relation,
+    ResourceChange, Selection, Service, Side, Ticket, Unknown, Venue,
 };

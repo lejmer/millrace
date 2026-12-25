@@ -97,6 +97,7 @@ fn title(kind: IssueKind) -> Message<'static> {
                 Fault::NoSolution => Message::DynamicsNoSolution,
                 Fault::MultipleSolutions => Message::DynamicsMultipleSolutions,
                 Fault::SolverBudget => Message::DynamicsSolverBudget,
+                Fault::RowDimension => Message::DynamicsRowDimension,
             }
         }
         IssueKind::Existing(code) => existing(code),

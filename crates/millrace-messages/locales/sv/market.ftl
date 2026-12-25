@@ -6,3 +6,4 @@ dynamics-quote = Oförenlig, utgången eller inexakt växelkurs
 dynamics-no-solution = Ingen tillåten gemensam lösning
 dynamics-multiple-solutions = Den gemensamma lösningen är inte entydig
 dynamics-solver-budget = Budgeten för gemensam sökning är förbrukad
+dynamics-row-dimension = Produkten av en koefficient och dess obekanta måste ha samma enhet som villkorets högerled

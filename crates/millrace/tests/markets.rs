@@ -713,3 +713,29 @@ fn untraced_solutions_retain_only_the_current_vector() {
     assert_eq!(r.market().events.len(), 1);
     assert!(r.trace().is_empty());
 }
+
+#[test]
+fn dimensions_are_checked_even_for_unused_joint_problems() {
+    let mut s = exchange();
+
+    s.market.problems.push(system());
+
+    for wrong in [
+        Kind::Money(0),
+        Kind::Price { unit: 2, asset: 1 },
+        Kind::Price { unit: 0, asset: 2 },
+        Kind::Int,
+    ] {
+        let mut candidate = s.clone();
+
+        candidate.market.problems[0].constraints[0].coefficient_units[0].denominator = wrong;
+        assert_eq!(compile_scenario(candidate).unwrap_err().fault, Fault::RowDimension);
+    }
+
+    let mut missing = s.clone();
+
+    missing.market.problems[0].constraints[0].coefficient_units.clear();
+    assert_eq!(compile_scenario(missing).unwrap_err().fault, Fault::RowDimension);
+    s.market.problems[0].constraints[2].unit = Kind::Money(1);
+    assert_eq!(compile_scenario(s).unwrap_err().fault, Fault::RowDimension);
+}
