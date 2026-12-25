@@ -1040,8 +1040,12 @@ consumer or dependency constraint before splitting another crate.
 
 | Crate | Responsibility |
 | --- | --- |
-| `millrace-syntax` | Tokens and syntax tree structures |
-| `millrace-parser` | Lexical analysis and parsing in one crate |
+| `millrace-base` | Shared strings and slices, read-only cancellation and reusable collection or graph primitives justified by their consumers. No economic IDs, filesystem or language dependencies. |
+| `millrace-messages` | Localisable message catalogue and diagnostic rendering for CLI and editor clients |
+| `millrace-syntax` | Lossless immutable green nodes and tokens, trivia, recovery structures and lazy typed red views |
+| `millrace-parser` | On-demand lexer, cursor, recursive descent, recovery and incremental reparsing |
+| `millrace-frontend` | Text query storage, parser and binder orchestration, source projection and formatting shared by CLI and editor |
+| `millrace-lsp` | Language Server Protocol adapter, document revisions, editor requests, cancellation and publication of current results |
 | `millrace-binder` | Collect declarations, resolve names and imports, construct symbols and lower into shared semantic IR with use mappings |
 | `millrace-control-flow` | Reachability, control dependencies and path conditions |
 | `millrace-optimizer` | Portable plan analyses, justified transformations, specialisation and transformation origins |
@@ -1050,6 +1054,27 @@ consumer or dependency constraint before splitting another crate.
 | `millrace-stochastic` | Driver realisations, coupling, refinement and stochastic integration |
 | `millrace-cli` | Command-line operations through the same public contracts |
 | `millrace-host` | External sessions, authority, transport and control through the versioned protocol |
+
+### Frontend dependency boundaries
+
+Apply the [frontend contract](frontend.md) from M4.2a. Extend the existing
+source, diagnostics and compilation crates in place. Source owns shared
+snapshots and lazy indexes alongside borrowed views. Diagnostics owns
+persistent bags and structured evidence. Messages consumes diagnostics.
+No semantic pass depends on message rendering or a selected locale.
+
+Compilation owns immutable compilation snapshots, shared query coordination,
+request tokens, invalidation and semantic queries. It accepts IR without
+requiring text. Frontend depends on compilation and the text components.
+It keeps parser-specific keys, values and recovery data out of semantic
+crates. CLI and LSP share that adapter. Neither implements a separate
+binder or checker. Register concrete queries with their first consumers.
+
+Base stays independent of core. Keep general indices and stable economic
+identities in core. Adopt [Bray utilities](frontend.md#foundation-utilities)
+selectively. Package and file publication dependencies belong at the
+client boundary. No editor, protocol or filesystem dependency may enter
+the evaluation kernel through a utility crate.
 
 ### Compiler naming rules
 

@@ -11,7 +11,10 @@ The [Edition 1 specification](docs/language/README.md) defines the
 [lexical grammar](docs/language/lexical.ebnf), [syntax](docs/language/syntax.ebnf)
 and semantic rules. The [language guide](docs/design/syntax.md) walks through
 a [complete research program](docs/language/examples/rebalancing.mr).
-Executing `.mr` files requires the planned M4 frontend.
+The [M4 frontend plan](docs/design/frontend.md) introduces immutable
+compilation snapshots, on-demand parsing and early editor support.
+Executing `.mr` files requires the planned compiler. See the
+[coverage matrix](docs/design/frontend-coverage.md) for current IR support.
 
 **[Full implementation is underway](docs/implementation.md#milestones).**
 M4 starts with the written language and compiler. The [M4–M11 roadmap](docs/roadmap.md)

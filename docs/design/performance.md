@@ -21,6 +21,7 @@ and storage across crate boundaries.
 
 | Component | Owns | Produces |
 | --- | --- | --- |
+| Textual frontend | Immutable source snapshots, syntax, red views, query dependencies and diagnostic bags | Shared declarations, use mappings and editor projections |
 | Semantic IR and symbols | Economic structure, expressions, premises and type representations | Inspectable program definitions |
 | Analysis | Dependencies, binding resolution, type checks, value facts and proofs | Separate tables linked to definitions, uses and premises |
 | Compilation and execution lowering | Pass orchestration, layout and scheduling constraints | An immutable execution plan and a mapping back to the model |
@@ -260,7 +261,7 @@ design targets.
 
 | Probe | Hold fixed | Vary | Inspect |
 | --- | --- | --- | --- |
-| Frontend | Equivalent program and selected outputs | Definition count, repeated uses, modules, errors and edit size | Parse and binding work, retained syntax, source maps, invalidated facts and peak live bytes |
+| [Frontend](frontend.md#performance-evidence) | Equivalent program, edit trace and requested results | Definition count, repeated uses, modules, errors, edit size and live revisions | First diagnostic, bytes per token and node, allocations, lookahead, parse and binding work, invalidated queries, cancellation latency and retained bytes after teardown |
 | Plan transformations | Same decisions, checks, faults and evidence | Shared expressions, guards, calls, loops, pass budgets and specialisation frequency | Construction work, origin bytes, plan growth, cache reuse, kernel savings and break-even run count |
 | Second backend | Same pinned plan, active rows and replay mode | Target, lane count, cold and cached preparation, live workers | Compile and load time, code size, scratch, throughput, first differing result or failure |
 | Sparse settlement | One transfer, fixed affected links and queue depth | 1,000 to 1,000,000 accounts | Visits, bytes copied, allocations and latency per transfer |

@@ -41,12 +41,17 @@ of register bank or vector width cannot change which programs are legal.
 
 ### One language across frontends
 
-The planned parser owns lexing and produces syntax with source spans.
+The [frontend plan](frontend.md) uses immutable source and compilation
+snapshots. A recursive descent parser requests tokens from its lexer on
+demand. A lossless green tree supports lazy red views with source spans.
 Binding collects declarations before resolving references in declarative
 scopes. The binder constructs semantic IR directly, recording symbols and
 revisioned use locations alongside it. Procedural local scopes retain
 source order. Keep syntax for editing and recovery in the frontend.
 Resolve open type and value relationships through shared analysis.
+Memoise requested results with their dependencies and structured
+diagnostic bags. Reuse those results across CLI and editor requests.
+Localise messages at presentation time.
 
 ```mermaid
 flowchart TD
