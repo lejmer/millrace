@@ -148,6 +148,26 @@ fn main() {
             millrace::study::run(b.model(), &b.study, &vm, Default::default()).unwrap()
         });
     }
+    let src = "module m; func sum(pos n:int)->int {let mut s=0; for i in 0..n {s+=i;}return s;}
+        model M {in n:int;def total=sum(n);out x:int=total;out y:int=total+1;}";
+    let w = millrace_frontend::Workspace::default()
+        .update(doc(src, 1))
+        .unwrap();
+    let m = w.model("m", "M", &|| false).unwrap().unwrap();
+    let m = m.as_ref().as_ref().unwrap();
+    let site = m.port_sites[&m.ports["n"].0];
+    let x = m.outputs["x"].0;
+    let y = m.outputs["y"].0;
+    let program = millrace::ModelProgram::compile(m, &[x, y], site).unwrap();
+    let activation = program.prepare(&vm).unwrap();
+    let mut worker = activation.worker();
+    for n in [0, 10, 1000] {
+        let inputs = BTreeMap::from([(m.ports["n"].0, millrace::Cell::Int(n))]);
+        let result = worker.evaluate(&inputs).unwrap();
+        assert_eq!(result[&x], millrace::Cell::Int(n * (n - 1) / 2));
+        assert_eq!(result[&y], millrace::Cell::Int(n * (n - 1) / 2 + 1));
+        sample(&format!("shared-{n}"), || worker.evaluate(&inputs).unwrap());
+    }
     let deep = doc(
         &format!(
             "module m; const x: int = {}0{};",

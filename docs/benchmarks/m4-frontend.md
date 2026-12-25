@@ -134,3 +134,27 @@ two versions for equivalent demand. The small fixed cost on support
 search buys phase isolation. The purely symbolic path is unchanged.
 The paired fault and guard tests in `millrace-cli/tests/studies.rs`
 exercise exclusion, admission, independent arm reads and failed checks.
+
+## Shared model definitions
+
+The first runtime model-call implementation after PR #15 used tree maps
+for per-activation caching. The revised worker indexes packed values by
+routine ID and resets only touched slots. Capacity is retained between
+calls on the same thread. Prepared programs share verified code alone.
+The same probe, toolchain and machine as above use one warm-up and 21
+repeated activations. Two results read the same procedural sum over
+`0..n`. Check each against the arithmetic series and its successor.
+
+| n | Median before / after (µs) | p95 before / after (µs) | Allocations before / after | Bytes before / after |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 0.8 / 0.5 | 1.1 / 0.6 | 5 / 2 | 1600 / 496 |
+| 10 | 1.1 / 0.9 | 1.2 / 0.9 | 5 / 2 | 1600 / 496 |
+| 1000 | 36.5 / 36.6 | 38.0 / 36.7 | 5 / 2 | 1600 / 496 |
+
+Returned maps retain 368 bytes. A worker stores one machine word per
+routine and values for demanded definitions, plus frames and registers.
+Iteration work grows linearly here. The larger loop shows no material
+time improvement. No process startup, decoding, worker creation or
+formatting is included. The CLI controls in `tests/models.rs` also
+require exactly one solve certificate for two uses, and test fixed,
+dynamic, guarded and dormant calls.

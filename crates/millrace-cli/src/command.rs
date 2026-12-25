@@ -77,12 +77,15 @@ pub enum Command {
     Verify { package: PathBuf },
     /// Inspect the interface and portable execution plan.
     Inspect(Selection),
-    /// Run a model. Supply storage units (e.g. öre) or exact fractions.
+    /// Run a model. Use storage units, fractions or JSON arrays. Complex values are [real,imag].
     Run {
         #[command(flatten)]
         selection: Selection,
         #[arg(value_name = "NAME=VALUE")]
         bindings: Vec<Binding>,
+        /// Show solve method, effective rank and squared residuals in column order.
+        #[arg(long)]
+        evidence: bool,
     },
 }
 #[derive(Args)]

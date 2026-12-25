@@ -170,3 +170,65 @@ fn example_and_rank_warning() {
     assert_eq!(json["code"], "MR-W003");
     assert_eq!(json["severity"], "warning");
 }
+
+#[test]
+fn dynamic_model_calls_are_lazy_and_scoped() {
+    let s = "module m; func divide(pos x:int,y:int=x)->rational=x/y;
+        model M {in enabled:bool; in x:int;out a:rational=if enabled then value else 9;
+        out b:rational=value;def value=divide(x);}";
+    assert_eq!(
+        run(s, "M", &["enabled=false", "x=0", "--out=a"])
+            .unwrap()
+            .trim(),
+        "a = 9"
+    );
+    assert!(
+        run(s, "M", &["enabled=false", "x=0"])
+            .unwrap_err()
+            .contains("MR-R003")
+    );
+    assert_eq!(
+        run(s, "M", &["enabled=true", "x=5"]).unwrap().trim(),
+        "a = 1\nb = 1"
+    );
+    assert!(
+        run(
+            &s.replace("=x/y", "=enabled"),
+            "M",
+            &["enabled=true", "x=5"]
+        )
+        .is_err()
+    );
+    let cycle = s.replace("def value=divide(x);", "def value=divide(c);def c=value;");
+    assert!(run(&cycle, "M", &[]).unwrap_err().contains("MR-B003"));
+}
+#[test]
+fn typed_model_arguments_and_dimension_checks() {
+    let s = r"module m; func fit(pos a:matrix<rational,?,?>,pos b:vector<rational,?>)->vector<rational,?> = a\b;
+      model M{in a:matrix<rational,?,?>; in b:vector<rational,?>; out x:vector<rational,?> = fit(a,b);}";
+    assert_eq!(
+        run(s, "M", &["a=[[1,1],[2,2]]", "b=[1,3]"]).unwrap().trim(),
+        "x = [7/10, 7/10]"
+    );
+    for a in ["[[1,2]]", "[[1],[1,2]]"] {
+        assert!(run(s, "M", &[&format!("a={a}"), "b=[1,2]"]).is_err())
+    }
+    let columns = "module m; model M {in a:matrix<real,?,2>; out n:int=cols(a);}";
+    assert_eq!(run(columns, "M", &["a=[]"]).unwrap().trim(), "n = 2");
+    let z = "module m; model M {in z:complex<rational>; out r:rational=real_part(z^2);}";
+    assert_eq!(run(z, "M", &["z=[0,1]"]).unwrap().trim(), "r = -1");
+}
+
+#[test]
+fn shared_model_evidence_and_static_proofs() {
+    let s = r"module m; model M {in b:vector<rational,2>; def x=[[1,1],[2,2]]; out a:rational=answer[0]; out c:rational=answer[1];def answer = x\b;}";
+    let s = s.replace("def x=", "const x:matrix<rational,2,2> = ");
+    let result = run(&s, "M", &["b=[1,3]", "--evidence"]).unwrap();
+    assert_eq!(result.matches("rank = 1").count(), 1);
+    assert_eq!(result.matches("7/10").count(), 2);
+    let s = "module m; func f(pos x:int)->int static requires(x>0) = x; model M {in x:int;out answer:int=f(x);}";
+    assert!(run(s, "M", &["x=1"]).unwrap_err().contains("MR-C004"));
+    let fixed = s.replace("in x:int;", "param x:int=1;");
+    assert_eq!(run(&fixed, "M", &[]).unwrap().trim(), "answer = 1");
+    assert!(run(&fixed, "M", &["x=0"]).unwrap_err().contains("MR-C005"));
+}

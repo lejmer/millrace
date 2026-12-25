@@ -4,6 +4,7 @@ use millrace_symbols::Type;
 use std::sync::Arc;
 #[derive(Debug)]
 pub struct ProcedurePlan {
+    pub ports: Vec<Type>,
     pub routines: Vec<Procedure>,
     pub roots: Vec<(String, usize)>,
 }

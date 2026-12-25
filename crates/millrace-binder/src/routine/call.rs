@@ -46,6 +46,10 @@ impl<'a> Builder<'_, 'a> {
                 Op::Literal(V::Bool(head.token_kind() == Some(Token::True))),
             ),
             _ if self.scope.contains_key(head.text()) => self.scope[head.text()].slot,
+            _ if self.member(head.text()).is_some() => {
+                let (entry, t) = self.member(head.text()).unwrap().clone();
+                self.emit(head, t, Op::Constant(entry))
+            }
             _ => {
                 let mut key = head.text().to_owned();
                 let mut symbol = self.symbol(head, &key).ok();
@@ -78,6 +82,7 @@ impl<'a> Builder<'_, 'a> {
                         K::Constant | K::Function | K::Predicate => {
                             let id = self.world.instance(s, types, head)?;
                             let inst = self.world.entries[id].clone();
+                            let id = self.world.first + id;
                             let T::Callable(_, out) = &inst.signature else {
                                 unreachable!()
                             };

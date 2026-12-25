@@ -13,7 +13,9 @@ impl<'a> Builder<'_, 'a> {
         {
             let guard = if c.kind() == K::Guard {
                 // F4 samples each guard in the entry environment, even for postconditions.
-                let slot = if post {
+                let slot = if let Some(first) = self.guard_base {
+                    self.emit(c, T::Bool, Op::Constant(first + guard_index))
+                } else if post {
                     self.guards[guard_index]
                 } else {
                     let slot = self.expect(expr(c)?, &T::Bool)?;

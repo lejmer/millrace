@@ -171,6 +171,9 @@ impl<'a> Builder<'_, 'a> {
         if let Some(local) = self.scope.get(key) {
             return Some(self.ty(local.slot).clone());
         }
+        if let Some((_, t)) = self.member(key) {
+            return Some(t.clone());
+        }
         let sym = self.symbol(n, key).ok()?;
         let d = self.world.types.index.node(&sym)?;
         if d.kind() != K::Constant {

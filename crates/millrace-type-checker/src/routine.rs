@@ -53,6 +53,7 @@ fn block(
                 let t = f.slots.get(*dst).ok_or(error)?;
                 let mut fixed = None;
                 let ok = match op {
+                    Operation::Port(i) => f.parameters.is_empty() && p.ports.get(*i) == Some(t),
                     Operation::Copy(i) => crate::assignable(t, read(i)?),
                     Operation::Constant(i) => p
                         .entries

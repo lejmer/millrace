@@ -36,6 +36,7 @@ fn failure(f: Failure, site: SourceSpan) -> Issue {
         Cause::Limit | Cause::Numeric(Fault::Limit) => E::ResourceLimit,
         Cause::Numeric(Fault::Accuracy | Fault::Rank | Fault::Column(_)) => E::Solver,
         Cause::Numeric(_) => E::Domain,
+        Cause::MissingPort(_) => E::Missing,
         Cause::Invalid => E::InvalidCall,
     };
     let reason = f.site.unwrap_or(site);

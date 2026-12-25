@@ -59,7 +59,7 @@ fn revalidate_plan_observation_after_changing_wealth() {
     let (a, x) = run(0);
     let (b, y) = run(1);
     let proposal = propose_affine(
-        program.plan(),
+        program.scalar_plan().unwrap(),
         root,
         variable,
         [

@@ -64,3 +64,6 @@ pub struct LocalSymbol {
     pub mutable: bool,
 }
 pub type LocalScope = Map<String, LocalSymbol>;
+
+/// Local name to demanded definition entry and its canonical type.
+pub type MemberScope = Map<String, (usize, Type)>;

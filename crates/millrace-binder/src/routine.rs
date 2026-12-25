@@ -3,6 +3,7 @@ mod body;
 mod boundary;
 mod call;
 mod expression;
+pub(crate) mod model;
 use crate::index::issue;
 use crate::{Index, Types};
 use millrace_diagnostics::{Issue, IssueKind as E};
@@ -63,6 +64,7 @@ struct Instance<'a> {
     signature: T,
 }
 struct World<'a> {
+    first: usize,
     types: Types<'a>,
     entries: Vec<Instance<'a>>,
     intern: Map<(Symbol, Vec<T>), usize>,
@@ -116,6 +118,7 @@ impl<'a> World<'a> {
 }
 pub fn bind_routines(index: &Index, roots: &[Symbol]) -> Checked<Routines> {
     let mut world = World {
+        first: 0,
         types: Types::new(index),
         entries: vec![],
         intern: Map::new(),
@@ -143,6 +146,7 @@ pub(crate) fn closed<'a>(
 ) -> Checked<Routines> {
     let symbol = Symbol::local(module, "<expression>");
     let mut world = World {
+        first: 1,
         types: Types::new(index),
         entries: vec![],
         intern: Map::new(),
@@ -153,7 +157,6 @@ pub(crate) fn closed<'a>(
         env: Map::new(),
         signature: T::Bool,
     };
-    world.entries.push(inst.clone());
     let f = Routine {
         name: "<expression>".into(),
         parameters: Default::default(),
@@ -163,6 +166,8 @@ pub(crate) fn closed<'a>(
     };
     let mut b = Builder {
         world: &mut world,
+        members: None,
+        guard_base: None,
         inst,
         f,
         scope: LocalScope::default(),
@@ -176,14 +181,15 @@ pub(crate) fn closed<'a>(
     b.f.result = b.ty(slot).clone();
     b.push(n, Action::Return(slot));
     let ir = Routines {
+        ports: Vec::new(),
         entries: vec![b.f],
         roots: vec![("<expression>".to_string(), 0)],
     };
     finish_world(world, ir)
 }
 fn finish_world(mut world: World<'_>, mut ir: Routines) -> Checked<Routines> {
-    while ir.entries.len() < world.entries.len() {
-        let inst = world.entries[ir.entries.len()].clone();
+    while ir.entries.len() < world.first + world.entries.len() {
+        let inst = world.entries[ir.entries.len() - world.first].clone();
         let T::Callable(parameters, out) = &inst.signature else {
             unreachable!()
         };
@@ -211,6 +217,8 @@ fn finish_world(mut world: World<'_>, mut ir: Routines) -> Checked<Routines> {
         let n = inst.source;
         let mut b = Builder {
             world: &mut world,
+            members: None,
+            guard_base: None,
             inst,
             f,
             scope,
@@ -237,6 +245,8 @@ fn finish_world(mut world: World<'_>, mut ir: Routines) -> Checked<Routines> {
 }
 struct Builder<'w, 'a> {
     world: &'w mut World<'a>,
+    guard_base: Option<usize>,
+    members: Option<&'w millrace_symbols::MemberScope>,
     inst: Instance<'a>,
     f: Routine,
     scope: LocalScope,

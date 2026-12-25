@@ -987,7 +987,18 @@ typed operands and definite assignment. Execution lowering produces explicit
 jumps and bounded loop operations. The bytecode emitter, verifier and VM
 prepare these separately from register storage, call frames and solution
 evidence. The frontend coordinates constant evaluation via the same passes
-and VM. Closed calls in exact models contribute fixed inputs.
+and VM.
+
+The model interface distinguishes exact arithmetic plans from general
+pure computations. The former use the existing symbolic graph and batch
+backend. The latter use Expression IR routines for demanded definitions,
+including port reads and model checks. Topological ordering determines
+binding, never eagerness. One activation shares memoised definitions and
+one budget across selected results. A normal function has no enclosing
+member scope. The immutable bytecode image can supply independent workers.
+The `ModelProgram` facade exposes both plan types. Only a scalar plan may
+be submitted to the affine analyser. The first general computation backend
+is the procedure VM. It runs one activation at a time.
 
 ## AR08. Rust workspace boundaries
 

@@ -115,7 +115,8 @@ pub use research::{
 pub use millrace_vm::BytecodeBackend;
 
 mod activation;
-pub use activation::{ActivationWorker, ModelProgram, PreparedActivation, default_inputs};
+pub use activation::default_inputs;
+mod selection;
 pub use millrace_compilation::procedure::{ProcedurePlan, compile_routines};
 pub use millrace_expression_ir::routine::{Data, Routines};
 pub use millrace_model_ir::BoundModel;
@@ -123,5 +124,7 @@ pub use millrace_runtime::Cell;
 pub use millrace_vm::procedure::{
     Cause as ProcedureCause, Failure as ProcedureFailure, Limits, Machine,
 };
+pub use selection::{ActivationWorker, ModelProgram, PreparedActivation};
 pub mod optimization;
 pub mod study;
+pub use selection::data as value_from_cell;

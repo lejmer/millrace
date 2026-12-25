@@ -3,38 +3,21 @@ use crate::{
     driver::{Result, backend},
 };
 use millrace::{BoundModel, Cell, ModelProgram};
-use millrace_binder::parse_number;
 use millrace_diagnostics::{Issue, IssueKind};
-use millrace_numerics::Rational;
 use millrace_source::SourceSpan;
-use millrace_symbols::{Domain, Type};
 use std::collections::BTreeSet;
 use std::io::Write;
-
-pub fn parse(ty: &Type, s: &str) -> Option<Cell> {
-    let q = || {
-        if let Some((a, b)) = s.split_once('/') {
-            Rational::new(a.parse().ok()?, b.parse().ok()?).ok()
-        } else {
-            parse_number(s, 0)
-        }
-    };
-    match ty {
-        Type::Bool => Some(Cell::Bool(s.parse().ok()?)),
-        Type::Number(Domain::Int, _) => Some(Cell::Int(s.parse().ok()?)),
-        Type::Number(Domain::Rational, _) => Some(Cell::Ratio(q()?)),
-        _ => None,
-    }
-}
 
 pub fn model(
     m: &BoundModel,
     site: SourceSpan,
     args: Option<&[Binding]>,
     selected: Option<&str>,
+    evidence: bool,
     out: &mut impl Write,
-) -> Result<()> {
+) -> Result<Vec<Issue>> {
     let mut values = millrace::default_inputs(m)?;
+    let mut decoded = std::collections::BTreeMap::new();
     let mut seen = BTreeSet::new();
     for binding in args.unwrap_or_default() {
         let k = binding.name.as_str();
@@ -45,10 +28,15 @@ pub fn model(
             .ports
             .get(k)
             .ok_or_else(|| Issue::new(site, IssueKind::Unknown, k))?;
-        let cell = parse(ty, &binding.value).ok_or_else(|| {
-            Issue::new(m.port_sites[id], IssueKind::Domain, binding.value.as_str())
-        })?;
-        values.insert(*id, cell);
+        if let Some(v) = crate::input::scalar(ty, &binding.value) {
+            values.insert(*id, v);
+        } else if let Some(v) = crate::input::value(ty, &binding.value) {
+            decoded.insert(*id, v);
+        } else {
+            return Err(
+                Issue::new(m.port_sites[id], IssueKind::Domain, binding.value.as_str()).into(),
+            );
+        }
     }
     let roots: Vec<_> = if let Some(name) = selected {
         vec![
@@ -70,10 +58,16 @@ pub fn model(
                 writeln!(out, "out {name}  {}", ty.label())?
             }
         }
-        for step in program.plan().steps() {
-            writeln!(out, "{}  {:?}", step.source.0, step.operation)?
+        if let Some(plan) = program.scalar_plan() {
+            for step in plan.steps() {
+                writeln!(out, "{}  {:?}", step.source.0, step.operation)?
+            }
+        } else if let Some(plan) = program.procedure_plan() {
+            for proc in &plan.routines {
+                writeln!(out, "{}  {} instructions", proc.name, proc.steps.len())?;
+            }
         }
-        return Ok(());
+        return Ok(vec![]);
     }
     let fixed = m
         .defaults
@@ -84,13 +78,38 @@ pub fn model(
         })
         .collect();
     let activation = program.prepare_with_fixed(&backend(), &fixed)?;
-    let result = activation.evaluate(&values)?;
+    decoded.extend(
+        values
+            .into_iter()
+            .map(|(k, v)| (k, millrace::value_from_cell(v))),
+    );
+    let mut worker = activation.worker();
+    let result = worker.evaluate_values(&decoded)?;
     for (key, (id, _)) in &m.outputs {
         if let Some(v) = result.get(id) {
-            writeln!(out, "{key} = {}", display(*v))?
+            writeln!(out, "{key} = {v}")?
         }
     }
-    Ok(())
+    solves(out, worker.solves(), evidence)
+}
+pub fn solves(
+    out: &mut impl Write,
+    solves: &[(SourceSpan, millrace_numerics::Solution)],
+    evidence: bool,
+) -> Result<Vec<Issue>> {
+    if evidence {
+        for (_, solution) in solves {
+            writeln!(
+                out,
+                "{:?} v1  {} × {}  rank = {}",
+                solution.method, solution.shape.0, solution.shape.1, solution.rank
+            )?;
+            for (i, squared) in solution.residual_squared.iter().enumerate() {
+                writeln!(out, "residual_squared[{i}] = {squared}")?
+            }
+        }
+    }
+    Ok(millrace_frontend::warnings(solves).collect())
 }
 pub fn display(value: Cell) -> String {
     match value {
