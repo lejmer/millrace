@@ -15,7 +15,9 @@ and [linear systems](docs/language/solve.md). The [language guide](docs/design/s
 a [complete research program](docs/language/examples/rebalancing.mr).
 The [M4 frontend plan](docs/design/frontend.md) introduces immutable
 compilation snapshots, on-demand parsing and early editor support.
-Executing `.mr` files requires the planned compiler. See the
+Build the [language server](docs/design/frontend.md#implemented-interfaces) with
+`cargo build --release -p millrace-lsp`. It supports live syntax checks,
+highlighting, document symbols and indentation. See the
 [coverage matrix](docs/design/frontend-coverage.md) for current IR support.
 
 **[Full implementation is underway](docs/implementation.md#milestones).**

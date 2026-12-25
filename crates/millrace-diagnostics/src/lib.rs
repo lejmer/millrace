@@ -15,3 +15,5 @@ pub use diagnostic::{
 pub use ledger::LedgerError;
 pub use outcome::{Diagnostic, DiagnosticCode, DiagnosticOutcome};
 pub use schedule::ScheduleError;
+mod bag;
+pub use bag::{DiagnosticBag, Issue, IssueKind};

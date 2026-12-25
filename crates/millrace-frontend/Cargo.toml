@@ -1,0 +1,20 @@
+[package]
+name = "millrace-frontend"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+millrace-base.workspace = true
+millrace-compilation.workspace = true
+millrace-source.workspace = true
+millrace-syntax.workspace = true
+millrace-parser.workspace = true
+millrace-diagnostics.workspace = true
+
+[dev-dependencies]
+stats_alloc = "0.1.10"

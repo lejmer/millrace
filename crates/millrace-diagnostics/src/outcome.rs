@@ -7,7 +7,7 @@ pub enum DiagnosticOutcome {
     OpenObligation,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Ord, PartialOrd)]
 pub enum DiagnosticCode {
     InvalidSelection,
     InvalidExperiment,

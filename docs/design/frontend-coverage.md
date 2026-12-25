@@ -2,8 +2,7 @@
 
 This inventory maps the revised Edition 1 to the Rust baseline in [Millrace after PR 4](https://github.com/lejmer/millrace/tree/f9821bd2fa45eb1aac3f9bbda73e94f16986cbc3/crates).
 Read with the [production index](../language/conformance.md#production-index)
-and [frontend plan](frontend.md). This is a design inventory. All source
-forms need M4.2 syntax support. Existing support below refers to Rust or
+and [frontend plan](frontend.md). This is a design inventory. M4.2 now parses the Edition 1 examples and negative suite. Existing support below refers to Rust or
 IR entry points. No `.mr` file executes today.
 
 ## Reading the matrix
