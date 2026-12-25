@@ -2,4 +2,4 @@
 mod bounds;
 mod solve;
 
-pub use solve::{RequirementResolution, ResolvedRequirement, solve_requirements};
+pub use solve::{RequirementResolution, ResolvedRequirement, solve_requirements, solve_selected};

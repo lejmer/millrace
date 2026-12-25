@@ -126,6 +126,8 @@ pub struct Statement {
 }
 #[derive(Clone, Debug)]
 pub struct Routine {
+    /// A source procedure consumes call depth and work. A shared definition does not.
+    pub callable: bool,
     pub name: Arc<str>,
     pub parameters: millrace_symbols::Inputs,
     pub slots: Vec<Type>,

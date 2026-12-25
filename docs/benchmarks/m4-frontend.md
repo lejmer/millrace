@@ -158,3 +158,80 @@ time improvement. No process startup, decoding, worker creation or
 formatting is included. The CLI controls in `tests/models.rs` also
 require exactly one solve certificate for two uses, and test fixed,
 dynamic, guarded and dormant calls.
+
+## Review controls
+
+Same release host and probe. Rerun with `cargo run --release -p millrace-frontend --example probe`.
+Each chain consists of independent public results that depend on the
+previous constant plus one. Both variants use the same verified VM,
+compiled bodies and root order. The first repeats each evaluation from an
+empty cache. The second walks the roots in dependency order, retaining
+uncharged results across checks. The time excludes parsing and compilation.
+
+| Constants | Separate median / p95 µs | Batch median / p95 µs |
+| ---: | ---: | ---: |
+| 50 | 65.0 / 74.8 | 3.3 / 3.3 |
+| 100 | 265.8 / 294.4 | 7.0 / 7.1 |
+| 200 | 1112.5 / 1218.8 | 13.7 / 14.6 |
+
+The chain visits n(n+1)/2 definitions separately and n together. Both
+use zero new allocations after warm-up. The batch keeps O(n) values.
+Charged calls and loop iterations require fresh budgets per declaration.
+Results computed with such charges are discarded between roots. Repeated
+charged chains can still take quadratic work. A separate 1,000-edge
+forward chain exercises ordering, selection and the difference between
+definition depth and recursion. A one-call budget rejects a second call
+even if an earlier root already computed the first result.
+
+The labels probe generates n instrument units, one ordered axis,
+`Price<SEK, Basket>` and `Shares<Basket>` patterns, a contraction to
+`Money<SEK>` and n explicit applications of the same generic identity.
+The probe asserts n + 2 routines, including only one identity body.
+Input and module index are resident. Binding includes type resolution,
+normalisation, expansion and constant bodies. The numbers combine those
+costs and cannot isolate one of them.
+
+| n | Median / p95 / teardown µs | Allocations | Allocated / live bytes |
+| ---: | ---: | ---: | ---: |
+| 2 | 31.7 / 41.3 / 1.8 | 341 | 41840 / 9696 |
+| 16 | 170.2 / 233.6 / 7.7 | 1922 | 248138 / 60368 |
+| 128 | 1488.8 / 1829.7 / 90.2 | 14571 | 1896834 / 466256 |
+
+The final 10,000-declaration parse and single edit took 3871.5 and
+117.8 µs median. The editor reused 10,002 blocks and rescanned 18 bytes.
+Exact fund binding took 47.3 µs, 373 allocations and 26,666 live bytes
+against the earlier 43.1 µs, 316 and 22,099. Cached resolution took
+0.4 µs. The extra cold cost is visible even on the scalar path.
+The shared 1,000-iteration procedure measured 42.4 µs in this run and
+36.4 µs in the preceding run. Both made two allocations. The samples
+are too noisy to infer a change in per-iteration throughput.
+
+Final study controls include projection of the selected checks into
+the shared assumption solver. Same case inputs and outcomes as above.
+
+| Study | Median / p95 / drop µs | Allocations | Allocated / live bytes |
+| --- | ---: | ---: | ---: |
+| FirstBuyLot | 34.5 / 56.5 / 0.1 | 259 | 82982 / 1056 |
+| SufficientConditions | 85.4 / 92.0 / 3.2 | 466 | 154806 / 24224 |
+| LotSizeEffect | 50.5 / 61.7 / 0.4 | 386 | 119971 / 2184 |
+| LargerLotsReduceDemand | 40.0 / 47.9 / 0.4 | 305 | 85014 / 1888 |
+
+Run the release CLI in three fresh processes for each n on a file
+containing `module wide;` followed by `const x{i}:int={i}+1;` for
+i from 0 to n−1. Sample Windows `GetProcessMemoryInfo` peak working
+set every millisecond while the process runs. This includes startup,
+file I/O, parsing, binding, validation, execution and reporting. Late
+peaks may be missed. These are working sets, separate from the live
+allocator counts. The first launch was much slower than subsequent ones.
+
+| n | Elapsed ms in order | Peak KiB in order |
+| ---: | --- | --- |
+| 100 | 163.0 / 23.6 / 22.2 | 6592 / 6648 / 6288 |
+| 1000 | 39.6 / 29.5 / 29.4 | 8852 / 8848 / 8856 |
+| 10000 | 102.0 / 75.9 / 75.8 | 33252 / 33216 / 33212 |
+
+Before the review the same 10,000 independent checks took 109.8 /
+75.2 / 75.5 ms at 31,472 / 31,484 / 31,524 KiB. Cache and ordering
+storage cost about 1.7 MiB more at this size. Independent values gain
+little from sharing. Measure last-use eviction before retaining large
+array constants across whole modules.

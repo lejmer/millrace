@@ -1,7 +1,7 @@
 use crate::Workspace;
 use millrace_base::{Cancellation, Cancelled};
 use millrace_binder::{Index, routine::bind_routines};
-use millrace_compilation::procedure::{ProcedurePlan, compile_routines};
+use millrace_compilation::procedure::{ProcedurePlan, compile_routines, compile_with_order};
 use millrace_diagnostics::DiagnosticBag;
 use millrace_diagnostics::{Issue, IssueKind as E};
 use millrace_expression_ir::routine::{Data, Routines};
@@ -47,7 +47,17 @@ fn failure(f: Failure, site: SourceSpan) -> Issue {
     }
 }
 fn compile(ir: &Routines, site: SourceSpan) -> Result<ProcedurePlan, Issue> {
-    compile_routines(ir).map_err(|at| Issue::new(at.unwrap_or(site), E::TypeMismatch, ""))
+    compile_routines(ir).map_err(|e| e.diagnostic(site))
+}
+pub(crate) fn evaluate_group(
+    ir: &Routines,
+    entries: &[usize],
+    site: SourceSpan,
+) -> Result<Vec<Data>, Issue> {
+    let plan = compile(ir, site)?;
+    let mut vm = Machine::prepare(&plan, Limits::default())
+        .ok_or_else(|| Issue::new(site, E::ResourceLimit, ""))?;
+    vm.activate(entries, &[]).map_err(|e| failure(e, site))
 }
 pub(crate) fn evaluate(ir: &Routines, site: SourceSpan) -> Result<Data, Issue> {
     run(ir, site).map(|result| result.value)
@@ -83,24 +93,30 @@ fn check(index: &Index, module: &str) -> Procedures {
     roots.sort_unstable();
     roots.dedup();
     let ir = bind_routines(index, &roots)?;
-    let plan = compile(&ir, site)?;
+    let mut constants = vec![];
+    let plan = compile_with_order(&ir, |i| {
+        if let Some(id) = roots.get(i)
+            && index.node(id).is_some_and(|n| n.kind() == K::Constant)
+        {
+            constants.push(i);
+        }
+    })
+    .map_err(|e| e.diagnostic(site))?;
     let mut reports = vec![];
-    if !plan.roots.is_empty() {
+    if !constants.is_empty() {
         let mut vm = Machine::prepare(&plan, Limits::default())
             .ok_or_else(|| Issue::new(site, E::ResourceLimit, ""))?;
-        for (_, i) in &plan.roots {
-            if let Some(decl) = index.node(&roots[*i]).filter(|n| n.kind() == K::Constant) {
-                let use_site = decl.name().unwrap().span();
-                vm.evaluate(*i, &[]).map_err(|e| failure(e, use_site))?;
-                reports.extend(warnings(&vm.evidence).map(|w| {
-                    if w.span.source() == use_site.source() {
-                        w
-                    } else {
-                        Issue::new(use_site, w.kind, w.detail).with_related(w.span)
-                    }
-                }));
-            }
-        }
+        vm.check_constants(constants, |i, evidence| {
+            let use_site = index.node(&roots[i]).unwrap().name().unwrap().span();
+            reports.extend(warnings(evidence).map(|w| {
+                if w.span.source() == use_site.source() {
+                    w
+                } else {
+                    Issue::new(use_site, w.kind, w.detail).with_related(w.span)
+                }
+            }));
+        })
+        .map_err(|(i, e)| failure(e, index.node(&roots[i]).unwrap().name().unwrap().span()))?;
     }
     Ok(CheckedModule {
         plan,

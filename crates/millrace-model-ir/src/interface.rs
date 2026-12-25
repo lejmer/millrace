@@ -45,6 +45,7 @@ pub struct Premise {
 
 #[derive(Debug, Default)]
 pub struct Computation {
+    pub constants: Vec<usize>,
     pub routines: millrace_expression_ir::routine::Routines,
     pub entries: Map<RootId, usize>,
     pub defaults: Map<InputId, millrace_expression_ir::routine::Data>,

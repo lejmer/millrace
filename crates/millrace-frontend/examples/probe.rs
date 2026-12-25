@@ -168,6 +168,38 @@ fn main() {
         assert_eq!(result[&y], millrace::Cell::Int(n * (n - 1) / 2 + 1));
         sample(&format!("shared-{n}"), || worker.evaluate(&inputs).unwrap());
     }
+    for n in [50, 100, 200] {
+        let mut src = String::from("module chain;const x00000:int=0;");
+        for i in 1..n {
+            use std::fmt::Write;
+            write!(src, "const x{i:05}:int=x{:05}+1;", i - 1).unwrap();
+        }
+        let ws = millrace_frontend::Workspace::default()
+            .update(doc(&src, 1))
+            .unwrap();
+        let p = ws.procedures("chain", &|| false).unwrap().unwrap();
+        let plan = &p.as_ref().as_ref().unwrap().plan;
+        let mut vm = millrace_vm::procedure::Machine::prepare(plan, Default::default()).unwrap();
+        sample(&format!("chain-{n}"), || {
+            for (_, id) in &plan.roots {
+                black_box(vm.evaluate(*id, &[]).unwrap());
+            }
+        });
+        let entries: Vec<_> = plan.roots.iter().map(|(_, i)| *i).collect();
+        sample(&format!("batch-{n}"), || {
+            vm.check_constants(entries.iter().copied(), |_, _| {})
+                .unwrap()
+        });
+        assert_eq!(
+            vm.activate(&entries, &[])
+                .unwrap()
+                .last()
+                .unwrap()
+                .to_string(),
+            (n - 1).to_string()
+        );
+    }
+    semantic_layouts();
     let deep = doc(
         &format!(
             "module m; const x: int = {}0{};",
@@ -177,4 +209,46 @@ fn main() {
         0,
     );
     sample("deep", || parse(deep.clone(), &|| false).unwrap());
+}
+
+fn semantic_layouts() {
+    use std::fmt::Write;
+    for n in [2, 16, 128] {
+        let mut src = String::from("module labels;using std.finance;unit SEK:Currency(2);");
+        let labels: Vec<_> = (0..n).map(|i| format!("A{i}")).collect();
+        for key in &labels {
+            write!(src, "unit {key}:Instrument;").unwrap();
+        }
+        write!(src, "axis Basket={{{}}};", labels.join(",")).unwrap();
+        src.push_str("func value(pos p:vector<Price<SEK,Basket>,Basket>,pos h:vector<Shares<Basket>,Basket>)->Money<SEK> = p' @ h;");
+        src.push_str("func identity<T>(pos v:T)->T=v;");
+        for i in 0..n {
+            write!(src, "const x{i}:int=identity::<int>({i});").unwrap();
+        }
+        let w = millrace_frontend::Workspace::standard()
+            .update(
+                SourceSnapshot::new(
+                    SourceRevision {
+                        file: 1,
+                        revision: 0,
+                    },
+                    "labels",
+                    src.as_str(),
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        let index = w.index(&|| false).unwrap();
+        assert!(!index.diagnostics.has_errors());
+        let keys: Vec<_> = index.modules["labels"]
+            .visible
+            .values()
+            .filter(|s| &*s.module == "labels" && (s.name.starts_with('x') || &*s.name == "value"))
+            .cloned()
+            .collect();
+        let bind = || millrace_binder::routine::bind_routines(&index, &keys).unwrap();
+        let ir = bind();
+        assert_eq!(ir.entries.len(), n + 2);
+        sample(&format!("labels-{n}"), bind);
+    }
 }

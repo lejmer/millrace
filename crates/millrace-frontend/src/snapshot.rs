@@ -94,7 +94,7 @@ pub fn bind_model(
     module: &str,
     name: &str,
 ) -> Result<BoundModel, Issue> {
-    millrace_binder::bind_model(index, module, name, crate::procedure::evaluate)
+    millrace_binder::bind_model(index, module, name, crate::procedure::evaluate_group)
 }
 use millrace_diagnostics::{DiagnosticBag, Issue};
 use std::sync::Weak;
@@ -105,16 +105,35 @@ struct ModelQuery {
 }
 impl Workspace {
     pub fn standard() -> Self {
+        Self::default()
+            .with_standard_library(0)
+            .expect("fresh workspace")
+    }
+    /// Prefer the explicitly supplied standard module when present.
+    pub fn with_standard_library(&self, file: u32) -> Result<Self, SourceError> {
+        for (id, _) in self.files() {
+            let syntax = self.parse(id, &|| false).unwrap().unwrap();
+            if syntax
+                .tree
+                .roots()
+                .next()
+                .and_then(|n| n.child(millrace_syntax::Kind::Path))
+                .is_some_and(|p| {
+                    p.significant()
+                        .map(|t| t.text())
+                        .eq(["std", ".", "finance"])
+                })
+            {
+                return Ok(self.clone());
+            }
+        }
         let source = SourceSnapshot::new(
-            millrace_source::SourceRevision {
-                file: 0,
-                revision: 0,
-            },
+            millrace_source::SourceRevision { file, revision: 0 },
             "millrace:std.finance",
             include_str!("../../../docs/language/examples/finance.mr"),
         )
         .unwrap();
-        Self::default().update(source).unwrap()
+        self.update(source)
     }
     pub fn model(
         &self,
@@ -206,10 +225,7 @@ impl Workspace {
             .cloned()
             .collect();
         if errors.is_empty()
-            && let Some(module) = index
-                .modules
-                .keys()
-                .find(|m| index.tree(m).unwrap().source().revision().file == file)
+            && let Some(module) = index.module_for(file)
         {
             if let Some(result) = self.procedures(module, c)? {
                 match &*result {

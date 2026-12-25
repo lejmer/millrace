@@ -61,41 +61,11 @@ fn literal(n: Node<'_>) -> bool {
     n.significant()
         .all(|t| matches!(t.kind(), K::Integer | K::Decimal) || matches!(t.text(), "(" | ")" | "-"))
 }
-pub fn parse_number(text: &str, scale: i64) -> Option<Rational> {
-    let raw = text.replace('_', "");
-    let (a, b) = raw.split_once('.').unwrap_or((&raw, ""));
-    if a.trim_start_matches('-').is_empty()
-        || !a
-            .strip_prefix('-')
-            .unwrap_or(a)
-            .bytes()
-            .all(|x| x.is_ascii_digit())
-        || !b.bytes().all(|x| x.is_ascii_digit())
-    {
-        return None;
-    }
-    let mut digits = format!("{a}{b}");
-    let mut power = scale.checked_sub(b.len() as i64)?;
-    while digits.ends_with('0') {
-        digits.pop();
-        power = power.checked_add(1)?;
-    }
-    if matches!(digits.as_str(), "" | "-") {
-        return Some(0.into());
-    }
-    let n = digits.parse::<i64>().ok()?;
-    let k = 10i64.checked_pow(u32::try_from(power.unsigned_abs()).ok()?)?;
-    if power >= 0 {
-        Some(n.checked_mul(k)?.into())
-    } else {
-        Rational::new(n, k).ok()
-    }
-}
 pub fn bind_model<'a>(
     index: &'a Index,
     module: &'a str,
     name: &str,
-    evaluate: Evaluate,
+    evaluate: crate::routine::model::EvaluateGroup,
 ) -> Checked<BoundModel> {
     let id = index.resolve(module, name).ok_or_else(|| {
         Issue::new(
@@ -118,6 +88,7 @@ pub fn bind_model<'a>(
     if crate::routine::model::requires_routines(index, &id, n) {
         return crate::routine::model::bind(index, id, n, evaluate);
     }
+    let initial = crate::routine::model::scalar_initializers(index, id.clone(), n, evaluate)?;
     let mut b = Binder {
         types: Types::new(index),
         module,
@@ -150,21 +121,16 @@ pub fn bind_model<'a>(
                 b.model.port_sites.insert(slot, d.name().unwrap().span());
                 b.model.ports.insert(key.into(), (slot, ty.clone()));
                 b.values.insert(key, Value(Arg::Input(slot), ty.clone()));
-                if let Ok(e) = body(d) {
-                    let v = b.expr(e, Some(&ty))?;
-                    if let Arg::Input(i) = v.0
-                        && let InputIr::Direct(InputBinding {
-                            source: BindingSource::Fixed(value),
-                            ..
-                        }) = b.model.ir.inputs[&i]
-                    {
-                        b.model.defaults.insert(key.into(), value);
-                    } else {
-                        return Err(issue(e, E::Unsupported));
-                    }
+                if let Some(&v) = initial.get(key) {
+                    b.model.defaults.insert(key.into(), v);
                 }
             }
-            K::Definition | K::Constant | K::Premise => {
+            K::Constant => {
+                let t = b.annotation(d)?;
+                let v = b.fixed(d, initial[key], t)?;
+                b.values.insert(key, v);
+            }
+            K::Definition | K::Premise => {
                 b.defs.insert(key, d);
             }
             K::Output => {
@@ -498,9 +464,11 @@ impl<'a> Binder<'a> {
                             })
                         });
                     let T::Number(d, u) = &ty else { unreachable!() };
-                    let v =
-                        parse_number(first.text(), u.scale().ok_or_else(|| issue(n, E::Domain))?)
-                            .ok_or_else(|| issue(n, E::Domain))?;
+                    let v = Rational::from_decimal(
+                        first.text(),
+                        u.scale().ok_or_else(|| issue(n, E::Domain))?,
+                    )
+                    .ok_or_else(|| issue(n, E::Domain))?;
                     let s = if v.denominator() == 1 {
                         Scalar::Integer(v.numerator())
                     } else if *d == D::Rational {
@@ -630,7 +598,14 @@ impl<'a> Binder<'a> {
             .filter(|n| matches!(n.kind(), K::Contract | K::Guard))
         {
             let guard = if c.kind() == K::Guard {
-                Some(self.expr(body(c)?, Some(&T::Bool))?)
+                let g = self.expr(body(c)?, Some(&T::Bool))?;
+                if g.1 != T::Bool {
+                    return Err(issue(
+                        c,
+                        E::Existing(millrace_diagnostics::DiagnosticCode::InvalidConstraint),
+                    ));
+                }
+                Some(g)
             } else {
                 None
             };
@@ -647,7 +622,10 @@ impl<'a> Binder<'a> {
                     }
                     let mut v = self.expr(e, Some(&T::Bool))?;
                     if v.1 != T::Bool {
-                        return Err(issue(e, E::TypeMismatch));
+                        return Err(issue(
+                            e,
+                            E::Existing(millrace_diagnostics::DiagnosticCode::InvalidConstraint),
+                        ));
                     }
                     if let Some(g) = guard.clone() {
                         let yes = self.boolean(e, true);

@@ -58,7 +58,10 @@ pub(super) fn compile_sites(error: CompileError) -> [Option<DiagnosticSite>; 2] 
                 _ => Premise(reference),
             }),
         ),
-        CompileError::Invalid {
+        CompileError::UndefinedOutput {
+            root, expression, ..
+        }
+        | CompileError::Invalid {
             root, expression, ..
         }
         | CompileError::Unsupported {

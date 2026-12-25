@@ -12,6 +12,7 @@ pub fn lower_procedures(checked: Checked<'_>) -> ProcedurePlan {
             lower(&f.body, &mut steps);
             Procedure {
                 name: f.name.clone(),
+                callable: f.callable,
                 parameters: f.parameters.clone(),
                 slots: f.slots.clone(),
                 result: f.result.clone(),

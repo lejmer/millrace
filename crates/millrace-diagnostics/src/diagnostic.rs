@@ -34,6 +34,11 @@ pub enum CompileError {
     EmptyOutputs,
     DuplicateOutput(RootId),
     UnknownRoot(RootId),
+    UndefinedOutput {
+        root: RootId,
+        expression: ExpressionId,
+        reason: millrace_numerics::ArithmeticError,
+    },
     UnknownExpression {
         root: RootId,
         expression: ExpressionId,
@@ -90,6 +95,17 @@ impl fmt::Display for CompileError {
             Self::EmptyOutputs => f.write_str("select at least one result"),
             Self::DuplicateOutput(root) => write!(f, "duplicate output {root:?}"),
             Self::UnknownRoot(root) => write!(f, "unknown result {root:?}"),
+            Self::UndefinedOutput {
+                root,
+                expression,
+                reason,
+            } => {
+                write!(
+                    f,
+                    "Output {} is undefined at expression {} ({reason:?})",
+                    root.0, expression.0
+                )
+            }
             Self::UnknownExpression { root, expression } => {
                 write!(f, "{root:?} references unknown {expression:?}")
             }
@@ -252,7 +268,8 @@ impl crate::Diagnostic for CompileError {
             Self::Constraint {
                 reason: ConstraintError::Undefined { .. },
                 ..
-            } => DiagnosticCode::UndefinedRequirement,
+            }
+            | Self::UndefinedOutput { .. } => DiagnosticCode::UndefinedRequirement,
             Self::Constraint { .. } => DiagnosticCode::InvalidConstraint,
             _ => DiagnosticCode::InvalidSelection,
         }

@@ -135,7 +135,7 @@ def tokenize(source):
     return result
 
 
-def accepts(source, entry="program"):
+def accepts(source, entry="program", witnesses=None):
     tokens = tokenize(source)
     used = set()
 
@@ -172,8 +172,38 @@ def accepts(source, entry="program"):
         return reached
 
     ok = len(tokens) in match(("name", entry), 0)
+    if ok and witnesses is not None:
+        trace(("name", entry), 0, len(tokens), match, witnesses)
     match.cache_clear()
     return ok, used
+
+
+def trace(node, start, end, match, witnesses):
+    """Walk only successful paths. Failed lookahead is not a production hit."""
+    if start == end:
+        return
+    kind, arg = node
+    if kind == "name" and arg in syntax:
+        witnesses.setdefault(arg, []).append((start, end))
+        trace(syntax[arg], start, end, match, witnesses)
+    elif kind == "alt":
+        child = next(c for c in arg if end in match(c, start))
+        trace(child, start, end, match, witnesses)
+    elif kind == "seq":
+        for i, child in enumerate(arg):
+            rest = ("seq", arg[i+1:])
+            stop = next(j for j in sorted(match(child, start), reverse=True)
+                        if j <= end and end in match(rest, j))
+            trace(child, start, stop, match, witnesses)
+            start = stop
+    elif kind in ("[", "("):
+        trace(arg, start, end, match, witnesses)
+    elif kind == "{":
+        while start < end:
+            stop = next(j for j in sorted(match(arg, start), reverse=True)
+                        if j <= end and end in match(node, j))
+            trace(arg, start, stop, match, witnesses)
+            start = stop
 
 
 def check():

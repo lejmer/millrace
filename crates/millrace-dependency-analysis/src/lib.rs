@@ -7,3 +7,6 @@ pub use graph::{
     collect_constraint_dependencies, collect_deferred_dependencies,
     collect_expression_dependencies,
 };
+
+mod constants;
+pub use constants::visit_definitions;

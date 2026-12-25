@@ -140,3 +140,46 @@ fn precise_kinds_survive_green_storage() {
             .all(|t| t.kind() == Kind::Identifier)
     );
 }
+
+#[test]
+fn every_syntax_production_recovers_after_a_rejected_edit() {
+    // The independent EBNF recognizer selects tokens on successful paths.
+    // Index by token so checkout line endings cannot change these offsets.
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/language/examples");
+    let mut covered = std::collections::BTreeSet::new();
+    for row in include_str!("../../../docs/language/mutations.txt").lines() {
+        let parts: Vec<_> = row.split_whitespace().collect();
+        let [rule, file, offset, original, replacement] = parts.as_slice() else {
+            panic!("{row}")
+        };
+        assert!(covered.insert(*rule));
+        let mut text = std::fs::read_to_string(dir.join(file)).unwrap();
+        let valid = read(&text);
+        assert!(valid.diagnostics.is_empty(), "{rule}");
+        let token = valid
+            .tree
+            .tokens()
+            .filter(|t| !t.kind().trivia())
+            .nth(offset.parse().unwrap())
+            .unwrap();
+        assert_eq!(token.text(), *original, "{row}");
+        let source = doc(&text, 3);
+        text.replace_range(token.span().range(), replacement);
+        let broken = reparse(doc(&text, 2), Some(&valid), &|| false).unwrap();
+        let cold = parse(doc(&text, 2), &|| false).unwrap();
+        assert_eq!(
+            cold.tree.tokens().map(|t| t.text()).collect::<String>(),
+            text
+        );
+        assert!(broken.diagnostics.has_errors(), "{row}");
+        assert_eq!(broken.tree.blocks(), cold.tree.blocks(), "{row}");
+        assert!(
+            broken.diagnostics.iter().eq(cold.diagnostics.iter()),
+            "{row}"
+        );
+        let restored = reparse(source, Some(&broken), &|| false).unwrap();
+        assert!(restored.diagnostics.is_empty(), "{row}");
+        assert_eq!(restored.tree.blocks(), valid.tree.blocks(), "{row}");
+    }
+    assert_eq!(covered.len(), 79);
+}

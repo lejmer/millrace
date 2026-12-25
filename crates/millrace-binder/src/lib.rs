@@ -4,7 +4,7 @@ mod scalar;
 pub use index::Index;
 pub use scalar::{BoundModel, bind_model};
 mod types;
-pub use scalar::{Condition, parse_number};
+pub use scalar::Condition;
 pub use types::Types;
 pub mod routine;
 pub mod study;

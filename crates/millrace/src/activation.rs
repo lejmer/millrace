@@ -56,42 +56,33 @@ impl<'model> ScalarProgram<'model> {
         backend: &dyn Backend,
         fixed: &BTreeMap<InputId, Cell>,
     ) -> Result<ScalarActivation<'_>, Issue> {
+        let obligations: Vec<_> = self.tests.iter().map(|(c, _)| *c).collect();
+        let roots: Vec<_> = self.outputs.outputs().iter().map(|r| r.root).collect();
+        let resolutions = millrace_type_checker::projection::discharge(
+            self.model,
+            &obligations,
+            &roots,
+            self.site,
+            |i| fixed.get(&i).copied().map(Into::into),
+        )?;
         let mut proven = BTreeMap::new();
         let outputs = Activation::prepare(&self.outputs, backend)
             .map_err(|e| failure(self.model, self.site, e))?;
         let mut tests = vec![];
-        for (c, plan) in &self.tests {
-            let test =
-                Activation::prepare(plan, backend).map_err(|e| failure(self.model, c.span, e))?;
-            let dynamic = plan.inputs().iter().any(|i| {
-                matches!(i.binding.source, BindingSource::Column(_)) && !fixed.contains_key(&i.id)
-            });
-            if !dynamic {
+        for ((c, plan), resolution) in self.tests.iter().zip(resolutions) {
+            if resolution == crate::RequirementResolution::Deferred {
+                let test = Activation::prepare(plan, backend)
+                    .map_err(|e| failure(self.model, c.span, e))?;
+                tests.push((*c, test));
+            } else {
                 for i in plan.inputs() {
-                    if matches!(i.binding.source, BindingSource::Column(_)) {
-                        proven.insert(i.id, fixed[&i.id]);
+                    if matches!(i.binding.source, BindingSource::Column(_))
+                        && let Some(&v) = fixed.get(&i.id)
+                    {
+                        proven.insert(i.id, v);
                     }
                 }
-                let verdict = test.evaluate(fixed).map_err(|_| {
-                    Issue::new(c.span, Kind::Existing(Code::UndefinedRequirement), "")
-                })?;
-                if verdict.get(&c.test) != Some(&Cell::Bool(true)) {
-                    return Err(Issue::new(
-                        c.span,
-                        Kind::Existing(Code::RequirementViolated),
-                        "",
-                    ));
-                }
-                continue;
             }
-            if c.fixed {
-                return Err(Issue::new(
-                    c.span,
-                    Kind::Existing(Code::UnprovenRequirement),
-                    "",
-                ));
-            }
-            tests.push((*c, test))
         }
         Ok(ScalarActivation {
             model: self.model,

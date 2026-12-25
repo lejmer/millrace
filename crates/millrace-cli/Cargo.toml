@@ -13,9 +13,7 @@ millrace = { path = "../millrace" }
 millrace-frontend.workspace = true
 millrace-messages.workspace = true
 millrace-source.workspace = true
-millrace-syntax.workspace = true
 millrace-diagnostics.workspace = true
-millrace-binder.workspace = true
 millrace-symbols.workspace = true
 millrace-numerics.workspace = true
 tempfile = "3.27.0"

@@ -2250,3 +2250,15 @@ target unverified.
 Continue with the [milestone register](#milestones) and the
 [full implementation roadmap](roadmap.md). The [coverage index](roadmap.md#coverage-and-regression-controls)
 maps the design axioms and conformance suites to their delivery steps.
+
+### M4 review evidence
+
+[Production mutations](language/mutations.py) pair each of the 79 syntax
+rules with an accepted use and a rejected edit. The parser compares cold
+and incremental results in both directions. The review also covers all 20
+lexical rules, scope-aware editor navigation, exact external decimals,
+declaration-time default validation, closed model constants and dormant
+cycles. Selected arithmetic conditions now use the M3 solver, including
+joint contradictions and proven facts over defined inputs. Guaranteed
+output faults retain their own expression identity. See the [release
+controls](benchmarks/m4-frontend.md#review-controls).
