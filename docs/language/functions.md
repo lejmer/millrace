@@ -1,0 +1,167 @@
+# Functions, predicates and contracts
+
+[Edition 1](README.md) · [Types](values.md) · [Contract outcomes](README.md#s5-outcomes)
+
+## F1. Signatures and calls
+
+`func` declares a pure function. `pred` declares a pure Boolean function
+with an expression body. A predicate call has no enforcement effect by
+itself. Expression and block bodies have identical call, contract and
+failure behaviour. Check the expression or each return against the
+declared result. Return types never select an overload.
+
+1. Parameter names are unique. Only an initial contiguous group may use
+   `pos`. All other arguments must be named. A default is an expression
+   of the parameter type over constants and preceding parameters. Reject
+   forward, cyclic and self references in defaults. In a callable type
+   spell names, types and positional flags only.
+2. Resolve the callee before its arguments. Positional arguments precede
+   named arguments and fill the corresponding leading slots. Named
+   arguments may also address positional slots. Reject missing required,
+   unknown, excessive or multiply supplied arguments. There is no implicit
+   receiver or conversion between parameter names.
+3. Evaluate supplied arguments exactly once in written order. Evaluate
+   omitted defaults in parameter order, referring to the bound values.
+   No argument substitution may duplicate a failure or skip a demanded
+   operation. Check applicable preconditions before entering the body.
+4. Bind parameter values immutably in a fresh activation. Evaluate a single
+   expression or run the block to its first executed return. Check applicable
+   postconditions against that value. Return it only on success.
+5. A named function or predicate may be passed as a value of matching
+   callable type. Match arity, names, positional flags and types exactly.
+   An indirect call requires all arguments. Retain the actual callable's
+   identity, contract and permissions. Calling through a parameter cannot
+   circumvent a static requirement. Account for all possible callees or
+   reject where a required guarantee cannot be established.
+
+Evaluation may read arguments, constants and local values. External pure
+operations obey [L2](source.md#l2-modules-and-external-names). Functions
+cannot capture model inputs or mutable state, read clocks, perform I/O,
+draw randomness, schedule work or publish effects. Pass permitted values
+explicitly. A sequence argument is an immutable value. An implementation
+may share its storage without making mutation observable.
+
+## F2. Procedural bodies
+
+A block executes statements in source order. Each nested block has a new
+lexical scope. Bind a local only after evaluating its initializer. Infer
+the type unless annotated. Local types never change. An assignment may
+target only a visible `let mut` name in this activation. For `x += e`,
+`x -= e`, `x *= e` and `x /= e` read the previous value once, evaluate
+`e` once and apply the corresponding binary operator. Apply the same
+assignment compatibility as `x = e`. Failure stores nothing.
+
+An `if` statement requires a Boolean condition. Execute the chosen block
+or the next `else if`. A missing `else` performs no work on false. A
+`return` leaves the entire function, including enclosing loops. A body
+must return on all syntactic paths. A return guarantees exit, as does a
+conditional whose two arms both guarantee exit. A loop alone never
+guarantees exit. Reject statements following a guaranteed exit.
+
+`for item in xs` evaluates a sequence once and visits its elements in
+ascending index order. `for i in lo..hi` and `for i in lo..=hi` evaluate
+the two dimensionless integer bounds once, left to right. Visit ascending
+integers with an excluded or included upper endpoint respectively. A
+descending interval is empty. Termination at the maximum integer must
+not compute its successor. Each iteration binds a fresh immutable name
+and starts a fresh body scope. A failed operation interrupts the call.
+
+Recursion, including indirect recursion, is permitted in function bodies.
+A run declares a positive maximum call depth and a positive work allowance
+per root evaluation. Count entry to each source callable, including
+predicates, and each entered loop iteration as one unit. Include calls in
+contracts and defaults. Count the outermost call at depth one. Diagnose
+an exhausted budget before the next entry. Shared definitions are demanded
+once per root and activation. Retain logical charges when inlining, caching
+or sharing across roots. Resource failure never counts as a return or a
+negative test result. Constant evaluation uses the same rules with the
+compilation budget. Recursive expansion of a contract needed to admit its
+own call is a circular proof and is forbidden.
+
+## F3. Premise declarations
+
+A premise is a named Boolean expression with a revision and a category.
+The optional modifiers `initial`, `behavioural`, `scenario`, `institutional`
+and `observation` identify provenance. An unmodified premise is general.
+The category supplies no truth value, priority or enforcement. The same
+declaration may govern independent uses. The effective catalogue also
+contains economic choices supplied as bindings, policy rules and input
+data. Changing the value, meaning, scope or provenance of a declaration
+requires a new revision. Distinct instance values of an unchanged column
+do not by themselves revise its declaration.
+
+A premise accepts these metadata keys once each.
+
+| Form | Meaning |
+| --- | --- |
+| `@revision(2)` | Positive unsigned 32-bit revision. Default 1 for a new identity. |
+| `@origin("Fund mandate")` | Nonempty provenance label. Default to the declaration's source identity. |
+| `@rationale("No borrowed exposure")` | Nonempty explanation. Absence means no rationale supplied. |
+
+Reject unknown keys, duplicate metadata, wrong literal kinds and revision
+reuse with changed meaning. Pin effective references, including the
+applicable time, instance, origin and guard. A reference to a stale or
+ambiguous revision is an error. Reordering declarations cannot resolve
+a conflict. Preserve a diagnostic link to the declaration and to each use.
+
+## F4. Contract subjects and placement
+
+The signature identifies the entity. Only obligations appear between
+that signature and its body or terminator. All bindings, interventions,
+filters, expectations and evidence requests belong to the body.
+A declaration's obligations are inherited by each use in its scope.
+
+| Subject | Preconditions | Postconditions and `result` |
+| --- | --- | --- |
+| `func` | Parameters and constants | Same environment and the returned value |
+| `out` | Declaring instance's available values and premises | Same snapshot and this result use's value |
+| `model` | For every selected activation, on its input snapshot | For each successful selection, over the simultaneous model values. No implicit `result`. |
+| `mechanism` | Trigger, inputs and permitted pre-state | Proposed successful post-state and readable outputs before publication. No implicit `result`. |
+| `scenario`, `expt`, `query`, `hyp` | Each instantiated case in scope | Over completed case values. No implicit `result` and no dependence on the requested conclusion. |
+
+All other declaration forms reject contract clauses. In a subject without
+a unique result, refer to named values. A precondition cannot depend on
+an output whose evaluation it licenses. A postcondition referencing an
+additional value adds that dependency. Reject a circular demand. A
+postcondition cannot expand a reader's permissions.
+
+`requires(p, q)` demands both Boolean conditions. `ensures(p, q)` guarantees
+both on successful completion. Each condition has its own identity.
+Repeated clauses are conjunctive. `when(g) { ... }` samples a Boolean
+guard in the precondition environment on entry. If false, omit the
+enclosed obligations. If true, check them at their respective phases.
+Guards cannot refer to `result`. Multiple clauses never imply a sequence
+of state updates.
+
+## F5. Discharge and enforcement
+
+For an active use with background P, guard g and condition p, establish
+the definedness of the guard and then the obligation `g ⇒ p`. Use only
+independently established evidence, including validated input domains.
+For postconditions extend the background by checked preconditions and
+the successfully computed body. Never use `p` as evidence for itself.
+Require a consistent background before publishing any entailment.
+
+| Evidence | Required action |
+| --- | --- |
+| Guard provably false | Keep the use as inapplicable. Do not demand its predicate. |
+| Truth and definedness proved wherever applicable | Retain supporting assumptions and guards. The runtime check can be omitted. |
+| A known active violation, unavoidable undefined check or inconsistent active requirements | Reject compilation of the affected selection. Include the conflicting evidence. |
+| Truth or applicability still depends on runtime values | Preserve an executable guarded check. Reject compilation if that check cannot be enforced. |
+| Unproved `static requires` | Reject compilation even if a runtime check would be possible. Report a missing proof separately from a refutation. |
+
+At minimum perform evaluation of fixed demanded expressions, Boolean
+guard simplification, input domain checks, identical-operand comparisons
+on defined values, and consistency of unconditional equality and ordered
+bounds on a shared operand or ordered pair. Track strict endpoints and
+reversed comparisons without introducing unchecked subtraction. More
+powerful deductions must carry verifiable evidence. Record the proof
+profile and resource limits in the manifest. An unresolved optional proof
+never licenses required execution.
+
+A possible bad runtime input alone does not disprove an admission
+condition. An explicit guarantee over all admitted inputs is refuted
+by one admissible witness. A dynamic precondition failure blocks the
+dependent work. A dynamic postcondition failure discards the provisional
+result and prevents dependent publication. A failed check is a diagnostic,
+even inside a study searching for counterexamples.

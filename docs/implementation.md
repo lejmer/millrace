@@ -1,10 +1,11 @@
 # Millrace implementation plan
 
-**Active phase — full implementation.** M1–M3 are complete. M4 has a
-[language design draft](design/syntax.md). Next is [M4.1b, semantic
+**Active phase — full implementation.** M1–M3 are complete. The
+[Edition 1 specification](language/README.md) defines the language before
+M4 compiler implementation. Next is [M4.1b, semantic
 coverage](roadmap.md#m41-language-and-representation-decisions). Map each
 source construct to its representation, responsible passes, unsupported
-cases and acceptance evidence before committing to the grammar.
+cases and acceptance evidence against the published grammar.
 
 The [full roadmap](roadmap.md) defines the steps and exit checks for
 M4–M11. This file is the status register and implementation log. Update
@@ -35,6 +36,11 @@ the portable optimisation boundary before scaling it in M9.
 - **M4.1a** — [PR #2](https://github.com/lejmer/millrace/pull/2) delivered
   the initial syntax draft and four worked investigations. This records
   source design only. The examples still run through the Rust API.
+- **Before M4 implementation** — [Edition 1](language/README.md) sets
+  the normative lexical and syntactic EBNF, semantic rules and
+  [conformance cases](language/conformance.md). Run
+  `python docs/language/check.py` to check grammar references, the rule
+  index and example syntax. The checker performs no semantic analysis.
 - **M4.1b onward** — open. Record each step's merged revision, commands,
   evidence, costs and gaps under the [delivery rules](roadmap.md#how-to-ship-a-step).
 

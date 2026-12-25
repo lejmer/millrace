@@ -1,0 +1,28 @@
+model NoModule {}
+module bad; model NoBody;
+module bad; /* unsupported */
+module bad; const x: int = 0x20;
+module bad; const x: int = 1__0;
+module bad; const x: int = 1_;
+module bad; const x: int = .3;
+module bad; const x: int = 12.5e4;
+module bad; const x: int = 1 2;
+module bad; const x: int = 1 := 2;
+module bad; model M { def x = a < b < c; }
+module bad; model M { def x = if enabled then 3; }
+module bad; model M { def x = 1 + ; }
+module bad; model M { let x = 2; }
+module bad; model M { def x = 3 }
+module bad; expt E { intervene value { baseline = 1; } }
+module bad; expt E { given flag }
+module bad; model M requires() {}
+module bad; model M { @origin("bad\q") premise P = true; }
+module bad; model M { @origin("unfinished) premise P = true; }
+module bad; func f() -> int { if true return 1; }
+module bad; func f() -> int = 1; extra
+module bad; scenario S { bind x := 1; }
+module bad; hyp H { prove; } using module_name;
+module bad; mechanism M { at 9:00 { check ready; } }
+module bad; model M { in x: Money<SEK; }
+module bad; model M { def x = 1 ||| false; }
+module bad; model M { def x = 1;

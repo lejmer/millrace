@@ -7,10 +7,11 @@ observable behaviour.
 
 Today, models run through the Rust API. The [language design](docs/design/language.md)
 defines one semantic IR and one set of economic rules for every frontend.
-The [textual syntax draft](docs/design/syntax.md) includes a
-[complete research program](docs/design/syntax.md#a-complete-research-program)
-showing how a researcher could write the fund model and test a hypothesis.
-The textual frontend is still in design.
+The [Edition 1 specification](docs/language/README.md) defines the
+[lexical grammar](docs/language/lexical.ebnf), [syntax](docs/language/syntax.ebnf)
+and semantic rules. The [language guide](docs/design/syntax.md) walks through
+a [complete research program](docs/language/examples/rebalancing.mr).
+Executing `.mr` files requires the planned M4 frontend.
 
 **[Full implementation is underway](docs/implementation.md#milestones).**
 M4 starts with the written language and compiler. The [M4–M11 roadmap](docs/roadmap.md)
