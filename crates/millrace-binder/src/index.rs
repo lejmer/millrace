@@ -5,43 +5,11 @@ use millrace_syntax::{Kind as K, SyntaxNode as Node, SyntaxTree};
 use std::collections::{BTreeMap as Map, BTreeSet as Set};
 use std::sync::Arc;
 
-#[derive(Clone, Debug, Ord, PartialOrd, Eq, PartialEq)]
-pub struct Symbol {
-    pub module: Arc<str>,
-    pub name: Arc<str>,
-}
-impl Symbol {
-    fn module(m: &str) -> Self {
-        Self {
-            module: m.into(),
-            name: "".into(),
-        }
-    }
-    fn local(m: &str, name: &str) -> Self {
-        Self {
-            module: m.into(),
-            name: name.into(),
-        }
-    }
-    pub fn qualified(&self) -> String {
-        if self.name.is_empty() {
-            self.module.to_string()
-        } else {
-            format!("{}.{}", self.module, self.name)
-        }
-    }
-}
-#[derive(Default, Debug)]
-pub struct Scope {
-    pub visible: Map<String, Symbol>,
-    pub exports: Map<String, Symbol>,
-    ambiguous: Set<String>,
-    declarations: Map<Arc<str>, usize>,
-    pub dependencies: Set<String>,
-}
+use millrace_symbols::{ModuleScopes, Scope, Symbol};
 #[derive(Default, Debug)]
 pub struct Index {
-    pub modules: Map<String, Scope>,
+    pub modules: ModuleScopes,
+    declarations: Map<String, Map<Arc<str>, usize>>,
     pub diagnostics: DiagnosticBag,
     trees: Map<String, SyntaxTree>,
     links: Map<SourceSpan, SourceSpan>,
@@ -83,6 +51,8 @@ impl Index {
         let mut clients: Map<String, Vec<String>> = Map::new();
         for (m, t) in &this.trees {
             let mut scope = Scope::default();
+            let ordinals = this.declarations.entry(m.clone()).or_default();
+            let module: Arc<str> = m.as_str().into();
             let mut names = Set::new();
             for (i, n) in t.roots().enumerate() {
                 stop.check()?;
@@ -107,13 +77,13 @@ impl Index {
                     && let Some(id) = d.name()
                 {
                     let name = id.text();
-                    let sym = Symbol::local(m, name);
-                    if let Some(&j) = scope.declarations.get(name) {
+                    let sym = Symbol::local(module.clone(), name);
+                    if let Some(&j) = ordinals.get(name) {
                         let prev = t.roots().nth(j).unwrap();
                         errors.push(issue(id, E::Duplicate).with_related(prev.span()));
                         continue;
                     }
-                    scope.declarations.insert(sym.name.clone(), i);
+                    ordinals.insert(sym.name.clone(), i);
                     scope.visible.insert(name.into(), sym.clone());
                     if exported(n) {
                         scope.exports.insert(name.into(), sym);
@@ -161,7 +131,7 @@ impl Index {
         }
         declaration(
             t.roots()
-                .nth(*self.modules.get(&*id.module)?.declarations.get(&id.name)?)?,
+                .nth(*self.declarations.get(&*id.module)?.get(&id.name)?)?,
         )
     }
     pub fn resolve(&self, m: &str, s: &str) -> Option<Symbol> {
@@ -234,7 +204,8 @@ impl Index {
             let scope = self.modules.get_mut(m).unwrap();
             for (qualified, sym, namespace) in routes {
                 let short = qualified.rsplit('.').next().unwrap().to_string();
-                if scope.declarations.contains_key(&*short) && (!namespace || short == qualified) {
+                if self.declarations[m].contains_key(&*short) && (!namespace || short == qualified)
+                {
                     errors.push(issue(p, E::Duplicate));
                     continue;
                 }
