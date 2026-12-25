@@ -118,6 +118,8 @@ refinement and a checkpoint with an outstanding request.
 
 ## M6. Markets, contracts and accounting
 
+Delivered in the [M6 implementation log](implementation.md#m6-implementation-log).
+
 **Exit demonstration.** Follow the original fund's order from decision
 through price formation, allocation, transfer of title, settlement,
 disclosure and subsequent balance-sheet effects.
