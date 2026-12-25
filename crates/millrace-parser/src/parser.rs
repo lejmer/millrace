@@ -1,4 +1,4 @@
-use crate::lexer::{Token, scan};
+use crate::lexer::{Spelling, Token, scan};
 use millrace_base::{Cancellation, Cancelled};
 use millrace_diagnostics::ExpectedSyntax;
 use millrace_diagnostics::{DiagnosticBag, Issue, IssueKind};
@@ -337,16 +337,20 @@ impl<'a> Parser<'a> {
         let t = self.get(0);
         let span = self.source.span(t.start..t.end).unwrap();
 
-        self.errors
-            .push(Issue::new(span, k, why.map(crate::lexer::spelling).unwrap_or_default()));
+        let issue = match why.map(crate::lexer::spelling) {
+            Some(Spelling::Literal(token)) => Issue::token(span, k, token),
+            Some(Spelling::Category(expected)) => Issue::new(span, IssueKind::ExpectedSyntax(expected)),
+            None => Issue::new(span, k),
+        };
+
+        self.errors.push(issue);
     }
 
     pub fn missing(&mut self, what: ExpectedSyntax) {
         let t = self.get(0);
         let span = self.source.span(t.start..t.end).unwrap();
 
-        self.errors
-            .push(Issue::new(span, IssueKind::ExpectedSyntax(what), String::new()));
+        self.errors.push(Issue::new(span, IssueKind::ExpectedSyntax(what)));
 
         self.builder.leaf(Kind::Missing, 0)
     }

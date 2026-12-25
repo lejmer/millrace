@@ -25,8 +25,7 @@ pub struct ScalarActivation<'a> {
 
 impl<'model> ScalarProgram<'model> {
     pub fn compile(model: &'model BoundModel, roots: &[RootId], site: SourceSpan) -> Result<Self, Issue> {
-        let outputs =
-            compile_outputs(&model.ir, roots).map_err(|e| Issue::new(site, Kind::Existing(e.code()), e.to_string()))?;
+        let outputs = compile_outputs(&model.ir, roots).map_err(|e| Issue::compile(site, e))?;
 
         let mut tests = Vec::new();
 
@@ -35,8 +34,7 @@ impl<'model> ScalarProgram<'model> {
                 continue;
             }
 
-            let plan = compile_output(&model.ir, c.test)
-                .map_err(|e| Issue::new(c.span, Kind::Existing(e.code()), e.to_string()))?;
+            let plan = compile_output(&model.ir, c.test).map_err(|e| Issue::compile(c.span, e))?;
 
             tests.push((c, plan));
         }
@@ -120,7 +118,6 @@ impl ScalarWorker<'_> {
                 return Err(Issue::new(
                     self.model.port_sites[port],
                     Kind::Existing(Code::UnprovenRequirement),
-                    "",
                 ));
             }
         }
@@ -143,7 +140,7 @@ impl ScalarWorker<'_> {
             let result = test.condition(inputs, c.test).map_err(|e| failure(self.model, c.span, e))?;
 
             if !result {
-                return Err(Issue::new(c.span, Kind::Existing(Code::RuntimeRequirementViolated), ""));
+                return Err(Issue::new(c.span, Kind::Existing(Code::RuntimeRequirementViolated)));
             }
         }
 
@@ -162,16 +159,16 @@ fn failure(model: &BoundModel, site: SourceSpan, error: SingleError) -> Issue {
                 Kind::Existing(Code::InvalidInput)
             };
 
-            Issue::new(model.port_sites.get(&id).copied().unwrap_or(site), kind, name)
+            Issue::source(model.port_sites.get(&id).copied().unwrap_or(site), kind, name)
         }
-        SingleError::Prepare(_) => Issue::new(site, Kind::ResourceLimit, ""),
+        SingleError::Prepare(_) => Issue::new(site, Kind::ResourceLimit),
         SingleError::Execute(e) => {
             let span = match e {
                 EvalError::Arithmetic { expression, .. } => model.origins.get(&expression).copied(),
                 _ => None,
             };
 
-            Issue::new(span.unwrap_or(site), Kind::Existing(e.code()), "")
+            Issue::new(span.unwrap_or(site), Kind::Existing(e.code()))
         }
     }
 }

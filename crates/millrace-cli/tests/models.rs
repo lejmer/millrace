@@ -133,6 +133,33 @@ fn command_errors_and_renderers() {
 }
 
 #[test]
+fn locale_changes_only_the_diagnostic_text() {
+    let source = "module m; model M { in x:int; out v:int=x requires(x>1,x<2); }";
+
+    let report = |language| {
+        let stderr = run(source, "M", &["x=0", "--locale", language, "--diagnostic-format=json"]).unwrap_err();
+
+        serde_json::from_str::<serde_json::Value>(&stderr).unwrap()
+    };
+
+    let en = report("en");
+    let sv = report("sv_SE.UTF-8");
+
+    assert_eq!(en["code"], "MR-C007");
+    assert_eq!(sv["code"], en["code"]);
+    assert_eq!(sv["severity"], en["severity"]);
+    assert_eq!(sv["primary"]["bytes"], en["primary"]["bytes"]);
+    assert_eq!(sv["related"][0]["bytes"], en["related"][0]["bytes"]);
+    assert!(sv["related"][0]["bytes"].is_array());
+    assert!(en["message"].as_str().unwrap().contains("The bound on"));
+    assert!(sv["message"].as_str().unwrap().contains("Gränsen för"));
+
+    let syntax = run("module ; model M {}", "M", &["--locale", "sv-SE"]).unwrap_err();
+
+    assert!(syntax.contains("Förväntade en identifierare"));
+}
+
+#[test]
 fn example_and_rank_warning() {
     let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/language/examples");
     let text = include_str!("../../../docs/language/examples/algorithms.mr");

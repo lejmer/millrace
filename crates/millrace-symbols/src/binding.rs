@@ -1,7 +1,7 @@
 use crate::{NumberDomain, Unit, ValueType};
 use millrace_core::{AssumptionId, ColumnId};
 
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct AssumptionRef {
     pub id: AssumptionId,
     pub revision: u32,
@@ -14,7 +14,7 @@ pub enum InputAccess {
 }
 
 /// Exact input representation. The unit comes from the declaration.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum ScalarValue {
     Boolean(bool),
     Integer(i64),
@@ -37,7 +37,7 @@ pub struct InputBinding {
     pub access: InputAccess,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum InputDomainError {
     WrongType,
     NonPositiveDenominator,

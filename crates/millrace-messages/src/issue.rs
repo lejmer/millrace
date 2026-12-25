@@ -1,0 +1,91 @@
+use millrace_diagnostics::{DiagnosticCode, ExpectedSyntax, Issue, IssueDetail, IssueKind};
+
+use crate::catalogue::{Locale, Message};
+use crate::render_compile;
+
+pub fn render(issue: &Issue, locale: Locale) -> String {
+    let title = || locale.text(title(issue.kind));
+
+    let detail = match issue.detail() {
+        IssueDetail::None => return title(),
+        IssueDetail::Token(token) => {
+            return match issue.kind {
+                IssueKind::Expected => locale.text(Message::ExpectedToken { token }),
+                IssueKind::Unexpected => locale.text(Message::UnexpectedToken { token }),
+                _ => locale.text(Message::WithDetail { title: &title(), detail: token }),
+            };
+        }
+        IssueDetail::Source(text) => return locale.text(Message::WithDetail { title: &title(), detail: text }),
+        IssueDetail::Compile(error) => render_compile(error, locale),
+        IssueDetail::Rank { rows, columns, rank } => locale.text(Message::RankEvidence {
+            rows: &rows.to_string(),
+            columns: &columns.to_string(),
+            rank: &rank.to_string(),
+        }),
+    };
+
+    locale.text(Message::WithDetail { title: &title(), detail: &detail })
+}
+
+fn title(kind: IssueKind) -> Message<'static> {
+    match kind {
+        IssueKind::ExpectedSyntax(syntax) => match syntax {
+            ExpectedSyntax::Declaration => Message::ExpectedDeclaration,
+            ExpectedSyntax::DurationUnit => Message::ExpectedDurationUnit,
+            ExpectedSyntax::Effect => Message::ExpectedEffect,
+            ExpectedSyntax::Expression => Message::ExpectedExpression,
+            ExpectedSyntax::Assignment => Message::ExpectedAssignment,
+            ExpectedSyntax::Obligation => Message::ExpectedObligation,
+            ExpectedSyntax::Field => Message::ExpectedField,
+            ExpectedSyntax::MetadataLiteral => Message::ExpectedMetadataLiteral,
+            ExpectedSyntax::Identifier => Message::ExpectedIdentifier,
+            ExpectedSyntax::Integer => Message::ExpectedInteger,
+            ExpectedSyntax::Decimal => Message::ExpectedDecimal,
+            ExpectedSyntax::String => Message::ExpectedString,
+            ExpectedSyntax::Space => Message::ExpectedSpace,
+            ExpectedSyntax::Comment => Message::ExpectedComment,
+            ExpectedSyntax::EndOfInput => Message::ExpectedEndOfInput,
+            ExpectedSyntax::InvalidToken => Message::ExpectedInvalidToken,
+        },
+        IssueKind::InvalidToken => Message::InvalidToken,
+        IssueKind::Expected => Message::Expected,
+        IssueKind::Unexpected => Message::Unexpected,
+        IssueKind::DepthLimit => Message::DepthLimit,
+        IssueKind::Duplicate => Message::Duplicate,
+        IssueKind::Unknown => Message::Unknown,
+        IssueKind::Cycle => Message::Cycle,
+        IssueKind::TypeMismatch => Message::TypeMismatch,
+        IssueKind::Missing => Message::Missing,
+        IssueKind::Unsupported => Message::Unsupported,
+        IssueKind::Domain => Message::Domain,
+        IssueKind::Contract => Message::Contract,
+        IssueKind::Ambiguous => Message::Ambiguous,
+        IssueKind::Inaccessible => Message::Inaccessible,
+        IssueKind::InvalidCall => Message::InvalidCall,
+        IssueKind::ResourceLimit => Message::ResourceLimit,
+        IssueKind::RankLoss => Message::RankLoss,
+        IssueKind::Solver => Message::Solver,
+        IssueKind::Existing(code) => existing(code),
+    }
+}
+
+fn existing(code: DiagnosticCode) -> Message<'static> {
+    match code {
+        DiagnosticCode::InvalidSelection => Message::InvalidSelection,
+        DiagnosticCode::InvalidExperiment => Message::InvalidExperiment,
+        DiagnosticCode::InvalidPremise => Message::InvalidPremise,
+        DiagnosticCode::InvalidConstraint => Message::InvalidConstraint,
+        DiagnosticCode::UnprovenRequirement => Message::UnprovenRequirement,
+        DiagnosticCode::RequirementViolated | DiagnosticCode::RuntimeRequirementViolated => {
+            Message::RequirementViolated
+        }
+        DiagnosticCode::UndefinedRequirement => Message::UndefinedRequirement,
+        DiagnosticCode::ConflictingRequirements => Message::ConflictingRequirements,
+        DiagnosticCode::InvalidBatch => Message::InvalidBatch,
+        DiagnosticCode::InvalidInput => Message::InvalidInput,
+        DiagnosticCode::ArithmeticFailure => Message::ArithmeticFailure,
+        DiagnosticCode::NoDependencyPath => Message::NoDependencyPath,
+        DiagnosticCode::CancelledDependency => Message::CancelledDependency,
+        DiagnosticCode::OpenThreshold => Message::OpenThreshold,
+    }
+}

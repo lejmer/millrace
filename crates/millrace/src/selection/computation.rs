@@ -41,12 +41,12 @@ fn failure(f: ProcedureFailure, site: SourceSpan, fixed: bool) -> Issue {
         Cause::Numeric(_) => E::Existing(Code::ArithmeticFailure),
     };
 
-    Issue::new(f.site.unwrap_or(site), kind, "")
+    Issue::new(f.site.unwrap_or(site), kind)
 }
 
 impl<'a> Computation<'a> {
     pub fn compile(graph: &'a Graph, roots: &[RootId], site: SourceSpan) -> Result<Self, Issue> {
-        let invalid = || Issue::new(site, E::TypeMismatch, "");
+        let invalid = || Issue::new(site, E::TypeMismatch);
         let plan = compile_routines(&graph.routines).map_err(|e| e.diagnostic(site))?;
 
         if graph.ports.len() != plan.ports.len() || graph.boundaries.len() != plan.ports.len() {
@@ -104,7 +104,7 @@ impl<'a> Computation<'a> {
 
     pub fn prepare(&self, fixed: &BTreeMap<InputId, Cell>) -> Result<Prepared<'_>, Issue> {
         let image = Image::prepare(&self.plan, Limits::default())
-            .ok_or_else(|| Issue::new(self.site, E::ResourceLimit, ""))?
+            .ok_or_else(|| Issue::new(self.site, E::ResourceLimit))?
             .precompute(&self.graph.constants)
             .map_err(|f| failure(f, self.site, true))?;
 
@@ -153,7 +153,7 @@ impl Worker<'_> {
             if let Some(&v) = self.prepared.fixed.get(&id)
                 && port.as_ref().and_then(|v| cell(v, p.site).ok()) != Some(v)
             {
-                return Err(Issue::new(p.site, E::Existing(Code::UnprovenRequirement), ""));
+                return Err(Issue::new(p.site, E::Existing(Code::UnprovenRequirement)));
             }
         }
 

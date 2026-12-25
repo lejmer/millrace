@@ -1,7 +1,7 @@
 use millrace_core::{ExpressionId, InputId, OperationId};
 use millrace_symbols::QuantityType;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum BinaryOperator {
     Add,
     Subtract,
@@ -12,7 +12,7 @@ pub enum BinaryOperator {
 }
 
 /// Named expressions form a graph. A reference never embeds a copy of its subtree.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum OperandIr {
     Input(InputId),
     Expression(ExpressionId),

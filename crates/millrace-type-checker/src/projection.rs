@@ -6,7 +6,7 @@ use millrace_assumption_resolver::ResolvedConstraint;
 use millrace_assumption_solver::{RequirementResolution, solve_selected};
 use millrace_core::{AssumptionId, InputId, RootId};
 use millrace_dependency_analysis::collect_expression_dependencies;
-use millrace_diagnostics::{CompileError, ConstraintError, Diagnostic, DiagnosticCode as Code, Issue, IssueKind as E};
+use millrace_diagnostics::{CompileError, ConstraintError, DiagnosticCode as Code, Issue, IssueKind as E};
 use millrace_expression_ir::{BinaryOperator as Op, Comparison as C, ExpressionIr as Expr, OperandIr as Arg};
 use millrace_model_ir::{BoundModel, Condition, InputIr, ModelIr};
 use millrace_source::SourceSpan;
@@ -96,22 +96,22 @@ pub fn discharge(
     let at = |root| tests.iter().find(|c| c.test == root).map_or(site, |c| c.span);
 
     let diagnose = |error: CompileError| {
-        let code = E::Existing(error.code());
+        let report = |span| Issue::compile(span, error);
 
         match error {
             CompileError::Constraint {
                 root,
                 reason: ConstraintError::Conflict { other_root, .. },
                 ..
-            } => Issue::new(at(root), code, "").with_related(at(other_root)),
+            } => report(at(root)).with_related(at(other_root)),
             CompileError::UndefinedOutput { root, expression, .. }
             | CompileError::Constraint {
                 root,
                 reason: ConstraintError::Undefined { expression, .. },
                 ..
-            } => Issue::new(model.origins.get(&expression).copied().unwrap_or(at(root)), code, ""),
-            CompileError::Constraint { root, .. } => Issue::new(at(root), code, ""),
-            _ => Issue::new(site, code, error.to_string()),
+            } => report(model.origins.get(&expression).copied().unwrap_or(at(root))),
+            CompileError::Constraint { root, .. } => report(at(root)),
+            _ => report(site),
         }
     };
 
@@ -128,7 +128,6 @@ pub fn discharge(
                 Issue::new(
                     model.port_sites.get(&item.id).copied().unwrap_or(site),
                     E::Existing(Code::InvalidInput),
-                    "",
                 )
             })?;
         }
@@ -140,7 +139,7 @@ pub fn discharge(
         let id = model.ir.roots[&c.test];
 
         if tables.types[graph.expression_index(id).unwrap()] != ValueType::Boolean {
-            return Err(Issue::new(c.span, E::Existing(Code::InvalidConstraint), ""));
+            return Err(Issue::new(c.span, E::Existing(Code::InvalidConstraint)));
         }
 
         declarations.push(constraint(&model.ir, c.test));

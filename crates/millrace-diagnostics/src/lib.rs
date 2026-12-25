@@ -1,11 +1,15 @@
 //! Stable semantic diagnostics shared by the analysis passes.
 
+mod bag;
 mod diagnostic;
+mod issue;
 mod ledger;
 mod location;
 mod outcome;
 mod schedule;
 
+pub use bag::DiagnosticBag;
+pub use issue::{ExpectedSyntax, Issue, IssueDetail, IssueKind};
 pub use location::{DiagnosticSite, SourceMap};
 pub use millrace_source::{SourceFile, SourceRevision, SourceSpan};
 
@@ -15,7 +19,3 @@ pub use diagnostic::{
 pub use ledger::LedgerError;
 pub use outcome::{Diagnostic, DiagnosticCode, DiagnosticOutcome};
 pub use schedule::ScheduleError;
-
-mod bag;
-
-pub use bag::{DiagnosticBag, ExpectedSyntax, Issue, IssueKind};

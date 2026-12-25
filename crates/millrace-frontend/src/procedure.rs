@@ -28,7 +28,7 @@ pub fn warnings(solves: &[(SourceSpan, Solution)]) -> impl Iterator<Item = Issue
     solves
         .iter()
         .filter(|(_, s)| s.warning)
-        .map(|(site, s)| Issue::new(*site, E::RankLoss, format!("{} × {}, r = {}", s.shape.0, s.shape.1, s.rank)))
+        .map(|(site, s)| Issue::rank_loss(*site, s.shape, s.rank))
 }
 
 fn failure(f: Failure, site: SourceSpan) -> Issue {
@@ -45,9 +45,9 @@ fn failure(f: Failure, site: SourceSpan) -> Issue {
     let reason = f.site.unwrap_or(site);
 
     if reason.source() != site.source() {
-        Issue::new(site, code, "").with_related(reason)
+        Issue::new(site, code).with_related(reason)
     } else {
-        Issue::new(reason, code, "")
+        Issue::new(reason, code)
     }
 }
 
@@ -57,7 +57,7 @@ fn compile(ir: &Routines, site: SourceSpan) -> Result<ProcedurePlan, Issue> {
 
 pub(crate) fn evaluate_group(ir: &Routines, entries: &[usize], site: SourceSpan) -> Result<Vec<Data>, Issue> {
     let plan = compile(ir, site)?;
-    let mut vm = Machine::prepare(&plan, Limits::default()).ok_or_else(|| Issue::new(site, E::ResourceLimit, ""))?;
+    let mut vm = Machine::prepare(&plan, Limits::default()).ok_or_else(|| Issue::new(site, E::ResourceLimit))?;
 
     vm.activate(entries, &[]).map_err(|e| failure(e, site))
 }
@@ -68,7 +68,7 @@ pub(crate) fn evaluate(ir: &Routines, site: SourceSpan) -> Result<Data, Issue> {
 
 fn run(ir: &Routines, site: SourceSpan) -> Result<Evaluation, Issue> {
     let plan = compile(ir, site)?;
-    let mut vm = Machine::prepare(&plan, Limits::default()).ok_or_else(|| Issue::new(site, E::ResourceLimit, ""))?;
+    let mut vm = Machine::prepare(&plan, Limits::default()).ok_or_else(|| Issue::new(site, E::ResourceLimit))?;
     let value = vm.evaluate(plan.roots[0].1, &[]).map_err(|e| failure(e, site))?;
 
     Ok(Evaluation { value, solves: vm.evidence })
@@ -107,8 +107,7 @@ fn check(index: &Index, module: &str) -> Procedures {
     let mut reports = vec![];
 
     if !constants.is_empty() {
-        let mut vm =
-            Machine::prepare(&plan, Limits::default()).ok_or_else(|| Issue::new(site, E::ResourceLimit, ""))?;
+        let mut vm = Machine::prepare(&plan, Limits::default()).ok_or_else(|| Issue::new(site, E::ResourceLimit))?;
 
         vm.check_constants(constants, |i, evidence| {
             let use_site = index.node(&roots[i]).unwrap().name().unwrap().span();
@@ -117,7 +116,7 @@ fn check(index: &Index, module: &str) -> Procedures {
                 if w.span.source() == use_site.source() {
                     w
                 } else {
-                    Issue::new(use_site, w.kind, w.detail).with_related(w.span)
+                    w.at_use(use_site)
                 }
             }));
         })
@@ -154,17 +153,21 @@ impl Workspace {
         let index = self.index(&|| false).unwrap();
         let tree = index.tree(module).expect("indexed module");
         let site = tree.roots().next().unwrap().span();
-        let id = index.resolve(module, name).ok_or_else(|| Issue::new(site, E::Unknown, name))?;
-        let n = index.node(&id).ok_or_else(|| Issue::new(site, E::Unknown, name))?;
+
+        let id = index
+            .resolve(module, name)
+            .ok_or_else(|| Issue::source(site, E::Unknown, name))?;
+
+        let n = index.node(&id).ok_or_else(|| Issue::source(site, E::Unknown, name))?;
 
         if !matches!(n.kind(), K::Constant | K::Predicate | K::Function) {
-            return Err(Issue::new(n.significant_span(), E::InvalidCall, name));
+            return Err(Issue::source(n.significant_span(), E::InvalidCall, name));
         }
 
         let ir = bind_routines(&index, &[id])?;
 
         if ir.roots.is_empty() {
-            return Err(Issue::new(n.significant_span(), E::InvalidCall, name));
+            return Err(Issue::source(n.significant_span(), E::InvalidCall, name));
         }
 
         run(&ir, n.significant_span())

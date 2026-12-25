@@ -50,7 +50,7 @@ pub fn execute(w: &mut Workspace, command: Command, out: &mut impl Write) -> Res
             let module = entry(w);
 
             let bound = w.study(&module, &name, &|| false).unwrap().ok_or_else(|| {
-                Issue::new(
+                Issue::source(
                     w.parse(0, &|| false).unwrap().unwrap().tree.roots().next().unwrap().span(),
                     IssueKind::Unknown,
                     name,
@@ -194,14 +194,14 @@ fn select(
     let def = index
         .resolve(module, &name)
         .and_then(|s| index.node(&s))
-        .ok_or_else(|| Issue::new(tree.roots().next().unwrap().span(), IssueKind::Unknown, name.as_str()))?;
+        .ok_or_else(|| Issue::source(tree.roots().next().unwrap().span(), IssueKind::Unknown, name.as_str()))?;
 
     let site = def.name().unwrap_or(def).span();
 
     let result = w
         .model(module, &name, &|| false)
         .unwrap()
-        .ok_or_else(|| Issue::new(site, IssueKind::TypeMismatch, name))?;
+        .ok_or_else(|| Issue::source(site, IssueKind::TypeMismatch, name))?;
 
     let model = result.as_ref().as_ref().map_err(Clone::clone)?;
 

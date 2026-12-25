@@ -42,7 +42,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let stale = scenario(1)?;
     let error = analyze_constraints(&stale, &[lots]).err().ok_or("expected stale reference")?;
 
-    println!("{} {:?}. {error}", error.code().id(), error.outcome());
+    let message = millrace_messages::render_compile(&error, millrace_messages::Locale::default());
+
+    println!("{} {:?}. {message}", error.code().id(), error.outcome());
 
     let original = compile_output(&stale, lots)?;
     let current = scenario(OPEN.revision)?;

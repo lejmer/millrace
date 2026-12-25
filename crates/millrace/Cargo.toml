@@ -33,6 +33,7 @@ millrace-value-analysis.workspace = true
 millrace-vm.workspace = true
 
 [dev-dependencies]
+millrace-messages.workspace = true
 millrace-bytecode.workspace = true
 millrace-bytecode-emitter.workspace = true
 millrace-bytecode-verifier.workspace = true

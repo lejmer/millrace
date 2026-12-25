@@ -80,7 +80,7 @@ fn exported(n: Node<'_>) -> bool {
 }
 
 pub(crate) fn issue(n: Node<'_>, k: E) -> Issue {
-    Issue::new(n.significant_span(), k, n.trimmed())
+    Issue::source(n.significant_span(), k, n.trimmed())
 }
 
 impl Index {

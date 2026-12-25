@@ -32,13 +32,13 @@ pub(super) fn derive(
     variable: InputId,
     budget: usize,
 ) -> Result<Derivation, Issue> {
-    let invalid = || Issue::new(study.site, E::Existing(Code::InvalidExperiment), "");
+    let invalid = || Issue::new(study.site, E::Existing(Code::InvalidExperiment));
     let target = study.target.ok_or_else(invalid)?;
 
     let (Read::Output(root), Comparison::AtLeast, Read::Fixed(limit)) =
         (target.left.read, target.relation, target.right.read)
     else {
-        return Err(Issue::new(target.site, E::Unsupported, ""));
+        return Err(Issue::new(target.site, E::Unsupported));
     };
 
     let minimum = numeric(cell(limit, target.site)?).ok_or_else(invalid)?;

@@ -21,7 +21,7 @@ impl Workspace {
         let index = self.index(&|| false).unwrap();
         let tree = index.tree(module).expect("indexed module");
         let header = tree.roots().next().unwrap();
-        let invalid = || Issue::new(header.span(), IssueKind::InvalidCall, name);
+        let invalid = || Issue::source(header.span(), IssueKind::InvalidCall, name);
         let bound = self.study(module, name, &|| false).unwrap().ok_or_else(invalid)??;
         let site = bound.study.site;
 

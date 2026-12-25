@@ -40,7 +40,7 @@ impl Default for Server {
             workspace: Workspace::standard(),
             ids: BTreeMap::new(),
             next: 0,
-            locale: Locale::English,
+            locale: Locale::default(),
             pending: BTreeMap::new(),
             queue: Some(tx),
             worker: Some(worker),

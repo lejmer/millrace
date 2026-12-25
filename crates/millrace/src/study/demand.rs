@@ -219,11 +219,11 @@ impl Run<'_, '_> {
                 Phase::Sample(i, t) => guards[i] = case.test(t)?,
                 Phase::Check(o) => {
                     if o.mandatory && (s.cases.interval.is_some() || s.cases.count != 1) {
-                        return Err(Issue::new(o.predicate.site, E::Existing(Code::UnprovenRequirement), ""));
+                        return Err(Issue::new(o.predicate.site, E::Existing(Code::UnprovenRequirement)));
                     }
 
                     if !case.test(o.predicate)? {
-                        return Err(Issue::new(o.predicate.site, E::Existing(Code::RequirementViolated), ""));
+                        return Err(Issue::new(o.predicate.site, E::Existing(Code::RequirementViolated)));
                     }
                 }
                 Phase::Filter(t) => {

@@ -60,7 +60,7 @@ pub enum LedgerError {
 
 impl fmt::Display for LedgerError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "invalid ledger {self:?}")
+        fmt::Debug::fmt(self, f)
     }
 }
 

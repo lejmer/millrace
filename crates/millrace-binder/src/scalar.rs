@@ -67,7 +67,7 @@ pub fn bind_model<'a>(
     evaluate: crate::routine::model::EvaluateGroup,
 ) -> Checked<BoundModel> {
     let id = index.resolve(module, name).ok_or_else(|| {
-        Issue::new(
+        Issue::source(
             index.tree(module).expect("known module").roots().next().unwrap().span(),
             E::Unknown,
             name,
