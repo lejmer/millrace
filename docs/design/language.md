@@ -25,8 +25,10 @@ program regardless of how it was authored.
 | Frontend | Retain each authored use and its origin. Text goes through lexing and parsing, binding and semantic lowering. Builders can construct semantic IR directly. |
 | Symbols | Represent declarations and structural types, including quantities with no named declaration. |
 | Semantic IR | Model IR connects definitions and result uses. Expression IR describes pure computations. Assumption IR records the premises they depend on. |
-| Analysis | Validate those representations and store inferred types, conditions, value facts and proofs separately. |
+| Semantic analysis | Validate those representations and store inferred types, conditions, value facts and proofs separately. |
 | Execution lowering | Translate a validated selection into typed operations, dependencies, guards and outputs. |
+| Plan analysis and optimisation | Check properties of the portable computation. Preserve evidence and validate any proposed change or broader claim. |
+| Kernel backend | Prepare and evaluate the plan on a target under the same numerical and failure contract. |
 | Runtime | Preserve numerical, ordering and effect rules and trace outcomes back to model identities. |
 
 The [numerical rules](expressions.md#numerical-semantics) belong to the
@@ -38,26 +40,28 @@ of register bank or vector width cannot change which programs are legal.
 
 ### One language across frontends
 
-The future parser owns lexing and produces syntax with source spans. The
-binder resolves declarations, imports and references into symbols and a
-bound tree. Semantic lowering translates this tree into the same data a
-Rust builder creates. Binding may leave type or value relationships open
-when resolving them requires analysis of the lowered program.
+The planned parser owns lexing and produces syntax with source spans.
+Binding collects declarations before resolving references in declarative
+scopes. The binder constructs semantic IR directly, recording symbols and
+revisioned use locations alongside it. Procedural local scopes retain
+source order. Keep syntax for editing and recovery in the frontend.
+Resolve open type and value relationships through shared analysis.
 
 ```mermaid
 flowchart TD
     P["Parser and lexer"] --> S["Syntax tree"]
-    S --> B["Binder"]
-    B --> T["Bound tree"]
+    S --> B["Binding and semantic lowering"]
     B --> Y["Symbols"]
-    T --> L["Semantic lowering"]
-    Y --> L
-    L --> I["Shared semantic IR"]
+    B --> I["Shared semantic IR"]
+    Y --> A
     R["Rust builder"] --> I
     G["Generated model"] --> I
-    I --> A["Analysis"]
+    I --> A["Semantic analysis"]
     A --> V["Validated selection"]
     V --> E["Execution lowering"]
+    E --> X["Portable execution IR"]
+    X --> D["Plan analysis"]
+    X --> K["Kernel backend"]
     A --> F["Value facts"]
 ```
 
@@ -67,6 +71,11 @@ money by a share price can yield a share quantity with no source type
 declaration. Symbols can describe that result. The type checker derives
 it using currency and instrument identities. See the [two lowering
 stages](architecture.md#two-lowering-stages) for the phase boundary.
+
+An analysis may use a [lowered plan](architecture.md#choosing-the-representation-for-an-analysis)
+when the plan retains the necessary information. Report the selection,
+bindings and conditions that justify the result. A conclusion about the
+original program needs independent validation in that semantic scope.
 
 Modules and imports should let authors reuse a mechanism without copying
 its equations. Keep the identity and revision of a referenced definition

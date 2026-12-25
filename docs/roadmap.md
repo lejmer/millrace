@@ -1,0 +1,195 @@
+# Full implementation roadmap
+
+[Implementation status and evidence](implementation.md) · [Architecture](design/architecture.md) ·
+[Language design](design/syntax.md) · [Framework axioms](design/axioms.md) ·
+[Performance](design/performance.md)
+
+**Next work — M4.1b.** M1–M3 established the Rust reference engine.
+M4.1a delivered a [syntax draft](design/syntax.md), with open design
+questions. Every implementation step below is planned until its evidence
+appears in the [milestone register](implementation.md#milestones).
+This is a full implementation plan. It does not claim that a parser,
+general solver, native backend or graphical client is available today.
+
+The end-to-end target is a researcher who can author an economy, run it
+headlessly, explain an outcome, generate and falsify a hypothesis, change
+a mechanism, compare resolutions, and hand the study to another researcher
+who can reproduce it from the recorded inputs. The visual editor, textual
+frontend, generated programs and Rust API must agree on the economics.
+
+## How to ship a step
+
+- Work in dependency order within a milestone unless a step states a
+  narrower dependency. The register gives prerequisites between milestones.
+  M4 establishes the language and authoring path. Later steps extend that
+  path as their execution semantics become available.
+- For every new construct deliver its semantics, shared representation,
+  validation, source form and emission, Rust authoring, diagnostics,
+  inspection and runnable examples together where applicable. An unsupported
+  feature needs a located diagnostic. Parsing a keyword alone never closes
+  the feature. Retain the four [diagnostic outcomes](design/language.md#diagnostic-outcomes).
+- For each step record the merged revision, reproduction commands, an
+  independently checked successful example, a failing or adversarial case,
+  and outstanding limits in the implementation log. Link changes in
+  ownership to [AR08](design/architecture.md#ar08-rust-workspace-boundaries).
+  Use feature branches and PRs. CI remains a separate infrastructure decision.
+- Apply [P01–P09](design/performance.md) from the first working slice.
+  Measure changed phases in release builds against a matched workload.
+  Account for expected and worst-case work, first and repeated use, peak
+  and retained bytes, allocations and teardown. Include failed work,
+  invalidation and replay. Publish the workload, toolchain, hardware,
+  uncertainty and trade-offs. Preserve earlier evidence as a control.
+- Close **each milestone** with an architectural review against AR01–AR09,
+  A01–A14 and P01–P09. Exercise counterexamples and compare costs against
+  the baseline. Rank findings by consequence, link every finding to a fix
+  and rerun its acceptance check. Record any unresolved item and its
+  owner before claiming completion. Research limits such as an undecidable
+  predicate need explicit, tested outcomes.
+
+## M4. Written programs and the compiler
+
+**Exit demonstration.** Author, check, execute, explain, emit, edit and
+rerun the [complete fund program](design/syntax.md#a-complete-research-program)
+without changing Rust code. Use the existing Rust and direct IR cases as
+independent entry points. Compare meaning, source identities and evidence
+under the same run contract.
+
+### M4.1. Language and representation decisions
+
+| Step | Deliverable | Acceptance |
+| --- | --- | --- |
+| M4.1a | Initial [declaration and syntax draft](https://github.com/lejmer/millrace/pull/2) delivered. | Keep the distinction between promises, definitions, requested analyses and testable propositions visible in the examples. |
+| M4.1b | Build a construct-by-construct coverage matrix for the draft, current IR, passes and backend. Classify each form as direct, desugared, requiring new shared semantics or requiring a later runtime feature. | For each form name the owner, dependencies, use IDs, errors and milestone. Trace subtraction, a guarded order, an algorithm, a failed requirement, an experiment and an event from author to consumer. Identify unsupported operations explicitly. |
+| M4.1c | Specify the missing declaration data, binder interfaces, recovery records, function control flow, study and effect references, plan contracts and provenance tables under [AR01](design/architecture.md#ar01-semantic-ir-execution-ir-and-runtime-state). | Diagram crate dependencies and measure proposed representations on fan-out, deep, wide and malformed programs. Compare direct construction with any proposed additional materialisation. Reject cycles across owners and avoid a mandatory copy of the program. |
+| M4.1d | Resolve the [open syntax questions](design/syntax.md#open-design-questions) in a versioned grammar and semantic rules. Include module scopes and exports, identifiers, comments, literals, precedence, declarative order, default and named arguments, input roles, contracts, domain and study scope. | Maintain positive and negative source cases for every production. Specify which forms are reserved for later milestones. Test the same false proposition as a requirement, filter, candidate and hypothesis. |
+
+### M4.2–M4.9. Implementation
+
+| Step | Deliverable | Acceptance |
+| --- | --- | --- |
+| M4.2 | Lexer, recoverable parser, revisioned UTF-8 syntax, source maps, deterministic formatter and source diagnostics. | Round-trip comments and precedence. Reject invalid tokens and stale spans. Multiple independent syntax errors remain local. Measure bytes per token, nesting limits and large malformed inputs. |
+| M4.3 | Modules, imports, versioned dependencies, symbols, instances, direct binding and semantic lowering. Preserve source, generated and builder use identities. | Compile the [subtraction](design/syntax.md#models-and-quantities) from text. Get SEK 48 and −5 for the reference inputs. Reject mixed currencies at both uses, duplicate declarations, unresolved imports and cycles. Forward references work. Reordering declarative uses preserves results. |
+| M4.4 | CLI for checking, running and inspecting programs. Add constants, typed defaults, aliases, expression and Boolean operators, lazy branches, exact literals and units. Establish canonical text emission and parity with Rust. | Execute all 13 [fund rows](fixtures/rebalance.csv) with identical adjustments, lots, shares and branches. Test price and wealth conversions, dormant faults, unauthorised reads and two roots sharing a definition. Run without editor dependencies. |
+| M4.5 | Numerical domains and reusable mathematics. Add approximate real and both exact-component and approximate-component complex values, explicit conversions, units, rounding and failures. Implement `pred` and expression-bodied `func` with signature checks. | Run exact and approximate programs against independent results. Check component overflow, mixed-domain conversion, complex equality and invalid ordering. Check named and positional arguments, defaults and repeated calls without unconditional inlining. |
+| M4.6 | Procedural `func` bodies, immutable and mutable locals, control flow, sequences, higher-order calls, returns, purity and bounded resource use. Lower typed control flow into portable execution operations and verified VM code. | Compare expression and block implementations where equivalent, a sequential variance recurrence and a higher-order integrator against scalar references. Reject hidden reads, random draws, I/O and economic writes. Exercise divergent lanes, recursion policy, work limits, scratch reuse and failure attribution. |
+| M4.7 | Premise categories, binding provenance, reusable predicates, guarded and static requirements, postconditions, `result`, proof reuse and invalidation. Support model, function and result contracts. | Reproduce [all diagnostic cases](implementation.md#m3-diagnostic-acceptance-cases). Reject fixed 130%, abort dynamic 130% without publication, preserve a valid sibling output, fail an unproved static condition and catch a false postcondition before any commit. |
+| M4.8 | Scenarios, study declarations and CLI operations for experiments, queries, hypotheses and explanations. Implement the fund's domains, filters, paired scopes, evidence requests, minimal supports, proof request and counterexample search on the supported fragment. | Run all four studies in the draft. Derive the guarded divisor 480, recover both minimal supports, lose one buy lot at 0.4%, falsify strict share reduction at 0.5%. Reject conflicting interventions. Distinguish an empty domain, an open proof and a valid negative result. |
+| M4.9 | Generated program emission, stable identities across edits, incremental analysis, versioned package and dependency resolution, source-level explanations, CLI help and diagnostics. Establish the plan analysis and rewrite verification path. | Reparse a generated study and compare bindings, guards, roles and explanations. Edit only venue access and preserve the adjustment. Check incremental versus cold builds and a fused or split calculation with conflicting faults. Revalidate a proposed plan finding after changing wealth. |
+
+## M5. Time, information and stochastic dynamics
+
+**Exit demonstration.** Replace the scheduled funding approximation with
+a continuous crossing. Replay the decision after a retry, an interval
+refinement and a checkpoint with an outstanding request.
+
+| Step | Deliverable | Acceptance |
+| --- | --- | --- |
+| M5.1 | General state ownership, mechanism interfaces, typed signals, requests, events and inboxes. Define observation sources, access policies, delivery, absence, validity intervals and data revisions. | Author C7 in text and Rust. A privileged observer sees settlement while the policy waits for disclosure. Reject a dormant unauthorised read. A duplicate delivery cannot duplicate payment. |
+| M5.2 | Dynamic queue and cancellation, calendars, recurring deadlines, time bases, clock mappings and logical batches. Implement hold, sample, accumulate and joint evolution across clocks. | Reverse input order and preserve priority. Vary equal-time ordering explicitly to get shortfalls of SEK 0 and 40. Drain due zero-delay work at the horizon, diagnose infinite same-time feedback and preserve the last commit. |
+| M5.3 | Continuous evolution, integration error control, event localisation, simultaneous crossings, invalidated predictions and rollback. | Reproduce one funding offer at 15:58 under extra integration splits. Vary latency and check order to reproduce the [funding cases](design/execution.md#9-minimum-conformance-checks). A rejected trial issues no offer. |
+| M5.4 | Named drivers, versioned laws, independence, dependence and common shocks. Specify stream identity, draw consumption, coupling and random sampling APIs. | Two consumers share one identified draw. Equal laws alone do not share draws. An unresolved driver blocks only affected runs. Restore and retry without drawing a different past. |
+| M5.5 | SDE integration, consistent Brownian refinement, jumps, hazard accumulation and event-driven changes of intensity. Include declared numerical approximations, tolerances and convergence evidence. | Check an analytically solvable process, conditional split laws and preserved parent increments. Change intensity before arrival and retire stale predictions. Distinguish exact replay from numerical and distributional agreement. |
+| M5.6 | Extend manifests and durable checkpoints to moving clocks, pending events, drivers, solver history and observations. Add stochastic sweeps and explicitly coupled interventions. | Resume in another process either side of a crossing. Approve an outstanding loan once. Vary step refinement, rejection and checkpoint frequency. Compare to uninterrupted controls and quantify numerical error separately from sampling uncertainty. |
+
+## M6. Markets, contracts and accounting
+
+**Exit demonstration.** Follow the original fund's order from decision
+through price formation, allocation, transfer of title, settlement,
+disclosure and subsequent balance-sheet effects.
+
+| Step | Deliverable | Acceptance |
+| --- | --- | --- |
+| M6.1 | General ledgers, instruments, resources, ownership, cash, inventory, obligations and contractual state machines. Add issuance, retirement, revaluation, interest, partial repayments, defaults and recovery. | Reconcile every commit, including a loan and its reciprocal debt. Reject inconsistent postings atomically. Distinguish a valid default or refusal from engine failure. |
+| M6.2 | Library mechanisms for tick and lot rules, sessions, order books, admission, amendments, cancellations, priority, partial fills and trading costs. | Match a hand-worked order sequence. Reverse simultaneous cancellation and execution input order. The venue rule alone decides the fill. Reject an independent price producer for the same endogenous trade. |
+| M6.3 | Explicit joint problems with unknowns, equations, inequalities, domains, solution selection, convergence, budgets and fallback policy. Add market clearing and competing allocations. | Find the [clearing solution](design/execution.md#4-simultaneous-equations-and-competing-requests) of (97, 6) or report solver failure. Exercise multiple and absent solutions. Never publish an oscillating trial or let iteration order choose a winner. |
+| M6.4 | Clearing obligations, netting, collateral, delayed settlement, funding responses and notifications across institutions. Implement dated currency conversion, multipliers and discrete increments. | Distinguish request, fill, receivable, posted cash and report. Trigger a funding shortfall through a settlement delay. Restore mid-contract. Preserve one transfer per claim and reject an incompatible quote direction. |
+
+## M7. Interconnected economies and resolution
+
+**Exit demonstration.** Execute an economy of households, firms, lenders,
+funds and venues. Trace a liquidity shock through credit, orders,
+inventories, payments and aggregate outcomes.
+
+| Step | Deliverable | Acceptance |
+| --- | --- | --- |
+| M7.1 | Recursive subsystems, reusable definitions, populations, boundary ports, parallel links, multiplicity, reduction and typed conversions. Support multiple roles for one economic entity. | Collapse and expand a subsystem. Recover the exact original endpoints and independent ledgers. Fan-out of a report cannot split or multiply a payment. |
+| M7.2 | Dynamic entry, exit, rewiring, stable non-recycled identities and effective intervals. Maintain sparse indexes and incrementally invalidate dependencies at committed boundaries. | Retire and replace a participant. Preserve historical links and pending obligations. Hold affected links fixed while scaling the total population and measure visits, memory and update costs. |
+| M7.3 | Composable production, consumption, labour, credit, contracts, trading and policy mechanisms. Distinguish exogenous inputs, replayed series and aggregate approximations from endogenous outcomes. | Close a small stock-flow example by hand. Reconcile imports, exports and intentional creation or destruction. Derive the aggregate response from explicit policies and locate the first causal intervention difference. |
+| M7.4 | Substitute detailed, deterministic and stochastic subsystems through declared external contracts. Support live resolution changes and migration of checkpoints, clocks, claims, drivers and queued work. | Reject incompatible information, accounting or timing contracts. Transfer every obligation exactly once. Compare baseline and intervention distributions under declared aggregation maps, horizons and tolerances. Report interface compatibility and statistical evidence separately. |
+
+## M8. Research, inference and hypothesis discovery
+
+**Exit demonstration.** Generate a testable claim from a mechanism,
+explain its assumptions, seek a counterexample, and evaluate an observable
+prediction on a held-out data vintage. Preserve failed searches as evidence.
+
+| Step | Deliverable | Acceptance |
+| --- | --- | --- |
+| M8.1 | One searchable catalogue for premises in code and external data, defaults, alternatives, revision precedence, selectors, rationale, units, calibration, evidence and visibility. Resolve scope by entity, time and information set. | Enumerate a run's assumptions without reading Rust. Reject overlaps with both origins. Recover old effective rules and vintages after edits. Prevent access to revised or privileged information before availability. |
+| M8.2 | Generalise consistency, entailment, symbolic rewriting, definedness, domains and support search. Add explicit solver capabilities, budgets, cancellation, resumable frontiers, proof dependencies and independently checked witnesses. | Separate contradictory backgrounds, unreachable guards, unknowns, refutations and proofs. Match exhaustive small cases, check every deletion, cross the current candidate mask limit and resume without losing cases. Revalidate claims suggested by specialised plans. |
+| M8.3 | Sensitivity, differentiation, finite interventions, discontinuities, pathwise and distributional questions. Track solver and arithmetic assumptions in derivations. | Differentiate a shared `x * x` to `2 * x`. Recover one-sided slopes for the shortfall kink, finite lot effects and the distinction between the derivative of an indicator's mean and its pathwise derivative. |
+| M8.4 | Multi-arm, multi-step interventions on mechanisms, rules, inputs and assumptions. Declare held values, shared drivers, adaptive responses and coupled changes. Extend evidence to complete trajectories and point-in-time comparisons. | Compare a moved deadline with frozen policy, then allow adaptation. Reject inconsistent holds and report all changes. Locate the first divergent event. Recompute affected work without overwriting the baseline. |
+| M8.5 | Numerical integration, estimation, calibration, constrained optimisation and Monte Carlo libraries. Version data adapters, missing-value policies, solver settings, uncertainty and diagnostics. | Recover known quantities on synthetic data, compare against closed-form controls and a second implementation, expose non-identifiability and failed fits, and reproduce uncertainty from pinned data and draws. |
+| M8.6 | Generate candidate mechanisms, propositions, proxies and studies from semantic structure and lower-level hints. Rank, deduplicate, bound and resume open-ended exploration. Emit editable source and record rejected alternatives. | Produce a falsifiable prediction with population, horizon, observable inputs, assumptions and refutation criteria. Reparse and reproduce it. Inaccessible predictors stay labelled as simulation findings. Dependency alone establishes no causal claim. |
+| M8.7 | Empirical testing with information-time joins, holdouts, benchmarks, search-aware validation and a complete research manifest. Separate mechanism evidence from claims about tradability. | Detect a deliberately leaked future observation. Compare with a null control, include negative results and account for selection. Any trading claim must include costs, execution, risk and benchmark evidence under [A14](design/axioms.md#a14-falsifiability). |
+
+## M9. Optimisation, parallelism and native execution
+
+**Exit demonstration.** Execute the same validated study with the reference
+evaluator where supported, the serial VM, a second backend and parallel
+workers. Publish preparation costs, throughput, memory and replay evidence.
+
+| Step | Deliverable | Acceptance |
+| --- | --- | --- |
+| M9.1 | Extend the M4 plan passes with guarded folding, common work elimination, specialisation, loop analysis, invariant motion, fusion, liveness and vectorisation decisions. Bound cache retention and transformation growth. | Compare before and after each pass on inactive overflow, cancellation, competing faults, rounding and divergent loops. Recover multiple origins in both directions. Report optimisation cost, break-even reuse and incremental invalidation. |
+| M9.2 | Bulk storage, active sets, bounded scratch, partitioned workers and one compute budget across studies, systems and data. Maintain deterministic reductions, conflict resolution and publication. | Vary worker count, partition order, population, sparsity, batch width and live runs. Preserve serial decisions and commitments under the specified replay mode. Reproduce the million-row control and report load imbalance and tail cost. |
+| M9.3 | Profile the VM and implement a native kernel adapter against [AR04](design/architecture.md#ar04-a-replaceable-kernel-backend). Choose the toolchain and JIT or ahead-of-time delivery using measured workloads. Preserve the portable VM. | Feed both backends the same portable plan. Reject incompatible targets before execution. Compare first failure, replay, scratch, cold compilation, cached preparation and steady execution. Restore without depending on private code or register layouts. |
+| M9.4 | Coordinate distributed partitions and experiment workers with explicit causality, safe horizons, retry, cancellation, resource limits and consistent checkpoints. | Introduce a late dependency, worker loss, duplicate messages and restart. Recompute or discard invalid speculative work. Publish each economic effect once. Compare to the single-worker trace and report communication and recovery costs. |
+
+Target-specific implementations such as LLVM, Cranelift, GPU or WebAssembly
+are choices to evaluate under the backend contract. The milestone requires
+a working native alternative. It does not prescribe every possible target.
+
+## M10. Simulation host, tooling and visual authoring
+
+**Exit demonstration.** A non-Rust client can inspect, control and explain a
+headless run, disconnect, resume and edit the model through the same public
+contracts. A run with no client produces the same economic history.
+
+| Step | Deliverable | Acceptance |
+| --- | --- | --- |
+| M10.1 | Versioned language-neutral host protocol, authenticated sessions, authorisation and revocation. Expose hierarchy, ports, catalogue, manifest, checkpoints, typed diagnostics, explanations and study comparisons. | A separate client reads a permitted projection and traces an order to its premises. Reject session swaps, stale revisions, participant access to restricted research and revoked grants before disclosure. |
+| M10.2 | Snapshot plus sequenced changes, scoped cursors, gap detection, reconnect, bounded queues and audit backpressure. Support pause, step, resume, branch and effective-time interventions. | Stall, disconnect and reconnect a client with pending events. Detect missing deltas, distinguish idle time and resume consistently. Reject stale commands. Record every accepted outcome-changing command and preserve required audit evidence. |
+| M10.3 | CLI and external client libraries for building, running, inspecting, comparing and exporting studies. Provide Python integration, editor diagnostics, navigation, completion, formatting and incremental feedback. | Run a study from another process, inspect all diagnostic outcomes, edit one declaration and resolve the new and historical use sites. No parser or UI dependency enters a numerical kernel. |
+| M10.4 | Visual authoring, graph inspection, timeline playback, result comparison and debugging through the host. Connect edits and generated hypotheses to the same semantic representation. | Round-trip Rust, text, generated and visual definitions. Regroup a graph, edit the venue guard, replay a divergence, and recover the same model identities and authorised evidence. Vary playback speed without changing simulated time or economic outcomes. |
+
+## M11. Integrated release
+
+**Exit demonstration.** Reproduce the complete research workflow on a clean
+installation using only the published distribution, examples and supported
+interfaces. This milestone verifies integration across the preceding work.
+
+| Step | Deliverable | Acceptance |
+| --- | --- | --- |
+| M11.1 | Freeze a documented language and library version, package and extension manifests, compatibility policy, supported targets, wire and checkpoint versions. Resolve versioned external operations at preparation with signatures, authority and analytical capabilities. | Install from scratch. Rebuild a pinned study offline with its declared dependencies. Migrate a supported earlier artifact and explicitly reject an incompatible dependency, checkpoint, protocol version or replay environment. |
+| M11.2 | Reliability, resource limits and conformance suite. Combine generated valid and invalid programs, differential execution, parser and decoder fuzzing, long runs, fault injection, cancellation and repeated restore. | No partial publication, silent loss of audit records or unauthorised disclosure. Explain the first divergence. Account for retained memory after teardown. Publish repeatable test commands and unresolved platform gaps. |
+| M11.3 | Package the CLI, runtime, libraries, host, editor and visual client. Publish the reference, tutorials, migration instructions, benchmark suite and reproducible research bundles. | A second environment reconstructs the fund and interconnected economy from source, runs the stochastic intervention, resumes a checkpoint and verifies the claim and counterexample. Compare economic results, visibility and cost to declared acceptance limits. |
+
+## Coverage and regression controls
+
+The detailed specifications remain binding. Use their conformance tables
+as regression suites as each capability becomes executable. The following
+index identifies where to verify each cross-cutting requirement.
+
+| Requirement | Primary steps | Evidence to retain |
+| --- | --- | --- |
+| A01–A03 composition, dependencies, emergence | M4.3, M5.1, M6.2, M7.1–M7.3 | [Graph checks](design/graph.md#7-minimum-conformance-checks), port identities and price provenance |
+| A04 accounting | M5.1–M5.2, M6, M7.4 | Balanced postings, rollback and claim migration |
+| A05–A07 stochasticity, information, time | M5, M8.1, M9.4 | [Execution cases](design/execution.md#9-minimum-conformance-checks), driver histories, availability and priority |
+| A08 dimensions | M4.4–M4.6, M6.4 | [Numerical contracts](design/expressions.md#numerical-semantics), invalid unit combinations and rounding |
+| A09–A10 assumptions and interventions | M4.7–M4.9, M8 | [Assumption tests](design/assumptions.md#7-minimum-conformance-checks), candidate sets and intervention histories |
+| A11 resolution | M7.4, M9.2–M9.4 | Migration inventories and response comparisons |
+| A12–A13 replay and evidence | M4.9, M5.6, M8.4, M9–M11 | [Restore](design/restore.md), [results](design/results.md), first divergence and authorised views |
+| A14 falsifiability | M8.5–M8.7, M11.3 | Study manifest, counterexamples, observable tests and holdouts |
+| External clients and authoring | M4, M10–M11 | [Frontend checks](design/language.md#acceptance-checks), [client operations](design/axioms.md#interface-for-external-clients) and reconnect tests |
+| Compiler and runtime architecture | Every milestone | [AR09](design/architecture.md#ar09-acceptance-criteria), [storage costs](design/storage.md#acceptance), [P09](design/performance.md#p09-require-evidence-for-performance-sensitive-changes) and an architectural review |

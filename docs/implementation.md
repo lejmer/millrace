@@ -1,10 +1,53 @@
 # Millrace implementation plan
 
-**Status** · [M3 complete](#m35-verification). The proof of concept is closed.
+**Active phase — full implementation.** M1–M3 are complete. M4 has a
+[language design draft](design/syntax.md). Next is [M4.1b, semantic
+coverage](roadmap.md#m41-language-and-representation-decisions). Map each
+source construct to its representation, responsible passes, unsupported
+cases and acceptance evidence before committing to the grammar.
+
+The [full roadmap](roadmap.md) defines the steps and exit checks for
+M4–M11. This file is the status register and implementation log. Update
+both when scope changes. Retain the prototype results as regression controls.
+
+## Milestones
+
+| ID | Depends on | Status | Demonstration |
+| --- | --- | --- | --- |
+| [M1](#m1-a-fund-decision-from-definition-to-result) | Existing design | Complete | Define a fund in Rust, compile once, evaluate a population through the VM and inspect one decision |
+| [M2](#m2-transactions-time-and-replay) | M1 | Complete | Execute settlement against a deadline, replay from a checkpoint and explain the first divergent event |
+| [M3](#m35-verification) | M1, M2 | Complete | Derive the order threshold, compare paired runs and demonstrate all four diagnostic outcomes |
+| [M4](roadmap.md#m4-written-programs-and-the-compiler) | M3 | Design in progress | Write, check, run, explain and regenerate studies with declarative models and procedural functions |
+| [M5](roadmap.md#m5-time-information-and-stochastic-dynamics) | M4 | Planned | Combine continuous evolution, stochastic drivers, information and discrete events with replay |
+| [M6](roadmap.md#m6-markets-contracts-and-accounting) | M5 | Planned | Derive prices and carry orders through clearing, settlement, funding and disclosure |
+| [M7](roadmap.md#m7-interconnected-economies-and-resolution) | M6 | Planned | Compose an evolving economy, substitute mechanisms and migrate live state |
+| [M8](roadmap.md#m8-research-inference-and-hypothesis-discovery) | M4–M7 | Planned | Generate, derive, falsify and empirically test claims with inspectable evidence |
+| [M9](roadmap.md#m9-optimisation-parallelism-and-native-execution) | M4–M7 | Planned | Preserve economics across optimised plans, parallel workers, native kernels and distributed execution |
+| [M10](roadmap.md#m10-simulation-host-tooling-and-visual-authoring) | M7, M8 | Planned | Author and control the same studies through the CLI, host, non-Rust clients and visual editor |
+| [M11](roadmap.md#m11-integrated-release) | M8, M9, M10 | Planned | Install, exchange, migrate and reproduce complete research programs across supported environments |
+
+These are delivery dependencies. Work on independent foundations can
+start earlier. In particular P01–P09 apply throughout, and M4 establishes
+the portable optimisation boundary before scaling it in M9.
+
+### M4 implementation log
+
+- **M4.1a** — [PR #2](https://github.com/lejmer/millrace/pull/2) delivered
+  the initial syntax draft and four worked investigations. This records
+  source design only. The examples still run through the Rust API.
+- **M4.1b onward** — open. Record each step's merged revision, commands,
+  evidence, costs and gaps under the [delivery rules](roadmap.md#how-to-ship-a-step).
+
+Use the [architecture contract](design/architecture.md) and
+[performance rules](design/performance.md) for all milestones. Follow
+AR08 for ownership from the first implementation. Publish changes through
+feature branches and pull requests. CI remains a separate decision.
+
+## Prototype evidence and scope
+
 The [exit review](reviews/m3.md) identified four risks. See the
 [follow-up](#m3-review-follow-up) for the repairs and remaining limits.
-
-The first proof of concept must answer two questions.
+The prototype asked two questions.
 
 1. Can Millrace derive when a return in asset A triggers an order for
    asset B, execute the model and explain why the order appeared or
@@ -13,31 +56,9 @@ The first proof of concept must answer two questions.
    its consequences and correct it? Demonstrate [all four diagnostic
    outcomes](#m3-diagnostic-acceptance-cases) alongside the successful run.
 
-This is a test of the modelling and reasoning infrastructure. It makes no
-claim about fills, price impact or a trading edge.
-
-The [architecture contract](design/architecture.md) and [performance
-rules](design/performance.md) apply from the first commit. This plan orders
-the work. Follow AR08 for crate ownership from the first implementation.
-
-Apply the [language design checks](design/language.md#review-every-model-feature-now)
-throughout M1–M3. Use Rust to build inspectable definitions that a future
-textual frontend can also express. Keep syntax design, parsing and source
-emission outside these milestones.
-
-## Milestones
-
-| ID | Depends on | Demonstration |
-| --- | --- | --- |
-| M1 | Existing design | Define a fund in Rust, compile once, evaluate a population through the VM and inspect one decision |
-| M2 | M1 | Execute settlement against a deadline, replay from a checkpoint and explain the first divergent event |
-| M3 | M1 and M2 | Derive the order threshold, compare paired runs and demonstrate compile-time errors, runtime errors, warnings and open obligations |
-
-**The proof of concept ends at M3.** Work directly on `main` through these
-milestones. Switch to feature branches and pull requests afterwards. CI
-remains a separate later decision. Track completion with a commit reference,
-a runnable command and evidence against each exit check. Keep unfinished
-capabilities explicit.
+The results below establish the modelling and reasoning infrastructure
+for the reference cases. They make no claim about fills, price impact or
+a trading edge. M1–M3 used the Rust API and excluded parsing and emission.
 
 ## M1. A fund decision from definition to result
 
@@ -2119,24 +2140,6 @@ target unverified.
 
 ## After the proof of concept
 
-- Use the [language design and syntax draft](design/syntax.md) to review
-  the written forms against the [frontend acceptance checks](design/language.md#acceptance-checks).
-  Build the textual frontend against the shared semantic IR. Start with
-  the M1.1 subtraction and its diagnostics, then express the fund model
-  and verify that a generated program can be read, edited and rerun.
-- Replace the scheduled funding trigger with continuous guard detection.
-  Compare against the same deadline and replay checks. Add explicit drivers,
-  shared shocks, interval refinement and retry tests before stochastic sweeps.
-- Add a joint clearing problem and an order-matching example. Track a
-  submitted order through fill, settlement and disclosure. Derive prices
-  from the chosen mechanism.
-- Compare multiple workers with the serial reference. Exercise one compute
-  budget across experiments, systems and data. Validate live resolution
-  changes and checkpoint migration separately.
-- Extend the external projection into a simulation host with control,
-  snapshot and change streams. Test client stalls and reconnection before
-  building a GUI. Consider native code generation after profiling the VM.
-
-The wider economy, richer stochastic models and open-ended hypothesis search
-remain the research goal. Each extension should bring a small scenario with
-an independently checkable result.
+Continue with the [milestone register](#milestones) and the
+[full implementation roadmap](roadmap.md). The [coverage index](roadmap.md#coverage-and-regression-controls)
+maps the design axioms and conformance suites to their delivery steps.

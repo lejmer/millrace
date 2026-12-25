@@ -24,6 +24,8 @@ and storage across crate boundaries.
 | Semantic IR and symbols | Economic structure, expressions, premises and type representations | Inspectable program definitions |
 | Analysis | Dependencies, binding resolution, type checks, value facts and proofs | Separate tables linked to definitions, uses and premises |
 | Compilation and execution lowering | Pass orchestration, layout and scheduling constraints | An immutable execution plan and a mapping back to the model |
+| Portable plan analysis and optimisation | Plan facts, rewrite conditions and invalidation | Verified revisions and compact origin records |
+| Kernel backend | Target-specific preparation, physical layout and evaluation | Prepared kernels, scratch requirements and provisional results |
 | Runtime | Per-run state, events, drivers, solver history and reusable work buffers | Atomic commits, checkpoints and replay evidence |
 | Client interface | Authorised projections, commands and format versions | Language-neutral snapshots, ordered changes and diagnostics |
 
@@ -258,6 +260,9 @@ design targets.
 
 | Probe | Hold fixed | Vary | Inspect |
 | --- | --- | --- | --- |
+| Frontend | Equivalent program and selected outputs | Definition count, repeated uses, modules, errors and edit size | Parse and binding work, retained syntax, source maps, invalidated facts and peak live bytes |
+| Plan transformations | Same decisions, checks, faults and evidence | Shared expressions, guards, calls, loops, pass budgets and specialisation frequency | Construction work, origin bytes, plan growth, cache reuse, kernel savings and break-even run count |
+| Second backend | Same pinned plan, active rows and replay mode | Target, lane count, cold and cached preparation, live workers | Compile and load time, code size, scratch, throughput, first differing result or failure |
 | Sparse settlement | One transfer, fixed affected links and queue depth | 1,000 to 1,000,000 accounts | Visits, bytes copied, allocations and latency per transfer |
 | Conditional events | Claim count, clocks and balances for comparable cases | Declaration density, successful issues, pending depth and simultaneous deliveries | Validation traffic, per-run reservations, staging, retry and delivery |
 | Reconciliation | Total requested value and priority rule | Batch width, distinct touched accounts and acceptance rate | Repeated sorting, sparse visits, scratch high-water mark and rollback |
