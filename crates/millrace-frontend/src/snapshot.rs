@@ -3,13 +3,15 @@ use millrace_compilation::Query;
 use millrace_parser::{Parsed, reparse};
 use millrace_source::{SourceError, SourceSnapshot};
 use std::sync::Arc;
-type ProcedureQueries =
-    std::sync::Mutex<std::collections::BTreeMap<String, Arc<Query<crate::Procedures>>>>;
+type Cache<K, T> = Arc<std::sync::Mutex<std::collections::BTreeMap<K, Arc<Query<T>>>>>;
+type StudyResult = Result<Arc<BoundStudy>, Issue>;
 #[derive(Default, Clone)]
 pub struct Workspace {
     files: Directory<Arc<Document>>,
     index: Arc<Query<millrace_binder::Index>>,
-    pub(crate) procedures: Arc<ProcedureQueries>,
+    pub(crate) procedures: Cache<String, crate::Procedures>,
+    studies: Cache<millrace_symbols::Symbol, StudyResult>,
+    reports: Cache<u32, DiagnosticBag>,
 }
 struct Document {
     source: SourceSnapshot,
@@ -30,6 +32,9 @@ impl Workspace {
             millrace_binder::Index::build(trees, stop)
         })
     }
+    pub fn dependents(&self, file: u32) -> std::collections::BTreeSet<u32> {
+        self.index(&|| false).unwrap().dependents(file)
+    }
     pub fn update(&self, source: SourceSnapshot) -> Result<Self, SourceError> {
         let id = source.revision().file;
         let old = self.files.get(id);
@@ -40,6 +45,8 @@ impl Workspace {
         let mut next = self.clone();
         next.index = Arc::default();
         next.procedures = Arc::default();
+        next.studies = Arc::default();
+        next.reports = Arc::default();
         next.files.insert(
             id,
             Arc::new(Document {
@@ -55,6 +62,8 @@ impl Workspace {
         let mut next = self.clone();
         next.index = Arc::default();
         next.procedures = Arc::default();
+        next.studies = Arc::default();
+        next.reports = Arc::default();
         next.files.remove(id);
         next
     }
@@ -164,6 +173,25 @@ impl Workspace {
             .map(Some)
     }
     pub fn diagnostics(&self, file: u32, c: &dyn Cancellation) -> Result<DiagnosticBag, Cancelled> {
+        if self.source(file).is_none() {
+            return Ok(DiagnosticBag::default());
+        }
+        let cache = self
+            .reports
+            .lock()
+            .unwrap()
+            .entry(file)
+            .or_default()
+            .clone();
+        cache
+            .get(c, |stop| self.collect_diagnostics(file, stop))
+            .map(|bag| (*bag).clone())
+    }
+    fn collect_diagnostics(
+        &self,
+        file: u32,
+        c: &dyn Cancellation,
+    ) -> Result<DiagnosticBag, Cancelled> {
         let Some(parsed) = self.parse(file, c)? else {
             return Ok(DiagnosticBag::default());
         };
@@ -193,7 +221,14 @@ impl Workspace {
                             .cloned(),
                     ),
                     Err(e) if e.span.source().file == file => errors.push(e.clone()),
-                    _ => {}
+                    Err(e) => errors.push(
+                        Issue::new(
+                            parsed.tree.roots().next().unwrap().significant_span(),
+                            e.kind,
+                            e.detail.clone(),
+                        )
+                        .with_related(e.span),
+                    ),
                 }
             }
             use millrace_syntax::Kind as K;
@@ -261,24 +296,35 @@ impl Workspace {
         module: &str,
         name: &str,
         c: &dyn Cancellation,
-    ) -> Result<Option<Result<BoundStudy, Issue>>, Cancelled> {
+    ) -> Result<Option<StudyResult>, Cancelled> {
         let index = self.index(c)?;
         let Some(id) = index.resolve(module, name) else {
             return Ok(None);
         };
-        let scope = match millrace_binder::study::expand(&index, id) {
-            Ok(s) => s,
-            Err(e) => return Ok(Some(Err(e))),
-        };
-        let model = self
-            .model(&scope.model.module, &scope.model.name, c)?
-            .expect("expanded model");
-        let bound = match model.as_ref() {
-            Ok(m) => m,
-            Err(e) => return Ok(Some(Err(e.clone()))),
-        };
-        let result = scope.bind(&index, bound, crate::procedure::evaluate);
-        c.check()?;
-        Ok(Some(result.map(|study| BoundStudy { model, study })))
+        let cache = self
+            .studies
+            .lock()
+            .unwrap()
+            .entry(id.clone())
+            .or_default()
+            .clone();
+        cache
+            .get(c, |c| {
+                let scope = match millrace_binder::study::expand(&index, id) {
+                    Ok(s) => s,
+                    Err(e) => return Ok(Err(e)),
+                };
+                let model = self
+                    .model(&scope.model.module, &scope.model.name, c)?
+                    .expect("expanded model");
+                let bound = match model.as_ref() {
+                    Ok(m) => m,
+                    Err(e) => return Ok(Err(e.clone())),
+                };
+                let result = scope.bind(&index, bound, crate::procedure::evaluate);
+                c.check()?;
+                Ok(result.map(|study| Arc::new(BoundStudy { model, study })))
+            })
+            .map(|v| Some((*v).clone()))
     }
 }

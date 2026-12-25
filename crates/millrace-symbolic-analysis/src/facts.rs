@@ -217,3 +217,24 @@ impl<'a, 'model> Facts<'a, 'model> {
         }
     }
 }
+
+/// Recompute the exact relationship on the original semantic graph.
+/// Unknown, nonlinear and failed intermediates do not establish an identity.
+pub fn derive_affine(
+    selection: &ValidatedModelSelection<'_>,
+    root: millrace_core::RootId,
+    variable: InputId,
+    background: &[(ColumnId, ScalarValue)],
+) -> Result<Option<AffineBound>, ThresholdError> {
+    let (_, expression) = selection
+        .dependencies()
+        .roots()
+        .iter()
+        .find(|(r, _)| *r == root)
+        .ok_or(ThresholdError::UnselectedRoot(root))?;
+    let facts = Facts::build(selection, Some(variable), false, background)?;
+    Ok(match facts.get(OperandIr::Expression(*expression)) {
+        Fact::Number(value) => Some(value),
+        _ => None,
+    })
+}

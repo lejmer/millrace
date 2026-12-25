@@ -98,3 +98,6 @@ harness = false
 [[bench]]
 name = "experiments"
 harness = false
+
+[dependencies.millrace-optimizer]
+workspace = true

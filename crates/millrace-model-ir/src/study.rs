@@ -5,7 +5,7 @@ use millrace_source::SourceSpan;
 use millrace_symbols::{ScalarValue as Value, Symbol};
 use std::collections::BTreeMap;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Producer {
     Fixed(Value),
     Set(Vec<Value>),

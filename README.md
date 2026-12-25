@@ -62,7 +62,10 @@ External inputs and results use storage units. The adjustment is 4800
 one result. `inspect` shows the port types and portable plan. `fmt`
 prints a reindented document. `package FILE DESTINATION` writes a new
 source bundle exclusively. Use `--lib=FILE` to include other modules.
-`verify PACKAGE` checks the container and reruns the model checks.
+`verify PACKAGE` checks the container and reruns semantic checks.
+`emit FILE NAME --output generated.mr` selects one study, keeps the
+module background, checks the generated source and creates a new file.
+Omit `--output` to write the program to stdout.
 Run `millrace --help` or `millrace run --help` for typed options.
 The CLI writes results to stdout and diagnostic excerpts to stderr.
 Use `--diagnostic-format json` for one JSON object per diagnostic,

@@ -11,6 +11,8 @@ pub struct BoundModel {
     pub port_sites: Map<InputId, SourceSpan>,
     pub ports: Map<String, (InputId, T)>,
     pub outputs: Map<String, (RootId, T)>,
+    /// Stable qualified declaration identities, separate from dense execution slots.
+    pub definitions: Map<millrace_symbols::Symbol, Arg>,
     pub origins: Map<ExpressionId, SourceSpan>,
     pub uses: Map<SourceSpan, Arg>,
     pub defaults: Map<String, Scalar>,

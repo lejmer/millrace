@@ -97,6 +97,60 @@ fn error(id: &Value, code: i64, msg: &str) -> io::Result<()> {
     send(json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":msg}}))
 }
 impl Server {
+    fn replace_document(&mut self, file: u32, next: Workspace) -> io::Result<()> {
+        // Use both revisions. A renamed or removed module can lose its
+        // incoming edges in the new graph, while new modules gain edges.
+        let mut affected = self.workspace.dependents(file);
+        affected.extend(next.dependents(file));
+        self.workspace = next;
+        for (uri, id) in &self.ids {
+            if *id == file || affected.contains(id) {
+                self.publish(uri, *id)?;
+            }
+        }
+        Ok(())
+    }
+    fn publish(&self, uri: &str, file: u32) -> io::Result<()> {
+        use millrace_diagnostics::DiagnosticOutcome;
+        let source = self.workspace.source(file).expect("open document");
+        let diagnostics = self.workspace.diagnostics(file, &|| false).unwrap();
+        let reports: Vec<_> = diagnostics
+            .iter()
+            .map(|d| {
+                let severity = match d.kind.outcome() {
+                    DiagnosticOutcome::Warning => 2,
+                    DiagnosticOutcome::OpenObligation => 3,
+                    _ => 1,
+                };
+                let related: Vec<_> = d
+                    .related
+                    .iter()
+                    .filter_map(|span| {
+                        let document = self.workspace.source(span.source().file)?;
+                        let (uri, _) =
+                            self.ids.iter().find(|(_, id)| **id == span.source().file)?;
+                        let location = json!({
+                           "uri":uri,
+                           "range":range(document,span.range())
+                        });
+                        Some(json!({"location":location,"message":render(d,self.locale)}))
+                    })
+                    .collect();
+                json!({
+                   "relatedInformation":related,
+                   "range":range(source,d.span.range()),
+                   "code":d.kind.code(),
+                   "severity":severity,
+                   "source":"millrace",
+                   "message":render(d,self.locale)
+                })
+            })
+            .collect();
+        send(json!({
+            "jsonrpc":"2.0","method":"textDocument/publishDiagnostics",
+            "params":{"uri":uri,"version":source.revision().revision,"diagnostics":reports}
+        }))
+    }
     pub fn handle(&mut self, m: Value) -> io::Result<bool> {
         let p = &m["params"];
         let id = &m["id"];
@@ -139,38 +193,17 @@ impl Server {
                 if let Some(source) = update(self.workspace.source(file), file, uri, p)
                     && let Ok(next) = self.workspace.update(source.clone())
                 {
-                    self.workspace = next;
-                    let diagnostics = self.workspace.diagnostics(file, &|| false).unwrap();
-                    let reports: Vec<_> = diagnostics
-                        .iter()
-                        .map(|d| {
-                            use millrace_diagnostics::DiagnosticOutcome;
-                            let severity = match d.kind.outcome() {
-                                DiagnosticOutcome::Warning => 2,
-                                DiagnosticOutcome::OpenObligation => 3,
-                                _ => 1,
-                            };
-                            json!({
-                             "range":range(&source,d.span.range()),
-                             "code":d.kind.code(),
-                             "severity":severity,
-                             "source":"millrace",
-                             "message":render(d,self.locale)
-                            })
-                        })
-                        .collect();
-                    send(
-                        json!({"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":uri,"version":source.revision().revision,"diagnostics":reports}}),
-                    )?
+                    self.replace_document(file, next)?;
                 }
             }
             "textDocument/didClose" => {
+                send(json!({
+                    "jsonrpc":"2.0","method":"textDocument/publishDiagnostics",
+                    "params":{"uri":uri,"diagnostics":[]}
+                }))?;
                 if let Some(file) = self.ids.remove(uri) {
-                    self.workspace = self.workspace.remove(file)
+                    self.replace_document(file, self.workspace.remove(file))?;
                 }
-                send(
-                    json!({"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":uri,"diagnostics":[]}}),
-                )?
             }
             "textDocument/documentSymbol"
             | "textDocument/semanticTokens/full"

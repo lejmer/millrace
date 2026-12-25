@@ -38,7 +38,12 @@ fn failure(f: Failure, site: SourceSpan) -> Issue {
         Cause::Numeric(_) => E::Domain,
         Cause::Invalid => E::InvalidCall,
     };
-    Issue::new(f.site.unwrap_or(site), code, "")
+    let reason = f.site.unwrap_or(site);
+    if reason.source() != site.source() {
+        Issue::new(site, code, "").with_related(reason)
+    } else {
+        Issue::new(reason, code, "")
+    }
 }
 fn compile(ir: &Routines, site: SourceSpan) -> Result<ProcedurePlan, Issue> {
     compile_routines(ir).map_err(|at| Issue::new(at.unwrap_or(site), E::TypeMismatch, ""))
@@ -83,12 +88,16 @@ fn check(index: &Index, module: &str) -> Procedures {
         let mut vm = Machine::prepare(&plan, Limits::default())
             .ok_or_else(|| Issue::new(site, E::ResourceLimit, ""))?;
         for (_, i) in &plan.roots {
-            if index
-                .node(&roots[*i])
-                .is_some_and(|n| n.kind() == K::Constant)
-            {
-                vm.evaluate(*i, &[]).map_err(|e| failure(e, site))?;
-                reports.extend(warnings(&vm.evidence));
+            if let Some(decl) = index.node(&roots[*i]).filter(|n| n.kind() == K::Constant) {
+                let use_site = decl.name().unwrap().span();
+                vm.evaluate(*i, &[]).map_err(|e| failure(e, use_site))?;
+                reports.extend(warnings(&vm.evidence).map(|w| {
+                    if w.span.source() == use_site.source() {
+                        w
+                    } else {
+                        Issue::new(use_site, w.kind, w.detail).with_related(w.span)
+                    }
+                }));
             }
         }
     }

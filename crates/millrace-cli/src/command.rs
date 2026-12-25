@@ -58,6 +58,15 @@ pub enum Command {
     },
     /// Print the reindented source to stdout.
     Fmt { file: PathBuf },
+    /// Generate a module containing just the selected study and its background.
+    Emit {
+        #[command(flatten)]
+        input: Input,
+        name: String,
+        /// Create a new file exclusively. Defaults to stdout.
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
     /// Bundle canonical sources without overwriting an existing file.
     Package {
         #[command(flatten)]
