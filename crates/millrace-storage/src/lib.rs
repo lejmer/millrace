@@ -1,6 +1,7 @@
 //! Owned typed columns and narrow, call-scoped backend views.
 
 mod column;
+pub mod network;
 mod population;
 mod results;
 

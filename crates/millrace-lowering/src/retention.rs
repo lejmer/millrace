@@ -45,6 +45,12 @@ pub(super) fn requirements(s: &ScenarioIr) -> (bool, Vec<HistoryNeed>) {
         | ReadIr::Result(_) => {}
     };
 
+    if let Some(network) = &s.network {
+        for binding in network.bindings.iter().flatten() {
+            visit(binding.argument);
+        }
+    }
+
     for route in &s.routes {
         if let Some(call) = &route.call {
             for &(_, x) in &call.inputs {

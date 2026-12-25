@@ -8,3 +8,5 @@ pub use pair::{PairError, PairedRun, Trial};
 pub mod cases;
 
 pub mod dynamics;
+
+pub mod network;

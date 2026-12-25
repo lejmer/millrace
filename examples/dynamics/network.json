@@ -1,0 +1,63 @@
+{
+  "units": ["funding.SEK"],
+  "bindings": [
+    {"actor": 0, "declaration": "Shock", "route": 0, "outputs": ["centred"]}
+  ],
+  "scenario": {
+    "revision": 1,
+    "ticks_per_second": 1,
+    "start": 57300,
+    "batch_limit": 8,
+    "work_limit": 32,
+    "actors": ["Research", "Fund"],
+    "drivers": [
+      {
+        "owner": 0,
+        "name": "innovation",
+        "key": 17,
+        "version": 1,
+        "law": {"UniformOpen": {"lower": 0, "upper": 1}},
+        "coupling": "Independent"
+      }
+    ],
+    "routes": [
+      {"name": "Sample", "event": "Sample", "source": 0, "recipient": 0, "fields": []},
+      {
+        "name": "Received",
+        "event": "Received",
+        "source": 0,
+        "recipient": 1,
+        "fields": ["Real"],
+        "actions": [{"effect": {"Record": {"Field": 0}}}]
+      }
+    ],
+    "events": [
+      {"id": 8, "occurrence": 8, "revision": 0, "route": 0, "occurred": 57300, "at": {"tick": 57300}}
+    ],
+    "network": {
+      "subsystems": [{"key": 1}],
+      "definitions": [
+        {
+          "key": 1,
+          "output": {
+            "port": {"kind": "Real", "channel": "Event"},
+            "argument": "Real",
+            "delay": 1,
+            "policy": 0
+          }
+        },
+        {"key": 2, "input": {"port": {"kind": "Real", "channel": "Event"}, "mode": "One"}}
+      ],
+      "roles": [
+        {"key": 10, "definition": 0, "entity": 0, "subsystem": 0, "active": true},
+        {"key": 20, "definition": 1, "entity": 1, "subsystem": 0, "active": true, "inbox": 1}
+      ],
+      "bindings": [
+        {"trigger": 0, "argument": {"Result": 0}, "origin": "Endogenous"},
+        null
+      ],
+      "links": [{"key": 30, "from": 0, "to": 1, "active": true}],
+      "responses": ["Pass"]
+    }
+  }
+}

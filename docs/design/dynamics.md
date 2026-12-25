@@ -1,5 +1,8 @@
 # Running a dynamic model
 
+See [networks](network.md) for role bindings, linked deliveries, revision
+journals and live substitution. Regenerate checkpoints before `MRDYN005`.
+
 Use the [funding program](../../examples/dynamics/funding.mr) and its
 [run manifest](../../examples/dynamics/funding.json) from the repository root.
 The source describes what the participants compute. The manifest assigns

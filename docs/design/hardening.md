@@ -7,7 +7,7 @@ UTF-8 spellings to typed 64-bit IDs, rejects collisions and stores the mapping
 beside dense plan slots. Renaming declares a new identity. A claim, process
 or order ticket needs an explicit permanent numeric `key`, unique within
 its kind. Accounts retain the provider scope and serial. Never reuse a
-retired key. Live replacement and migration are M7 operations.
+retired key. See [live replacement and migration](network.md).
 
 Driver `scope` (default zero) and `key` identify an independent stream.
 They must be unique together across a scenario. The owner slot controls
@@ -18,7 +18,7 @@ Parallel sends to the same destination require distinct keys. Guard
 crossings use the process key and crossing count. Trade notices also use
 the two ticket keys and fill time. Dense IDs still index histories and
 trace sites within the pinned plan. Regenerate earlier checkpoints after updating manifests. The current
-solver digest uses v3.
+solver digest uses v4. The refinement class uses v2.
 
 Run `cargo test --locked -p millrace --test processes` to check observation
 insertion, actor and route permutation and ambiguous parallel edges.
@@ -37,7 +37,7 @@ owner or delegate and single-use checks. Executable account expressions,
 historical handles and balance queries still require current permissions.
 The parties to a drawn loan may repay, classify default, recover or write
 off debt after expiry. Interest increases exposure and requires live grants.
-Participant replacement needs a separate migration rule in M7.
+Replacing a role leaves existing parties, grants and obligations intact.
 
 Run `cargo test --locked -p millrace --test markets` to exercise expiry
 between matching and settlement, duplicate clearing after a restart and
@@ -51,7 +51,7 @@ Serde preserves the typed sequence on the wire. Trace spans store
 timestamp, delivery, route and sequence once for adjacent effects from
 one delivery. `Run::trace()` returns a borrowed view with linear iteration
 and constant-time length and last record. CLI output retains the original
-flat event schema. The current checkpoint layout uses `MRDYN004`.
+flat event schema. The current checkpoint layout uses `MRDYN005`.
 
 The dynamics tests bound cell sizes and round-trip all layouts.
 The dynamics and market benchmarks cover retained bytes and replay.

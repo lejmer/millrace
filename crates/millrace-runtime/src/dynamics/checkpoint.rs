@@ -7,7 +7,7 @@ use millrace_stochastic::CustomLaw;
 use millrace_symbols::dynamics::{Delivery, Value};
 use sha2::{Digest, Sha256};
 
-const MAGIC: &[u8; 8] = b"MRDYN004";
+const MAGIC: &[u8; 8] = b"MRDYN005";
 const LIMIT: u64 = 512 * 1024 * 1024;
 
 // The decoder caps initial reservation for untrusted lengths. Subsequent
@@ -119,6 +119,8 @@ impl<'a> Run<'a> {
                 return Err(Fault::Checkpoint.into());
             }
         }
+
+        super::network::Network::rebuild(plan, data.network.as_deref_mut(), data.tick, data.sequence)?;
 
         let solver = Solver::new(plan, laws, data.realisation)?;
 

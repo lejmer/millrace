@@ -19,3 +19,5 @@ pub mod study;
 pub mod dynamics;
 
 pub mod market;
+
+pub mod network;

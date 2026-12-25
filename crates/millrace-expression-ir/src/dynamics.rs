@@ -2,7 +2,7 @@
 use millrace_symbols::dynamics::{Kind, Value};
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum ReadIr {
     Inventory(u32),
     Available(u32),

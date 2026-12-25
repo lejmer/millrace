@@ -39,6 +39,7 @@ pub struct Failure {
     pub time: Time,
     pub route: Option<u32>,
     pub delivery: Option<u64>,
+    pub link: Option<LinkSite>,
     pub sequence: u64,
 }
 
@@ -49,7 +50,15 @@ impl From<Fault> for Failure {
             time: Time::default(),
             route: None,
             delivery: None,
+            link: None,
             sequence: 0,
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct LinkSite {
+    pub key: u64,
+    pub source: u64,
+    pub destination: u64,
 }

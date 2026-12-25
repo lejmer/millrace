@@ -7,7 +7,7 @@ use millrace_symbols::{
 };
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Trade {
     pub venue: u32,
     pub buy: u32,
@@ -32,7 +32,7 @@ pub enum Refusal {
     Collateral,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Decision {
     Supply {
         position: u32,
@@ -90,7 +90,7 @@ pub enum Decision {
     },
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Event {
     pub at: Time,
     pub delivery: u64,
@@ -119,6 +119,34 @@ impl State {
             latest: vec![None; p.problems.len()],
             by_venue: vec![Vec::new(); p.venues.len()],
             cursor: vec![0; p.venues.len()],
+        }
+    }
+
+    /// Compare the committed facts at this event, including indirect
+    /// values. Later settlement cannot retroactively change a fill.
+    pub fn same_event(&self, other: &Self, index: usize) -> bool {
+        let Some(event) = self.events.get(index) else {
+            return false;
+        };
+
+        if other.events.get(index) != Some(event) {
+            return false;
+        }
+
+        match &event.decision {
+            Decision::Solution { values, .. } => self.solutions[values.clone()] == other.solutions[values.clone()],
+            Decision::Fill(i) | Decision::Deferred(i) | Decision::Settled(i) => {
+                let mut a = self.trades[*i];
+                let mut b = other.trades[*i];
+
+                if !matches!(event.decision, Decision::Settled(_)) {
+                    a.settled = None;
+                    b.settled = None;
+                }
+
+                a == b
+            }
+            _ => true,
         }
     }
 

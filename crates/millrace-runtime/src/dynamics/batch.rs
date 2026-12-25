@@ -9,6 +9,7 @@ use std::collections::{HashMap, HashSet};
 
 #[derive(Default)]
 pub(super) struct Batch {
+    dispatch: super::network::Dispatch,
     ledger: Transaction,
     market: millrace_markets::Trial,
     writes: HashMap<u32, Value>,
@@ -156,6 +157,7 @@ impl Batch {
         self.writes.clear();
         self.changes.clear();
         self.sends.clear();
+        self.dispatch.clear();
         self.records.clear();
         self.captured.clear();
         self.current = None;
@@ -163,7 +165,7 @@ impl Batch {
         data.sequence.checked_add(1).ok_or(Fault::Exhausted)?;
         self.freeze(plan, data, queue, due)?;
 
-        for e in due {
+        for (parent, e) in due.iter().enumerate() {
             if self.cancelled.contains(&e.id) {
                 continue;
             }
@@ -345,6 +347,15 @@ impl Batch {
 
                 self.records.push(record(data, e, outcome));
             }
+
+            if let Some(network) = &plan.network {
+                self.dispatch
+                    .publish(network, &view, &self.results, parent, &mut self.records)?;
+            }
+        }
+
+        if plan.network.is_some() {
+            self.dispatch.enqueue(plan, data, due, &mut self.sends, &mut self.records)?;
         }
 
         if !self.market.commands.is_empty() {

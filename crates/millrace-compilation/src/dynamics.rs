@@ -12,7 +12,7 @@ pub fn compile_scenario(mut scenario: ScenarioIr) -> Result<DynamicPlan, Failure
 
     // Hash the economic and solver specifications separately. A refinement
     // comparison must not silently change any other part of the workload.
-    let mut solver = Sha256::new().chain_update(b"millrace.dynamics.v3");
+    let mut solver = Sha256::new().chain_update(b"millrace.dynamics.v4");
     let mut controls = Vec::with_capacity(scenario.processes.len());
 
     for p in &mut scenario.processes {
@@ -23,9 +23,27 @@ pub fn compile_scenario(mut scenario: ScenarioIr) -> Result<DynamicPlan, Failure
         p.tolerance = 0.0;
     }
 
-    let mut economic = Sha256::new().chain_update(b"millrace.refinement.v1");
+    // Hash the shared layout once. Policy bodies are the sole replaceable
+    // part. Solver controls affect migration but are free under refinement.
+    let mut economic = Sha256::new().chain_update(b"millrace.refinement.v2");
+    let responses = scenario.network.as_mut().map(|n| std::mem::take(&mut n.responses));
 
     bincode::serialize_into(&mut economic, &scenario).map_err(|_| Fault::Revision)?;
+
+    let mut interface = [0; 32];
+
+    if let Some(responses) = responses {
+        interface = solver
+            .clone()
+            .chain_update(b"millrace.interface.v1")
+            .chain_update(economic.clone().finalize())
+            .chain_update((responses.len() as u64).to_le_bytes())
+            .finalize()
+            .into();
+
+        bincode::serialize_into(&mut economic, &responses).map_err(|_| Fault::Revision)?;
+        scenario.network.as_mut().unwrap().responses = responses;
+    }
 
     let class: [u8; 32] = economic.finalize().into();
 
@@ -40,5 +58,6 @@ pub fn compile_scenario(mut scenario: ScenarioIr) -> Result<DynamicPlan, Failure
         checked,
         solver.chain_update(class).finalize().into(),
         class,
+        interface,
     ))
 }

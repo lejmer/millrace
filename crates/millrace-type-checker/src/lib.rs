@@ -29,3 +29,5 @@ pub mod routine;
 pub mod dynamics;
 
 mod market;
+
+mod network;
