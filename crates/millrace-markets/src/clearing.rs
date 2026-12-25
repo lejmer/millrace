@@ -113,7 +113,8 @@ impl Trial {
             let a = self.participants[i];
             let n = &self.net[&a];
 
-            l.authorize(a)?;
+            // The committed trade is an irrevocable settlement instruction.
+            // New rights require live grants at matching, including both fees and title.
 
             let reserve = n.reserve(v.netting);
 

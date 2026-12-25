@@ -258,3 +258,16 @@ fn original_fund_controls_the_trade_and_restarts_inside_the_loan() {
     job["scenario"]["market"]["provider"]["version"] = json!(2);
     failure(run(source, &job.to_string(), &end), "MR-D001");
 }
+
+#[test]
+fn expiry_between_fill_and_posting_still_discharges_the_fund_trade() {
+    let source = include_str!("../../../docs/language/examples/rebalancing.mr");
+    let mut job: Value = serde_json::from_str(include_str!("../../../examples/markets/fund.json")).unwrap();
+
+    job["scenario"]["market"]["provider"]["issues"][0]["until"] = json!(6);
+
+    let result = successful(run(source, &job.to_string(), &["--through", "12"]));
+
+    assert_eq!(result["market"]["trades"][0]["settled"]["tick"], 7);
+    assert_eq!(result["balances"], json!([2995190, 800, 10, 10000, 4000]));
+}

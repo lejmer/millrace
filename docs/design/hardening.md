@@ -22,3 +22,23 @@ earlier runs. Regenerate checkpoints after updating manifests.
 
 Run `cargo test --locked -p millrace --test processes` to check observation
 insertion, actor and route permutation and ambiguous parallel edges.
+
+## M6.5b Contract continuity
+
+A grant authorizes new commitments only during its validity interval.
+A filled trade carries its own settlement authority. Restore checks all
+three grants at fill time. Clearing and retries use the original terms,
+collateral and recipients. Expiry allows withdrawal of a resting order
+but prevents a new match, amendment or unrelated payment.
+
+Opening non-loan claims require live grants at inception. Literal settlement
+endpoints refer to the pinned claim and must pass the exact amount, direction,
+owner or delegate and single-use checks. Executable account expressions,
+historical handles and balance queries still require current permissions.
+The parties to a drawn loan may repay, classify default, recover or write
+off debt after expiry. Interest increases exposure and requires live grants.
+Participant replacement needs a separate migration rule in M7.
+
+Run `cargo test --locked -p millrace --test markets` to exercise expiry
+between matching and settlement, duplicate clearing after a restart and
+a forbidden increase in exposure after partial repayment.

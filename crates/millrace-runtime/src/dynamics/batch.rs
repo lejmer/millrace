@@ -3,7 +3,7 @@ use millrace_accounting::dynamics::{Request, Transaction};
 use millrace_backend::dynamics::Kernels;
 use millrace_diagnostics::dynamics::Fault;
 use millrace_execution_ir::dynamics::DynamicPlan;
-use millrace_expression_ir::dynamics::EffectIr;
+use millrace_expression_ir::dynamics::{EffectIr, Posting, ReadIr};
 use millrace_symbols::dynamics::{CancellationRule, Delivery, Payload, Time, Value};
 use std::collections::{HashMap, HashSet};
 
@@ -252,8 +252,23 @@ impl Batch {
                         Outcome::Queued(message(data, &mut self.sends, e, (plan, site as u32), *route, at, values)?)
                     }
                     EffectIr::Transfer { from, to, amount, posting, priority, notice } => {
+                        // Only the two literal slots named by an opening obligation
+                        // are contract references. General account reads stay protected.
+                        let endpoint = |x| match (*posting, x) {
+                            (Posting::Settle(i), ReadIr::Literal(Value::Account(a))) => {
+                                let claim = &plan.claims[i as usize];
+
+                                if a != claim.from && a != claim.to {
+                                    return Err(Fault::Access);
+                                }
+
+                                Ok(Value::Account(a))
+                            }
+                            _ => read(x),
+                        };
+
                         let (Value::Account(from), Value::Account(to), Value::Money { unit, minor }) =
-                            (read(*from)?, read(*to)?, read(*amount)?)
+                            (endpoint(*from)?, endpoint(*to)?, read(*amount)?)
                         else {
                             return Err(Fault::Type);
                         };
