@@ -100,8 +100,16 @@ impl<'a> Builder<'_, 'a> {
                             }
                         }
                         K::Nominal | K::Alias | K::Event | K::Quantity => {
-                            let ty = self.world.types.instantiate(&s, types, head)?;
-                            self.construct(ty, call.ok_or_else(|| issue(n, E::InvalidCall))?)?
+                            let list = call.ok_or_else(|| issue(n, E::InvalidCall))?;
+                            let ty = self.world.types.instantiate(&s, types.clone(), head)?;
+                            if matches!(ty, T::Number(..)) {
+                                let slot =
+                                    self.arguments(list, &[("value".into(), ty, true)], None)?[0];
+                                self.check_quantity(s, types, slot)?;
+                                slot
+                            } else {
+                                self.construct(ty, list)?
+                            }
                         }
                         _ => return Err(issue(head, E::Inaccessible)),
                     }
@@ -268,9 +276,6 @@ impl<'a> Builder<'_, 'a> {
         ))
     }
     fn construct(&mut self, ty: T, list: Node<'a>) -> Checked<Slot> {
-        if matches!(ty, T::Number(..)) {
-            return Ok(self.arguments(list, &[("value".into(), ty, true)], None)?[0]);
-        }
         let (inst, fields) = self.fields(&ty, list)?;
         let slots = self.arguments(list, &fields, None)?;
         let mut scope = LocalScope::default();
@@ -289,6 +294,18 @@ impl<'a> Builder<'_, 'a> {
             }
         }
         let old = std::mem::replace(&mut self.inst, inst);
+        let source = self.inst.source;
+        if let Some(t) = source.child(K::Type) {
+            self.quantity(t, slots[0])?;
+        } else {
+            for (field, &slot) in source
+                .parts()
+                .filter(|n| n.kind() == K::Field)
+                .zip(slots.iter())
+            {
+                self.quantity(type_node(field)?, slot)?;
+            }
+        }
         self.isolated(scope, self.inst.source)?;
         self.inst = old;
         Ok(self.emit(list, ty, Op::Record(slots)))

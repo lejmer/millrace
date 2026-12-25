@@ -10,7 +10,7 @@ pub use binding::{
 pub use event::{EventPayload, EventType, InboxPolicy, LogicalInstant, ObservationSource};
 pub use quantity::{Currency, NumberDomain, QuantityType, Unit, ValueType};
 mod measure;
-pub use measure::{Axis, Basis, Domain, Measure, Type};
+pub use measure::{Axis, Basis, Domain, Inputs, Measure, Type};
 mod scope;
 pub use scope::{LocalScope, LocalSymbol};
 pub use scope::{ModuleScopes, Parameters, Scope, Symbol, TypeInstances};

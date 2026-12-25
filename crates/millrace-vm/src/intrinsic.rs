@@ -29,7 +29,7 @@ pub(crate) fn length(v: &V) -> Result<usize> {
         V::List(l) => Ok(l.len()),
         V::Array(a) => match a.shape() {
             Shape::Row(n) | Shape::Column(n) => Ok(n),
-            _ => Err(Fault::Shape),
+            Shape::Matrix(..) => a.shape().count(),
         },
         _ => Err(Fault::Domain),
     }
@@ -40,7 +40,8 @@ pub(crate) fn item(v: &V, i: usize) -> Result<V> {
         V::Array(a) => match a.shape() {
             Shape::Row(_) => Ok(V::Num(a.get(0, i)?)),
             Shape::Column(_) => Ok(V::Num(a.get(i, 0)?)),
-            _ => Err(Fault::Shape),
+            Shape::Matrix(_, cols) if cols != 0 => Ok(V::Num(a.get(i / cols, i % cols)?)),
+            _ => Err(Fault::Index),
         },
         _ => Err(Fault::Domain),
     }
@@ -103,7 +104,7 @@ pub(crate) fn apply(
     args: &[&V],
     domain: Option<D>,
     budget: SolveBudget,
-    mut record: impl FnMut(Solution),
+    mut record: impl FnMut(Solution) -> Result<()>,
 ) -> Result<V> {
     let a = *args.first().ok_or(Fault::Domain)?;
     let d = || domain.ok_or(Fault::Domain);
@@ -180,7 +181,7 @@ pub(crate) fn apply(
                 f.solve(array(b()?)?)?
             };
             let value = solution.value.clone();
-            record(solution);
+            record(solution)?;
             V::Array(value)
         }
         B::Eq | B::Ne => V::Bool(equal(a, b()?)? == (op == B::Eq)),

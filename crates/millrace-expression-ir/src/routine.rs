@@ -125,7 +125,7 @@ pub struct Statement {
 #[derive(Clone, Debug)]
 pub struct Routine {
     pub name: Arc<str>,
-    pub parameters: usize,
+    pub parameters: millrace_symbols::Inputs,
     pub slots: Vec<Type>,
     pub result: Type,
     pub body: Vec<Statement>,

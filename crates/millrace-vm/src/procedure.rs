@@ -25,7 +25,11 @@ pub enum Cause {
 }
 impl From<Fault> for Cause {
     fn from(f: Fault) -> Self {
-        Self::Numeric(f)
+        if f == Fault::Limit {
+            Self::Limit
+        } else {
+            Self::Numeric(f)
+        }
     }
 }
 #[derive(Clone, Copy, Debug)]
@@ -34,6 +38,10 @@ pub struct Limits {
     pub work: usize,
     pub instructions: usize,
     pub solve: SolveBudget,
+    /// Total result elements, certificates and residuals retained in this evaluation.
+    pub evidence_entries: usize,
+    /// Maximum simultaneous slots across the entire call stack.
+    pub registers: usize,
 }
 impl Default for Limits {
     fn default() -> Self {
@@ -42,6 +50,8 @@ impl Default for Limits {
             work: 1_000_000,
             instructions: 1_000_000,
             solve: Default::default(),
+            evidence_entries: 1_048_576,
+            registers: 1_048_576,
         }
     }
 }
@@ -94,6 +104,36 @@ fn conform(t: &Type, v: &V) -> Result<(), Cause> {
         Err(Cause::Numeric(Fault::Shape))
     }
 }
+/// Raw inputs have no proof of nominal construction. Decode such inputs
+/// through a typed constructor before allowing a field access.
+fn external(plan: &ProcedurePlan, t: &Type, v: &V, depth: usize) -> Result<(), Cause> {
+    if depth == 0 {
+        return Err(Cause::Limit);
+    }
+    conform(t, v)?;
+    match (t, v) {
+        (Type::Sequence(item), V::List(values)) => {
+            for value in values.iter() {
+                external(plan, item, value, depth - 1)?;
+            }
+        }
+        (Type::Callable(inputs, out), V::Callable(id)) => {
+            let callee = plan.routines.get(*id).ok_or(Cause::Invalid)?;
+            if &callee.parameters != inputs || callee.result != **out {
+                return Err(Cause::Invalid);
+            }
+        }
+        (_, V::Record(_)) => return Err(Cause::Invalid),
+        (_, V::Num(Number::Real(x))) if !x.is_finite() => {
+            return Err(Cause::Numeric(Fault::Domain));
+        }
+        (_, V::Num(Number::Complex(x, y))) if !x.is_finite() || !y.is_finite() => {
+            return Err(Cause::Numeric(Fault::Domain));
+        }
+        _ => {}
+    }
+    Ok(())
+}
 impl<'p> Machine<'p> {
     pub fn prepare(plan: &'p ProcedurePlan, limits: Limits) -> Option<Self> {
         let code = verify_procedures(emit_procedures(plan, limits.instructions)?)?;
@@ -130,12 +170,16 @@ impl<'p> Machine<'p> {
         };
         charge(&mut work)?;
         let root = code.plan.routines.get(entry).ok_or(Cause::Invalid)?;
-        if self.limits.depth == 0 || root.parameters != args.len() {
+        if self.limits.depth == 0 || root.parameters.len() != args.len() {
             return Err(Cause::Invalid);
         }
+        if root.slots.len() > self.limits.registers {
+            return Err(Cause::Limit);
+        }
+        let mut evidence_remaining = self.limits.evidence_entries;
         self.registers.resize(root.slots.len(), None);
         for (i, v) in args.iter().enumerate() {
-            conform(&root.slots[i], v)?;
+            external(code.plan, &root.slots[i], v, self.limits.depth.min(128))?;
             self.registers[i] = Some(v.clone())
         }
         self.frames.push(Frame {
@@ -267,7 +311,7 @@ impl<'p> Machine<'p> {
                                 _ => unreachable!(),
                             };
                             let next = code.plan.routines.get(id).ok_or(Cause::Invalid)?;
-                            if next.parameters != params.len() {
+                            if next.parameters.len() != params.len() {
                                 return Err(Cause::Invalid);
                             }
                             let caller = f.base;
@@ -276,6 +320,9 @@ impl<'p> Machine<'p> {
                             }
                             charge(&mut work)?;
                             let base = self.registers.len();
+                            if next.slots.len() > self.limits.registers - base {
+                                return Err(Cause::Limit);
+                            }
                             for (index, param) in params.iter().enumerate() {
                                 let v = get(&self.registers[..base], caller + param)?;
                                 conform(&next.slots[index], v)?;
@@ -328,7 +375,13 @@ impl<'p> Machine<'p> {
                                 *dst = read(*slot)?
                             }
                             apply(*op, &operands[..a.len()], *d, self.limits.solve, |e| {
-                                self.evidence.push((*at, e))
+                                evidence_remaining = evidence_remaining
+                                    .checked_sub(1)
+                                    .and_then(|n| n.checked_sub(e.residual_squared.len()))
+                                    .and_then(|n| n.checked_sub(e.value.shape().count().ok()?))
+                                    .ok_or(Fault::Limit)?;
+                                self.evidence.push((*at, e));
+                                Ok(())
                             })?
                         }
                     };

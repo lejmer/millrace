@@ -154,3 +154,30 @@ fn contracts_precede_publication() {
         "{out} {err}"
     );
 }
+
+#[test]
+fn an_excluded_case_never_demands_the_other_arm() {
+    let s = "module m; model M {param n:int; out x:rational=1/n;}
+        hyp H {model v:M; intervene v.n {baseline=1; treatment=0;}
+          given baseline.v.x>2; expect treatment.v.x>0; find counterexample;}";
+    assert!(study(s, "H").contains("No eligible cases"));
+    let admitted = s.replace("baseline.v.x>2", "baseline.v.x>0");
+    assert!(!invoke(&admitted, "H", 128).0);
+    let separate = admitted.replace("treatment.v.x>0", "baseline.v.x>0");
+    assert!(study(&separate, "H").contains("Entailed"));
+}
+#[test]
+fn case_contracts_observe_phase_and_applicability() {
+    let s = "module m;model M {param open:bool;out active:bool=open;}
+        expt P when(v.open){ensures(v.active)} { model v:M;bind v.open=false;record v.active;}";
+    assert!(study(s, "P").contains("false"));
+    let bad = s.replace("when(v.open)", "when(true)");
+    assert!(invoke(&bad, "P", 128).2.contains("MR-C005"));
+    let excluded = bad.replace("record", "given v.open; record");
+    assert!(study(&excluded, "P").contains("No eligible cases"));
+    assert!(
+        invoke(&excluded.replace("ensures", "requires"), "P", 128)
+            .2
+            .contains("MR-C005")
+    );
+}

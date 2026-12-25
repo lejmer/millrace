@@ -125,6 +125,7 @@ the portable optimisation boundary before scaling it in M9.
   The current emitter uses source-backed modules. General synthesis of
   arbitrarily authored IR and revision migration across package editions
   remain separate work.
+- **M4 review, contracts and demand** — The typed VM checks raw input shapes, finite values and callable signatures. Raw records require typed construction. Stack slots and retained solver evidence have separate budgets. Parameter, result, component, field and mutable local quantity boundaries retain their obligations. Function guards are sampled at entry. Static studies sample guards, enforce entry conditions, apply filters, demand per-arm results and check postconditions before returning a case. See [measurements](benchmarks/m4-frontend.md#arm-and-phase-isolation).
 - **M4.1b.1** — [Edition 1](language/README.md) now defines
   [type declarations](language/types.md), [structural units](language/quantities.md),
   aliases and re-exports, [native arrays](language/arrays.md) and

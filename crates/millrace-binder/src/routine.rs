@@ -1,5 +1,6 @@
 //! Resolve one reachable set of callable specialisations into shared typed routines.
 mod body;
+mod boundary;
 mod call;
 mod expression;
 use crate::index::issue;
@@ -155,7 +156,7 @@ pub(crate) fn closed<'a>(
     world.entries.push(inst.clone());
     let f = Routine {
         name: "<expression>".into(),
-        parameters: 0,
+        parameters: Default::default(),
         slots: vec![],
         result: T::Bool,
         body: vec![],
@@ -167,6 +168,9 @@ pub(crate) fn closed<'a>(
         scope: LocalScope::default(),
         depth: 0,
         known: Map::new(),
+        guards: Vec::new(),
+        invariants: Vec::new(),
+        annotations: Map::new(),
     };
     let slot = b.value(n, want)?;
     b.f.result = b.ty(slot).clone();
@@ -185,7 +189,7 @@ fn finish_world(mut world: World<'_>, mut ir: Routines) -> Checked<Routines> {
         };
         let mut f = Routine {
             name: inst.symbol.qualified().into(),
-            parameters: parameters.len(),
+            parameters: parameters.clone(),
             slots: vec![],
             result: (**out).clone(),
             body: vec![],
@@ -212,7 +216,13 @@ fn finish_world(mut world: World<'_>, mut ir: Routines) -> Checked<Routines> {
             scope,
             depth: 0,
             known: Map::new(),
+            guards: Vec::new(),
+            invariants: Vec::new(),
+            annotations: Map::new(),
         };
+        for (slot, parameter) in params(n).enumerate() {
+            b.quantity(type_node(parameter)?, slot)?;
+        }
         b.obligations(n, false)?;
         if let Some(block) = n.child(K::Block) {
             if !b.block(block)? {
@@ -232,6 +242,9 @@ struct Builder<'w, 'a> {
     scope: LocalScope,
     depth: usize,
     known: Map<Slot, i64>,
+    guards: Vec<Slot>,
+    invariants: Vec<Symbol>,
+    annotations: Map<Slot, Node<'a>>,
 }
 impl<'a> Builder<'_, 'a> {
     fn resolve(&mut self, n: Node<'a>) -> Checked<T> {

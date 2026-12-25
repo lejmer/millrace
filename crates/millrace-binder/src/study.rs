@@ -8,7 +8,9 @@ use crate::{
 use millrace_core::InputId;
 use millrace_diagnostics::{DiagnosticCode as Code, Issue, IssueKind as E};
 use millrace_expression_ir::{Comparison as C, routine::Data};
-use millrace_model_ir::study::{Arm, Candidate, Producer, Read, Request, Study, Term, Test};
+use millrace_model_ir::study::{
+    Arm, Candidate, Obligation, Producer, Read, Request, Study, Term, Test,
+};
 use millrace_numerics::Number;
 use millrace_source::SourceSpan;
 use millrace_symbols::{Domain, ScalarValue as V, Symbol, Type as T};
@@ -248,6 +250,7 @@ impl<'a> Expanded<'a> {
         let root = self.root;
         let mut records = vec![];
         let mut filters = vec![];
+        let mut guards = vec![];
         let mut requirements = vec![];
         let mut candidates = vec![];
         let mut producers = Map::new();
@@ -290,9 +293,26 @@ impl<'a> Expanded<'a> {
                     }
                 }
                 K::Given => filters.push(scope.test(expr(n)?)?),
-                K::Contract if marker(n, Token::Requires) => {
-                    for e in n.parts().filter(|x| is_expr(*x)) {
-                        requirements.push(scope.test(e)?)
+                K::Contract | K::Guard => {
+                    let guard = if n.kind() == K::Guard {
+                        guards.push(scope.test(expr(n)?)?);
+                        Some(guards.len() - 1)
+                    } else {
+                        None
+                    };
+                    for clause in n
+                        .parts()
+                        .filter(|x| x.kind() == K::Contract)
+                        .chain(guard.is_none().then_some(n))
+                    {
+                        for e in clause.parts().filter(|x| is_expr(*x)) {
+                            requirements.push(Obligation {
+                                guard,
+                                predicate: scope.test(e)?,
+                                post: marker(clause, Token::Ensures),
+                                mandatory: marker(clause, Token::Static),
+                            });
+                        }
                     }
                 }
                 K::Target if form == K::Query => {
@@ -410,6 +430,7 @@ impl<'a> Expanded<'a> {
             instance: self.instance,
             records,
             filters,
+            guards,
             requirements,
             candidates,
             producers,

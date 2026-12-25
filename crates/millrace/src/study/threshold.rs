@@ -16,7 +16,12 @@ pub struct Derivation {
 }
 impl Derivation {
     pub fn complete(&self) -> bool {
-        !self.steps.iter().any(|s| matches!(s.rule, Rule::Open(_)))
+        !self.steps.is_empty()
+            && self.steps.iter().all(|s| match s.rule {
+                Rule::Input => s.operand == OperandIr::Input(self.variable),
+                Rule::Open(_) => false,
+                _ => true,
+            })
     }
 }
 
@@ -49,7 +54,11 @@ pub(super) fn derive(
                 && matches!(input.binding.ty, ValueType::Quantity(_))
                 && parameter.replace(input.id).is_some()
             {
-                return Err(Issue::new(study.site, E::Unsupported, ""));
+                return Ok(Derivation {
+                    steps: vec![],
+                    parameter: None,
+                    variable,
+                });
             }
         }
     }
@@ -99,7 +108,8 @@ pub(super) fn partition(
         .iter()
         .map(|c| &c.predicate)
         .chain(&study.filters)
-        .chain(&study.requirements)
+        .chain(&study.guards)
+        .chain(study.requirements.iter().map(|o| &o.predicate))
     {
         let (Read::Port(id), Read::Fixed(v)) = (test.left.read, test.right.read) else {
             return Ok(None);

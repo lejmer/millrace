@@ -10,7 +10,7 @@ pub struct ProcedurePlan {
 #[derive(Debug)]
 pub struct Procedure {
     pub name: Arc<str>,
-    pub parameters: usize,
+    pub parameters: millrace_symbols::Inputs,
     pub slots: Vec<Type>,
     pub result: Type,
     pub steps: Vec<(SourceSpan, Step)>,

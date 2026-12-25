@@ -11,7 +11,7 @@ pub fn verify_procedures(code: Code<'_>) -> Option<Verified<'_>> {
         return None;
     }
     for (f, ops) in code.plan.routines.iter().zip(&code.routines) {
-        if f.steps.len() != ops.len() || ops.is_empty() || f.parameters > f.slots.len() {
+        if f.steps.len() != ops.len() || ops.is_empty() || f.parameters.len() > f.slots.len() {
             return None;
         }
         let valid = |i: u32| (i as usize) < f.slots.len();
