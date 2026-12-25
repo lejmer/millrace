@@ -1018,7 +1018,7 @@ under `crates/` may depend on them.
 | --- | --- |
 | `millrace-core` | Stable identity types and shared indexing primitives |
 | `millrace-source` | Shared UTF-8 source snapshots, byte spans, revision identities and lazy editor indexes |
-| `millrace-symbols` | Declaration identities, symbol scopes, exports, generic parameter bindings and type instances, structural and named types, normalised unit maps, axes, domains, bindings, logical instants and their successor, event types and observation sources |
+| `millrace-symbols` | Declaration identities, symbol scopes, exports, generic parameter bindings and type instances, structural and named types, normalised unit maps, axes, domains, bindings, logical instants and their successor, event types, compact delivery payloads and observation sources |
 | `millrace-diagnostics` | Shared diagnostic codes, outcomes, references to definitions and uses, and optional source maps. Domain passes own the checks and supporting evidence. |
 | `millrace-expression-ir` | Pure operators, operands, branches and expression data |
 | `millrace-assumption-ir` | Revisioned binding and constraint declarations, output scopes and catalogue storage |
@@ -1027,12 +1027,12 @@ under `crates/` may depend on them.
 | `millrace-dependency-analysis` | Reachable output and predicate dependencies, first uses, topological order and cycle detection |
 | `millrace-assumption-resolver` | Pinned binding and constraint resolution and guard applicability for one snapshot |
 | `millrace-assumption-solver` | Independent requirement proofs, contradictions, known faults and deferred checks. Joint bounds on shared operands and ordered pairs. Future general satisfiability and entailment. |
-| `millrace-type-checker` | Operator signatures, predicate and guard types, units, access, observation, schedule and ledger validation and certified selections |
+| `millrace-type-checker` | Operator signatures, predicate and guard types, units, access, observation, schedule and ledger validation, stable key validation, joint equation dimensions and certified selections |
 | `millrace-value-analysis` | Conservative value facts and access to their operands and premises |
 | `millrace-symbolic-analysis` | Guarded threshold derivation, arithmetic bounds and open predicates over validated semantic selections. Future symbolic transformations and sensitivity analysis. |
 | `millrace-hypotheses` | Complete threshold partitions, premise status, dense subset classification, resumable minimal support search and deletion witnesses. Future mechanism generation. |
-| `millrace-execution-ir` | Immutable numerical, calendar and settlement plans, structural checks, destinations and input contracts |
-| `millrace-lowering` | Execution lowering of a validated semantic selection, including observation and guard slots |
+| `millrace-execution-ir` | Immutable numerical, calendar and settlement plans, dense route identity tables, history requirements, integration groups, structural checks, destinations and input contracts |
+| `millrace-lowering` | Execution lowering of a validated semantic selection, including observation and guard slots, history dependencies and linked process components |
 | `millrace-compilation` | Compilation entry points and pass orchestration, typed memoisation and cancellation |
 | `millrace-numerics` | Checked integer, rational, real and complex arithmetic, typed strided arrays, contractions and reusable linear factors with rank and residual certificates. Exact bounded joint search and admissibility tests. |
 | `millrace-backend` | Preparation and worker contracts, typed borrowed batch views, scratch requirements and kernel errors |
@@ -1043,7 +1043,7 @@ under `crates/` may depend on them.
 | `millrace-storage` | Typed population columns, instance IDs, block views, result buffers and private copies for live branches. Future relationship indexes, slots and active sets. |
 | `millrace-accounting` | Opening balance binding, ledger state and committed copies, settlement rules, loan servicing, custody, supply, collateral, reciprocal obligations, dated conversions, checked postings and reconciliation |
 | `millrace-markets` | [Venue rules](markets.md), indexed order books, price-time matching, auction allocation, trade obligations and due clearing sets. Proposes entries and notifications to the runtime. |
-| `millrace-runtime` | Per-run workers, observation gathering, activation, atomic publication, discrete time, external calendars, conditional notices, guard evaluation and draw requests, fixed and moving calendars, cancellation, continuous solver coordination, checkpoints, live branches, exact recovery, privileged trace and recipient inbox comparisons. |
+| `millrace-runtime` | Per-run workers, observation gathering, activation, atomic publication, discrete time, external calendars, conditional notices, guard evaluation and draw requests, fixed and moving calendars, cancellation, synchronized component advances, history expiry, checkpoints, live branches, exact recovery, privileged trace and recipient inbox comparisons. |
 | `millrace-stochastic` | [Addressed realisations, path refinement, law and integration compatibility and custom process contracts](dynamics.md) |
 | `millrace-expression-evaluator` | Pure, demand-driven evaluation of a plan for one set of bindings, including realised dependencies |
 | `millrace-experiments` | Single-decision design checks, dependency and cancellation warnings, paired runs, recorded trials and proof applicability. Streaming stochastic comparisons with paired and independent interventions. |

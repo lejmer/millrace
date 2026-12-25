@@ -39,8 +39,9 @@ controls and prints the three shortfalls.
 - [ScenarioIr](../../crates/millrace-model-ir/src/dynamics.rs) and
   [ActionIr](../../crates/millrace-expression-ir/src/dynamics.rs) are the
   shared authoring format. The [Rust builder example](../../crates/millrace/examples/dynamics/scenario.rs)
-  uses explicit slots. Each array assigns zero-based IDs local to one pinned
-  manifest. Keep identities fixed when comparing alternatives.
+  uses explicit slots. Each array assigns zero-based indices local to one
+  pinned manifest. Preserve [semantic keys](hardening.md#m65a-stable-identities)
+  and remap references when comparing repacked alternatives.
 - `Workspace::simulation` accepts a [Job](../../crates/millrace-frontend/src/dynamics.rs).
   Emit a job with Serde JSON and keep it with the formatted source and imports.
   Each binding names a declaration and actor, optionally a trigger route,
@@ -82,6 +83,10 @@ controls and prints the three shortfalls.
   `exposure`, `inbox` and `evidence` on a trusted host. An exposure lists
   debtor, creditor and outstanding principal in storage units. Access to
   the whole run or CLI report is privileged. M10 owns external sessions.
+  Full retention is the default. [Required history](hardening.md#m65d-observation-and-replay)
+  restricts `inbox` to archived routes. `retained_deliveries` gives a
+  count even when the underlying history is private. `trace().iter()`
+  expands records lazily. `Delivery.fields` is a compact `Payload`.
 
 ## Time, information and settlement
 
@@ -176,13 +181,13 @@ grid monitoring. It cannot certify the absence of a between-tick excursion.
 
 Version 1 uses the locked ChaCha12 and distribution implementations.
 SHA-256 derives the generator seed from the domain tag, seed, replicate,
-coupling group, namespace, owner or shared scope, key, operation domain,
+coupling group, namespace, driver scope or shared scope, key, operation domain,
 occurrence, purpose and optional component. Integer words use little-endian
 encoding. Rejection sampling consumes only that address's local stream.
 The event purpose is the data revision. Generated occurrences derive from
-causal parent, source and destination slots and effect site. A barrier uses
-its process slot and crossing ordinal. Queue position does not identify a
-shock. Keep slots and sites stable across coupled runs.
+parent occurrence and revision, source and destination route identities
+and the action key. A barrier uses its process key and crossing ordinal.
+Queue position and actor storage order are independent of shock identity.
 
 UniformOpen samples integers 1 through 2^53−1 without modulo bias. It
 rejects rounded endpoints and uses exact rational interpolation for general

@@ -36,7 +36,7 @@ impl Expirations {
         let mut result = Self::default();
 
         for (i, inbox) in inboxes.iter().enumerate() {
-            result.schedule(i as u32, plan.routes[i].history, inbox)
+            result.schedule(i as u32, plan.history_needs[i], inbox)
         }
 
         result
@@ -50,7 +50,7 @@ impl Expirations {
 
             self.0.pop();
 
-            let need = plan.routes[route as usize].history;
+            let need = plan.history_needs[route as usize];
             let inbox = &mut inboxes[route as usize];
             let window = need.window.unwrap();
 

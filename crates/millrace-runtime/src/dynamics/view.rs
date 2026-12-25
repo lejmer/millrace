@@ -108,15 +108,16 @@ impl View<'_> {
                 let mut history = self.deliveries(route).rev();
                 let d = history.next().ok_or(Fault::Missing)?;
 
+                // A stale tie cannot make a current-instant sample ambiguous.
+                if matches!(x, ReadIr::Sample { .. }) && d.at != e.at {
+                    return Err(Fault::Missing);
+                }
+
                 if history
                     .next()
                     .is_some_and(|other| other.at == d.at && other.precedence == d.precedence)
                 {
                     return Err(Fault::Ordering);
-                }
-
-                if matches!(x, ReadIr::Sample { .. }) && d.at != e.at {
-                    return Err(Fault::Missing);
                 }
 
                 d.fields.get(field as usize).ok_or(Fault::Type)?

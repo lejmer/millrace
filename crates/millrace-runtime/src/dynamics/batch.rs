@@ -48,9 +48,9 @@ fn message(
         &[
             parent.occurrence,
             parent.revision,
-            origin.identity.0,
+            plan.route_ids[parent.route as usize].0,
             origin.actions[index as usize].key,
-            plan.routes[route as usize].identity.0,
+            plan.route_ids[route as usize].0,
         ],
     );
 
@@ -481,7 +481,7 @@ impl Batch {
             let e = &mut due[i];
 
             data.expirations
-                .commit(&mut data.history[e.route as usize], plan.routes[e.route as usize].history, e);
+                .commit(&mut data.history[e.route as usize], plan.history_needs[e.route as usize], e);
         }
 
         data.expirations.advance(plan, &mut data.history, data.tick);

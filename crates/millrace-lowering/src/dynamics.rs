@@ -9,11 +9,7 @@ pub fn lower_to_dynamic_plan(checked: ValidatedScenario, digest: [u8; 32], refin
     let routes = s
         .routes
         .into_iter()
-        .zip(route_ids)
-        .zip(needs)
-        .map(|((r, identity), history)| DispatchPlan {
-            history,
-            identity,
+        .map(|r| DispatchPlan {
             name: r.name,
             source: r.source,
             recipient: r.recipient,
@@ -43,6 +39,8 @@ pub fn lower_to_dynamic_plan(checked: ValidatedScenario, digest: [u8; 32], refin
         accounts: s.accounts.into(),
         claims: s.claims.into(),
         routes,
+        route_ids: route_ids.into(),
+        history_needs: needs.into(),
         events: s.events.into(),
         drivers: s.drivers.into(),
         integration: crate::groups::partition_processes(&s.processes),
