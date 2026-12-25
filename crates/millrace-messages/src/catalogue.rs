@@ -19,7 +19,21 @@ impl Locale {
     }
 }
 pub fn render(issue: &Issue, locale: Locale) -> String {
+    use millrace_diagnostics::ExpectedSyntax as Syntax;
     let (en, sv) = match issue.kind {
+        IssueKind::ExpectedSyntax(syntax) => match syntax {
+            Syntax::Declaration => ("Expected a declaration", "Förväntade en deklaration"),
+            Syntax::DurationUnit => ("Expected a duration unit", "Förväntade en tidsenhet"),
+            Syntax::Effect => ("Expected an effect", "Förväntade en effekt"),
+            Syntax::Expression => ("Expected an expression", "Förväntade ett uttryck"),
+            Syntax::Assignment => ("Expected an assignment", "Förväntade en tilldelning"),
+            Syntax::Obligation => ("Expected an obligation", "Förväntade ett villkor"),
+            Syntax::Field => ("Expected a field", "Förväntade ett fält"),
+            Syntax::MetadataLiteral => (
+                "Expected a metadata literal",
+                "Förväntade ett metadatavärde",
+            ),
+        },
         IssueKind::InvalidToken => ("Invalid token", "Ogiltig symbol"),
         IssueKind::Expected => ("Expected", "Förväntade"),
         IssueKind::Unexpected => ("Unexpected input", "Oväntad indata"),

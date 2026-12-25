@@ -232,7 +232,10 @@ flowchart TD
 ```
 
 Arrows show selected crate dependencies. The parser owns the cursor,
-which requests a significant token and at most one successor. Whitespace
+which requests a significant token and at most one successor. The lexer classifies the exact `TokenKind` once. Only it knows token
+spellings. Parser expectations, lookahead and precedence tests use enum
+values. Green storage retains exact kinds alongside broad categories.
+Lookahead stores the kind of a single leading trivia run. Mixed whitespace
 and comments are replayed into the tree when the token is consumed.
 A successful top-level boundary is a restart checkpoint. A changed
 prefix resumes from the last matching boundary and may attach an exact

@@ -1,40 +1,42 @@
 use crate::parser::Parser;
+use millrace_diagnostics::ExpectedSyntax;
 use millrace_syntax::Kind as K;
+use millrace_syntax::TokenKind;
 impl Parser<'_> {
     pub fn ty(&mut self) {
         self.nested(Self::type_body)
     }
     fn type_body(&mut self) {
         self.start(K::Type);
-        if self.eat("[") {
+        if self.eat(TokenKind::LeftBracket) {
             self.ty();
-            self.expect("]")
-        } else if self.eat("func") {
+            self.expect(TokenKind::RightBracket)
+        } else if self.eat(TokenKind::Func) {
             self.params(false);
-            self.expect("->");
+            self.expect(TokenKind::Arrow);
             self.ty()
         } else {
             self.path();
-            if self.at("<") {
+            if self.at(TokenKind::Less) {
                 self.type_args()
             }
-            if self.eat("[") {
+            if self.eat(TokenKind::LeftBracket) {
                 self.units();
-                self.expect("]")
+                self.expect(TokenKind::RightBracket)
             }
         }
         self.end()
     }
     pub fn annotation(&mut self) {
-        if self.eat(":") {
+        if self.eat(TokenKind::Colon) {
             self.ty()
         }
     }
     pub fn type_args(&mut self) {
         self.start(K::TypeArguments);
-        self.expect("<");
-        self.list(">", false, |p| {
-            if p.at("?") || p.kind() == K::Integer {
+        self.expect(TokenKind::Less);
+        self.list(TokenKind::Greater, false, |p| {
+            if p.at(TokenKind::Question) || p.token().is_integer() {
                 p.bump()
             } else {
                 p.ty()
@@ -46,44 +48,44 @@ impl Parser<'_> {
         self.start(K::UnitProduct);
         loop {
             self.start(K::UnitFactor);
-            if self.eat("(") {
+            if self.eat(TokenKind::LeftParen) {
                 self.nested(Self::units);
-                self.expect(")")
-            } else if !self.eat("1") {
+                self.expect(TokenKind::RightParen)
+            } else if !self.eat(TokenKind::One) {
                 self.path();
-                if self.at("<") {
+                if self.at(TokenKind::Less) {
                     self.type_args()
                 }
             }
-            if self.eat("^") {
-                self.eat("-");
-                self.want(K::Integer, "integer")
+            if self.eat(TokenKind::Power) {
+                self.eat(TokenKind::Minus);
+                self.expect(TokenKind::Integer)
             }
             self.end();
-            if !self.eat("*") && !self.eat("/") {
+            if !self.eat(TokenKind::Star) && !self.eat(TokenKind::Slash) {
                 break;
             }
         }
         self.end()
     }
     pub fn generics(&mut self) {
-        if !self.at("<") {
+        if !self.at(TokenKind::Less) {
             return;
         }
         self.start(K::GenericList);
         self.bump();
-        self.list(">", false, |p| {
+        self.list(TokenKind::Greater, false, |p| {
             p.start(K::Generic);
-            if p.eat("const") {
+            if p.eat(TokenKind::Const) {
                 p.id();
-                p.expect(":");
+                p.expect(TokenKind::Colon);
                 p.path()
             } else {
                 p.id();
-                if p.eat(":") {
+                if p.eat(TokenKind::Colon) {
                     p.path()
                 }
-                if p.eat("=") {
+                if p.eat(TokenKind::Assign) {
                     p.ty()
                 }
             }
@@ -93,56 +95,65 @@ impl Parser<'_> {
     }
     pub fn params(&mut self, defaults: bool) {
         self.start(K::Parameters);
-        self.expect("(");
-        if !self.at(")") {
+        self.expect(TokenKind::LeftParen);
+        if !self.at(TokenKind::RightParen) {
             loop {
                 let at = self.cursor;
                 self.start(K::Parameter);
-                self.eat("pos");
+                self.eat(TokenKind::Pos);
                 self.id();
-                self.expect(":");
+                self.expect(TokenKind::Colon);
                 self.ty();
-                if defaults && self.eat("=") {
+                if defaults && self.eat(TokenKind::Assign) {
                     self.expr()
                 }
                 self.end();
-                if self.cursor == at || !self.eat(",") || self.at(")") {
+                if self.cursor == at
+                    || !self.eat(TokenKind::Comma)
+                    || self.at(TokenKind::RightParen)
+                {
                     break;
                 }
             }
         }
-        self.expect(")");
+        self.expect(TokenKind::RightParen);
         self.end()
     }
     fn clause(&mut self, invariant: bool) {
         self.start(K::Contract);
-        if invariant || !self.eat("ensures") {
-            self.eat("static");
-            self.expect("requires")
+        if invariant || !self.eat(TokenKind::Ensures) {
+            self.eat(TokenKind::Static);
+            self.expect(TokenKind::Requires)
         }
-        self.expect("(");
-        self.list(")", false, Self::expr);
+        self.expect(TokenKind::LeftParen);
+        self.list(TokenKind::RightParen, false, Self::expr);
         self.end()
     }
     pub fn contracts(&mut self, invariant: bool) {
         loop {
-            match self.text() {
-                "requires" | "static" => self.clause(invariant),
-                "ensures" if !invariant => self.clause(false),
-                "when" if !invariant => {
+            match self.token() {
+                TokenKind::Requires | TokenKind::Static => self.clause(invariant),
+                TokenKind::Ensures if !invariant => self.clause(false),
+                TokenKind::When if !invariant => {
                     self.start(K::Guard);
                     self.bump();
-                    self.expect("(");
+                    self.expect(TokenKind::LeftParen);
                     self.expr();
-                    self.expect(")");
-                    self.expect("{");
-                    if !matches!(self.text(), "static" | "requires" | "ensures") {
-                        self.missing("obligation")
+                    self.expect(TokenKind::RightParen);
+                    self.expect(TokenKind::LeftBrace);
+                    if !matches!(
+                        self.token(),
+                        TokenKind::Static | TokenKind::Requires | TokenKind::Ensures
+                    ) {
+                        self.missing(ExpectedSyntax::Obligation)
                     }
-                    while matches!(self.text(), "static" | "requires" | "ensures") {
+                    while matches!(
+                        self.token(),
+                        TokenKind::Static | TokenKind::Requires | TokenKind::Ensures
+                    ) {
                         self.clause(false)
                     }
-                    self.expect("}");
+                    self.expect(TokenKind::RightBrace);
                     self.end()
                 }
                 _ => break,
@@ -150,48 +161,52 @@ impl Parser<'_> {
         }
     }
     pub fn fields(&mut self) {
-        self.expect("{");
-        if self.at("}") {
-            self.missing("field")
+        self.expect(TokenKind::LeftBrace);
+        if self.at(TokenKind::RightBrace) {
+            self.missing(ExpectedSyntax::Field)
         }
-        while !self.at("}") && !self.eof() {
+        while !self.at(TokenKind::RightBrace) && !self.eof() {
             let at = self.cursor;
             self.start(K::Field);
             self.id();
-            self.expect(":");
+            self.expect(TokenKind::Colon);
             self.ty();
-            self.expect(";");
+            self.expect(TokenKind::Semicolon);
             self.end();
             self.progress(at)
         }
-        self.expect("}")
+        self.expect(TokenKind::RightBrace)
     }
     pub fn premise(&mut self) {
         self.start(K::Premise);
-        while self.at("@") {
+        while self.at(TokenKind::At) {
             self.start(K::Metadata);
             self.bump();
             self.id();
-            self.expect("(");
-            if matches!(self.kind(), K::String | K::Integer) {
+            self.expect(TokenKind::LeftParen);
+            if self.at(TokenKind::String) || self.token().is_integer() {
                 self.bump()
             } else {
-                self.missing("metadata literal")
+                self.missing(ExpectedSyntax::MetadataLiteral)
             }
-            self.expect(")");
+            self.expect(TokenKind::RightParen);
             self.end()
         }
         if matches!(
-            self.text(),
-            "initial" | "institutional" | "behavioural" | "scenario" | "observation"
+            self.token(),
+            TokenKind::Initial
+                | TokenKind::Institutional
+                | TokenKind::Behavioural
+                | TokenKind::Scenario
+                | TokenKind::Observation
         ) {
             self.bump()
         }
-        self.expect("premise");
+        self.expect(TokenKind::Premise);
         self.id();
-        self.expect("=");
+        self.expect(TokenKind::Assign);
         self.expr();
-        self.expect(";");
+        self.expect(TokenKind::Semicolon);
         self.end()
     }
 }

@@ -1,94 +1,181 @@
 use millrace_base::{Cancellation, Cancelled};
-use millrace_syntax::Kind;
+use millrace_syntax::TokenKind as T;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Token {
-    pub kind: Kind,
+    pub kind: T,
+    pub leading: Option<T>,
     pub start: usize,
     pub end: usize,
 }
-impl Token {
-    pub fn text(self, s: &str) -> &str {
-        &s[self.start..self.end]
-    }
+
+// Each spelling has a single owner, including diagnostic spelling.
+macro_rules! lexicon {
+    ($($word:literal => $keyword:ident,)* ; $([$($punct:literal),+] => $symbol:ident,)*) => {
+        fn punctuation(bytes: &[u8]) -> Option<(T, usize)> {
+            Some(match bytes {
+                $([$($punct),+, ..] => (T::$symbol, [$($punct),+].len()),)*
+                _ => return None,
+            })
+        }
+
+        fn word(s: &str) -> T {
+            match s {
+                $($word => T::$keyword,)*
+                _ => T::Identifier,
+            }
+        }
+
+        pub(crate) fn spelling(kind: T) -> &'static str {
+            match kind {
+                $(T::$keyword => $word,)*
+                $(T::$symbol => std::str::from_utf8(&[$($punct),+]).unwrap(),)*
+                T::Integer => "integer",
+                T::Identifier => "identifier",
+                T::One => "1",
+                T::Clock => "HH:MM",
+                T::Decimal => "decimal",
+                T::String => "string",
+                T::Space => "space",
+                T::Comment => "comment",
+                T::Eof => "end of input",
+                T::Invalid => "invalid token",
+            }
+        }
+
+        #[cfg(test)]
+        #[test]
+        fn every_terminal_round_trips() {
+            for kind in [$(T::$keyword,)* $(T::$symbol,)* T::One] {
+                let text = spelling(kind);
+                let token = scan(text, 0, &|| false).unwrap();
+                assert_eq!(token.kind, kind, "{text}");
+                assert_eq!(token.end, text.len());
+            }
+        }
+    };
 }
-pub(crate) fn keyword(s: &str) -> bool {
-    matches!(
-        s,
-        "module"
-            | "export"
-            | "using"
-            | "alias"
-            | "type"
-            | "opaque"
-            | "dim"
-            | "unit"
-            | "qty"
-            | "axis"
-            | "const"
-            | "func"
-            | "pred"
-            | "pos"
-            | "requires"
-            | "static"
-            | "ensures"
-            | "when"
-            | "model"
-            | "in"
-            | "param"
-            | "obs"
-            | "from"
-            | "delay"
-            | "def"
-            | "out"
-            | "premise"
-            | "scenario"
-            | "let"
-            | "mut"
-            | "if"
-            | "else"
-            | "then"
-            | "for"
-            | "return"
-            | "true"
-            | "false"
-            | "result"
-            | "baseline"
-            | "treatment"
-            | "bind"
-            | "expt"
-            | "query"
-            | "hyp"
-            | "domain"
-            | "intervene"
-            | "given"
-            | "expect"
-            | "candidate"
-            | "target"
-            | "record"
-            | "derive"
-            | "prove"
-            | "find"
-            | "minimal"
-            | "supports"
-            | "counterexample"
-            | "explain"
-            | "difference"
-            | "derivation"
-            | "counterexamples"
-            | "event"
-            | "state"
-            | "driver"
-            | "seconds"
-            | "minutes"
-            | "hours"
-            | "mechanism"
-            | "on"
-            | "at"
-            | "check"
-            | "transfer"
-            | "next"
-    )
+
+// Longest punctuation patterns must precede their prefixes.
+lexicon! {
+    "module" => Module,
+    "export" => Export,
+    "using" => Using,
+    "alias" => Alias,
+    "type" => Type,
+    "opaque" => Opaque,
+    "dim" => Dim,
+    "unit" => Unit,
+    "qty" => Qty,
+    "axis" => Axis,
+    "const" => Const,
+    "func" => Func,
+    "pred" => Pred,
+    "pos" => Pos,
+    "requires" => Requires,
+    "static" => Static,
+    "ensures" => Ensures,
+    "when" => When,
+    "model" => Model,
+    "in" => In,
+    "param" => Param,
+    "obs" => Obs,
+    "from" => From,
+    "delay" => Delay,
+    "def" => Def,
+    "out" => Out,
+    "premise" => Premise,
+    "scenario" => Scenario,
+    "let" => Let,
+    "mut" => Mut,
+    "if" => If,
+    "else" => Else,
+    "then" => Then,
+    "for" => For,
+    "return" => Return,
+    "true" => True,
+    "false" => False,
+    "result" => Result,
+    "baseline" => Baseline,
+    "treatment" => Treatment,
+    "bind" => Bind,
+    "expt" => Expt,
+    "query" => Query,
+    "hyp" => Hyp,
+    "domain" => Domain,
+    "intervene" => Intervene,
+    "given" => Given,
+    "expect" => Expect,
+    "candidate" => Candidate,
+    "target" => Target,
+    "record" => Record,
+    "derive" => Derive,
+    "prove" => Prove,
+    "find" => Find,
+    "minimal" => Minimal,
+    "supports" => Supports,
+    "counterexample" => Counterexample,
+    "explain" => Explain,
+    "difference" => Difference,
+    "derivation" => Derivation,
+    "counterexamples" => Counterexamples,
+    "event" => Event,
+    "state" => State,
+    "driver" => Driver,
+    "seconds" => Seconds,
+    "minutes" => Minutes,
+    "hours" => Hours,
+    "mechanism" => Mechanism,
+    "on" => On,
+    "at" => AtKeyword,
+    "check" => Check,
+    "transfer" => Transfer,
+    "next" => Next,
+    "initial" => Initial,
+    "institutional" => Institutional,
+    "behavioural" => Behavioural,
+    "observation" => Observation,
+    ;
+    [b'.', b'.', b'='] => RangeInclusive,
+    [b'.', b'.'] => Range,
+    [b'-', b'>'] => Arrow,
+    [b'=', b'='] => Equal,
+    [b'!', b'='] => NotEqual,
+    [b'<', b'='] => LessEqual,
+    [b'>', b'='] => GreaterEqual,
+    [b'&', b'&'] => And,
+    [b'|', b'|'] => Or,
+    [b'+', b'='] => PlusAssign,
+    [b'-', b'='] => MinusAssign,
+    [b'*', b'='] => StarAssign,
+    [b'/', b'='] => SlashAssign,
+    [b'@', b'='] => AtAssign,
+    [b'^', b'='] => PowerAssign,
+    [b'\\', b'='] => SolveAssign,
+    [b':', b':'] => Specialise,
+    [b'.'] => Dot,
+    [b'?'] => Question,
+    [b'\''] => Transpose,
+    [b'^'] => Power,
+    [b'\\'] => Solve,
+    [b'+'] => Plus,
+    [b'-'] => Minus,
+    [b'*'] => Star,
+    [b'/'] => Slash,
+    [b'!'] => Not,
+    [b'<'] => Less,
+    [b'>'] => Greater,
+    [b'='] => Assign,
+    [b'('] => LeftParen,
+    [b')'] => RightParen,
+    [b'['] => LeftBracket,
+    [b']'] => RightBracket,
+    [b'{'] => LeftBrace,
+    [b'}'] => RightBrace,
+    [b'@'] => At,
+    [b':'] => Colon,
+    [b','] => Comma,
+    [b';'] => Semicolon,
 }
 fn digits(b: &[u8], mut i: usize, c: &dyn Cancellation) -> Result<usize, Cancelled> {
     while b.get(i).is_some_and(u8::is_ascii_digit) {
@@ -109,7 +196,8 @@ pub(crate) fn scan(s: &str, start: usize, c: &dyn Cancellation) -> Result<Token,
         return Ok(Token {
             start,
             end: start,
-            kind: Kind::Trailing,
+            kind: T::Eof,
+            leading: None,
         });
     };
     let mut i = start + 1;
@@ -124,7 +212,7 @@ pub(crate) fn scan(s: &str, start: usize, c: &dyn Cancellation) -> Result<Token,
                 }
                 i += 1
             }
-            Kind::Space
+            T::Space
         }
         b'/' if b.get(i) == Some(&b'/') => {
             while i < b.len() && !matches!(b[i], 0 | b'\n' | b'\r') {
@@ -133,7 +221,7 @@ pub(crate) fn scan(s: &str, start: usize, c: &dyn Cancellation) -> Result<Token,
                 }
                 i += 1
             }
-            Kind::Comment
+            T::Comment
         }
         b'a'..=b'z' | b'A'..=b'Z' => {
             while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_') {
@@ -142,11 +230,7 @@ pub(crate) fn scan(s: &str, start: usize, c: &dyn Cancellation) -> Result<Token,
                 }
                 i += 1
             }
-            if keyword(&s[start..i]) {
-                Kind::Keyword
-            } else {
-                Kind::Identifier
-            }
+            word(&s[start..i])
         }
         b'0'..=b'9' => {
             i = digits(b, start, c)?;
@@ -157,15 +241,19 @@ pub(crate) fn scan(s: &str, start: usize, c: &dyn Cancellation) -> Result<Token,
             {
                 i += 3;
                 if &s[start..start + 2] < "24" && &s[start + 3..i] < "60" {
-                    Kind::Clock
+                    T::Clock
                 } else {
-                    Kind::Invalid
+                    T::Invalid
                 }
             } else if b.get(i) == Some(&b'.') && b.get(i + 1).is_some_and(u8::is_ascii_digit) {
                 i = digits(b, i + 1, c)?;
-                Kind::Decimal
+                T::Decimal
             } else {
-                Kind::Integer
+                if a == b'1' && i == start + 1 {
+                    T::One
+                } else {
+                    T::Integer
+                }
             }
         }
         b'"' => {
@@ -192,49 +280,24 @@ pub(crate) fn scan(s: &str, start: usize, c: &dyn Cancellation) -> Result<Token,
                 }
             }
             if closed && valid {
-                Kind::String
+                T::String
             } else {
-                Kind::Invalid
+                T::Invalid
             }
         }
         _ => {
-            let rest = &s[start..];
-            if rest.starts_with("..=") {
-                i += 2;
-                Kind::Symbol
-            } else if matches!(
-                b.get(start..start + 2),
-                Some(
-                    b".."
-                        | b"->"
-                        | b"=="
-                        | b"!="
-                        | b"<="
-                        | b">="
-                        | b"&&"
-                        | b"||"
-                        | b"+="
-                        | b"-="
-                        | b"*="
-                        | b"/="
-                        | b"@="
-                        | b"^="
-                        | b"\\="
-                        | b"::"
-                )
-            ) {
-                i += 1;
-                Kind::Symbol
-            } else if b".?'^\\+-*/!<>=()[]{}@:;,".contains(&a) {
-                Kind::Symbol
+            if let Some((kind, len)) = punctuation(&b[start..]) {
+                i = start + len;
+                kind
             } else {
-                i = start + rest.chars().next().unwrap().len_utf8();
-                Kind::Invalid
+                i = start + s[start..].chars().next().unwrap().len_utf8();
+                T::Invalid
             }
         }
     };
     Ok(Token {
         kind,
+        leading: None,
         start,
         end: i,
     })

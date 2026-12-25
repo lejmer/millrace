@@ -70,6 +70,9 @@ impl<'a> SyntaxNode<'a> {
     fn entry(self) -> Entry {
         self.block.0[self.i as usize]
     }
+    pub fn token_kind(self) -> Option<crate::TokenKind> {
+        self.entry().token
+    }
     pub fn kind(self) -> Kind {
         self.entry().kind
     }
@@ -104,7 +107,7 @@ impl<'a> SyntaxNode<'a> {
         if self.kind() == Kind::Premise {
             return self
                 .parts()
-                .skip_while(|t| t.text() != "premise")
+                .skip_while(|t| t.token_kind() != Some(crate::TokenKind::Premise))
                 .find(|n| n.kind() == Kind::Identifier);
         }
         self.child(Kind::Identifier)

@@ -1,3 +1,4 @@
+use crate::TokenKind;
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
@@ -132,6 +133,7 @@ impl GreenBlock {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Entry {
     pub kind: Kind,
+    pub token: Option<TokenKind>,
     pub start: u32,
     pub end: u32,
     pub after: u32,
@@ -149,6 +151,7 @@ impl GreenBuilder {
         let i = u32::try_from(self.nodes.len()).expect("syntax block capacity");
         self.nodes.push(Entry {
             kind,
+            token: None,
             start: self.cursor,
             end: self.cursor,
             after: i + 1,
@@ -163,6 +166,10 @@ impl GreenBuilder {
         node.after = len;
         node.end = self.cursor;
         self.parent = (node.parent != u32::MAX).then_some(node.parent);
+    }
+    pub fn token(&mut self, kind: TokenKind, width: u32) {
+        self.leaf(kind.category(), width);
+        self.nodes.last_mut().unwrap().token = Some(kind)
     }
     pub fn leaf(&mut self, kind: Kind, width: u32) {
         self.start(kind);

@@ -44,3 +44,26 @@ workspace changes. The single-row CLI prepares kernels per invocation.
 These costs are outside the existing batch benchmark. First checks exposed
 a reserved word in the test model and misidentification of premise categories
 as names. Both were corrected before measuring.
+
+## Token kinds
+
+Same release probe and machine, 21 samples per stage, 10000 declarations.
+The first stage classifies keywords and punctuation once in the lexer.
+The second also carries a single leading trivia kind in each lookahead slot.
+The parser only compares `TokenKind`. Green entries still occupy 20 bytes.
+
+| Stage | Cold min / median / p95 (µs) | Median drop (µs) | Edit median (µs) | Broken median (µs) | Bytes scanned |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Initial | 4517.7 / 4727.7 / 5310.7 | 447.3 | 125.5 | 5799 | 328925 |
+| Enum | 3959.4 / 4121.4 / 4606.4 | 553.6 | 114.1 | 5273.9 | 328925 |
+| Enum and leading trivia | 3661.1 / 3931.7 / 4186.1 | 569.2 | 117.7 | 4928.1 | 258918 |
+
+The final cold sample still allocates 5303424 bytes across 10006 allocations
+and retains 5040640. Single-edit rescans fall from 23 to 18 bytes. Mixed
+runs can still be replayed. The small cold case measured 38.4 µs compared
+with 36.8 initially. These sequential samples include machine noise and
+allocator instrumentation. They do not establish a uniform speedup.
+The first build exposed a naming collision between the scheduling keyword
+and contraction symbol. `AtKeyword` and `At` have distinct identities.
+The lexer tests every terminal, and the parser tests contextual identifiers,
+retained token kinds, recovery, losslessness and cold/incremental parity.
