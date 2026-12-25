@@ -75,6 +75,7 @@ pub fn funding(delay: u64, batch: u32) -> ScenarioIr {
             lender,
             fund,
             vec![ActionIr {
+                key: 0,
                 when: Some(ReadIr::Absent(5)),
                 effect: EffectIr::Send { route: 2, delay: 0, fields: vec![] },
             }],
@@ -98,6 +99,7 @@ pub fn funding(delay: u64, batch: u32) -> ScenarioIr {
     ];
 
     let capacity = Process {
+        key: 10,
         jumps: vec![],
         owner: lender,
         initial: 10.0,
@@ -134,8 +136,20 @@ pub fn funding(delay: u64, batch: u32) -> ScenarioIr {
         actors: vec!["Buyer".into(), "Fund".into(), "Lender".into()],
         accounts,
         claims: vec![
-            Claim { from: buyer, to: fund, amount: 5000, loan: false },
-            Claim { from: lender, to: fund, amount: 4000, loan: true },
+            Claim {
+                key: 1,
+                from: buyer,
+                to: fund,
+                amount: 5000,
+                loan: false,
+            },
+            Claim {
+                key: 2,
+                from: lender,
+                to: fund,
+                amount: 4000,
+                loan: true,
+            },
         ],
         routes,
         events: vec![delivery(7, 4, DEADLINE + 60)],

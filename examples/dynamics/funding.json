@@ -78,13 +78,15 @@
         "from": 0,
         "to": 1,
         "amount": 5000,
-        "loan": false
+        "loan": false,
+        "key": 1
       },
       {
         "from": 2,
         "to": 1,
         "amount": 4000,
-        "loan": true
+        "loan": true,
+        "key": 2
       }
     ],
     "routes": [
@@ -295,7 +297,7 @@
         },
         "method": "Linear",
         "integral": "Pathwise",
-        "tolerance": 1e-8,
+        "tolerance": 1e-08,
         "max_step": 600,
         "guard": {
           "level": 40,
@@ -305,7 +307,8 @@
           "rearm": false,
           "route": 0,
           "batch": 0
-        }
+        },
+        "key": 10
       }
     ],
     "drivers": [

@@ -2,12 +2,14 @@ use millrace_execution_ir::dynamics::{DispatchPlan, DynamicPlan, DynamicPlanTabl
 use millrace_type_checker::dynamics::ValidatedScenario;
 
 pub fn lower_to_dynamic_plan(checked: ValidatedScenario, digest: [u8; 32], refinement_class: [u8; 32]) -> DynamicPlan {
-    let s = checked.into_scenario();
+    let (s, actor_ids, route_ids) = checked.into_parts();
 
     let routes = s
         .routes
         .into_iter()
-        .map(|r| DispatchPlan {
+        .zip(route_ids)
+        .map(|(r, identity)| DispatchPlan {
+            identity,
             name: r.name,
             source: r.source,
             recipient: r.recipient,
@@ -21,6 +23,7 @@ pub fn lower_to_dynamic_plan(checked: ValidatedScenario, digest: [u8; 32], refin
         .collect();
 
     DynamicPlan::from_lowered(DynamicPlanTables {
+        actor_ids: actor_ids.into(),
         market: crate::market::lower_market(s.market),
         digest,
         refinement_class,

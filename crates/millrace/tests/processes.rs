@@ -6,6 +6,7 @@ use millrace::dynamics::{
 
 fn driver(key: u64, law: Law) -> Driver {
     Driver {
+        scope: 0,
         name: format!("d{key}"),
         owner: 0,
         key,
@@ -19,6 +20,7 @@ const NORMAL: Law = Law::Normal { mean: 0.0, deviation: 1.0 };
 
 fn process(dynamics: Dynamics, method: Method) -> Process {
     Process {
+        key: 100,
         owner: 0,
         initial: 0.0,
         dynamics,
@@ -298,6 +300,7 @@ fn changed_hazard_and_simultaneous_crossing() {
     let mut q = process(Dynamics::Affine { intercept: 1., slope: 0. }, Method::Linear);
 
     q.guard = Some(guard(2, 90.));
+    q.key = 200;
     s.processes = vec![p, q];
 
     let plan = compile_scenario(s).unwrap();
@@ -382,6 +385,7 @@ fn adaptive_joint_solver_and_refinement() {
 
     q.initial = 0.;
     q.links[0] = (0, 1.);
+    q.key = 200;
     s.processes = vec![p, q];
 
     let plan = compile_scenario(s).unwrap();
@@ -539,4 +543,79 @@ fn interleaved_replicates_and_unrelated_queued_work_preserve_shocks() {
             });
         }
     });
+}
+
+#[test]
+fn observing_and_repacking_do_not_change_innovations() {
+    let observe = |extra: bool| {
+        let mut s = scene();
+        let owner = u32::from(extra);
+
+        if extra {
+            s.actors.insert(0, "Unrelated".into())
+        }
+
+        let mut stream = driver(17, NORMAL);
+
+        stream.owner = owner;
+        s.drivers.push(stream);
+
+        let mut a = route(
+            "Origin",
+            vec![EffectIr::Send { route: 1 - owner, delay: 1, fields: vec![] }.into()],
+        );
+
+        let mut b = route("Receiver", vec![EffectIr::Record(ReadIr::Draw(0)).into()]);
+
+        for r in [&mut a, &mut b] {
+            r.source = owner;
+            r.recipient = owner;
+        }
+
+        if extra {
+            a.actions.insert(0, EffectIr::Record(ReadIr::Literal(Value::Bool(true))).into());
+            s.routes = vec![b, a];
+        } else {
+            s.routes = vec![a, b];
+        }
+
+        s.events.push(event(42, owner, 1));
+
+        let p = compile_scenario(s).unwrap();
+        let mut r = Run::new(&p).unwrap();
+
+        r.advance(2, &mut ()).unwrap();
+
+        (
+            p.actor_ids[owner as usize],
+            r.inbox(owner, 1 - owner).unwrap()[0].occurrence,
+            r.trace().last().unwrap().outcome,
+        )
+    };
+
+    assert_eq!(observe(false), observe(true));
+}
+
+#[test]
+fn parallel_edges_need_distinct_keys() {
+    let mut s = scene();
+    let send = || EffectIr::Send { route: 1, delay: 1, fields: vec![] }.into();
+
+    s.routes = vec![
+        route("Origin", vec![send(), send()]),
+        route("Target", vec![]),
+    ];
+
+    s.events.push(event(1, 0, 0));
+    assert_eq!(compile_scenario(s.clone()).unwrap_err().fault, Fault::Duplicate);
+    s.routes[0].actions[1].key = 7;
+
+    let p = compile_scenario(s).unwrap();
+    let mut r = Run::new(&p).unwrap();
+
+    r.advance(2, &mut ()).unwrap();
+
+    let events = r.inbox(0, 1).unwrap();
+
+    assert_ne!(events[0].occurrence, events[1].occurrence);
 }

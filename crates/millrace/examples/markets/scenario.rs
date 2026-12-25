@@ -114,7 +114,12 @@ pub fn exchange() -> ScenarioIr {
         report: None,
     };
 
-    let ticket = |position, side| Ticket { position, side, venue: 0 };
+    let ticket = |position, side| Ticket {
+        key: 2 * u64::from(position) + u64::from(side == Side::Sell),
+        position,
+        side,
+        venue: 0,
+    };
 
     let market = MarketIr {
         provider: Some(Provider::issue(9, &accounts)),

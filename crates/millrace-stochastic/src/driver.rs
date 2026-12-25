@@ -39,7 +39,7 @@ impl Stream {
                 component: None,
                 root,
                 key: driver.key,
-                scope: driver.owner.into(),
+                scope: driver.scope,
                 namespace: 0,
             },
         }

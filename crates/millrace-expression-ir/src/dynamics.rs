@@ -96,12 +96,15 @@ pub enum EffectIr {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ActionIr {
+    /// Disambiguate parallel causal edges to the same destination.
+    #[serde(default)]
+    pub key: u64,
     pub when: Option<ReadIr>,
     pub effect: EffectIr,
 }
 
 impl From<EffectIr> for ActionIr {
     fn from(effect: EffectIr) -> Self {
-        Self { when: None, effect }
+        Self { key: 0, when: None, effect }
     }
 }

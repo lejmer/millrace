@@ -220,3 +220,5 @@ This last number measures sensitivity to the selected discretization.
 Neither it nor a local error estimate bounds the total model error.
 
 See the [benchmark](../benchmarks/m5.md) and [review](../reviews/m5.md).
+
+See [dynamic plan hardening](hardening.md) for identity and replay requirements.

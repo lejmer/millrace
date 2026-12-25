@@ -6,6 +6,7 @@ use millrace_symbols::dynamics::{
 
 #[derive(Debug)]
 pub struct DispatchPlan {
+    pub identity: millrace_core::InboxId,
     pub name: String,
     pub source: u32,
     pub recipient: u32,
@@ -38,6 +39,7 @@ impl std::ops::Deref for DynamicPlan {
 
 #[derive(Debug)]
 pub struct DynamicPlanTables {
+    pub actor_ids: Box<[millrace_core::InstanceId]>,
     pub market: crate::market::MarketPlan,
     pub digest: [u8; 32],
     pub refinement_class: [u8; 32],

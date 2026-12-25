@@ -175,6 +175,9 @@ pub enum Coupling {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Driver {
+    /// Stable stochastic namespace, independent of the owner slot.
+    #[serde(default)]
+    pub scope: u64,
     pub name: String,
     pub owner: u32,
     pub key: u64,
@@ -293,6 +296,7 @@ pub struct JumpBin {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Process {
+    pub key: u64,
     #[serde(default)]
     pub jumps: Vec<JumpBin>,
     pub owner: u32,
@@ -318,6 +322,7 @@ pub enum CancellationRule {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Claim {
+    pub key: u64,
     pub from: u32,
     pub to: u32,
     pub amount: i64,
