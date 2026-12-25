@@ -48,7 +48,7 @@ target/release/millrace simulate docs/language/examples/rebalancing.mr --manifes
 target/release/millrace simulate docs/language/examples/rebalancing.mr --manifest examples/markets/fund.json --through 12 --resume loan.mrc
 ```
 
-The current checkpoint tag is `MRDYN004`. Regenerate earlier checkpoints.
+The current checkpoint tag is `MRDYN005`. Regenerate earlier checkpoints.
 The digest covers source bindings, all grants, rules, solver settings,
 initial balances and deliveries. Restore checks the ledger, heap,
 pending prefixes, hold totals and latest solutions. The checksum detects

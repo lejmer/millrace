@@ -38,6 +38,7 @@ impl std::ops::Deref for DynamicPlan {
 
 #[derive(Debug)]
 pub struct DynamicPlanTables {
+    pub network: Option<Box<crate::network::NetworkPlan>>,
     pub trace: bool,
     pub actor_ids: Box<[millrace_core::InstanceId]>,
     pub market: crate::market::MarketPlan,

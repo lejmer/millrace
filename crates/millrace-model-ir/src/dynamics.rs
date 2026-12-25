@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 #[serde(deny_unknown_fields)]
 pub struct ScenarioIr {
     #[serde(default)]
+    pub network: Option<Box<crate::network::NetworkIr>>,
+    #[serde(default)]
     pub retention: Retention,
     #[serde(default)]
     pub market: crate::market::MarketIr,

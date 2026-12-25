@@ -1,7 +1,12 @@
 use millrace_execution_ir::dynamics::{DispatchPlan, DynamicPlan, DynamicPlanTables};
 use millrace_type_checker::dynamics::ValidatedScenario;
 
-pub fn lower_to_dynamic_plan(checked: ValidatedScenario, digest: [u8; 32], refinement_class: [u8; 32]) -> DynamicPlan {
+pub fn lower_to_dynamic_plan(
+    checked: ValidatedScenario,
+    digest: [u8; 32],
+    refinement_class: [u8; 32],
+    interface: [u8; 32],
+) -> DynamicPlan {
     let (s, actor_ids, route_ids) = checked.into_parts();
 
     let (trace, needs) = crate::retention::requirements(&s);
@@ -23,6 +28,7 @@ pub fn lower_to_dynamic_plan(checked: ValidatedScenario, digest: [u8; 32], refin
         .collect();
 
     DynamicPlan::from_lowered(DynamicPlanTables {
+        network: s.network.map(|n| crate::network::lower_network(*n, interface)),
         trace,
         actor_ids: actor_ids.into(),
         market: crate::market::lower_market(s.market),

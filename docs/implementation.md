@@ -1,12 +1,13 @@
 # Millrace implementation plan
 
-**Active phase — full implementation.** M1–M6 exit demonstrations pass.
+**Active phase — full implementation.** M1–M7 exit demonstrations pass.
 The [M4 review](reviews/m4.md) records the verified compiler scope,
 limitations and owners. [Edition 1](language/README.md) remains the
 normative language target. The [M5 review](reviews/m5.md) covers dynamic
 runs. The [M6 review](reviews/m6.md) covers markets, contracts and
 accounting. The [M6.5 review](reviews/m65.md) closes the work before
-composition. M7 is next.
+composition. The [M7 review](reviews/m7.md) covers interconnected
+economies and resolution changes. M8 is next.
 Use the [coverage matrix](design/frontend-coverage.md) and
 [frontend plan](design/frontend.md) to compare concrete layouts, work
 and memory costs before choosing implementations.
@@ -26,15 +27,35 @@ both when scope changes. Retain the prototype results as regression controls.
 | [M5](roadmap.md#m5-time-information-and-stochastic-dynamics) | M4 | Exit demonstration complete | Combine continuous evolution, stochastic drivers, information and discrete events with replay |
 | [M6](roadmap.md#m6-markets-contracts-and-accounting) | M5 | Exit demonstration complete | Derive prices and carry orders through clearing, settlement, funding and disclosure |
 | [M6.5](#m65-implementation-log) | M6 | Complete | Preserve causes, obligations, dimensional checks and replay under changes in layout, observation and integration |
-| [M7](roadmap.md#m7-interconnected-economies-and-resolution) | M6.5 | Planned | Compose an evolving economy, substitute mechanisms and migrate live state |
+| [M7](roadmap.md#m7-interconnected-economies-and-resolution) | M6.5 | Exit demonstration complete | Compose an evolving economy, substitute mechanisms and migrate live state |
 | [M8](roadmap.md#m8-research-inference-and-hypothesis-discovery) | M4–M7 | Planned | Generate, derive, falsify and empirically test claims with inspectable evidence |
 | [M9](roadmap.md#m9-optimisation-parallelism-and-native-execution) | M4–M7 | Planned | Preserve economics across optimised plans, parallel workers, native kernels and distributed execution |
 | [M10](roadmap.md#m10-simulation-host-tooling-and-visual-authoring) | M7, M8 | Planned | Author and control the same studies through the CLI, host, non-Rust clients and visual editor |
-| [M11](roadmap.md#m11-integrated-release) | M8, M9, M10 | Planned | Install, exchange, migrate and reproduce complete research programs across supported environments |
+| [UX1](roadmap.md#ux1-toolchain-experience-and-output) | M8, M9, M10 | Planned | Iterate on the toolchain experience and output across clients |
+| [M11](roadmap.md#m11-integrated-release) | M8, M9, M10, UX1 | Planned | Install, exchange, migrate and reproduce complete research programs across supported environments |
 
 These are delivery dependencies. Work on independent foundations can
 start earlier. In particular P01–P09 apply throughout, and M4 establishes
 the portable optimisation boundary before scaling it in M9.
+
+### M7 implementation log
+
+The [network guide](design/network.md), [review](reviews/m7.md) and
+[measurements](benchmarks/m7.md) cover one integrated change. Locate
+the introducing revision with `git log -1 --diff-filter=A -- docs/reviews/m7.md`.
+
+| Step | Demonstration | Adversarial check |
+| --- | --- | --- |
+| M7.1 | Nested scopes, parallel reports, typed policy results and a written VM model | Reject a dormant currency mismatch with both endpoint keys. Bound zero-delay feedback. |
+| M7.2 | Replace a producer at a committed sequence and replay the pending delivery | Reject partial edits, stale commands and key reuse. Count visits up to 262,144 producers. |
+| M7.3 | Verify production, cross-border flows, credit, orders, consumption and cash by hand | Reconcile before settlement. Detect unequal fees behind equal fill indices. |
+| M7.4 | Replace a population, switch policies live or from a checkpoint and compare three distributions | Reject changed contracts and demonstrate a statistically inadequate compatible policy. |
+
+```sh
+cargo run --locked --release -p millrace --example economy
+cargo test --locked -p millrace -p millrace-cli --test network --test dynamics
+cargo bench --locked -p millrace --bench network
+```
 
 ### M6.5 implementation log
 

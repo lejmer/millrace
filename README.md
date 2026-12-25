@@ -72,6 +72,19 @@ The [market guide](docs/design/markets.md) walks through the JSON,
 the immediate-settlement control and the Rust auction with a joint price
 and quantity. See the [measurements](docs/benchmarks/m6.md) for costs.
 
+## Trace a credit shock
+
+```sh
+cargo run --locked --release -p millrace --example economy
+```
+
+A bank withdraws a 400-unit credit line. The fund buys two goods instead
+of six. Follow production, imports, trade, settlement and consumption in
+the [worked example](docs/design/network.md). Compare two replacements
+for the fund's demand rule and see why a compatible model can still fail
+an intervention test. See the [network measurements](docs/benchmarks/m7.md)
+for the costs of rewiring and aggregation.
+
 ## Try a dynamic simulation
 
 A lender sends an offer when its capacity reaches SEK 40. Can the fund

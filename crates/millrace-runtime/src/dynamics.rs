@@ -4,6 +4,10 @@ mod batch;
 mod checkpoint;
 mod flow;
 mod history;
+mod network;
+
+pub use network::{Migration, Revision, StockFlow, Visits};
+
 mod queue;
 mod trace;
 mod view;
@@ -40,6 +44,7 @@ pub enum Outcome {
     Cancelled(u64),
     Write(u32, Value),
     Record(Value),
+    Published(u32, Value),
     Payment {
         from: u32,
         to: u32,
@@ -48,6 +53,10 @@ pub enum Outcome {
     },
     Crossing(u32),
     Queued(u64),
+    Routed {
+        link: u64,
+        delivery: u64,
+    },
     Rate(u32, f64),
     Intensity(u32, f64),
     Jump(u32, f64),
@@ -75,6 +84,7 @@ pub struct Evidence {
 
 #[derive(Serialize, Deserialize)]
 struct Snapshot {
+    network: Option<Box<network::Network>>,
     realisation: millrace_symbols::dynamics::Realisation,
     tick: u64,
     last: Option<Time>,
@@ -130,6 +140,7 @@ impl<'a> Run<'a> {
             plan,
             queue: Queue::from_events(plan.events.iter().cloned())?,
             data: Snapshot {
+                network: network::Network::new(plan),
                 realisation,
                 tick: plan.start,
                 last: None,
@@ -175,6 +186,10 @@ impl<'a> Run<'a> {
 
     pub fn pending(&self) -> usize {
         self.queue.pending().count()
+    }
+
+    pub fn plan(&self) -> &DynamicPlan {
+        self.plan
     }
 
     pub fn market(&self) -> &millrace_markets::State {
@@ -342,6 +357,7 @@ impl<'a> Run<'a> {
             time: Time::new(self.data.tick, 0),
             route: None,
             delivery: None,
+            link: None,
         }
     }
 }

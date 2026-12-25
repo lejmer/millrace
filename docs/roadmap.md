@@ -4,12 +4,10 @@
 [Language design](design/syntax.md) · [Framework axioms](design/axioms.md) ·
 [Performance](design/performance.md)
 
-**Next work — M4.1c.** M1–M3 established the Rust reference engine.
-[Edition 1](language/README.md) fixes the grammar and semantic rules
-before M4 implementation. Every implementation step is planned until its evidence
-appears in the [milestone register](implementation.md#milestones).
-This is a full implementation plan. It does not claim that a parser,
-general solver, native backend or graphical client is available today.
+**Next work — M8.1.** M1–M7 have exit demonstrations.
+[Edition 1](language/README.md) defines the language target. Use the
+[milestone register](implementation.md#milestones) and reviews for the
+implemented scope, reproduction commands and outstanding limits.
 
 The end-to-end target is a researcher who can author an economy, run it
 headlessly, explain an outcome, generate and falsify a hypothesis, change
@@ -144,6 +142,9 @@ for the missing data or must fail before publication.
 
 ## M7. Interconnected economies and resolution
 
+The [M7 review](reviews/m7.md) records the exit checks, supported
+[network contracts](design/network.md) and [costs](benchmarks/m7.md).
+
 **Exit demonstration.** Execute an economy of households, firms, lenders,
 funds and venues. Trace a liquidity shock through credit, orders,
 inventories, payments and aggregate outcomes.
@@ -200,6 +201,18 @@ contracts. A run with no client produces the same economic history.
 | M10.2 | Snapshot plus sequenced changes, scoped cursors, gap detection, reconnect, bounded queues and audit backpressure. Support pause, step, resume, branch and effective-time interventions. | Stall, disconnect and reconnect a client with pending events. Detect missing deltas, distinguish idle time and resume consistently. Reject stale commands. Record every accepted outcome-changing command and preserve required audit evidence. |
 | M10.3 | CLI and external client libraries for building, running, inspecting, comparing and exporting studies. Provide Python integration and extend the M4 language server with host-backed study inspection and navigation across historical revisions. | Run a study from another process, inspect all diagnostic outcomes, edit one declaration and resolve the new and historical use sites. No parser or UI dependency enters a numerical kernel. |
 | M10.4 | Visual authoring, graph inspection, timeline playback, result comparison and debugging through the host. Connect edits and generated hypotheses to the same semantic representation. | Round-trip Rust, text, generated and visual definitions. Regroup a graph, edit the venue guard, replay a divergence, and recover the same model identities and authorised evidence. Vary playback speed without changing simulated time or economic outcomes. |
+
+## UX1. Toolchain experience and output
+
+Start after M8–M10. Keep the language and engine milestones focused on
+correct execution and evidence. Reserve time here for several iterations
+on the complete workflow before release.
+
+| Step | Deliverable | Acceptance |
+| --- | --- | --- |
+| UX1.1 | Observe first use and expert use of authoring, checking, running, explaining, resuming and comparing studies. | Record concrete confusion, time to answers and mistakes on the funding, market and economy cases. |
+| UX1.2 | Iterate on terminology, defaults, navigation, diagnostics, tables, traces and display of units, time, identity and uncertainty across clients. | A reader can distinguish a generated delivery from an input, follow a fill to settlement, explain the first difference and identify the limits of a statistical claim without decoding Rust debug values. |
+| UX1.3 | Test revised workflows, accessibility, localization and large-output costs. Keep machine-readable output versioned and privileged details scoped. | Repeat the tasks, document remaining friction and verify stable scripts, replay, permissions and bounded rendering under slow consumers. |
 
 ## M11. Integrated release
 

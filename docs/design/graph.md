@@ -1,6 +1,6 @@
 # The executable economic graph
 
-**Design draft · v0.1** · [Framework axioms](axioms.md)
+[Framework axioms](axioms.md) · [Executable network contracts and limits](network.md)
 
 What changes when a buyer settles a trade? Two cash balances change, a claim
 is discharged and a notification may be sent. A recipient can copy the

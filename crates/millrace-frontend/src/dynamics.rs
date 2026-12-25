@@ -168,6 +168,10 @@ pub fn diagnostic(site: SourceSpan, f: millrace::dynamics::Failure, running: boo
         info.push_str(&format!(", route={i}"))
     }
 
+    if let Some(edge) = f.link {
+        info.push_str(&format!(", link={}, {} -> {}", edge.key, edge.source, edge.destination));
+    }
+
     if let Some(i) = f.delivery {
         info.push_str(&format!(", id={i}"))
     }

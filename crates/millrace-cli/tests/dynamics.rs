@@ -271,3 +271,48 @@ fn expiry_between_fill_and_posting_still_discharges_the_fund_trade() {
     assert_eq!(result["market"]["trades"][0]["settled"]["tick"], 7);
     assert_eq!(result["balances"], json!([2995190, 800, 10, 10000, 4000]));
 }
+
+#[test]
+fn source_kernel_result_crosses_a_checked_network_port_and_replays() {
+    let text = include_str!("../../../examples/dynamics/network.json");
+    let mut job: Value = serde_json::from_str(text).unwrap();
+    let full = successful(run(FILE, text, &["--through", "57720"]));
+    let records = full["trace"].as_array().unwrap();
+
+    let output = |route: u32| {
+        records
+            .iter()
+            .find(|r| r["route"] == route && r["outcome"]["Record"]["Real"].is_number())
+            .unwrap()
+    };
+
+    assert_eq!(output(0)["outcome"], output(1)["outcome"]);
+    assert_eq!(output(1)["at"]["tick"], 57301);
+
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("active.mrc");
+    let path = file.to_str().unwrap();
+
+    successful(run(
+        FILE,
+        text,
+        &[
+            "--through",
+            "57720",
+            "--pause-after",
+            "57300",
+            "0",
+            "--save",
+            path,
+        ],
+    ));
+
+    assert_eq!(full, successful(run(FILE, text, &["--through", "57720", "--resume", path])));
+    job["scenario"]["network"]["definitions"][0]["output"]["delay"] = json!(2);
+
+    assert!(
+        !run(FILE, &job.to_string(), &["--through", "57720", "--resume", path])
+            .status
+            .success()
+    );
+}

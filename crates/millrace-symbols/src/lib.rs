@@ -22,3 +22,5 @@ pub mod dynamics;
 pub mod market;
 
 mod payload;
+
+pub mod network;

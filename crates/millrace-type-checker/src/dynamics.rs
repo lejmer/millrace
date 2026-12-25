@@ -9,7 +9,7 @@ pub struct ValidatedScenario(ScenarioIr, Vec<millrace_core::InstanceId>, Vec<mil
 
 /// A flat temporary suffices for batch uniqueness. Sorting a copy keeps
 /// authored slots stable and releases the scratch before the next kind.
-fn require_distinct<T: Ord>(keys: impl Iterator<Item = T>) -> Result<(), Fault> {
+pub(super) fn require_distinct<T: Ord>(keys: impl Iterator<Item = T>) -> Result<(), Fault> {
     let mut keys: Vec<_> = keys.collect();
 
     keys.sort_unstable();
@@ -451,6 +451,10 @@ pub fn validate_scenario(mut s: ScenarioIr) -> Result<ValidatedScenario, Failure
                 require(writes.insert((event.at, slot)), Fault::Conflict)?;
             }
         }
+    }
+
+    if let Some(n) = &s.network {
+        crate::network::validate_network(&s, n)?;
     }
 
     Ok(ValidatedScenario(s, actors, routes))
