@@ -113,3 +113,24 @@ The CLI tests change wealth, add a third lot size, limit proof work,
 replay a false expectation and distinguish no eligible case from no
 support. A single paired trial showed no material time change. This
 probe excludes startup, binding, output formatting and editor latency.
+
+### Arm and phase isolation
+
+The first fix for a dormant treatment fault compiled the same selection
+twice for both arms. The review version interns the sorted root set and
+reuses workers within a run. It shares only the unchanged proof background.
+Static model requirements get separate specialisations. No trial value
+is reused between arms. Same release probe, 21 samples on the same host.
+
+| Study | Median µs before / isolated / shared | Shared p95 µs | Allocations before / isolated / shared | Shared allocated / retained bytes |
+| --- | ---: | ---: | ---: | ---: |
+| FirstBuyLot | 35.9 / 37.6 / 41.4 | 57.2 | 357 / 357 / 357 | 86264 / 1056 |
+| SufficientConditions | 86.8 / 92.6 / 92.6 | 115 | 558 / 561 / 564 | 158056 / 24224 |
+| LotSizeEffect | 53.6 / 95.1 / 58.0 | 67.4 | 534 / 1045 / 543 | 129094 / 2184 |
+| LargerLotsReduceDemand | 72.2 / 100.7 / 40.1 | 42.9 | 764 / 1141 / 402 | 87936 / 1888 |
+
+The old filter evaluated an extra treatment, so only compare the last
+two versions for equivalent demand. The small fixed cost on support
+search buys phase isolation. The purely symbolic path is unchanged.
+The paired fault and guard tests in `millrace-cli/tests/studies.rs`
+exercise exclusion, admission, independent arm reads and failed checks.

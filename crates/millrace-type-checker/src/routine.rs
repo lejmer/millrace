@@ -13,15 +13,21 @@ impl<'a> Checked<'a> {
 }
 pub fn check(p: &Routines) -> Result<Checked<'_>, Option<SourceSpan>> {
     for (_, id) in &p.roots {
-        if p.entries.get(*id).is_none_or(|f| f.parameters != 0) {
+        if p.entries.get(*id).is_none_or(|f| !f.parameters.is_empty()) {
             return Err(None);
         }
     }
     for f in &p.entries {
-        if f.parameters > f.slots.len() {
+        if f.parameters.len() > f.slots.len()
+            || !f
+                .parameters
+                .iter()
+                .zip(&f.slots)
+                .all(|((_, v, _), ty)| v == ty)
+        {
             return Err(None);
         }
-        let mut init = (0..f.parameters).collect();
+        let mut init = (0..f.parameters.len()).collect();
         if !block(p, f, &f.body, &mut init, &mut BTreeMap::new())? {
             return Err(f.body.last().map(|s| s.site));
         }
@@ -51,7 +57,7 @@ fn block(
                     Operation::Constant(i) => p
                         .entries
                         .get(*i)
-                        .is_some_and(|r| r.parameters == 0 && &r.result == t),
+                        .is_some_and(|r| r.parameters.is_empty() && &r.result == t),
                     Operation::Literal(Data::Callable(i)) => {
                         let Some(r) = p.entries.get(*i) else {
                             return Err(error);
@@ -59,9 +65,7 @@ fn block(
                         let Type::Callable(ps, out) = t else {
                             return Err(error);
                         };
-                        r.parameters == ps.len()
-                            && **out == r.result
-                            && ps.iter().zip(&r.slots).all(|((_, v, _), ty)| v == ty)
+                        &r.parameters == ps && **out == r.result
                     }
                     Operation::Literal(Data::Bool(_)) => *t == Type::Bool,
                     Operation::Literal(Data::Num(n)) => {
@@ -181,8 +185,19 @@ fn block(
                     if ty != read(i)? || ty != &Type::number(Domain::Int) {
                         return Err(error);
                     }
-                } else if !matches!(ty, Type::Sequence(_) | Type::Vector(..)) {
-                    return Err(error);
+                    if f.slots[*item] != *ty {
+                        return Err(error);
+                    }
+                } else {
+                    let (Type::Sequence(element)
+                    | Type::Vector(element, ..)
+                    | Type::Matrix(element, ..)) = ty
+                    else {
+                        return Err(error);
+                    };
+                    if **element != f.slots[*item] || matches!(&**element, Type::Pattern(_)) {
+                        return Err(error);
+                    }
                 }
                 let mut local = init.clone();
                 local.insert(*item);

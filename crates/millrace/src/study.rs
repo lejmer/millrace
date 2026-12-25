@@ -1,8 +1,8 @@
 //! Compile and run static, single-instance studies over the shared VM.
+mod demand;
 mod threshold;
 use crate::{
-    Backend, BoundModel, Cell, InputId, ModelProgram, PreparedActivation, Rational as Q, RootId,
-    validate_outputs,
+    Backend, BoundModel, Cell, InputId, ModelProgram, Rational as Q, RootId, validate_outputs,
 };
 use millrace_diagnostics::{DiagnosticCode as Code, Issue, IssueKind as E};
 use millrace_experiments::cases::Cases;
@@ -64,17 +64,6 @@ fn select<'m>(
     }
     let ids: Vec<RootId> = roots.into_iter().collect();
     ModelProgram::compile(model, &ids, study.site).map(Some)
-}
-fn evaluate(
-    case: &mut Case,
-    program: Option<&mut crate::activation::ActivationWorker<'_>>,
-) -> Result<(), Issue> {
-    if let Some(program) = program {
-        for arm in std::iter::once(&mut case.baseline).chain(case.treatment.as_mut()) {
-            arm.outputs.extend(program.evaluate(&arm.inputs)?)
-        }
-    }
-    Ok(())
 }
 fn warnings(model: &BoundModel, study: &Study, cases: &Cases) -> Result<Vec<Issue>, Issue> {
     let mut warnings = vec![];
@@ -141,7 +130,23 @@ pub fn check(
         .filter(|(k, _)| !cases.treatment.contains_key(k))
         .map(|(&k, &v)| (k, v))
         .collect();
-    if let Some(program) = selected(model, study)? {
+    if !study.requirements.is_empty()
+        && cases.count == 1
+        && cases.interval.is_none()
+        && !matches!(study.request, Request::Derive(_))
+    {
+        // Fixed study contracts can be discharged without enumerating a domain.
+        run(model, study, backend, Budget::default())?;
+    } else if study.requirements.iter().any(|o| o.mandatory) {
+        return Err(Issue::new(
+            study.site,
+            E::Existing(Code::UnprovenRequirement),
+            "",
+        ));
+    }
+    if study.filters.is_empty()
+        && let Some(program) = selected(model, study)?
+    {
         program.prepare_with_fixed(backend, &fixed)?;
     }
     warnings(model, study, &cases)
@@ -194,36 +199,9 @@ pub fn run(
     {
         return open(report);
     }
-    let guards = study
-        .requirements
-        .iter()
-        .chain(&study.filters)
-        .map(|test| select(model, study, reads(test).into_iter()))
-        .collect::<Result<Vec<_>, _>>()?;
-    let result = selected(model, study)?;
-    let fixed = cases
-        .fixed
-        .iter()
-        .filter(|(k, _)| !cases.treatment.contains_key(k))
-        .map(|(&k, &v)| (k, v))
-        .collect::<Inputs>();
-    let guards = guards
-        .iter()
-        .map(|p| {
-            p.as_ref()
-                .map(|plan| plan.prepare_with_fixed(backend, &fixed))
-                .transpose()
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    let result = result
-        .as_ref()
-        .map(|plan| plan.prepare_with_fixed(backend, &fixed))
-        .transpose()?;
-    let mut workers: Vec<_> = guards
-        .iter()
-        .map(|p| p.as_ref().map(PreparedActivation::worker))
-        .collect();
-    let mut worker = result.as_ref().map(PreparedActivation::worker);
+    let stages = demand::compile(model, study, &cases, backend)?;
+    let run = stages.prepare();
+    let mut workers = run.workers(study.guards.len());
     let mut labels = vec![];
     let mut exhaustive = true;
     for i in 0..cases.count {
@@ -278,27 +256,10 @@ pub fn run(
                     t
                 }),
             };
-            for (j, (test, program)) in study
-                .requirements
-                .iter()
-                .chain(&study.filters)
-                .zip(&mut workers)
-                .enumerate()
-            {
-                evaluate(&mut case, program.as_mut())?;
-                if !case.test(*test)? {
-                    if j < study.requirements.len() {
-                        return Err(Issue::new(
-                            test.site,
-                            E::Existing(Code::RequirementViolated),
-                            "",
-                        ));
-                    }
-                    report.excluded += 1;
-                    continue 'point;
-                }
+            if !run.evaluate(&mut case, &mut workers)? {
+                report.excluded += 1;
+                continue 'point;
             }
-            evaluate(&mut case, worker.as_mut())?;
             let yes = if let Some(target) = study.target {
                 case.test(target)?
             } else {

@@ -1,17 +1,27 @@
 use super::{
     Action, B, Builder, Checked, D, E, K, LocalSymbol, Node, Op, Slot, Statement, T, Token, expr,
-    is_expr, issue, marker, name,
+    is_expr, issue, marker, name, params,
 };
 use millrace_symbols::LocalScope;
 
 impl<'a> Builder<'_, 'a> {
     pub(super) fn obligations(&mut self, n: Node<'a>, post: bool) -> Checked<()> {
+        let mut guard_index = 0;
         for c in n
             .parts()
             .filter(|x| matches!(x.kind(), K::Guard | K::Contract))
         {
             let guard = if c.kind() == K::Guard {
-                Some(self.expect(expr(c)?, &T::Bool)?)
+                // F4 samples each guard in the entry environment, even for postconditions.
+                let slot = if post {
+                    self.guards[guard_index]
+                } else {
+                    let slot = self.expect(expr(c)?, &T::Bool)?;
+                    self.guards.push(slot);
+                    slot
+                };
+                guard_index += 1;
+                Some(slot)
             } else {
                 None
             };
@@ -31,6 +41,9 @@ impl<'a> Builder<'_, 'a> {
             }
             if let Some(test) = guard {
                 let yes = self.f.body.split_off(start);
+                if yes.is_empty() {
+                    continue;
+                }
                 self.push(
                     c,
                     Action::If {
@@ -46,15 +59,28 @@ impl<'a> Builder<'_, 'a> {
     pub(super) fn finish(&mut self, n: Node<'a>) -> Checked<()> {
         let result = self.f.result.clone();
         let slot = self.expect(n, &result)?;
-        self.scope.insert(
-            "result".into(),
-            LocalSymbol {
-                slot,
-                mutable: false,
-            },
-        );
-        self.obligations(self.inst.source, true)?;
-        self.scope.remove("result");
+        let source = self.inst.source;
+        if let Some(t) = source.child(K::Type) {
+            self.quantity(t, slot)?;
+        }
+        if source.parts().any(|c| {
+            c.kind() == K::Contract && marker(c, Token::Ensures)
+                || c.kind() == K::Guard && c.parts().any(|p| marker(p, Token::Ensures))
+        }) {
+            let previous = std::mem::take(&mut self.scope);
+            for (i, p) in params(source).enumerate() {
+                self.bind(p, i, false)?;
+            }
+            self.scope.insert(
+                "result".into(),
+                LocalSymbol {
+                    slot,
+                    mutable: false,
+                },
+            );
+            self.obligations(self.inst.source, true)?;
+            self.scope = previous;
+        }
         self.push(n, Action::Return(slot));
         Ok(())
     }
@@ -74,7 +100,9 @@ impl<'a> Builder<'_, 'a> {
                     let initial = expr(stmt)?;
                     let value = if let Some(t) = stmt.child(K::Type) {
                         let ty = self.resolve(t)?;
-                        self.expect(initial, &ty)?
+                        let v = self.expect(initial, &ty)?;
+                        self.quantity(t, v)?;
+                        v
                     } else {
                         self.value(initial, None)?
                     };
@@ -89,6 +117,9 @@ impl<'a> Builder<'_, 'a> {
                     } else {
                         value
                     };
+                    if mutable && let Some(annotation) = stmt.child(K::Type) {
+                        self.annotations.insert(slot, annotation);
+                    }
                     self.bind(stmt, slot, mutable)?;
                     added.push(name(stmt)?)
                 }
@@ -126,6 +157,9 @@ impl<'a> Builder<'_, 'a> {
                         let v = self.apply(stmt, op, &[dest, r])?;
                         self.coerce(stmt, v, &ty)?
                     };
+                    if let Some(&t) = self.annotations.get(&dest) {
+                        self.quantity(t, value)?;
+                    }
                     self.push(stmt, Action::Set(dest, Op::Copy(value)))
                 }
                 K::If => returns = self.branch(stmt)?,
@@ -196,9 +230,18 @@ impl<'a> Builder<'_, 'a> {
         Ok(())
     }
     pub(super) fn isolated(&mut self, scope: LocalScope, n: Node<'a>) -> Checked<()> {
+        let key = self.inst.symbol.clone();
+        if self.invariants.contains(&key) {
+            return Err(issue(n, E::Cycle));
+        }
+        if self.invariants.len() >= 64 {
+            return Err(issue(n, E::ResourceLimit));
+        }
+        self.invariants.push(key);
         let previous = std::mem::replace(&mut self.scope, scope);
         let r = self.obligations(n, false);
         self.scope = previous;
+        self.invariants.pop();
         r
     }
 }

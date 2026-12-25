@@ -65,6 +65,13 @@ pub enum Request {
     Counterexample,
     Prove,
 }
+#[derive(Clone, Copy, Debug)]
+pub struct Obligation {
+    pub guard: Option<usize>,
+    pub predicate: Test,
+    pub post: bool,
+    pub mandatory: bool,
+}
 #[derive(Debug)]
 pub struct Study {
     pub site: SourceSpan,
@@ -75,7 +82,8 @@ pub struct Study {
     pub records: Vec<(String, Read, SourceSpan)>,
     pub candidates: Vec<Candidate>,
     pub filters: Vec<Test>,
-    pub requirements: Vec<Test>,
+    pub guards: Vec<Test>,
+    pub requirements: Vec<Obligation>,
     pub target: Option<Test>,
     pub inclusions: Vec<(Symbol, SourceSpan)>,
     pub explain: bool,

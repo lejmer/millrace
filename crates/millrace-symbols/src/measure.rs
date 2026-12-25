@@ -72,7 +72,7 @@ pub enum Type {
     Pattern(Arc<[Type]>),
     Vector(Arc<Type>, Axis, bool),
     Matrix(Arc<Type>, Axis, Axis),
-    Callable(Arc<[(Arc<str>, Type, bool)]>, Arc<Type>),
+    Callable(Inputs, Arc<Type>),
     Unit(Basis),
     Axis(Axis),
 }
@@ -104,3 +104,5 @@ impl Type {
         }
     }
 }
+
+pub type Inputs = Arc<[(Arc<str>, Type, bool)]>;

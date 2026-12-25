@@ -82,6 +82,14 @@ fn labels_and_invariants() {
             .to_string(),
         "(10000, (3/4))"
     );
+    let zero = p.replace("[25, 30]", "[25, 0]");
+    assert_eq!(
+        files(&[d, &zero])
+            .evaluate("research.portfolio", "market_value")
+            .unwrap_err()
+            .kind,
+        IssueKind::Contract
+    );
     let wrong = p.replace(
         "const held: vector<Shares<Basket>, Basket>",
         "axis Reverse = {B,A}; const held: vector<Shares<Reverse>, Reverse>",
@@ -194,5 +202,116 @@ fn conformance_modules_keep_imported_obligations() {
                 "[(1/2, 0), (0, -1/2)]"
             )
         }
+    }
+}
+
+#[test]
+fn trapezoid_uses_the_supplied_integrand() {
+    // Integral of 2x on [0, 3]. Composite trapezoids are exact for affine functions.
+    let s = "func twice(pos x:rational)->rational = x+x;
+    func integrate(f:func(pos x:rational)->rational, n:int)->rational {
+        let h:rational=3/n;
+        let mut total:rational=0;
+        for i in 0..n { total += (f(i*h)+f((i+1)*h))*h/2; }
+        return total;
+    }
+    const answer:rational=integrate(f=twice,n=16);";
+    assert_eq!(value(s).unwrap(), "9");
+    assert_eq!(value(&s.replace("= x+x;", "{ return x+x; }")).unwrap(), "9");
+    for illegal in ["secret", "random()", "read_file()", "publish(x)"] {
+        assert!(value(&s.replace("= x+x;", &format!("= {illegal};"))).is_err());
+    }
+}
+
+#[test]
+fn validate_foreign_arguments_even_if_unused() {
+    let w = files(&[
+        "module m; func a(xs:[int],f:func(pos x:int)->int)->int = 1; func b(pos y:int)->int=y; func c(pos x:int)->int=x;",
+    ]);
+    let p = w.procedures("m", &|| false).unwrap().unwrap();
+    let mut vm = Machine::prepare(&p.as_ref().as_ref().unwrap().plan, Limits::default()).unwrap();
+    let args = |v, id| [Data::List(vec![v].into()), Data::Callable(id)];
+    let x = Data::Num(Number::Int(3));
+    for v in [
+        args(Data::Bool(true), 2),
+        args(x.clone(), 99),
+        args(x.clone(), 1),
+    ] {
+        assert!(vm.evaluate(0, &v).is_err());
+    }
+    assert_eq!(vm.evaluate(0, &args(x, 2)).unwrap().to_string(), "1");
+}
+
+#[test]
+fn guards_are_sampled_once_at_entry() {
+    let w = files(&[
+        r"module m; func checked(pos a:matrix<rational,1,1>,pos b:vector<rational,1>)->int
+        when((a\b)[0]>0){requires(true) ensures(result>0)} {return 1;}
+        const answer:int=checked([[1]],[1]);",
+    ]);
+    assert_eq!(
+        w.evaluate_with_evidence("m", "answer")
+            .unwrap()
+            .solves
+            .len(),
+        1
+    );
+    assert!(
+        value("func f()->int ensures(hidden>0){let hidden=1;return hidden;} const answer:int=f();")
+            .is_err()
+    );
+}
+
+#[test]
+fn resource_limits_discard_partial_evidence() {
+    let w = files(&[r"module m;func solve(pos n:int)->int{
+        let a:matrix<rational,1,1> = [[1]];
+        let b:vector<rational,1> = [1];
+        for i in 0..n {let x=a\b;}
+        return n;
+    }"]);
+    let p = w.procedures("m", &|| false).unwrap().unwrap();
+    let plan = &p.as_ref().as_ref().unwrap().plan;
+    for limits in [
+        Limits {
+            evidence_entries: 3,
+            ..Default::default()
+        },
+        Limits {
+            work: 2,
+            ..Default::default()
+        },
+    ] {
+        let mut vm = Machine::prepare(plan, limits).unwrap();
+        assert!(matches!(
+            vm.evaluate(0, &[Data::Num(Number::Int(2))])
+                .unwrap_err()
+                .cause,
+            Cause::Limit
+        ));
+        assert!(vm.evidence.is_empty());
+        vm.evaluate(0, &[Data::Num(Number::Int(1))]).unwrap();
+        assert_eq!(vm.evidence.len(), 1);
+    }
+}
+
+#[test]
+fn quantity_boundaries() {
+    for s in [
+        "const answer:Positive=0;",
+        "func f()->int {let mut x:Positive=2; x-=3; return x;} const answer:int=f();",
+        "const answer:vector<Positive,2> = [2,0];",
+        "const answer:matrix<Positive,1,2> = [[2,0]];",
+        "type Row { price:Positive; } const answer:Row=Row(price=0);",
+        "const answer:int=Positive(0);",
+        "func f(pos x:Positive)->int=1; const answer:int=f(0);",
+        "func f()->Positive=0;const answer:int=f();",
+        "alias Other=Positive; const answer:Other=0;",
+    ] {
+        assert_eq!(
+            value(&format!("qty Positive=int requires(value>0); {s}")),
+            Err(IssueKind::Contract),
+            "{s}"
+        );
     }
 }
