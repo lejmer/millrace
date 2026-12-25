@@ -1,0 +1,146 @@
+use crate::Workspace;
+use millrace_base::{Cancellation, Cancelled};
+use millrace_binder::{Index, routine::bind_routines};
+use millrace_compilation::procedure::{ProcedurePlan, compile_routines};
+use millrace_diagnostics::DiagnosticBag;
+use millrace_diagnostics::{Issue, IssueKind as E};
+use millrace_expression_ir::routine::{Data, Routines};
+use millrace_numerics::Fault;
+use millrace_numerics::Solution;
+use millrace_source::SourceSpan;
+use millrace_syntax::Kind as K;
+use millrace_vm::procedure::{Cause, Failure, Limits, Machine};
+use std::sync::Arc;
+pub type Procedures = Result<CheckedModule, Issue>;
+pub struct CheckedModule {
+    pub plan: ProcedurePlan,
+    pub warnings: DiagnosticBag,
+}
+pub struct Evaluation {
+    pub value: Data,
+    pub solves: Vec<(SourceSpan, Solution)>,
+}
+pub fn warnings(solves: &[(SourceSpan, Solution)]) -> impl Iterator<Item = Issue> + '_ {
+    solves.iter().filter(|(_, s)| s.warning).map(|(site, s)| {
+        Issue::new(
+            *site,
+            E::RankLoss,
+            format!("{} × {}, r = {}", s.shape.0, s.shape.1, s.rank),
+        )
+    })
+}
+fn failure(f: Failure, site: SourceSpan) -> Issue {
+    let code = match f.cause {
+        Cause::ConstantCycle => E::Cycle,
+        Cause::Static | Cause::Contract => E::Contract,
+        Cause::Limit | Cause::Numeric(Fault::Limit) => E::ResourceLimit,
+        Cause::Numeric(Fault::Accuracy | Fault::Rank | Fault::Column(_)) => E::Solver,
+        Cause::Numeric(_) => E::Domain,
+        Cause::Invalid => E::InvalidCall,
+    };
+    Issue::new(f.site.unwrap_or(site), code, "")
+}
+fn compile(ir: &Routines, site: SourceSpan) -> Result<ProcedurePlan, Issue> {
+    compile_routines(ir).map_err(|at| Issue::new(at.unwrap_or(site), E::TypeMismatch, ""))
+}
+pub(crate) fn evaluate(ir: &Routines, site: SourceSpan) -> Result<Data, Issue> {
+    run(ir, site).map(|result| result.value)
+}
+fn run(ir: &Routines, site: SourceSpan) -> Result<Evaluation, Issue> {
+    let plan = compile(ir, site)?;
+    let mut vm = Machine::prepare(&plan, Limits::default())
+        .ok_or_else(|| Issue::new(site, E::ResourceLimit, ""))?;
+    let value = vm
+        .evaluate(plan.roots[0].1, &[])
+        .map_err(|e| failure(e, site))?;
+    Ok(Evaluation {
+        value,
+        solves: vm.evidence,
+    })
+}
+fn check(index: &Index, module: &str) -> Procedures {
+    let tree = index.tree(module).expect("indexed module");
+    let site = tree.roots().next().unwrap().span();
+    let mut roots = vec![];
+    for id in index.modules[module]
+        .visible
+        .values()
+        .filter(|s| &*s.module == module)
+    {
+        let Some(n) = index.node(id) else { continue };
+        if matches!(n.kind(), K::Constant | K::Predicate | K::Function)
+            && n.child(K::GenericList).is_none()
+        {
+            roots.push(id.clone())
+        }
+    }
+    roots.sort_unstable();
+    roots.dedup();
+    let ir = bind_routines(index, &roots)?;
+    let plan = compile(&ir, site)?;
+    let mut reports = vec![];
+    if !plan.roots.is_empty() {
+        let mut vm = Machine::prepare(&plan, Limits::default())
+            .ok_or_else(|| Issue::new(site, E::ResourceLimit, ""))?;
+        for (_, i) in &plan.roots {
+            if index
+                .node(&roots[*i])
+                .is_some_and(|n| n.kind() == K::Constant)
+            {
+                vm.evaluate(*i, &[]).map_err(|e| failure(e, site))?;
+                reports.extend(warnings(&vm.evidence));
+            }
+        }
+    }
+    Ok(CheckedModule {
+        plan,
+        warnings: reports.into_iter().collect(),
+    })
+}
+impl Workspace {
+    pub fn procedures(
+        &self,
+        module: &str,
+        c: &dyn Cancellation,
+    ) -> Result<Option<Arc<Procedures>>, Cancelled> {
+        let index = self.index(c)?;
+        if !index.modules.contains_key(module) {
+            return Ok(None);
+        }
+        let answer = self
+            .procedures
+            .lock()
+            .unwrap()
+            .entry(module.to_owned())
+            .or_default()
+            .clone();
+        answer
+            .get(c, |stop| {
+                stop.check()?;
+                Ok(check(&index, module))
+            })
+            .map(Some)
+    }
+    pub fn evaluate(&self, module: &str, name: &str) -> Result<Data, Issue> {
+        self.evaluate_with_evidence(module, name).map(|e| e.value)
+    }
+    pub fn evaluate_with_evidence(&self, module: &str, name: &str) -> Result<Evaluation, Issue> {
+        let index = self.index(&|| false).unwrap();
+        let tree = index.tree(module).expect("indexed module");
+        let site = tree.roots().next().unwrap().span();
+        let id = index
+            .resolve(module, name)
+            .ok_or_else(|| Issue::new(site, E::Unknown, name))?;
+        let n = index
+            .node(&id)
+            .ok_or_else(|| Issue::new(site, E::Unknown, name))?;
+        if !matches!(n.kind(), K::Constant | K::Predicate | K::Function) {
+            return Err(Issue::new(n.significant_span(), E::InvalidCall, name));
+        }
+        let ir = bind_routines(&index, &[id])?;
+        if ir.roots.is_empty() {
+            return Err(Issue::new(n.significant_span(), E::InvalidCall, name));
+        }
+        run(&ir, n.significant_span())
+    }
+}

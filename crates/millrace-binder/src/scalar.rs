@@ -17,7 +17,12 @@ pub use millrace_model_ir::{BoundModel, Condition};
 #[derive(Clone)]
 struct Value(Arg, T);
 type Checked<V> = Result<V, Issue>;
+type Evaluate = fn(
+    &millrace_expression_ir::routine::Routines,
+    millrace_source::SourceSpan,
+) -> Checked<millrace_expression_ir::routine::Data>;
 struct Binder<'a> {
+    evaluate: Evaluate,
     types: Types<'a>,
     module: &'a str,
     model: BoundModel,
@@ -87,7 +92,12 @@ pub fn parse_number(text: &str, scale: i64) -> Option<Rational> {
         Rational::new(n, k).ok()
     }
 }
-pub fn bind_model<'a>(index: &'a Index, module: &'a str, name: &str) -> Checked<BoundModel> {
+pub fn bind_model<'a>(
+    index: &'a Index,
+    module: &'a str,
+    name: &str,
+    evaluate: Evaluate,
+) -> Checked<BoundModel> {
     let id = index.resolve(module, name).ok_or_else(|| {
         Issue::new(
             index
@@ -107,6 +117,7 @@ pub fn bind_model<'a>(index: &'a Index, module: &'a str, name: &str) -> Checked<
         return Err(issue(n, E::TypeMismatch));
     }
     let mut b = Binder {
+        evaluate,
         types: Types::new(index),
         module,
         model: BoundModel::default(),
@@ -438,6 +449,22 @@ impl<'a> Binder<'a> {
                                 .resolve(self.module, key)
                                 .and_then(|s| self.types.index.node(&s))
                                 .ok_or_else(|| issue(first, E::Unknown))?;
+                            if function.kind() == K::Function {
+                                use millrace_expression_ir::routine::Data;
+                                use millrace_numerics::Number;
+                                let ir =
+                                    crate::routine::closed(self.types.index, self.module, n, want)?;
+                                let scalar = match (self.evaluate)(&ir, n.significant_span())? {
+                                    Data::Num(Number::Int(i)) => Scalar::Integer(i),
+                                    Data::Num(Number::Ratio(q)) => Scalar::Ratio {
+                                        numerator: q.numerator(),
+                                        denominator: q.denominator(),
+                                    },
+                                    Data::Bool(v) => Scalar::Boolean(v),
+                                    _ => return Err(issue(n, E::Unsupported)),
+                                };
+                                return self.fixed(n, scalar, ir.entries[0].result.clone());
+                            }
                             if function.kind() != K::Predicate {
                                 return Err(issue(n, E::Unsupported));
                             }

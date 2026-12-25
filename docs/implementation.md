@@ -72,7 +72,7 @@ the portable optimisation boundary before scaling it in M9.
   subtraction, currency, contract, alias, incremental, package round trip
   and all 13 fund rows. The model path supports a subset of predicates,
   defaults, guarded preconditions and postconditions. `check` currently
-  validates module resolution and exact models. Passing this check alone
+  validates module resolution, constants, concrete functions and exact models. Passing this check alone
   does not certify every declaration, function, study or execution path.
 - **CLI boundary** — Clap owns typed command arguments, usage and help.
   `ModelProgram` selects outputs and checks. `PreparedActivation` reuses
@@ -81,6 +81,19 @@ the portable optimisation boundary before scaling it in M9.
   JSON Lines. Locations use one-based line and column and zero-based
   half-open UTF-8 byte ranges. Command usage errors exit 2, compiler and
   I/O errors exit 1. Check with `cargo test --release -p millrace-cli`.
+- **M4.5–4.6 and function contracts** — Named and positional calls,
+  defaults, higher-order functions, records, native arrays and generic
+  specialisations compile through typed routines and portable control flow.
+  The VM limits depth, loop work and instructions. It caches shared
+  constants during an evaluation. The CLI and editor surface rank loss.
+  `eval --evidence` prints the solve method, effective rank and squared
+  residual per column. See [measurements](benchmarks/m4-frontend.md#linear-algebra).
+  The model bridge currently evaluates closed procedure calls. Calls with
+  model-dependent arguments, general generic inference, static proof
+  through indirect calls, arbitrary nonorthogonal cutoff decisions and
+  correctly rounded transcendentals remain incomplete. The solver rejects
+  uncertified ranks. The array examples and exact reference cases run with
+  `cargo test --release -p millrace-numerics -p millrace-frontend -p millrace-cli`.
 - **M4.1b.1** — [Edition 1](language/README.md) now defines
   [type declarations](language/types.md), [structural units](language/quantities.md),
   aliases and re-exports, [native arrays](language/arrays.md) and

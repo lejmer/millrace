@@ -141,7 +141,24 @@ impl Server {
                 {
                     self.workspace = next;
                     let diagnostics = self.workspace.diagnostics(file, &|| false).unwrap();
-                    let reports:Vec<_>=diagnostics.iter().map(|d|json!({"range":range(&source,d.span.range()),"code":d.kind.code(),"severity":1,"source":"millrace","message":render(d,self.locale)})).collect();
+                    let reports: Vec<_> = diagnostics
+                        .iter()
+                        .map(|d| {
+                            use millrace_diagnostics::DiagnosticOutcome;
+                            let severity = match d.kind.outcome() {
+                                DiagnosticOutcome::Warning => 2,
+                                DiagnosticOutcome::OpenObligation => 3,
+                                _ => 1,
+                            };
+                            json!({
+                             "range":range(&source,d.span.range()),
+                             "code":d.kind.code(),
+                             "severity":severity,
+                             "source":"millrace",
+                             "message":render(d,self.locale)
+                            })
+                        })
+                        .collect();
                     send(
                         json!({"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":uri,"version":source.revision().revision,"diagnostics":reports}}),
                     )?

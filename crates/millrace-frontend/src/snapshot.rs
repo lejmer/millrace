@@ -3,10 +3,13 @@ use millrace_compilation::Query;
 use millrace_parser::{Parsed, reparse};
 use millrace_source::{SourceError, SourceSnapshot};
 use std::sync::Arc;
+type ProcedureQueries =
+    std::sync::Mutex<std::collections::BTreeMap<String, Arc<Query<crate::Procedures>>>>;
 #[derive(Default, Clone)]
 pub struct Workspace {
     files: Directory<Arc<Document>>,
     index: Arc<Query<millrace_binder::Index>>,
+    pub(crate) procedures: Arc<ProcedureQueries>,
 }
 struct Document {
     source: SourceSnapshot,
@@ -36,6 +39,7 @@ impl Workspace {
         let base = old.and_then(|d| d.parsed.cached());
         let mut next = self.clone();
         next.index = Arc::default();
+        next.procedures = Arc::default();
         next.files.insert(
             id,
             Arc::new(Document {
@@ -50,6 +54,7 @@ impl Workspace {
     pub fn remove(&self, id: u32) -> Self {
         let mut next = self.clone();
         next.index = Arc::default();
+        next.procedures = Arc::default();
         next.files.remove(id);
         next
     }
@@ -74,7 +79,14 @@ impl Workspace {
     }
 }
 
-use millrace_binder::{BoundModel, bind_model};
+use millrace_binder::BoundModel;
+pub fn bind_model(
+    index: &millrace_binder::Index,
+    module: &str,
+    name: &str,
+) -> Result<BoundModel, Issue> {
+    millrace_binder::bind_model(index, module, name, crate::procedure::evaluate)
+}
 use millrace_diagnostics::{DiagnosticBag, Issue};
 use std::sync::Weak;
 type ModelResult = Result<BoundModel, Issue>;
@@ -171,6 +183,19 @@ impl Workspace {
                 .keys()
                 .find(|m| index.tree(m).unwrap().source().revision().file == file)
         {
+            if let Some(result) = self.procedures(module, c)? {
+                match &*result {
+                    Ok(checked) => errors.extend(
+                        checked
+                            .warnings
+                            .iter()
+                            .filter(|e| e.span.source().file == file)
+                            .cloned(),
+                    ),
+                    Err(e) if e.span.source().file == file => errors.push(e.clone()),
+                    _ => {}
+                }
+            }
             for d in parsed
                 .tree
                 .roots()

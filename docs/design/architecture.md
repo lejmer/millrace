@@ -981,6 +981,14 @@ demand. The execution plan supplies stable observation identities for
 both paths. No comparison state enters the VM, journal or recipient
 handle.
 
+Pure callables share the Expression IR routine representation across frontends.
+Symbols own structural types and lexical scopes. The type checker validates
+typed operands and definite assignment. Execution lowering produces explicit
+jumps and bounded loop operations. The bytecode emitter, verifier and VM
+prepare these separately from register storage, call frames and solution
+evidence. The frontend coordinates constant evaluation via the same passes
+and VM. Closed calls in exact models contribute fixed inputs.
+
 ## AR08. Rust workspace boundaries
 
 Each component below owns its implementation from the first milestone
@@ -1011,7 +1019,7 @@ is prohibited. If ownership needs to change, revise this contract and the
 | `millrace-execution-ir` | Immutable numerical, calendar and settlement plans, structural checks, destinations and input contracts |
 | `millrace-lowering` | Execution lowering of a validated semantic selection, including observation and guard slots |
 | `millrace-compilation` | Compilation entry points and pass orchestration, typed memoisation and cancellation |
-| `millrace-numerics` | Checked exact rational primitives and arithmetic failures. Future numerical methods, solver kernels and convergence diagnostics. |
+| `millrace-numerics` | Checked integer, rational, real and complex arithmetic, typed strided arrays, contractions and reusable linear factors with rank and residual certificates. |
 | `millrace-backend` | Preparation and worker contracts, typed borrowed batch views, scratch requirements and kernel errors |
 | `millrace-bytecode` | Typed instructions, physical register layouts, immutable program tables and source maps |
 | `millrace-bytecode-emitter` | Guarded scheduling, typed instruction selection, liveness and physical register allocation |

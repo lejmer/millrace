@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+millrace-source.workspace = true
 millrace-core.workspace = true
 millrace-expression-ir.workspace = true
 millrace-symbols.workspace = true

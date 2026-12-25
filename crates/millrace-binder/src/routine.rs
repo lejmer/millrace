@@ -1,0 +1,314 @@
+//! Resolve one reachable set of callable specialisations into shared typed routines.
+mod body;
+mod call;
+mod expression;
+use crate::index::issue;
+use crate::{Index, Types};
+use millrace_diagnostics::{Issue, IssueKind as E};
+use millrace_expression_ir::routine::{
+    Action, Builtin as B, Data as V, Operation as Op, Routine, Routines, Slot, Statement,
+};
+use millrace_numerics::Number as N;
+use millrace_symbols::{Domain as D, LocalScope, LocalSymbol, Parameters, Symbol, Type as T};
+use millrace_syntax::{Kind as K, SyntaxNode as Node, TokenKind as Token};
+use millrace_type_checker::{assignable, intrinsic::result_type};
+use std::collections::BTreeMap as Map;
+
+type Checked<T> = Result<T, Issue>;
+fn is_expr(n: Node<'_>) -> bool {
+    matches!(
+        n.kind(),
+        K::Conditional
+            | K::Or
+            | K::And
+            | K::Compare
+            | K::Sum
+            | K::Product
+            | K::Unary
+            | K::Power
+            | K::Postfix
+    )
+}
+fn expr(n: Node<'_>) -> Checked<Node<'_>> {
+    n.parts()
+        .find(|p| is_expr(*p))
+        .ok_or_else(|| issue(n, E::Missing))
+}
+fn type_node(n: Node<'_>) -> Checked<Node<'_>> {
+    n.child(K::Type).ok_or_else(|| issue(n, E::Missing))
+}
+fn marker(n: Node<'_>, k: Token) -> bool {
+    n.parts().any(|t| t.token_kind() == Some(k))
+}
+fn params(n: Node<'_>) -> impl Iterator<Item = Node<'_>> {
+    n.child(K::Parameters)
+        .into_iter()
+        .flat_map(|x| x.parts())
+        .filter(|p| p.kind() == K::Parameter)
+}
+fn args(n: Node<'_>) -> impl Iterator<Item = Node<'_>> {
+    n.parts().filter(|a| a.kind() == K::Argument)
+}
+fn name(n: Node<'_>) -> Checked<&str> {
+    n.name()
+        .map(|t| t.text())
+        .ok_or_else(|| issue(n, E::Missing))
+}
+#[derive(Clone)]
+struct Instance<'a> {
+    source: Node<'a>,
+    symbol: Symbol,
+    env: Parameters,
+    signature: T,
+}
+struct World<'a> {
+    types: Types<'a>,
+    entries: Vec<Instance<'a>>,
+    intern: Map<(Symbol, Vec<T>), usize>,
+}
+impl<'a> World<'a> {
+    fn instance(&mut self, symbol: Symbol, mut actuals: Vec<T>, at: Node<'a>) -> Checked<usize> {
+        let n = self
+            .types
+            .index
+            .node(&symbol)
+            .ok_or_else(|| issue(at, E::Unknown))?;
+        let m = &symbol.module;
+        let env = self.types.parameters(m, n, &mut actuals)?;
+        let key = (symbol.clone(), actuals);
+        if let Some(i) = self.intern.get(&key) {
+            return Ok(*i);
+        }
+        if self.entries.len() >= 65536 {
+            return Err(issue(at, E::ResourceLimit));
+        }
+        let result = if n.kind() == K::Predicate {
+            T::Bool
+        } else {
+            self.types.resolve(m, type_node(n)?, &env)?
+        };
+        let mut inputs = vec![];
+        let mut named = false;
+        for p in params(n) {
+            let pos = marker(p, Token::Pos);
+            if pos && named {
+                return Err(issue(p, E::InvalidCall));
+            }
+            named |= !pos;
+            inputs.push((
+                name(p)?.into(),
+                self.types.resolve(m, type_node(p)?, &env)?,
+                pos,
+            ))
+        }
+        let signature = T::Callable(inputs.into(), result.into());
+        let i = self.entries.len();
+        self.entries.push(Instance {
+            source: n,
+            symbol,
+            env,
+            signature,
+        });
+        self.intern.insert(key, i);
+        Ok(i)
+    }
+}
+pub fn bind_routines(index: &Index, roots: &[Symbol]) -> Checked<Routines> {
+    let mut world = World {
+        types: Types::new(index),
+        entries: vec![],
+        intern: Map::new(),
+    };
+    let mut ir = Routines::default();
+    for root in roots {
+        let n = index.node(root).expect("roots from module index");
+        if !matches!(n.kind(), K::Constant | K::Predicate | K::Function) {
+            return Err(issue(n, E::InvalidCall));
+        }
+        let i = world.instance(root.clone(), vec![], n)?;
+        if matches!(&world.entries[i].signature,T::Callable(args,_) if args.is_empty()) {
+            ir.roots.push((root.qualified(), i))
+        }
+    }
+    finish_world(world, ir)
+}
+/// Build a zero-input entry for a closed subexpression of a model.
+/// Dependencies use the same specialisation table and VM as named functions.
+pub(crate) fn closed<'a>(
+    index: &'a Index,
+    module: &str,
+    n: Node<'a>,
+    want: Option<&T>,
+) -> Checked<Routines> {
+    let symbol = Symbol::local(module, "<expression>");
+    let mut world = World {
+        types: Types::new(index),
+        entries: vec![],
+        intern: Map::new(),
+    };
+    let inst = Instance {
+        source: n,
+        symbol,
+        env: Map::new(),
+        signature: T::Bool,
+    };
+    world.entries.push(inst.clone());
+    let f = Routine {
+        name: "<expression>".into(),
+        parameters: 0,
+        slots: vec![],
+        result: T::Bool,
+        body: vec![],
+    };
+    let mut b = Builder {
+        world: &mut world,
+        inst,
+        f,
+        scope: LocalScope::default(),
+        depth: 0,
+        known: Map::new(),
+    };
+    let slot = b.value(n, want)?;
+    b.f.result = b.ty(slot).clone();
+    b.push(n, Action::Return(slot));
+    let ir = Routines {
+        entries: vec![b.f],
+        roots: vec![("<expression>".to_string(), 0)],
+    };
+    finish_world(world, ir)
+}
+fn finish_world(mut world: World<'_>, mut ir: Routines) -> Checked<Routines> {
+    while ir.entries.len() < world.entries.len() {
+        let inst = world.entries[ir.entries.len()].clone();
+        let T::Callable(parameters, out) = &inst.signature else {
+            unreachable!()
+        };
+        let mut f = Routine {
+            name: inst.symbol.qualified().into(),
+            parameters: parameters.len(),
+            slots: vec![],
+            result: (**out).clone(),
+            body: vec![],
+        };
+        let mut scope = LocalScope::default();
+        for (i, (key, t, _)) in parameters.iter().enumerate() {
+            if scope.contains_key(&**key) {
+                return Err(issue(inst.source, E::Duplicate));
+            }
+            scope.insert(
+                key.to_string(),
+                LocalSymbol {
+                    slot: i,
+                    mutable: false,
+                },
+            );
+            f.slots.push(t.clone())
+        }
+        let n = inst.source;
+        let mut b = Builder {
+            world: &mut world,
+            inst,
+            f,
+            scope,
+            depth: 0,
+            known: Map::new(),
+        };
+        b.obligations(n, false)?;
+        if let Some(block) = n.child(K::Block) {
+            if !b.block(block)? {
+                return Err(issue(block, E::Missing));
+            }
+        } else {
+            b.finish(expr(n)?)?
+        }
+        ir.entries.push(b.f)
+    }
+    Ok(ir)
+}
+struct Builder<'w, 'a> {
+    world: &'w mut World<'a>,
+    inst: Instance<'a>,
+    f: Routine,
+    scope: LocalScope,
+    depth: usize,
+    known: Map<Slot, i64>,
+}
+impl<'a> Builder<'_, 'a> {
+    fn resolve(&mut self, n: Node<'a>) -> Checked<T> {
+        self.world
+            .types
+            .resolve(&self.inst.symbol.module, n, &self.inst.env)
+    }
+    fn ty(&self, i: Slot) -> &T {
+        &self.f.slots[i]
+    }
+    fn push(&mut self, n: Node<'a>, action: Action) {
+        self.f.body.push(Statement {
+            site: n.significant_span(),
+            action,
+        })
+    }
+    fn slot(&mut self, ty: T) -> Slot {
+        let i = self.f.slots.len();
+        self.f.slots.push(ty);
+        i
+    }
+    fn emit(&mut self, n: Node<'a>, ty: T, op: Op) -> Slot {
+        let dst = self.slot(ty);
+        if let Op::Literal(V::Num(N::Int(i))) = op {
+            self.known.insert(dst, i);
+        }
+        self.push(n, Action::Set(dst, op));
+        dst
+    }
+    fn apply(&mut self, n: Node<'a>, op: B, slots: &[Slot]) -> Checked<Slot> {
+        let fixed = slots.get(1).and_then(|i| self.known.get(i)).copied();
+        let args: Vec<_> = slots.iter().map(|&i| self.ty(i)).collect();
+        let t = result_type(op, &args, fixed).ok_or_else(|| issue(n, E::TypeMismatch))?;
+        let d = t.domain();
+        let out = self.emit(n, t, Op::Apply(op, slots.into(), d));
+        if self.ty(out) == &T::number(D::Int)
+            && let Some(&a) = self.known.get(&slots[0])
+        {
+            let value = millrace_type_checker::intrinsic::known_int(op, a, fixed);
+            if let Some(k) = value {
+                self.known.insert(out, k);
+            }
+        }
+        Ok(out)
+    }
+    fn coerce(&mut self, n: Node<'a>, i: Slot, t: &T) -> Checked<Slot> {
+        if !assignable(t, self.ty(i)) {
+            return Err(issue(n, E::TypeMismatch));
+        }
+        if matches!(
+            (t, self.ty(i)),
+            (T::Number(D::Rational, _), T::Number(D::Int, _))
+        ) {
+            self.apply(n, B::Widen, &[i])
+        } else if t != self.ty(i) {
+            Ok(self.emit(n, t.clone(), Op::Copy(i)))
+        } else {
+            Ok(i)
+        }
+    }
+    fn expect(&mut self, n: Node<'a>, ty: &T) -> Checked<Slot> {
+        let i = self.value(n, Some(ty))?;
+        self.coerce(n, i, ty)
+    }
+    fn symbol(&self, n: Node<'a>, key: &str) -> Checked<Symbol> {
+        self.world
+            .types
+            .index
+            .resolve(&self.inst.symbol.module, key)
+            .ok_or_else(|| issue(n, E::Unknown))
+    }
+    fn bind(&mut self, n: Node<'a>, slot: Slot, mutable: bool) -> Checked<()> {
+        let key = name(n)?;
+        if self.scope.contains_key(key) {
+            return Err(issue(n, E::Duplicate));
+        }
+        self.scope.insert(key.into(), LocalSymbol { slot, mutable });
+        Ok(())
+    }
+}

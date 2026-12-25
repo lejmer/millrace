@@ -1,0 +1,204 @@
+use super::{
+    Action, B, Builder, Checked, D, E, K, LocalSymbol, Node, Op, Slot, Statement, T, Token, expr,
+    is_expr, issue, marker, name,
+};
+use millrace_symbols::LocalScope;
+
+impl<'a> Builder<'_, 'a> {
+    pub(super) fn obligations(&mut self, n: Node<'a>, post: bool) -> Checked<()> {
+        for c in n
+            .parts()
+            .filter(|x| matches!(x.kind(), K::Guard | K::Contract))
+        {
+            let guard = if c.kind() == K::Guard {
+                Some(self.expect(expr(c)?, &T::Bool)?)
+            } else {
+                None
+            };
+            let start = self.f.body.len();
+            for clause in c
+                .parts()
+                .filter(|x| x.kind() == K::Contract)
+                .chain((c.kind() == K::Contract).then_some(c))
+            {
+                if marker(clause, Token::Ensures) != post {
+                    continue;
+                }
+                for e in clause.parts().filter(|x| is_expr(*x)) {
+                    let test = self.expect(e, &T::Bool)?;
+                    self.push(e, Action::Assert(test, marker(clause, Token::Static)))
+                }
+            }
+            if let Some(test) = guard {
+                let yes = self.f.body.split_off(start);
+                self.push(
+                    c,
+                    Action::If {
+                        test,
+                        yes,
+                        no: vec![],
+                    },
+                )
+            }
+        }
+        Ok(())
+    }
+    pub(super) fn finish(&mut self, n: Node<'a>) -> Checked<()> {
+        let result = self.f.result.clone();
+        let slot = self.expect(n, &result)?;
+        self.scope.insert(
+            "result".into(),
+            LocalSymbol {
+                slot,
+                mutable: false,
+            },
+        );
+        self.obligations(self.inst.source, true)?;
+        self.scope.remove("result");
+        self.push(n, Action::Return(slot));
+        Ok(())
+    }
+    pub(super) fn block(&mut self, block: Node<'a>) -> Checked<bool> {
+        let mut added = vec![];
+        let mut returns = false;
+        for stmt in block.parts().filter(|n| !n.kind().token()) {
+            if returns {
+                return Err(issue(stmt, E::Unexpected));
+            }
+            match stmt.kind() {
+                K::Return => {
+                    self.finish(expr(stmt)?)?;
+                    returns = true
+                }
+                K::Let => {
+                    let initial = expr(stmt)?;
+                    let value = if let Some(t) = stmt.child(K::Type) {
+                        let ty = self.resolve(t)?;
+                        self.expect(initial, &ty)?
+                    } else {
+                        self.value(initial, None)?
+                    };
+                    let mutable = marker(stmt, Token::Mut);
+                    let slot = if mutable
+                        || self
+                            .scope
+                            .values()
+                            .any(|local| local.slot == value && local.mutable)
+                    {
+                        self.emit(stmt, self.ty(value).clone(), Op::Copy(value))
+                    } else {
+                        value
+                    };
+                    self.bind(stmt, slot, mutable)?;
+                    added.push(name(stmt)?)
+                }
+                K::Assign => {
+                    let symbol = self
+                        .scope
+                        .get(name(stmt)?)
+                        .copied()
+                        .ok_or_else(|| issue(stmt, E::Unknown))?;
+                    if !symbol.mutable {
+                        return Err(issue(stmt, E::Inaccessible));
+                    }
+                    let dest = symbol.slot;
+                    let ty = self.ty(dest).clone();
+                    let op = stmt
+                        .parts()
+                        .nth(1)
+                        .and_then(|t| t.token_kind())
+                        .ok_or_else(|| issue(stmt, E::InvalidCall))?;
+                    let rhs = expr(stmt)?;
+                    let value = if op == Token::Assign {
+                        self.expect(rhs, &ty)?
+                    } else {
+                        let op = match op {
+                            Token::PlusAssign => B::Add,
+                            Token::MinusAssign => B::Sub,
+                            Token::StarAssign => B::Mul,
+                            Token::SlashAssign => B::Div,
+                            Token::AtAssign => B::Contract,
+                            Token::PowerAssign => B::Pow,
+                            Token::SolveAssign => B::Solve,
+                            _ => return Err(issue(stmt, E::InvalidCall)),
+                        };
+                        let r = self.value(rhs, matches!(op, B::Add | B::Sub).then_some(&ty))?;
+                        let v = self.apply(stmt, op, &[dest, r])?;
+                        self.coerce(stmt, v, &ty)?
+                    };
+                    self.push(stmt, Action::Set(dest, Op::Copy(value)))
+                }
+                K::If => returns = self.branch(stmt)?,
+                K::Loop => self.loop_body(stmt)?,
+                _ => return Err(issue(stmt, E::Unexpected)),
+            }
+        }
+        for k in added {
+            self.scope.remove(k);
+        }
+        Ok(returns)
+    }
+    fn branch(&mut self, n: Node<'a>) -> Checked<bool> {
+        let test = self.expect(expr(n)?, &T::Bool)?;
+        let mut arms = n.parts().filter(|x| matches!(x.kind(), K::Block | K::If));
+        let (yes, left) = self.arm(arms.next().unwrap())?;
+        let (no, right) = if let Some(b) = arms.next() {
+            self.arm(b)?
+        } else {
+            (vec![], false)
+        };
+        self.push(n, Action::If { test, yes, no });
+        Ok(left && right)
+    }
+    fn arm(&mut self, n: Node<'a>) -> Checked<(Vec<Statement>, bool)> {
+        let pos = self.f.body.len();
+        let returns = if n.kind() == K::If {
+            self.branch(n)?
+        } else {
+            self.block(n)?
+        };
+        Ok((self.f.body.split_off(pos), returns))
+    }
+    fn loop_body(&mut self, n: Node<'a>) -> Checked<()> {
+        let input = expr(n)?;
+        let (source, end, inclusive, ty) = if let Some(range) = n.child(K::Range) {
+            let int = T::number(D::Int);
+            let start = self.expect(input, &int)?;
+            let end = self.expect(expr(range)?, &int)?;
+            (start, Some(end), marker(range, Token::RangeInclusive), int)
+        } else {
+            let seq = self.value(input, None)?;
+            let ty = match self.ty(seq) {
+                T::Sequence(t) | T::Vector(t, _, _) if !matches!(&**t, T::Pattern(_)) => {
+                    (**t).clone()
+                }
+                _ => return Err(issue(n, E::TypeMismatch)),
+            };
+            (seq, None, false, ty)
+        };
+        let snapshot = |b: &mut Self, i: Slot| b.emit(n, b.ty(i).clone(), Op::Copy(i));
+        let source = snapshot(self, source);
+        let end = end.map(|i| snapshot(self, i));
+        let item = self.slot(ty);
+        self.bind(n, item, false)?;
+        let (body, _) = self.arm(n.child(K::Block).unwrap())?;
+        self.scope.remove(name(n)?);
+        self.push(
+            n,
+            Action::For {
+                item,
+                source,
+                end,
+                inclusive,
+                body,
+            },
+        );
+        Ok(())
+    }
+    pub(super) fn isolated(&mut self, scope: LocalScope, n: Node<'a>) -> Checked<()> {
+        let previous = std::mem::replace(&mut self.scope, scope);
+        let r = self.obligations(n, false);
+        self.scope = previous;
+        r
+    }
+}

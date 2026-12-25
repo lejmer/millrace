@@ -1,7 +1,8 @@
 use std::path::Path;
 use std::process::Command;
 fn run(text: &str, name: &str, args: &[&str]) -> Result<String, String> {
-    let path = std::env::temp_dir().join(format!("millrace-{}-{name}.mr", std::process::id()));
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join(format!("{name}.mr"));
     std::fs::write(&path, text).unwrap();
     let p = Command::new(env!("CARGO_BIN_EXE_millrace"))
         .arg("run")
@@ -10,7 +11,6 @@ fn run(text: &str, name: &str, args: &[&str]) -> Result<String, String> {
         .args(args)
         .output()
         .unwrap();
-    std::fs::remove_file(path).unwrap();
     if p.status.success() {
         Ok(String::from_utf8(p.stdout).unwrap())
     } else {
@@ -50,10 +50,21 @@ fn guards_and_faults() {
     assert!(
         run(s, "Example", &["--out=two"])
             .unwrap_err()
-            .contains("MR-R004")
+            .contains("MR-C005")
     );
     assert!(
         run(s, "Example", &["enabled=true"])
+            .unwrap_err()
+            .contains("MR-C006")
+    );
+    let dynamic = s.replace("param enabled: bool = false", "in enabled: bool");
+    assert!(
+        run(&dynamic, "Example", &["--out=two", "enabled=false"])
+            .unwrap_err()
+            .contains("MR-R004")
+    );
+    assert!(
+        run(&dynamic, "Example", &["enabled=true"])
             .unwrap_err()
             .contains("MR-R003")
     );
@@ -135,4 +146,27 @@ fn command_errors_and_renderers() {
             .unwrap_err()
             .contains('\u{1b}')
     );
+}
+#[test]
+fn example_and_rank_warning() {
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/language/examples");
+    let text = include_str!("../../../docs/language/examples/algorithms.mr");
+    assert_eq!(run(text, "Example", &[]).unwrap().trim(), "answer = 12");
+    assert!(
+        run(text, "Example", &["limit=0"])
+            .unwrap_err()
+            .contains("MR-C005")
+    );
+    let result = Command::new(env!("CARGO_BIN_EXE_millrace"))
+        .arg("eval")
+        .arg(examples.join("algebra.mr"))
+        .args(["estimate", "--evidence", "--diagnostic-format=json"])
+        .output()
+        .unwrap();
+    assert!(result.status.success());
+    let stdout = String::from_utf8(result.stdout).unwrap();
+    assert!(stdout.contains("[7/10, 7/10]") && stdout.contains("residual_squared[0] = 1/5"));
+    let json: serde_json::Value = serde_json::from_slice(&result.stderr).unwrap();
+    assert_eq!(json["code"], "MR-W003");
+    assert_eq!(json["severity"], "warning");
 }

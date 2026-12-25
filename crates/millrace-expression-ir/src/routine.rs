@@ -1,0 +1,162 @@
+//! Typed pure procedures shared by programmatic and text frontends.
+use millrace_numerics::{Array, Number};
+use millrace_source::SourceSpan;
+use millrace_symbols::{Domain, Type};
+use std::sync::Arc;
+#[derive(Clone, Debug)]
+pub enum Data {
+    Bool(bool),
+    Num(Number),
+    Array(Array),
+    List(Arc<[Data]>),
+    Record(Arc<[Data]>),
+    Callable(usize),
+}
+pub type Slot = usize;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Builtin {
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Pow,
+    Min,
+    Max,
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+    Neg,
+    Not,
+    Floor,
+    ToReal,
+    Widen,
+    Cartesian,
+    RealPart,
+    ImagPart,
+    Sqrt,
+    Exp,
+    Length,
+    Rows,
+    Cols,
+    Index,
+    Transpose,
+    Adjoint,
+    Conj,
+    Contract,
+    Dot,
+    Outer,
+    Solve,
+    Rank,
+    Inverse,
+    MatrixPower,
+}
+impl Builtin {
+    pub fn arity(self) -> usize {
+        use Builtin::{
+            Adjoint, Cols, Conj, Exp, Floor, ImagPart, Inverse, Length, Neg, Not, Rank, RealPart,
+            Rows, Sqrt, ToReal, Transpose, Widen,
+        };
+        if matches!(
+            self,
+            Neg | Not
+                | Floor
+                | ToReal
+                | Widen
+                | RealPart
+                | ImagPart
+                | Sqrt
+                | Exp
+                | Length
+                | Rows
+                | Cols
+                | Transpose
+                | Adjoint
+                | Conj
+                | Rank
+                | Inverse
+        ) {
+            1
+        } else {
+            2
+        }
+    }
+}
+#[derive(Clone, Debug)]
+pub enum Operation {
+    Literal(Data),
+    Copy(Slot),
+    Apply(Builtin, Box<[Slot]>, Option<Domain>),
+    Call {
+        callee: Slot,
+        arguments: Box<[Slot]>,
+    },
+    Constant(usize),
+    Sequence(Box<[Slot]>),
+    Record(Box<[Slot]>),
+    Array(millrace_numerics::Shape, Domain, Box<[Slot]>),
+    Field(Slot, usize),
+}
+#[derive(Clone, Debug)]
+pub enum Action {
+    Set(Slot, Operation),
+    Assert(Slot, bool),
+    Return(Slot),
+    If {
+        test: Slot,
+        yes: Vec<Statement>,
+        no: Vec<Statement>,
+    },
+    For {
+        item: Slot,
+        source: Slot,
+        end: Option<Slot>,
+        inclusive: bool,
+        body: Vec<Statement>,
+    },
+}
+#[derive(Clone, Debug)]
+pub struct Statement {
+    pub site: SourceSpan,
+    pub action: Action,
+}
+#[derive(Clone, Debug)]
+pub struct Routine {
+    pub name: Arc<str>,
+    pub parameters: usize,
+    pub slots: Vec<Type>,
+    pub result: Type,
+    pub body: Vec<Statement>,
+}
+#[derive(Clone, Debug, Default)]
+pub struct Routines {
+    pub entries: Vec<Routine>,
+    pub roots: Vec<(String, usize)>,
+}
+impl std::fmt::Display for Data {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Bool(b) => b.fmt(f),
+            Self::Num(n) => n.fmt(f),
+            Self::Array(a) => a.fmt(f),
+            Self::Callable(i) => write!(f, "<function {i}>"),
+            Self::List(seq) | Self::Record(seq) => {
+                let (l, r) = if matches!(self, Self::List(_)) {
+                    ("[", "]")
+                } else {
+                    ("(", ")")
+                };
+                f.write_str(l)?;
+                for (i, value) in seq.iter().enumerate() {
+                    if i != 0 {
+                        f.write_str(", ")?
+                    }
+                    value.fmt(f)?
+                }
+                f.write_str(r)
+            }
+        }
+    }
+}

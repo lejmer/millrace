@@ -11,3 +11,4 @@ pub use millrace_lowering::{
 pub use millrace_type_checker::{validate_schedule, validate_settlement};
 mod query;
 pub use query::{CancellationToken, Query};
+pub mod procedure;

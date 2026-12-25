@@ -36,8 +36,37 @@ impl Problem {
     }
 }
 pub type Result<T> = std::result::Result<T, Problem>;
-pub fn execute(w: &mut Workspace, command: Command, out: &mut impl Write) -> Result<()> {
+pub fn execute(w: &mut Workspace, command: Command, out: &mut impl Write) -> Result<DiagnosticBag> {
+    let mut reports = vec![];
     match command {
+        Command::Eval {
+            input,
+            name,
+            evidence,
+        } => {
+            load(w, paths(input))?;
+            let index = w.index(&|| false).unwrap();
+            let module = index
+                .modules
+                .keys()
+                .find(|m| index.tree(m).unwrap().source().revision().file == 0)
+                .expect("entry module indexed");
+            let result = w.evaluate_with_evidence(module, &name)?;
+            reports.extend(millrace_frontend::warnings(&result.solves));
+            writeln!(out, "{name} = {}", result.value)?;
+            if evidence {
+                for (_, solution) in result.solves {
+                    writeln!(
+                        out,
+                        "{:?} v1  {} × {}  rank = {}",
+                        solution.method, solution.shape.0, solution.shape.1, solution.rank
+                    )?;
+                    for (i, squared) in solution.residual_squared.iter().enumerate() {
+                        writeln!(out, "residual_squared[{i}] = {squared}")?
+                    }
+                }
+            }
+        }
         Command::Fmt { file } => {
             open(w, 0, &file)?;
             let parsed = w.parse(0, &|| false).unwrap().unwrap();
@@ -46,11 +75,11 @@ pub fn execute(w: &mut Workspace, command: Command, out: &mut impl Write) -> Res
         Command::Verify { package } => {
             let bytes = std::fs::read(&package).map_err(Problem::file(&package))?;
             *w = Workspace::load_package(&bytes).map_err(Problem::file(&package))?;
-            check(w, out)?;
+            check(w, out, &mut reports)?;
         }
         Command::Check { files } => {
             load(w, files)?;
-            check(w, out)?
+            check(w, out, &mut reports)?
         }
         Command::Package { input, destination } => {
             load(w, paths(input))?;
@@ -63,7 +92,7 @@ pub fn execute(w: &mut Workspace, command: Command, out: &mut impl Write) -> Res
         } => select(w, selection, Some(bindings), out)?,
     }
     out.flush()?;
-    Ok(())
+    Ok(reports.into_iter().collect())
 }
 fn paths(input: Input) -> impl Iterator<Item = PathBuf> {
     std::iter::once(input.file).chain(input.libraries)
@@ -177,10 +206,16 @@ pub(crate) fn backend() -> BytecodeBackend {
         instruction_limit: 1_000_000,
     }
 }
-fn check(w: &Workspace, out: &mut impl Write) -> Result<()> {
+fn check(w: &Workspace, out: &mut impl Write, reports: &mut Vec<Issue>) -> Result<()> {
     let index = w.index(&|| false).unwrap();
     let mut diagnostics = Vec::new();
     for module in index.modules.keys() {
+        if let Some(procs) = w.procedures(module, &|| false).unwrap() {
+            match &*procs {
+                Err(e) => diagnostics.push(e.clone()),
+                Ok(p) => reports.extend(p.warnings.iter().cloned()),
+            }
+        }
         for model in index
             .tree(module)
             .unwrap()
@@ -195,7 +230,8 @@ fn check(w: &Workspace, out: &mut impl Write) -> Result<()> {
                     return Ok(());
                 }
                 let plan = ModelProgram::compile(m, &roots, name.span())?;
-                plan.prepare(&backend()).map(|_| ())
+                plan.prepare_with_fixed(&backend(), &run::defaults(m))
+                    .map(|_| ())
             });
             if let Err(e) = result {
                 diagnostics.push(e)
@@ -205,6 +241,9 @@ fn check(w: &Workspace, out: &mut impl Write) -> Result<()> {
     if !diagnostics.is_empty() {
         return Err(Problem::Reports(diagnostics.into_iter().collect()));
     }
-    writeln!(out, "Checked imports and exact model outputs")?;
+    writeln!(
+        out,
+        "Checked imports, constants, functions and model outputs"
+    )?;
     Ok(())
 }

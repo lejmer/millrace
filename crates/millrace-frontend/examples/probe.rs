@@ -123,7 +123,7 @@ fn main() {
         .unwrap();
     let index = w.index(&|| false).unwrap();
     sample("bind-fund", || {
-        millrace_binder::bind_model(&index, "research.rebalancing", "RebalancingFund").unwrap()
+        millrace_frontend::bind_model(&index, "research.rebalancing", "RebalancingFund").unwrap()
     });
     sample("cached-fund", || {
         w.model("research.rebalancing", "RebalancingFund", &|| false)

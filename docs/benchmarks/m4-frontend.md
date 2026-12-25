@@ -67,3 +67,30 @@ The first build exposed a naming collision between the scheduling keyword
 and contraction symbol. `AtKeyword` and `At` have distinct identities.
 The lexer tests every terminal, and the parser tests contextual identifiers,
 retained token kinds, recovery, losslessness and cold/incremental parity.
+
+## Linear algebra
+
+Run `cargo run --release -p millrace-numerics --example linear` on x86-64
+Windows with the repository toolchain. The probe constructs a binary64
+lower bidiagonal matrix with diagonal 2 and subdiagonal 1, and a column
+of successive integers starting at 1. It checks cold and reused results
+and exact residuals for equality. Counts include allocator instrumentation.
+Times are per operation, averaged over 3 cold and 10 reused solves.
+The first implementation used Greville updates for this full-rank case.
+The second uses exact partial-pivot LU with a triangular norm bound
+for the cutoff. Rank-deficient and rectangular systems still use
+minimum-norm updates, with a separate orthogonal-column path.
+
+| Order | Cold before / after (µs) | Reused before / after (µs) | Cold allocations before / after | Cold allocated bytes before / after |
+| ---: | ---: | ---: | ---: | ---: |
+| 4 | 70.7 / 25.2 | 14.6 / 8.1 | 22 / 22 | 4720 / 4488 |
+| 16 | 3042 / 174 | 190 / 35.7 | 242 / 242 | 70384 / 69384 |
+| 64 | 518728 / 1982 | 3501 / 254 | 4212612 / 4844 | 86100080 / 1126888 |
+
+At 64, retained factor reuse allocated 14712 bytes per solve. Typed buffers
+now share the original vector. Construction allocated 32808 bytes instead
+of 65552. All 10000 transposes at each size allocated zero bytes.
+Contraction with the column took 0.66, 6.99 and 118 µs at increasing sizes.
+Dense coefficients, wide exact intermediates, peak RSS and parallel
+throughput require separate measurements. The zero pattern favours LU.
+The samples give no performance guarantee for general dense solves.

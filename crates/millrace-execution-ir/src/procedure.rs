@@ -1,0 +1,33 @@
+use millrace_expression_ir::routine::{Operation, Slot};
+use millrace_source::SourceSpan;
+use millrace_symbols::Type;
+use std::sync::Arc;
+#[derive(Debug)]
+pub struct ProcedurePlan {
+    pub routines: Vec<Procedure>,
+    pub roots: Vec<(String, usize)>,
+}
+#[derive(Debug)]
+pub struct Procedure {
+    pub name: Arc<str>,
+    pub parameters: usize,
+    pub slots: Vec<Type>,
+    pub result: Type,
+    pub steps: Vec<(SourceSpan, Step)>,
+}
+#[derive(Debug)]
+pub enum Step {
+    Set(Slot, Operation),
+    Assert(Slot, bool),
+    Return(Slot),
+    Unless(Slot, usize),
+    Jump(usize),
+    Iterate {
+        item: Slot,
+        source: Slot,
+        end: Option<Slot>,
+        inclusive: bool,
+        exit: usize,
+    },
+    Advance(usize),
+}
