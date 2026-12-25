@@ -258,6 +258,7 @@ dependencies = [
  "millrace-model",
  "millrace-model-ir",
  "millrace-numerics",
+ "millrace-optimizer",
  "millrace-protocol",
  "millrace-runtime",
  "millrace-storage",
@@ -505,6 +506,7 @@ dependencies = [
  "millrace-numerics",
  "millrace-parser",
  "millrace-source",
+ "millrace-symbols",
  "millrace-syntax",
  "millrace-vm",
  "sha2",
@@ -592,6 +594,17 @@ dependencies = [
  "num-rational",
  "num-traits",
  "stats_alloc",
+]
+
+[[package]]
+name = "millrace-optimizer"
+version = "0.1.0"
+dependencies = [
+ "millrace-core",
+ "millrace-execution-ir",
+ "millrace-expression-ir",
+ "millrace-numerics",
+ "millrace-symbols",
 ]
 
 [[package]]

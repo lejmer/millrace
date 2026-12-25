@@ -11,3 +11,4 @@ pub use derive::{
     DerivationRule, DerivationStep, OpenReason, OpenThreshold, ThresholdDerivation, ThresholdError,
     ThresholdQuery, derive_constrained_threshold, derive_threshold,
 };
+pub use facts::derive_affine;

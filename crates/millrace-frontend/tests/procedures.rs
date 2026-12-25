@@ -159,3 +159,40 @@ fn resource_failure_does_not_poison_next_call() {
     assert!(matches!(call(&mut vm, 4).unwrap_err().cause, Cause::Limit));
     assert_eq!(call(&mut vm, 3).unwrap().to_string(), "7");
 }
+#[test]
+fn conformance_modules_keep_imported_obligations() {
+    let cases = include_str!("../../../docs/language/conformance.md");
+    let declarations = include_str!("../../../docs/language/examples/declarations.mr");
+    let portfolio = include_str!("../../../docs/language/examples/portfolio.mr");
+    for block in cases.split("```mr\n").skip(1) {
+        let program = block.split_once("```").unwrap().0;
+        let first = program.lines().next().unwrap();
+        let Some(module) = first
+            .strip_prefix("module controls.")
+            .and_then(|s| s.strip_suffix(';'))
+        else {
+            continue;
+        };
+        let w = files(&[program, declarations, portfolio]);
+        let reports = w.diagnostics(1, &|| false).unwrap();
+        let invalid = matches!(
+            module,
+            "units" | "cycle" | "calls" | "invariants" | "forgery" | "contracts"
+        );
+        assert_eq!(reports.has_errors(), invalid, "{module}: {reports:?}");
+        if module == "invariants" {
+            let issue = reports.iter().next().unwrap();
+            assert_eq!(issue.kind, IssueKind::Contract);
+            assert_eq!(issue.span.source().file, 1);
+            assert_eq!(issue.related[0].source().file, 2);
+        }
+        if module == "complex_solve" {
+            assert_eq!(
+                w.evaluate("controls.complex_solve", "x")
+                    .unwrap()
+                    .to_string(),
+                "[(1/2, 0), (0, -1/2)]"
+            )
+        }
+    }
+}

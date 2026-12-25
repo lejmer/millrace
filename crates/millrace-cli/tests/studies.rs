@@ -101,3 +101,56 @@ fn closed_venue() {
     let true_only = finite.replace("{true,false}", "{true}");
     assert!(study(&true_only, "Claim").contains("Entailed"));
 }
+#[test]
+fn generation_and_package_are_exclusive() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("fund.mr");
+    let emitted = dir.path().join("selection.mr");
+    let package = dir.path().join("selection.pkg");
+    std::fs::write(&file, FUND).unwrap();
+    let cli = || Command::new(env!("CARGO_BIN_EXE_millrace"));
+    for name in ["FirstBuyLot", "LotSizeEffect"] {
+        let output = cli()
+            .arg("emit")
+            .arg(&file)
+            .arg(name)
+            .arg("--output")
+            .arg(&emitted)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.success(), name == "FirstBuyLot")
+    }
+    let generated = std::fs::read_to_string(&emitted).unwrap();
+    assert!(!generated.contains("LotSizeEffect"));
+    assert_eq!(study(&generated, "FirstBuyLot"), study(FUND, "FirstBuyLot"));
+    for first in [true, false] {
+        let result = cli()
+            .arg("package")
+            .arg(&emitted)
+            .arg(&package)
+            .output()
+            .unwrap();
+        assert_eq!(result.status.success(), first)
+    }
+    assert!(
+        cli()
+            .arg("verify")
+            .arg(&package)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+}
+#[test]
+fn contracts_precede_publication() {
+    let invalid = FUND.replace("0.40", "1.00");
+    let (ok, out, err) = invoke(&invalid, "FirstBuyLot", 128);
+    assert!(!ok && out.is_empty() && err.contains("MR-C005"));
+    let cancel = "module m; model A { in n: int; out y: int = n - n; } expt Change { model a: A; intervene a.n { baseline=1; treatment=2; } record a.y; }";
+    let (ok, out, err) = invoke(cancel, "Change", 128);
+    assert!(
+        ok && out.contains("0 -> 0") && err.contains("MR-W002"),
+        "{out} {err}"
+    );
+}

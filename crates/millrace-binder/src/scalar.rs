@@ -206,6 +206,13 @@ pub fn bind_model<'a>(
         b.invariant(d, v, None, Some(root))?;
         b.model.outputs.insert(key.to_owned(), (root, ty));
     }
+    let owner: std::sync::Arc<str> = id.qualified().into();
+    for (&name, value) in &b.values {
+        b.model.definitions.insert(
+            millrace_symbols::Symbol::local(owner.clone(), name),
+            value.0,
+        );
+    }
     b.contracts(n, None)?;
     for (key, d) in outputs {
         let root = b.model.outputs[key].0;

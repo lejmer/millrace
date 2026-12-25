@@ -1052,11 +1052,11 @@ consumer or dependency constraint before splitting another crate.
 | `millrace-messages` | Localisable message catalogue and diagnostic rendering for CLI and editor clients |
 | `millrace-syntax` | Lossless immutable green nodes and tokens, trivia, recovery structures and lazy typed red views |
 | `millrace-parser` | On-demand lexer, cursor, recursive descent, recovery and incremental reparsing |
-| `millrace-frontend` | Text query storage, parser and binder orchestration, source projection and formatting shared by CLI and editor |
+| `millrace-frontend` | Text query storage, parser and binder orchestration, source projection, single-study generation and formatting shared by CLI and editor |
 | `millrace-lsp` | Language Server Protocol adapter, document revisions, editor requests, cancellation and publication of current results |
 | `millrace-binder` | Collect source declarations, resolve names and imports into the scope tables owned by `millrace-symbols` and lower to semantic IR. Keep syntax ordinals and occurrence mappings here. |
 | `millrace-control-flow` | Reachability, control dependencies and path conditions |
-| `millrace-optimizer` | Portable plan analyses, justified transformations, specialisation and transformation origins |
+| `millrace-optimizer` | Plan-bound affine proposals from observations and verified sharing of identical pure steps. Semantic validation independently derives the relation against the original selection. |
 | `millrace-native` | Native adapter and target-specific compilation behind the backend contract |
 | `millrace-codegen` | Code generation work demonstrated to be common to backends |
 | `millrace-stochastic` | Driver realisations, coupling, refinement and stochastic integration |

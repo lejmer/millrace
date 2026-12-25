@@ -108,9 +108,24 @@ pub fn execute(w: &mut Workspace, command: Command, out: &mut impl Write) -> Res
             load(w, files)?;
             check(w, out, &mut reports)?
         }
+        Command::Emit {
+            input,
+            name,
+            output,
+        } => {
+            load(w, paths(input))?;
+            let generated = w.emit_study(&entry(w), &name)?;
+            if let Some(path) = output {
+                publish(&path, |f| f.write_all(generated.text.as_bytes()))
+                    .map_err(Problem::file(&path))?
+            } else {
+                out.write_all(generated.text.as_bytes())?
+            }
+        }
         Command::Package { input, destination } => {
             load(w, paths(input))?;
-            publish(w, &destination).map_err(Problem::file(&destination))?
+            publish(&destination, |file| w.emit_package(file))
+                .map_err(Problem::file(&destination))?
         }
         Command::Inspect(selection) => select(w, selection, None, out)?,
         Command::Run {
@@ -174,13 +189,16 @@ fn load(w: &mut Workspace, files: impl IntoIterator<Item = PathBuf>) -> Result<(
     }
     Ok(())
 }
-fn publish(w: &Workspace, path: &Path) -> io::Result<()> {
+fn publish(
+    path: &Path,
+    write: impl FnOnce(&mut std::fs::File) -> io::Result<()>,
+) -> io::Result<()> {
     let parent = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let mut stage = tempfile::NamedTempFile::new_in(parent)?;
-    w.emit_package(stage.as_file_mut())?;
+    write(stage.as_file_mut())?;
     stage.as_file().sync_all()?;
     stage.persist_noclobber(path)?;
     Ok(())

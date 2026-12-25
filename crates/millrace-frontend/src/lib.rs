@@ -7,3 +7,5 @@ mod package;
 mod procedure;
 pub use procedure::{CheckedModule, Evaluation, Procedures, warnings};
 pub use snapshot::BoundStudy;
+mod generate;
+pub use generate::{Generated, Origin};

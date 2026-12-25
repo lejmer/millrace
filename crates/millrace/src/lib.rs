@@ -123,4 +123,5 @@ pub use millrace_runtime::Cell;
 pub use millrace_vm::procedure::{
     Cause as ProcedureCause, Failure as ProcedureFailure, Limits, Machine,
 };
+pub mod optimization;
 pub mod study;

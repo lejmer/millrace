@@ -110,6 +110,21 @@ the portable optimisation boundary before scaling it in M9.
   path currently handles one static instance, simple comparisons and
   one rational interval. Multiple instances, arbitrary case expressions,
   sampling and trajectory studies are outside this path.
+- **M4.9, projection and verification** — `emit` projects one study and
+  its module background with original spans, reparses and checks it
+  before exclusive publication. Snapshot queries cache study and diagnostic
+  results. Qualified symbols identify definitions across revisions, while
+  local execution indices remain snapshot-specific. The
+  [feedback controls](../crates/millrace-frontend/tests/feedback.rs) compare
+  generated and original bindings, verify an incremental venue edit against
+  a cold build and rederive an affine plan conjecture on the semantic graph
+  after a wealth edit. [Rewrite verification](../crates/millrace-optimizer)
+  permits sharing identical pure steps with identical origins. It checks
+  demand, branch and operand order, and declines plans with attached
+  requirements or observation protocols. The verified plan is opt-in.
+  The current emitter uses source-backed modules. General synthesis of
+  arbitrarily authored IR and revision migration across package editions
+  remain separate work.
 - **M4.1b.1** — [Edition 1](language/README.md) now defines
   [type declarations](language/types.md), [structural units](language/quantities.md),
   aliases and re-exports, [native arrays](language/arrays.md) and

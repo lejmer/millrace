@@ -9,6 +9,7 @@ use millrace_symbols::{ModuleScopes, Scope, Symbol};
 #[derive(Default, Debug)]
 pub struct Index {
     pub modules: ModuleScopes,
+    reverse: Map<String, Vec<String>>,
     declarations: Map<String, Map<Arc<str>, usize>>,
     pub diagnostics: DiagnosticBag,
     trees: Map<String, SyntaxTree>,
@@ -106,20 +107,40 @@ impl Index {
             pending.remove(&m);
             this.imports(&m, &mut errors);
             this.aliases(&m, &mut errors);
-            for name in clients.remove(&m).unwrap_or_default() {
-                let count = pending.get_mut(&name).unwrap();
+            for name in clients.get(&m).into_iter().flatten() {
+                let count = pending.get_mut(name).unwrap();
                 *count -= 1;
                 if *count == 0 {
-                    ready.push(name)
+                    ready.push(name.clone())
                 }
             }
         }
         for m in pending.keys() {
             errors.push(issue(this.trees[m].roots().next().unwrap(), E::Cycle))
         }
+        this.reverse = clients;
         this.local_links(&mut errors, stop)?;
         this.diagnostics = errors.into_iter().collect();
         Ok(this)
+    }
+    pub fn dependents(&self, file: u32) -> Set<u32> {
+        let mut files = Set::new();
+        let Some((module, _)) = self
+            .trees
+            .iter()
+            .find(|(_, t)| t.source().revision().file == file)
+        else {
+            return files;
+        };
+        let mut pending = vec![module];
+        while let Some(m) = pending.pop() {
+            if !files.insert(self.trees[m].source().revision().file) {
+                continue;
+            }
+            pending.extend(self.reverse.get(m).into_iter().flatten());
+        }
+        files.remove(&file);
+        files
     }
     pub fn tree(&self, m: &str) -> Option<&SyntaxTree> {
         self.trees.get(m)

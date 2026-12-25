@@ -82,6 +82,24 @@ try:
     assert receive()["error"]["code"] == -32800
     send("textDocument/didClose", doc)
     assert not receive()["params"]["diagnostics"]
+    lib = "file:///limits.mr"
+    client = "file:///client.mr"
+    provider = "module limits; export type P = rational requires(value <= 1);"
+    consumer = "module client; using limits; const p: P = P(0.75);"
+    for path, text in [(lib, provider), (client, consumer)]:
+        send("textDocument/didOpen", dict(textDocument=dict(uri=path, version=1, text=text)))
+        assert not receive()["params"]["diagnostics"]
+    for version, text in [(2, provider.replace("<= 1", "<= 0.5")), (3, provider)]:
+        send("textDocument/didChange", dict(textDocument=dict(uri=lib, version=version),
+                                            contentChanges=[dict(text=text)]))
+        changes = [receive()["params"] for _ in range(2)]
+        consumers = next(x for x in changes if x["uri"] == client)
+        assert consumers["version"] == 1
+        if version == 2:
+            d = consumers["diagnostics"][0]
+            assert d["code"] == "MR-B008" and d["relatedInformation"][0]["location"]["uri"] == lib
+        else:
+            assert not consumers["diagnostics"]
     send("shutdown", {}, 6)
     assert receive()["result"] is None
     send("exit", {})
