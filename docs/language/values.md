@@ -14,30 +14,19 @@ are no implicit user conversions or user-defined operator overloads.
 | `bool` | Exactly `true` and `false`. No numeric truth conversion. |
 | `int`, `rational`, `real` | Dimensionless signed integer, exact fraction and finite binary64. |
 | `complex`, `complex<D>` | An ordered pair of components of the same domain `D`, where `D` is `real` by default or `rational`. |
-| `Money<C>`, `Price<C,A>`, `CostPerLot<C,A>` | Amount, amount per share, amount per lot. Default domain `rational`. |
-| `Shares<A>`, `Lots<A>`, `SharesPerLot<A>` | Instrument quantities. Default domain `int`. A supplied lot size must be a positive integer. |
-| `Account<C>` | Opaque ledger account identity with currency `C`. |
-| Named event type | Immutable record with exactly the declared named fields. |
+| `D[U]`, `qty` | Ordered numeric domain with a unit map under [Q1–Q4](quantities.md). |
+| `type`, `opaque type` | Nominal wrapper, immutable record or provider-issued handle under [T1–T3](types.md). |
+| Named event type | Immutable occurrence payload with exactly the declared named fields. |
 | `[T]` | Finite immutable homogeneous sequence indexed by `int` from zero. |
+| `vector<T, N>`, `matrix<T, M, N>` | Native arrays with shape and optional labelled axes under [A1–A5](arrays.md). |
 | `func(pos x: T, y: U) -> V` | Pure callable with ordered types, argument names, positional flags and result type. |
 
-`C` denotes a currency declaration and `A` an asset declaration. Distinct
-identities are incompatible even if their names or prices coincide.
-A quantity constructor accepts an additional final domain argument
-`int`, `rational` or `real`, for example `Lots<EquityB, rational>`.
-`SharesPerLot` permits only `int`. A type resulting from arithmetic
-retains its computed domain even when the constructor has a different
-default. Complex numbers are dimensionless. Constrain sequences to finite
-lengths representable by `int`. Reject circular by-value field layouts.
-Account IDs and event records cannot be forged from numbers.
-
-`currency SEK;` declares two decimal places. `currency JPY(0);` declares
-none. The scale must be an integer from 0 through 18. Currency-bearing
-literals use major units. Multiply their exact mathematical magnitude by
-10 raised to the scale **once** at the literal boundary. All subsequent
-arithmetic and external minor-unit bindings use the resulting minor units.
-A rational quantity can retain fractions of a minor unit. A ledger transfer
-must be representable as whole minor units. No implicit settlement rounding.
+Aliases expand under [L2](source.md#l2-modules-and-external-names).
+Generic applications obey T4. Complex numbers are dimensionless.
+Sequence lengths must fit nonnegative `int`. Reject circular by-value
+layouts. The [standard economic vocabulary](quantities.md#q4-standard-economic-vocabulary)
+uses ordinary declarations. A `Money<SEK>` literal with scale two is in
+major units. Q3 converts it once to minor units before arithmetic.
 
 ## V2. Literals and inference
 
@@ -47,7 +36,7 @@ after the dot. It has no intermediate floating-point value. A signed
 literal admits the minimum signed integer as one value. A Boolean literal
 has type `bool`. A string is metadata only.
 
-1. An annotation, binding destination, parameter, assignment, domain
+1. An annotation, binding destination, parameter, assignment, constructor field, domain
    element or return type supplies an expected type. A numeric literal
    inherits a compatible numeric expectation including its unit. Without
    one an integer literal is `int` and a decimal is `rational`. Reject a
@@ -85,10 +74,10 @@ before flooring. `0.004` in a rational binding is exactly `1 / 250`.
 
 ## V3. Operator signatures
 
-Use the following rules after literal inference. In the table, `U` and `V`
-include their economic identities. Ordered quantities have integer,
-rational or real domains. No operation on an account, event, sequence or
-callable is permitted unless specified here or in the call and field rules.
+Use the following rules after literal inference. Ordered quantities have integer,
+rational or real domains. The following table covers scalars and
+control expressions. T1–T3 extend equality. A1–A5 and S6–S9 define
+arrays and linear systems. All other signatures are invalid.
 
 | Expression | Type and evaluation |
 | --- | --- |
@@ -98,34 +87,27 @@ callable is permitted unless specified here or in the call and field rules.
 | `if p then x else y` | Boolean condition and a common branch type under V2. Evaluate `p` then exactly the chosen branch. |
 | `x + y`, `x - y` | Same numeric type, including unit and domain. Preserve type. |
 | `x * y`, `x / y` | Use the unit rules below. Two integers multiply to an integer. Other exact products and every exact division produce rational components. Two reals give a real. |
-| `==`, `!=` | Same numeric type, two Booleans or two account IDs of the same currency. Compare values, both complex components or identity respectively. |
+| `==`, `!=` | Same numeric type or two Booleans. Compare values, including both complex components. |
 | `<`, `<=`, `>`, `>=` | Identical ordered types. Return Boolean. No tolerance. |
 | `xs[i]` | Sequence and dimensionless `int`. Require `0 <= i < length(xs)`. Yield element `i` or fail. |
 | `p.field` | A declared visible member, with its declared type. A missing field or forbidden read is a binding error. |
 
-Comparisons never chain. Repeated operations at one binary precedence
-level group left to right. Prefix operators group right to left. The
+Comparisons never chain. Binary operations group left to right except
+right-associative `^`. Prefix operators group right to left. The
 grammar gives `if` the widest extent. Outside short-circuiting, evaluate
 operands, sequence items and postfix operations in written order. Failure
 stops evaluation. Each operand occurrence is a distinct use even if it
 references shared work.
 
-**Units.** Dimensionless scalar multiplication on either side preserves
-the other unit. Dividing by a scalar preserves the numerator unit. Dividing
-equal units yields a scalar. The remaining signatures are exhaustive.
-Products permit swapped operands. Quotients have the indicated direction.
+**Units.** Use [Q1](quantities.md#q1-dimensions-and-normal-forms) for
+all products and quotients. The [finance declarations](examples/finance.mr)
+are examples of this general rule. Scalar complex arithmetic is defined
+by V4 and V6.
 
-| Product | Unit | Quotient | Unit |
-| --- | --- | --- | --- |
-| `Price<C,A> * Shares<A>` | `Money<C>` | `Money<C> / Price<C,A>` | `Shares<A>` |
-| `Price<C,A> * SharesPerLot<A>` | `CostPerLot<C,A>` | `Money<C> / CostPerLot<C,A>` | `Lots<A>` |
-| `Lots<A> * SharesPerLot<A>` | `Shares<A>` | `Shares<A> / SharesPerLot<A>` | `Lots<A>` |
-| `CostPerLot<C,A> * Lots<A>` | `Money<C>` | | |
-
-Arithmetic on complex values requires two identical complex types.
-For exact integer and rational quantities only `*` and `/` perform
-mixed-domain numeric arithmetic. For real quantities both domains must
-be real. Convert deliberately at a boundary. No operation silently
+Binary arithmetic on complex values requires identical complex types except for integer powers.
+Among `+`, `-`, `*` and `/`, only multiplication and division permit
+mixed exact domains. A real operand requires a real peer under these
+four operations. V6 governs powers. Convert deliberately at a boundary. No operation silently
 changes asset, currency, clock or lot grid.
 
 ## V4. Numerical results and faults
@@ -149,8 +131,8 @@ changes asset, currency, clock or lot grid.
   components left to right with the rules above, including intermediate
   failures. Complex ordering, extrema and floor are invalid.
 - Check external representations, unit identities, bounds and access
-  before using an input, even on a dormant path. A supplied price must be
-  positive and a supplied lot size a positive integer. Apply these checks
+  before using an input, even on a dormant path. Enforce T2 and Q2.
+  In `std.finance` supplied prices and lot sizes must be positive. Apply these checks
   also to defaults, bindings and interventions. Signed differences of
   two prices or lot sizes can be zero or negative. Arithmetic domain
   checks inside expressions follow demand. Reject a statically established
@@ -161,20 +143,23 @@ changes asset, currency, clock or lot grid.
 
 All arguments below are positional and may also be named using the labels
 shown. The operations are pure. A violated value-domain condition follows
-V4. No implicit broadcast, unit conversion or element-wise collection
-arithmetic is defined.
+V4. A1–A5 define the array built-ins and their labels. S9 defines
+`rank` and `inverse`. No implicit broadcast or unit conversion is defined.
 
 | Call | Rule |
 | --- | --- |
 | `max(x, y)`, `min(x, y)` | Identical ordered types. Return the greater or lesser operand respectively, selecting the first on equality. |
 | `floor(x)` | Ordered quantity to integer of the same unit, rounded towards negative infinity. Reject an out-of-range result. |
-| `length(xs)` | Number of sequence elements as `int`. |
+| `length(xs)` | Number of sequence or vector elements as `int`. |
 | `to_real(x)` | Integer or rational to correctly rounded binary64 of the same unit, where permitted by V1. |
 | `cartesian(x, y)` | Two rational or two real scalars to the corresponding complex domain. |
 | `real_part(z)`, `imag_part(z)` | Component of a complex value in its declared domain. |
-| `sqrt(x)` | Nonnegative real scalar to correctly rounded real square root. |
+| `sqrt(x)` | Nonnegative real-domain scalar with even unit powers. Correctly rounded square root with halved powers. |
+| `exp(x)` | Dimensionless real exponential, correctly rounded to binary64. |
 
-Resolve these signatures after argument binding. `sqrt` expects `real`.
+The constant `pi` is the nearest-even binary64 value of π. Resolve
+these signatures after argument binding. `sqrt` and `exp` expect real
+literals. A typed argument to `sqrt` may carry units as above.
 For `cartesian` use the expected complex component domain when available,
 otherwise the domain of a typed component. Two literal components default
 to `rational`. A scalar literal checked as a complex value is invalid.
@@ -182,5 +167,54 @@ Only `cartesian` constructs a complex value from scalars. Predefined
 polymorphic operations must be called directly. To pass one as a callable
 value, supply a function with a concrete signature.
 
-Other named operations require a module declaration or a pinned export.
+Array operations use positional arguments with the names in A3–A5
+and S9 as labels. Other operations require a declaration or pinned export.
 An implementation may provide libraries without introducing new syntax.
+
+## V6. Binding and exponentiation
+
+| Tightest first | Grouping |
+| --- | --- |
+| Calls, projections, `::` specialisation, indexing, postfix `'` | Left to right |
+| `^` | Right to left. The right operand admits prefix operators. |
+| Prefix `-` and `!` | Right to left |
+| `*`, `/`, `@`, `\` | Left to right |
+| `+`, `-` | Left to right |
+| Equality and order comparisons | One only |
+| Conjunction, then disjunction | Left to right within each level, short circuit |
+| `if ... then ... else ...` | Widest extent |
+
+`2 ^ 3 ^ 2` gives 512, `-2 ^ 2` gives −4, `(-2) ^ 2` gives 4 and
+`2 ^ -3` gives the rational 1/8. A sign on the base of a power is
+outside the power unless parenthesised. The signed-minimum literal
+exception in V2 applies only when the sign directly forms that literal.
+Assignments are statements under F2.
+
+- For a dimensionless `int` exponent, accept any numeric base. An
+  integer base yields `int` only for a statically nonnegative constant
+  exponent, otherwise `rational`. Determine constant status from literals,
+  declared constants, constant parameters and pure operations on these,
+  without using runtime guards. Other bases keep their domain. Apply Q3
+  to units. Evaluate base then exponent once, even at exponent zero.
+- For negative exponents take the reciprocal first using V4 in the
+  result domain. A zero base fails here. Use the mathematical absolute
+  exponent, including for the minimum integer. At zero return the typed
+  multiplicative identity, so `0 ^ 0` is one. At one return the promoted
+  base. Otherwise compute the half power at the integer quotient by two
+  once, square it, then multiply by the base on the right for odd powers.
+  Apply V4 after each operation, including for complex components.
+- For a dimensionless real exponent require a dimensionless real base.
+  An integer literal exponent keeps its integer type even with a real
+  base. A decimal literal exponent on a real base is real. For a typed
+  real exponent use the correctly rounded mathematical scalar power.
+  Require a nonnegative base unless the exponent is integral. Return
+  one for either zero exponent, fail on zero to a negative exponent and
+  preserve negative zero only for odd positive integral powers of −0.
+  Reject non-finite results. Exact fractional exponents require explicit
+  conversion or a defined root operation.
+- An array base and a scalar exponent apply the same power to each entry,
+  preserving axes. An array exponent requires a matching array base and
+  operates pairwise. Require a common output domain and, for dimensioned
+  entries, a single compile-time integer scalar exponent. Treat array
+  integer exponents as dynamic for result typing. Use `matrix_power` for
+  repeated contraction. Other power signatures are invalid.

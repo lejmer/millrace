@@ -1055,6 +1055,24 @@ consumer or dependency constraint before splitting another crate.
 | `millrace-cli` | Command-line operations through the same public contracts |
 | `millrace-host` | External sessions, authority, transport and control through the versioned protocol |
 
+### Edition 1 types and linear algebra
+
+Symbols own nominal declarations, generic parameters, canonical unit maps,
+scalar domains, shapes and ordered axes. Type checking owns compatibility,
+substitutions, constructor obligations and residual shape checks.
+Source and library declarations give [finance](../language/examples/finance.mr)
+its vocabulary. Do not extend the fixed prototype operator table for
+each industry. Preserve runtime authority checks for opaque accounts.
+
+Expression IR retains array operations and solve identities. Execution
+lowering carries validated shapes, numerical policy, checks, result uses
+and evidence locations. Numerical implementations live in numerics and
+kernel backends. A factorisation is reusable only for the same coefficient
+data, axes, policy and valid lifetime. Account for workspace and replay.
+Keep [S6–S9](../language/solve.md) observable through every lowering.
+Replacing a solve by an inverse or changing numerical rank to accelerate
+it is invalid.
+
 ### Frontend dependency boundaries
 
 Apply the [frontend contract](frontend.md) from M4.2a. Extend the existing

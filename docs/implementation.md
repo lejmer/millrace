@@ -42,18 +42,27 @@ the portable optimisation boundary before scaling it in M9.
   [conformance cases](language/conformance.md). Run
   `python docs/language/check.py` to check grammar references, the rule
   index and example syntax. The checker performs no semantic analysis.
-- **M4.1b** — [Production coverage and six traces](design/frontend-coverage.md)
+- **M4.1b** — [Initial production coverage and traces](design/frontend-coverage.md)
   against the [Edition 1 baseline](https://github.com/lejmer/millrace/commit/f9821bd2fa45eb1aac3f9bbda73e94f16986cbc3).
   The [Bray review](design/frontend.md#bray-reuse-decisions) maps candidate
   ports to owners and checks. The [roadmap](roadmap.md#m42m49-implementation)
   schedules the first editor integration at M4.2g. The [inventory check](design/frontend-coverage.md#reproducing-the-inventory-check)
-  covers 20 lexical and 62 syntactic productions exactly once. Existing
+  originally covered 20 lexical and 62 syntactic productions. Existing
   release examples `subtraction`, `threshold`, `requirements`, `experiments`
   and `settlement` provide controls, including fixed and dynamic 130%
   portfolio failures. Reproduce each with
   `cargo run --release -p millrace --example NAME`.
   This design step changes no compiler code. M4.1c
   measures candidate storage and query costs.
+- **M4.1b.1** — [Edition 1](language/README.md) now defines
+  [type declarations](language/types.md), [structural units](language/quantities.md),
+  aliases and re-exports, [native arrays](language/arrays.md) and
+  [linear solves](language/solve.md). `python docs/language/check.py`
+  compares 20 lexical and 79 syntactic productions with the updated
+  index and coverage matrix. `python docs/language/check_solutions.py`
+  verifies ten exact answers and rejects a non-minimiser and a non-minimum-norm
+  solution. These are specification checks. The current Rust engine still
+  uses its fixed economic vocabulary and has no general matrix solver.
 - **M4.1c onward** — open. Record each step's merged revision, commands,
   evidence, costs and gaps under the [delivery rules](roadmap.md#how-to-ship-a-step).
 

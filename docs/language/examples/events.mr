@@ -1,6 +1,8 @@
 module examples.events;
 
-currency SEK(2);
+using std.finance;
+
+unit SEK: Currency(2);
 
 event Payment
 {

@@ -9,7 +9,9 @@ Today, models run through the Rust API. The [language design](docs/design/langua
 defines one semantic IR and one set of economic rules for every frontend.
 The [Edition 1 specification](docs/language/README.md) defines the
 [lexical grammar](docs/language/lexical.ebnf), [syntax](docs/language/syntax.ebnf)
-and semantic rules. The [language guide](docs/design/syntax.md) walks through
+and semantic rules. See [types and generics](docs/language/types.md),
+[units](docs/language/quantities.md), [native arrays](docs/language/arrays.md)
+and [linear systems](docs/language/solve.md). The [language guide](docs/design/syntax.md) walks through
 a [complete research program](docs/language/examples/rebalancing.mr).
 The [M4 frontend plan](docs/design/frontend.md) introduces immutable
 compilation snapshots, on-demand parsing and early editor support.

@@ -183,6 +183,10 @@ def check():
     require(tokenize("1..=2// hi\r\n3.2") ==
             [("integer", "1"), ("symbol", "..="), ("integer", "2"), ("decimal", "3.2")],
             "Broken range, comment or decimal boundary")
+    for op in ("\\", "\\=", "@", "@=", "^", "^=", "'", "::", "?"):
+        require(tokenize(op) == [("symbol", op)], f"Incorrect operator boundary {op}")
+    require(tokenize("A'==B")[1:3] == [("symbol", "'"), ("symbol", "==")],
+            "Transpose consumed equality")
     tested = set()
     for path in sorted((HERE / "examples").glob("*.mr")):
         source = path.read_bytes().decode("utf-8")
@@ -202,7 +206,8 @@ def check():
     index = cases.split("## Production index\n")[1].split("\n## ")[0]
     indexed = re.findall(r"`([a-z-]+)`", index)
     require(sorted(indexed) == sorted([*lex, *syntax]), "Incomplete or repeated production index")
-    units = re.findall(r"```mr\n(.*?)\n```", cases, re.S)
+    units = [block for path in sorted(HERE.glob("*.md"))
+             for block in re.findall(r"```mr\n(.*?)\n```", path.read_text(encoding="utf-8"), re.S)]
     require(units, "Missing conformance cases")
     for source in units:
         require(accepts(source)[0], f"Syntax failure in semantic case {source[:50]}")
@@ -221,7 +226,11 @@ def check():
     print(f"{len(lex)} lexical and {len(syntax)} syntax rules, {len(blocks)} guide examples")
     print(f"{len(units)} conformance units parsed, {sum(map(bool, malformed))} malformed units rejected")
     require(tested == syntax.keys(), f"Unvisited rules {syntax.keys() - tested}")
-    print("All checks passed")
+    coverage = (HERE.parent / "design" / "frontend-coverage.md").read_text(encoding="utf-8")
+    columns = [row.split("|")[1] for row in coverage.splitlines() if row.startswith("| `")]
+    mapped = re.findall(r"`([a-z-]+)`", " ".join(columns))
+    require(sorted(mapped) == sorted(indexed), "Frontend coverage matrix drifted")
+    print("All grammar checks passed")
 
 
 if __name__ == "__main__":
