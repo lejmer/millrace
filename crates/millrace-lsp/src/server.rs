@@ -32,7 +32,7 @@ impl Default for Server {
             Ok(())
         });
         Self {
-            workspace: Workspace::default(),
+            workspace: Workspace::standard(),
             ids: BTreeMap::new(),
             next: 0,
             locale: Locale::English,
@@ -115,7 +115,7 @@ impl Server {
                 self.locale = Locale::select(p["locale"].as_str().unwrap_or(""));
                 answer(
                     id,
-                    json!({"capabilities":{"textDocumentSync":{"openClose":true,"change":2},"positionEncoding":"utf-16","documentSymbolProvider":true,"documentFormattingProvider":true,"semanticTokensProvider":{"legend":{"tokenTypes":["keyword","variable","number","string","comment","operator"],"tokenModifiers":[]},"full":true}}}),
+                    json!({"capabilities":{"textDocumentSync":{"openClose":true,"change":2},"positionEncoding":"utf-16","definitionProvider":true,"completionProvider":{},"documentSymbolProvider":true,"documentFormattingProvider":true,"semanticTokensProvider":{"legend":{"tokenTypes":["keyword","variable","number","string","comment","operator"],"tokenModifiers":[]},"full":true}}}),
                 )?
             }
             "shutdown" => {
@@ -140,8 +140,8 @@ impl Server {
                     && let Ok(next) = self.workspace.update(source.clone())
                 {
                     self.workspace = next;
-                    let parsed = self.workspace.parse(file, &|| false).unwrap().unwrap();
-                    let reports:Vec<_>=parsed.diagnostics.iter().map(|d|json!({"range":range(&source,d.span.range()),"code":d.kind.code(),"severity":1,"source":"millrace","message":render(d,self.locale)})).collect();
+                    let diagnostics = self.workspace.diagnostics(file, &|| false).unwrap();
+                    let reports:Vec<_>=diagnostics.iter().map(|d|json!({"range":range(&source,d.span.range()),"code":d.kind.code(),"severity":1,"source":"millrace","message":render(d,self.locale)})).collect();
                     send(
                         json!({"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":uri,"version":source.revision().revision,"diagnostics":reports}}),
                     )?
@@ -157,12 +157,15 @@ impl Server {
             }
             "textDocument/documentSymbol"
             | "textDocument/semanticTokens/full"
+            | "textDocument/definition"
+            | "textDocument/completion"
             | "textDocument/formatting" => {
                 let Some(&file) = self.ids.get(uri) else {
                     error(id, -32602, "Document is closed")?;
                     return Ok(true);
                 };
                 let snapshot = self.workspace.clone();
+                let position = p["position"].clone();
                 let token = CancellationToken::default();
                 let owner = std::sync::Arc::new(());
                 self.pending.insert(
@@ -179,7 +182,36 @@ impl Server {
                         let Ok(Some(parsed)) = snapshot.parse(file, &token) else {
                             return error(&id, -32800, "Cancelled");
                         };
-                        let result = present(&parsed.tree, &method, &token);
+                        let result = if method.ends_with("definition")
+                            || method.ends_with("completion")
+                        {
+                            let Some(at) = offset(parsed.tree.source(), &position) else {
+                                return error(&id, -32602, "Invalid position");
+                            };
+                            let Ok(index) = snapshot.index(&token) else {
+                                return error(&id, -32800, "Cancelled");
+                            };
+                            if method.ends_with("completion") {
+                                Value::Array(
+                                    index
+                                        .completions(file, at)
+                                        .into_iter()
+                                        .map(|name| json!({"label":name}))
+                                        .collect(),
+                                )
+                            } else if let Some(dest) = parsed
+                                .tree
+                                .token_at(at)
+                                .and_then(|n| index.definition(n.span()))
+                                && let Some(source) = snapshot.source(dest.source().file)
+                            {
+                                json!({"uri":source.origin(),"range":range(source,dest.range())})
+                            } else {
+                                Value::Null
+                            }
+                        } else {
+                            present(&parsed.tree, &method, &token)
+                        };
                         if token.cancelled() {
                             error(&id, -32800, "Cancelled")
                         } else {

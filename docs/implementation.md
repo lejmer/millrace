@@ -59,6 +59,21 @@ the portable optimisation boundary before scaling it in M9.
   checks. The LSP transcript tests incremental sync and syntax services.
   Open checks include production-specific mutation coverage, peak memory,
   editor UI testing and the representation probes for semantic passes.
+- **M4.3–4.4, first M4.7 and M4.9 paths** — The binder resolves module
+  interfaces, imports, aliases and model definitions. Generic quantities
+  expand from the Edition 1 finance source. Exact integer, rational and
+  Boolean models use structural units during binding, then validated
+  storage magnitudes in shared Model IR. The CLI compiles to the existing
+  execution plan, verifier and VM. The editor uses the same workspace for
+  navigation, completion and model diagnostics. Model queries validate
+  transitive source dependencies. The package pins the edition and SHA-256
+  of each canonical module, with exclusive publication.
+  `cargo test --release -p millrace-cli -p millrace-frontend` runs the
+  subtraction, currency, contract, alias, incremental, package round trip
+  and all 13 fund rows. The model path supports a subset of predicates,
+  defaults, guarded preconditions and postconditions. `check` currently
+  validates module resolution and exact models. Passing this check alone
+  does not certify every declaration, function, study or execution path.
 - **M4.1b.1** — [Edition 1](language/README.md) now defines
   [type declarations](language/types.md), [structural units](language/quantities.md),
   aliases and re-exports, [native arrays](language/arrays.md) and

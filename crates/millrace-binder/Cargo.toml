@@ -1,0 +1,21 @@
+[package]
+name = "millrace-binder"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+millrace-base.workspace = true
+millrace-core.workspace = true
+millrace-syntax.workspace = true
+millrace-source.workspace = true
+millrace-diagnostics.workspace = true
+millrace-symbols.workspace = true
+millrace-model-ir.workspace = true
+millrace-expression-ir.workspace = true
+millrace-type-checker.workspace = true
+millrace-numerics.workspace = true

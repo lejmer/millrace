@@ -3,3 +3,4 @@ mod snapshot;
 pub use snapshot::Workspace;
 mod format;
 pub use format::format_tree;
+mod package;

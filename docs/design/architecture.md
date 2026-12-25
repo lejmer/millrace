@@ -995,11 +995,11 @@ is prohibited. If ownership needs to change, revise this contract and the
 | --- | --- |
 | `millrace-core` | Stable identity types and shared indexing primitives |
 | `millrace-source` | Shared UTF-8 source snapshots, byte spans, revision identities and lazy editor indexes |
-| `millrace-symbols` | Structural and named types, units, domains, bindings, logical instants and their successor, event types and observation sources |
+| `millrace-symbols` | Structural and named types, normalised unit maps, axes, domains, bindings, logical instants and their successor, event types and observation sources |
 | `millrace-diagnostics` | Shared diagnostic codes, outcomes, references to definitions and uses, and optional source maps. Domain passes own the checks and supporting evidence. |
 | `millrace-expression-ir` | Pure operators, operands, branches and expression data |
 | `millrace-assumption-ir` | Revisioned binding and constraint declarations, output scopes and catalogue storage |
-| `millrace-model-ir` | Economic model data, expression roots, scheduled checks, inboxes, occurrences, deliveries, claims, advance guards and response delays |
+| `millrace-model-ir` | Economic model data, typed model interfaces, expression roots, scheduled checks, inboxes, occurrences, deliveries, claims, advance guards and response delays |
 | `millrace-model` | Rust builders for the shared semantic IR |
 | `millrace-dependency-analysis` | Reachable output and predicate dependencies, first uses, topological order and cycle detection |
 | `millrace-assumption-resolver` | Pinned binding and constraint resolution and guard applicability for one snapshot |
@@ -1046,7 +1046,7 @@ consumer or dependency constraint before splitting another crate.
 | `millrace-parser` | On-demand lexer, cursor, recursive descent, recovery and incremental reparsing |
 | `millrace-frontend` | Text query storage, parser and binder orchestration, source projection and formatting shared by CLI and editor |
 | `millrace-lsp` | Language Server Protocol adapter, document revisions, editor requests, cancellation and publication of current results |
-| `millrace-binder` | Collect declarations, resolve names and imports, construct symbols and lower into shared semantic IR with use mappings |
+| `millrace-binder` | Index module interfaces and declarations, resolve names and imports, construct symbols and lower into shared semantic IR with use mappings |
 | `millrace-control-flow` | Reachability, control dependencies and path conditions |
 | `millrace-optimizer` | Portable plan analyses, justified transformations, specialisation and transformation origins |
 | `millrace-native` | Native adapter and target-specific compilation behind the backend contract |

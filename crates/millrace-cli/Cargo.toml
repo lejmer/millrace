@@ -1,0 +1,33 @@
+[package]
+name = "millrace-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+millrace-frontend.workspace = true
+millrace-messages.workspace = true
+millrace-source.workspace = true
+millrace-syntax.workspace = true
+millrace-diagnostics.workspace = true
+millrace-binder.workspace = true
+millrace-compilation.workspace = true
+millrace-core.workspace = true
+millrace-execution-ir.workspace = true
+millrace-symbols.workspace = true
+millrace-vm.workspace = true
+millrace-numerics.workspace = true
+
+[[bin]]
+name = "millrace"
+path = "src/main.rs"
+
+[dependencies.millrace-runtime]
+workspace = true
+
+[dependencies.tempfile]
+version = "3.27.0"

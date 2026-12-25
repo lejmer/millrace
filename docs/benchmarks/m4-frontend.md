@@ -32,3 +32,15 @@ Paged maps save storage for sparse IDs while dense IDs favour vectors.
 Release workspace tests and the edit oracle compare token text, tree and
 diagnostic equality. No economic workload changed. This probe excludes
 peak RSS, editor rendering, concurrent scheduling and semantic analysis.
+
+## Exact model queries
+
+The same probe on the fund source and its finance dependency, after
+building the index, measures 38.3 / 43.1 / 58.0 µs (min / median / p95)
+for binding, 3.9 µs teardown, 316 allocations, 50844 bytes allocated and
+22099 retained. A dependency-validated lookup measures 0.3 / 0.4 / 0.6 µs,
+four allocations and 255 temporary bytes. Module indexing still rebuilds on
+workspace changes. The single-row CLI prepares kernels per invocation.
+These costs are outside the existing batch benchmark. First checks exposed
+a reserved word in the test model and misidentification of premise categories
+as names. Both were corrected before measuring.

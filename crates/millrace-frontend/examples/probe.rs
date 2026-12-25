@@ -101,6 +101,35 @@ fn main() {
         let bad = doc(&s.replace("+ 1;", "+ ;"), 3);
         sample("broken", || parse(bad.clone(), &|| false).unwrap());
     }
+    let mut w = millrace_frontend::Workspace::default()
+        .update(doc(
+            include_str!("../../../docs/language/examples/rebalancing.mr"),
+            2,
+        ))
+        .unwrap();
+
+    w = w
+        .update(
+            SourceSnapshot::new(
+                SourceRevision {
+                    file: 1,
+                    revision: 0,
+                },
+                "finance",
+                include_str!("../../../docs/language/examples/finance.mr"),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+    let index = w.index(&|| false).unwrap();
+    sample("bind-fund", || {
+        millrace_binder::bind_model(&index, "research.rebalancing", "RebalancingFund").unwrap()
+    });
+    sample("cached-fund", || {
+        w.model("research.rebalancing", "RebalancingFund", &|| false)
+            .unwrap()
+            .unwrap()
+    });
     let deep = doc(
         &format!(
             "module m; const x: int = {}0{};",
