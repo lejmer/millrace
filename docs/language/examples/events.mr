@@ -23,12 +23,15 @@ mechanism Settlement
 mechanism Audit
 {
     obs settlement: Payment from Settlement delay 2 minutes;
+
     on receipt: Payment;
+
     state count: int = 0;
     next count = count + 1;
 
     def liquidity = count >= 0;
     out liquidity: bool;
+
     at 16:00
     {
         check liquidity;
