@@ -2,10 +2,11 @@
 
 **Active phase — full implementation.** M1–M3 are complete. The
 [Edition 1 specification](language/README.md) defines the language before
-M4 compiler implementation. Next is [M4.1b, semantic
-coverage](roadmap.md#m41-language-and-representation-decisions). Map each
-source construct to its representation, responsible passes, unsupported
-cases and acceptance evidence against the published grammar.
+M4 compiler implementation. Next is [M4.1c, interfaces and representation
+measurements](roadmap.md#m41-language-and-representation-decisions).
+Use the [coverage matrix](design/frontend-coverage.md) and
+[frontend plan](design/frontend.md) to compare concrete layouts, work
+and memory costs before choosing implementations.
 
 The [full roadmap](roadmap.md) defines the steps and exit checks for
 M4–M11. This file is the status register and implementation log. Update
@@ -41,7 +42,19 @@ the portable optimisation boundary before scaling it in M9.
   [conformance cases](language/conformance.md). Run
   `python docs/language/check.py` to check grammar references, the rule
   index and example syntax. The checker performs no semantic analysis.
-- **M4.1b onward** — open. Record each step's merged revision, commands,
+- **M4.1b** — [Production coverage and six traces](design/frontend-coverage.md)
+  against the [Edition 1 baseline](https://github.com/lejmer/millrace/commit/f9821bd2fa45eb1aac3f9bbda73e94f16986cbc3).
+  The [Bray review](design/frontend.md#bray-reuse-decisions) maps candidate
+  ports to owners and checks. The [roadmap](roadmap.md#m42m49-implementation)
+  schedules the first editor integration at M4.2g. The [inventory check](design/frontend-coverage.md#reproducing-the-inventory-check)
+  covers 20 lexical and 62 syntactic productions exactly once. Existing
+  release examples `subtraction`, `threshold`, `requirements`, `experiments`
+  and `settlement` provide controls, including fixed and dynamic 130%
+  portfolio failures. Reproduce each with
+  `cargo run --release -p millrace --example NAME`.
+  This design step changes no compiler code. M4.1c
+  measures candidate storage and query costs.
+- **M4.1c onward** — open. Record each step's merged revision, commands,
   evidence, costs and gaps under the [delivery rules](roadmap.md#how-to-ship-a-step).
 
 Use the [architecture contract](design/architecture.md) and
