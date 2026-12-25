@@ -113,3 +113,8 @@ pub use research::{
 };
 
 pub use millrace_vm::BytecodeBackend;
+
+mod activation;
+pub use activation::{ModelProgram, PreparedActivation};
+pub use millrace_model_ir::BoundModel;
+pub use millrace_runtime::Cell;

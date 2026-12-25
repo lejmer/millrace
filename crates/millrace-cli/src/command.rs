@@ -1,0 +1,106 @@
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use std::path::PathBuf;
+use std::str::FromStr;
+
+/// Check, inspect and execute Millrace Edition 1 programs.
+#[derive(Parser)]
+#[command(name = "millrace", version, arg_required_else_help = true)]
+pub struct Cli {
+    /// Diagnostic output on stderr.
+    #[arg(long, global=true, value_enum,default_value_t=Format::Human)]
+    pub diagnostic_format: Format,
+    /// Control terminal colours.
+    #[arg(long, global=true, value_enum,default_value_t=Colour::Auto)]
+    pub color: Colour,
+    /// Diagnostic language, e.g. en or sv. Defaults to the process locale.
+    #[arg(long, global = true, value_name = "TAG")]
+    pub locale: Option<String>,
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum Format {
+    Human,
+    Json,
+}
+#[derive(Clone, Copy, ValueEnum)]
+pub enum Colour {
+    Auto,
+    Always,
+    Never,
+}
+
+#[derive(Subcommand)]
+pub enum Command {
+    /// Resolve imports and check exact model outputs.
+    Check {
+        #[arg(required = true, value_name = "FILE")]
+        files: Vec<PathBuf>,
+    },
+    /// Print the reindented source to stdout.
+    Fmt { file: PathBuf },
+    /// Bundle canonical sources without overwriting an existing file.
+    Package {
+        #[command(flatten)]
+        input: Input,
+        destination: PathBuf,
+    },
+    /// Verify a source package and check its models.
+    Verify { package: PathBuf },
+    /// Inspect the interface and portable execution plan.
+    Inspect(Selection),
+    /// Run a model. Supply storage units (e.g. öre) or exact fractions.
+    Run {
+        #[command(flatten)]
+        selection: Selection,
+        #[arg(value_name = "NAME=VALUE")]
+        bindings: Vec<Binding>,
+    },
+}
+#[derive(Args)]
+pub struct Input {
+    /// Entry module.
+    pub file: PathBuf,
+    /// Additional module. Repeat to load several dependencies.
+    #[arg(long = "lib", value_name = "FILE")]
+    pub libraries: Vec<PathBuf>,
+}
+#[derive(Args)]
+pub struct Selection {
+    #[command(flatten)]
+    pub input: Input,
+    /// Name in the entry module.
+    pub model: String,
+    /// Select one output and its obligations.
+    #[arg(long = "out", value_name = "NAME")]
+    pub output: Option<String>,
+}
+#[derive(Debug, Clone)]
+pub struct Binding {
+    pub name: String,
+    pub value: String,
+}
+impl FromStr for Binding {
+    type Err = &'static str;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let (name, value) = s
+            .split_once('=')
+            .filter(|(k, v)| !k.is_empty() && !v.is_empty() && !v.contains('='))
+            .ok_or("expected NAME=VALUE")?;
+        Ok(Self {
+            name: name.to_owned(),
+            value: value.to_owned(),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Cli;
+    use clap::CommandFactory;
+    #[test]
+    fn consistent_schema() {
+        Cli::command().debug_assert()
+    }
+}

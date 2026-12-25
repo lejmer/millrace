@@ -38,7 +38,10 @@ fn subtraction() {
         &[],
     )
     .unwrap_err();
-    assert!(bad.contains("MR-B004") && bad.lines().count() == 2, "{bad}")
+    assert!(
+        bad.contains("MR-B004") && bad.contains("target_b - current") && bad.contains("^^"),
+        "{bad}"
+    )
 }
 #[test]
 fn guards_and_faults() {
@@ -52,7 +55,7 @@ fn guards_and_faults() {
     assert!(
         run(s, "Example", &["enabled=true"])
             .unwrap_err()
-            .contains("Arithmetic")
+            .contains("MR-R003")
     );
 }
 #[test]
@@ -96,4 +99,40 @@ fn fund() {
             r[0]
         );
     }
+}
+
+#[test]
+fn command_errors_and_renderers() {
+    let launch = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_millrace"))
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let help = launch(&["run", "--help"]);
+    assert!(help.status.success());
+    assert!(String::from_utf8_lossy(&help.stdout).contains("NAME=VALUE"));
+    for args in [
+        vec!["run"],
+        vec!["run", "a.mr", "M", "bad"],
+        vec!["check", "--unknown"],
+    ] {
+        assert_eq!(launch(&args).status.code(), Some(2));
+    }
+    let source = "module ex;\n// 😃\nmodel Render { in x: int; in y: bool; out z: int = x + y; }";
+    let args = ["--locale", "sv", "--diagnostic-format", "json"];
+    let result = run(source, "Render", &args).unwrap_err();
+    let json: serde_json::Value = serde_json::from_str(&result).unwrap();
+    assert_eq!(json["code"], "MR-B004");
+    assert_eq!(json["primary"]["line"], 3);
+    assert_eq!(json["primary"]["bytes"][0], source.find("x +").unwrap());
+    assert_eq!(json["related"][0]["bytes"][0], source.find("y; }").unwrap());
+    assert!(json["message"].as_str().unwrap().contains("Oförenliga"));
+    let plain = run(source, "Render", &["--color", "never"]).unwrap_err();
+    assert!(plain.contains("x + y") && !plain.contains('\u{1b}'));
+    assert!(
+        run(source, "Render", &["--color", "always"])
+            .unwrap_err()
+            .contains('\u{1b}')
+    );
 }

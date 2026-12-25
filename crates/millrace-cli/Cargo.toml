@@ -9,25 +9,20 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+millrace = { path = "../millrace" }
 millrace-frontend.workspace = true
 millrace-messages.workspace = true
 millrace-source.workspace = true
 millrace-syntax.workspace = true
 millrace-diagnostics.workspace = true
 millrace-binder.workspace = true
-millrace-compilation.workspace = true
-millrace-core.workspace = true
-millrace-execution-ir.workspace = true
 millrace-symbols.workspace = true
-millrace-vm.workspace = true
 millrace-numerics.workspace = true
+tempfile = "3.27.0"
+clap = { version = "4.6", default-features = false, features = ["derive", "color", "error-context", "help", "std", "usage"] }
+codespan-reporting = "0.13.1"
+serde_json = "1"
 
 [[bin]]
 name = "millrace"
 path = "src/main.rs"
-
-[dependencies.millrace-runtime]
-workspace = true
-
-[dependencies.tempfile]
-version = "3.27.0"

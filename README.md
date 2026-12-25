@@ -39,6 +39,10 @@ one result. `inspect` shows the port types and portable plan. `fmt`
 prints a reindented document. `package FILE DESTINATION` writes a new
 source bundle exclusively. Use `--lib=FILE` to include other modules.
 `verify PACKAGE` checks the container and reruns the model checks.
+Run `millrace --help` or `millrace run --help` for typed options.
+The CLI writes results to stdout and diagnostic excerpts to stderr.
+Use `--diagnostic-format json` for one JSON object per diagnostic,
+`--locale sv` for Swedish messages or `--color never` for plain text.
 See the [implementation log](docs/implementation.md#m4-implementation-log)
 for the scope of semantic checking.
 

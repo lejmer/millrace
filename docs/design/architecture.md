@@ -1052,7 +1052,7 @@ consumer or dependency constraint before splitting another crate.
 | `millrace-native` | Native adapter and target-specific compilation behind the backend contract |
 | `millrace-codegen` | Code generation work demonstrated to be common to backends |
 | `millrace-stochastic` | Driver realisations, coupling, refinement and stochastic integration |
-| `millrace-cli` | Command-line operations through the same public contracts |
+| `millrace-cli` | Clap command schema, input and output adapters, annotated source and machine-readable diagnostic rendering. Select and prepare models through the public Rust API |
 | `millrace-host` | External sessions, authority, transport and control through the versioned protocol |
 
 ### Edition 1 types and linear algebra
