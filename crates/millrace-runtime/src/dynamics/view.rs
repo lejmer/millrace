@@ -84,7 +84,7 @@ impl View<'_> {
                 Value::Money { unit: self.plan.accounts[i as usize].unit, minor }
             }
             ReadIr::Literal(v) => v,
-            ReadIr::Field(i) => *e.fields.get(i as usize).ok_or(Fault::Missing)?,
+            ReadIr::Field(i) => e.fields.get(i as usize).ok_or(Fault::Missing)?,
             ReadIr::State(i) => self
                 .post
                 .and_then(|(_, writes)| writes.get(&i).copied())
@@ -119,7 +119,7 @@ impl View<'_> {
                     return Err(Fault::Missing);
                 }
 
-                d.fields[field as usize]
+                d.fields.get(field as usize).ok_or(Fault::Type)?
             }
             ReadIr::Accumulate { route, field, ticks, include_start, include_end } => {
                 let now = e.at.tick;
@@ -136,7 +136,7 @@ impl View<'_> {
                         continue;
                     }
 
-                    let v = d.fields[field as usize];
+                    let v = d.fields.get(field as usize).ok_or(Fault::Type)?;
 
                     total = Some(match total {
                         None => v,

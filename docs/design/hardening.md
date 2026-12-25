@@ -42,3 +42,16 @@ Participant replacement needs a separate migration rule in M7.
 Run `cargo test --locked -p millrace --test markets` to exercise expiry
 between matching and settlement, duplicate clearing after a restart and
 a forbidden increase in exposure after partial repayment.
+
+## M6.5c Compact event storage
+
+`Payload` exposes copied fields through `get` and `iter`. Empty, scalar,
+payment and trade messages fit inline. Other shapes use an owned slice.
+Serde preserves the typed sequence on the wire. Trace spans store
+timestamp, delivery, route and sequence once for adjacent effects from
+one delivery. `Run::trace()` returns a borrowed view with linear iteration
+and constant-time length and last record. CLI output retains the original
+flat event schema. The split checkpoint layout uses `MRDYN003`.
+
+The dynamics tests bound cell sizes and round-trip all layouts.
+The dynamics and market benchmarks cover retained bytes and replay.
