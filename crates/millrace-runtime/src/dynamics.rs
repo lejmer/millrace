@@ -4,7 +4,10 @@ mod batch;
 mod checkpoint;
 mod flow;
 mod queue;
+mod trace;
 mod view;
+
+pub use trace::Trace;
 
 use millrace_backend::dynamics::Kernels;
 use millrace_diagnostics::dynamics::{Failure, Fault};
@@ -82,7 +85,7 @@ struct Snapshot {
     history: Vec<Vec<Delivery>>,
     flows: Vec<Flow>,
     evidence: Evidence,
-    trace: Vec<Record>,
+    trace: trace::Log,
 }
 
 pub struct Run<'a> {
@@ -135,7 +138,7 @@ impl<'a> Run<'a> {
                 history: vec![vec![]; plan.routes.len()],
                 flows: solver.initial(plan)?,
                 evidence: Evidence::default(),
-                trace: vec![],
+                trace: Default::default(),
             },
             batch: Batch::default(),
             solver,
@@ -215,8 +218,8 @@ impl<'a> Run<'a> {
         &self.data.posted
     }
 
-    pub fn trace(&self) -> &[Record] {
-        &self.data.trace
+    pub fn trace(&self) -> Trace<'_> {
+        Trace(&self.data.trace)
     }
 
     pub fn evidence(&self) -> Evidence {

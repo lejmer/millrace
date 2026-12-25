@@ -1,6 +1,6 @@
 //! Wire-independent identities and physical boundary types for evolving systems.
+pub use crate::payload::Payload;
 use serde::{Deserialize, Serialize};
-use smallvec::SmallVec;
 
 #[derive(Clone, Copy, Default, Debug, Eq, PartialEq, Ord, PartialOrd, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -114,8 +114,6 @@ impl Value {
         }
     }
 }
-
-pub type Payload = SmallVec<[Value; 3]>;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

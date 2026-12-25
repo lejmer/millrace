@@ -244,7 +244,7 @@ impl Batch {
 
                         if values
                             .iter()
-                            .any(|v| matches!(v, Value::Account(i) if !plan.market.live(*i, at.tick)))
+                            .any(|v| matches!(v, Value::Account(i) if !plan.market.live(i, at.tick)))
                         {
                             return Err(Fault::Provider);
                         }
@@ -490,6 +490,9 @@ impl Batch {
         }
 
         due.clear();
-        data.trace.append(&mut self.records);
+
+        for r in self.records.drain(..) {
+            data.trace.push(r)
+        }
     }
 }

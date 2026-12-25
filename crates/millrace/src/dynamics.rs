@@ -6,7 +6,7 @@ pub use millrace_execution_ir::dynamics::DynamicPlan;
 pub use millrace_experiments::dynamics::{Comparison, Estimate, Intervention, compare};
 pub use millrace_expression_ir::dynamics::{ActionIr, CallIr, EffectIr, Posting, ReadIr};
 pub use millrace_model_ir::dynamics::{CalendarIr, Date, Resolution, RouteIr, ScenarioIr};
-pub use millrace_runtime::dynamics::{Evidence, Outcome, Progress, Record, Run};
+pub use millrace_runtime::dynamics::{Evidence, Outcome, Progress, Record, Run, Trace};
 pub use millrace_stochastic::{
     Address, CustomLaw, HistoryPoint, Increment, Interpretation, Path, RandomError, Stream, Trial, sample,
 };

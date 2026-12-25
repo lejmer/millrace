@@ -1,5 +1,5 @@
 use super::{Command, Problem, Result, Workspace, entry, load, paths, publish};
-use millrace::dynamics::{Evidence, Realisation, Record, Value};
+use millrace::dynamics::{Evidence, Realisation, Trace, Value};
 use std::io::{self, Write};
 
 #[derive(serde::Serialize)]
@@ -15,7 +15,7 @@ struct Report<'a> {
     realisation: Realisation,
     evidence: Evidence,
     processes: Vec<Option<f64>>,
-    trace: &'a [Record],
+    trace: Trace<'a>,
 }
 
 pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write) -> Result<()> {

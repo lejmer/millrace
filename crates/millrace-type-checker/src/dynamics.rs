@@ -415,18 +415,14 @@ pub fn validate_scenario(mut s: ScenarioIr) -> Result<ValidatedScenario, Failure
 
         require(
             event.fields.len() == r.fields.len()
-                && event
-                    .fields
-                    .iter()
-                    .zip(&r.fields)
-                    .all(|(&v, &k)| v.kind(&s.accounts) == Some(k)),
+                && event.fields.iter().zip(&r.fields).all(|(v, &k)| v.kind(&s.accounts) == Some(k)),
             Fault::Type,
         )?;
 
         require(r.ordered == event.precedence.is_some(), Fault::Conflict)?;
 
-        for v in &event.fields {
-            if let millrace_symbols::dynamics::Value::Account(i) = *v {
+        for v in event.fields.iter() {
+            if let millrace_symbols::dynamics::Value::Account(i) = v {
                 require(
                     s.market
                         .provider

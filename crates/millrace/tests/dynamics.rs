@@ -55,7 +55,11 @@ fn continuous_capacity_deadline_and_disclosure() {
             assert_eq!(r.inbox(0, 5).unwrap_err(), Fault::Access);
             assert_eq!(r.pending(), 1);
             r.advance(DEADLINE + 120, &mut ()).unwrap();
-            assert_eq!(r.inbox(1, 5).unwrap()[0].fields.as_slice(), [Value::Bool(true), sek(50)]);
+
+            assert_eq!(
+                r.inbox(1, 5).unwrap()[0].fields.iter().collect::<Vec<_>>(),
+                [Value::Bool(true), sek(50)]
+            );
         }
     }
 }
@@ -446,4 +450,31 @@ fn jump_and_rearm_activate_only_in_later_batches() {
     let times: Vec<_> = r.inbox(2, 0).unwrap().iter().map(|e| e.at).collect();
 
     assert_eq!(times, [Time::new(p.start, 1), Time::new(p.start + 2, 1)]);
+}
+
+#[test]
+fn compact_delivery_layouts_preserve_the_wire_sequence() {
+    use millrace::dynamics::{Delivery, Payload};
+    assert!(size_of::<Payload>() <= 32);
+    assert!(size_of::<Delivery>() <= 96);
+
+    for values in [
+        vec![],
+        vec![Value::Ratio { numerator: 3, denominator: 5 }],
+        vec![Value::Bool(true), sek(5)],
+        vec![Value::Int(17), Value::Bool(false), sek(11)],
+        vec![Value::Int(2), Value::Int(3)],
+        vec![
+            Value::Int(2),
+            Value::Int(3),
+            Value::Real(4.),
+            Value::Account(0),
+        ],
+    ] {
+        let json = serde_json::to_string(&values).unwrap();
+        let data: Payload = serde_json::from_str(&json).unwrap();
+
+        assert_eq!(data.iter().collect::<Vec<_>>(), values);
+        assert_eq!(serde_json::to_string(&data).unwrap(), json);
+    }
 }

@@ -10,7 +10,7 @@ fn main() {
 
         run.advance(DEADLINE + 120, &mut ()).unwrap();
 
-        for row in run.trace() {
+        for row in run.trace().iter() {
             if let Outcome::Record(Value::Money { minor, .. }) = row.outcome {
                 println!(
                     "delay {latency}s, check batch {batch}, shortfall SEK {}",

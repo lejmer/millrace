@@ -7,13 +7,13 @@ use millrace_stochastic::CustomLaw;
 use millrace_symbols::dynamics::{Delivery, Value};
 use sha2::{Digest, Sha256};
 
-const MAGIC: &[u8; 8] = b"MRDYN002";
+const MAGIC: &[u8; 8] = b"MRDYN003";
 const LIMIT: u64 = 512 * 1024 * 1024;
 
 // The decoder caps initial reservation for untrusted lengths. Subsequent
 // geometric growth can leave almost another entire log in spare capacity.
 // Trim only large excesses after validation, without touching small inboxes.
-fn trim_log<T>(log: &mut Vec<T>) {
+pub(super) fn trim_log<T>(log: &mut Vec<T>) {
     let spare = log.capacity() - log.len();
 
     if spare > log.len() / 2 && spare.saturating_mul(size_of::<T>()) >= 1024 * 1024 {
@@ -96,7 +96,7 @@ impl<'a> Run<'a> {
                 e.occurred <= e.at.tick
                     && e.id < data.next
                     && r.fields.len() == e.fields.len()
-                    && r.fields.iter().zip(&e.fields).all(|(&k, &v)| {
+                    && r.fields.iter().zip(e.fields.iter()).all(|(&k, v)| {
                         v.kind(&plan.accounts) == Some(k)
                             && !matches!(v, Value::Account(i) if !plan.market.live(i, e.at.tick))
                     })
@@ -124,7 +124,9 @@ impl<'a> Run<'a> {
 
         solver.validate_restored(plan, &data.flows, data.tick)?;
 
-        trim_log(&mut data.trace);
+        if !data.trace.restore(plan.routes.len()) {
+            return Err(Fault::Checkpoint.into());
+        }
 
         for inbox in &mut data.history {
             trim_log(inbox)
