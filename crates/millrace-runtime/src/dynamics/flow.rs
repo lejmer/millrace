@@ -1,3 +1,5 @@
+mod integration;
+
 use millrace_diagnostics::dynamics::{Failure, Fault};
 use millrace_execution_ir::dynamics::DynamicPlan;
 use millrace_stochastic::{CustomLaw, HistoryPoint, Increment, Path, Stream, Trial};
@@ -19,6 +21,10 @@ pub(super) struct Flow {
 }
 
 impl Flow {
+    fn anchored_value(&self, tick: u64, hz: u32) -> f64 {
+        self.anchor.value + self.rate * ((tick - self.anchor.tick) as f64 / f64::from(hz))
+    }
+
     fn hit(&self, next: f64) -> bool {
         self.armed && self.guard.is_some_and(|g| g.active(next))
     }
@@ -54,6 +60,7 @@ pub(super) struct Solver<'a> {
     realisation: millrace_symbols::dynamics::Realisation,
     laws: Vec<Option<&'a dyn CustomLaw>>,
     paths: Vec<Option<Path>>,
+    before: Vec<integration::Before>,
     trial: Vec<f64>,
     predicted: Vec<f64>,
     hits: Vec<usize>,
@@ -104,6 +111,7 @@ impl<'a> Solver<'a> {
             realisation,
             paths,
             laws: selected,
+            before: Vec::with_capacity(n),
             trial: vec![0.0; n],
             predicted: vec![0.0; n],
             hits: Vec::new(),
@@ -162,12 +170,20 @@ impl<'a> Solver<'a> {
     }
 
     /// The predictor and corrector each read one common vector across coupled coordinates.
-    fn trial(&mut self, plan: &DynamicPlan, flows: &[Flow], from: u64, to: u64) -> Result<(bool, f64), Fault> {
+    fn trial(
+        &mut self,
+        plan: &DynamicPlan,
+        flows: &[Flow],
+        members: &[usize],
+        from: u64,
+        to: u64,
+    ) -> Result<(bool, f64), Fault> {
         let h = (to - from) as f64 / f64::from(plan.hz);
         let mut accepted = true;
         let mut maximum = 0.0f64;
 
-        for (i, p) in plan.processes.iter().enumerate() {
+        for &i in members {
+            let p = &plan.processes[i];
             let flow = &flows[i];
             let x = flow.value;
             let driver = p.driver.map(|d| &plan.drivers[d as usize]);
@@ -180,14 +196,8 @@ impl<'a> Solver<'a> {
             };
 
             let (y, error) = match p.dynamics {
-                Dynamics::Affine { .. } if p.method == Method::Linear => (
-                    flow.anchor.value + flow.rate * ((to - flow.anchor.tick) as f64 / f64::from(plan.hz)),
-                    0.0,
-                ),
-                Dynamics::Hazard { .. } => (
-                    flow.anchor.value + flow.rate * ((to - flow.anchor.tick) as f64 / f64::from(plan.hz)),
-                    0.0,
-                ),
+                Dynamics::Affine { .. } if p.method == Method::Linear => (flow.anchored_value(to, plan.hz), 0.0),
+                Dynamics::Hazard { .. } => (flow.anchored_value(to, plan.hz), 0.0),
                 Dynamics::Affine { intercept, slope } => {
                     let rhs = p
                         .links
@@ -295,9 +305,8 @@ impl<'a> Solver<'a> {
             self.predicted[i] = y;
         }
 
-        self.hits.clear();
-
-        for (i, p) in plan.processes.iter().enumerate() {
+        for &i in members {
+            let p = &plan.processes[i];
             let flow = &flows[i];
             let mut y = self.predicted[i];
 
@@ -340,17 +349,26 @@ impl Run<'_> {
             }
         }
 
-        self.publish_hits()?;
+        self.check_hits()?;
+        self.publish_hits();
 
         Ok(())
     }
 
-    fn publish_hits(&mut self) -> Result<(), Fault> {
+    fn check_hits(&self) -> Result<(), Fault> {
         self.data
             .next
             .checked_add(self.solver.hits.len() as u64)
             .ok_or(Fault::Exhausted)?;
 
+        for &i in &self.solver.hits {
+            self.data.flows[i].crossings.checked_add(1).ok_or(Fault::Exhausted)?;
+        }
+
+        Ok(())
+    }
+
+    fn publish_hits(&mut self) {
         for &i in &self.solver.hits {
             let flow = &mut self.data.flows[i];
 
@@ -387,8 +405,6 @@ impl Run<'_> {
                 });
             }
         }
-
-        Ok(())
     }
 
     pub(super) fn advance_prefix(
@@ -396,56 +412,29 @@ impl Run<'_> {
         end: u64,
         accept: impl FnOnce(Progress) -> Result<(), Fault>,
     ) -> Result<Progress, Fault> {
-        let start = self.data.tick;
-        let mut step = end - start;
-        let mut grid = false;
+        self.solver.remember(&self.data.flows);
 
-        for p in &self.plan.processes {
-            step = step.min(p.max_step);
+        let result = self.propose_prefix(end, accept);
 
-            if p.guard.is_some() && !matches!(p.method, Method::Linear | Method::IntegratedHazard) {
-                // For non-monotone paths the manifest explicitly monitors on every tick.
-                step = 1;
-                grid = true;
-            }
+        if result.is_err() {
+            self.solver.rollback(&mut self.data.flows);
         }
 
-        let mut rejected = 0;
-        let mut upper = None;
-        let mut lower = 0;
+        result
+    }
 
-        let error = loop {
-            let (ok, error) = self.solver.trial(self.plan, &self.data.flows, start, start + step)?;
+    fn propose_prefix(
+        &mut self,
+        end: u64,
+        accept: impl FnOnce(Progress) -> Result<(), Fault>,
+    ) -> Result<Progress, Fault> {
+        let mut evidence = self.data.evidence;
 
-            if !ok {
-                if step == 1 {
-                    return Err(Fault::Numerical);
-                }
+        let target = self
+            .solver
+            .integrate(self.plan, &mut self.data.flows, self.data.tick, end, &mut evidence)?;
 
-                upper = None;
-                lower = 0;
-                step /= 2;
-                rejected += 1;
-                continue;
-            }
-
-            if !self.solver.hits.is_empty() {
-                if step == lower + 1 {
-                    break error;
-                }
-
-                upper = Some(step);
-            } else if upper.is_some() {
-                lower = step;
-            } else {
-                break error;
-            }
-
-            let hi = upper.unwrap();
-
-            step = lower + (hi - lower).div_ceil(2);
-            rejected += 1;
-        };
+        self.check_hits()?;
 
         // A renewing hazard keeps overshoot. Two arrivals within a single
         // tick cannot be ordered under this clock and must fail before commit.
@@ -473,30 +462,18 @@ impl Run<'_> {
             }
         }
 
-        let progress = Progress::Prefix(start + step);
+        let progress = Progress::Prefix(target);
         let sequence = self.data.sequence.checked_add(1).ok_or(Fault::Exhausted)?;
-
-        self.data
-            .next
-            .checked_add(self.solver.hits.len() as u64)
-            .ok_or(Fault::Exhausted)?;
 
         accept(progress)?;
 
-        self.data.tick = start + step;
+        self.data.tick = target;
         self.data.expirations.advance(self.plan, &mut self.data.history, self.data.tick);
         self.data.same_time = 0;
         self.data.sequence = sequence;
-        self.data.evidence.monitored_on_grid |= grid;
-        self.data.evidence.accepted_steps += 1;
-        self.data.evidence.rejected_steps += rejected;
-        self.data.evidence.max_local_error = self.data.evidence.max_local_error.max(error);
+        self.data.evidence = evidence;
 
-        for (flow, &value) in self.data.flows.iter_mut().zip(&self.solver.trial) {
-            flow.observe(HistoryPoint { tick: self.data.tick, value });
-        }
-
-        self.publish_hits()?;
+        self.publish_hits();
 
         for &(i, level) in &self.solver.renewals {
             let flow = &mut self.data.flows[i];

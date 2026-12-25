@@ -46,12 +46,75 @@ fn series(n: u64) -> ScenarioIr {
     }
 }
 
+fn independent_rates(n: u64, common: bool) {
+    use millrace::dynamics::{Dynamics, Integral, Method, Process};
+
+    let processes = (0..n)
+        .map(|key| Process {
+            key,
+            owner: 0,
+            initial: 0.,
+            dynamics: Dynamics::Affine { intercept: 1., slope: 0. },
+            method: Method::Linear,
+            integral: Integral::Pathwise,
+            driver: None,
+            tolerance: 1e-8,
+            max_step: if common || key == 0 {
+                1
+            } else {
+                1024
+            },
+            jumps: vec![],
+            links: vec![],
+            guard: None,
+        })
+        .collect();
+
+    let s = ScenarioIr {
+        actors: vec!["Lab".into()],
+        ticks_per_second: 1024,
+        batch_limit: 16,
+        work_limit: 4096,
+        processes,
+        ..ScenarioIr::default()
+    };
+
+    let plan = compile_scenario(s).unwrap();
+    let mut run = Run::new(&plan).unwrap();
+
+    let phase = if common {
+        "every_tick"
+    } else {
+        "multirate"
+    };
+
+    measure(phase, n, || run.advance(1024, &mut ()).unwrap());
+
+    assert_eq!(
+        run.evidence().coordinate_trials,
+        if common {
+            1024 * n
+        } else {
+            1023 + n
+        }
+    );
+
+    for i in 0..n {
+        assert_eq!(run.process(i as u32), Some(1.));
+    }
+}
+
 fn main() {
     println!("phase,n,ns,allocations,reallocations,allocated,net");
 
     let warm = compile_scenario(series(128)).unwrap();
 
     Run::new(&warm).unwrap().advance(128, &mut ()).unwrap();
+
+    for n in [16, 256, 4096] {
+        independent_rates(n, false);
+        independent_rates(n, true);
+    }
 
     let plan = compile_scenario(funding(60, 1)).unwrap();
     let mut r = Run::new(&plan).unwrap();

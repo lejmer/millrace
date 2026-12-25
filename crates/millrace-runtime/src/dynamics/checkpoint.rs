@@ -7,7 +7,7 @@ use millrace_stochastic::CustomLaw;
 use millrace_symbols::dynamics::{Delivery, Value};
 use sha2::{Digest, Sha256};
 
-const MAGIC: &[u8; 8] = b"MRDYN003";
+const MAGIC: &[u8; 8] = b"MRDYN004";
 const LIMIT: u64 = 512 * 1024 * 1024;
 
 // The decoder caps initial reservation for untrusted lengths. Subsequent

@@ -364,6 +364,11 @@ fn custom_memory_replays_across_checkpoint_and_incompatible_methods_fail() {
 
     let mut r = Run::with_laws(&plan, &[&Delay]).unwrap();
 
+    let saved = r.checkpoint().unwrap();
+
+    assert!(r.try_step(4, &mut (), |_| Err(Fault::Cancellation)).is_err());
+    assert_eq!(saved, r.checkpoint().unwrap());
+
     r.advance(4, &mut ()).unwrap();
     assert_eq!(r.process(0), Some(8.));
 
@@ -618,4 +623,130 @@ fn parallel_edges_need_distinct_keys() {
     let events = r.inbox(0, 1).unwrap();
 
     assert_ne!(events[0].occurrence, events[1].occurrence);
+}
+
+#[test]
+fn one_way_links_share_predictions_but_independent_rates_keep_their_step() {
+    let mut s = scene();
+    let mut fast = process(Dynamics::Affine { intercept: 1., slope: 0. }, Method::Linear);
+    let mut slow = fast.clone();
+
+    fast.max_step = 1;
+    slow.key = 200;
+    s.processes = vec![fast, slow];
+
+    let plan = compile_scenario(s.clone()).unwrap();
+    let mut r = Run::new(&plan).unwrap();
+
+    r.advance(256, &mut ()).unwrap();
+    assert_eq!(r.evidence().coordinate_trials, 257);
+    assert_eq!(r.process(0), Some(1.));
+    assert_eq!(r.process(1), Some(1.));
+
+    s.processes[1].method = Method::AdaptiveHeun;
+    s.processes[1].links.push((0, 1.));
+
+    let plan = compile_scenario(s).unwrap();
+    let mut r = Run::new(&plan).unwrap();
+
+    r.advance(256, &mut ()).unwrap();
+    assert_eq!(r.evidence().coordinate_trials, 512);
+    assert_eq!(r.process(1), Some(1.5));
+}
+
+#[test]
+fn grid_crossings_stop_independent_groups_and_survive_veto_and_restart() {
+    use millrace::dynamics::Progress;
+
+    let mut s = scene();
+
+    s.routes = vec![route("Grid", vec![]), route("Exact", vec![])];
+
+    let mut slow = process(Dynamics::Affine { intercept: 1., slope: 0. }, Method::Linear);
+
+    slow.guard = Some(guard(1, 0.75));
+
+    let mut grid = slow.clone();
+
+    grid.key = 200;
+    grid.method = Method::AdaptiveHeun;
+    grid.guard = Some(guard(0, 0.5));
+    s.processes = vec![slow, grid];
+
+    let plan = compile_scenario(s).unwrap();
+    let mut r = Run::new(&plan).unwrap();
+    let saved = r.checkpoint().unwrap();
+
+    assert!(
+        r.try_step(256, &mut (), |progress| {
+            assert_eq!(progress, Progress::Prefix(128));
+            Err(Fault::Cancellation)
+        })
+        .is_err()
+    );
+
+    assert_eq!(saved, r.checkpoint().unwrap());
+    assert_eq!(r.step(256, &mut ()).unwrap(), Progress::Prefix(128));
+    assert_eq!(r.process(0), Some(0.5));
+    assert_eq!(r.evidence().coordinate_trials, 129);
+
+    let mut restored = Run::restore(&plan, &r.checkpoint().unwrap()).unwrap();
+
+    r.advance(256, &mut ()).unwrap();
+    restored.advance(256, &mut ()).unwrap();
+    assert_eq!(r.inbox(0, 0).unwrap()[0].at.tick, 128);
+    assert_eq!(r.inbox(0, 1).unwrap()[0].at.tick, 192);
+    assert!(r.evidence().monitored_on_grid);
+    assert_eq!(r.evidence().coordinate_trials, 259);
+    assert_eq!(r.checkpoint().unwrap(), restored.checkpoint().unwrap());
+}
+
+#[test]
+fn numerical_failure_rolls_back_an_already_advanced_component() {
+    let mut s = scene();
+    let p = process(Dynamics::Affine { intercept: 1., slope: 0. }, Method::Linear);
+    let mut bad = process(Dynamics::Affine { intercept: 1., slope: 1. }, Method::AdaptiveHeun);
+
+    bad.key = 200;
+    bad.tolerance = 1e-12;
+    s.processes = vec![p, bad];
+
+    let plan = compile_scenario(s).unwrap();
+    let mut run = Run::new(&plan).unwrap();
+    let before = run.checkpoint().unwrap();
+
+    assert_eq!(run.step(256, &mut ()).unwrap_err().fault, Fault::Numerical);
+    assert_eq!(before, run.checkpoint().unwrap());
+}
+
+#[test]
+fn adaptive_subdivision_yields_a_bounded_common_prefix() {
+    use millrace::dynamics::Progress;
+
+    let mut s = scene();
+    let mut clock = process(Dynamics::Affine { intercept: 1., slope: 0. }, Method::Linear);
+
+    clock.max_step = 2048;
+
+    let mut integral = process(Dynamics::Affine { intercept: 0., slope: 0. }, Method::AdaptiveHeun);
+
+    integral.key = 200;
+    integral.links.push((0, 1.));
+    integral.max_step = 2048;
+    integral.tolerance = 1e-5;
+
+    let mut independent = clock.clone();
+
+    independent.key = 300;
+    s.processes = vec![independent, integral, clock];
+
+    let plan = compile_scenario(s).unwrap();
+    let mut r = Run::new(&plan).unwrap();
+
+    assert_eq!(r.step(2048, &mut ()).unwrap(), Progress::Prefix(1024));
+    assert_eq!(r.process(0), Some(4.));
+    assert_eq!(r.process(1), Some(8.));
+    assert!(r.evidence().coordinate_trials > 4096);
+    r.advance(2048, &mut ()).unwrap();
+    assert_eq!(r.process(1), Some(32.));
 }

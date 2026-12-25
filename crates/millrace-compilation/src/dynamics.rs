@@ -12,7 +12,7 @@ pub fn compile_scenario(mut scenario: ScenarioIr) -> Result<DynamicPlan, Failure
 
     // Hash the economic and solver specifications separately. A refinement
     // comparison must not silently change any other part of the workload.
-    let mut solver = Sha256::new().chain_update(b"millrace.dynamics.v2");
+    let mut solver = Sha256::new().chain_update(b"millrace.dynamics.v3");
     let mut controls = Vec::with_capacity(scenario.processes.len());
 
     for p in &mut scenario.processes {

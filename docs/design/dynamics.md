@@ -131,7 +131,8 @@ Use the [process tests](../../crates/millrace/tests/processes.rs) as
 executable Rust examples. A process specifies owner, initial value, law,
 integral interpretation, method, optional driver, maximum step in ticks,
 absolute local tolerance and optional barrier. Rates use seconds. Solver
-trials read one joint vector and publish only accepted prefixes.
+trials read one common vector per linked component. Only a synchronized
+prefix can commit. See [integration groups](hardening.md#m65f-integration-groups).
 
 | Evolution | Method and interpretation | Numerical contract |
 | --- | --- | --- |
