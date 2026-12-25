@@ -89,6 +89,14 @@ fn title(kind: IssueKind) -> Message<'static> {
                 Fault::Late => Message::DynamicsLate,
                 Fault::Cancellation => Message::DynamicsCancellation,
                 Fault::Kernel => Message::DynamicsKernel,
+                Fault::Provider => Message::DynamicsProvider,
+                Fault::Instrument => Message::DynamicsInstrument,
+                Fault::PriceSource => Message::DynamicsPriceSource,
+                Fault::ContractState => Message::DynamicsContractState,
+                Fault::Quote => Message::DynamicsQuote,
+                Fault::NoSolution => Message::DynamicsNoSolution,
+                Fault::MultipleSolutions => Message::DynamicsMultipleSolutions,
+                Fault::SolverBudget => Message::DynamicsSolverBudget,
             }
         }
         IssueKind::Existing(code) => existing(code),

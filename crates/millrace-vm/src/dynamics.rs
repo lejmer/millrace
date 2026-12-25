@@ -9,6 +9,11 @@ use millrace_symbols::dynamics::{Kind, Value};
 
 pub fn internal(v: Value) -> Data {
     match v {
+        Value::Ratio { numerator, denominator } => Data::Num(Number::Ratio(
+            millrace_numerics::Rational::new(numerator, denominator).expect("validated ratio"),
+        )),
+        Value::Shares { units, .. } | Value::LotSize { units, .. } => Data::Num(Number::Int(units)),
+        Value::Price { minor, .. } => Data::Num(Number::Ratio(minor.into())),
         Value::Bool(v) => Data::Bool(v),
         Value::Int(v) => Data::Num(Number::Int(v)),
         Value::Real(v) => Data::Num(Number::Real(v)),
@@ -19,6 +24,15 @@ pub fn internal(v: Value) -> Data {
 
 pub fn external(v: &Data, k: Kind) -> Result<Value, Fault> {
     Ok(match (k, v) {
+        (Kind::Ratio, Data::Num(Number::Ratio(x))) => Value::Ratio {
+            numerator: x.numerator(),
+            denominator: x.denominator(),
+        },
+        (Kind::Shares(asset), Data::Num(Number::Int(units))) => Value::Shares { asset, units: *units },
+        (Kind::LotSize(asset), Data::Num(Number::Int(units))) if *units > 0 => Value::LotSize { asset, units: *units },
+        (Kind::Price { asset, unit }, Data::Num(Number::Ratio(x))) if x.denominator() == 1 && x.numerator() > 0 => {
+            Value::Price { asset, unit, minor: x.numerator() }
+        }
         (Kind::Bool, Data::Bool(x)) => Value::Bool(*x),
         (Kind::Int, Data::Num(Number::Int(x))) => Value::Int(*x),
         (Kind::Real, Data::Num(Number::Real(x))) if x.is_finite() => Value::Real(*x),

@@ -1,0 +1,237 @@
+use crate::book::{Book, Status};
+use millrace_accounting::market::Resources;
+use millrace_execution_ir::market::MarketPlan;
+use millrace_symbols::{
+    dynamics::Time,
+    market::{Service, Side},
+};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct Trade {
+    pub venue: u32,
+    pub buy: u32,
+    pub sell: u32,
+    pub price: i64,
+    pub quantity: i64,
+    pub amount: i64,
+    pub fee: i64,
+    pub collateral: i64,
+    pub filled: Time,
+    pub due: Time,
+    pub settled: Option<Time>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Refusal {
+    Session,
+    Tick,
+    Lot,
+    Status,
+    Inventory,
+    Collateral,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub enum Decision {
+    Supply {
+        position: u32,
+        delta: i64,
+        accepted: bool,
+    },
+    Move {
+        from: u32,
+        to: u32,
+        quantity: i64,
+        accepted: bool,
+    },
+    Mark {
+        instrument: u32,
+        price: i64,
+    },
+    Contract {
+        claim: u32,
+        operation: Service,
+        accepted: bool,
+        balance: i64,
+    },
+    Conversion {
+        quote: u32,
+        amount: i64,
+        received: Option<i64>,
+    },
+    Order {
+        ticket: u32,
+        quantity: i64,
+        limit: i64,
+        amend: bool,
+        refusal: Option<Refusal>,
+    },
+    Withdrawal {
+        ticket: u32,
+        accepted: bool,
+    },
+    SelfTradePrevented {
+        ticket: u32,
+    },
+    Fill(usize),
+    Settled(usize),
+    Shortfall {
+        venue: u32,
+        account: u32,
+        missing: i64,
+    },
+    Deferred(usize),
+    Solution {
+        problem: u32,
+        values: std::ops::Range<usize>,
+        visited: u64,
+        fallback: bool,
+    },
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Event {
+    pub at: Time,
+    pub delivery: u64,
+    pub site: u32,
+    pub decision: Decision,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct State {
+    pub book: Book,
+    pub trades: Vec<Trade>,
+    pub events: Vec<Event>,
+    pub solutions: Vec<i64>,
+    pub(super) latest: Vec<Option<usize>>,
+    pub(super) by_venue: Vec<Vec<usize>>,
+    pub(super) cursor: Vec<usize>,
+}
+
+impl State {
+    pub fn new(p: &MarketPlan) -> Self {
+        Self {
+            book: Book::new(p),
+            trades: Vec::new(),
+            events: Vec::new(),
+            solutions: Vec::new(),
+            latest: vec![None; p.problems.len()],
+            by_venue: vec![Vec::new(); p.venues.len()],
+            cursor: vec![0; p.venues.len()],
+        }
+    }
+
+    pub fn solution(&self, problem: u32) -> Option<&[i64]> {
+        let id = (*self.latest.get(problem as usize)?)?;
+
+        match &self.events.get(id)?.decision {
+            Decision::Solution { problem: id, values, .. } if *id == problem => self.solutions.get(values.clone()),
+            _ => None,
+        }
+    }
+
+    /// The seller receivable and buyer payable share the same record.
+    pub fn unsettled(&self, venue: u32) -> impl Iterator<Item = (usize, &Trade)> {
+        let i = venue as usize;
+
+        self.by_venue[i][self.cursor[i]..].iter().map(|&id| (id, &self.trades[id]))
+    }
+
+    pub fn valid(&self, p: &MarketPlan, r: &Resources) -> bool {
+        if !self.book.valid(p)
+            || self.latest.len() != p.problems.len()
+            || self.by_venue.len() != p.venues.len()
+            || self.cursor.len() != p.venues.len()
+        {
+            return false;
+        }
+
+        for (i, key) in self.latest.iter().enumerate() {
+            if key.is_some()
+                && !self
+                    .solution(i as u32)
+                    .is_some_and(|x| millrace_numerics::market::feasible(&p.problems[i], x))
+            {
+                return false;
+            }
+        }
+
+        let mut held = vec![0i128; r.locked.len()];
+        let mut offered = vec![0i128; r.positions.len()];
+
+        for (o, t) in self.book.orders.iter().zip(&p.tickets) {
+            if o.status != Status::Open {
+                continue;
+            }
+
+            let v = &p.venues[t.venue as usize];
+
+            if o.price % v.tick != 0 || o.remaining % v.lot != 0 {
+                return false;
+            }
+
+            match t.side {
+                Side::Sell => offered[t.position as usize] += i128::from(o.remaining),
+                Side::Buy => {
+                    held[p.positions[t.position as usize].account as usize] +=
+                        i128::from(o.remaining / v.lot) * i128::from(v.collateral_per_lot)
+                }
+            }
+        }
+
+        let mut count = 0;
+
+        for (i, ids) in self.by_venue.iter().enumerate() {
+            if self.cursor[i] > ids.len() || ids.windows(2).any(|w| w[0] >= w[1]) {
+                return false;
+            }
+
+            for (j, &id) in ids.iter().enumerate() {
+                let Some(t) = self.trades.get(id) else {
+                    return false;
+                };
+
+                let (Some(b), Some(s)) = (p.tickets.get(t.buy as usize), p.tickets.get(t.sell as usize)) else {
+                    return false;
+                };
+
+                if t.venue as usize != i
+                    || b.side != Side::Buy
+                    || s.side != Side::Sell
+                    || b.venue != t.venue
+                    || s.venue != t.venue
+                    || t.settled.is_some() != (j < self.cursor[i])
+                    || t.settled.is_some_and(|at| at < t.due)
+                {
+                    return false;
+                }
+
+                let v = &p.venues[i];
+                let mult = p.instruments[v.instrument as usize].multiplier;
+
+                if t.quantity <= 0
+                    || t.quantity % v.lot != 0
+                    || t.price <= 0
+                    || t.price % v.tick != 0
+                    || t.filled.after(v.settlement_delay) != Some(t.due)
+                    || t.quantity.checked_mul(t.price).and_then(|n| n.checked_mul(mult)) != Some(t.amount)
+                    || (t.quantity / v.lot).checked_mul(v.fee_per_lot) != Some(t.fee)
+                    || (t.quantity / v.lot).checked_mul(v.collateral_per_lot) != Some(t.collateral)
+                {
+                    return false;
+                }
+
+                if t.settled.is_none() {
+                    held[p.positions[b.position as usize].account as usize] += i128::from(t.collateral)
+                }
+
+                count += 1;
+            }
+        }
+
+        count == self.trades.len()
+            && held.iter().zip(&r.locked).all(|(&x, &y)| x == i128::from(y))
+            && offered.iter().zip(&r.positions).all(|(&x, y)| x == i128::from(y.offered))
+    }
+}

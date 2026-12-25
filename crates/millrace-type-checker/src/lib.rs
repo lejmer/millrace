@@ -27,3 +27,5 @@ pub mod projection;
 pub mod routine;
 
 pub mod dynamics;
+
+mod market;

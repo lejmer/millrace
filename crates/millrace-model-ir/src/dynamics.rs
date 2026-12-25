@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ScenarioIr {
+    #[serde(default)]
+    pub market: crate::market::MarketIr,
     pub revision: u64,
     pub ticks_per_second: u32,
     pub start: u64,

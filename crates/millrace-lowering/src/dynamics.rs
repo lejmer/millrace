@@ -21,6 +21,7 @@ pub fn lower_to_dynamic_plan(checked: ValidatedScenario, digest: [u8; 32], refin
         .collect();
 
     DynamicPlan::from_lowered(DynamicPlanTables {
+        market: crate::market::lower_market(s.market),
         digest,
         refinement_class,
         kernel_revision: s.kernel_revision,

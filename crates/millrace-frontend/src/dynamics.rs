@@ -215,6 +215,23 @@ impl Workspace {
                 .ok_or_else(|| Issue::source(site, E::Unknown, &*binding.declaration))?;
 
             let n = index.node(&id).ok_or_else(|| err(Fault::Missing))?;
+
+            for v in binding.parameters.values() {
+                v.kind(&job.scenario.accounts).ok_or_else(|| err(Fault::Type))?;
+
+                if let Value::Account(i) = *v
+                    && !job
+                        .scenario
+                        .market
+                        .provider
+                        .as_ref()
+                        .and_then(|p| p.issues.get(i as usize))
+                        .is_some_and(|g| g.live(job.scenario.start))
+                {
+                    return Err(err(Fault::Provider));
+                }
+            }
+
             let params = binding.parameters.iter().map(|(k, &v)| (k.clone(), internal(v))).collect();
             let key = id.clone();
 
@@ -363,7 +380,13 @@ impl Layout<'_> {
                 Role::Parameter => {
                     let v = external(init.values[p.first].as_ref().ok_or(Fault::Missing)?, fields[0])?;
 
-                    if b.parameters.get(&p.name).is_some_and(|p| *p != v) {
+                    if b.parameters.get(&p.name).is_some_and(|p| match (*p, v) {
+                        (
+                            Value::Ratio { numerator: a, denominator: b },
+                            Value::Ratio { numerator: c, denominator: d },
+                        ) => i128::from(a) * i128::from(d) != i128::from(b) * i128::from(c),
+                        _ => *p != v,
+                    }) {
                         return Err(Fault::Type);
                     }
 

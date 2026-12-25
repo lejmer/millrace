@@ -387,7 +387,8 @@ Substitution gives $q=12-q$, so $q=6$ and $p=97$. Repeated direct substitution
 starting at zero alternates between 0 and 12 shares. Publishing an iterate
 would make the trade depend on the iteration budget. Commit the validated
 pair together. If the selected solver cannot find one, report failure.
-No intermediate price is a market print.
+No intermediate price is a market print. The [bounded joint solver and auction](markets.md#joint-clearing)
+implement this example in integral price and quantity units.
 
 **Resource conflict.** Two simultaneous withdrawals of SEK 70 and SEK 50
 each pass an isolated balance check on SEK 100. Together they exceed it.

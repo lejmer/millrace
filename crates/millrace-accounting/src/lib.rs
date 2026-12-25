@@ -1,4 +1,4 @@
-//! Closed, single-currency posting rules and sparse reconciliation.
+//! Checked cash, custody and contract postings with sparse reconciliation.
 
 mod ledger;
 mod loans;
@@ -12,3 +12,5 @@ pub use ledger::{Ledger, PostingError, Postings, SettlementOutcome, SettlementSt
 pub use opening::{OpeningBalances, OpeningError};
 
 pub mod dynamics;
+
+pub mod market;

@@ -119,14 +119,20 @@ pub fn funding(delay: u64, batch: u32) -> ScenarioIr {
         }),
     };
 
+    let accounts = vec![account(buyer, 80), account(fund, 60), account(lender, 100)];
+
     ScenarioIr {
+        market: millrace::market::MarketIr {
+            provider: Some(millrace::market::Provider::issue(1, &accounts)),
+            ..Default::default()
+        },
         revision: 1,
         ticks_per_second: 1,
         start: DEADLINE - 300,
         batch_limit: 32,
         work_limit: 10000,
         actors: vec!["Buyer".into(), "Fund".into(), "Lender".into()],
-        accounts: vec![account(buyer, 80), account(fund, 60), account(lender, 100)],
+        accounts,
         claims: vec![
             Claim { from: buyer, to: fund, amount: 5000, loan: false },
             Claim { from: lender, to: fund, amount: 4000, loan: true },

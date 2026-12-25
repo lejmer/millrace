@@ -24,3 +24,5 @@ pub use slot::{AccountSlot, AdvanceSlot, ClaimSlot, DeliverySlot, NoticeSlot, Re
 pub mod procedure;
 
 pub mod dynamics;
+
+pub mod market;

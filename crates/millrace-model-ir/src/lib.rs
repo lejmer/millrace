@@ -17,3 +17,5 @@ pub use interface::{BoundModel, Computation, Condition};
 pub mod study;
 
 pub mod dynamics;
+
+pub mod market;

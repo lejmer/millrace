@@ -30,6 +30,8 @@ impl<'a> Producers<'a> {
                 .map(|e| e.route),
         );
 
+        occupied.extend(s.market.positions.iter().flat_map(|p| [p.fill, p.report]).flatten());
+        occupied.extend(s.market.venues.iter().map(|v| v.clearing_route));
         occupied.extend(s.calendars.iter().map(|c| c.route));
         occupied.extend(s.processes.iter().filter_map(|p| p.guard.map(|g| g.route)));
 

@@ -29,6 +29,13 @@ pub enum Kind {
     Bool,
     Int,
     Real,
+    Ratio,
+    Shares(u32),
+    LotSize(u32),
+    Price {
+        unit: u32,
+        asset: u32,
+    },
     Money(u32),
     Account(u32),
 }
@@ -38,6 +45,23 @@ pub enum Value {
     Bool(bool),
     Int(i64),
     Real(f64),
+    Ratio {
+        numerator: i64,
+        denominator: i64,
+    },
+    Shares {
+        asset: u32,
+        units: i64,
+    },
+    LotSize {
+        asset: u32,
+        units: i64,
+    },
+    Price {
+        unit: u32,
+        asset: u32,
+        minor: i64,
+    },
     Money {
         unit: u32,
         minor: i64,
@@ -50,6 +74,28 @@ impl Value {
         Some(match self {
             Self::Bool(_) => Kind::Bool,
             Self::Int(_) => Kind::Int,
+            Self::Ratio { denominator, .. } => {
+                if denominator > 0 {
+                    Kind::Ratio
+                } else {
+                    return None;
+                }
+            }
+            Self::Shares { asset, .. } => Kind::Shares(asset),
+            Self::LotSize { asset, units } => {
+                if units > 0 {
+                    Kind::LotSize(asset)
+                } else {
+                    return None;
+                }
+            }
+            Self::Price { asset, unit, minor } => {
+                if minor > 0 {
+                    Kind::Price { asset, unit }
+                } else {
+                    return None;
+                }
+            }
             Self::Real(x) if x.is_finite() => Kind::Real,
             Self::Real(_) => return None,
             Self::Money { unit, .. } => Kind::Money(unit),

@@ -22,6 +22,14 @@ pub enum Fault {
     Late,
     Cancellation,
     Kernel,
+    Provider,
+    Instrument,
+    PriceSource,
+    ContractState,
+    Quote,
+    NoSolution,
+    MultipleSolutions,
+    SolverBudget,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

@@ -4,11 +4,22 @@ use bincode::Options;
 use millrace_diagnostics::dynamics::{Failure, Fault};
 use millrace_execution_ir::dynamics::DynamicPlan;
 use millrace_stochastic::CustomLaw;
-use millrace_symbols::dynamics::Delivery;
+use millrace_symbols::dynamics::{Delivery, Value};
 use sha2::{Digest, Sha256};
 
-const MAGIC: &[u8; 8] = b"MRDYN001";
+const MAGIC: &[u8; 8] = b"MRDYN002";
 const LIMIT: u64 = 512 * 1024 * 1024;
+
+// The decoder caps initial reservation for untrusted lengths. Subsequent
+// geometric growth can leave almost another entire log in spare capacity.
+// Trim only large excesses after validation, without touching small inboxes.
+fn trim_log<T>(log: &mut Vec<T>) {
+    let spare = log.capacity() - log.len();
+
+    if spare > log.len() / 2 && spare.saturating_mul(size_of::<T>()) >= 1024 * 1024 {
+        log.shrink_to_fit();
+    }
+}
 
 impl<'a> Run<'a> {
     pub fn checkpoint(&self) -> Result<Vec<u8>, Fault> {
@@ -52,13 +63,15 @@ impl<'a> Run<'a> {
             return Err(Fault::Revision.into());
         }
 
-        let (data, pending): (Snapshot, Vec<Delivery>) = bincode::DefaultOptions::new()
+        let (mut data, pending): (Snapshot, Vec<Delivery>) = bincode::DefaultOptions::new()
             .with_limit(LIMIT)
             .reject_trailing_bytes()
             .deserialize(&body[40..])
             .map_err(|_| Fault::Checkpoint)?;
 
-        if data.tick < plan.start
+        if !data.resources.valid(plan, &data.cash, &data.posted)
+            || !data.market.valid(&plan.market, &data.resources)
+            || data.tick < plan.start
             || data.tick > 1 << 62
             || data.next < 1 << 63
             || data.same_time > plan.batch_limit
@@ -83,7 +96,10 @@ impl<'a> Run<'a> {
                 e.occurred <= e.at.tick
                     && e.id < data.next
                     && r.fields.len() == e.fields.len()
-                    && r.fields.iter().zip(&e.fields).all(|(&k, &v)| v.kind(&plan.accounts) == Some(k))
+                    && r.fields.iter().zip(&e.fields).all(|(&k, &v)| {
+                        v.kind(&plan.accounts) == Some(k)
+                            && !matches!(v, Value::Account(i) if !plan.market.live(i, e.at.tick))
+                    })
             })
         };
 
@@ -107,6 +123,15 @@ impl<'a> Run<'a> {
         let solver = Solver::new(plan, laws, data.realisation)?;
 
         solver.validate_restored(plan, &data.flows, data.tick)?;
+
+        trim_log(&mut data.trace);
+
+        for inbox in &mut data.history {
+            trim_log(inbox)
+        }
+
+        trim_log(&mut data.market.events);
+        trim_log(&mut data.market.trades);
 
         Ok(Self {
             plan,

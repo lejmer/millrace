@@ -38,6 +38,7 @@ impl std::ops::Deref for DynamicPlan {
 
 #[derive(Debug)]
 pub struct DynamicPlanTables {
+    pub market: crate::market::MarketPlan,
     pub digest: [u8; 32],
     pub refinement_class: [u8; 32],
     pub kernel_revision: [u8; 32],
