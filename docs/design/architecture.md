@@ -1034,14 +1034,15 @@ under `crates/` may depend on them.
 | `millrace-execution-ir` | Immutable numerical, calendar and settlement plans, structural checks, destinations and input contracts |
 | `millrace-lowering` | Execution lowering of a validated semantic selection, including observation and guard slots |
 | `millrace-compilation` | Compilation entry points and pass orchestration, typed memoisation and cancellation |
-| `millrace-numerics` | Checked integer, rational, real and complex arithmetic, typed strided arrays, contractions and reusable linear factors with rank and residual certificates. |
+| `millrace-numerics` | Checked integer, rational, real and complex arithmetic, typed strided arrays, contractions and reusable linear factors with rank and residual certificates. Exact bounded joint search and admissibility tests. |
 | `millrace-backend` | Preparation and worker contracts, typed borrowed batch views, scratch requirements and kernel errors |
 | `millrace-bytecode` | Typed instructions, physical register layouts, immutable program tables and source maps |
 | `millrace-bytecode-emitter` | Guarded scheduling, typed instruction selection, liveness and physical register allocation |
 | `millrace-bytecode-verifier` | Register initialisation, bounds, types and control-flow verification |
 | `millrace-vm` | Verified batch kernels and typed procedure images, worker storage, bounded calls, loops, constant evaluation and solve evidence |
 | `millrace-storage` | Typed population columns, instance IDs, block views, result buffers and private copies for live branches. Future relationship indexes, slots and active sets. |
-| `millrace-accounting` | Opening balance binding, ledger state and committed copies, settlement rules, loan principal, checked postings and reconciliation |
+| `millrace-accounting` | Opening balance binding, ledger state and committed copies, settlement rules, loan servicing, custody, supply, collateral, reciprocal obligations, dated conversions, checked postings and reconciliation |
+| `millrace-markets` | [Venue rules](markets.md), indexed order books, price-time matching, auction allocation, trade obligations and due clearing sets. Proposes entries and notifications to the runtime. |
 | `millrace-runtime` | Per-run workers, observation gathering, activation, atomic publication, discrete time, external calendars, conditional notices, guard evaluation and draw requests, fixed and moving calendars, cancellation, continuous solver coordination, checkpoints, live branches, exact recovery, privileged trace and recipient inbox comparisons. |
 | `millrace-stochastic` | [Addressed realisations, path refinement, law and integration compatibility and custom process contracts](dynamics.md) |
 | `millrace-expression-evaluator` | Pure, demand-driven evaluation of a plan for one set of bindings, including realised dependencies |

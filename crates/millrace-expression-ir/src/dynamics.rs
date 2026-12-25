@@ -4,6 +4,13 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub enum ReadIr {
+    Inventory(u32),
+    Available(u32),
+    Outstanding(u32),
+    Solution {
+        problem: u32,
+        variable: u32,
+    },
     Literal(Value),
     Field(u32),
     State(u32),
@@ -50,6 +57,7 @@ pub enum Posting {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum EffectIr {
+    Market(crate::market::MarketOpIr),
     Next {
         slot: u32,
         value: ReadIr,

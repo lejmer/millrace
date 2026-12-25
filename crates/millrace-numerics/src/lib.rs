@@ -15,3 +15,5 @@ pub use array::{Array, Product, Shape};
 mod solve;
 
 pub use solve::{Certificate, Factor, Method, Solution, SolveBudget};
+
+pub mod market;

@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+millrace-markets.workspace = true
 millrace-stochastic.workspace = true
 millrace-accounting.workspace = true
 millrace-assumption-ir.workspace = true
@@ -107,4 +108,8 @@ workspace = true
 
 [[bench]]
 name = "dynamics"
+harness = false
+
+[[bench]]
+name = "market"
 harness = false

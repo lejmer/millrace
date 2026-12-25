@@ -56,6 +56,22 @@ Millrace finds one at `return_a=1/200`. When asset A gains 0.5%, the fund
 wants to spend SEK 60 on B. It buys two shares either way, in two lots
 of one share or one lot of two.
 
+## Follow the fund's order
+
+Run the same model with a 0.5% shock, a one-share lot and a resting
+seller. The fund bids for two shares at SEK 25. The seller's older limit
+sets the execution price at SEK 24. Watch who needs financing while
+the trade is outstanding.
+
+```sh
+target/release/millrace simulate docs/language/examples/rebalancing.mr --manifest examples/markets/fund.json --through 12
+cargo run --locked --release -p millrace --example markets
+```
+
+The [market guide](docs/design/markets.md) walks through the JSON,
+the immediate-settlement control and the Rust auction with a joint price
+and quantity. See the [measurements](docs/benchmarks/m6.md) for costs.
+
 ## Try a dynamic simulation
 
 A lender sends an offer when its capacity reaches SEK 40. Can the fund

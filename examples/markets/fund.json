@@ -1,0 +1,795 @@
+{
+  "units": [
+    "research.rebalancing.SEK",
+    "research.rebalancing.EquityB"
+  ],
+  "bindings": [
+    {
+      "actor": 0,
+      "declaration": "RebalancingFund",
+      "route": 5,
+      "parameters": {
+        "weight_a": {
+          "Ratio": {
+            "numerator": 2,
+            "denominator": 5
+          }
+        },
+        "weight_b": {
+          "Ratio": {
+            "numerator": 3,
+            "denominator": 10
+          }
+        },
+        "lot_size": {
+          "LotSize": {
+            "asset": 1,
+            "units": 1
+          }
+        }
+      },
+      "inputs": {
+        "wealth": {
+          "Literal": {
+            "Money": {
+              "unit": 0,
+              "minor": 10000000
+            }
+          }
+        },
+        "net_flow": {
+          "Literal": {
+            "Money": {
+              "unit": 0,
+              "minor": 0
+            }
+          }
+        }
+      },
+      "observations": {
+        "return_a": 0,
+        "return_b": 1,
+        "price_b": 2,
+        "venue_open": 3
+      },
+      "outputs": [
+        "buy_shares"
+      ]
+    }
+  ],
+  "scenario": {
+    "revision": 1,
+    "ticks_per_second": 1,
+    "start": 0,
+    "batch_limit": 32,
+    "work_limit": 1000,
+    "actors": [
+      "Fund",
+      "Seller",
+      "Exchange",
+      "Bank",
+      "Supplier"
+    ],
+    "accounts": [
+      {
+        "opening": 3000000,
+        "owner": 0,
+        "unit": 0
+      },
+      {
+        "opening": 0,
+        "owner": 1,
+        "unit": 0
+      },
+      {
+        "opening": 0,
+        "owner": 2,
+        "unit": 0
+      },
+      {
+        "opening": 10000,
+        "owner": 3,
+        "unit": 0
+      },
+      {
+        "opening": 0,
+        "owner": 4,
+        "unit": 0
+      }
+    ],
+    "claims": [
+      {
+        "from": 3,
+        "to": 1,
+        "amount": 4000,
+        "loan": true
+      }
+    ],
+    "routes": [
+      {
+        "name": "ReturnA",
+        "source": 2,
+        "recipient": 0,
+        "fields": [
+          "Ratio"
+        ],
+        "event": "ReturnA",
+        "actions": []
+      },
+      {
+        "name": "ReturnB",
+        "source": 2,
+        "recipient": 0,
+        "fields": [
+          "Ratio"
+        ],
+        "event": "ReturnB",
+        "actions": []
+      },
+      {
+        "name": "ReferencePrice",
+        "source": 2,
+        "recipient": 0,
+        "fields": [
+          {
+            "Price": {
+              "unit": 0,
+              "asset": 1
+            }
+          }
+        ],
+        "event": "ReferencePrice",
+        "actions": []
+      },
+      {
+        "name": "VenueOpen",
+        "source": 2,
+        "recipient": 0,
+        "fields": [
+          "Bool"
+        ],
+        "event": "VenueOpen",
+        "actions": []
+      },
+      {
+        "name": "Offer",
+        "source": 1,
+        "recipient": 1,
+        "fields": [],
+        "event": "Offer",
+        "actions": [
+          {
+            "effect": {
+              "Market": {
+                "Place": {
+                  "ticket": 1,
+                  "rank": 0,
+                  "quantity": {
+                    "Literal": {
+                      "Shares": {
+                        "asset": 1,
+                        "units": 5
+                      }
+                    }
+                  },
+                  "limit": {
+                    "Literal": {
+                      "Price": {
+                        "unit": 0,
+                        "asset": 1,
+                        "minor": 2400
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "name": "Rebalance",
+        "source": 0,
+        "recipient": 0,
+        "fields": [],
+        "event": "Rebalance",
+        "actions": [
+          {
+            "effect": {
+              "Market": {
+                "Place": {
+                  "ticket": 0,
+                  "rank": 0,
+                  "quantity": {
+                    "Result": 0
+                  },
+                  "limit": {
+                    "Visible": {
+                      "route": 2,
+                      "field": 0
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "name": "Clear",
+        "source": 2,
+        "recipient": 2,
+        "fields": [],
+        "event": "Clear",
+        "actions": [
+          {
+            "effect": {
+              "Market": {
+                "Clear": {
+                  "venue": 0
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "name": "BuyerFill",
+        "source": 2,
+        "recipient": 0,
+        "fields": [
+          "Int",
+          "Bool",
+          {
+            "Money": 0
+          }
+        ],
+        "event": "BuyerFill",
+        "actions": [
+          {
+            "effect": {
+              "Record": {
+                "Inventory": 0
+              }
+            }
+          },
+          {
+            "effect": {
+              "Record": {
+                "Available": 0
+              }
+            }
+          }
+        ]
+      },
+      {
+        "name": "SellerFill",
+        "source": 2,
+        "recipient": 1,
+        "fields": [
+          "Int",
+          "Bool",
+          {
+            "Money": 0
+          }
+        ],
+        "event": "SellerFill",
+        "actions": [
+          {
+            "effect": {
+              "Record": {
+                "Balance": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "name": "BuyerReport",
+        "source": 2,
+        "recipient": 0,
+        "fields": [
+          "Int",
+          "Bool",
+          {
+            "Money": 0
+          }
+        ],
+        "event": "BuyerReport",
+        "actions": [
+          {
+            "effect": {
+              "Record": {
+                "Balance": 0
+              }
+            }
+          }
+        ]
+      },
+      {
+        "name": "SellerReport",
+        "source": 2,
+        "recipient": 1,
+        "fields": [
+          "Int",
+          "Bool",
+          {
+            "Money": 0
+          }
+        ],
+        "event": "SellerReport",
+        "actions": [
+          {
+            "effect": {
+              "Record": {
+                "Balance": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "name": "SupplierPaid",
+        "source": 1,
+        "recipient": 3,
+        "fields": [],
+        "event": "SupplierPaid",
+        "actions": []
+      },
+      {
+        "name": "PaySupplier",
+        "source": 1,
+        "recipient": 1,
+        "fields": [],
+        "event": "PaySupplier",
+        "actions": [
+          {
+            "effect": {
+              "Transfer": {
+                "from": {
+                  "Literal": {
+                    "Account": 1
+                  }
+                },
+                "to": {
+                  "Literal": {
+                    "Account": 4
+                  }
+                },
+                "amount": {
+                  "Literal": {
+                    "Money": {
+                      "unit": 0,
+                      "minor": 4000
+                    }
+                  }
+                },
+                "posting": "Payment",
+                "notice": [
+                  17,
+                  0
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "name": "Bridge",
+        "source": 3,
+        "recipient": 3,
+        "fields": [],
+        "event": "Bridge",
+        "actions": [
+          {
+            "effect": {
+              "Transfer": {
+                "from": {
+                  "Literal": {
+                    "Account": 3
+                  }
+                },
+                "to": {
+                  "Literal": {
+                    "Account": 1
+                  }
+                },
+                "amount": {
+                  "Literal": {
+                    "Money": {
+                      "unit": 0,
+                      "minor": 4000
+                    }
+                  }
+                },
+                "posting": {
+                  "Advance": 0
+                },
+                "notice": [
+                  16,
+                  0
+                ]
+              }
+            },
+            "when": {
+              "Absent": 11
+            }
+          }
+        ]
+      },
+      {
+        "name": "RetryOnLoan",
+        "source": 1,
+        "recipient": 1,
+        "fields": [],
+        "event": "RetryOnLoan",
+        "actions": [
+          {
+            "effect": {
+              "Transfer": {
+                "from": {
+                  "Literal": {
+                    "Account": 1
+                  }
+                },
+                "to": {
+                  "Literal": {
+                    "Account": 4
+                  }
+                },
+                "amount": {
+                  "Literal": {
+                    "Money": {
+                      "unit": 0,
+                      "minor": 4000
+                    }
+                  }
+                },
+                "posting": "Payment"
+              }
+            },
+            "when": {
+              "Present": 18
+            }
+          }
+        ]
+      },
+      {
+        "name": "Repayment",
+        "source": 1,
+        "recipient": 1,
+        "fields": [],
+        "event": "Repayment",
+        "actions": [
+          {
+            "effect": {
+              "Market": {
+                "Service": {
+                  "claim": 0,
+                  "operation": "Repay",
+                  "amount": {
+                    "Literal": {
+                      "Money": {
+                        "unit": 0,
+                        "minor": 4000
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "when": {
+              "Present": 18
+            }
+          }
+        ]
+      },
+      {
+        "name": "AdvanceNotice",
+        "source": 3,
+        "recipient": 1,
+        "fields": [
+          "Bool",
+          {
+            "Money": 0
+          }
+        ],
+        "event": "AdvanceNotice",
+        "actions": [
+          {
+            "when": {
+              "Field": 0
+            },
+            "effect": {
+              "Send": {
+                "route": 18,
+                "delay": 0,
+                "fields": []
+              }
+            }
+          }
+        ]
+      },
+      {
+        "source": 1,
+        "recipient": 1,
+        "name": "PaymentResult",
+        "event": "PaymentResult",
+        "fields": [
+          "Bool",
+          {
+            "Money": 0
+          }
+        ],
+        "actions": [
+          {
+            "when": {
+              "Field": 0
+            },
+            "effect": {
+              "Send": {
+                "route": 11,
+                "delay": 0,
+                "fields": []
+              }
+            }
+          }
+        ]
+      },
+      {
+        "source": 1,
+        "recipient": 1,
+        "name": "LoanReceived",
+        "event": "LoanReceived",
+        "fields": []
+      }
+    ],
+    "events": [
+      {
+        "route": 0,
+        "id": 1,
+        "occurrence": 1,
+        "revision": 1,
+        "at": {
+          "tick": 1
+        },
+        "occurred": 1,
+        "fields": [
+          {
+            "Ratio": {
+              "numerator": 1,
+              "denominator": 200
+            }
+          }
+        ]
+      },
+      {
+        "route": 1,
+        "id": 2,
+        "occurrence": 2,
+        "revision": 1,
+        "at": {
+          "tick": 1
+        },
+        "occurred": 1,
+        "fields": [
+          {
+            "Ratio": {
+              "numerator": 0,
+              "denominator": 1
+            }
+          }
+        ]
+      },
+      {
+        "route": 2,
+        "id": 3,
+        "occurrence": 3,
+        "revision": 1,
+        "at": {
+          "tick": 1
+        },
+        "occurred": 1,
+        "fields": [
+          {
+            "Price": {
+              "unit": 0,
+              "asset": 1,
+              "minor": 2500
+            }
+          }
+        ]
+      },
+      {
+        "route": 3,
+        "id": 4,
+        "occurrence": 4,
+        "revision": 1,
+        "at": {
+          "tick": 1
+        },
+        "occurred": 1,
+        "fields": [
+          {
+            "Bool": true
+          }
+        ]
+      },
+      {
+        "route": 4,
+        "id": 5,
+        "occurrence": 5,
+        "revision": 1,
+        "at": {
+          "tick": 1
+        },
+        "occurred": 1,
+        "fields": []
+      },
+      {
+        "route": 5,
+        "id": 6,
+        "occurrence": 6,
+        "revision": 1,
+        "at": {
+          "tick": 2
+        },
+        "occurred": 2,
+        "fields": []
+      },
+      {
+        "route": 12,
+        "id": 7,
+        "occurrence": 7,
+        "revision": 1,
+        "at": {
+          "tick": 4
+        },
+        "occurred": 4,
+        "fields": []
+      },
+      {
+        "route": 13,
+        "id": 8,
+        "occurrence": 8,
+        "revision": 1,
+        "at": {
+          "tick": 5
+        },
+        "occurred": 5,
+        "fields": []
+      },
+      {
+        "route": 14,
+        "id": 9,
+        "occurrence": 9,
+        "revision": 1,
+        "at": {
+          "tick": 6
+        },
+        "occurred": 6,
+        "fields": []
+      },
+      {
+        "route": 15,
+        "id": 10,
+        "occurrence": 10,
+        "revision": 1,
+        "at": {
+          "tick": 10
+        },
+        "occurred": 10,
+        "fields": []
+      }
+    ],
+    "market": {
+      "provider": {
+        "name": "std.finance.Account",
+        "version": 1,
+        "scope": 7,
+        "issues": [
+          {
+            "serial": 10,
+            "owner": 0,
+            "unit": 0,
+            "scope": 7,
+            "from": 0,
+            "until": 1000
+          },
+          {
+            "serial": 11,
+            "owner": 1,
+            "unit": 0,
+            "scope": 7,
+            "from": 0,
+            "until": 1000
+          },
+          {
+            "serial": 12,
+            "owner": 2,
+            "unit": 0,
+            "scope": 7,
+            "from": 0,
+            "until": 1000
+          },
+          {
+            "serial": 13,
+            "owner": 3,
+            "unit": 0,
+            "scope": 7,
+            "from": 0,
+            "until": 1000
+          },
+          {
+            "serial": 14,
+            "owner": 4,
+            "unit": 0,
+            "scope": 7,
+            "from": 0,
+            "until": 1000
+          }
+        ]
+      },
+      "instruments": [
+        {
+          "asset": 1,
+          "unit": 0,
+          "increment": 1,
+          "multiplier": 1,
+          "issuer": 2,
+          "mark": 2500
+        }
+      ],
+      "positions": [
+        {
+          "instrument": 0,
+          "account": 0,
+          "opening": 1200,
+          "fill": 7,
+          "report": 9
+        },
+        {
+          "instrument": 0,
+          "account": 1,
+          "opening": 5,
+          "fill": 8,
+          "report": 10
+        }
+      ],
+      "venues": [
+        {
+          "operator": 2,
+          "instrument": 0,
+          "fee_account": 2,
+          "fee_per_lot": 5,
+          "collateral_per_lot": 100,
+          "tick": 5,
+          "lot": 1,
+          "sessions": [
+            [
+              1,
+              20
+            ]
+          ],
+          "tie": "CancelFirst",
+          "clearing_route": 6,
+          "settlement_delay": 5,
+          "disclosure_delay": 1,
+          "netting": "Multilateral"
+        }
+      ],
+      "tickets": [
+        {
+          "venue": 0,
+          "position": 0,
+          "side": "Buy"
+        },
+        {
+          "venue": 0,
+          "position": 1,
+          "side": "Sell"
+        }
+      ]
+    }
+  }
+}

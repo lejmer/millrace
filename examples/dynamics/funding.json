@@ -322,6 +322,39 @@
         },
         "coupling": "Independent"
       }
-    ]
+    ],
+    "market": {
+      "provider": {
+        "name": "std.finance.Account",
+        "version": 1,
+        "scope": 1,
+        "issues": [
+          {
+            "serial": 0,
+            "scope": 1,
+            "owner": 0,
+            "unit": 0,
+            "from": 0,
+            "until": 100000
+          },
+          {
+            "serial": 1,
+            "scope": 1,
+            "owner": 1,
+            "unit": 0,
+            "from": 0,
+            "until": 100000
+          },
+          {
+            "serial": 2,
+            "scope": 1,
+            "owner": 2,
+            "unit": 0,
+            "from": 0,
+            "until": 100000
+          }
+        ]
+      }
+    }
   }
 }

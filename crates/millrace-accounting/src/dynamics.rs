@@ -1,4 +1,5 @@
 //! One sparse, reusable transaction. Credits cannot finance debits in the same snapshot.
+use crate::market::{Debt, Journal, Phase, Resources};
 use millrace_diagnostics::dynamics::Fault;
 use millrace_execution_ir::dynamics::DynamicPlan;
 use millrace_expression_ir::dynamics::Posting;
@@ -23,7 +24,8 @@ pub struct Request {
 pub struct Transaction {
     pub requests: Vec<Request>,
     pub current: Option<u64>,
-    changes: HashMap<u32, i128>,
+    pub journal: Journal,
+    pub(super) changes: HashMap<u32, i128>,
     claims: HashMap<u32, bool>,
 }
 
@@ -33,9 +35,17 @@ impl Transaction {
         self.requests.clear();
         self.changes.clear();
         self.claims.clear();
+        self.journal.clear();
     }
 
-    pub fn resolve(&mut self, plan: &DynamicPlan, cash: &[i64], posted: &[bool]) -> Result<(), Fault> {
+    pub fn resolve(
+        &mut self,
+        plan: &DynamicPlan,
+        cash: &[i64],
+        posted: &[bool],
+        resources: &Resources,
+        tick: u64,
+    ) -> Result<(), Fault> {
         self.requests.sort_unstable_by_key(|r| (r.from, r.priority, r.delivery));
 
         for group in self.requests.chunk_by_mut(|a, b| a.from == b.from) {
@@ -43,7 +53,7 @@ impl Transaction {
 
             let from = group[0].from;
             let source = plan.accounts.get(from as usize).ok_or(Fault::Missing)?;
-            let mut available = cash[from as usize];
+            let mut available = self.journal.free(resources, cash, from);
             let demand = group.iter().map(|r| i128::from(r.amount)).sum::<i128>();
 
             if group.len() > 1
@@ -55,6 +65,10 @@ impl Transaction {
 
             for r in group {
                 self.current = Some(r.delivery);
+
+                if !plan.market.live(r.from, tick) || !plan.market.live(r.to, tick) {
+                    return Err(Fault::Provider);
+                }
 
                 if r.from == r.to
                     || r.amount <= 0
@@ -79,6 +93,10 @@ impl Transaction {
                         return Err(Fault::Invariant);
                     }
 
+                    if r.accepted && claim.loan {
+                        self.journal.transition(i, Debt { balance: r.amount, phase: Phase::Active })?;
+                    }
+
                     if posted[i as usize] || self.claims.insert(i, r.accepted).is_some() {
                         return Err(Fault::Duplicate);
                     }
@@ -94,18 +112,16 @@ impl Transaction {
 
         self.current = None;
 
-        for (&account, &delta) in &self.changes {
-            i64::try_from(i128::from(cash[account as usize]) + delta).map_err(|_| Fault::Balance)?;
-        }
-
-        Ok(())
+        self.journal.reconcile(plan, resources, cash, &self.changes)
     }
 
     pub fn balance(&self, cash: &[i64], i: u32) -> i64 {
         (i128::from(cash[i as usize]) + self.changes.get(&i).copied().unwrap_or_default()) as i64
     }
 
-    pub fn commit(&self, cash: &mut [i64], posted: &mut [bool]) {
+    pub fn commit(&self, cash: &mut [i64], posted: &mut [bool], resources: &mut Resources) {
+        self.journal.commit(resources);
+
         for &i in self.changes.keys() {
             cash[i as usize] = self.balance(cash, i);
         }

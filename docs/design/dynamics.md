@@ -57,7 +57,9 @@ controls and prints the three shortfalls.
   captured entry guards and the same random addresses.
 - Event names in text bindings are qualified nominal identities. Runtime
   records flatten in declaration order. The boundary supports Boolean,
-  integer, real, exact minor-unit money and live account slots. Unconstrained
+  integer, real, exact ratios, minor-unit money, shares, lot sizes, prices
+  and live account slots. See the [market guide](markets.md) for the pinned
+  account provider, order instructions and checkpoint version. Unconstrained
   nested records use those leaves. Other layouts, including variable-length
   sequences, require an additional boundary representation. The binder or
   manifest checker reports incompatible layouts. Pure M4 routines retain

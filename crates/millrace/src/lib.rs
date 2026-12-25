@@ -122,3 +122,5 @@ pub mod study;
 pub use selection::data as value_from_cell;
 
 pub mod dynamics;
+
+pub mod market;

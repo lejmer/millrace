@@ -24,3 +24,5 @@ mod single;
 pub use single::{Activation, Cell, SingleError, SingleWorker};
 
 pub mod dynamics;
+
+mod market;

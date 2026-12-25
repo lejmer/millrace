@@ -13,15 +13,15 @@ impl ValidatedScenario {
     }
 }
 
-fn require(condition: bool, fault: Fault) -> Result<(), Fault> {
+pub(super) fn require(condition: bool, fault: Fault) -> Result<(), Fault> {
     condition.then_some(()).ok_or(fault)
 }
 
-fn get<T>(items: &[T], id: u32) -> Result<&T, Fault> {
+pub(super) fn get<T>(items: &[T], id: u32) -> Result<&T, Fault> {
     items.get(id as usize).ok_or(Fault::Missing)
 }
 
-fn read(s: &ScenarioIr, r: &RouteIr, x: ReadIr) -> Result<Kind, Fault> {
+pub(super) fn read(s: &ScenarioIr, r: &RouteIr, x: ReadIr) -> Result<Kind, Fault> {
     let owner = r.recipient;
 
     Ok(match x {
@@ -34,7 +34,32 @@ fn read(s: &ScenarioIr, r: &RouteIr, x: ReadIr) -> Result<Kind, Fault> {
 
             st.initial.kind(&s.accounts).ok_or(Fault::Type)?
         }
-        ReadIr::Balance(i) => {
+        ReadIr::Inventory(i) => {
+            let p = get(&s.market.positions, i)?;
+
+            require(get(&s.accounts, p.account)?.owner == owner, Fault::Access)?;
+
+            Kind::Shares(get(&s.market.instruments, p.instrument)?.asset)
+        }
+        ReadIr::Outstanding(i) => {
+            let c = get(&s.claims, i)?;
+
+            require(c.loan, Fault::ContractState)?;
+
+            let a = get(&s.accounts, c.from)?;
+
+            require(a.owner == owner || get(&s.accounts, c.to)?.owner == owner, Fault::Access)?;
+
+            Kind::Money(a.unit)
+        }
+        ReadIr::Solution { problem, variable } => {
+            let p = get(&s.market.problems, problem)?;
+
+            require(p.owner == owner, Fault::Access)?;
+
+            get(&p.variables, variable)?.unit
+        }
+        ReadIr::Available(i) | ReadIr::Balance(i) => {
             let a = get(&s.accounts, i)?;
 
             require(a.owner == owner, Fault::Access)?;
@@ -104,6 +129,7 @@ fn check_route(s: &ScenarioIr, r: &RouteIr) -> Result<(), Fault> {
         }
 
         match &a.effect {
+            EffectIr::Market(op) => crate::market::check_operation(s, r, *op)?,
             EffectIr::Next { slot, value } => {
                 require(ty(ReadIr::State(*slot))? == ty(*value)?, Fault::Type)?;
                 require(writes.insert(*slot), Fault::Conflict)?;
@@ -270,6 +296,8 @@ pub fn validate_scenario(mut s: ScenarioIr) -> Result<ValidatedScenario, Failure
         )?;
     }
 
+    crate::market::validate_market(&s)?;
+
     let mut keys = BTreeSet::new();
     let mut driver_names = BTreeSet::new();
     let mut streams = BTreeMap::new();
@@ -360,6 +388,18 @@ pub fn validate_scenario(mut s: ScenarioIr) -> Result<ValidatedScenario, Failure
 
         require(r.ordered == event.precedence.is_some(), Fault::Conflict)?;
 
+        for v in &event.fields {
+            if let millrace_symbols::dynamics::Value::Account(i) = *v {
+                require(
+                    s.market
+                        .provider
+                        .as_ref()
+                        .is_some_and(|p| p.issues[i as usize].live(event.at.tick)),
+                    Fault::Provider,
+                )?;
+            }
+        }
+
         for action in &r.actions {
             if action.when.is_none()
                 && let EffectIr::Next { slot, .. } = action.effect
@@ -391,6 +431,28 @@ pub fn boundary_kind(ty: &Type, units: &[String]) -> Result<Kind, Fault> {
         Type::Bool => Kind::Bool,
         Type::Number(Domain::Int, m) if m.0.is_empty() => Kind::Int,
         Type::Number(Domain::Real, m) if m.0.is_empty() => Kind::Real,
+        Type::Number(Domain::Rational, m) if m.0.is_empty() => Kind::Ratio,
+        Type::Number(Domain::Int, m) if !m.0.is_empty() => {
+            let asset = crate::market::instrument_basis(m, 1, units)?;
+
+            if m.0.len() == 1 {
+                Kind::Shares(asset)
+            } else if m.0.len() == 2
+                && m.0.iter().any(|(b, &p)| {
+                    p == -1 && b.identity.as_ref() == format!("std.finance.Lot<{}>", units[asset as usize])
+                })
+            {
+                Kind::LotSize(asset)
+            } else {
+                return Err(Fault::Type);
+            }
+        }
+        Type::Number(Domain::Rational, m) if m.0.len() == 2 => {
+            let asset = crate::market::instrument_basis(m, -1, units)?;
+            let currency = m.0.iter().find(|(_, p)| **p == 1).ok_or(Fault::Type)?.0;
+
+            Kind::Price { unit: unit(currency)?, asset }
+        }
         Type::Number(Domain::Rational, m) if m.0.len() == 1 => {
             let (u, p) = m.0.first_key_value().unwrap();
 

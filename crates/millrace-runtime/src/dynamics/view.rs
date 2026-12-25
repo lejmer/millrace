@@ -34,7 +34,55 @@ impl View<'_> {
     pub fn read(&self, x: ReadIr, results: &[Value]) -> Result<Value, Fault> {
         let e = self.event;
 
+        let r = &self.data.resources;
+        let live = |i| self.plan.market.live(i, e.at.tick).then_some(()).ok_or(Fault::Provider);
+
+        if let ReadIr::Balance(i) | ReadIr::Available(i) = x {
+            live(i)?
+        }
+
         let value = match x {
+            ReadIr::Inventory(i) => {
+                let pos = self.plan.market.positions[i as usize];
+
+                live(pos.account)?;
+
+                let stock = self.post.map_or(r.positions[i as usize], |(tx, _)| tx.journal.stock(r, i));
+
+                Value::Shares {
+                    asset: self.plan.market.instruments[pos.instrument as usize].asset,
+                    units: stock.units,
+                }
+            }
+            ReadIr::Outstanding(i) => {
+                let c = &self.plan.claims[i as usize];
+
+                live(c.from)?;
+                live(c.to)?;
+
+                let debt = self.post.map_or(r.debts[i as usize], |(tx, _)| tx.journal.debt(r, i));
+
+                Value::Money {
+                    unit: self.plan.accounts[c.from as usize].unit,
+                    minor: debt.balance,
+                }
+            }
+            ReadIr::Solution { problem, variable } => {
+                let value = self.data.market.solution(problem).ok_or(Fault::Missing)?[variable as usize];
+
+                crate::market::solution(
+                    self.plan.market.problems[problem as usize].variables[variable as usize].unit,
+                    value,
+                )?
+            }
+            ReadIr::Available(i) => {
+                let minor = self.post.map_or_else(
+                    || self.data.cash[i as usize] - r.locked[i as usize],
+                    |(tx, _)| tx.balance(&self.data.cash, i) - tx.journal.locked(r, i),
+                );
+
+                Value::Money { unit: self.plan.accounts[i as usize].unit, minor }
+            }
             ReadIr::Literal(v) => v,
             ReadIr::Field(i) => *e.fields.get(i as usize).ok_or(Fault::Missing)?,
             ReadIr::State(i) => self
@@ -100,6 +148,10 @@ impl View<'_> {
             }
             ReadIr::Result(i) => *results.get(i as usize).ok_or(Fault::Kernel)?,
         };
+
+        if let Value::Account(i) = value {
+            live(i)?
+        }
 
         Ok(value)
     }

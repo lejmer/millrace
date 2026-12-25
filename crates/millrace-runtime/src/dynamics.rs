@@ -32,6 +32,7 @@ fn occurrence(domain: u8, keys: &[u64]) -> u64 {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum Outcome {
     Delivery,
+    Market(usize),
     Cancelled(u64),
     Write(u32, Value),
     Record(Value),
@@ -74,6 +75,8 @@ struct Snapshot {
     same_time: u32,
     next: u64,
     state: Vec<Value>,
+    market: millrace_markets::State,
+    resources: millrace_accounting::market::Resources,
     cash: Vec<i64>,
     posted: Vec<bool>,
     history: Vec<Vec<Delivery>>,
@@ -125,6 +128,8 @@ impl<'a> Run<'a> {
                 same_time: 0,
                 next: 1 << 63,
                 state: plan.state.iter().map(|s| s.initial).collect(),
+                resources: millrace_accounting::market::Resources::new(plan),
+                market: millrace_markets::State::new(&plan.market),
                 cash: plan.accounts.iter().map(|a| a.opening).collect(),
                 posted: vec![false; plan.claims.len()],
                 history: vec![vec![]; plan.routes.len()],
@@ -162,6 +167,18 @@ impl<'a> Run<'a> {
         self.queue.pending().count()
     }
 
+    pub fn market(&self) -> &millrace_markets::State {
+        &self.data.market
+    }
+
+    pub fn resources(&self) -> &millrace_accounting::market::Resources {
+        &self.data.resources
+    }
+
+    pub fn available(&self, i: u32) -> Option<i64> {
+        Some(self.data.cash.get(i as usize)? - self.data.resources.locked[i as usize])
+    }
+
     pub fn balances(&self) -> &[i64] {
         &self.data.cash
     }
@@ -184,7 +201,9 @@ impl<'a> Run<'a> {
         Some((
             debtor,
             creditor,
-            if active {
+            if c.loan {
+                self.data.resources.debts[index as usize].balance
+            } else if active {
                 c.amount
             } else {
                 0

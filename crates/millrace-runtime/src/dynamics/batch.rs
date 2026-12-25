@@ -10,6 +10,7 @@ use std::collections::{HashMap, HashSet};
 #[derive(Default)]
 pub(super) struct Batch {
     ledger: Transaction,
+    market: millrace_markets::Trial,
     writes: HashMap<u32, Value>,
     changes: HashMap<u32, (f64, bool)>,
     cancelled: HashSet<u64>,
@@ -147,6 +148,7 @@ impl Batch {
         kernels: &mut impl Kernels,
     ) -> Result<(), Fault> {
         self.ledger.clear();
+        self.market.reset(&data.market);
         self.writes.clear();
         self.changes.clear();
         self.sends.clear();
@@ -183,11 +185,10 @@ impl Batch {
                 kernels.evaluate(call.kernel, &self.inputs, &mut self.results)?;
 
                 if call.outputs.len() != self.results.len()
-                    || self
-                        .results
-                        .iter()
-                        .zip(&call.outputs)
-                        .any(|(&v, &k)| v.kind(&plan.accounts) != Some(k))
+                    || self.results.iter().zip(&call.outputs).any(|(&v, &k)| {
+                        v.kind(&plan.accounts) != Some(k)
+                            || matches!(v, Value::Account(i) if !plan.market.live(i, e.at.tick))
+                    })
                 {
                     return Err(Fault::Kernel);
                 }
@@ -206,6 +207,15 @@ impl Batch {
                 }
 
                 let outcome = match &action.effect {
+                    EffectIr::Market(op) => {
+                        self.market.commands.push(millrace_markets::Command {
+                            delivery: e.id,
+                            site: site as u32,
+                            op: crate::market::resolve(*op, read)?,
+                        });
+
+                        continue;
+                    }
                     EffectIr::Cancel(_) => continue,
                     EffectIr::Next { slot, value } => {
                         let v = read(*value)?;
@@ -227,6 +237,13 @@ impl Batch {
                     EffectIr::Send { route, delay, fields } => {
                         let at = e.at.after(*delay).ok_or(Fault::InvalidTime)?;
                         let values = fields.iter().map(|&x| read(x)).collect::<Result<Payload, _>>()?;
+
+                        if values
+                            .iter()
+                            .any(|v| matches!(v, Value::Account(i) if !plan.market.live(*i, at.tick)))
+                        {
+                            return Err(Fault::Provider);
+                        }
 
                         Outcome::Queued(message(data, &mut self.sends, e, site as u32, *route, at, values)?)
                     }
@@ -302,8 +319,45 @@ impl Batch {
             }
         }
 
+        if !self.market.commands.is_empty() {
+            let mut ledger = millrace_accounting::market::Ledger {
+                plan,
+                resources: &data.resources,
+                cash: &data.cash,
+                tx: &mut self.ledger,
+                tick: data.tick,
+            };
+
+            self.market
+                .resolve(&mut ledger, &data.market, due[0].at)
+                .inspect_err(|_| self.current = self.market.current)?;
+
+            let parent = |id| &due[due.binary_search_by_key(&id, |x| x.id).unwrap()];
+
+            for (i, event) in self.market.events.iter().enumerate() {
+                self.records.push(record(
+                    data,
+                    parent(event.delivery),
+                    Outcome::Market(data.market.events.len() + i),
+                ));
+            }
+
+            for n in self.market.notices.drain(..) {
+                self.current = Some(n.delivery);
+
+                let e = parent(n.delivery);
+                let id = message(data, &mut self.sends, e, n.site, n.route, n.at, n.fields)?;
+
+                // Trade identity must survive unrelated simultaneous sends.
+                let pending = self.sends.last_mut().unwrap();
+
+                pending.occurrence = super::occurrence(3, &[pending.occurrence, n.cause[0], n.cause[1], n.cause[2]]);
+                self.records.push(record(data, e, Outcome::Queued(id)));
+            }
+        }
+
         self.ledger
-            .resolve(plan, &data.cash, &data.posted)
+            .resolve(plan, &data.cash, &data.posted, &data.resources, data.tick)
             .inspect_err(|_| self.current = self.ledger.current)?;
 
         for request in &self.ledger.requests {
@@ -362,7 +416,8 @@ impl Batch {
         data.last = Some(due[0].at);
         data.sequence += 1;
         data.same_time += 1;
-        self.ledger.commit(&mut data.cash, &mut data.posted);
+        self.ledger.commit(&mut data.cash, &mut data.posted, &mut data.resources);
+        self.market.commit(&mut data.market, due[0].at);
 
         for (&slot, &v) in &self.writes {
             data.state[slot as usize] = v
@@ -387,7 +442,13 @@ impl Batch {
         for &i in &self.visible {
             let e = &mut due[i];
 
-            data.history[e.route as usize].push(Delivery { fields: std::mem::take(&mut e.fields), ..*e });
+            let history = &mut data.history[e.route as usize];
+
+            if history.capacity() == 0 {
+                history.reserve_exact(1)
+            }
+
+            history.push(Delivery { fields: std::mem::take(&mut e.fields), ..*e });
         }
 
         due.clear();

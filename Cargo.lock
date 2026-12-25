@@ -450,6 +450,7 @@ dependencies = [
  "millrace-experiments",
  "millrace-expression-ir",
  "millrace-hypotheses",
+ "millrace-markets",
  "millrace-messages",
  "millrace-model",
  "millrace-model-ir",
@@ -477,6 +478,7 @@ dependencies = [
  "millrace-execution-ir",
  "millrace-expression-ir",
  "millrace-symbols",
+ "serde",
 ]
 
 [[package]]
@@ -769,6 +771,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "millrace-markets"
+version = "0.1.0"
+dependencies = [
+ "millrace-accounting",
+ "millrace-diagnostics",
+ "millrace-execution-ir",
+ "millrace-expression-ir",
+ "millrace-numerics",
+ "millrace-symbols",
+ "serde",
+]
+
+[[package]]
 name = "millrace-messages"
 version = "0.1.0"
 dependencies = [
@@ -866,6 +881,7 @@ dependencies = [
  "millrace-diagnostics",
  "millrace-execution-ir",
  "millrace-expression-ir",
+ "millrace-markets",
  "millrace-numerics",
  "millrace-source",
  "millrace-stochastic",

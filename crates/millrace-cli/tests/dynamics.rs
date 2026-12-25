@@ -188,3 +188,73 @@ fn authorised_output_waits_for_release_regardless_of_binding_order() {
     job["scenario"]["events"].as_array_mut().unwrap().push(json!({"id":11,"route":7,"at":{"tick":57300},"occurred":57300,"occurrence":11,"revision":0,"fields":[{"Real":0.0}]}));
     failure(run(&source, &job.to_string(), &["--through", "57720"]), "MR-D001");
 }
+
+#[test]
+fn original_fund_controls_the_trade_and_restarts_inside_the_loan() {
+    let source = include_str!("../../../docs/language/examples/rebalancing.mr");
+    let manifest = include_str!("../../../examples/markets/fund.json");
+    let end = ["--through", "12"];
+    let full = successful(run(source, manifest, &end));
+    let trade = &full["market"]["trades"][0];
+
+    assert_eq!(trade["quantity"], 2);
+    assert_eq!(trade["price"], 2400);
+    assert_eq!(trade["fee"], 10);
+    assert_eq!(trade["settled"]["tick"], 7);
+    assert_eq!(full["balances"], json!([2995190, 800, 10, 10000, 4000]));
+    assert_eq!(full["resources"]["debts"][0]["phase"], "Closed");
+
+    let dir = tempfile::tempdir().unwrap();
+
+    for tick in ["2", "5", "7"] {
+        let file = dir.path().join(tick);
+        let path = file.to_str().unwrap();
+
+        let mid = successful(run(
+            source,
+            manifest,
+            &[
+                "--through",
+                "12",
+                "--pause-after",
+                tick,
+                "0",
+                "--save",
+                path,
+            ],
+        ));
+
+        assert_eq!(mid["resources"]["positions"][0]["units"], 1202);
+
+        if tick == "5" {
+            assert_eq!(mid["resources"]["debts"][0]["balance"], 4000);
+            assert_eq!(mid["resources"]["locked"][0], 200);
+            assert!(mid["market"]["trades"][0]["settled"].is_null());
+        }
+
+        if tick == "7" {
+            assert_eq!(mid["balances"][1], 4800);
+            assert_eq!(mid["resources"]["locked"][0], 0);
+            assert!(!mid["trace"].as_array().unwrap().iter().any(|e| e["route"] == 10));
+        }
+
+        assert_eq!(successful(run(source, manifest, &["--through", "12", "--resume", path])), full);
+    }
+
+    let mut job: Value = serde_json::from_str(manifest).unwrap();
+
+    job["scenario"]["market"]["venues"][0]["settlement_delay"] = json!(0);
+
+    let quick = successful(run(source, &job.to_string(), &end));
+
+    assert_eq!(quick["balances"], full["balances"]);
+    assert_eq!(quick["posted"], json!([false]));
+    assert_eq!(quick["market"]["trades"][0]["settled"], json!({"tick":2,"batch":1}));
+    job["scenario"]["events"][0]["fields"][0]["Ratio"]["denominator"] = json!(400);
+
+    let smaller = successful(run(source, &job.to_string(), &end));
+
+    assert_eq!(smaller["market"]["trades"][0]["quantity"], 1);
+    job["scenario"]["market"]["provider"]["version"] = json!(2);
+    failure(run(source, &job.to_string(), &end), "MR-D001");
+}
