@@ -271,3 +271,12 @@ The formatter edits indentation and preserves token boundaries and comments.
 The server serialises edits and publishes versioned diagnostics. Read-only
 requests use frozen snapshots on a bounded worker queue. The client must
 discard stale formatting responses if its buffer changed while waiting.
+
+## Symbol ownership
+
+`millrace-symbols` owns `Symbol`, `Scope`, `ModuleScopes`, generic
+`Parameters` and `TypeInstances`. These data structures have no syntax or
+parser dependency. The binder fills the tables and resolves names. Its
+`Index` joins the shared scopes to revision-specific syntax ordinals and
+navigation spans. Sharing a target through public and private routes does
+not give a syntax occurrence a second semantic identity.

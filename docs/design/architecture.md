@@ -995,7 +995,7 @@ is prohibited. If ownership needs to change, revise this contract and the
 | --- | --- |
 | `millrace-core` | Stable identity types and shared indexing primitives |
 | `millrace-source` | Shared UTF-8 source snapshots, byte spans, revision identities and lazy editor indexes |
-| `millrace-symbols` | Structural and named types, normalised unit maps, axes, domains, bindings, logical instants and their successor, event types and observation sources |
+| `millrace-symbols` | Declaration identities, symbol scopes, exports, generic parameter bindings and type instances, structural and named types, normalised unit maps, axes, domains, bindings, logical instants and their successor, event types and observation sources |
 | `millrace-diagnostics` | Shared diagnostic codes, outcomes, references to definitions and uses, and optional source maps. Domain passes own the checks and supporting evidence. |
 | `millrace-expression-ir` | Pure operators, operands, branches and expression data |
 | `millrace-assumption-ir` | Revisioned binding and constraint declarations, output scopes and catalogue storage |
@@ -1046,7 +1046,7 @@ consumer or dependency constraint before splitting another crate.
 | `millrace-parser` | On-demand lexer, cursor, recursive descent, recovery and incremental reparsing |
 | `millrace-frontend` | Text query storage, parser and binder orchestration, source projection and formatting shared by CLI and editor |
 | `millrace-lsp` | Language Server Protocol adapter, document revisions, editor requests, cancellation and publication of current results |
-| `millrace-binder` | Index module interfaces and declarations, resolve names and imports, construct symbols and lower into shared semantic IR with use mappings |
+| `millrace-binder` | Collect source declarations, resolve names and imports into the scope tables owned by `millrace-symbols` and lower to semantic IR. Keep syntax ordinals and occurrence mappings here. |
 | `millrace-control-flow` | Reachability, control dependencies and path conditions |
 | `millrace-optimizer` | Portable plan analyses, justified transformations, specialisation and transformation origins |
 | `millrace-native` | Native adapter and target-specific compilation behind the backend contract |

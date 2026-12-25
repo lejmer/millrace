@@ -1,15 +1,15 @@
+use crate::Index;
 use crate::index::{issue, path};
-use crate::{Index, Symbol};
 use millrace_diagnostics::{Issue, IssueKind as E};
 use millrace_symbols::{Axis, Basis, Domain as D, Measure, Type as T};
+use millrace_symbols::{Parameters, Symbol, TypeInstances};
 use millrace_syntax::{Kind as K, SyntaxNode as Node};
 use std::collections::{BTreeMap as Map, BTreeSet};
 use std::sync::Arc;
 type Checked<T> = Result<T, Issue>;
-pub type Parameters = Map<String, T>;
 pub struct Types<'a> {
     pub index: &'a Index,
-    instances: Map<(Symbol, Vec<T>), T>,
+    instances: TypeInstances,
     depth: usize,
 }
 impl<'a> Types<'a> {
