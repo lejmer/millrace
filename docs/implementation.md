@@ -5,7 +5,8 @@ The [M4 review](reviews/m4.md) records the verified compiler scope,
 limitations and owners. [Edition 1](language/README.md) remains the
 normative language target. The [M5 review](reviews/m5.md) covers dynamic
 runs. The [M6 review](reviews/m6.md) covers markets, contracts and
-accounting. M7 is next.
+accounting. The [M6.5 review](reviews/m65.md) closes the work before
+composition. M7 is next.
 Use the [coverage matrix](design/frontend-coverage.md) and
 [frontend plan](design/frontend.md) to compare concrete layouts, work
 and memory costs before choosing implementations.
@@ -24,7 +25,8 @@ both when scope changes. Retain the prototype results as regression controls.
 | [M4](roadmap.md#m4-written-programs-and-the-compiler) | M3 | Exit demonstration complete | Write, check, run, explain and regenerate studies with declarative models and procedural functions |
 | [M5](roadmap.md#m5-time-information-and-stochastic-dynamics) | M4 | Exit demonstration complete | Combine continuous evolution, stochastic drivers, information and discrete events with replay |
 | [M6](roadmap.md#m6-markets-contracts-and-accounting) | M5 | Exit demonstration complete | Derive prices and carry orders through clearing, settlement, funding and disclosure |
-| [M7](roadmap.md#m7-interconnected-economies-and-resolution) | M6 | Planned | Compose an evolving economy, substitute mechanisms and migrate live state |
+| [M6.5](#m65-implementation-log) | M6 | Complete | Preserve causes, obligations, dimensional checks and replay under changes in layout, observation and integration |
+| [M7](roadmap.md#m7-interconnected-economies-and-resolution) | M6.5 | Planned | Compose an evolving economy, substitute mechanisms and migrate live state |
 | [M8](roadmap.md#m8-research-inference-and-hypothesis-discovery) | M4–M7 | Planned | Generate, derive, falsify and empirically test claims with inspectable evidence |
 | [M9](roadmap.md#m9-optimisation-parallelism-and-native-execution) | M4–M7 | Planned | Preserve economics across optimised plans, parallel workers, native kernels and distributed execution |
 | [M10](roadmap.md#m10-simulation-host-tooling-and-visual-authoring) | M7, M8 | Planned | Author and control the same studies through the CLI, host, non-Rust clients and visual editor |
@@ -33,6 +35,39 @@ both when scope changes. Retain the prototype results as regression controls.
 These are delivery dependencies. Work on independent foundations can
 start earlier. In particular P01–P09 apply throughout, and M4 establishes
 the portable optimisation boundary before scaling it in M9.
+
+### M6.5 implementation log
+
+See the [contracts and migration notes](design/hardening.md),
+[architectural review](reviews/m65.md) and [release measurements](benchmarks/m65.md).
+
+| Step | Scope | Change |
+| --- | --- | --- |
+| M6.5a | Stable identities and stochastic addressing | [#26](https://github.com/lejmer/millrace/pull/26) · [`b7288ca`](https://github.com/lejmer/millrace/commit/b7288caa573f3ec0e51c5f768d9f64a618c7ed22) |
+| M6.5b | Settlement and debt after grant expiry | [#27](https://github.com/lejmer/millrace/pull/27) · [`5b6a826`](https://github.com/lejmer/millrace/commit/5b6a82617f9a5bad0d9c5381a394a0e504c27855) |
+| M6.5c | Compact messages and trace spans | [#28](https://github.com/lejmer/millrace/pull/28) · [`2632367`](https://github.com/lejmer/millrace/commit/26323670c5da227696bc9e5cdd5b2e00b75c276c) |
+| M6.5d | Observation dependencies and replay | [#29](https://github.com/lejmer/millrace/pull/29) · [`e160150`](https://github.com/lejmer/millrace/commit/e1601503f611b300223c5385d462d641dbfcb473) |
+| M6.5e | Dimensional validation of joint equations | [#30](https://github.com/lejmer/millrace/pull/30) · [`841c701`](https://github.com/lejmer/millrace/commit/841c701de438615d3fa98e4a85cfd023ddb362b6) |
+| M6.5f | Independent integration and common commits | [#31](https://github.com/lejmer/millrace/pull/31) · [`3aba501`](https://github.com/lejmer/millrace/commit/3aba501cf2f3c7da830d703ed839722a322cbed2) |
+| M6.5g | Architecture review, regression fixes and release measurements | [#32](https://github.com/lejmer/millrace/pull/32) |
+
+The standard workspace run passed 408 tests. The ten opt-in measurements
+also passed when run separately in release mode. The full controls are
+reproducible from the repository root.
+
+```sh
+cargo xtask fmt --check
+cargo test --locked --workspace --no-fail-fast
+cargo test --locked --release -p millrace --test reference --test bytecode -- --ignored --test-threads=1
+cargo test --locked --release -p millrace-runtime --lib -- --ignored --test-threads=1
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo build --locked --release -p millrace-lsp -p millrace-cli
+python -B crates/millrace-lsp/tests/editor.py
+python -B docs/language/check.py
+python -B docs/language/check_solutions.py
+python -B docs/language/mutations.py
+cargo bench --locked -p millrace --bench market --bench dynamics
+```
 
 ### M6 implementation log
 

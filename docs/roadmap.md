@@ -131,6 +131,17 @@ disclosure and subsequent balance-sheet effects.
 | M6.3 | Explicit joint problems with unknowns, equations, inequalities, domains, solution selection, convergence, budgets and fallback policy. Add market clearing and competing allocations. | Find the [clearing solution](design/execution.md#4-simultaneous-equations-and-competing-requests) of (97, 6) or report solver failure. Exercise multiple and absent solutions. Never publish an oscillating trial or let iteration order choose a winner. |
 | M6.4 | Clearing obligations, netting, collateral, delayed settlement, funding responses and notifications across institutions. Implement dated currency conversion, multipliers and discrete increments. | Distinguish request, fill, receivable, posted cash and report. Trigger a funding shortfall through a settlement delay. Restore mid-contract. Preserve one transfer per claim and reject an incompatible quote direction. |
 
+## M6.5. Preparing for composition
+
+The [seven changes](implementation.md#m65-implementation-log) cover
+stable economic and stochastic identity, contract continuity, compact
+delivery and trace storage, observation-driven retention, joint equation
+units, integration groups and a [review](reviews/m65.md) with release
+measurements. These contracts apply to M7. Its migration rules must
+preserve the designated keys and outstanding obligations. A replacement
+that needs history outside a retained window requires an explicit source
+for the missing data or must fail before publication.
+
 ## M7. Interconnected economies and resolution
 
 **Exit demonstration.** Execute an economy of households, firms, lenders,

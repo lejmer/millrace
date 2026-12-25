@@ -554,3 +554,80 @@ fn unobserved_funding_run_preserves_cash_without_trace() {
     assert_eq!(r.balances(), [3000, 15000, 6000]);
     assert!(r.trace().is_empty());
 }
+
+#[test]
+fn retaining_an_older_tie_cannot_change_sample_failure_or_replay() {
+    use millrace::dynamics::Retention;
+
+    for retention in [
+        Retention::Full,
+        Retention::Required { archive: vec![], trace: false },
+    ] {
+        for (read, tick, expected) in [
+            (ReadIr::Sample { route: 0, field: 0 }, 2, Fault::Missing),
+            (ReadIr::Sample { route: 0, field: 0 }, 1, Fault::Ordering),
+            (ReadIr::Visible { route: 0, field: 0 }, 2, Fault::Ordering),
+        ] {
+            let mut s = simple();
+
+            s.retention = retention.clone();
+
+            let mut data = route("Data", 0, 0, vec![]);
+
+            data.fields.push(Kind::Int);
+
+            s.routes = vec![
+                data,
+                route("Reader", 0, 0, vec![EffectIr::Record(read).into()]),
+            ];
+
+            for i in 0..3 {
+                let mut d = delivery(i, 0, 1);
+
+                d.fields.push(Value::Int(i as i64));
+                s.events.push(d);
+            }
+
+            s.events.push(delivery(3, 1, tick));
+
+            let plan = compile_scenario(s).unwrap();
+            let mut run = Run::new(&plan).unwrap();
+
+            run.advance(tick - 1, &mut ()).unwrap();
+
+            let mut other = Run::restore(&plan, &run.checkpoint().unwrap()).unwrap();
+
+            for r in [&mut run, &mut other] {
+                assert_eq!(r.advance(tick, &mut ()).unwrap_err().fault, expected);
+            }
+
+            assert_eq!(run.checkpoint().unwrap(), other.checkpoint().unwrap());
+        }
+    }
+}
+
+#[test]
+fn names_and_event_coordinates_are_unique_without_reordering_the_plan() {
+    let mut s = simple();
+
+    s.routes = vec![route("Z", 0, 0, vec![]), route("A", 0, 0, vec![])];
+    s.events = vec![delivery(5, 0, 1), delivery(4, 0, 2), delivery(3, 1, 3)];
+    s.events[2].occurrence = 5;
+
+    let plan = compile_scenario(s.clone()).unwrap();
+
+    assert_eq!(plan.routes[0].name, "Z");
+    assert_eq!(plan.events[0].id, 5);
+    s.events[2].route = 0;
+    assert_eq!(compile_scenario(s.clone()).unwrap_err().fault, Fault::Duplicate);
+    s.events[2].revision = 1;
+    compile_scenario(s.clone()).unwrap();
+    s.events[2].id = 5;
+    assert_eq!(compile_scenario(s.clone()).unwrap_err().fault, Fault::Duplicate);
+    s.events.clear();
+    s.routes[1].name = "Z".into();
+    assert_eq!(compile_scenario(s.clone()).unwrap_err().fault, Fault::Duplicate);
+    s.routes.clear();
+    s.actors.push("Venue".into());
+    assert_eq!(compile_scenario(s).unwrap_err().fault, Fault::Duplicate);
+}

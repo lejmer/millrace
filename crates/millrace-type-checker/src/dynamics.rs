@@ -7,21 +7,36 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub struct ValidatedScenario(ScenarioIr, Vec<millrace_core::InstanceId>, Vec<millrace_core::InboxId>);
 
-fn stable_names<T>(names: impl Iterator<Item = impl AsRef<str>>, wrap: impl Fn(u64) -> T) -> Result<Vec<T>, Fault> {
+/// A flat temporary suffices for batch uniqueness. Sorting a copy keeps
+/// authored slots stable and releases the scratch before the next kind.
+fn require_distinct<T: Ord>(keys: impl Iterator<Item = T>) -> Result<(), Fault> {
+    let mut keys: Vec<_> = keys.collect();
+
+    keys.sort_unstable();
+
+    require(keys.windows(2).all(|p| p[0] != p[1]), Fault::Duplicate)
+}
+
+fn stable_names<T: Ord + Copy>(
+    names: impl ExactSizeIterator<Item = impl AsRef<str>>,
+    wrap: impl Fn(u64) -> T,
+) -> Result<Vec<T>, Fault> {
     use sha2::{Digest, Sha256};
 
-    let mut keys = BTreeSet::new();
+    let mut keys = Vec::with_capacity(names.len());
 
-    names
-        .map(|name| {
-            let digest = Sha256::digest(name.as_ref().as_bytes());
-            let id = u64::from_le_bytes(digest[..8].try_into().unwrap());
+    for name in names {
+        require(!name.as_ref().is_empty(), Fault::Duplicate)?;
 
-            require(keys.insert(id), Fault::Duplicate)?;
+        let digest = Sha256::digest(name.as_ref().as_bytes());
 
-            Ok(wrap(id))
-        })
-        .collect()
+        keys.push(wrap(u64::from_le_bytes(digest[..8].try_into().unwrap())));
+    }
+
+    // Reject both repeated names and collisions in a single pass.
+    require_distinct(keys.iter().copied())?;
+
+    Ok(keys)
 }
 
 impl ValidatedScenario {
@@ -295,11 +310,7 @@ pub fn validate_scenario(mut s: ScenarioIr) -> Result<ValidatedScenario, Failure
     )?;
 
     let owner = |i| get(&s.actors, i).map(|_| ());
-    let mut names = BTreeSet::new();
-
-    for actor in &s.actors {
-        require(!actor.is_empty() && names.insert(actor), Fault::Duplicate)?;
-    }
+    let actors = stable_names(s.actors.iter(), millrace_core::InstanceId)?;
 
     let mut states = BTreeSet::new();
 
@@ -318,13 +329,9 @@ pub fn validate_scenario(mut s: ScenarioIr) -> Result<ValidatedScenario, Failure
         }
     }
 
-    let mut identities = BTreeSet::new();
-
-    require(s.processes.iter().all(|p| identities.insert(p.key)), Fault::Duplicate)?;
-    identities.clear();
-    require(s.claims.iter().all(|c| identities.insert(c.key)), Fault::Duplicate)?;
-    identities.clear();
-    require(s.market.tickets.iter().all(|t| identities.insert(t.key)), Fault::Duplicate)?;
+    require_distinct(s.processes.iter().map(|p| p.key))?;
+    require_distinct(s.claims.iter().map(|c| c.key))?;
+    require_distinct(s.market.tickets.iter().map(|t| t.key))?;
 
     for c in &s.claims {
         require(
@@ -379,12 +386,10 @@ pub fn validate_scenario(mut s: ScenarioIr) -> Result<ValidatedScenario, Failure
         }
     }
 
-    let mut registry = BTreeSet::new();
+    let routes = stable_names(s.routes.iter().map(|r| &r.name), millrace_core::InboxId)?;
     let mut schemas = BTreeMap::new();
 
     for (i, r) in s.routes.iter().enumerate() {
-        require(!r.name.is_empty() && registry.insert(&r.name), Fault::Duplicate)?;
-
         if let Some(fields) = schemas.insert(&r.event, &r.fields) {
             require(fields == &r.fields, Fault::Type)?;
         }
@@ -406,17 +411,13 @@ pub fn validate_scenario(mut s: ScenarioIr) -> Result<ValidatedScenario, Failure
     calendar(&mut s)?;
     s.events.sort_unstable_by_key(|e| (e.at, e.id));
 
-    let mut ids = BTreeSet::new();
-    let mut occurrences = BTreeSet::new();
+    require_distinct(s.events.iter().map(|e| e.id))?;
+    require_distinct(s.events.iter().map(|e| (e.route, e.occurrence, e.revision)))?;
+
     let mut writes = BTreeSet::new();
 
     for event in &s.events {
         let r = get(&s.routes, event.route)?;
-
-        require(
-            ids.insert(event.id) && occurrences.insert((event.route, event.occurrence, event.revision)),
-            Fault::Duplicate,
-        )?;
 
         require(
             event.at.tick >= s.start && event.occurred <= event.at.tick && event.at.tick <= 1 << 62,
@@ -451,9 +452,6 @@ pub fn validate_scenario(mut s: ScenarioIr) -> Result<ValidatedScenario, Failure
             }
         }
     }
-
-    let actors = stable_names(s.actors.iter(), millrace_core::InstanceId)?;
-    let routes = stable_names(s.routes.iter().map(|r| &r.name), millrace_core::InboxId)?;
 
     Ok(ValidatedScenario(s, actors, routes))
 }

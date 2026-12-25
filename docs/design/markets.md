@@ -48,7 +48,7 @@ target/release/millrace simulate docs/language/examples/rebalancing.mr --manifes
 target/release/millrace simulate docs/language/examples/rebalancing.mr --manifest examples/markets/fund.json --through 12 --resume loan.mrc
 ```
 
-The M6 checkpoint tag is `MRDYN004`. Regenerate earlier checkpoints.
+The current checkpoint tag is `MRDYN004`. Regenerate earlier checkpoints.
 The digest covers source bindings, all grants, rules, solver settings,
 initial balances and deliveries. Restore checks the ledger, heap,
 pending prefixes, hold totals and latest solutions. The checksum detects
@@ -85,6 +85,11 @@ check liveness, including historical reads. An ordinary payment requires
 the debit owner or a delegate. Market instructions use the registered
 owner, issuer, creditor, debtor or venue operator. All action signatures
 are checked even if the guard is false.
+
+[Continuing obligations](hardening.md#m65b-contract-continuity) preserve the
+right to settle a prior fill or discharge an existing debt after grant
+expiry. They confer no authority to open a new position. See also
+[joint equation units](hardening.md#m65e-joint-equation-units).
 
 ## Custody and contracts
 

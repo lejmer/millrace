@@ -17,8 +17,8 @@ and revision, stable origin and destination and action `key` (default zero).
 Parallel sends to the same destination require distinct keys. Guard
 crossings use the process key and crossing count. Trade notices also use
 the two ticket keys and fill time. Dense IDs still index histories and
-trace sites within the pinned plan. The v2 dynamics digest invalidates
-earlier runs. Regenerate checkpoints after updating manifests.
+trace sites within the pinned plan. Regenerate earlier checkpoints after updating manifests. The current
+solver digest uses v3.
 
 Run `cargo test --locked -p millrace --test processes` to check observation
 insertion, actor and route permutation and ambiguous parallel edges.
@@ -46,12 +46,12 @@ a forbidden increase in exposure after partial repayment.
 ## M6.5c Compact event storage
 
 `Payload` exposes copied fields through `get` and `iter`. Empty, scalar,
-payment and trade messages fit inline. Other shapes use an owned slice.
+payment and trade messages fit inline. Other shapes use an owned vector.
 Serde preserves the typed sequence on the wire. Trace spans store
 timestamp, delivery, route and sequence once for adjacent effects from
 one delivery. `Run::trace()` returns a borrowed view with linear iteration
 and constant-time length and last record. CLI output retains the original
-flat event schema. The split checkpoint layout uses `MRDYN003`.
+flat event schema. The current checkpoint layout uses `MRDYN004`.
 
 The dynamics tests bound cell sizes and round-trip all layouts.
 The dynamics and market benchmarks cover retained bytes and replay.
@@ -113,7 +113,6 @@ Accepted and rejected step counts describe the committed integration.
 Coordinate trials include every proposed component member, even during
 a budget retry. Anchor probes are separate from solver trials.
 
-The v3 dynamics digest and MRDYN004 checkpoint tag supersede the
-versions above. Time partitions can change approximations. Compare
+Time partitions can change approximations. Compare
 errors on a pinned path and use identical horizons for exact replay.
 Run the process tests and the dynamics benchmark for controls.

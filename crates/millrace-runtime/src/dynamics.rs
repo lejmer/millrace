@@ -244,7 +244,7 @@ impl<'a> Run<'a> {
     pub fn inbox(&self, recipient: u32, route: u32) -> Result<&std::collections::VecDeque<Delivery>, Fault> {
         let r = self.plan.routes.get(route as usize).ok_or(Fault::Missing)?;
 
-        if r.recipient != recipient || !r.history.archive {
+        if r.recipient != recipient || !self.plan.history_needs[route as usize].archive {
             return Err(Fault::Access);
         }
 

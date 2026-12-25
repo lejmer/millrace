@@ -6,8 +6,6 @@ use millrace_symbols::dynamics::{
 
 #[derive(Debug)]
 pub struct DispatchPlan {
-    pub history: HistoryNeed,
-    pub identity: millrace_core::InboxId,
     pub name: String,
     pub source: u32,
     pub recipient: u32,
@@ -56,6 +54,8 @@ pub struct DynamicPlanTables {
     pub accounts: Box<[Account]>,
     pub claims: Box<[Claim]>,
     pub routes: Box<[DispatchPlan]>,
+    pub route_ids: Box<[millrace_core::InboxId]>,
+    pub history_needs: Box<[HistoryNeed]>,
     pub events: Box<[Delivery]>,
     pub drivers: Box<[Driver]>,
     pub processes: Box<[Process]>,

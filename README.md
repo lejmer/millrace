@@ -89,6 +89,12 @@ the check one batch later brings the shortfall back to zero. See
 [dynamic runs](docs/design/dynamics.md) for checkpoints, stochastic
 processes and the distinction between posting and disclosure.
 
+For large simulations, see the [dynamic plan guide](docs/design/hardening.md)
+for stable keys, settlement after grant expiry, bounded observation
+windows, equation units and independent process steps. Regenerate older
+checkpoints with the updated manifests. See the [measurements](docs/benchmarks/m65.md)
+for the costs of full history and selected observation.
+
 ## Documentation
 
 - [Language guide](docs/design/syntax.md) and [example programs](docs/language/examples)
