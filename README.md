@@ -12,7 +12,12 @@ The [textual syntax draft](docs/design/syntax.md) includes a
 showing how a researcher could write the fund model and test a hypothesis.
 The textual frontend is still in design.
 
-**[M1–M3 are complete](docs/implementation.md#m35-verification).**
+**[Full implementation is underway](docs/implementation.md#milestones).**
+M4 starts with the written language and compiler. The [M4–M11 roadmap](docs/roadmap.md)
+covers the simulation engine, markets, interacting economies, research,
+parallel and native execution, external clients and an integrated release.
+
+[M1–M3 are complete](docs/implementation.md#m35-verification).
 The proof of concept derives when a fund submits an order, identifies
 minimal sufficient assumptions and tests a controlled intervention.
 The [M3 architecture review](docs/reviews/m3.md) evaluates the guarantees
@@ -479,9 +484,11 @@ processes, discrete events and simultaneous decisions interact. A funding
 example shows when a loan arriving at a deadline counts towards payment.
 
 The [architecture contract](docs/design/architecture.md) defines the Rust
-implementation boundaries. Validated semantic IR lowers to a shared
-execution plan. The first backend is a vectorised bytecode VM. A future
-native backend consumes the same plan under the same runtime rules.
+implementation boundaries. All frontends share one semantic IR.
+The compiler lowers validated selections to portable execution plans.
+[Analysis placement](docs/design/architecture.md#choosing-the-representation-for-an-analysis)
+depends on the evidence a question needs. The bytecode VM and future
+native backend consume the same plan. The runtime owns economic commits.
 
 The [performance and Rust architecture rules](docs/design/performance.md)
 are binding from the first prototype. They define how to separate model

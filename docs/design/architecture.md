@@ -20,17 +20,32 @@ structures and method signatures may evolve within them.
 ## AR01. Semantic IR, execution IR and runtime state
 
 Millrace has one language. Its **semantic intermediate representation (IR)**
-combines Model IR, Expression IR and Assumption IR. Each describes a
-different part of the same program. New semantic analyses must consume
-this shared representation, including analyses requested by the GUI.
+combines Model IR, Expression IR and Assumption IR. These are parts of
+one canonical program representation. A model references expressions
+and premises by identity.
+
+Distinguish three independent design decisions.
+
+- **Domain.** What the program describes, including economic structure,
+  mathematical definitions, algorithms, premises, scenarios and studies.
+- **Stage.** What has been resolved and which guarantees hold. Authored
+  semantic IR can contain errors. Only validated selections reach execution
+  lowering. A prepared kernel additionally satisfies a target contract.
+- **Ownership.** Which component can change a representation or perform a
+  pass. Use [AR08](#ar08-rust-workspace-boundaries) to enforce dependency
+  direction and independent consumption. A new keyword alone justifies
+  neither a new IR stage nor a new crate.
 
 | Representation | Authoritative for | Lifetime |
 | --- | --- | --- |
 | Model IR | Economic definitions, inputs, relationships and result uses | Shared model revision |
 | Expression IR | Pure expressions, operand identities and guarded alternatives | Shared model revision |
 | Assumption IR | Named premises, scope, revisions, evidence and admissible variation | Shared model revision |
+| Further semantic domains (planned) | Modules, functions and contracts, mechanism interfaces, scenarios, interventions and research requests | Pinned program and dependency revisions |
 | Analysis results | Resolved bindings, inferred types, control flow, value facts and proofs | Selected roots and the premises and revisions each result depends on |
 | Execution IR | Typed operations, slots, outputs, scheduling constraints and source mappings | Immutable plan shared across compatible runs and backends |
+| Plan analysis (partly implemented) | Facts about selected operations under specified bindings, guards and execution guarantees | Particular plan revision and supporting assumptions |
+| Backend artefacts | Verified instructions, physical layouts or native kernels | Prepared target and backend version |
 | Runtime state | Populations, relationships, clocks, pending work, observations, balances and driver state | Private to one run |
 
 Symbols represent declared and structural types. An inferred type lives
@@ -41,7 +56,7 @@ client command may depend on instruction addresses.
 ```mermaid
 flowchart TD
     F["Rust builders"] --> S["Semantic IR"]
-    T["Textual frontend"] --> S
+    T["Text and binding"] --> S
     G["Visual editor"] --> S
     H["Generated models"] --> S
     S --> A["Analysis tables"]
@@ -50,7 +65,13 @@ flowchart TD
     A --> Q["Research queries"]
     V --> L["Execution lowering"]
     L --> P["Execution IR"]
-    P --> B["Bytecode VM"]
+    P --> D["Plan analysis"]
+    D --> U["Justified transformations"]
+    U -->|New validated revision| P
+    D --> C["Check candidate findings against semantic IR"]
+    S --> C
+    C --> Q
+    P --> B["Bytecode backend"]
     P --> N["Native backend"]
     B --> K["Prepared kernels"]
     N --> K
@@ -62,7 +83,28 @@ flowchart TD
 
 This diagram shows information flow, including future components. AR08
 defines crate boundaries. The [implementation plan](../implementation.md)
-records the subset that runs today.
+records the subset that runs today. Arrows represent data dependencies.
+Research and optimisation are optional. The runtime can execute a prepared
+plan with no active compiler or symbolic analyser.
+
+### One program, different computational structures
+
+The full language adds declarations to the shared semantic representation.
+Keep the program's dependency revisions, exports and instantiations
+independently addressable. Scenario bindings refer to instances. Study
+declarations refer to selections, intervention sets and evidence requests.
+Their run history, search frontier and results belong to a particular
+investigation. Never write those results into a shared model.
+
+Mathematical definitions describe a dependency graph. A block-bodied
+`func` also needs ordered control flow, local storage and return paths.
+Give both function forms a common signature, contract and call identity.
+Represent procedural bodies with explicit blocks, branches and loops.
+Keep a call inspectable even when specialised or expanded. A loop back
+edge is legal within an algorithm. An instantaneous cycle between model
+definitions still needs declared joint solution semantics. An economic
+feedback loop across instants belongs to the scheduler. These distinctions
+survive lowering. Local mutation confers no authority to commit an effect.
 
 ## AR02. One language, many frontends
 
@@ -101,20 +143,31 @@ the semantics through Rust before work begins on syntax and parsing.
 
 ### Two lowering stages
 
-1. **Semantic lowering** converts a bound tree into semantic IR. The future
-   binder creates symbols, resolves names and records what is already known.
-   Keep unresolved type relationships as explicit operands or obligations
-   for analysis. Rust builders and generated definitions can construct
-   semantic IR directly. No frontend needs to recreate a textual syntax tree.
+1. **Semantic lowering** constructs semantic IR during binding. For text,
+   collect declarations and imports before resolving uses in a declarative
+   scope. Respect statement order for procedural locals. Emit symbols,
+   typed references, definition and use IDs, and revisioned source mappings
+   directly. Preserve unresolved references and deferred obligations for
+   diagnostics and analysis. Keep syntax, error recovery and editor lookup
+   tables frontend-local. Rust builders and generators enter at the same
+   semantic boundary without constructing syntax.
 2. **Execution lowering** accepts only a validated selection of that IR.
    It assigns dense slots and maps each operation and output back to the
    authored definitions and uses. It must preserve branch laziness,
    numerical domains, failure conditions and access restrictions.
 
+This revises the earlier plan for a separate, persistent bound tree.
+Binding and semantic construction are distinct responsibilities and can
+share a traversal. Add another whole-program representation only if a
+concrete recovery, tooling or incremental workload demonstrates a need.
+Measure the extra traversal, allocations and retained bytes against the
+direct path. Never make a syntax-derived tree a prerequisite for shared
+semantic checks.
+
 ### Semantic validation
 
-All semantic work that requires more than binding and symbol creation
-runs on lowered semantic IR. Resolve references, scopes, permissions and
+Establish model validity on shared semantic IR before execution lowering.
+Resolve references, scopes, permissions and
 assumption revisions. Check operator signatures, dimensions and economic
 identities. Build instantaneous and delayed dependencies. Reject unresolved
 instantaneous cycles and identify joint problems, event triggers, read and
@@ -147,6 +200,63 @@ For example, the positive domains of price and shares per lot establish a
 positive product on successful evaluation. The result depends on both
 input declarations. A fact confined to an open venue cannot justify
 unconditional evaluation. See [value analysis](expressions.md#compile-time-facts).
+
+### Choosing the representation for an analysis
+
+Use the most lowered representation that preserves the facts needed for
+the question and its explanation. Prefer a higher level if lowering would
+erase the distinctions that matter. Analyse at more than one stage when
+each stage exposes a different question. A proof required to admit a
+selection cannot depend on executing that selection.
+
+| Question | Authoritative input | Typical work |
+| --- | --- | --- |
+| Is this economic use legal and what follows from its premises? | Semantic IR, selection and catalogue | Units, permissions even in dormant branches, consistency, contracts, symbolic thresholds and sufficient assumptions |
+| What can this particular computation depend on or safely omit? | Execution IR plus its guards, bindings and numerical contract | Intervention reachability, cancellation, range and overflow analysis, liveness, safe sharing, loop invariants and independent lanes |
+| How should this target execute it? | Backend representation and target | Instruction selection, physical registers, mask layout, vector width, target scheduling and native optimisation |
+| Which path actually ran and what became visible? | Committed history, authorised inputs and replay | Realised dependencies, draw identities, first divergence and disclosures |
+
+Two current examples fix the distinction. [Threshold derivation](../../crates/millrace-symbolic-analysis/src/derive.rs)
+needs the validated economic selection. [Experiment validation](../../crates/millrace-experiments/src/design.rs)
+walks plan operands, including guards, to distinguish a missing path from
+an exactly cancelled one. A requirement can reject an activation without
+computing the observed value. A path through `x - x` can cancel on every
+successful run while evaluating `x` can still fail.
+
+### Optimisation, provenance and research feedback
+
+1. Analyse a pinned plan. Index facts by the revision, selected outputs,
+   applicable premises and guards, specialised bindings, numerical mode
+   and replay contract. Record what each fact depends on. Distinguish a
+   guaranteed fact from a conjecture or an observed execution.
+2. A pass proposes a transformation with explicit preconditions. Preserve
+   active paths, authority, checked arithmetic, error identity and order,
+   rounding, dependence on draws, provisional outputs and required evidence.
+   If equivalence is unresolved, retain the original operation. A warning
+   about cancellation alone never authorises deletion.
+3. Check rewritten plan invariants before publishing an immutable revision.
+   Reuse unaffected tables, invalidate dependent facts and prepared code,
+   and bound repeated passes by work and storage budgets. On budget
+   exhaustion retain a valid plan. Never mutate a plan used by a live run.
+4. Preserve many-to-many origins through folding, fusion, inlining and
+   splitting. Keep a compact mapping from a plan operation and result use
+   through transformation records to definition IDs, premise revisions,
+   guards and authored uses. A removed operation may still matter to an
+   explanation. Resolve spans and text outside the kernel. Honour the
+   reader's permissions when following a trace.
+5. A plan finding may suggest a semantic result. Submit the proposed
+   claim with its scope and supporting evidence to independent semantic
+   validation against the original selection. Record a proved conditional
+   result, a counterexample or an open question. Never promote a specialised
+   fact to a universal premise or use a rewrite as its own justification.
+
+For example, the reference fund suggests `adjustment_b = 12_000 * return_a`
+in SEK under fixed wealth, weights, zero return on B and zero external
+flow. Recover all those premises before claiming the relationship. Change
+wealth and the coefficient must be derived again. Even a valid algebraic
+identity may change where bounded arithmetic overflows. Proof of the
+relationship and permission to replace the executable operations are
+separate decisions.
 
 ### Plan construction
 
@@ -233,6 +343,26 @@ lanes. The scalar evaluator follows the same demand order for replay.
 No solver runs in the activation loop. See the [costs](../benchmarks/requirements.md).
 
 ## AR04. A replaceable kernel backend
+
+**Execution IR is the last portable representation of the middle end.**
+The kernel backend begins at `Backend::prepare`. It consumes an immutable
+`ExecutionPlan` and a target, produces a shareable prepared program, and
+provides workers with private scratch. Evaluation accepts borrowed views
+and returns provisional values or a located failure. Calendar, settlement
+and other runtime plans remain with the scheduler. The backend never
+receives authority over the whole simulation.
+
+| Ownership | Responsibilities |
+| --- | --- |
+| Middle end | Semantic validation, execution lowering, portable plan analysis, required checks and target-independent optimisation |
+| Bytecode backend | Emission, verification, register assignment, masks and VM evaluation |
+| Native backend (planned) | Translation to a target IR, target optimisation, machine code and loading or linking a callable kernel |
+| Economic runtime | Activation, clock, information, draws, arbitration, validation, atomic publication, rollback and replay |
+
+For an LLVM implementation, LLVM IR and the JIT or object generation and
+linking pipeline would all be private to the native backend. Neither LLVM
+nor a particular packaging strategy is required. A target may reject an
+unsupported contract during preparation. It cannot weaken that contract.
 
 [The backend contract](../../crates/millrace-backend/src/kernel.rs) prepares
 one kernel per immutable plan in M1.3.1. The target sets a nonzero maximum
@@ -897,20 +1027,29 @@ is prohibited. If ownership needs to change, revise this contract and the
 
 ### Planned components
 
-Add each crate with its first implementation. No empty packages are required.
+Add each crate with its first implementation. The direct binding design
+retires the planned `millrace-bound-tree` and `millrace-semantic-lowering`
+packages. Neither shipped. Keep all existing ownership boundaries.
+Extend the relevant IR owners with data and the pass owners with behaviour.
+Put program composition and model instances with model declarations,
+function bodies and calls with expression definitions, and shared
+signature types in symbols. Keep scenario and study declarations in
+data-only modules of `millrace-model-ir`, separate from experiment
+execution and search. Use IDs across domains. Review an independent
+consumer or dependency constraint before splitting another crate.
 
 | Crate | Responsibility |
 | --- | --- |
 | `millrace-syntax` | Tokens and syntax tree structures |
 | `millrace-parser` | Lexical analysis and parsing in one crate |
-| `millrace-binder` | Name resolution, scopes, imports, declarations and symbol creation |
-| `millrace-bound-tree` | Resolved syntax with symbol references and binding information |
-| `millrace-semantic-lowering` | Bound tree to semantic IR with source mappings |
+| `millrace-binder` | Collect declarations, resolve names and imports, construct symbols and lower into shared semantic IR with use mappings |
 | `millrace-control-flow` | Reachability, control dependencies and path conditions |
-| `millrace-optimizer` | Justified plan transformations and specialisation |
+| `millrace-optimizer` | Portable plan analyses, justified transformations, specialisation and transformation origins |
+| `millrace-native` | Native adapter and target-specific compilation behind the backend contract |
 | `millrace-codegen` | Code generation work demonstrated to be common to backends |
 | `millrace-stochastic` | Driver realisations, coupling, refinement and stochastic integration |
 | `millrace-cli` | Command-line operations through the same public contracts |
+| `millrace-host` | External sessions, authority, transport and control through the versioned protocol |
 
 ### Compiler naming rules
 
@@ -924,7 +1063,6 @@ names below guide future work. Introduce them with the relevant feature.
 | Rust authoring | Name the object being built and end with `Builder` | `ModelBuilder` |
 | Syntax (planned) | End a syntax node with `Syntax` | `ExpressionSyntax`, `BinaryExpressionSyntax` |
 | Symbols | End declaration symbols with `Symbol`. Name structural types by meaning | `InputSymbol` (planned), `QuantityType`, `ValueType` |
-| Bound tree (planned) | Start a bound node with `Bound` | `BoundExpression`, `BoundBinaryExpression` |
 | Semantic IR | End a semantic node with `Ir` | `ModelIr`, `ExpressionIr`, `OperandIr`, `InputIr`, `AssumptionIr` |
 | Analysis | Name the subject and the scope of any guarantee | `ExpressionDependencyGraph`, `ResolvedInput`, `ValidatedModelSelection`, `ValueFactTable` |
 | Compilation (planned) | Reserve `Compilation` for the session coordinating passes | `Compilation`, `CompilationUnit` |
@@ -952,9 +1090,9 @@ names below guide future work. Introduce them with the relevant feature.
 - Symbol data must be usable without syntax, binding or checking. Represent
   structural quantities even when no declaration names the type. All type
   relationships are checked by the type checker.
-- The binder may inspect syntax and construct symbols. The bound tree is a
-  textual frontend representation. The semantic passes have no dependency
-  on it. Keep the lexer inside the parser crate.
+- The binder consumes syntax and constructs symbols and semantic declarations.
+  Keep the lexer inside the parser crate. Semantic passes depend on neither
+  syntax nor binding. The binder cannot decide economic validity.
 - Keep `millrace` focused on re-exports, assembly, examples and integration
   tests. Inner crates never depend on it. Put the model builder in
   `millrace-model` and the compiler entry point in `millrace-compilation`.
@@ -996,6 +1134,9 @@ requirements for the implementation, not measured results.
 
 | Change or test | Required evidence |
 | --- | --- |
+| Change binding | Compare reordered declarations, missing names and original use locations. Measure full and incremental construction work and retained storage. |
+| Rewrite a plan | Compare the unchanged plan and the new revision at branch and arithmetic boundaries, including competing faults. Recover every contributing use after fusion and splitting. |
+| Return an execution finding to research | Change one supporting premise and require independent revalidation. A plan-only discovery cannot silently widen the claim. |
 | Change semantic analysis | Compare direct IR and builder diagnostics. Verify shared expression identities, independent selections and the premises behind derived facts. |
 | Add a frontend | Equivalent definitions yield the same bindings, equations, assumptions, dependencies and economic diagnostics, each tied to its own sources |
 | Add textual input and output | Emit a generated model, read it back, compare its meaning and reproduce the decision under the same run contract. Apply the [language checks](language.md#acceptance-checks). |
@@ -1026,7 +1167,5 @@ assumption revisions. The [allocation probe](../../crates/millrace/tests/referen
 runs in its own process to isolate allocator traffic from the test harness.
 See the [measurements](../implementation.md#m136-verification).
 
-The first implementation can be small. Its essential path is a Rust model
-definition, a validated plan, a prepared bytecode program, a headless run
-and an inspectable result. Additional frontends, native code generation,
-distributed coordination and a graphical client can follow independently.
+The [implementation roadmap](../roadmap.md) applies these checks to each
+new capability. The M1–M3 evidence remains the regression baseline.

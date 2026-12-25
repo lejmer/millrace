@@ -7,6 +7,12 @@ intended language. There is no Millrace parser or executable `.mr` format
 yet. The [implementation boundary](#implementation-boundary) distinguishes
 existing semantics from proposed extensions.
 
+The [implementation roadmap](../roadmap.md) tracks the full scope. M4
+covers written programs and the compiler, M5–M7 cover state, time and
+interacting economies, and M8 extends the initial research operations.
+The [compiler contract](architecture.md#two-lowering-stages) specifies
+how all frontends reach the same validated economic definitions.
+
 [Declaration structure](#declaration-structure) · [Names and types](#names-and-types) ·
 [Models](#models-and-quantities) · [Contracts](#premises-and-contracts) ·
 [Functions](#functions-and-predicates) · [Research](#scenarios-and-research) ·
