@@ -1,0 +1,59 @@
+module examples.algorithms;
+
+export const LIMIT: int = 12;
+
+pred bounded(pos x: int, maximum: int = LIMIT) =
+    x >= 0 && x <= maximum;
+
+func square(pos x: int) -> int
+    ensures(result >= 0)
+    = x * x;
+
+func apply(f: func(pos x: int) -> int, value: int) -> int
+{
+    return f(value);
+}
+
+export func capped_sum(pos values: [int]) -> int
+    ensures(bounded(result))
+{
+    let mut total = 0;
+
+    for i in 0..length(values)
+    {
+        let term = apply(f = square, value = values[i]);
+
+        if term > LIMIT - total
+        {
+            return LIMIT;
+        }
+
+        total += term;
+    }
+
+    return total;
+}
+
+model Example
+{
+    param limit: int = LIMIT;
+
+    @origin("Reference range")
+    @revision(1)
+    premise Positive = limit > 0;
+
+    def answer = capped_sum([1, 2, 3]);
+
+    out answer: int
+        static requires(Positive)
+        when(limit == LIMIT)
+        {
+            ensures(result <= LIMIT)
+        };
+}
+
+expt Check
+{
+    model example: Example;
+    record example.answer;
+}

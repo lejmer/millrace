@@ -1,0 +1,46 @@
+module examples.events;
+
+currency SEK(2);
+
+event Payment
+{
+    payer: Account<SEK>;
+    payee: Account<SEK>;
+    amount: Money<SEK>;
+}
+
+mechanism Settlement
+{
+    on payment: Payment;
+
+    transfer(
+        from = payment.payer,
+        to = payment.payee,
+        amount = payment.amount,
+    );
+}
+
+mechanism Audit
+{
+    obs settlement: Payment from Settlement delay 2 minutes;
+
+    on receipt: Payment;
+
+    state count: int = 0;
+    next count = count + 1;
+
+    def liquidity = count >= 0;
+    out liquidity: bool;
+
+    at 16:00
+    {
+        check liquidity;
+    }
+}
+
+model Shock
+{
+    driver innovation: UniformOpen(0, 1);
+    def centred = innovation - 0.5;
+    out centred: real;
+}

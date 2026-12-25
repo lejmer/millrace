@@ -1,0 +1,141 @@
+module research.rebalancing;
+
+currency SEK;
+asset EquityA;
+asset EquityB;
+
+pred valid_return(pos r: rational) = r > -1;
+
+model RebalancingFund
+    requires(PositiveWealth, NoLeverage, ValidReturn)
+{
+    in wealth: Money<SEK>;
+    in net_flow: Money<SEK>;
+
+    param weight_a: rational;
+    param weight_b: rational;
+    param lot_size: SharesPerLot<EquityB>;
+
+    obs return_a: rational;
+    obs return_b: rational;
+    obs price_b: Price<SEK, EquityB>;
+    obs venue_open: bool;
+
+    initial premise PositiveWealth = wealth > 0;
+
+    @origin("Fund mandate")
+    @revision(1)
+    behavioural premise NoLeverage = weight_a + weight_b <= 1;
+
+    scenario premise ValidReturn = valid_return(return_a);
+    institutional premise VenueAvailable = venue_open;
+    institutional premise ValidLotSize = lot_size > 0;
+    premise ValidPrice = price_b > 0;
+
+    // Start with the relationship of interest.
+    def adjustment_b = target_b - current_b;
+    def target_b = marked_wealth * weight_b;
+    def current_b = initial_b + gain_b;
+
+    def initial_a = wealth * weight_a;
+    def initial_b = wealth * weight_b;
+    def gain_a = initial_a * return_a;
+    def gain_b = initial_b * return_b;
+    def marked_wealth = wealth + gain_a + gain_b + net_flow;
+
+    def purchase = max(0, adjustment_b);
+    def lot_cost = price_b * lot_size;
+    def whole_lots = floor(purchase / lot_cost);
+    def buy_lots = if venue_open then whole_lots else 0;
+    def buy_shares = buy_lots * lot_size;
+
+    out adjustment_b: Money<SEK>;
+
+    out buy_lots: Lots<EquityB>
+        requires(ValidPrice, ValidLotSize)
+        ensures(result >= 0);
+
+    out buy_shares: Shares<EquityB>
+        requires(ValidPrice, ValidLotSize)
+        ensures(result >= 0);
+}
+
+scenario ReferenceFund
+{
+    model fund: RebalancingFund;
+
+    bind fund.wealth = 100_000;
+    bind fund.weight_a = 0.40;
+    bind fund.weight_b = 0.30;
+    bind fund.return_b = 0;
+    bind fund.net_flow = 0;
+    bind fund.price_b = 25;
+}
+
+query FirstBuyLot
+{
+    using ReferenceFund;
+
+    target fund.buy_lots >= 1;
+    derive fund.return_a;
+    explain derivation;
+}
+
+query SufficientConditions
+{
+    using ReferenceFund;
+
+    domain fund.return_a in 0..=0.01;
+    domain fund.lot_size in { 1, 2 };
+    domain fund.venue_open in { true, false };
+
+    premise PositiveShock = fund.return_a >= 1 / 480;
+    premise StrongShock = fund.return_a >= 1 / 240;
+    premise SingleShareLot = fund.lot_size == 1;
+
+    candidate fund.VenueAvailable;
+    candidate PositiveShock;
+    candidate StrongShock;
+    candidate SingleShareLot;
+
+    target fund.buy_lots >= 1;
+    find minimal supports;
+    explain counterexamples;
+}
+
+expt LotSizeEffect
+{
+    using ReferenceFund;
+
+    bind fund.return_a = 0.004;
+    bind fund.venue_open = true;
+
+    intervene fund.lot_size
+    {
+        baseline = 1;
+        treatment = 2;
+    }
+
+    record fund.adjustment_b;
+    record fund.buy_lots;
+    record fund.buy_shares;
+    explain difference;
+}
+
+hyp LargerLotsReduceDemand
+{
+    using ReferenceFund;
+
+    domain fund.return_a in 0..=0.01;
+    bind fund.venue_open = true;
+
+    intervene fund.lot_size
+    {
+        baseline = 1;
+        treatment = 2;
+    }
+
+    given baseline.fund.buy_shares > 0;
+    expect treatment.fund.buy_shares < baseline.fund.buy_shares;
+    find counterexample;
+}

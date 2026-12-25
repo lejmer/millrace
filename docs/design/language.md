@@ -2,9 +2,10 @@
 
 **Design contract under [AR02](architecture.md#ar02-one-language-many-frontends).**
 The [proof of concept](../implementation.md) implements the Rust API.
-The [textual language design and syntax](syntax.md) describes the proposed
-source constructs, their placement and a [complete example](syntax.md#a-complete-research-program).
-This document defines the shared semantics and frontend acceptance checks.
+The [Edition 1 specification](../language/README.md) defines the grammar
+and normative semantic rules. The [syntax guide](syntax.md) explains
+placement through a [complete example](syntax.md#a-complete-research-program).
+This document sets the architectural and frontend acceptance checks.
 
 A researcher should be able to take a mechanism proposed by the hypothesis
 generator, read its assumptions, change one rule in source and rerun the
@@ -33,7 +34,7 @@ program regardless of how it was authored.
 
 The [numerical rules](expressions.md#numerical-semantics) belong to the
 language. Frontends preserve economic units, numerical domains, explicit
-rounding, conversion points and lazy branch selection. Future complex
+rounding, conversion points and lazy branch selection. Complex
 values can have exact rational or approximate real components. Each
 operator needs a valid signature for those components. A backend's choice
 of register bank or vector width cannot change which programs are legal.
@@ -80,8 +81,9 @@ original program needs independent validation in that semantic scope.
 Modules and imports should let authors reuse a mechanism without copying
 its equations. Keep the identity and revision of a referenced definition
 distinct from its local name and each instance's bindings. The
-[module forms](syntax.md#names-and-types) are provisional. Package
-distribution and file formats remain open.
+[module rules](../language/source.md#l2-modules-and-external-names)
+define visibility, import conflicts and revision identity. Package tools
+must preserve these rules regardless of distribution format.
 
 ## Diagnostic outcomes
 

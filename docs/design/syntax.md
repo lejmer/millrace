@@ -1,11 +1,10 @@
 # Millrace language design and syntax
 
-**Working draft for the textual frontend.** Millrace is one language for
-describing economic systems, expressing algorithms and asking research
-questions. The Rust API runs today. The source below illustrates the
-intended language. There is no Millrace parser or executable `.mr` format
-yet. The [implementation boundary](#implementation-boundary) distinguishes
-existing semantics from proposed extensions.
+**Guide to [Millrace Edition 1](../language/README.md).** Millrace is one
+language for describing economic systems, expressing algorithms and asking
+research questions. The specification defines the grammar and semantics.
+The Rust API runs today. The [implementation boundary](#implementation-boundary)
+tracks which features still require compiler or runtime work.
 
 The [implementation roadmap](../roadmap.md) tracks the full scope. M4
 covers written programs and the compiler, M5–M7 cover state, time and
@@ -17,7 +16,7 @@ how all frontends reach the same validated economic definitions.
 [Models](#models-and-quantities) · [Contracts](#premises-and-contracts) ·
 [Functions](#functions-and-predicates) · [Research](#scenarios-and-research) ·
 [Time and effects](#time-state-and-effects) · [Complete program](#a-complete-research-program) ·
-[Design questions](#open-design-questions)
+[Edition 1 decisions](#edition-1-decisions)
 
 ## Declaration structure
 
@@ -86,7 +85,7 @@ distinction applies to the enclosing declarations below.
 
 | Declaration | What follows the signature |
 | --- | --- |
-| `model Name`, `scenario Name`, `expt Name`, `query Name`, `hyp Name` | Applicable preconditions, then a declarative block. The domain, target and study requests go inside the block. |
+| `model Name`, `scenario Name`, `expt Name`, `query Name`, `hyp Name` | Applicable preconditions and postconditions, then a declarative block. The domain, target and study requests go inside the block. |
 | `out name: Type` | Optional source definition, applicable contracts, then `;`. The output is the contract's subject. |
 | `func name(parameters) -> Type` | Optional contracts, then `= expression;` or an ordered block. |
 | `pred name(parameters)` | A Boolean definition written `= expression;`. |
@@ -129,7 +128,7 @@ asset EquityB;
 | Form | Meaning |
 | --- | --- |
 | `module research.portfolios;` | Name the enclosing module. |
-| `using std.finance;` | Bring a module's declarations into scope. The library path is illustrative. |
+| `using std.finance;` | Bring a module's direct exports into scope. The library path is illustrative. |
 | `currency SEK;` | Introduce a currency identity. |
 | `asset EquityB;` | Introduce an instrument identity. |
 | `const LIMIT: int = 10;` | Give a fixed compile-time value a name. |
@@ -140,15 +139,15 @@ its own bindings and state while retaining the identity of its definition.
 
 ### Values and units
 
-| Syntax in this draft | Meaning |
+| Edition 1 syntax | Meaning |
 | --- | --- |
 | `bool` | `true` or `false` |
 | `int`, `rational` | Integer or exact fraction, subject to the [numerical limits](expressions.md#numerical-semantics) |
-| `real`, `complex` | Future approximate real and complex values. Complex components may be exact or approximate. |
+| `real`, `complex` | Binary64 real and complex values. Use `complex<rational>` for exact components. |
 | `Money<SEK>`, `Price<SEK, EquityB>` | An amount of money and a price per share of a particular asset |
 | `Shares<EquityB>`, `Lots<EquityB>` | Quantities in shares and lots |
 | `SharesPerLot<EquityB>`, `CostPerLot<SEK, EquityB>` | The conversion between lots and shares and the monetary cost of a lot |
-| `[real]`, `func(pos x: real) -> real` | Proposed sequence and callable types for algorithms |
+| `[real]`, `func(pos x: real) -> real` | Sequence and callable types for algorithms |
 
 Economic unit and numerical domain are independent. Money divided by cost
 per lot gives a possibly fractional number of lots. `floor` gives whole
@@ -239,7 +238,7 @@ premise VenueAvailable = venue_open;
 ```
 
 A `premise` gives a proposition an identity. Declaring it does not
-establish its truth. Proposed category modifiers are `initial`,
+establish its truth. The category modifiers are `initial`,
 `behavioural`, `scenario`, `institutional` and `observation`. Keep the
 statement, scope, revision, origin and rationale attached to the
 [assumption catalogue](assumptions.md). The catalogue also represents
@@ -416,10 +415,9 @@ frontier where the search supports resumption.
 
 ## Time, state and effects
 
-**Exploratory syntax.** These fragments illustrate how the same placement
-rule applies to stateful systems. The current ledger and schedule implement
-a narrower set of operations. The general event, driver and effect syntax
-still needs design work.
+The [model and event rules](../language/models.md) apply the same placement
+rule to stateful systems. The current ledger and schedule implement a
+narrower set of operations.
 
 ```text
 event Payment
@@ -448,7 +446,7 @@ refusal, such as an unfunded request under a refusal policy, is an
 economic outcome. Turning that policy into a `requires` clause would
 incorrectly reject the scenario under study.
 
-| Proposed body form | Responsibility |
+| Body form | Responsibility |
 | --- | --- |
 | `state balance: Money<SEK> = 0;` | Give a mechanism ownership of persistent state and specify its initial value. |
 | `obs settlement: Payment from ClearingHouse delay 2 minutes;` | Deliver information to an authorised recipient after the occurrence. |
@@ -464,7 +462,7 @@ conflicts, accounting and replay.
 
 ## A complete research program
 
-The following proposed `rebalancing.mr` describes a fund, a shared
+The following [rebalancing.mr](../language/examples/rebalancing.mr) describes a fund, a shared
 scenario and four investigations. The program asks when a shock to A
 causes the fund to submit a buy order for B. It makes no claim about
 fills. The [Rust model](../../crates/millrace/examples/rebalance/fund.rs)
@@ -637,8 +635,7 @@ publication. See the [complete diagnostic cases](../implementation.md#m3-diagnos
 ## Implementation boundary
 
 The [language contract](language.md) and [architecture](architecture.md#ar02-one-language-many-frontends)
-apply to every frontend. This draft specifies source forms and intended
-meaning. It does not mark a compiler milestone complete.
+apply to every frontend. The table compares the Rust API with Edition 1.
 
 | Area | Available through Rust after M3 | Further work for these examples |
 | --- | --- | --- |
@@ -657,24 +654,14 @@ runs, bound search and scratch costs, and retain only the evidence needed
 for the requested analyses and mandatory replay. Follow the
 [performance rules](performance.md) and [round-trip checks](language.md#acceptance-checks).
 
-## Open design questions
+## Edition 1 decisions
 
-The working spellings in this document let us review whole programs.
-The following choices remain open before a formal grammar or parser.
-
-- Should a file allow an unbraced `model Name;` as well as a braced model?
-  How do modules export names and resolve import conflicts?
-- Can `in`, `param` and `obs` share a smaller set of primitives while
-  preserving information access, intervention permissions and provenance?
-- How should authors specify unit-bearing literals, number domains on
-  quantities and complex component types? Which conversions are explicit?
-- Do we need `assume P;` in addition to `given P;`? Admitting a premise
-  without evidence would need to remain visible in every conditional
-  conclusion. The sample uses only `given`.
-- Should `expt`, `query` and `hyp` share more syntax? How should a study
-  specify several interventions, execution budgets and sampling policies?
-- How should a function declare loop bounds, resource limits or possible
-  failure? How are postconditions checked for approximate arithmetic?
-- Which events and effect forms belong in the language and which belong
-  in economic libraries? How should joint equations declare unknowns,
-  solution selection and failure?
+| Design choice | Rule |
+| --- | --- |
+| Modules | Use braced models and explicit exports. Qualify ambiguous imports under [L2](../language/source.md#l2-modules-and-external-names). |
+| Ports | Keep `in`, `param` and `obs` distinct. Each has a separate source and lifetime under [M1](../language/models.md#m1-model-interfaces). |
+| Numbers | Infer literal units from context, preserve exact decimal values until conversion and identify complex component domains under [V1–V4](../language/values.md). |
+| Assumptions | Name a `premise` and use `given` for conditional eligibility. There is no unchecked `assume`. See [R3](../language/studies.md#r3-cases-and-filters). |
+| Studies | Share background syntax. Combine multiple interventions into one pair. Pin sampling and budgets in the run under [R1–R7](../language/studies.md). |
+| Algorithms | Use finite iteration and explicit execution budgets. Approximate postconditions use ordinary numeric comparisons under [F2–F5](../language/functions.md). |
+| Effects | Events, triggers, state replacement, checks and transfers are source forms. Library operations declare joint solution and failure rules under [M2–M6](../language/models.md). |
