@@ -35,6 +35,13 @@ the portable optimisation boundary before scaling it in M9.
 
 ### M5 implementation log
 
+M5.1 through M5.6 shipped together in [PR #22](https://github.com/lejmer/millrace/pull/22)
+at [`9df316c`](https://github.com/lejmer/millrace/commit/9df316cb25106a1223ebb6c34facdb80f352cf3f).
+The merged tree matched the verified workspace. All 376 active tests passed.
+Ten opt-in measurement tests were excluded by the standard harness.
+Clippy passed for all targets with warnings denied, as did the repository
+formatter check, release editor transcript and grammar mutation checks.
+
 The [simulation guide](design/dynamics.md) records clock, information,
 integration and replay contracts. See [AR08](design/architecture.md#ar08-rust-workspace-boundaries),
 the [review](reviews/m5.md) and [release measurements](benchmarks/m5.md).
