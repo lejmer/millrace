@@ -9,5 +9,5 @@ pub use domain::{DomainError, ThresholdDomain, check_definedness};
 pub use affine::{AffineBound, Relation};
 pub use derive::{
     DerivationRule, DerivationStep, OpenReason, OpenThreshold, ThresholdDerivation, ThresholdError,
-    ThresholdQuery, derive_threshold,
+    ThresholdQuery, derive_constrained_threshold, derive_threshold,
 };

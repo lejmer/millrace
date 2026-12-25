@@ -15,7 +15,7 @@ use millrace_type_checker::{assignable, intrinsic::result_type};
 use std::collections::BTreeMap as Map;
 
 type Checked<T> = Result<T, Issue>;
-fn is_expr(n: Node<'_>) -> bool {
+pub(crate) fn is_expr(n: Node<'_>) -> bool {
     matches!(
         n.kind(),
         K::Conditional
@@ -29,7 +29,7 @@ fn is_expr(n: Node<'_>) -> bool {
             | K::Postfix
     )
 }
-fn expr(n: Node<'_>) -> Checked<Node<'_>> {
+pub(crate) fn expr(n: Node<'_>) -> Checked<Node<'_>> {
     n.parts()
         .find(|p| is_expr(*p))
         .ok_or_else(|| issue(n, E::Missing))
@@ -37,7 +37,7 @@ fn expr(n: Node<'_>) -> Checked<Node<'_>> {
 fn type_node(n: Node<'_>) -> Checked<Node<'_>> {
     n.child(K::Type).ok_or_else(|| issue(n, E::Missing))
 }
-fn marker(n: Node<'_>, k: Token) -> bool {
+pub(crate) fn marker(n: Node<'_>, k: Token) -> bool {
     n.parts().any(|t| t.token_kind() == Some(k))
 }
 fn params(n: Node<'_>) -> impl Iterator<Item = Node<'_>> {
@@ -49,7 +49,7 @@ fn params(n: Node<'_>) -> impl Iterator<Item = Node<'_>> {
 fn args(n: Node<'_>) -> impl Iterator<Item = Node<'_>> {
     n.parts().filter(|a| a.kind() == K::Argument)
 }
-fn name(n: Node<'_>) -> Checked<&str> {
+pub(crate) fn name(n: Node<'_>) -> Checked<&str> {
     n.name()
         .map(|t| t.text())
         .ok_or_else(|| issue(n, E::Missing))

@@ -9,6 +9,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+millrace-model-ir.workspace = true
+millrace = { path = "../millrace" }
 millrace-base.workspace = true
 millrace-compilation.workspace = true
 millrace-source.workspace = true

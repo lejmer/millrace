@@ -2,7 +2,7 @@ use crate::{
     command::{Binding, Command, Input, Selection},
     run,
 };
-use millrace::{BytecodeBackend, ModelProgram};
+use millrace::BytecodeBackend;
 use millrace_diagnostics::{DiagnosticBag, Issue, IssueKind};
 use millrace_frontend::{Workspace, format_tree};
 use millrace_source::{SourceRevision, SourceSnapshot};
@@ -39,18 +39,45 @@ pub type Result<T> = std::result::Result<T, Problem>;
 pub fn execute(w: &mut Workspace, command: Command, out: &mut impl Write) -> Result<DiagnosticBag> {
     let mut reports = vec![];
     match command {
+        Command::Study { input, name, steps } => {
+            load(w, paths(input))?;
+            let module = entry(w);
+            let bound = w
+                .study(&module, &name, &|| false)
+                .unwrap()
+                .ok_or_else(|| {
+                    Issue::new(
+                        w.parse(0, &|| false)
+                            .unwrap()
+                            .unwrap()
+                            .tree
+                            .roots()
+                            .next()
+                            .unwrap()
+                            .span(),
+                        IssueKind::Unknown,
+                        name,
+                    )
+                })??;
+            let report = millrace::study::run(
+                bound.model(),
+                &bound.study,
+                &backend(),
+                millrace::study::Budget {
+                    steps: steps.get(),
+                    ..Default::default()
+                },
+            )?;
+            crate::study::print(out, bound.model(), &bound.study, &report)?;
+            reports.extend(report.diagnostics);
+        }
         Command::Eval {
             input,
             name,
             evidence,
         } => {
             load(w, paths(input))?;
-            let index = w.index(&|| false).unwrap();
-            let module = index
-                .modules
-                .keys()
-                .find(|m| index.tree(m).unwrap().source().revision().file == 0)
-                .expect("entry module indexed");
+            let module = &entry(w);
             let result = w.evaluate_with_evidence(module, &name)?;
             reports.extend(millrace_frontend::warnings(&result.solves));
             writeln!(out, "{name} = {}", result.value)?;
@@ -207,43 +234,28 @@ pub(crate) fn backend() -> BytecodeBackend {
     }
 }
 fn check(w: &Workspace, out: &mut impl Write, reports: &mut Vec<Issue>) -> Result<()> {
-    let index = w.index(&|| false).unwrap();
-    let mut diagnostics = Vec::new();
-    for module in index.modules.keys() {
-        if let Some(procs) = w.procedures(module, &|| false).unwrap() {
-            match &*procs {
-                Err(e) => diagnostics.push(e.clone()),
-                Ok(p) => reports.extend(p.warnings.iter().cloned()),
-            }
-        }
-        for model in index
-            .tree(module)
-            .unwrap()
-            .roots()
-            .filter_map(|r| r.child(Kind::Model))
-        {
-            let name = model.name().unwrap();
-            let bound = w.model(module, name.text(), &|| false).unwrap().unwrap();
-            let result = bound.as_ref().as_ref().map_err(Clone::clone).and_then(|m| {
-                let roots: Vec<_> = m.outputs.values().map(|(r, _)| *r).collect();
-                if roots.is_empty() {
-                    return Ok(());
-                }
-                let plan = ModelProgram::compile(m, &roots, name.span())?;
-                plan.prepare_with_fixed(&backend(), &run::defaults(m))
-                    .map(|_| ())
-            });
-            if let Err(e) = result {
-                diagnostics.push(e)
-            }
-        }
+    let bags = w
+        .files()
+        .map(|(file, _)| w.diagnostics(file, &|| false).unwrap())
+        .collect::<Vec<_>>();
+    let diagnostics = DiagnosticBag::merge(&bags);
+    if diagnostics.has_errors() {
+        return Err(Problem::Reports(diagnostics));
     }
-    if !diagnostics.is_empty() {
-        return Err(Problem::Reports(diagnostics.into_iter().collect()));
-    }
+    reports.extend(diagnostics.iter().cloned());
     writeln!(
         out,
-        "Checked imports, constants, functions and model outputs"
+        "Checked imports, constants, functions, model outputs and studies"
     )?;
     Ok(())
+}
+
+fn entry(w: &Workspace) -> String {
+    let index = w.index(&|| false).unwrap();
+    let module = index
+        .modules
+        .keys()
+        .find(|m| index.tree(m).unwrap().source().revision().file == 0)
+        .expect("entry module indexed");
+    module.clone()
 }

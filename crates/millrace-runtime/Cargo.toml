@@ -17,3 +17,4 @@ millrace-expression-ir.workspace = true
 millrace-numerics.workspace = true
 millrace-storage.workspace = true
 millrace-symbols.workspace = true
+smallvec = "1.15"

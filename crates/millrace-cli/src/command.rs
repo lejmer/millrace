@@ -33,6 +33,15 @@ pub enum Colour {
 
 #[derive(Subcommand)]
 pub enum Command {
+    /// Run a named experiment, query or hypothesis.
+    Study {
+        #[command(flatten)]
+        input: Input,
+        name: String,
+        /// Maximum derivation steps. Exhaustion leaves a proof open.
+        #[arg(long, default_value = "1024")]
+        steps: std::num::NonZeroUsize,
+    },
     /// Evaluate a constant or zero-argument function in storage units.
     Eval {
         #[command(flatten)]

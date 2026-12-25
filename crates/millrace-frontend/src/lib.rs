@@ -6,3 +6,4 @@ pub use format::format_tree;
 mod package;
 mod procedure;
 pub use procedure::{CheckedModule, Evaluation, Procedures, warnings};
+pub use snapshot::BoundStudy;

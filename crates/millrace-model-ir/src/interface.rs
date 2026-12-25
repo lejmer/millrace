@@ -15,6 +15,7 @@ pub struct BoundModel {
     pub uses: Map<SourceSpan, Arg>,
     pub defaults: Map<String, Scalar>,
     pub contracts: Vec<Condition>,
+    pub premise_roots: Map<String, RootId>,
     pub premises: Map<String, Premise>,
 }
 #[derive(Debug)]

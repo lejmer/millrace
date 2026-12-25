@@ -196,20 +196,89 @@ impl Workspace {
                     _ => {}
                 }
             }
-            for d in parsed
-                .tree
-                .roots()
-                .filter_map(|n| n.child(millrace_syntax::Kind::Model))
-            {
-                if let Some(id) = d.name()
-                    && let Some(result) = self.model(module, id.text(), c)?
-                    && let Err(e) = &*result
-                    && e.span.source().file == file
-                {
-                    errors.push(e.clone())
+            use millrace_syntax::Kind as K;
+            let backend = millrace::BytecodeBackend {
+                instruction_limit: 1_000_000,
+            };
+            for d in parsed.tree.roots().flat_map(|r| r.parts()).filter(|n| {
+                matches!(
+                    n.kind(),
+                    K::Model | K::Query | K::Experiment | K::Hypothesis
+                )
+            }) {
+                c.check()?;
+                let Some(id) = d.name() else { continue };
+                let result = if d.kind() == K::Model {
+                    let Some(result) = self.model(module, id.text(), c)? else {
+                        continue;
+                    };
+                    result
+                        .as_ref()
+                        .as_ref()
+                        .map_err(Clone::clone)
+                        .and_then(|m| {
+                            let roots: Vec<_> = m.outputs.values().map(|(r, _)| *r).collect();
+                            if !roots.is_empty() {
+                                let program =
+                                    millrace::ModelProgram::compile(m, &roots, id.span())?;
+                                program
+                                    .prepare_with_fixed(&backend, &millrace::default_inputs(m)?)?;
+                            }
+                            Ok(vec![])
+                        })
+                } else {
+                    let Some(result) = self.study(module, id.text(), c)? else {
+                        continue;
+                    };
+                    result.and_then(|bound| {
+                        millrace::study::check(bound.model(), &bound.study, &backend)
+                    })
+                };
+                match result {
+                    Ok(warnings) => errors.extend(warnings),
+                    Err(e) if e.span.source().file != file => {
+                        errors.push(Issue::new(id.span(), e.kind, id.text()).with_related(e.span))
+                    }
+                    Err(e) => errors.push(e),
                 }
             }
         }
         Ok(errors.into_iter().collect())
+    }
+}
+pub struct BoundStudy {
+    model: Arc<ModelResult>,
+    pub study: millrace_model_ir::study::Study,
+}
+impl BoundStudy {
+    pub fn model(&self) -> &BoundModel {
+        self.model.as_ref().as_ref().expect("bound study")
+    }
+}
+impl Workspace {
+    pub fn study(
+        &self,
+        module: &str,
+        name: &str,
+        c: &dyn Cancellation,
+    ) -> Result<Option<Result<BoundStudy, Issue>>, Cancelled> {
+        let index = self.index(c)?;
+        let Some(id) = index.resolve(module, name) else {
+            return Ok(None);
+        };
+        let scope = match millrace_binder::study::expand(&index, id) {
+            Ok(s) => s,
+            Err(e) => return Ok(Some(Err(e))),
+        };
+        let model = self
+            .model(&scope.model.module, &scope.model.name, c)?
+            .expect("expanded model");
+        let bound = match model.as_ref() {
+            Ok(m) => m,
+            Err(e) => return Ok(Some(Err(e.clone()))),
+        };
+        let result = scope.bind(&index, bound, crate::procedure::evaluate);
+        c.check()?;
+        Ok(Some(result.map(|study| BoundStudy { model, study })))
     }
 }

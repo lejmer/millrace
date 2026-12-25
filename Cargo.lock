@@ -461,9 +461,11 @@ dependencies = [
  "millrace-expression-evaluator",
  "millrace-expression-ir",
  "millrace-hypotheses",
+ "millrace-model-ir",
  "millrace-numerics",
  "millrace-protocol",
  "millrace-runtime",
+ "millrace-source",
  "millrace-storage",
  "millrace-symbols",
 ]
@@ -493,11 +495,13 @@ dependencies = [
 name = "millrace-frontend"
 version = "0.1.0"
 dependencies = [
+ "millrace",
  "millrace-base",
  "millrace-binder",
  "millrace-compilation",
  "millrace-diagnostics",
  "millrace-expression-ir",
+ "millrace-model-ir",
  "millrace-numerics",
  "millrace-parser",
  "millrace-source",
@@ -630,6 +634,7 @@ dependencies = [
  "millrace-numerics",
  "millrace-storage",
  "millrace-symbols",
+ "smallvec",
 ]
 
 [[package]]
@@ -654,6 +659,7 @@ dependencies = [
  "millrace-core",
  "millrace-diagnostics",
  "millrace-expression-ir",
+ "millrace-model-ir",
  "millrace-numerics",
  "millrace-symbols",
  "millrace-type-checker",
@@ -858,6 +864,12 @@ dependencies = [
  "cpufeatures",
  "digest",
 ]
+
+[[package]]
+name = "smallvec"
+version = "1.16.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "149309498a5f7334b12ddae0cad8aba81ce785fe91755068867e017cf98fee46"
 
 [[package]]
 name = "stats_alloc"

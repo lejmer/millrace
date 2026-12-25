@@ -1,4 +1,5 @@
 //! A single activation over a prepared CPU kernel. All columns are in storage units.
+use millrace_backend::KernelWorker;
 use millrace_backend::{
     Backend, BatchInputs, Column, Destination, EvalError, InputColumn, OutputColumn, PrepareError,
     PreparedProgram, Selection, Target,
@@ -7,6 +8,7 @@ use millrace_core::{InputId, InstanceId, RootId};
 use millrace_execution_ir::ExecutionPlan;
 use millrace_numerics::Rational;
 use millrace_symbols::{BindingSource, NumberDomain, ScalarValue, ValueType};
+use smallvec::SmallVec;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,7 +72,40 @@ impl<'a> Activation<'a> {
         &self,
         args: &BTreeMap<InputId, Cell>,
     ) -> Result<BTreeMap<RootId, Cell>, SingleError> {
-        let mut inputs = Vec::with_capacity(self.plan.inputs().len());
+        self.worker().evaluate(args)
+    }
+    pub fn worker(&self) -> SingleWorker<'_> {
+        SingleWorker {
+            plan: self.plan,
+            kernel: self.program.create_worker(),
+        }
+    }
+}
+/// Reuse scratch across activations without retaining caller-owned columns.
+pub struct SingleWorker<'a> {
+    plan: &'a ExecutionPlan,
+    kernel: Box<dyn KernelWorker + 'a>,
+}
+impl SingleWorker<'_> {
+    pub fn evaluate(
+        &mut self,
+        args: &BTreeMap<InputId, Cell>,
+    ) -> Result<BTreeMap<RootId, Cell>, SingleError> {
+        Ok(self.run(args)?.into_iter().collect())
+    }
+    pub fn condition(
+        &mut self,
+        args: &BTreeMap<InputId, Cell>,
+        root: RootId,
+    ) -> Result<bool, SingleError> {
+        let v = self.run(args)?;
+        Ok(v.as_slice() == [(root, Cell::Bool(true))])
+    }
+    fn run(
+        &mut self,
+        args: &BTreeMap<InputId, Cell>,
+    ) -> Result<SmallVec<[(RootId, Cell); 4]>, SingleError> {
+        let mut inputs = SmallVec::<[InputColumn<'_>; 12]>::new();
         for input in self.plan.inputs() {
             if let BindingSource::Column(id) = input.binding.source {
                 let v = args.get(&input.id).ok_or(SingleError::Missing(input.id))?;
@@ -84,7 +119,7 @@ impl<'a> Activation<'a> {
                 });
             }
         }
-        let mut values: Vec<_> = self
+        let mut values: SmallVec<[_; 4]> = self
             .plan
             .outputs()
             .iter()
@@ -98,15 +133,14 @@ impl<'a> Activation<'a> {
                 (o.root, value)
             })
             .collect();
-        let mut outputs: Vec<_> = values
+        let mut outputs: SmallVec<[_; 4]> = values
             .iter_mut()
             .map(|(root, value)| OutputColumn {
                 root: *root,
                 values: value.dest(),
             })
             .collect();
-        let mut worker = self.program.create_worker();
-        worker
+        self.kernel
             .evaluate(
                 BatchInputs {
                     instances: &[InstanceId(0)],
@@ -116,6 +150,7 @@ impl<'a> Activation<'a> {
                 &mut outputs,
             )
             .map_err(SingleError::Execute)?;
-        Ok(values.into_iter().collect())
+        drop(outputs);
+        Ok(values)
     }
 }

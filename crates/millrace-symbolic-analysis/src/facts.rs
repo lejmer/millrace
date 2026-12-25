@@ -88,6 +88,7 @@ impl<'a, 'model> Facts<'a, 'model> {
     pub fn build(
         selection: &'a ValidatedModelSelection<'model>,
         parameter: Option<InputId>,
+        positivity: bool,
         background: &[(ColumnId, ScalarValue)],
     ) -> Result<Self, ThresholdError> {
         let graph = selection.dependencies();
@@ -102,7 +103,10 @@ impl<'a, 'model> Facts<'a, 'model> {
             else {
                 return Err(ThresholdError::InvalidParameter(id));
             };
-            (Some(column), ValueFact::from_binding(binding).is_positive())
+            (
+                Some(column),
+                positivity || ValueFact::from_binding(binding).is_positive(),
+            )
         } else {
             (None, false)
         };

@@ -7,8 +7,8 @@ use millrace_binder::parse_number;
 use millrace_diagnostics::{Issue, IssueKind};
 use millrace_numerics::Rational;
 use millrace_source::SourceSpan;
-use millrace_symbols::{Domain, ScalarValue, Type};
-use std::collections::{BTreeMap as Map, BTreeSet};
+use millrace_symbols::{Domain, Type};
+use std::collections::BTreeSet;
 use std::io::Write;
 
 pub fn parse(ty: &Type, s: &str) -> Option<Cell> {
@@ -27,25 +27,6 @@ pub fn parse(ty: &Type, s: &str) -> Option<Cell> {
     }
 }
 
-pub fn defaults(m: &BoundModel) -> Map<millrace::InputId, Cell> {
-    let mut values = Map::new();
-
-    for (key, v) in &m.defaults {
-        values.insert(
-            m.ports[key].0,
-            match *v {
-                ScalarValue::Boolean(v) => Cell::Bool(v),
-                ScalarValue::Integer(i) => Cell::Int(i),
-                ScalarValue::Ratio {
-                    numerator,
-                    denominator,
-                } => Cell::Ratio(Rational::new(numerator, denominator).unwrap()),
-            },
-        );
-    }
-
-    values
-}
 pub fn model(
     m: &BoundModel,
     site: SourceSpan,
@@ -53,7 +34,7 @@ pub fn model(
     selected: Option<&str>,
     out: &mut impl Write,
 ) -> Result<()> {
-    let mut values = defaults(m);
+    let mut values = millrace::default_inputs(m)?;
     let mut seen = BTreeSet::new();
     for binding in args.unwrap_or_default() {
         let k = binding.name.as_str();
