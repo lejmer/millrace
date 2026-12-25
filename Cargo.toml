@@ -6,6 +6,7 @@ members = [
     "crates/millrace-assumption-resolver",
     "crates/millrace-assumption-solver",
     "crates/millrace-backend",
+    "crates/millrace-base",
     "crates/millrace-bytecode",
     "crates/millrace-bytecode-emitter",
     "crates/millrace-bytecode-verifier",
@@ -17,17 +18,22 @@ members = [
     "crates/millrace-experiments",
     "crates/millrace-expression-evaluator",
     "crates/millrace-expression-ir",
+    "crates/millrace-frontend",
     "crates/millrace-hypotheses",
     "crates/millrace-lowering",
+    "crates/millrace-lsp",
+    "crates/millrace-messages",
     "crates/millrace-model",
     "crates/millrace-model-ir",
     "crates/millrace-numerics",
+    "crates/millrace-parser",
     "crates/millrace-protocol",
     "crates/millrace-runtime",
     "crates/millrace-source",
     "crates/millrace-storage",
     "crates/millrace-symbolic-analysis",
     "crates/millrace-symbols",
+    "crates/millrace-syntax",
     "crates/millrace-type-checker",
     "crates/millrace-value-analysis",
     "crates/millrace-vm",
@@ -46,6 +52,7 @@ millrace-assumption-ir = { path = "crates/millrace-assumption-ir" }
 millrace-assumption-resolver = { path = "crates/millrace-assumption-resolver" }
 millrace-assumption-solver = { path = "crates/millrace-assumption-solver" }
 millrace-backend = { path = "crates/millrace-backend" }
+millrace-base = { path = "crates/millrace-base" }
 millrace-bytecode = { path = "crates/millrace-bytecode" }
 millrace-bytecode-emitter = { path = "crates/millrace-bytecode-emitter" }
 millrace-bytecode-verifier = { path = "crates/millrace-bytecode-verifier" }
@@ -57,17 +64,21 @@ millrace-execution-ir = { path = "crates/millrace-execution-ir" }
 millrace-experiments = { path = "crates/millrace-experiments" }
 millrace-expression-evaluator = { path = "crates/millrace-expression-evaluator" }
 millrace-expression-ir = { path = "crates/millrace-expression-ir" }
+millrace-frontend = { path = "crates/millrace-frontend" }
 millrace-hypotheses = { path = "crates/millrace-hypotheses" }
 millrace-lowering = { path = "crates/millrace-lowering" }
+millrace-messages = { path = "crates/millrace-messages" }
 millrace-model = { path = "crates/millrace-model" }
 millrace-model-ir = { path = "crates/millrace-model-ir" }
 millrace-numerics = { path = "crates/millrace-numerics" }
+millrace-parser = { path = "crates/millrace-parser" }
 millrace-protocol = { path = "crates/millrace-protocol" }
 millrace-runtime = { path = "crates/millrace-runtime" }
 millrace-source = { path = "crates/millrace-source" }
 millrace-storage = { path = "crates/millrace-storage" }
 millrace-symbolic-analysis = { path = "crates/millrace-symbolic-analysis" }
 millrace-symbols = { path = "crates/millrace-symbols" }
+millrace-syntax = { path = "crates/millrace-syntax" }
 millrace-type-checker = { path = "crates/millrace-type-checker" }
 millrace-value-analysis = { path = "crates/millrace-value-analysis" }
 millrace-vm = { path = "crates/millrace-vm" }

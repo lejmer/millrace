@@ -2,8 +2,7 @@
 
 **Active phase — full implementation.** M1–M3 are complete. The
 [Edition 1 specification](language/README.md) defines the language before
-M4 compiler implementation. Next is [M4.1c, interfaces and representation
-measurements](roadmap.md#m41-language-and-representation-decisions).
+M4 compiler implementation. [Syntax and editor services](benchmarks/m4-frontend.md) are available. Semantic compilation is in progress.
 Use the [coverage matrix](design/frontend-coverage.md) and
 [frontend plan](design/frontend.md) to compare concrete layouts, work
 and memory costs before choosing implementations.
@@ -19,7 +18,7 @@ both when scope changes. Retain the prototype results as regression controls.
 | [M1](#m1-a-fund-decision-from-definition-to-result) | Existing design | Complete | Define a fund in Rust, compile once, evaluate a population through the VM and inspect one decision |
 | [M2](#m2-transactions-time-and-replay) | M1 | Complete | Execute settlement against a deadline, replay from a checkpoint and explain the first divergent event |
 | [M3](#m35-verification) | M1, M2 | Complete | Derive the order threshold, compare paired runs and demonstrate all four diagnostic outcomes |
-| [M4](roadmap.md#m4-written-programs-and-the-compiler) | M3 | Design in progress | Write, check, run, explain and regenerate studies with declarative models and procedural functions |
+| [M4](roadmap.md#m4-written-programs-and-the-compiler) | M3 | In progress | Write, check, run, explain and regenerate studies with declarative models and procedural functions |
 | [M5](roadmap.md#m5-time-information-and-stochastic-dynamics) | M4 | Planned | Combine continuous evolution, stochastic drivers, information and discrete events with replay |
 | [M6](roadmap.md#m6-markets-contracts-and-accounting) | M5 | Planned | Derive prices and carry orders through clearing, settlement, funding and disclosure |
 | [M7](roadmap.md#m7-interconnected-economies-and-resolution) | M6 | Planned | Compose an evolving economy, substitute mechanisms and migrate live state |
@@ -54,6 +53,12 @@ the portable optimisation boundary before scaling it in M9.
   `cargo run --release -p millrace --example NAME`.
   This design step changes no compiler code. M4.1c
   measures candidate storage and query costs.
+- **M4.1c–d and M4.2** — [Syntax measurements](benchmarks/m4-frontend.md)
+  and [implementation interfaces](design/frontend.md#implemented-interfaces).
+  The Rust parser consumes the Edition 1 cases and runs differential edit
+  checks. The LSP transcript tests incremental sync and syntax services.
+  Open checks include production-specific mutation coverage, peak memory,
+  editor UI testing and the representation probes for semantic passes.
 - **M4.1b.1** — [Edition 1](language/README.md) now defines
   [type declarations](language/types.md), [structural units](language/quantities.md),
   aliases and re-exports, [native arrays](language/arrays.md) and

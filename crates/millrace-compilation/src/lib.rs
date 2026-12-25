@@ -9,3 +9,5 @@ pub use millrace_lowering::{
     lower_to_execution_plan, lower_to_schedule_plan, lower_to_settlement_plan,
 };
 pub use millrace_type_checker::{validate_schedule, validate_settlement};
+mod query;
+pub use query::{CancellationToken, Query};

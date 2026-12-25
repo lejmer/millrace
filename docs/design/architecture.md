@@ -994,7 +994,7 @@ is prohibited. If ownership needs to change, revise this contract and the
 | Crate | Responsibility |
 | --- | --- |
 | `millrace-core` | Stable identity types and shared indexing primitives |
-| `millrace-source` | Borrowed UTF-8 source snapshots, checked spans and revision identities |
+| `millrace-source` | Shared UTF-8 source snapshots, byte spans, revision identities and lazy editor indexes |
 | `millrace-symbols` | Structural and named types, units, domains, bindings, logical instants and their successor, event types and observation sources |
 | `millrace-diagnostics` | Shared diagnostic codes, outcomes, references to definitions and uses, and optional source maps. Domain passes own the checks and supporting evidence. |
 | `millrace-expression-ir` | Pure operators, operands, branches and expression data |
@@ -1010,7 +1010,7 @@ is prohibited. If ownership needs to change, revise this contract and the
 | `millrace-hypotheses` | Complete threshold partitions, premise status, dense subset classification, resumable minimal support search and deletion witnesses. Future mechanism generation. |
 | `millrace-execution-ir` | Immutable numerical, calendar and settlement plans, structural checks, destinations and input contracts |
 | `millrace-lowering` | Execution lowering of a validated semantic selection, including observation and guard slots |
-| `millrace-compilation` | Compilation entry points and pass orchestration, eventually compilation units, caching and invalidation |
+| `millrace-compilation` | Compilation entry points and pass orchestration, typed memoisation and cancellation |
 | `millrace-numerics` | Checked exact rational primitives and arithmetic failures. Future numerical methods, solver kernels and convergence diagnostics. |
 | `millrace-backend` | Preparation and worker contracts, typed borrowed batch views, scratch requirements and kernel errors |
 | `millrace-bytecode` | Typed instructions, physical register layouts, immutable program tables and source maps |

@@ -1,13 +1,13 @@
 use std::ops::Range;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Ord, PartialOrd)]
 pub struct SourceRevision {
     pub file: u32,
     pub revision: u32,
 }
 
 /// Half-open range checked at construction against its source snapshot.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Ord, PartialOrd)]
 pub struct SourceSpan {
     source: SourceRevision,
     start: u32,

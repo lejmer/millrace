@@ -214,3 +214,57 @@ time, allocations, peak live and retained bytes and teardown.
 - Require cold and incremental agreement on syntax, locations, stable uses,
   inferred types, obligations and selected results. A faster stale answer
   fails the check. Report new costs separately from avoided work.
+
+## Implemented interfaces
+
+```mermaid
+flowchart TD
+    LSP --> frontend
+    LSP --> messages
+    frontend --> compilation
+    frontend --> parser
+    parser --> syntax
+    syntax --> source
+    messages --> diagnostics
+    diagnostics --> source
+    compilation --> base
+    parser --> base
+```
+
+Arrows show selected crate dependencies. The parser owns the cursor,
+which requests a significant token and at most one successor. Whitespace
+and comments are replayed into the tree when the token is consumed.
+A successful top-level boundary is a restart checkpoint. A changed
+prefix resumes from the last matching boundary and may attach an exact
+unchanged suffix only in the same import context. A malformed previous
+revision forces a cold parse. Every failed production inserts a missing
+leaf or consumes skipped input, with a nesting budget of 64.
+
+`Workspace::update` returns a persistent file directory.
+`Workspace::parse(file, cancellation)` shares a `Query<Parsed>` per
+immutable file revision. An edited document can retain one previous
+answer until parsing succeeds. There is no chain of prior workspaces.
+A cancelled producer can retry and a live second reader keeps the work
+alive. `SyntaxNode` borrows its document and green page. Parent and
+sibling jumps require no allocation. Byte positions and diagnostic
+occurrences stay revision-local. Rendering uses the requested locale.
+
+Build `millrace-lsp` in release mode. Register `target/release/millrace-lsp`
+(with `.exe` on Windows) as a stdio server for `*.mr`. For example in
+Neovim with a recent built-in LSP client and the executable on PATH,
+
+```lua
+vim.filetype.add({ extension = { mr = "millrace" } })
+vim.lsp.config("millrace", {
+    cmd = { "millrace-lsp" },
+    filetypes = { "millrace" },
+    root_markers = { ".git" },
+})
+vim.lsp.enable("millrace")
+```
+
+`python crates/millrace-lsp/tests/editor.py` exercises the stdio protocol.
+The formatter edits indentation and preserves token boundaries and comments.
+The server serialises edits and publishes versioned diagnostics. Read-only
+requests use frozen snapshots on a bounded worker queue. The client must
+discard stale formatting responses if its buffer changed while waiting.
