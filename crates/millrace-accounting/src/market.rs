@@ -338,8 +338,12 @@ impl Ledger<'_> {
     pub fn service(&mut self, id: u32, op: Service, amount: Option<i64>) -> Result<bool, Fault> {
         let claim = &self.plan.claims[id as usize];
 
-        self.authorize(claim.from)?;
-        self.authorize(claim.to)?;
+        // The debt itself authorizes discharge by its original parties.
+        // Increasing exposure still requires both grants.
+        if matches!(op, Service::Interest { .. }) {
+            self.authorize(claim.from)?;
+            self.authorize(claim.to)?;
+        }
 
         let mut debt = self.resources.debts[id as usize];
 

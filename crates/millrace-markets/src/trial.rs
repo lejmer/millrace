@@ -360,7 +360,9 @@ impl Trial {
         let t = p.tickets[ticket as usize];
         let a = p.positions[t.position as usize].account;
 
-        l.authorize(a)?;
+        if quantity > 0 {
+            l.authorize(a)?;
+        }
 
         let v = &p.venues[t.venue as usize];
         let delta = quantity - self.book.get(&old.book, ticket).remaining;

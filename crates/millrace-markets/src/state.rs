@@ -210,7 +210,10 @@ impl State {
                 let v = &p.venues[i];
                 let mult = p.instruments[v.instrument as usize].multiplier;
 
-                if t.quantity <= 0
+                if !p.live(p.positions[b.position as usize].account, t.filled.tick)
+                    || !p.live(p.positions[s.position as usize].account, t.filled.tick)
+                    || !p.live(v.fee_account, t.filled.tick)
+                    || t.quantity <= 0
                     || t.quantity % v.lot != 0
                     || t.price <= 0
                     || t.price % v.tick != 0

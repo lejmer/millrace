@@ -301,7 +301,7 @@
           {
             "effect": {
               "Record": {
-                "Balance": 0
+                "Field": 2
               }
             }
           }
@@ -323,7 +323,7 @@
           {
             "effect": {
               "Record": {
-                "Balance": 1
+                "Field": 2
               }
             }
           }

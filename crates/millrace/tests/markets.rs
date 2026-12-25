@@ -632,3 +632,64 @@ fn separate_venues_cannot_use_identity_as_a_liquidity_priority() {
     assert_eq!(r.available(0), Some(10));
     assert!(r.market().events.is_empty());
 }
+
+#[test]
+fn settlement_survives_expiry_without_authorizing_new_orders() {
+    let mut s = exchange();
+
+    instruction(&mut s, 1, 1, order(1, 0, 1, 100));
+    instruction(&mut s, 1, 0, order(0, 1, 1, 100));
+    instruction(&mut s, 4, 3, Op::Clear { venue: 0 });
+    instruction(&mut s, 5, 0, order(0, 0, 1, 100));
+
+    for g in &mut s.market.provider.as_mut().unwrap().issues {
+        g.until = 2
+    }
+
+    let p = compile_scenario(s).unwrap();
+    let r = run(&p, 2);
+    let mut restored = Run::restore(&p, &r.checkpoint().unwrap()).unwrap();
+
+    restored.advance(4, &mut ()).unwrap();
+    assert_eq!(restored.balances(), [9899, 100, 0, 1, 10000]);
+    assert_eq!(restored.available(0), Some(9899));
+    assert_eq!(restored.market().unsettled(0).count(), 0);
+    assert_eq!(restored.advance(5, &mut ()).unwrap_err().fault, Fault::Provider);
+}
+
+#[test]
+fn loan_discharge_survives_expiry_but_increasing_exposure_does_not() {
+    let mut s = exchange();
+
+    advance(&mut s, 1, 4, 0, 200);
+    s.market.provider.as_mut().unwrap().issues[0].until = 2;
+
+    instruction(
+        &mut s,
+        2,
+        0,
+        Op::Service {
+            claim: 0,
+            operation: Service::Repay,
+            amount: Some(money(100)),
+        },
+    );
+
+    instruction(
+        &mut s,
+        3,
+        4,
+        Op::Service {
+            claim: 0,
+            operation: Service::Interest { basis_points: 100 },
+            amount: None,
+        },
+    );
+
+    let p = compile_scenario(s).unwrap();
+    let mut r = run(&p, 2);
+
+    assert_eq!(r.exposure(0), Some((0, 4, 100)));
+    assert_eq!(r.advance(3, &mut ()).unwrap_err().fault, Fault::Provider);
+    assert_eq!(r.exposure(0), Some((0, 4, 100)));
+}

@@ -98,6 +98,13 @@ pub(super) fn validate_market(s: &ScenarioIr) -> Result<(), Fault> {
             )?;
         }
 
+        for c in s.claims.iter().filter(|c| !c.loan) {
+            require(
+                p.issues[c.from as usize].live(s.start) && p.issues[c.to as usize].live(s.start),
+                Fault::Provider,
+            )?;
+        }
+
         for state in &s.state {
             if let millrace_symbols::dynamics::Value::Account(i) = state.initial {
                 require(p.issues[i as usize].live(s.start), Fault::Provider)?

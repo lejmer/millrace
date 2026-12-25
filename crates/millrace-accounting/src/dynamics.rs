@@ -66,7 +66,15 @@ impl Transaction {
             for r in group {
                 self.current = Some(r.delivery);
 
-                if !plan.market.live(r.from, tick) || !plan.market.live(r.to, tick) {
+                // Opening obligations are pinned to their original endpoints,
+                // amount and debit authority. The matching checks below still apply.
+                let authority_tick = if matches!(r.posting, Posting::Settle(_)) {
+                    plan.start
+                } else {
+                    tick
+                };
+
+                if !plan.market.live(r.from, authority_tick) || !plan.market.live(r.to, authority_tick) {
                     return Err(Fault::Provider);
                 }
 
