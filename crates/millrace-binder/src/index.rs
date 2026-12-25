@@ -24,7 +24,7 @@ fn exported(n: Node<'_>) -> bool {
     n.parts().next().is_some_and(|t| t.text() == "export")
 }
 pub(crate) fn issue(n: Node<'_>, k: E) -> Issue {
-    Issue::new(n.span(), k, n.trimmed())
+    Issue::new(n.significant_span(), k, n.trimmed())
 }
 impl Index {
     pub fn build(

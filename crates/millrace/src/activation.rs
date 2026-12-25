@@ -1,0 +1,152 @@
+//! Selection and preparation for repeated, atomic, single-instance activations.
+use crate::{
+    Backend, BoundModel, Cell, EvalError, ExecutionPlan, InputId, RootId, SourceSpan,
+    compile_output, compile_outputs,
+};
+use millrace_diagnostics::{Diagnostic, DiagnosticCode as Code, Issue, IssueKind as Kind};
+use millrace_model_ir::Condition;
+use millrace_runtime::{Activation, SingleError};
+use millrace_symbols::BindingSource;
+use std::collections::BTreeMap;
+
+pub struct ModelProgram<'model> {
+    model: &'model BoundModel,
+    site: SourceSpan,
+    outputs: ExecutionPlan,
+    tests: Vec<(&'model Condition, ExecutionPlan)>,
+}
+pub struct PreparedActivation<'a> {
+    model: &'a BoundModel,
+    site: SourceSpan,
+    outputs: Activation<'a>,
+    tests: Vec<(&'a Condition, Activation<'a>)>,
+}
+impl<'model> ModelProgram<'model> {
+    pub fn compile(
+        model: &'model BoundModel,
+        roots: &[RootId],
+        site: SourceSpan,
+    ) -> Result<Self, Issue> {
+        let outputs = compile_outputs(&model.ir, roots)
+            .map_err(|e| Issue::new(site, Kind::Existing(e.code()), e.to_string()))?;
+        let mut tests = Vec::new();
+        for c in &model.contracts {
+            if c.output.is_some_and(|id| !roots.contains(&id)) {
+                continue;
+            }
+            let plan = compile_output(&model.ir, c.test)
+                .map_err(|e| Issue::new(c.span, Kind::Existing(e.code()), e.to_string()))?;
+            tests.push((c, plan));
+        }
+        Ok(Self {
+            model,
+            site,
+            outputs,
+            tests,
+        })
+    }
+    pub fn plan(&self) -> &ExecutionPlan {
+        &self.outputs
+    }
+    pub fn prepare(&self, backend: &dyn Backend) -> Result<PreparedActivation<'_>, Issue> {
+        let outputs = Activation::prepare(&self.outputs, backend)
+            .map_err(|e| failure(self.model, self.site, e))?;
+        let mut tests = vec![];
+        for (c, plan) in &self.tests {
+            let test =
+                Activation::prepare(plan, backend).map_err(|e| failure(self.model, c.span, e))?;
+            let dynamic = plan
+                .inputs()
+                .iter()
+                .any(|i| matches!(i.binding.source, BindingSource::Column(_)));
+            if !dynamic {
+                let verdict = test.evaluate(&BTreeMap::new()).map_err(|_| {
+                    Issue::new(c.span, Kind::Existing(Code::UndefinedRequirement), "")
+                })?;
+                if verdict.get(&c.test) != Some(&Cell::Bool(true)) {
+                    return Err(Issue::new(
+                        c.span,
+                        Kind::Existing(Code::RequirementViolated),
+                        "",
+                    ));
+                }
+                continue;
+            }
+            if c.fixed {
+                return Err(Issue::new(
+                    c.span,
+                    Kind::Existing(Code::UnprovenRequirement),
+                    "",
+                ));
+            }
+            tests.push((*c, test))
+        }
+        Ok(PreparedActivation {
+            model: self.model,
+            site: self.site,
+            outputs,
+            tests,
+        })
+    }
+}
+impl PreparedActivation<'_> {
+    pub fn evaluate(
+        &self,
+        inputs: &BTreeMap<InputId, Cell>,
+    ) -> Result<BTreeMap<RootId, Cell>, Issue> {
+        self.enforce(inputs, false)?;
+        let values = self
+            .outputs
+            .evaluate(inputs)
+            .map_err(|e| failure(self.model, self.site, e))?;
+        self.enforce(inputs, true)?;
+        Ok(values)
+    }
+    fn enforce(&self, inputs: &BTreeMap<InputId, Cell>, post: bool) -> Result<(), Issue> {
+        for (c, test) in &self.tests {
+            if c.post != post || c.port.is_some_and(|i| !inputs.contains_key(&i)) {
+                continue;
+            }
+            let result = test
+                .evaluate(inputs)
+                .map_err(|e| failure(self.model, c.span, e))?;
+            if result.get(&c.test) != Some(&Cell::Bool(true)) {
+                return Err(Issue::new(
+                    c.span,
+                    Kind::Existing(Code::RuntimeRequirementViolated),
+                    "",
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+fn failure(model: &BoundModel, site: SourceSpan, error: SingleError) -> Issue {
+    match error {
+        SingleError::Missing(id) | SingleError::Invalid(id) => {
+            let name = model
+                .ports
+                .iter()
+                .find(|(_, v)| v.0 == id)
+                .map_or("", |(n, _)| n);
+            let kind = if matches!(error, SingleError::Missing(_)) {
+                Kind::Missing
+            } else {
+                Kind::Existing(Code::InvalidInput)
+            };
+            Issue::new(
+                model.port_sites.get(&id).copied().unwrap_or(site),
+                kind,
+                name,
+            )
+        }
+        SingleError::Prepare(_) => Issue::new(site, Kind::ResourceLimit, ""),
+        SingleError::Execute(e) => {
+            let span = match e {
+                EvalError::Arithmetic { expression, .. } => model.origins.get(&expression).copied(),
+                _ => None,
+            };
+            Issue::new(span.unwrap_or(site), Kind::Existing(e.code()), "")
+        }
+    }
+}

@@ -74,6 +74,13 @@ the portable optimisation boundary before scaling it in M9.
   defaults, guarded preconditions and postconditions. `check` currently
   validates module resolution and exact models. Passing this check alone
   does not certify every declaration, function, study or execution path.
+- **CLI boundary** — Clap owns typed command arguments, usage and help.
+  `ModelProgram` selects outputs and checks. `PreparedActivation` reuses
+  their verified kernels across single-row calls. The client renders the
+  same structured issues as the editor through `codespan-reporting` or
+  JSON Lines. Locations use one-based line and column and zero-based
+  half-open UTF-8 byte ranges. Command usage errors exit 2, compiler and
+  I/O errors exit 1. Check with `cargo test --release -p millrace-cli`.
 - **M4.1b.1** — [Edition 1](language/README.md) now defines
   [type declarations](language/types.md), [structural units](language/quantities.md),
   aliases and re-exports, [native arrays](language/arrays.md) and

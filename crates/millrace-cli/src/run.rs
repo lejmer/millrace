@@ -1,24 +1,16 @@
-use millrace_binder::{BoundModel, parse_number};
-use millrace_core::{InputId, RootId};
-use millrace_execution_ir::ExecutionPlan;
+use crate::{
+    command::Binding,
+    driver::{Result, backend},
+};
+use millrace::{BoundModel, Cell, ModelProgram};
+use millrace_binder::parse_number;
+use millrace_diagnostics::{Issue, IssueKind};
 use millrace_numerics::Rational;
-use millrace_runtime::{Activation, Cell};
+use millrace_source::SourceSpan;
 use millrace_symbols::{Domain, ScalarValue, Type};
-use millrace_vm::BytecodeBackend;
 use std::collections::{BTreeMap as Map, BTreeSet};
+use std::io::Write;
 
-pub fn plan(m: &BoundModel, output: Option<&str>) -> Result<ExecutionPlan, String> {
-    let roots: Vec<_> = m
-        .outputs
-        .iter()
-        .filter(|(k, _)| output.is_none_or(|o| o == k.as_str()))
-        .map(|(_, x)| x.0)
-        .collect();
-    if roots.is_empty() {
-        return Err("No matching output".into());
-    }
-    millrace_compilation::compile_outputs(&m.ir, &roots).map_err(|e| format!("{e:?}"))
-}
 pub fn parse(ty: &Type, s: &str) -> Option<Cell> {
     let q = || {
         if let Some((a, b)) = s.split_once('/') {
@@ -34,54 +26,14 @@ pub fn parse(ty: &Type, s: &str) -> Option<Cell> {
         _ => None,
     }
 }
-pub fn execute(
-    plan: &ExecutionPlan,
-    inputs: &Map<InputId, Cell>,
-) -> Result<Map<RootId, Cell>, String> {
-    let backend = BytecodeBackend {
-        instruction_limit: 1_000_000,
-    };
-    Activation::prepare(plan, &backend)
-        .and_then(|p| p.evaluate(inputs))
-        .map_err(|e| format!("{e:?}"))
-}
-pub fn evaluate(
+
+pub fn model(
     m: &BoundModel,
-    plan: &ExecutionPlan,
-    inputs: &Map<InputId, Cell>,
-) -> Result<Map<RootId, Cell>, String> {
-    let mut result = Map::new();
-    for post in [false, true] {
-        for c in m.contracts.iter().filter(|c| {
-            c.post == post
-                && c.port.is_none_or(|id| {
-                    plan.inputs().iter().any(|i| i.id == id) || inputs.contains_key(&id)
-                })
-                && c.output
-                    .is_none_or(|r| plan.outputs().iter().any(|o| o.root == r))
-        }) {
-            let guard = millrace_compilation::compile_output(&m.ir, c.test)
-                .map_err(|e| format!("{e:?}"))?;
-            if c.fixed
-                && guard
-                    .inputs()
-                    .iter()
-                    .any(|i| matches!(i.binding.source, millrace_symbols::BindingSource::Column(_)))
-            {
-                return Err(format!("MR-C004 {:?}", c.span));
-            }
-            if execute(&guard, inputs)?[&c.test] != Cell::Bool(true) {
-                return Err(format!("MR-R004 {:?}", c.span));
-            }
-        }
-        if !post {
-            result = execute(plan, inputs)?
-        }
-    }
-    Ok(result)
-}
-pub fn model(m: &BoundModel, args: &[String], inspect: bool) -> Result<(), String> {
-    let mut selected = None;
+    site: SourceSpan,
+    args: Option<&[Binding]>,
+    selected: Option<&str>,
+    out: &mut impl Write,
+) -> Result<()> {
     let mut values = Map::new();
     let mut seen = BTreeSet::new();
     for (key, v) in &m.defaults {
@@ -97,30 +49,51 @@ pub fn model(m: &BoundModel, args: &[String], inspect: bool) -> Result<(), Strin
             },
         );
     }
-    for arg in args {
-        let (k, v) = arg.split_once('=').ok_or("Expected NAME=VALUE")?;
+
+    for binding in args.unwrap_or_default() {
+        let k = binding.name.as_str();
         if !seen.insert(k) {
-            return Err(format!("Duplicate binding {k}"));
+            return Err(Issue::new(site, IssueKind::Duplicate, k).into());
         }
-        if k == "--out" {
-            selected = Some(v);
-            continue;
-        }
-        let (id, ty) = m.ports.get(k).ok_or_else(|| format!("Unknown port {k}"))?;
-        values.insert(
-            *id,
-            parse(ty, v).ok_or_else(|| format!("Invalid value {arg}"))?,
-        );
+        let (id, ty) = m
+            .ports
+            .get(k)
+            .ok_or_else(|| Issue::new(site, IssueKind::Unknown, k))?;
+        let cell = parse(ty, &binding.value).ok_or_else(|| {
+            Issue::new(m.port_sites[id], IssueKind::Domain, binding.value.as_str())
+        })?;
+        values.insert(*id, cell);
     }
-    let p = plan(m, selected)?;
-    if inspect {
-        println!("{:#?}\n{:#?}\n{p:#?}", m.ports, m.outputs);
+    let roots: Vec<_> = if let Some(name) = selected {
+        vec![
+            m.outputs
+                .get(name)
+                .ok_or_else(|| Issue::new(site, IssueKind::Unknown, name))?
+                .0,
+        ]
+    } else {
+        m.outputs.values().map(|v| v.0).collect()
+    };
+    let program = ModelProgram::compile(m, &roots, site)?;
+    if args.is_none() {
+        for (name, (_, ty)) in &m.ports {
+            writeln!(out, "in {name}  {}", ty.label())?
+        }
+        for (name, (root, ty)) in &m.outputs {
+            if roots.contains(root) {
+                writeln!(out, "out {name}  {}", ty.label())?
+            }
+        }
+        for step in program.plan().steps() {
+            writeln!(out, "{}  {:?}", step.source.0, step.operation)?
+        }
         return Ok(());
     }
-    let result = evaluate(m, &p, &values)?;
+    let activation = program.prepare(&backend())?;
+    let result = activation.evaluate(&values)?;
     for (key, (id, _)) in &m.outputs {
         if let Some(v) = result.get(id) {
-            println!("{key} = {}", display(*v))
+            writeln!(out, "{key} = {}", display(*v))?
         }
     }
     Ok(())

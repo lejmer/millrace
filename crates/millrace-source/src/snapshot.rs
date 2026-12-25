@@ -128,6 +128,10 @@ impl SourceSnapshot {
     fn lines(&self) -> &Lines {
         self.0.lines.get_or_init(|| Lines::new(self.text()))
     }
+    /// Start offsets, including a final empty line after a trailing newline.
+    pub fn line_starts(&self) -> &[u32] {
+        &self.lines().starts
+    }
     fn line_range(&self, line: usize) -> Option<Range<usize>> {
         let starts = &self.lines().starts;
         let start = *starts.get(line)? as usize;

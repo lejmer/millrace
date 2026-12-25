@@ -8,6 +8,7 @@ use std::collections::BTreeMap as Map;
 #[derive(Debug, Default)]
 pub struct BoundModel {
     pub ir: ModelIr,
+    pub port_sites: Map<InputId, SourceSpan>,
     pub ports: Map<String, (InputId, T)>,
     pub outputs: Map<String, (RootId, T)>,
     pub origins: Map<ExpressionId, SourceSpan>,

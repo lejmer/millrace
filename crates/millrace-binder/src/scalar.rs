@@ -135,6 +135,7 @@ pub fn bind_model<'a>(index: &'a Index, module: &'a str, name: &str) -> Checked<
                 let slot = InputId(b.model.ir.inputs.len() as u64);
                 let binding = InputBinding::column(ColumnId(slot.0), repr(&ty, d)?);
                 b.model.ir.inputs.insert(slot, InputIr::Direct(binding));
+                b.model.port_sites.insert(slot, d.name().unwrap().span());
                 b.model.ports.insert(key.into(), (slot, ty.clone()));
                 b.values.insert(key, Value(Arg::Input(slot), ty.clone()));
                 if let Ok(e) = body(d) {
@@ -213,7 +214,7 @@ impl<'a> Binder<'a> {
     }
     fn emit(&mut self, n: Node<'_>, expr: Ir, ty: T) -> Value {
         let id = ExpressionId(self.model.ir.expressions.len() as u64);
-        self.model.origins.insert(id, n.span());
+        self.model.origins.insert(id, n.significant_span());
         self.model.ir.expressions.insert(id, expr);
         Value(Arg::Expression(id), ty)
     }
@@ -507,8 +508,8 @@ impl<'a> Binder<'a> {
                     (self.expr(first, None)?, self.expr(next, None)?)
                 };
                 let mut out = self.binary(op, op.text(), a, b).map_err(|mut e| {
-                    e.span = first.span();
-                    e.with_related(next.span())
+                    e.span = first.significant_span();
+                    e.with_related(next.significant_span())
                 })?;
                 while let Some(op) = parts.next() {
                     let rhs = self.expr(
@@ -597,7 +598,7 @@ impl<'a> Binder<'a> {
             for c in &mut self.model.contracts[before..] {
                 c.port = port;
                 c.post = output.is_some();
-                c.span = n.span();
+                c.span = n.significant_span();
             }
         }
         Ok(())
@@ -638,7 +639,7 @@ impl<'a> Binder<'a> {
                         test,
                         post,
                         fixed,
-                        span: e.span(),
+                        span: e.significant_span(),
                     })
                 }
             }

@@ -121,11 +121,22 @@ impl<'a> SyntaxNode<'a> {
     pub fn significant(self) -> impl DoubleEndedIterator<Item = Self> + Clone {
         self.tokens().filter(|n| !n.kind().trivia())
     }
+    /// Highlight only authored tokens. Leading trivia belongs to the lossless tree.
+    pub fn significant_span(self) -> SourceSpan {
+        let mut tokens = self.significant();
+        let Some(first) = tokens.next() else {
+            return self.span();
+        };
+        let last = tokens.next_back().unwrap_or(first);
+        self.source
+            .span(first.range().start..last.range().end)
+            .expect("token boundaries")
+    }
     pub fn trimmed(self) -> &'a str {
-        let mut ts = self.significant();
-        let Some(first) = ts.next() else { return "" };
-        let last = ts.next_back().unwrap_or(first);
-        &self.source.text()[first.range().start..last.range().end]
+        if self.significant().next().is_none() {
+            return "";
+        }
+        &self.source.text()[self.significant_span().range()]
     }
 }
 #[derive(Clone)]
