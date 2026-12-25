@@ -2,8 +2,12 @@
 
 This inventory maps the revised Edition 1 to the Rust baseline in [Millrace after PR 4](https://github.com/lejmer/millrace/tree/f9821bd2fa45eb1aac3f9bbda73e94f16986cbc3/crates).
 Read with the [production index](../language/conformance.md#production-index)
-and [frontend plan](frontend.md). This is a design inventory. M4.2 now parses the Edition 1 examples and negative suite. Existing support below refers to Rust or
-IR entry points. The exact scalar model subset now executes through the VM. See the [implementation log](../implementation.md#m4-implementation-log) for delivered coverage.
+and [frontend plan](frontend.md). The tables retain the original design inventory.
+For delivered capabilities see the [M4 implementation log](../implementation.md#m4-implementation-log)
+and [architecture review](../reviews/m4.md). The compiler parses all
+productions. Its executable paths cover the fund, static studies, exact
+and approximate procedures, records, native arrays and linear solves.
+Mechanism scheduling and stochastic execution belong to M5.
 
 ## Reading the matrix
 
@@ -150,3 +154,9 @@ the matrix and production index against both grammars and rejects missing,
 duplicate or unknown entries. This compares names only. The traces above
 specify the expected compiler and runtime behaviour. Run
 `python docs/language/check_solutions.py` for the exact solve certificates.
+
+Run `python -B docs/language/mutations.py` to verify a positive and
+negative lexical case per rule and regenerate the syntax mutation index
+in memory. Use `--write` after an intentional grammar or fixture change.
+`cargo test --release -p millrace-parser` applies those edits and compares
+the recovered tree and diagnostics against a cold parse in both directions.

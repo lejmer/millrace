@@ -53,3 +53,22 @@ pub fn scalar_result(op: &str, a: &Type, b: &Type) -> Option<Type> {
     };
     Some(Type::Number(domain, units))
 }
+
+/// Q1 permits inferring a single unit only when cancellation leaves one
+/// basis with the required exponent and dimension.
+pub fn infer_unit(
+    formal: &Measure,
+    actual: &Measure,
+    unknown: &millrace_symbols::Basis,
+) -> Option<millrace_symbols::Basis> {
+    let &power = formal.0.get(unknown)?;
+    if !matches!(power, -1 | 1) {
+        return None;
+    }
+    let residual = actual.product(formal, -1)?;
+    if residual.0.len() != 2 {
+        return None;
+    }
+    let (basis, &exponent) = residual.0.iter().find(|(b, _)| *b != unknown)?;
+    (basis.dimension == unknown.dimension && exponent == power).then(|| basis.clone())
+}

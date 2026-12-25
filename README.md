@@ -5,7 +5,9 @@ Rust engine for analysing and simulating them. The research question is how
 local decisions, contracts and constraints interact across markets to produce
 observable behaviour.
 
-Models run through the Rust API and the exact scalar subset of Edition 1. The [language design](docs/design/language.md)
+Write models in Millrace or construct them through the Rust API.
+The text compiler runs exact scalar models, typed functions, native arrays
+and static studies. The [language design](docs/design/language.md)
 defines one semantic IR and one set of economic rules for every frontend.
 The [Edition 1 specification](docs/language/README.md) defines the
 [lexical grammar](docs/language/lexical.ebnf), [syntax](docs/language/syntax.ebnf)
@@ -16,12 +18,13 @@ a [complete research program](docs/language/examples/rebalancing.mr).
 The [M4 frontend plan](docs/design/frontend.md) introduces immutable
 compilation snapshots, on-demand parsing and early editor support.
 Build the [language server](docs/design/frontend.md#implemented-interfaces) with
-`cargo build --release -p millrace-lsp`. It supports live syntax checks,
-highlighting, document symbols and indentation. See the
+`cargo build --release -p millrace-lsp`. It supports live syntax and semantic diagnostics,
+highlighting, document symbols, navigation, completion and indentation. See the
 [coverage matrix](docs/design/frontend-coverage.md) for current IR support.
 
 **[Full implementation is underway](docs/implementation.md#milestones).**
-M4 starts with the written language and compiler. The [M4–M11 roadmap](docs/roadmap.md)
+The [M4 compiler review](docs/reviews/m4.md) covers the working fund
+program, performance evidence and remaining limits. The [M4–M11 roadmap](docs/roadmap.md)
 covers the simulation engine, markets, interacting economies, research,
 parallel and native execution, external clients and an integrated release.
 

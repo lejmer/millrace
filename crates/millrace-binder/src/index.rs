@@ -1,7 +1,7 @@
 use millrace_base::{Cancellation, Cancelled};
 use millrace_diagnostics::{DiagnosticBag, Issue, IssueKind as E};
 use millrace_source::SourceSpan;
-use millrace_syntax::{Kind as K, SyntaxNode as Node, SyntaxTree};
+use millrace_syntax::{Kind as K, SyntaxNode as Node, SyntaxTree, TokenKind as Token};
 use std::collections::{BTreeMap as Map, BTreeSet as Set};
 use std::sync::Arc;
 
@@ -63,7 +63,9 @@ pub(crate) fn declaration(n: Node<'_>) -> Option<Node<'_>> {
     n.parts().find(|t| !t.kind().token())
 }
 fn exported(n: Node<'_>) -> bool {
-    n.parts().next().is_some_and(|t| t.text() == "export")
+    n.parts()
+        .next()
+        .is_some_and(|t| t.token_kind() == Some(Token::Export))
 }
 pub(crate) fn issue(n: Node<'_>, k: E) -> Issue {
     Issue::new(n.significant_span(), k, n.trimmed())
@@ -367,6 +369,57 @@ impl Index {
             scope.visible.insert(name, target);
         }
     }
+    fn generic_header(&self, module: &str, list: Node<'_>, errors: &mut Vec<Issue>) {
+        let mut keys = Set::new();
+        let mut defaults = false;
+        for g in list.parts().filter(|n| n.kind() == K::Generic) {
+            let Some(id) = g.name() else { continue };
+            let key = id.text();
+            if keys.contains(key)
+                || builtin(key)
+                || key == "numeric"
+                || self.resolve(module, key).is_some()
+            {
+                errors.push(issue(id, E::Duplicate));
+            }
+            let bound = g.child(K::Path);
+            let constant = g.parts().any(|n| n.token_kind() == Some(Token::Const));
+            let numeric = bound.is_some_and(|b| path(b) == "numeric");
+            if let Some(b) = bound {
+                let valid = if constant {
+                    path(b) == "int"
+                } else {
+                    numeric
+                        || self
+                            .resolve(module, &path(b))
+                            .and_then(|s| self.node(&s))
+                            .is_some_and(|n| n.kind() == K::Dimension)
+                };
+                if !valid {
+                    errors.push(issue(b, E::TypeMismatch));
+                }
+            }
+            if let Some(t) = g.child(K::Type) {
+                defaults = true;
+                if bound.is_some() && !numeric {
+                    errors.push(issue(t, E::TypeMismatch));
+                }
+                for p in t.descendants().filter(|n| n.kind() == K::Path) {
+                    let reference = path(p);
+                    if !builtin(&reference)
+                        && reference != "row"
+                        && !keys.contains(reference.as_str())
+                        && self.resolve(module, &reference).is_none()
+                    {
+                        errors.push(issue(p, E::Unknown));
+                    }
+                }
+            } else if defaults {
+                errors.push(issue(g, E::Missing));
+            }
+            keys.insert(key);
+        }
+    }
     fn local_links(
         &mut self,
         errors: &mut Vec<Issue>,
@@ -376,6 +429,16 @@ impl Index {
             for d in t.roots().filter_map(declaration) {
                 stop.check()?;
                 let mut names = Map::new();
+                if let Some(list) = d.child(K::GenericList) {
+                    self.generic_header(m, list, errors);
+                    for id in list
+                        .parts()
+                        .filter(|n| n.kind() == K::Generic)
+                        .filter_map(|n| n.name())
+                    {
+                        names.insert(id.text(), id.span());
+                    }
+                }
                 let mut outputs = Set::new();
                 for n in d
                     .parts()
@@ -404,7 +467,7 @@ impl Index {
                         if !outputs.insert(id.text()) {
                             errors.push(issue(id, E::Duplicate))
                         }
-                        if !n.parts().any(|e| e.text() == "=") {
+                        if !n.parts().any(|e| e.token_kind() == Some(Token::Assign)) {
                             continue;
                         }
                     }

@@ -389,3 +389,82 @@ fn cached_constant_cannot_waive_the_next_roots_work_limit() {
     assert!(matches!(err.cause, Cause::Limit));
     assert_eq!(vm.evaluate(0, &[]).unwrap().to_string(), "1");
 }
+
+#[test]
+fn infer_from_result_peers_constructors_and_callable_signatures() {
+    for s in [
+        "func id<T>(pos x:T)->T=x; const answer:int=id(3);",
+        "func id<T>(pos x:T)->T=x; func apply(f:func(pos x:int)->int)->int=f(3);const answer:int=apply(f=id);",
+        "type Pair<T> {a:T;b:T;}const p:Pair<int> = Pair(a=3,b=5);const answer:int=p.a;",
+        "func pick<T>(pos x:T,pos y:T)->T=x; const answer:rational=pick(3,0.5);",
+        "func id<T>(pos x:T)->T=x; func f()->int {let y=id(3);return y;}const answer:int=f();",
+        "func first<T>(pos a:[T])->T=a[0]; const items:[int]=[3,4];const answer:int=first(items);",
+    ] {
+        assert_eq!(value(s), Ok("3".into()), "{s}");
+    }
+    assert!(value("func pick<T>(pos x:T,pos y:T)->T=x;const x:int=1;const y:rational=2;const answer:rational=pick(x,y);").is_err());
+    assert!(
+        value(
+            "func id<D:numeric>(pos x:D)->D=x; const answer:complex=id::<complex>(cartesian(0,1));"
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn unit_inference_cancels_only_unique_factors() {
+    let src = "dim Currency;dim Asset;unit SEK:Currency(2);unit Stock:Asset;qty Rate<A:Asset> = rational[SEK/A];func positive<A:Asset>(pos x:Rate<A>)->bool=x>0;const rate:Rate<Stock> = 25;const answer:bool=positive(rate);";
+    assert_eq!(value(src), Ok("true".into()));
+    assert!(value(&src.replace("SEK/A", "SEK/A^2")).is_err());
+    assert_eq!(
+        value(
+            &src.replace("SEK/A", "SEK/A^2")
+                .replace("positive(rate)", "positive::<Stock>(rate)")
+        ),
+        Ok("true".into())
+    );
+}
+
+#[test]
+fn recursion_preserves_the_generic_instance() {
+    let s = "func repeat<T>(pos x:T,pos n:int)->int=if n>0 then repeat::<T>(x,n-1) else n;const answer:int=repeat::<int>(1,2);";
+    assert_eq!(value(s), Ok("0".into()));
+    assert_eq!(
+        value(&s.replace("repeat::<T>(x", "repeat::<[T]>([x]")),
+        Err(IssueKind::Cycle)
+    );
+}
+#[test]
+fn check_unused_generic_headers() {
+    for form in [
+        "<T,T>",
+        "<T=U,U=int>",
+        "<T=int,U>",
+        "<const N:real>",
+        "<C:Unknown>",
+    ] {
+        let text = format!("module m;func f{form}()->int=0;");
+        let doc = SourceSnapshot::new(
+            SourceRevision {
+                file: 1,
+                revision: 0,
+            },
+            "m.mr",
+            text.as_str(),
+        )
+        .unwrap();
+        let w = Workspace::standard().update(doc).unwrap();
+        assert!(
+            w.parse(1, &|| false)
+                .unwrap()
+                .unwrap()
+                .diagnostics
+                .is_empty(),
+            "{form}"
+        );
+        assert!(
+            w.index(&|| false).unwrap().diagnostics.has_errors(),
+            "{form}"
+        );
+    }
+}

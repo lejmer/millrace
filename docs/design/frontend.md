@@ -280,3 +280,27 @@ parser dependency. The binder fills the tables and resolves names. Its
 `Index` joins the shared scopes to revision-specific syntax ordinals and
 navigation spans. Sharing a target through public and private routes does
 not give a syntax occurrence a second semantic identity.
+
+`LocalScope` and `MemberScope` associate names with checked routine
+slots and model definitions. `LexicalScope` accepts a caller-provided
+occurrence type for editor queries. A binding becomes visible after
+its initialiser. A loop variable is visible only in its block.
+The index and completion queries use the same source-order walk.
+
+## Command-line boundary
+
+`millrace-cli` uses Clap derives for subcommands, reusable arguments,
+value validation, help and usage errors. The driver owns process I/O.
+`millrace-frontend` loads the standard module, indexes source revisions
+and coordinates queries. The same `ModelProgram` API prepares the
+selected model for the CLI and for Rust callers. Decimal magnitudes
+are decoded by `Rational::from_decimal` in `millrace-numerics`.
+
+The human renderer implements the codespan-reporting `Files` interface
+over source snapshots. A file ID includes its revision, so labels cannot
+silently refer to a newer document. JSON Lines uses the same primary
+and related spans. Byte ranges are half-open and zero-based. Human and
+JSON locations are one-based. LSP positions use the negotiated encoding.
+Compiler diagnostics go to stderr, program output to stdout. Clap handles
+its own usage errors and exits with status 2. Compilation and execution
+errors exit with status 1. A warning or open proof alone is successful.
