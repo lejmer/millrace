@@ -16,11 +16,11 @@ millrace-syntax.workspace = true
 millrace-parser.workspace = true
 millrace-diagnostics.workspace = true
 
+millrace-binder.workspace = true
+millrace-vm.workspace = true
+millrace-numerics.workspace = true
+millrace-expression-ir.workspace = true
+sha2 = "0.10.9"
+
 [dev-dependencies]
 stats_alloc = "0.1.10"
-
-[dependencies.millrace-binder]
-workspace = true
-
-[dependencies.sha2]
-version = "0.10.9"

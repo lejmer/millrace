@@ -30,8 +30,16 @@ parallel and native execution, external clients and an integrated release.
 ```sh
 cargo build --release -p millrace-cli
 target/release/millrace check docs/language/examples/rebalancing.mr
+target/release/millrace eval docs/language/examples/algebra.mr estimate --evidence
+target/release/millrace eval docs/language/examples/portfolio.mr market_value --lib docs/language/examples/declarations.mr
+target/release/millrace run docs/language/examples/algorithms.mr Example
 target/release/millrace run docs/language/examples/rebalancing.mr RebalancingFund wealth=10000000 net_flow=0 weight_a=0.4 weight_b=0.3 return_a=1/250 return_b=0 lot_size=1 price_b=2500 venue_open=true
 ```
+
+The rank-one fit gives `[7/10, 7/10]` with squared residual `1/5`.
+The compiler warns about rank loss at the solve operator. The portfolio
+is worth 8000 öre. The procedural example returns 12 through a function
+argument, a loop and an early return.
 
 External inputs and results use storage units. The adjustment is 4800
 öre (SEK 48), one lot and one share. Use `--out=adjustment_b` to select

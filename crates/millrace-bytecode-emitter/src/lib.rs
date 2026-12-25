@@ -61,3 +61,4 @@ fn slot(index: usize) -> Result<u32, BytecodeEmissionError> {
         .try_into()
         .map_err(|_| BytecodeEmissionError::SlotOverflow)
 }
+pub mod procedure;

@@ -116,5 +116,10 @@ pub use millrace_vm::BytecodeBackend;
 
 mod activation;
 pub use activation::{ModelProgram, PreparedActivation};
+pub use millrace_compilation::procedure::{ProcedurePlan, compile_routines};
+pub use millrace_expression_ir::routine::{Data, Routines};
 pub use millrace_model_ir::BoundModel;
 pub use millrace_runtime::Cell;
+pub use millrace_vm::procedure::{
+    Cause as ProcedureCause, Failure as ProcedureFailure, Limits, Machine,
+};

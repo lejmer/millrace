@@ -57,3 +57,10 @@ mod tests {
         assert_eq!(Symbol::module("finance").qualified(), "finance");
     }
 }
+
+#[derive(Clone, Copy, Debug)]
+pub struct LocalSymbol {
+    pub slot: usize,
+    pub mutable: bool,
+}
+pub type LocalScope = Map<String, LocalSymbol>;

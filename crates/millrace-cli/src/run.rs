@@ -27,15 +27,9 @@ pub fn parse(ty: &Type, s: &str) -> Option<Cell> {
     }
 }
 
-pub fn model(
-    m: &BoundModel,
-    site: SourceSpan,
-    args: Option<&[Binding]>,
-    selected: Option<&str>,
-    out: &mut impl Write,
-) -> Result<()> {
+pub fn defaults(m: &BoundModel) -> Map<millrace::InputId, Cell> {
     let mut values = Map::new();
-    let mut seen = BTreeSet::new();
+
     for (key, v) in &m.defaults {
         values.insert(
             m.ports[key].0,
@@ -50,6 +44,17 @@ pub fn model(
         );
     }
 
+    values
+}
+pub fn model(
+    m: &BoundModel,
+    site: SourceSpan,
+    args: Option<&[Binding]>,
+    selected: Option<&str>,
+    out: &mut impl Write,
+) -> Result<()> {
+    let mut values = defaults(m);
+    let mut seen = BTreeSet::new();
     for binding in args.unwrap_or_default() {
         let k = binding.name.as_str();
         if !seen.insert(k) {
@@ -89,7 +94,15 @@ pub fn model(
         }
         return Ok(());
     }
-    let activation = program.prepare(&backend())?;
+    let fixed = m
+        .defaults
+        .keys()
+        .map(|k| {
+            let i = m.ports[k].0;
+            (i, values[&i])
+        })
+        .collect();
+    let activation = program.prepare_with_fixed(&backend(), &fixed)?;
     let result = activation.evaluate(&values)?;
     for (key, (id, _)) in &m.outputs {
         if let Some(v) = result.get(id) {

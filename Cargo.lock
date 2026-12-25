@@ -406,8 +406,10 @@ dependencies = [
  "millrace-dependency-analysis",
  "millrace-diagnostics",
  "millrace-execution-ir",
+ "millrace-expression-ir",
  "millrace-lowering",
  "millrace-model-ir",
+ "millrace-source",
  "millrace-type-checker",
 ]
 
@@ -443,6 +445,7 @@ version = "0.1.0"
 dependencies = [
  "millrace-core",
  "millrace-expression-ir",
+ "millrace-source",
  "millrace-symbols",
 ]
 
@@ -481,6 +484,8 @@ name = "millrace-expression-ir"
 version = "0.1.0"
 dependencies = [
  "millrace-core",
+ "millrace-numerics",
+ "millrace-source",
  "millrace-symbols",
 ]
 
@@ -492,9 +497,12 @@ dependencies = [
  "millrace-binder",
  "millrace-compilation",
  "millrace-diagnostics",
+ "millrace-expression-ir",
+ "millrace-numerics",
  "millrace-parser",
  "millrace-source",
  "millrace-syntax",
+ "millrace-vm",
  "sha2",
  "stats_alloc",
 ]
@@ -523,6 +531,7 @@ dependencies = [
  "millrace-execution-ir",
  "millrace-expression-ir",
  "millrace-model-ir",
+ "millrace-source",
  "millrace-symbols",
  "millrace-type-checker",
 ]
@@ -574,7 +583,11 @@ dependencies = [
 name = "millrace-numerics"
 version = "0.1.0"
 dependencies = [
+ "millrace-symbols",
+ "num-bigint",
  "num-rational",
+ "num-traits",
+ "stats_alloc",
 ]
 
 [[package]]
@@ -673,6 +686,8 @@ dependencies = [
  "millrace-diagnostics",
  "millrace-expression-ir",
  "millrace-model-ir",
+ "millrace-numerics",
+ "millrace-source",
  "millrace-symbols",
 ]
 
@@ -698,6 +713,7 @@ dependencies = [
  "millrace-execution-ir",
  "millrace-expression-ir",
  "millrace-numerics",
+ "millrace-source",
  "millrace-symbols",
 ]
 

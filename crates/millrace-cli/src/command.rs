@@ -33,7 +33,16 @@ pub enum Colour {
 
 #[derive(Subcommand)]
 pub enum Command {
-    /// Resolve imports and check exact model outputs.
+    /// Evaluate a constant or zero-argument function in storage units.
+    Eval {
+        #[command(flatten)]
+        input: Input,
+        name: String,
+        /// Show solve method, effective rank and squared residuals in column order.
+        #[arg(long)]
+        evidence: bool,
+    },
+    /// Resolve imports, validate functions and check model outputs.
     Check {
         #[arg(required = true, value_name = "FILE")]
         files: Vec<PathBuf>,

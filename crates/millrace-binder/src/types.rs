@@ -76,6 +76,58 @@ impl<'a> Types<'a> {
         }
         let p = n.child(K::Path).ok_or_else(|| issue(n, E::Missing))?;
         let name = path(p);
+        if name == "vector"
+            && let Some(list) = n.child(K::TypeArguments)
+        {
+            let parts: Vec<_> = list
+                .parts()
+                .filter(|t| {
+                    matches!(t.kind(), K::Type | K::Integer)
+                        || t.token_kind() == Some(millrace_syntax::TokenKind::Question)
+                })
+                .collect();
+            if !(2..=3).contains(&parts.len()) || parts.len() == 3 && path(parts[2]) != "row" {
+                return Err(issue(n, E::TypeMismatch));
+            }
+            let axis = match parts[1].kind() {
+                K::Integer => Axis::Size(
+                    parts[1]
+                        .text()
+                        .replace('_', "")
+                        .parse()
+                        .map_err(|_| issue(n, E::Domain))?,
+                ),
+                K::Type => {
+                    let T::Axis(a) = self.resolve(m, parts[1], env)? else {
+                        return Err(issue(parts[1], E::TypeMismatch));
+                    };
+                    a
+                }
+                _ => Axis::Dynamic,
+            };
+            let t = if let Axis::Labels(labels) = &axis
+                && parts[0]
+                    .descendants()
+                    .any(|c| c.kind() == K::Path && path(c) == path(parts[1]))
+            {
+                let mut types = vec![];
+                let mut local = env.clone();
+                for basis in labels.iter() {
+                    local.insert(path(parts[1]), T::Unit(basis.clone()));
+                    types.push(self.resolve(m, parts[0], &local)?)
+                }
+                if types.iter().any(|t| t.domain() != types[0].domain()) {
+                    return Err(issue(n, E::TypeMismatch));
+                }
+                T::Pattern(types.into())
+            } else {
+                self.resolve(m, parts[0], env)?
+            };
+            if !matches!(t, T::Number(..) | T::Pattern(_)) {
+                return Err(issue(n, E::TypeMismatch));
+            }
+            return Ok(T::Vector(t.into(), axis, parts.len() == 3));
+        }
         let args = self.args(m, n, env)?;
         let ty = match (name.as_str(), args.as_slice()) {
             ("int", []) => T::number(D::Int),
@@ -92,8 +144,8 @@ impl<'a> Types<'a> {
                     D::Complex
                 })
             }
-            ("vector", [t, T::Axis(a)]) => T::Vector(t.clone().into(), a.clone(), false),
-            ("matrix", [t, T::Axis(a), T::Axis(b)]) => {
+
+            ("matrix", [t @ T::Number(..), T::Axis(a), T::Axis(b)]) => {
                 T::Matrix(t.clone().into(), a.clone(), b.clone())
             }
             (x, []) if env.contains_key(x) => env[x].clone(),
@@ -247,6 +299,12 @@ impl<'a> Types<'a> {
                     };
                     if !unique.insert(u.clone()) {
                         return Err(issue(a, E::Duplicate));
+                    }
+                    if labels
+                        .first()
+                        .is_some_and(|prev: &Basis| prev.dimension != u.dimension)
+                    {
+                        return Err(issue(a, E::TypeMismatch));
                     }
                     labels.push(u)
                 }

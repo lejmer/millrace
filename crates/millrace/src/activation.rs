@@ -20,6 +20,7 @@ pub struct PreparedActivation<'a> {
     site: SourceSpan,
     outputs: Activation<'a>,
     tests: Vec<(&'a Condition, Activation<'a>)>,
+    proven: BTreeMap<InputId, Cell>,
 }
 impl<'model> ModelProgram<'model> {
     pub fn compile(
@@ -49,18 +50,32 @@ impl<'model> ModelProgram<'model> {
         &self.outputs
     }
     pub fn prepare(&self, backend: &dyn Backend) -> Result<PreparedActivation<'_>, Issue> {
+        self.prepare_with_fixed(backend, &BTreeMap::new())
+    }
+    /// Prove obligations against a run configuration. Retain the actual values
+    /// used by proofs so a caller cannot silently reuse them after an edit.
+    pub fn prepare_with_fixed(
+        &self,
+        backend: &dyn Backend,
+        fixed: &BTreeMap<InputId, Cell>,
+    ) -> Result<PreparedActivation<'_>, Issue> {
+        let mut proven = BTreeMap::new();
         let outputs = Activation::prepare(&self.outputs, backend)
             .map_err(|e| failure(self.model, self.site, e))?;
         let mut tests = vec![];
         for (c, plan) in &self.tests {
             let test =
                 Activation::prepare(plan, backend).map_err(|e| failure(self.model, c.span, e))?;
-            let dynamic = plan
-                .inputs()
-                .iter()
-                .any(|i| matches!(i.binding.source, BindingSource::Column(_)));
+            let dynamic = plan.inputs().iter().any(|i| {
+                matches!(i.binding.source, BindingSource::Column(_)) && !fixed.contains_key(&i.id)
+            });
             if !dynamic {
-                let verdict = test.evaluate(&BTreeMap::new()).map_err(|_| {
+                for i in plan.inputs() {
+                    if matches!(i.binding.source, BindingSource::Column(_)) {
+                        proven.insert(i.id, fixed[&i.id]);
+                    }
+                }
+                let verdict = test.evaluate(fixed).map_err(|_| {
                     Issue::new(c.span, Kind::Existing(Code::UndefinedRequirement), "")
                 })?;
                 if verdict.get(&c.test) != Some(&Cell::Bool(true)) {
@@ -86,6 +101,7 @@ impl<'model> ModelProgram<'model> {
             site: self.site,
             outputs,
             tests,
+            proven,
         })
     }
 }
@@ -94,6 +110,15 @@ impl PreparedActivation<'_> {
         &self,
         inputs: &BTreeMap<InputId, Cell>,
     ) -> Result<BTreeMap<RootId, Cell>, Issue> {
+        for (port, value) in &self.proven {
+            if inputs.get(port) != Some(value) {
+                return Err(Issue::new(
+                    self.model.port_sites[port],
+                    Kind::Existing(Code::UnprovenRequirement),
+                    "",
+                ));
+            }
+        }
         self.enforce(inputs, false)?;
         let values = self
             .outputs

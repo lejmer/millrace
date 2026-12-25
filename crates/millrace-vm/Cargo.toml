@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+millrace-source.workspace = true
 millrace-backend.workspace = true
 millrace-bytecode-emitter.workspace = true
 millrace-bytecode-verifier.workspace = true

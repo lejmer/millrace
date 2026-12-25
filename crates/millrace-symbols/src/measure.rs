@@ -69,6 +69,7 @@ pub enum Type {
     Number(Domain, Measure),
     Nominal(Arc<str>, Arc<[Type]>),
     Sequence(Arc<Type>),
+    Pattern(Arc<[Type]>),
     Vector(Arc<Type>, Axis, bool),
     Matrix(Arc<Type>, Axis, Axis),
     Callable(Arc<[(Arc<str>, Type, bool)]>, Arc<Type>),
@@ -78,6 +79,21 @@ pub enum Type {
 impl Type {
     pub fn number(d: Domain) -> Self {
         Self::Number(d, Measure::default())
+    }
+    pub fn domain(&self) -> Option<Domain> {
+        match self {
+            Self::Number(d, _) => Some(*d),
+            Self::Vector(t, ..) | Self::Matrix(t, ..) => t.domain(),
+            Self::Pattern(ts) => ts.first()?.domain(),
+            _ => None,
+        }
+    }
+    pub fn element(&self, i: usize) -> Option<&Self> {
+        if let Self::Pattern(ts) = self {
+            ts.get(i)
+        } else {
+            Some(self)
+        }
     }
     pub fn label(&self) -> String {
         match self {

@@ -1,0 +1,225 @@
+use millrace_expression_ir::routine::{Builtin as B, Data as V};
+use millrace_numerics::{Array, Factor, Fault, Number as N, Product, Shape, Solution, SolveBudget};
+use millrace_symbols::Domain as D;
+
+type Result<T> = std::result::Result<T, Fault>;
+pub(crate) fn number(v: &V) -> Result<N> {
+    if let V::Num(n) = v {
+        Ok(*n)
+    } else {
+        Err(Fault::Domain)
+    }
+}
+fn array(v: &V) -> Result<&Array> {
+    if let V::Array(a) = v {
+        Ok(a)
+    } else {
+        Err(Fault::Domain)
+    }
+}
+pub(crate) fn int(v: &V) -> Result<i64> {
+    if let N::Int(n) = number(v)? {
+        Ok(n)
+    } else {
+        Err(Fault::Domain)
+    }
+}
+pub(crate) fn length(v: &V) -> Result<usize> {
+    match v {
+        V::List(l) => Ok(l.len()),
+        V::Array(a) => match a.shape() {
+            Shape::Row(n) | Shape::Column(n) => Ok(n),
+            _ => Err(Fault::Shape),
+        },
+        _ => Err(Fault::Domain),
+    }
+}
+pub(crate) fn item(v: &V, i: usize) -> Result<V> {
+    match v {
+        V::List(l) => l.get(i).cloned().ok_or(Fault::Index),
+        V::Array(a) => match a.shape() {
+            Shape::Row(_) => Ok(V::Num(a.get(0, i)?)),
+            Shape::Column(_) => Ok(V::Num(a.get(i, 0)?)),
+            _ => Err(Fault::Shape),
+        },
+        _ => Err(Fault::Domain),
+    }
+}
+fn equal(a: &V, b: &V) -> Result<bool> {
+    Ok(match (a, b) {
+        (V::Bool(a), V::Bool(b)) => a == b,
+        (V::Num(a), V::Num(b)) => a == b,
+        (V::List(a), V::List(b)) | (V::Record(a), V::Record(b)) => {
+            if a.len() != b.len() {
+                return Ok(false);
+            }
+            for (x, y) in a.iter().zip(b.iter()) {
+                if !equal(x, y)? {
+                    return Ok(false);
+                }
+            }
+            true
+        }
+        (V::Array(a), V::Array(b)) => a.equals(b)?,
+        _ => return Err(Fault::Domain),
+    })
+}
+fn product(p: Product) -> V {
+    match p {
+        Product::Scalar(n) => V::Num(n),
+        Product::Array(a) => V::Array(a),
+    }
+}
+fn power(a: &Array, n: i64) -> Result<Array> {
+    let Shape::Matrix(m, k) = a.shape() else {
+        return Err(Fault::Shape);
+    };
+    if n < 0 || m != k {
+        return Err(Fault::Domain);
+    }
+    if n == 0 {
+        return Array::from_fn(a.shape(), a.domain(), |i, j| {
+            Ok(N::small(a.domain(), i64::from(i == j)))
+        });
+    }
+    if n == 1 {
+        return Ok(a.clone());
+    }
+    let h = power(a, n / 2)?;
+    let Product::Array(sq) = h.contract(&h)? else {
+        return Err(Fault::Shape);
+    };
+    if n % 2 == 0 {
+        Ok(sq)
+    } else {
+        let Product::Array(out) = sq.contract(a)? else {
+            return Err(Fault::Shape);
+        };
+        Ok(out)
+    }
+}
+pub(crate) fn apply(
+    op: B,
+    args: &[&V],
+    domain: Option<D>,
+    budget: SolveBudget,
+    mut record: impl FnMut(Solution),
+) -> Result<V> {
+    let a = *args.first().ok_or(Fault::Domain)?;
+    let d = || domain.ok_or(Fault::Domain);
+    let b = || args.get(1).copied().ok_or(Fault::Domain);
+    Ok(match op {
+        B::Neg | B::Conj => {
+            let f = |x: N| if op == B::Conj { x.conj() } else { x.negated() };
+            if let V::Array(a) = a {
+                V::Array(a.map(a.domain(), f)?)
+            } else {
+                V::Num(f(number(a)?)?)
+            }
+        }
+        B::Not => {
+            let V::Bool(a) = a else {
+                return Err(Fault::Domain);
+            };
+            V::Bool(!a)
+        }
+        B::Floor => V::Num(number(a)?.floor()?),
+        B::ToReal => V::Num(number(a)?.to_real()?),
+        B::Widen => V::Num(N::Ratio(int(a)?.into())),
+        B::Cartesian => V::Num(match (number(a)?, number(b()?)?) {
+            (N::Ratio(x), N::Ratio(y)) => N::ExactComplex(x, y),
+            (N::Real(x), N::Real(y)) => N::Complex(x, y),
+            _ => return Err(Fault::Domain),
+        }),
+        B::RealPart | B::ImagPart => V::Num(match number(a)? {
+            N::ExactComplex(x, y) => N::Ratio(if op == B::RealPart { x } else { y }),
+            N::Complex(x, y) => N::Real(if op == B::RealPart { x } else { y }),
+            _ => return Err(Fault::Domain),
+        }),
+        B::Sqrt | B::Exp => {
+            let N::Real(x) = number(a)? else {
+                return Err(Fault::Domain);
+            };
+            let y = if op == B::Exp { x.exp() } else { x.sqrt() };
+            if !y.is_finite() {
+                return Err(Fault::Domain);
+            }
+            V::Num(N::Real(y))
+        }
+        B::Length => V::Num(N::Int(length(a)? as i64)),
+        B::Rows | B::Cols => {
+            let (m, n) = array(a)?.shape().extents();
+            V::Num(N::Int(if op == B::Rows { m } else { n } as i64))
+        }
+        B::Index => {
+            let k = |v: &V| usize::try_from(int(v)?).map_err(|_| Fault::Index);
+            let i = k(b()?)?;
+            if let Some(j) = args.get(2) {
+                V::Num(array(a)?.get(i, k(j)?)?)
+            } else {
+                item(a, i)?
+            }
+        }
+        B::Transpose => V::Array(array(a)?.transpose()),
+        B::Adjoint => {
+            let v = array(a)?;
+            V::Array(v.map(v.domain(), N::conj)?.transpose())
+        }
+        B::Contract => product(array(a)?.contract(array(b()?)?)?),
+        B::Dot => product(array(a)?.transpose().contract(array(b()?)?)?),
+        B::Outer => product(array(a)?.contract(&array(b()?)?.transpose())?),
+        B::MatrixPower => V::Array(power(array(a)?, int(b()?)?)?),
+        B::Rank | B::Inverse | B::Solve => {
+            let f = Factor::new(array(a)?, budget)?;
+            if op == B::Rank {
+                return Ok(V::Num(N::Int(f.rank as i64)));
+            }
+            let solution = if op == B::Inverse {
+                f.inverse()?
+            } else {
+                f.solve(array(b()?)?)?
+            };
+            let value = solution.value.clone();
+            record(solution);
+            V::Array(value)
+        }
+        B::Eq | B::Ne => V::Bool(equal(a, b()?)? == (op == B::Eq)),
+        B::Lt | B::Le | B::Gt | B::Ge => {
+            let cmp = number(a)?.compare(number(b()?)?)?;
+            V::Bool(match op {
+                B::Lt => cmp.is_lt(),
+                B::Le => cmp.is_le(),
+                B::Gt => cmp.is_gt(),
+                _ => cmp.is_ge(),
+            })
+        }
+        _ => {
+            let op = match op {
+                B::Add => "+",
+                B::Sub => "-",
+                B::Mul => "*",
+                B::Div => "/",
+                B::Min => "min",
+                B::Max => "max",
+                B::Pow => "^",
+                _ => return Err(Fault::Domain),
+            };
+            let scalar = |x: N, y: N| {
+                let result = x.binary(op, y)?;
+                if matches!(result, N::Int(_)) && domain == Some(D::Rational) {
+                    let N::Int(n) = result else { unreachable!() };
+                    Ok(N::Ratio(n.into()))
+                } else {
+                    Ok(result)
+                }
+            };
+            match (a, b()?) {
+                (V::Array(x), V::Array(y)) => V::Array(x.zip(y, d()?, op)?),
+                (V::Array(x), V::Num(y)) => V::Array(x.map(d()?, |v| scalar(v, *y))?),
+                (V::Num(x), V::Array(y)) => V::Array(y.map(d()?, |v| scalar(*x, v))?),
+                (V::Num(x), V::Num(y)) => V::Num(scalar(*x, *y)?),
+                _ => return Err(Fault::Domain),
+            }
+        }
+    })
+}

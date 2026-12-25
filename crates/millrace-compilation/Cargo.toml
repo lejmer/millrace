@@ -17,3 +17,5 @@ millrace-lowering.workspace = true
 millrace-model-ir.workspace = true
 millrace-type-checker.workspace = true
 millrace-base.workspace = true
+millrace-expression-ir.workspace = true
+millrace-source.workspace = true
