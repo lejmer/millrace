@@ -100,6 +100,12 @@ buffers. Run the support example to see a paused query resume. The
 [measurements](docs/benchmarks/m3-followup.md) compare both search and
 evidence paths.
 
+## Repository tasks
+
+Run `cargo xtask fmt` before opening a pull request. Use
+`cargo xtask fmt --check` to verify formatting without editing sources.
+See [Repository tasks](docs/xtask.md) for the formatting rules and setup.
+
 ## Run the fund model
 
 The workspace pins Rust 1.100.1. From the repository root, run

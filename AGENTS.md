@@ -17,7 +17,9 @@ Treat CPU work, memory growth and allocation behaviour as part of correctness.
 - Apply the [compiler naming rules](docs/design/architecture.md#compiler-naming-rules).
   Make the representation and scope of each guarantee visible at call
   sites. Name pass functions by their action and subject or destination.
-- Put Rust packages under `crates/`. Keep `lib.rs` and parent modules thin.
+- Put Millrace packages under `crates/`. Keep repository tasks in `xtask/`
+  and reusable development tools under `tools/`.
+  Keep `lib.rs` and parent modules thin.
   Use `name.rs` with `name/child.rs` for nested modules. Avoid `mod.rs`.
   Use the repository toolchain pin and inherit workspace package settings.
 - Keep Model IR, Expression IR and Assumption IR independent of the passes
@@ -48,6 +50,8 @@ unfinished step and its acceptance checks. Update it when a milestone ships.
 Keep AR08, the README, examples and affected design documents in sync
 with workspace ownership, public APIs and implemented capabilities.
 
-During the initial proof of concept, commit directly to `main` when asked
-to publish changes. Introduce feature branches and pull requests after the
-proof of concept. Leave CI for a later stage.
+Use feature branches and pull requests. Before opening **every** pull request,
+run [`cargo xtask fmt`](docs/xtask.md) from the repository root, review the
+diff and include the formatting changes. Run `cargo xtask fmt --check` on
+the final tree and resolve any failures before opening the PR.
+Leave CI for a later stage.
