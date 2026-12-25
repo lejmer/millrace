@@ -95,3 +95,48 @@ fn nesting_limit_and_recovery() {
             .any(|n| n.kind() == Kind::Constant && n.name().map(|n| n.text()) == Some("b"))
     }));
 }
+
+#[test]
+fn precise_kinds_survive_green_storage() {
+    use millrace_syntax::TokenKind as T;
+    let p = read("module m; model M { in initial: int; institutional premise Ok = initial >= 1; }");
+    assert!(p.diagnostics.is_empty());
+    let tokens: Vec<_> = p
+        .tree
+        .tokens()
+        .filter(|n| !n.kind().trivia())
+        .map(|n| n.token_kind().unwrap())
+        .collect();
+    assert_eq!(
+        tokens,
+        [
+            T::Module,
+            T::Identifier,
+            T::Semicolon,
+            T::Model,
+            T::Identifier,
+            T::LeftBrace,
+            T::In,
+            T::Initial,
+            T::Colon,
+            T::Identifier,
+            T::Semicolon,
+            T::Institutional,
+            T::Premise,
+            T::Identifier,
+            T::Assign,
+            T::Initial,
+            T::GreaterEqual,
+            T::One,
+            T::Semicolon,
+            T::RightBrace
+        ]
+    );
+    assert_eq!(p.stats.scanned, p.tree.source().text().len());
+    assert!(
+        p.tree
+            .tokens()
+            .filter(|t| t.token_kind() == Some(T::Initial))
+            .all(|t| t.kind() == Kind::Identifier)
+    );
+}

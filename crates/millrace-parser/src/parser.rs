@@ -1,7 +1,9 @@
 use crate::lexer::{Token, scan};
 use millrace_base::{Cancellation, Cancelled};
+use millrace_diagnostics::ExpectedSyntax;
 use millrace_diagnostics::{DiagnosticBag, Issue, IssueKind};
 use millrace_source::SourceSnapshot;
+use millrace_syntax::TokenKind;
 use millrace_syntax::{GreenBuilder, Kind, SyntaxTree};
 
 #[derive(Clone, Debug)]
@@ -76,9 +78,9 @@ pub fn reparse(
     }
     if blocks.is_empty() {
         p.start(Kind::Header);
-        p.expect("module");
+        p.expect(TokenKind::Module);
         p.path();
-        p.expect(";");
+        p.expect(TokenKind::Semicolon);
         p.end();
         blocks.push(p.builder.seal());
     }
@@ -104,26 +106,27 @@ pub fn reparse(
             break;
         }
         let at = p.cursor;
-        let import = p.at("using") || (p.at("export") && p.next_is("using"));
+        let import =
+            p.at(TokenKind::Using) || (p.at(TokenKind::Export) && p.next_is(TokenKind::Using));
         if import {
             p.start(Kind::Import);
             if !imports {
-                p.error(IssueKind::Unexpected, "using")
+                p.error(IssueKind::Unexpected, Some(TokenKind::Using))
             }
-            p.eat("export");
-            p.expect("using");
+            p.eat(TokenKind::Export);
+            p.expect(TokenKind::Using);
             p.path();
-            if p.eat(".") {
+            if p.eat(TokenKind::Dot) {
                 p.start(Kind::Selection);
-                p.expect("{");
-                p.list("}", false, Parser::id);
+                p.expect(TokenKind::LeftBrace);
+                p.list(TokenKind::RightBrace, false, Parser::id);
                 p.end();
             }
-            p.expect(";");
+            p.expect(TokenKind::Semicolon);
         } else {
             imports = false;
             p.start(Kind::Declaration);
-            p.eat("export");
+            p.eat(TokenKind::Export);
             p.declaration();
         }
         p.progress(at);
@@ -179,7 +182,8 @@ impl<'a> Parser<'a> {
                 Token {
                     start: offset,
                     end: offset,
-                    kind: Kind::Trailing,
+                    kind: TokenKind::Eof,
+                    leading: None,
                 }
             }
         }
@@ -189,24 +193,36 @@ impl<'a> Parser<'a> {
             return t;
         }
         let mut i = if n == 0 { self.cursor } else { self.get(0).end };
+        let start = i;
+        let mut leading = None;
         loop {
-            let t = self.scan_at(i);
+            let mut t = self.scan_at(i);
             if !t.kind.trivia() {
+                t.leading = leading;
                 self.look[n] = Some(t);
                 return t;
             }
+            leading = (i == start).then_some(t.kind);
             i = t.end;
         }
     }
     fn trivia(&mut self) {
-        let end = self.get(0).start;
+        let next = self.get(0);
+        let end = next.start;
+        // A single run (usually whitespace) needs no second scan.
+        // Mixed trivia is replayed to bound the cursor's retained storage.
+        if let Some(kind) = next.leading {
+            self.builder.token(kind, (end - self.cursor) as u32);
+            self.cursor = end;
+            return;
+        }
         while self.cursor < end {
             let t = self.scan_at(self.cursor);
             if self.cancelled {
                 return;
             }
             self.cursor = t.end;
-            self.builder.leaf(t.kind, (t.end - t.start) as u32);
+            self.builder.token(t.kind, (t.end - t.start) as u32);
         }
     }
     pub fn start(&mut self, k: Kind) {
@@ -215,24 +231,21 @@ impl<'a> Parser<'a> {
     pub fn end(&mut self) {
         self.builder.finish()
     }
-    pub fn kind(&mut self) -> Kind {
+    pub fn token(&mut self) -> TokenKind {
         self.get(0).kind
     }
-    pub fn text(&mut self) -> &'a str {
-        self.get(0).text(self.source.text())
+    pub fn next_is(&mut self, kind: TokenKind) -> bool {
+        self.get(1).kind == kind
     }
-    pub fn next_is(&mut self, s: &str) -> bool {
-        self.get(1).text(self.source.text()) == s
-    }
-    pub fn at(&mut self, s: &str) -> bool {
-        self.text() == s
+    pub fn at(&mut self, kind: TokenKind) -> bool {
+        self.token() == kind
     }
     pub fn eof(&mut self) -> bool {
-        self.kind() == Kind::Trailing
+        self.at(TokenKind::Eof)
     }
     pub fn bump(&mut self) {
         let t = self.get(0);
-        if t.kind == Kind::Trailing {
+        if t.kind == TokenKind::Eof {
             return;
         }
         self.trivia();
@@ -240,49 +253,61 @@ impl<'a> Parser<'a> {
             self.look = [None, None];
             return;
         }
-        if t.kind == Kind::Invalid {
-            self.error(IssueKind::InvalidToken, "")
+        if t.kind == TokenKind::Invalid {
+            self.error(IssueKind::InvalidToken, None)
         }
-        self.builder.leaf(t.kind, (t.end - t.start) as u32);
+        self.builder.token(t.kind, (t.end - t.start) as u32);
         self.cursor = t.end;
         self.look = [self.look[1], None];
         self.stats.tokens += 1;
     }
-    pub fn eat(&mut self, s: &str) -> bool {
-        if self.at(s) {
+    pub fn eat(&mut self, kind: TokenKind) -> bool {
+        if self.at(kind) {
             self.bump();
             true
         } else {
             false
         }
     }
-    pub fn error(&mut self, k: IssueKind, why: &'static str) {
+    pub fn error(&mut self, k: IssueKind, why: Option<TokenKind>) {
         let t = self.get(0);
         let span = self.source.span(t.start..t.end).unwrap();
-        self.errors.push(Issue::new(span, k, why));
+        self.errors.push(Issue::new(
+            span,
+            k,
+            why.map(crate::lexer::spelling).unwrap_or_default(),
+        ));
     }
-    pub fn missing(&mut self, what: &'static str) {
-        self.error(IssueKind::Expected, what);
+    pub fn missing(&mut self, what: ExpectedSyntax) {
+        let t = self.get(0);
+        let span = self.source.span(t.start..t.end).unwrap();
+        self.errors.push(Issue::new(
+            span,
+            IssueKind::ExpectedSyntax(what),
+            String::new(),
+        ));
         self.builder.leaf(Kind::Missing, 0)
     }
-    pub fn expect(&mut self, s: &'static str) {
-        if !self.eat(s) {
-            self.missing(s)
-        }
-    }
-    pub fn want(&mut self, k: Kind, name: &'static str) {
-        if self.kind() == k {
+    pub fn expect(&mut self, kind: TokenKind) {
+        let t = self.token();
+        let ok = match kind {
+            TokenKind::Identifier => t.is_identifier(),
+            TokenKind::Integer => t.is_integer(),
+            _ => t == kind,
+        };
+        if ok {
             self.bump()
         } else {
-            self.missing(name)
+            self.error(IssueKind::Expected, Some(kind));
+            self.builder.leaf(Kind::Missing, 0);
         }
     }
     pub fn id(&mut self) {
-        self.want(Kind::Identifier, "identifier")
+        self.expect(TokenKind::Identifier)
     }
     pub fn skip(&mut self) {
         if !self.eof() {
-            self.error(IssueKind::Unexpected, "");
+            self.error(IssueKind::Unexpected, None);
             self.start(Kind::Skipped);
             self.bump();
             self.end()
@@ -293,14 +318,14 @@ impl<'a> Parser<'a> {
             self.skip()
         }
     }
-    pub fn list(&mut self, close: &'static str, empty: bool, item: fn(&mut Self)) {
+    pub fn list(&mut self, close: TokenKind, empty: bool, item: fn(&mut Self)) {
         if empty && self.eat(close) {
             return;
         }
         loop {
             let at = self.cursor;
             item(self);
-            if at == self.cursor || !self.eat(",") || self.at(close) {
+            if at == self.cursor || !self.eat(TokenKind::Comma) || self.at(close) {
                 break;
             }
         }
@@ -308,7 +333,7 @@ impl<'a> Parser<'a> {
     }
     pub fn nested(&mut self, f: fn(&mut Self)) {
         if self.depth >= 64 {
-            self.error(IssueKind::DepthLimit, "64");
+            self.error(IssueKind::DepthLimit, None);
             self.skip();
             return;
         }
@@ -319,7 +344,7 @@ impl<'a> Parser<'a> {
     pub fn path(&mut self) {
         self.start(Kind::Path);
         self.id();
-        while self.at(".") && !self.next_is("{") {
+        while self.at(TokenKind::Dot) && !self.next_is(TokenKind::LeftBrace) {
             self.bump();
             self.id()
         }

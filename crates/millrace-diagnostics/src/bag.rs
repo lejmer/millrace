@@ -3,7 +3,19 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Ord, PartialOrd)]
+pub enum ExpectedSyntax {
+    Declaration,
+    DurationUnit,
+    Effect,
+    Expression,
+    Assignment,
+    Obligation,
+    Field,
+    MetadataLiteral,
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Ord, PartialOrd)]
 pub enum IssueKind {
+    ExpectedSyntax(ExpectedSyntax),
     InvalidToken,
     Expected,
     Unexpected,
@@ -28,7 +40,7 @@ impl IssueKind {
     pub fn code(self) -> &'static str {
         match self {
             Self::InvalidToken => "MR-S001",
-            Self::Expected => "MR-S002",
+            Self::Expected | Self::ExpectedSyntax(_) => "MR-S002",
             Self::Unexpected => "MR-S003",
             Self::DepthLimit => "MR-S004",
             Self::Duplicate => "MR-B001",

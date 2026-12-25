@@ -1,0 +1,210 @@
+use crate::Kind;
+/// Exact lexical kind. Contextual premise modifiers remain usable as names.
+/// The grammar singles out the literal one in unit products.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+#[repr(u8)]
+pub enum TokenKind {
+    Space,
+    Comment,
+    Identifier,
+    Integer,
+    Decimal,
+    String,
+    Clock,
+    Invalid,
+    Eof,
+    Module,
+    Export,
+    Using,
+    Alias,
+    Type,
+    Opaque,
+    Dim,
+    Unit,
+    Qty,
+    Axis,
+    Const,
+    Func,
+    Pred,
+    Pos,
+    Requires,
+    Static,
+    Ensures,
+    When,
+    Model,
+    In,
+    Param,
+    Obs,
+    From,
+    Delay,
+    Def,
+    Out,
+    Premise,
+    Scenario,
+    Let,
+    Mut,
+    If,
+    Else,
+    Then,
+    For,
+    Return,
+    True,
+    False,
+    Result,
+    Baseline,
+    Treatment,
+    Bind,
+    Expt,
+    Query,
+    Hyp,
+    Domain,
+    Intervene,
+    Given,
+    Expect,
+    Candidate,
+    Target,
+    Record,
+    Derive,
+    Prove,
+    Find,
+    Minimal,
+    Supports,
+    Counterexample,
+    Explain,
+    Difference,
+    Derivation,
+    Counterexamples,
+    Event,
+    State,
+    Driver,
+    Seconds,
+    Minutes,
+    Hours,
+    Mechanism,
+    On,
+    AtKeyword,
+    Check,
+    Transfer,
+    Next,
+    Initial,
+    Institutional,
+    Behavioural,
+    Observation,
+    RangeInclusive,
+    Range,
+    Dot,
+    Arrow,
+    Equal,
+    NotEqual,
+    LessEqual,
+    GreaterEqual,
+    And,
+    Or,
+    PlusAssign,
+    MinusAssign,
+    StarAssign,
+    SlashAssign,
+    AtAssign,
+    PowerAssign,
+    SolveAssign,
+    Specialise,
+    Question,
+    Transpose,
+    Power,
+    Solve,
+    Plus,
+    Minus,
+    Star,
+    Slash,
+    Not,
+    Less,
+    Greater,
+    Assign,
+    LeftParen,
+    RightParen,
+    LeftBracket,
+    RightBracket,
+    LeftBrace,
+    RightBrace,
+    At,
+    Colon,
+    Comma,
+    Semicolon,
+    One,
+}
+impl TokenKind {
+    pub fn category(self) -> Kind {
+        match self {
+            Self::Space => Kind::Space,
+            Self::Comment => Kind::Comment,
+            Self::Integer | Self::One => Kind::Integer,
+            Self::Decimal => Kind::Decimal,
+            Self::String => Kind::String,
+            Self::Clock => Kind::Clock,
+            Self::Invalid => Kind::Invalid,
+            Self::Eof => Kind::Trailing,
+            Self::Identifier
+            | Self::Initial
+            | Self::Institutional
+            | Self::Behavioural
+            | Self::Observation => Kind::Identifier,
+            Self::RangeInclusive
+            | Self::Range
+            | Self::Dot
+            | Self::Arrow
+            | Self::Equal
+            | Self::NotEqual
+            | Self::LessEqual
+            | Self::GreaterEqual
+            | Self::And
+            | Self::Or
+            | Self::PlusAssign
+            | Self::MinusAssign
+            | Self::StarAssign
+            | Self::SlashAssign
+            | Self::AtAssign
+            | Self::PowerAssign
+            | Self::SolveAssign
+            | Self::Specialise
+            | Self::Question
+            | Self::Transpose
+            | Self::Power
+            | Self::Solve
+            | Self::Plus
+            | Self::Minus
+            | Self::Star
+            | Self::Slash
+            | Self::Not
+            | Self::Less
+            | Self::Greater
+            | Self::Assign
+            | Self::LeftParen
+            | Self::RightParen
+            | Self::LeftBracket
+            | Self::RightBracket
+            | Self::LeftBrace
+            | Self::RightBrace
+            | Self::At
+            | Self::Colon
+            | Self::Comma
+            | Self::Semicolon => Kind::Symbol,
+            _ => Kind::Keyword,
+        }
+    }
+    pub fn is_identifier(self) -> bool {
+        matches!(
+            self,
+            Self::Identifier
+                | Self::Initial
+                | Self::Institutional
+                | Self::Behavioural
+                | Self::Observation
+        )
+    }
+    pub fn is_integer(self) -> bool {
+        matches!(self, Self::One | Self::Integer)
+    }
+    pub fn trivia(self) -> bool {
+        matches!(self, Self::Space | Self::Comment)
+    }
+}

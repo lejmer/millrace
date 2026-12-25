@@ -1,17 +1,19 @@
 use crate::parser::Parser;
+use millrace_diagnostics::ExpectedSyntax;
 use millrace_syntax::Kind as K;
+use millrace_syntax::TokenKind;
 impl Parser<'_> {
     pub fn expr(&mut self) {
         self.nested(Self::expression)
     }
     fn expression(&mut self) {
-        if self.at("if") {
+        if self.at(TokenKind::If) {
             self.start(K::Conditional);
             self.bump();
             self.expr();
-            self.expect("then");
+            self.expect(TokenKind::Then);
             self.expr();
-            self.expect("else");
+            self.expect(TokenKind::Else);
             self.expr();
             self.end()
         } else {
@@ -19,12 +21,30 @@ impl Parser<'_> {
         }
     }
     fn infix(&mut self, level: usize) {
-        const LEVELS: [(K, &[&str]); 5] = [
-            (K::Or, &["||"]),
-            (K::And, &["&&"]),
-            (K::Compare, &["==", "!=", "<", ">", "<=", ">="]),
-            (K::Sum, &["+", "-"]),
-            (K::Product, &["*", "/", "@", "\\"]),
+        const LEVELS: [(K, &[TokenKind]); 5] = [
+            (K::Or, &[TokenKind::Or]),
+            (K::And, &[TokenKind::And]),
+            (
+                K::Compare,
+                &[
+                    TokenKind::Equal,
+                    TokenKind::NotEqual,
+                    TokenKind::Less,
+                    TokenKind::Greater,
+                    TokenKind::LessEqual,
+                    TokenKind::GreaterEqual,
+                ],
+            ),
+            (K::Sum, &[TokenKind::Plus, TokenKind::Minus]),
+            (
+                K::Product,
+                &[
+                    TokenKind::Star,
+                    TokenKind::Slash,
+                    TokenKind::At,
+                    TokenKind::Solve,
+                ],
+            ),
         ];
         let Some(&(kind, ops)) = LEVELS.get(level) else {
             self.prefix();
@@ -32,7 +52,7 @@ impl Parser<'_> {
         };
         self.start(kind);
         self.infix(level + 1);
-        while ops.contains(&self.text()) {
+        while ops.contains(&self.token()) {
             self.bump();
             self.infix(level + 1);
             if kind == K::Compare {
@@ -42,7 +62,7 @@ impl Parser<'_> {
         self.end();
     }
     fn prefix(&mut self) {
-        if matches!(self.text(), "-" | "!") {
+        if matches!(self.token(), TokenKind::Minus | TokenKind::Not) {
             self.start(K::Unary);
             self.bump();
             self.nested(Self::prefix);
@@ -50,7 +70,7 @@ impl Parser<'_> {
         } else {
             self.start(K::Power);
             self.postfix();
-            if self.eat("^") {
+            if self.eat(TokenKind::Power) {
                 self.nested(Self::prefix)
             }
             self.end()
@@ -58,54 +78,63 @@ impl Parser<'_> {
     }
     fn postfix(&mut self) {
         self.start(K::Postfix);
-        match self.text() {
-            "(" => {
+        match self.token() {
+            TokenKind::LeftParen => {
                 self.start(K::Group);
                 self.bump();
                 self.expr();
-                self.expect(")");
+                self.expect(TokenKind::RightParen);
                 self.end()
             }
-            "[" => {
+            TokenKind::LeftBracket => {
                 self.start(K::Sequence);
                 self.bump();
-                self.list("]", true, Self::expr);
+                self.list(TokenKind::RightBracket, true, Self::expr);
                 self.end()
             }
-            "result" | "true" | "false" | "baseline" | "treatment" => self.bump(),
-            _ if matches!(self.kind(), K::Identifier | K::Integer | K::Decimal) => self.bump(),
-            _ => self.missing("expression"),
+            TokenKind::Result
+            | TokenKind::True
+            | TokenKind::False
+            | TokenKind::Baseline
+            | TokenKind::Treatment => self.bump(),
+            _ if self.token().is_identifier()
+                || self.token().is_integer()
+                || self.at(TokenKind::Decimal) =>
+            {
+                self.bump()
+            }
+            _ => self.missing(ExpectedSyntax::Expression),
         }
         loop {
-            match self.text() {
-                "." => {
+            match self.token() {
+                TokenKind::Dot => {
                     self.start(K::Member);
                     self.bump();
                     self.id();
                     self.end()
                 }
-                "[" => {
+                TokenKind::LeftBracket => {
                     self.start(K::Index);
                     self.bump();
                     self.expr();
-                    if self.eat(",") {
+                    if self.eat(TokenKind::Comma) {
                         self.expr()
                     }
-                    self.expect("]");
+                    self.expect(TokenKind::RightBracket);
                     self.end()
                 }
-                "'" => {
+                TokenKind::Transpose => {
                     self.start(K::Transpose);
                     self.bump();
                     self.end()
                 }
-                "::" => {
+                TokenKind::Specialise => {
                     self.start(K::Specialise);
                     self.bump();
                     self.type_args();
                     self.end()
                 }
-                "(" => self.arguments(),
+                TokenKind::LeftParen => self.arguments(),
                 _ => break,
             }
         }
@@ -113,10 +142,10 @@ impl Parser<'_> {
     }
     pub fn arguments(&mut self) {
         self.start(K::Arguments);
-        self.expect("(");
-        self.list(")", true, |p| {
+        self.expect(TokenKind::LeftParen);
+        self.list(TokenKind::RightParen, true, |p| {
             p.start(K::Argument);
-            if p.kind() == K::Identifier && p.next_is("=") {
+            if p.token().is_identifier() && p.next_is(TokenKind::Assign) {
                 p.bump();
                 p.bump()
             }
@@ -127,8 +156,8 @@ impl Parser<'_> {
     }
     pub fn range(&mut self) {
         self.start(K::Range);
-        if !self.eat("..") {
-            self.expect("..=")
+        if !self.eat(TokenKind::Range) {
+            self.expect(TokenKind::RangeInclusive)
         }
         self.expr();
         self.end()
@@ -138,61 +167,68 @@ impl Parser<'_> {
     }
     fn body(&mut self) {
         self.start(K::Block);
-        self.expect("{");
-        while !self.eof() && !self.at("}") {
+        self.expect(TokenKind::LeftBrace);
+        while !self.eof() && !self.at(TokenKind::RightBrace) {
             let at = self.cursor;
-            match self.text() {
-                "return" => {
+            match self.token() {
+                TokenKind::Return => {
                     self.start(K::Return);
                     self.bump();
                     self.expr();
-                    self.expect(";");
+                    self.expect(TokenKind::Semicolon);
                     self.end()
                 }
-                "let" => {
+                TokenKind::Let => {
                     self.start(K::Let);
                     self.bump();
-                    self.eat("mut");
+                    self.eat(TokenKind::Mut);
                     self.id();
                     self.annotation();
-                    self.expect("=");
+                    self.expect(TokenKind::Assign);
                     self.expr();
-                    self.expect(";");
+                    self.expect(TokenKind::Semicolon);
                     self.end()
                 }
-                "if" => self.branch(),
-                "for" => {
+                TokenKind::If => self.branch(),
+                TokenKind::For => {
                     self.start(K::Loop);
                     self.bump();
                     self.id();
-                    self.expect("in");
+                    self.expect(TokenKind::In);
                     self.expr();
-                    if matches!(self.text(), ".." | "..=") {
+                    if matches!(self.token(), TokenKind::Range | TokenKind::RangeInclusive) {
                         self.range()
                     }
                     self.block();
                     self.end()
                 }
-                _ if self.kind() == K::Identifier => {
+                _ if self.token().is_identifier() => {
                     self.start(K::Assign);
                     self.id();
                     if matches!(
-                        self.text(),
-                        "=" | "+=" | "-=" | "*=" | "/=" | "@=" | "^=" | "\\="
+                        self.token(),
+                        TokenKind::Assign
+                            | TokenKind::PlusAssign
+                            | TokenKind::MinusAssign
+                            | TokenKind::StarAssign
+                            | TokenKind::SlashAssign
+                            | TokenKind::AtAssign
+                            | TokenKind::PowerAssign
+                            | TokenKind::SolveAssign
                     ) {
                         self.bump()
                     } else {
-                        self.missing("assignment")
+                        self.missing(ExpectedSyntax::Assignment)
                     }
                     self.expr();
-                    self.expect(";");
+                    self.expect(TokenKind::Semicolon);
                     self.end()
                 }
                 _ => self.skip(),
             }
             self.progress(at)
         }
-        self.expect("}");
+        self.expect(TokenKind::RightBrace);
         self.end()
     }
     fn branch(&mut self) {
@@ -200,8 +236,8 @@ impl Parser<'_> {
         self.bump();
         self.expr();
         self.block();
-        if self.eat("else") {
-            if self.at("if") {
+        if self.eat(TokenKind::Else) {
+            if self.at(TokenKind::If) {
                 self.nested(Self::branch)
             } else {
                 self.block()
