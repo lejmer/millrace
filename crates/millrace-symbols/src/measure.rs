@@ -1,4 +1,5 @@
 use std::{collections::BTreeMap, sync::Arc};
+
 /// Unit identities include the defining module and canonical generic arguments.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Basis {
@@ -6,40 +7,46 @@ pub struct Basis {
     pub dimension: Arc<str>,
     pub scale: u8,
 }
+
 #[derive(Clone, Default, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Measure(pub Arc<BTreeMap<Basis, i64>>);
+
 impl Measure {
     pub fn basis(unit: Basis) -> Self {
         Self(Arc::new(BTreeMap::from([(unit, 1)])))
     }
+
     pub fn product(&self, rhs: &Self, power: i64) -> Option<Self> {
         if power == 0 || rhs.0.is_empty() {
             return Some(self.clone());
         }
+
         if self.0.is_empty() && power == 1 {
             return Some(rhs.clone());
         }
+
         let mut map = (*self.0).clone();
+
         for (unit, n) in rhs.0.iter() {
-            let p = map
-                .get(unit)
-                .copied()
-                .unwrap_or(0)
-                .checked_add(n.checked_mul(power)?)?;
+            let p = map.get(unit).copied().unwrap_or(0).checked_add(n.checked_mul(power)?)?;
+
             if p == 0 {
                 map.remove(unit);
             } else {
                 map.insert(unit.clone(), p);
             }
         }
+
         Some(Self(Arc::new(map)))
     }
+
     pub fn scale(&self) -> Option<i64> {
-        self.0.iter().try_fold(0i64, |sum, (unit, p)| {
-            sum.checked_add(p.checked_mul(i64::from(unit.scale))?)
-        })
+        self.0
+            .iter()
+            .try_fold(0i64, |sum, (unit, p)| sum.checked_add(p.checked_mul(i64::from(unit.scale))?))
     }
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Domain {
     Int,
@@ -48,12 +55,14 @@ pub enum Domain {
     ExactComplex,
     Complex,
 }
+
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Axis {
     Size(usize),
     Dynamic,
     Labels(Arc<[Basis]>),
 }
+
 impl Axis {
     pub fn size(&self) -> Option<usize> {
         match self {
@@ -63,6 +72,7 @@ impl Axis {
         }
     }
 }
+
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Type {
     Bool,
@@ -76,10 +86,12 @@ pub enum Type {
     Unit(Basis),
     Axis(Axis),
 }
+
 impl Type {
     pub fn number(d: Domain) -> Self {
         Self::Number(d, Measure::default())
     }
+
     pub fn domain(&self) -> Option<Domain> {
         match self {
             Self::Number(d, _) => Some(*d),
@@ -88,6 +100,7 @@ impl Type {
             _ => None,
         }
     }
+
     pub fn element(&self, i: usize) -> Option<&Self> {
         if let Self::Pattern(ts) = self {
             ts.get(i)
@@ -95,6 +108,7 @@ impl Type {
             Some(self)
         }
     }
+
     pub fn label(&self) -> String {
         match self {
             Self::Unit(b) => b.identity.to_string(),

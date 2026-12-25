@@ -2,6 +2,7 @@ use crate::parser::Parser;
 use millrace_diagnostics::ExpectedSyntax;
 use millrace_syntax::Kind as K;
 use millrace_syntax::TokenKind;
+
 impl Parser<'_> {
     pub fn declaration(&mut self) {
         let kind = match self.token() {
@@ -28,49 +29,62 @@ impl Parser<'_> {
                 return;
             }
         };
+
         self.start(kind);
         self.bump();
+
         if kind == K::Opaque {
             self.expect(TokenKind::Type)
         }
+
         self.id();
+
         if matches!(
             kind,
             K::Alias | K::Nominal | K::Opaque | K::Unit | K::Quantity | K::Function | K::Predicate
         ) {
             self.generics()
         }
+
         match kind {
             K::Unit => {
                 self.expect(TokenKind::Colon);
                 self.path();
+
                 if self.eat(TokenKind::LeftParen) {
                     self.expect(TokenKind::Integer);
+
                     self.expect(TokenKind::RightParen)
                 }
+
                 self.expect(TokenKind::Semicolon)
             }
             K::Axis => {
                 self.expect(TokenKind::Assign);
                 self.expect(TokenKind::LeftBrace);
                 self.list(TokenKind::RightBrace, false, Self::ty);
+
                 self.expect(TokenKind::Semicolon)
             }
             K::Alias | K::Quantity => {
                 self.expect(TokenKind::Assign);
                 self.ty();
+
                 if kind == K::Quantity {
                     self.contracts(true)
                 }
+
                 self.expect(TokenKind::Semicolon)
             }
             K::Nominal => {
                 if self.eat(TokenKind::Assign) {
                     self.ty();
                     self.contracts(true);
+
                     self.expect(TokenKind::Semicolon)
                 } else {
                     self.contracts(true);
+
                     self.fields()
                 }
             }
@@ -78,16 +92,20 @@ impl Parser<'_> {
             K::Constant => self.constant_tail(),
             K::Function | K::Predicate => {
                 self.params(true);
+
                 if kind == K::Function {
                     self.expect(TokenKind::Arrow);
                     self.ty();
+
                     self.contracts(false)
                 }
+
                 if kind == K::Function && self.at(TokenKind::LeftBrace) {
                     self.block()
                 } else {
                     self.expect(TokenKind::Assign);
                     self.expr();
+
                     self.expect(TokenKind::Semicolon)
                 }
             }
@@ -95,6 +113,7 @@ impl Parser<'_> {
             _ => {
                 self.contracts(false);
                 self.expect(TokenKind::LeftBrace);
+
                 while !self.eof() && !self.at(TokenKind::RightBrace) {
                     if matches!(
                         self.token(),
@@ -109,25 +128,34 @@ impl Parser<'_> {
                     {
                         break;
                     }
+
                     let at = self.cursor;
+
                     self.item(kind);
+
                     self.progress(at)
                 }
+
                 self.expect(TokenKind::RightBrace);
             }
         }
+
         self.end()
     }
+
     fn constant_tail(&mut self) {
         self.expect(TokenKind::Colon);
         self.ty();
         self.expect(TokenKind::Assign);
         self.expr();
+
         self.expect(TokenKind::Semicolon)
     }
+
     fn item(&mut self, parent: K) {
         let model = matches!(parent, K::Model | K::Mechanism);
         let study = !model && parent != K::Scenario;
+
         let kind = match self.token() {
             TokenKind::Premise
             | TokenKind::Initial
@@ -172,19 +200,23 @@ impl Parser<'_> {
                 return;
             }
         };
+
         self.start(kind);
         self.bump();
+
         match kind {
             K::Definition => {
                 self.id();
                 self.annotation();
                 self.expect(TokenKind::Assign);
+
                 self.expr()
             }
             K::Instance | K::Trigger | K::Driver => {
                 self.id();
                 self.expect(TokenKind::Colon);
                 self.path();
+
                 if kind == K::Driver {
                     self.arguments()
                 }
@@ -193,20 +225,22 @@ impl Parser<'_> {
                 self.id();
                 self.expect(TokenKind::Colon);
                 self.ty();
+
                 if matches!(kind, K::ParameterPort | K::Output) && self.eat(TokenKind::Assign) {
                     self.expr()
                 }
+
                 if kind == K::Output {
                     self.contracts(false)
                 }
+
                 if kind == K::Observation && self.eat(TokenKind::From) {
                     self.path();
+
                     if self.eat(TokenKind::Delay) {
                         self.expect(TokenKind::Integer);
-                        if matches!(
-                            self.token(),
-                            TokenKind::Seconds | TokenKind::Minutes | TokenKind::Hours
-                        ) {
+
+                        if matches!(self.token(), TokenKind::Seconds | TokenKind::Minutes | TokenKind::Hours) {
                             self.bump()
                         } else {
                             self.missing(ExpectedSyntax::DurationUnit)
@@ -216,48 +250,60 @@ impl Parser<'_> {
             }
             K::Constant | K::State => {
                 self.id();
+
                 self.constant_tail()
             }
             K::Schedule => {
                 self.expect(TokenKind::Clock);
                 self.expect(TokenKind::LeftBrace);
+
                 if self.at(TokenKind::RightBrace) {
                     self.missing(ExpectedSyntax::Effect)
                 }
+
                 while !self.eof() && !self.at(TokenKind::RightBrace) {
                     self.effect()
                 }
+
                 self.expect(TokenKind::RightBrace)
             }
             K::Import | K::Candidate | K::Record | K::Derive => self.path(),
             K::Binding => {
                 self.path();
                 self.expect(TokenKind::Assign);
+
                 self.expr()
             }
             K::Domain => {
                 self.path();
                 self.expect(TokenKind::In);
+
                 if self.eat(TokenKind::LeftBrace) {
                     self.list(TokenKind::RightBrace, false, Self::expr)
                 } else {
                     self.expr();
+
                     self.range()
                 }
             }
             K::Intervention => {
                 self.path();
                 self.expect(TokenKind::LeftBrace);
+
                 for _ in 0..2 {
                     self.start(K::Arm);
+
                     if !self.eat(TokenKind::Baseline) {
                         self.expect(TokenKind::Treatment)
                     }
+
                     self.expect(TokenKind::Assign);
                     self.expr();
                     self.expect(TokenKind::Semicolon);
+
                     self.end()
                 }
+
                 self.expect(TokenKind::RightBrace)
             }
             K::Given | K::Expect | K::Target => self.expr(),
@@ -276,16 +322,20 @@ impl Parser<'_> {
             K::Prove => {}
             _ => unreachable!(),
         }
+
         if !matches!(kind, K::State | K::Constant | K::Schedule | K::Intervention) {
             self.expect(TokenKind::Semicolon)
         }
+
         self.end()
     }
+
     fn effect(&mut self) {
         match self.token() {
             TokenKind::Check => {
                 self.start(K::Check);
                 self.bump();
+
                 self.path()
             }
             TokenKind::Next => {
@@ -293,19 +343,24 @@ impl Parser<'_> {
                 self.bump();
                 self.id();
                 self.expect(TokenKind::Assign);
+
                 self.expr()
             }
             TokenKind::Transfer => {
                 self.start(K::Transfer);
                 self.bump();
                 self.expect(TokenKind::LeftParen);
+
                 self.list(TokenKind::RightParen, false, |p| {
                     p.start(K::Posting);
+
                     if !p.eat(TokenKind::From) {
                         p.id()
                     }
+
                     p.expect(TokenKind::Assign);
                     p.expr();
+
                     p.end()
                 })
             }
@@ -314,7 +369,9 @@ impl Parser<'_> {
                 return;
             }
         }
+
         self.expect(TokenKind::Semicolon);
+
         self.end()
     }
 }

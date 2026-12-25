@@ -18,6 +18,7 @@ impl WriteSet {
     pub(crate) fn new(plan: &SettlementPlan) -> Self {
         let accounts = plan.accounts().len();
         let width = plan.max_payments() + plan.max_advances();
+
         if width > 1 && accounts <= width + 1 {
             Self::Grouped {
                 positions: vec![0; accounts].into_boxed_slice(),
@@ -33,9 +34,7 @@ impl WriteSet {
     pub(crate) fn clear(&mut self) {
         match self {
             Self::Sorted(rows) => rows.clear(),
-            Self::Grouped {
-                active, amounts, ..
-            } => {
+            Self::Grouped { active, amounts, .. } => {
                 active.clear();
                 amounts.clear();
             }
@@ -49,14 +48,11 @@ impl WriteSet {
                 rows.push((payer, -amount));
                 rows.push((payee, amount));
             }
-            Self::Grouped {
-                positions,
-                active,
-                amounts,
-            } => {
+            Self::Grouped { positions, active, amounts } => {
                 for (slot, delta) in [(payer, -amount), (payee, amount)] {
                     let position = &mut positions[slot.index()];
                     let index = *position as usize;
+
                     // The reverse check invalidates stale positions even after
                     // a failed or forgotten attempt. No population reset.
                     if active.get(index) == Some(&slot) {
@@ -81,12 +77,9 @@ impl WriteSet {
     }
 
     /// Convert signed deltas to checked replacement balances in place.
-    pub(crate) fn reconcile(
-        &mut self,
-        accounts: &[AccountPlan],
-        balances: &[i64],
-    ) -> Result<(), PostingError> {
+    pub(crate) fn reconcile(&mut self, accounts: &[AccountPlan], balances: &[i64]) -> Result<(), PostingError> {
         let mut net = 0_i128;
+
         match self {
             Self::Sorted(rows) => {
                 // A single transfer has distinct endpoints. No grouping is
@@ -97,56 +90,70 @@ impl WriteSet {
                     if a.0 > b.0 {
                         std::mem::swap(a, b);
                     }
+
                     let net = i128::from(a.1) + i128::from(b.1);
+
                     for (slot, delta) in [a, b] {
                         let total = i128::from(balances[slot.index()]) + i128::from(*delta);
+
                         *delta = checked_balance(total, accounts[slot.index()].id)?;
                     }
+
                     if net != 0 {
                         return Err(PostingError::Unbalanced);
                     }
+
                     return Ok(());
                 }
+
                 rows.sort_unstable_by_key(|&(slot, _)| slot);
+
                 let mut read = 0;
                 let mut write = 0;
+
                 while read < rows.len() {
                     let slot = rows[read].0;
                     let mut delta = 0_i128;
+
                     while read < rows.len() && rows[read].0 == slot {
                         delta += i128::from(rows[read].1);
                         read += 1;
                     }
+
                     net += delta;
+
                     let total = i128::from(balances[slot.index()]) + delta;
+
                     rows[write] = (slot, checked_balance(total, accounts[slot.index()].id)?);
                     write += 1;
                 }
+
                 rows.truncate(write);
             }
-            Self::Grouped {
-                active, amounts, ..
-            } => {
+            Self::Grouped { active, amounts, .. } => {
                 // Preserve the sorted path's first error in stable account
                 // order, independent of the order in which payers touched it.
                 let mut invalid = None;
+
                 for (&slot, amount) in active.iter().zip(amounts) {
                     net += *amount;
                     *amount += i128::from(balances[slot.index()]);
-                    if !(0..=i128::from(i64::MAX)).contains(amount)
-                        && invalid.is_none_or(|(first, _)| slot < first)
-                    {
+
+                    if !(0..=i128::from(i64::MAX)).contains(amount) && invalid.is_none_or(|(first, _)| slot < first) {
                         invalid = Some((slot, *amount));
                     }
                 }
+
                 if let Some((slot, total)) = invalid {
                     checked_balance(total, accounts[slot.index()].id)?;
                 }
             }
         }
+
         if net != 0 {
             return Err(PostingError::Unbalanced);
         }
+
         Ok(())
     }
 
@@ -158,9 +165,7 @@ impl WriteSet {
                     balances[slot.index()] = balance;
                 }
             }
-            Self::Grouped {
-                active, amounts, ..
-            } => {
+            Self::Grouped { active, amounts, .. } => {
                 for (&slot, &balance) in active.iter().zip(amounts) {
                     // Every replacement was checked before publication.
                     balances[slot.index()] = balance as i64;
@@ -174,6 +179,7 @@ fn checked_balance(total: i128, id: AccountId) -> Result<i64, PostingError> {
     if total < 0 {
         return Err(PostingError::NegativeBalance(id));
     }
+
     i64::try_from(total).map_err(|_| PostingError::BalanceOverflow(id))
 }
 
@@ -188,31 +194,30 @@ mod tests {
     fn one_active_pair_ignores_stale_positions_and_unrelated_balances() {
         let a = AccountSlot::new(0).unwrap();
         let b = AccountSlot::new(4095).unwrap();
+
         let mut writes = WriteSet::Grouped {
             positions: vec![0; 4096].into_boxed_slice(),
             active: Vec::with_capacity(2),
             amounts: Vec::with_capacity(2),
         };
+
         writes.transfer(a, b, 1);
         writes.clear();
+
         // Both reverse links now point at reused or vacant positions.
         writes.transfer(b, a, 2);
         writes.transfer(a, b, 1);
-        let WriteSet::Grouped {
-            active, amounts, ..
-        } = &writes
-        else {
+
+        let WriteSet::Grouped { active, amounts, .. } = &writes else {
             unreachable!()
         };
+
         assert_eq!(active, &[b, a]);
         assert_eq!(amounts, &[-1, 1]);
-        let accounts: Vec<_> = (0..4096)
-            .map(|id| AccountPlan {
-                id: AccountId(id),
-                reader: None,
-            })
-            .collect();
+
+        let accounts: Vec<_> = (0..4096).map(|id| AccountPlan { id: AccountId(id), reader: None }).collect();
         let mut balances = vec![1; accounts.len()];
+
         writes.reconcile(&accounts, &balances).unwrap();
         writes.publish(&mut balances);
         assert_eq!((balances[0], balances[4095]), (2, 0));
@@ -222,20 +227,20 @@ mod tests {
     #[test]
     fn both_layouts_reject_unbalanced_or_negative_writes_before_publication() {
         let slot = AccountSlot::new(0).unwrap();
-        let accounts = [AccountPlan {
-            id: AccountId(42),
-            reader: None,
-        }];
+        let accounts = [AccountPlan { id: AccountId(42), reader: None }];
+
         for (delta, error) in [
             (1, PostingError::Unbalanced),
             (-1, PostingError::NegativeBalance(AccountId(42))),
         ] {
             let sorted = WriteSet::Sorted(vec![(slot, delta)]);
+
             let grouped = WriteSet::Grouped {
                 positions: vec![0].into_boxed_slice(),
                 active: vec![slot],
                 amounts: vec![i128::from(delta)],
             };
+
             for mut writes in [sorted, grouped] {
                 assert_eq!(writes.reconcile(&accounts, &[0]), Err(error));
             }

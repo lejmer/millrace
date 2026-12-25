@@ -8,7 +8,10 @@ pub use model::{CheckIr, InputIr, ModelIr};
 pub use schedule::{DeliveryIr, InboxIr, OccurrenceIr, ScheduleIr};
 
 pub use ledger::{AccountIr, AdvanceGuardIr, AdvanceIr, ClaimIr, LedgerIr, NoticeIr};
+
 mod interface;
+
 pub use interface::Premise;
 pub use interface::{BoundModel, Computation, Condition};
+
 pub mod study;

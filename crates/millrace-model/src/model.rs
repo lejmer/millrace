@@ -2,9 +2,7 @@ use std::collections::btree_map::Entry;
 use std::error::Error;
 use std::fmt;
 
-use millrace_assumption_ir::{
-    AssumptionIr, ConstraintUseIr, DuplicateAssumption, DuplicateConstraintUse,
-};
+use millrace_assumption_ir::{AssumptionIr, ConstraintUseIr, DuplicateAssumption, DuplicateConstraintUse};
 use millrace_core::{ColumnId, ExpressionId, InputId, RootId};
 use millrace_expression_ir::ExpressionIr;
 use millrace_model_ir::{InputIr, ModelIr};
@@ -33,10 +31,7 @@ impl ModelBuilder {
         self.ir.assumptions.insert(premise)
     }
 
-    pub fn attach_constraint(
-        &mut self,
-        usage: ConstraintUseIr,
-    ) -> Result<(), DuplicateConstraintUse> {
+    pub fn attach_constraint(&mut self, usage: ConstraintUseIr) -> Result<(), DuplicateConstraintUse> {
         self.ir.constraints.insert(usage)
     }
 
@@ -49,50 +44,41 @@ impl ModelBuilder {
     ) -> Result<(), DuplicateRoot> {
         self.declare_output(root, expression)?;
         self.ir.checks.insert(root, check);
+
         Ok(())
     }
 
-    pub fn declare_ledger(
-        &mut self,
-        ledger: millrace_model_ir::LedgerIr,
-    ) -> Result<(), DuplicateLedger> {
+    pub fn declare_ledger(&mut self, ledger: millrace_model_ir::LedgerIr) -> Result<(), DuplicateLedger> {
         if self.ir.ledger.is_some() {
             return Err(DuplicateLedger);
         }
+
         self.ir.ledger = Some(ledger);
+
         Ok(())
     }
 
     /// Declare a quantity input backed by the column with the same numeric ID.
-    pub fn bind_quantity_column(
-        &mut self,
-        id: InputId,
-        quantity: QuantityType,
-    ) -> Result<(), DuplicateInput> {
-        self.declare_input(
-            id,
-            InputIr::Direct(InputBinding::column(ColumnId(id.0), quantity)),
-        )
+    pub fn bind_quantity_column(&mut self, id: InputId, quantity: QuantityType) -> Result<(), DuplicateInput> {
+        self.declare_input(id, InputIr::Direct(InputBinding::column(ColumnId(id.0), quantity)))
     }
 
     pub fn declare_input(&mut self, id: InputId, input: InputIr) -> Result<(), DuplicateInput> {
         match self.ir.inputs.entry(id) {
             Entry::Vacant(entry) => {
                 entry.insert(input);
+
                 Ok(())
             }
             Entry::Occupied(_) => Err(DuplicateInput(id)),
         }
     }
 
-    pub fn define_expression(
-        &mut self,
-        id: ExpressionId,
-        expression: ExpressionIr,
-    ) -> Result<(), DuplicateExpression> {
+    pub fn define_expression(&mut self, id: ExpressionId, expression: ExpressionIr) -> Result<(), DuplicateExpression> {
         match self.ir.expressions.entry(id) {
             Entry::Vacant(entry) => {
                 entry.insert(expression);
+
                 Ok(())
             }
             Entry::Occupied(_) => Err(DuplicateExpression(id)),
@@ -100,14 +86,11 @@ impl ModelBuilder {
     }
 
     /// Expose an expression under a distinct output root. Several roots can share it.
-    pub fn declare_output(
-        &mut self,
-        root: RootId,
-        expression: ExpressionId,
-    ) -> Result<(), DuplicateRoot> {
+    pub fn declare_output(&mut self, root: RootId, expression: ExpressionId) -> Result<(), DuplicateRoot> {
         match self.ir.roots.entry(root) {
             Entry::Vacant(entry) => {
                 entry.insert(expression);
+
                 Ok(())
             }
             Entry::Occupied(_) => Err(DuplicateRoot(root)),

@@ -36,6 +36,7 @@ pub fn normalise_input(input: &PlanInput, value: ScalarValue) -> Result<ScalarVa
         .binding
         .check_value(value)
         .map_err(|e| ReplayError::InvalidInput(input.id, e))?;
+
     Ok(normalise(value, input.binding.ty).expect("validated input domain"))
 }
 
@@ -47,7 +48,9 @@ pub fn evaluate_plan(
     read: impl FnMut(ColumnId) -> Option<ScalarValue>,
 ) -> Result<Evaluation, ReplayError> {
     let mut scratch = ReplayScratch::default();
+
     scratch.evaluate(plan, read)?;
+
     Ok(scratch.trace)
 }
 
@@ -66,122 +69,144 @@ impl ReplayScratch {
         mut read: impl FnMut(ColumnId) -> Option<ScalarValue>,
     ) -> Result<&Evaluation, ReplayError> {
         let Self { trace, pending } = self;
+
         trace.inputs.clear();
         trace.inputs.resize(plan.inputs().len(), None);
         trace.steps.clear();
         trace.steps.resize(plan.steps().len(), None);
         pending.clear();
         pending.reserve(plan.steps().len());
-        let mut load = |trace: &mut Evaluation,
-                        slot: millrace_execution_ir::PlanInputSlot|
-         -> Result<ScalarValue, ReplayError> {
-            if let Some(value) = trace.inputs[slot.index()] {
-                return Ok(value);
-            }
-            let input = plan.inputs()[slot.index()];
-            let value = match input.binding.source {
-                BindingSource::Column(col) => read(col).ok_or(ReplayError::MissingColumn(col))?,
-                BindingSource::Fixed(v) => v,
+
+        let mut load =
+            |trace: &mut Evaluation, slot: millrace_execution_ir::PlanInputSlot| -> Result<ScalarValue, ReplayError> {
+                if let Some(value) = trace.inputs[slot.index()] {
+                    return Ok(value);
+                }
+
+                let input = plan.inputs()[slot.index()];
+
+                let value = match input.binding.source {
+                    BindingSource::Column(col) => read(col).ok_or(ReplayError::MissingColumn(col))?,
+                    BindingSource::Fixed(v) => v,
+                };
+
+                let value = normalise_input(&input, value)?;
+
+                trace.inputs[slot.index()] = Some(value);
+
+                Ok(value)
             };
-            let value = normalise_input(&input, value)?;
-            trace.inputs[slot.index()] = Some(value);
-            Ok(value)
-        };
+
         let mut evaluate = |operand: PlanOperand| -> Result<ScalarValue, ReplayError> {
             match operand {
                 PlanOperand::Input(slot) => return load(trace, slot),
                 PlanOperand::Result(step) => pending.push(step),
             }
+
             while let Some(&id) = pending.last() {
                 if trace.steps[id.index()].is_some() {
                     pending.pop();
                     continue;
                 }
+
                 let step = plan.steps()[id.index()];
                 let error = |e| ReplayError::Arithmetic(step.source, e);
+
                 // Defer this step on its first missing predecessor. Each descent
                 // strictly decreases the step index, even on a deeply shared DAG.
                 let mut demand = |operand| -> Result<Option<ScalarValue>, ReplayError> {
                     if let Some(value) = trace.get(operand) {
                         return Ok(Some(value));
                     }
+
                     match operand {
                         PlanOperand::Result(child) => {
                             pending.push(child);
+
                             Ok(None)
                         }
                         PlanOperand::Input(slot) => load(trace, slot).map(Some),
                     }
                 };
+
                 let value = match step.operation {
-                    PlanOperation::One => {
-                        normalise(ScalarValue::Integer(1), step.ty).map_err(error)?
-                    }
-                    PlanOperation::Zero(_) => {
-                        normalise(ScalarValue::Integer(0), step.ty).map_err(error)?
-                    }
+                    PlanOperation::One => normalise(ScalarValue::Integer(1), step.ty).map_err(error)?,
+                    PlanOperation::Zero(_) => normalise(ScalarValue::Integer(0), step.ty).map_err(error)?,
                     PlanOperation::Floor(v) => {
-                        let Some(v) = demand(v)? else { continue };
+                        let Some(v) = demand(v)? else {
+                            continue;
+                        };
+
                         ScalarValue::Integer(rational(v).map_err(error)?.floor())
                     }
                     PlanOperation::Binary { op, left, right } => {
-                        let Some(a) = demand(left)? else { continue };
-                        let Some(b) = demand(right)? else { continue };
+                        let Some(a) = demand(left)? else {
+                            continue;
+                        };
+
+                        let Some(b) = demand(right)? else {
+                            continue;
+                        };
+
                         binary(op, a, b).map_err(error)?
                     }
-                    PlanOperation::Branch {
-                        guard,
-                        when_true,
-                        when_false,
-                    } => {
+                    PlanOperation::Branch { guard, when_true, when_false } => {
                         let Some(condition) = demand(guard)? else {
                             continue;
                         };
+
                         let ScalarValue::Boolean(take_true) = condition else {
                             unreachable!("checked guard")
                         };
-                        let selected = if take_true { when_true } else { when_false };
+
+                        let selected = if take_true {
+                            when_true
+                        } else {
+                            when_false
+                        };
+
                         let Some(chosen) = demand(selected)? else {
                             continue;
                         };
+
                         chosen
                     }
                 };
+
                 trace.steps[id.index()] = Some(value);
                 pending.pop();
             }
+
             Ok(trace.get(operand).expect("demanded value"))
         };
+
         for r in plan.requirements() {
-            let millrace_execution_ir::RequirementCondition::Check {
-                guard,
-                left,
-                op,
-                right,
-            } = r.condition
-            else {
+            let millrace_execution_ir::RequirementCondition::Check { guard, left, op, right } = r.condition else {
                 continue;
             };
+
             if let Some(g) = guard
                 && evaluate(g)? == ScalarValue::Boolean(false)
             {
                 continue;
             }
+
             let a = evaluate(left)?;
+
             let b = match right {
                 Some(value) => evaluate(value)?,
                 None => ScalarValue::Boolean(true),
             };
+
             if !crate::arithmetic::compare(op, a, b) {
-                return Err(ReplayError::Requirement(
-                    plan.outputs()[r.output].root,
-                    r.reference,
-                ));
+                return Err(ReplayError::Requirement(plan.outputs()[r.output].root, r.reference));
             }
         }
+
         for output in plan.outputs() {
             evaluate(PlanOperand::Result(output.step))?;
         }
+
         Ok(trace)
     }
 }

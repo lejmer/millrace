@@ -1008,6 +1008,10 @@ Leave future crates absent. Temporary consolidation across these boundaries
 is prohibited. If ownership needs to change, revise this contract and the
 [implementation plan](../implementation.md) together.
 
+[Repository tasks](../xtask.md) live in `xtask/` and use development tools
+under `tools/`. Keep them outside the product dependency graph. No package
+under `crates/` may depend on them.
+
 ### Implemented components
 
 | Crate | Responsibility |

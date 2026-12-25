@@ -77,8 +77,10 @@ pub fn collect_expression_dependencies<'a>(
     if roots.is_empty() {
         return Err(CompileError::EmptyOutputs);
     }
+
     // Bound initial reservations for sparse queries over large models.
     const INITIAL: usize = 32;
+
     let mut graph = ExpressionDependencyGraph {
         model,
         nodes: Vec::with_capacity(model.expressions.len().min(INITIAL)),
@@ -87,20 +89,23 @@ pub fn collect_expression_dependencies<'a>(
         positions: InlineIndex::default(),
         inputs: InlineIndex::default(),
     };
+
     let mut outputs = InlineIndex::default();
     let mut work = Vec::new();
+
     for &root in roots {
         if outputs.get(root).is_some() {
             return Err(CompileError::DuplicateOutput(root));
         }
+
         outputs.insert(root, ());
-        let &id = model
-            .roots
-            .get(&root)
-            .ok_or(CompileError::UnknownRoot(root))?;
+
+        let &id = model.roots.get(&root).ok_or(CompileError::UnknownRoot(root))?;
+
         graph.roots.push((root, id));
         graph.visit(root, id, &mut work)?;
     }
+
     Ok(graph)
 }
 
@@ -112,14 +117,14 @@ impl<'a> ExpressionDependencyGraph<'a> {
     ) -> Result<(), CompileError> {
         let usage = resolved.usage;
         let root = usage.root;
+
         for operand in resolved.declaration.operands() {
             match operand {
                 OperandIr::Expression(id) => self.visit(root, id, work)?,
-                OperandIr::Input(id) => {
-                    self.record_read(root, InputSite::Constraint(usage.reference), id)
-                }
+                OperandIr::Input(id) => self.record_read(root, InputSite::Constraint(usage.reference), id),
             }
         }
+
         Ok(())
     }
 
@@ -130,13 +135,9 @@ impl<'a> ExpressionDependencyGraph<'a> {
         }
     }
 
-    fn visit(
-        &mut self,
-        root: RootId,
-        id: ExpressionId,
-        work: &mut Vec<TraversalTask<'a>>,
-    ) -> Result<(), CompileError> {
+    fn visit(&mut self, root: RootId, id: ExpressionId, work: &mut Vec<TraversalTask<'a>>) -> Result<(), CompileError> {
         work.push(TraversalTask::Visit(id));
+
         while let Some(task) = work.pop() {
             match task {
                 TraversalTask::Visit(id) => {
@@ -145,20 +146,16 @@ impl<'a> ExpressionDependencyGraph<'a> {
                         Some(None) => return Err(CompileError::Cycle(id)),
                         None => {}
                     }
-                    let expression =
-                        self.model
-                            .expressions
-                            .get(&id)
-                            .ok_or(CompileError::UnknownExpression {
-                                root,
-                                expression: id,
-                            })?;
+
+                    let expression = self
+                        .model
+                        .expressions
+                        .get(&id)
+                        .ok_or(CompileError::UnknownExpression { root, expression: id })?;
+
                     self.positions.insert(id, None);
-                    work.push(TraversalTask::Finish(ExpressionDefinition {
-                        id,
-                        root,
-                        expression,
-                    }));
+                    work.push(TraversalTask::Finish(ExpressionDefinition { id, root, expression }));
+
                     for operand in expression.operands().rev() {
                         work.push(match operand {
                             OperandIr::Input(input) => TraversalTask::Read(id, input),
@@ -208,19 +205,24 @@ pub fn collect_constraint_dependencies<'a>(
     let model = graph.model;
     let mut work = Vec::new();
     let mut constraints = Vec::new();
+
     for index in 0..graph.roots.len() {
         let root = graph.roots[index].0;
         let required = model.constraints.required_for(root);
+
         let candidates = include_candidates
             .then(|| model.constraints.candidates_for(root))
             .into_iter()
             .flatten();
+
         for usage in required.chain(candidates) {
             let resolved = resolve_constraint(model, usage)?;
+
             graph.visit_constraint(resolved, &mut work)?;
             constraints.push(resolved);
         }
     }
+
     Ok(ConstraintDependencies { graph, constraints })
 }
 
@@ -232,11 +234,14 @@ pub fn collect_deferred_dependencies<'a>(
     retained_reads: impl Iterator<Item = FirstInputUse>,
 ) -> Result<ExpressionDependencyGraph<'a>, CompileError> {
     let mut work = Vec::new();
+
     for resolved in checks {
         graph.visit_constraint(resolved, &mut work)?;
     }
+
     for read in retained_reads {
         graph.record_read(read.root, read.site, read.id);
     }
+
     Ok(graph)
 }

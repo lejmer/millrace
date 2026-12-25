@@ -15,10 +15,9 @@ impl Value {
         match value {
             ScalarValue::Boolean(v) => Self::Boolean(v),
             ScalarValue::Integer(v) => Self::number(v, ty),
-            ScalarValue::Ratio {
-                numerator,
-                denominator,
-            } => Self::Rational(Rational::new(numerator, denominator).expect("validated binding")),
+            ScalarValue::Ratio { numerator, denominator } => {
+                Self::Rational(Rational::new(numerator, denominator).expect("validated binding"))
+            }
         }
     }
 
@@ -68,6 +67,7 @@ impl Value {
 
     pub fn binary(self, op: BinaryOperator, other: Self) -> Result<Self, ArithmeticError> {
         use BinaryOperator::{Add, Divide, Greater, Max, Multiply, Subtract};
+
         if let (Self::Integer(a), Self::Integer(b)) = (self, other) {
             let value = match op {
                 Add => a.checked_add(b),
@@ -77,9 +77,12 @@ impl Value {
                 Greater => return Ok(Self::Boolean(a > b)),
                 Divide => return Rational::from(a).checked_div(b.into()).map(Self::Rational),
             };
+
             return value.map(Self::Integer).ok_or(ArithmeticError::Overflow);
         }
+
         let (a, b) = (self.rational(), other.rational());
+
         let value = match op {
             Add => a.checked_add(b)?,
             Subtract => a.checked_sub(b)?,
@@ -88,6 +91,7 @@ impl Value {
             Max => a.max(b),
             Greater => return Ok(Self::Boolean(a > b)),
         };
+
         Ok(Self::Rational(value))
     }
 }

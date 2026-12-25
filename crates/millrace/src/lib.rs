@@ -27,104 +27,96 @@
 //! ```
 
 mod research;
+
 pub use millrace_accounting::{
     LoanPosition, OpeningBalances, OpeningError, PostingError, SettlementOutcome, SettlementStatus,
 };
 pub use millrace_assumption_ir::{
-    AssumptionCatalogue, AssumptionCategory, AssumptionContentIr, AssumptionIr, Comparison,
-    ConstraintIr, ConstraintRole, ConstraintUseIr, ConstraintUses, DuplicateAssumption,
-    DuplicateConstraintUse, PredicateIr,
+    AssumptionCatalogue, AssumptionCategory, AssumptionContentIr, AssumptionIr, Comparison, ConstraintIr,
+    ConstraintRole, ConstraintUseIr, ConstraintUses, DuplicateAssumption, DuplicateConstraintUse, PredicateIr,
 };
-pub use millrace_backend::{
-    Backend, Column, Destination, EvalError, PrepareError, ScratchLayout, Selection, Target,
-};
+pub use millrace_backend::{Backend, Column, Destination, EvalError, PrepareError, ScratchLayout, Selection, Target};
 pub use millrace_compilation::{
     compile_output, compile_outputs, compile_schedule, compile_settlement, lower_to_execution_plan,
-    lower_to_schedule_plan, lower_to_settlement_plan, validate_outputs, validate_schedule,
-    validate_settlement,
+    lower_to_schedule_plan, lower_to_settlement_plan, validate_outputs, validate_schedule, validate_settlement,
 };
 pub use millrace_core::{
-    AccountId, AssumptionId, ClaimId, ColumnId, DeliveryId, ExpressionId, InboxId, InputId,
-    InstanceId, InstrumentId, OccurrenceId, OperationId, RootId,
+    AccountId, AssumptionId, ClaimId, ColumnId, DeliveryId, ExpressionId, InboxId, InputId, InstanceId, InstrumentId,
+    OccurrenceId, OperationId, RootId,
 };
 pub use millrace_diagnostics::{
-    BindingError, CompileError, ConstraintError, Diagnostic, DiagnosticCode, DiagnosticOutcome,
-    DiagnosticSite, InputSite, LedgerError, ObservationError, PremiseError, ScheduleError,
-    SemanticError, SourceFile, SourceMap, SourceRevision, SourceSpan,
+    BindingError, CompileError, ConstraintError, Diagnostic, DiagnosticCode, DiagnosticOutcome, DiagnosticSite,
+    InputSite, LedgerError, ObservationError, PremiseError, ScheduleError, SemanticError, SourceFile, SourceMap,
+    SourceRevision, SourceSpan,
 };
 pub use millrace_execution_ir::{
-    AccountPlan, AccountSlot, AdvanceGuardPlan, AdvancePlan, AdvanceSlot, CheckPlan, ClaimPlan,
-    ClaimSlot, DeliveryPlan, DeliverySlot, ExecutionPlan, InstanceValidationError, MoneyReadPlan,
-    NoticePlan, NoticeSlot, PlanInput, PlanInputSlot, PlanOperand, PlanOperation, PlanOutput,
-    PlanStep, PlanStepId, ReadPlan, ReaderSlot, RequestPlan, RequirementCondition, RequirementPlan,
-    SchedulePlan, SettlementPlan, SettlementTables,
+    AccountPlan, AccountSlot, AdvanceGuardPlan, AdvancePlan, AdvanceSlot, CheckPlan, ClaimPlan, ClaimSlot,
+    DeliveryPlan, DeliverySlot, ExecutionPlan, InstanceValidationError, MoneyReadPlan, NoticePlan, NoticeSlot,
+    PlanInput, PlanInputSlot, PlanOperand, PlanOperation, PlanOutput, PlanStep, PlanStepId, ReadPlan, ReaderSlot,
+    RequestPlan, RequirementCondition, RequirementPlan, SchedulePlan, SettlementPlan, SettlementTables,
 };
 pub use millrace_experiments::{
-    ExperimentDesign, ExperimentError, ExperimentWarning, PairError, PairedRun, Trial,
-    ValidatedExperiment, validate_experiment,
+    ExperimentDesign, ExperimentError, ExperimentWarning, PairError, PairedRun, Trial, ValidatedExperiment,
+    validate_experiment,
 };
 pub use millrace_expression_ir::{BinaryOperator, ExpressionIr, OperandIr};
 pub use millrace_hypotheses::{
-    DecisionCase, MinimalSearch, Observation, PremiseStatus, PremiseTerm, PremiseTest, Region,
-    SearchBudget, SearchError, SubsetOutcome, SupportAnalysis, SupportBranch, analyze_supports,
+    DecisionCase, MinimalSearch, Observation, PremiseStatus, PremiseTerm, PremiseTest, Region, SearchBudget,
+    SearchError, SubsetOutcome, SupportAnalysis, SupportBranch, analyze_supports,
 };
 pub use millrace_model::{
-    DuplicateEventDeclaration, DuplicateExpression, DuplicateInput, DuplicateLedger, DuplicateRoot,
-    ModelBuilder,
+    DuplicateEventDeclaration, DuplicateExpression, DuplicateInput, DuplicateLedger, DuplicateRoot, ModelBuilder,
 };
 pub use millrace_model_ir::{
-    AccountIr, AdvanceGuardIr, AdvanceIr, CheckIr, ClaimIr, DeliveryIr, InboxIr, InputIr, LedgerIr,
-    ModelIr, NoticeIr, OccurrenceIr, ScheduleIr,
+    AccountIr, AdvanceGuardIr, AdvanceIr, CheckIr, ClaimIr, DeliveryIr, InboxIr, InputIr, LedgerIr, ModelIr, NoticeIr,
+    OccurrenceIr, ScheduleIr,
 };
 pub use millrace_numerics::{ArithmeticError, Rational};
 pub use millrace_protocol::{
-    Audience, ComparisonError, ComparisonScratch, Decision, DecisionComparison, InputRead,
-    Observable, OutputColumn, OutputValue, PremiseValue, ProjectionError, RESEARCH_VERSION,
-    RESULT_VERSION, RealisedOperation, ReplayError, ResearchEnvelope, ResearchScope,
-    ResearchSession, ResultProjection, StepValue, project_results,
+    Audience, ComparisonError, ComparisonScratch, Decision, DecisionComparison, InputRead, Observable, OutputColumn,
+    OutputValue, PremiseValue, ProjectionError, RESEARCH_VERSION, RESULT_VERSION, RealisedOperation, ReplayError,
+    ResearchEnvelope, ResearchScope, ResearchSession, ResultProjection, StepValue, project_results,
 };
 pub use millrace_runtime::{
-    ActivationError, BranchPoint, CheckedSettlement, Checkpoint, CheckpointError,
-    CheckpointManifest, CommitDifference, CommittedBatch, Difference, EventBatch, EventQueue,
-    InboxDifference, NumericalBinding, PaymentDecision, PreparedModel, RecipientView,
-    RecordedAttempt, ReplayContext, ReplayRevision, ReplayRun, RunError, SettlementAttempt,
-    SettlementBatch, SettlementInbox, SettlementRun, Simulation, StagedBatch, TraceCommit,
+    ActivationError, BranchPoint, CheckedSettlement, Checkpoint, CheckpointError, CheckpointManifest, CommitDifference,
+    CommittedBatch, Difference, EventBatch, EventQueue, InboxDifference, NumericalBinding, PaymentDecision,
+    PreparedModel, RecipientView, RecordedAttempt, ReplayContext, ReplayRevision, ReplayRun, RunError,
+    SettlementAttempt, SettlementBatch, SettlementInbox, SettlementRun, Simulation, StagedBatch, TraceCommit,
     TraceCursor,
 };
 pub use millrace_storage::{ColumnData, Population, PopulationError};
 pub use millrace_symbolic_analysis::{
-    AffineBound, DerivationRule, DerivationStep, DomainError, OpenReason, OpenThreshold, Relation,
-    ThresholdDerivation, ThresholdDomain, ThresholdError, ThresholdQuery, check_definedness,
-    derive_threshold,
+    AffineBound, DerivationRule, DerivationStep, DomainError, OpenReason, OpenThreshold, Relation, ThresholdDerivation,
+    ThresholdDomain, ThresholdError, ThresholdQuery, check_definedness, derive_threshold,
 };
 pub use millrace_symbols::{
-    AssumptionRef, BindingSource, Currency, EventPayload, EventType, InboxPolicy, InputAccess,
-    InputBinding, InputDomainError, LogicalInstant, NumberDomain, ObservationSource, QuantityType,
-    ScalarValue, Unit, ValueType,
+    AssumptionRef, BindingSource, Currency, EventPayload, EventType, InboxPolicy, InputAccess, InputBinding,
+    InputDomainError, LogicalInstant, NumberDomain, ObservationSource, QuantityType, ScalarValue, Unit, ValueType,
 };
 pub use millrace_type_checker::{
-    Applicability, RequirementResolution, ResolvedCheck, ResolvedConstraint, ResolvedInput,
-    ResolvedRead, ResolvedRequest, ResolvedRequirement, TypedConstraintSelection,
-    ValidatedModelSelection, ValidatedSchedule, ValidatedSettlement, analyze_constraints,
+    Applicability, RequirementResolution, ResolvedCheck, ResolvedConstraint, ResolvedInput, ResolvedRead,
+    ResolvedRequest, ResolvedRequirement, TypedConstraintSelection, ValidatedModelSelection, ValidatedSchedule,
+    ValidatedSettlement, analyze_constraints,
 };
 pub use millrace_value_analysis::{ValueFact, ValueFactTable, analyze_values};
-pub use research::{
-    ResearchAttempt, activate_research, capture_observation, capture_open, compile_research,
-};
+pub use research::{ResearchAttempt, activate_research, capture_observation, capture_open, compile_research};
 
 pub use millrace_vm::BytecodeBackend;
 
 mod activation;
+
 pub use activation::default_inputs;
+
 mod selection;
+
 pub use millrace_compilation::procedure::{ProcedurePlan, compile_routines};
 pub use millrace_expression_ir::routine::{Data, Routines};
 pub use millrace_model_ir::BoundModel;
 pub use millrace_runtime::Cell;
-pub use millrace_vm::procedure::{
-    Cause as ProcedureCause, Failure as ProcedureFailure, Limits, Machine,
-};
+pub use millrace_vm::procedure::{Cause as ProcedureCause, Failure as ProcedureFailure, Limits, Machine};
 pub use selection::{ActivationWorker, ModelProgram, PreparedActivation};
+
 pub mod optimization;
 pub mod study;
+
 pub use selection::data as value_from_cell;

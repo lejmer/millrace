@@ -20,10 +20,15 @@ macro_rules! slot {
 }
 
 slot!(AccountSlot);
+
 slot!(AdvanceSlot);
+
 slot!(ClaimSlot);
+
 slot!(DeliverySlot);
+
 slot!(NoticeSlot);
+
 slot!(ReaderSlot);
 
 #[cfg(test)]
@@ -33,6 +38,7 @@ mod tests {
     #[test]
     fn zero_is_reserved_without_losing_the_first_or_last_row() {
         let limit = u32::MAX as usize;
+
         assert_eq!(AccountSlot::new(0).unwrap().index(), 0);
         assert_eq!(ClaimSlot::new(limit - 1).unwrap().index(), limit - 1);
         assert!(DeliverySlot::new(limit).is_none());

@@ -3,7 +3,5 @@
 mod model;
 mod schedule;
 
-pub use model::{
-    DuplicateExpression, DuplicateInput, DuplicateLedger, DuplicateRoot, ModelBuilder,
-};
+pub use model::{DuplicateExpression, DuplicateInput, DuplicateLedger, DuplicateRoot, ModelBuilder};
 pub use schedule::DuplicateEventDeclaration;

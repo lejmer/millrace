@@ -79,26 +79,29 @@ impl ResultProjection<'_> {
             .instances()
             .get(position)
             .ok_or(ProjectionError::UnknownPosition(position))?;
+
         let plan = self.plan;
+
         let trace = scratch
-            .evaluate(plan, |column| {
-                self.batch.input(column).map(|v| at(v, position))
-            })
+            .evaluate(plan, |column| self.batch.input(column).map(|v| at(v, position)))
             .map_err(ProjectionError::Replay)?;
-        let (mut outputs, mut inputs, mut steps) = previous
-            .map(|d| (d.outputs, d.inputs, d.steps))
-            .unwrap_or_default();
+
+        let (mut outputs, mut inputs, mut steps) = previous.map(|d| (d.outputs, d.inputs, d.steps)).unwrap_or_default();
+
         outputs.clear();
         inputs.clear();
         steps.clear();
         outputs.reserve_exact(plan.outputs().len());
         inputs.reserve_exact(plan.inputs().len());
         steps.reserve_exact(plan.steps().len());
+
         for (output, source) in self.outputs().zip(plan.outputs()) {
             let value = at(output.values, position);
+
             if trace.get(PlanOperand::Result(source.step)) != Some(value) {
                 return Err(ProjectionError::DivergentOutput(output.root));
             }
+
             outputs.push(OutputValue {
                 root: output.root,
                 expression: output.expression,
@@ -106,12 +109,14 @@ impl ResultProjection<'_> {
                 value,
             });
         }
+
         for (i, input) in plan.inputs().iter().enumerate() {
             if let Some(value) = trace.get(PlanOperand::Input(PlanInputSlot(i))) {
                 let column = match input.binding.source {
                     BindingSource::Column(id) => Some(id),
                     BindingSource::Fixed(_) => None,
                 };
+
                 inputs.push(InputRead {
                     input: input.id,
                     assumption: input.assumption,
@@ -121,32 +126,35 @@ impl ResultProjection<'_> {
                 });
             }
         }
+
         let reference = |operand| match operand {
             PlanOperand::Input(slot) => OperandIr::Input(plan.inputs()[slot.index()].id),
             PlanOperand::Result(id) => OperandIr::Expression(plan.steps()[id.index()].source),
         };
+
         for (index, step) in plan.steps().iter().enumerate() {
             let Some(value) = trace.get(PlanOperand::Result(PlanStepId(index))) else {
                 continue;
             };
+
             let operation = match step.operation {
                 PlanOperation::Zero(_) => RealisedOperation::Zero,
                 PlanOperation::One => RealisedOperation::One,
                 PlanOperation::Floor(v) => RealisedOperation::Floor(reference(v)),
-                PlanOperation::Binary { op, left, right } => RealisedOperation::Binary {
-                    op,
-                    left: reference(left),
-                    right: reference(right),
-                },
-                PlanOperation::Branch {
-                    guard,
-                    when_true,
-                    when_false,
-                } => {
+                PlanOperation::Binary { op, left, right } => {
+                    RealisedOperation::Binary { op, left: reference(left), right: reference(right) }
+                }
+                PlanOperation::Branch { guard, when_true, when_false } => {
                     let Some(ScalarValue::Boolean(taken)) = trace.get(guard) else {
                         unreachable!("replayed guard")
                     };
-                    let selected = if taken { when_true } else { when_false };
+
+                    let selected = if taken {
+                        when_true
+                    } else {
+                        when_false
+                    };
+
                     RealisedOperation::Branch {
                         guard: reference(guard),
                         taken,
@@ -154,6 +162,7 @@ impl ResultProjection<'_> {
                     }
                 }
             };
+
             steps.push(StepValue {
                 expression: step.source,
                 operation,
@@ -161,6 +170,7 @@ impl ResultProjection<'_> {
                 value,
             });
         }
+
         Ok(Decision {
             version: self.version(),
             sequence: self.sequence(),

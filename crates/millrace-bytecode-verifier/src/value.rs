@@ -1,8 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use millrace_bytecode::{
-    BytecodeConstants, BytecodeOperand, BytecodeProgram, BytecodeRegister, BytecodeShape,
-};
+use millrace_bytecode::{BytecodeConstants, BytecodeOperand, BytecodeProgram, BytecodeRegister, BytecodeShape};
 use millrace_execution_ir::ExecutionPlan;
 use millrace_numerics::Rational;
 use millrace_symbols::{BindingSource, InputAccess, NumberDomain, ScalarValue, ValueType};
@@ -41,21 +39,26 @@ impl Slot {
         register: BytecodeRegister<T>,
     ) -> Result<Self, Violation> {
         let banks = program.registers();
+
         let bank = match T::DOMAIN {
             Domain::Integer => banks.integers,
             Domain::Rational => banks.rationals,
             Domain::Boolean => banks.booleans,
         };
+
         let vector = register.shape == BytecodeShape::Vector;
-        let count = if vector { bank.vectors } else { bank.scalars };
+
+        let count = if vector {
+            bank.vectors
+        } else {
+            bank.scalars
+        };
+
         if register.index >= count {
             return Err(Violation::RegisterOutOfBounds);
         }
-        Ok(Self {
-            domain: T::DOMAIN,
-            vector,
-            index: register.index,
-        })
+
+        Ok(Self { domain: T::DOMAIN, vector, index: register.index })
     }
 }
 
@@ -100,18 +103,22 @@ impl Value {
         if T::DOMAIN != self.domain() {
             return Err(Violation::WrongDomain);
         }
+
         let actual = match operand {
             BytecodeOperand::Register(register) => {
                 let slot = Slot::checked(program, register)?;
                 let writer = writers.get(&slot).ok_or(Violation::InvalidRead)?;
+
                 Self::Definition(slot, *writer)
             }
             // Equality with the resolved binding proves the column exists
             // and belongs to this operand, even for aliased column IDs.
             BytecodeOperand::Column(column) => Self::Column(T::DOMAIN, column.0 as usize),
-            BytecodeOperand::Constant(index) => T::constant(program.constants(), index as usize)
-                .ok_or(Violation::ConstantOutOfBounds)?,
+            BytecodeOperand::Constant(index) => {
+                T::constant(program.constants(), index as usize).ok_or(Violation::ConstantOutOfBounds)?
+            }
         };
+
         if actual == self {
             Ok(())
         } else if matches!(actual, Self::Definition(..)) || matches!(self, Self::Definition(..)) {
@@ -124,11 +131,13 @@ impl Value {
 
 pub(super) trait Physical: Copy {
     const DOMAIN: Domain;
+
     fn constant(pool: &BytecodeConstants, index: usize) -> Option<Value>;
 }
 
 impl Physical for i64 {
     const DOMAIN: Domain = Domain::Integer;
+
     fn constant(pool: &BytecodeConstants, index: usize) -> Option<Value> {
         pool.integers.get(index).copied().map(Value::Integer)
     }
@@ -136,6 +145,7 @@ impl Physical for i64 {
 
 impl Physical for Rational {
     const DOMAIN: Domain = Domain::Rational;
+
     fn constant(pool: &BytecodeConstants, index: usize) -> Option<Value> {
         pool.rationals.get(index).copied().map(Value::Rational)
     }
@@ -143,6 +153,7 @@ impl Physical for Rational {
 
 impl Physical for bool {
     const DOMAIN: Domain = Domain::Boolean;
+
     fn constant(pool: &BytecodeConstants, index: usize) -> Option<Value> {
         pool.booleans.get(index).copied().map(Value::Boolean)
     }
@@ -150,40 +161,50 @@ impl Physical for bool {
 
 pub(super) fn inputs(plan: &ExecutionPlan) -> Result<Vec<Value>, BytecodeVerificationError> {
     let mut roots = BTreeSet::new();
+
     for output in plan.outputs() {
         if !roots.insert(output.root) {
             return Err(BytecodeVerificationError::DuplicateRoot(output.root));
         }
     }
+
     let mut columns = BTreeMap::new();
     let mut values = Vec::with_capacity(plan.inputs().len());
+
     for input in plan.inputs() {
         let binding = input.binding;
         let invalid = BytecodeVerificationError::InvalidInput(input.id);
+
         if binding.access != InputAccess::Readable || binding.validate().is_err() {
             return Err(invalid);
         }
+
         let domain = Domain::of(binding.ty);
+
         let value = match binding.source {
             BindingSource::Column(id) => {
                 let next = columns.len();
+
                 let (index, ty) = *columns.entry(id).or_insert((next, binding.ty));
+
                 if ty != binding.ty {
                     return Err(invalid);
                 }
+
                 Value::Column(domain, index)
             }
             BindingSource::Fixed(value) => match value {
                 ScalarValue::Integer(n) if domain == Domain::Rational => Value::Rational(n.into()),
                 ScalarValue::Integer(n) => Value::Integer(n),
-                ScalarValue::Ratio {
-                    numerator,
-                    denominator,
-                } => Value::Rational(Rational::new(numerator, denominator).map_err(|_| invalid)?),
+                ScalarValue::Ratio { numerator, denominator } => {
+                    Value::Rational(Rational::new(numerator, denominator).map_err(|_| invalid)?)
+                }
                 ScalarValue::Boolean(b) => Value::Boolean(b),
             },
         };
+
         values.push(value);
     }
+
     Ok(values)
 }

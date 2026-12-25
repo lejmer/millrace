@@ -1,8 +1,6 @@
 use std::collections::BTreeSet;
 
-use millrace_backend::{
-    BatchInputs, Column, Destination, EvalError, OutputColumn, PrepareError, Selection,
-};
+use millrace_backend::{BatchInputs, Column, Destination, EvalError, OutputColumn, PrepareError, Selection};
 use millrace_bytecode::BytecodeRegisters;
 use millrace_core::{ColumnId, InputId, RootId};
 use millrace_execution_ir::{ExecutionPlan, PlanInput};
@@ -39,18 +37,19 @@ fn reserve(banks: &mut BytecodeRegisters, ty: ValueType) -> Result<usize, Prepar
             NumberDomain::Rational => &mut banks.rationals,
         },
     };
+
     let slot = bank.vectors;
+
     bank.vectors = slot.checked_add(1).ok_or(PrepareError::ScratchTooLarge)?;
+
     Ok(slot as usize)
 }
 
 impl<'plan> Layout<'plan> {
-    pub fn new(
-        plan: &'plan ExecutionPlan,
-        mut banks: BytecodeRegisters,
-    ) -> Result<Self, PrepareError> {
+    pub fn new(plan: &'plan ExecutionPlan, mut banks: BytecodeRegisters) -> Result<Self, PrepareError> {
         let mut seen = BTreeSet::new();
         let mut columns = Vec::new();
+
         for input in plan.inputs() {
             if let BindingSource::Column(id) = input.binding.source
                 && seen.insert(id)
@@ -62,20 +61,16 @@ impl<'plan> Layout<'plan> {
                 });
             }
         }
+
         let mut outputs = Vec::with_capacity(plan.outputs().len());
+
         for out in plan.outputs() {
             let ty = plan.steps()[out.step.index()].ty;
-            outputs.push(Output {
-                root: out.root,
-                ty,
-                slot: reserve(&mut banks, ty)?,
-            });
+
+            outputs.push(Output { root: out.root, ty, slot: reserve(&mut banks, ty)? });
         }
-        Ok(Self {
-            banks,
-            columns,
-            outputs,
-        })
+
+        Ok(Self { banks, columns, outputs })
     }
 
     pub fn check(
@@ -85,38 +80,40 @@ impl<'plan> Layout<'plan> {
         capacity: usize,
     ) -> Result<(), EvalError> {
         let lanes = batch.selection.lane_count();
+
         if lanes > capacity {
-            return Err(EvalError::TooManyLanes {
-                requested: lanes,
-                capacity,
-            });
+            return Err(EvalError::TooManyLanes { requested: lanes, capacity });
         }
+
         if batch.columns.len() != self.columns.len() {
             return Err(EvalError::ColumnCount {
                 expected: self.columns.len(),
                 actual: batch.columns.len(),
             });
         }
+
         let rows = batch.instances.len();
+
         for (input, view) in self.columns.iter().zip(batch.columns) {
             let valid = match (input.plan.binding.ty, view.values) {
                 (ValueType::Boolean, Column::Boolean(v)) => v.len() == rows,
                 (ValueType::Quantity(_), Column::Integer(v)) => v.len() == rows,
-                (ValueType::Quantity(q), Column::Rational(v)) => {
-                    q.domain == NumberDomain::Rational && v.len() == rows
-                }
+                (ValueType::Quantity(q), Column::Rational(v)) => q.domain == NumberDomain::Rational && v.len() == rows,
                 _ => false,
             };
+
             if input.id != view.id || !valid {
                 return Err(EvalError::InputLayout { column: input.id });
             }
         }
+
         if outputs.len() != self.outputs.len() {
             return Err(EvalError::OutputCount {
                 expected: self.outputs.len(),
                 actual: outputs.len(),
             });
         }
+
         for (output, view) in self.outputs.iter().zip(outputs) {
             let valid = match (output.ty, &view.values) {
                 (ValueType::Boolean, Destination::Boolean(v)) => v.len() >= lanes,
@@ -128,10 +125,12 @@ impl<'plan> Layout<'plan> {
                 }
                 _ => false,
             };
+
             if output.root != view.root || !valid {
                 return Err(EvalError::OutputLayout { root: output.root });
             }
         }
+
         Ok(())
     }
 
@@ -144,46 +143,48 @@ impl<'plan> Layout<'plan> {
     ) -> (usize, Option<(InputId, InputDomainError)>) {
         let rows = batch.instances.len();
         let count = batch.selection.lane_count();
+
         let mut lanes = match batch.selection {
             Selection::Dense { start, .. } => count.min(rows.saturating_sub(start)),
             Selection::Sparse(indices) => indices.iter().position(|&i| i >= rows).unwrap_or(count),
         };
+
         let mut error = None;
+
         for (input, view) in self.columns.iter().zip(batch.columns) {
             if lanes == 0 {
                 break;
             }
+
             let result = match view.values {
-                Column::Boolean(v) => input.load(batch, lanes, &mut registers.booleans, |i| {
-                    (v[i], ScalarValue::Boolean(v[i]))
-                }),
+                Column::Boolean(v) => {
+                    input.load(batch, lanes, &mut registers.booleans, |i| (v[i], ScalarValue::Boolean(v[i])))
+                }
                 Column::Integer(v) => {
-                    if matches!(input.plan.binding.ty, ValueType::Quantity(q) if q.domain == NumberDomain::Rational)
-                    {
+                    if matches!(input.plan.binding.ty, ValueType::Quantity(q) if q.domain == NumberDomain::Rational) {
                         input.load(batch, lanes, &mut registers.rationals, |i| {
                             (v[i].into(), ScalarValue::Integer(v[i]))
                         })
                     } else {
-                        input.load(batch, lanes, &mut registers.integers, |i| {
-                            (v[i], ScalarValue::Integer(v[i]))
-                        })
+                        input.load(batch, lanes, &mut registers.integers, |i| (v[i], ScalarValue::Integer(v[i])))
                     }
                 }
-                Column::Rational(v) => input.load(batch, lanes, &mut registers.rationals, |i| {
-                    (v[i], as_ratio(v[i]))
-                }),
+                Column::Rational(v) => input.load(batch, lanes, &mut registers.rationals, |i| (v[i], as_ratio(v[i]))),
             };
+
             if let Err((lane, failure)) = result {
                 lanes = lane;
                 error = Some((input.plan.id, failure));
             }
         }
+
         (lanes, error)
     }
 
     pub fn publish(&self, regs: &Registers, outputs: &mut [OutputColumn<'_>], lanes: usize) {
         for (output, view) in self.outputs.iter().zip(outputs) {
             let slot = output.slot;
+
             match &mut view.values {
                 Destination::Integer(v) => publish(&regs.integers, slot, &mut v[..lanes]),
                 Destination::Rational(v) => publish(&regs.rationals, slot, &mut v[..lanes]),
@@ -210,13 +211,13 @@ impl Input<'_> {
     ) -> Result<(), (usize, InputDomainError)> {
         let mut accept = |lane: usize, row: usize| {
             let (value, scalar) = read(row);
-            self.plan
-                .binding
-                .check_value(scalar)
-                .map_err(|reason| (lane, reason))?;
+
+            self.plan.binding.check_value(scalar).map_err(|reason| (lane, reason))?;
             bank.put(self.slot, lane, value);
+
             Ok(())
         };
+
         match batch.selection {
             Selection::Dense { start, .. } => {
                 for lane in 0..lanes {
@@ -229,6 +230,7 @@ impl Input<'_> {
                 }
             }
         }
+
         Ok(())
     }
 }

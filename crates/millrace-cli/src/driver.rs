@@ -13,167 +13,170 @@ use std::{
 
 pub enum Problem {
     Reports(DiagnosticBag),
-    Io { path: PathBuf, error: io::Error },
+    Io {
+        path: PathBuf,
+        error: io::Error,
+    },
     Output(io::Error),
 }
+
 impl From<Issue> for Problem {
     fn from(issue: Issue) -> Self {
         Self::Reports(std::iter::once(issue).collect())
     }
 }
+
 impl From<io::Error> for Problem {
     fn from(error: io::Error) -> Self {
         Self::Output(error)
     }
 }
+
 impl Problem {
     fn file(path: &Path) -> impl FnOnce(io::Error) -> Self + '_ {
-        move |error| Self::Io {
-            path: path.to_owned(),
-            error,
-        }
+        move |error| Self::Io { path: path.to_owned(), error }
     }
 }
+
 pub type Result<T> = std::result::Result<T, Problem>;
+
 pub fn execute(w: &mut Workspace, command: Command, out: &mut impl Write) -> Result<DiagnosticBag> {
     let mut reports = vec![];
+
     match command {
         Command::Study { input, name, steps } => {
             load(w, paths(input))?;
+
             let module = entry(w);
-            let bound = w
-                .study(&module, &name, &|| false)
-                .unwrap()
-                .ok_or_else(|| {
-                    Issue::new(
-                        w.parse(0, &|| false)
-                            .unwrap()
-                            .unwrap()
-                            .tree
-                            .roots()
-                            .next()
-                            .unwrap()
-                            .span(),
-                        IssueKind::Unknown,
-                        name,
-                    )
-                })??;
+
+            let bound = w.study(&module, &name, &|| false).unwrap().ok_or_else(|| {
+                Issue::new(
+                    w.parse(0, &|| false).unwrap().unwrap().tree.roots().next().unwrap().span(),
+                    IssueKind::Unknown,
+                    name,
+                )
+            })??;
+
             let report = millrace::study::run(
                 bound.model(),
                 &bound.study,
                 &backend(),
-                millrace::study::Budget {
-                    steps: steps.get(),
-                    ..Default::default()
-                },
+                millrace::study::Budget { steps: steps.get(), ..Default::default() },
             )?;
+
             crate::study::print(out, bound.model(), &bound.study, &report)?;
             reports.extend(report.diagnostics);
         }
-        Command::Eval {
-            input,
-            name,
-            evidence,
-        } => {
+        Command::Eval { input, name, evidence } => {
             load(w, paths(input))?;
+
             let module = &entry(w);
             let result = w.evaluate_with_evidence(module, &name)?;
+
             writeln!(out, "{name} = {}", result.value)?;
             reports.extend(run::solves(out, &result.solves, evidence)?);
         }
         Command::Fmt { file } => {
             open(w, 0, &file)?;
+
             let parsed = w.parse(0, &|| false).unwrap().unwrap();
+
             out.write_all(format_tree(&parsed.tree).as_bytes())?;
         }
         Command::Verify { package } => {
             let bytes = std::fs::read(&package).map_err(Problem::file(&package))?;
+
             *w = Workspace::load_package(&bytes).map_err(Problem::file(&package))?;
             check(w, out, &mut reports)?;
         }
         Command::Check { files } => {
             load(w, files)?;
+
             check(w, out, &mut reports)?
         }
-        Command::Emit {
-            input,
-            name,
-            output,
-        } => {
+        Command::Emit { input, name, output } => {
             load(w, paths(input))?;
+
             let generated = w.emit_study(&entry(w), &name)?;
+
             if let Some(path) = output {
-                publish(&path, |f| f.write_all(generated.text.as_bytes()))
-                    .map_err(Problem::file(&path))?
+                publish(&path, |f| f.write_all(generated.text.as_bytes())).map_err(Problem::file(&path))?
             } else {
                 out.write_all(generated.text.as_bytes())?
             }
         }
         Command::Package { input, destination } => {
             load(w, paths(input))?;
-            publish(&destination, |file| w.emit_package(file))
-                .map_err(Problem::file(&destination))?
+
+            publish(&destination, |file| w.emit_package(file)).map_err(Problem::file(&destination))?
         }
         Command::Inspect(selection) => reports.extend(select(w, selection, None, false, out)?),
-        Command::Run {
-            selection,
-            bindings,
-            evidence,
-        } => reports.extend(select(w, selection, Some(bindings), evidence, out)?),
+        Command::Run { selection, bindings, evidence } => {
+            reports.extend(select(w, selection, Some(bindings), evidence, out)?)
+        }
     }
+
     out.flush()?;
+
     Ok(reports.into_iter().collect())
 }
+
 fn paths(input: Input) -> impl Iterator<Item = PathBuf> {
     std::iter::once(input.file).chain(input.libraries)
 }
+
 fn open(w: &mut Workspace, file: u32, path: &Path) -> Result<()> {
     let text = std::fs::read_to_string(path).map_err(Problem::file(path))?;
-    let source = SourceSnapshot::new(
-        SourceRevision { file, revision: 0 },
-        path.to_string_lossy().as_ref(),
-        text,
-    )
-    .map_err(|_| Problem::file(path)(io::ErrorKind::FileTooLarge.into()))?;
+
+    let source = SourceSnapshot::new(SourceRevision { file, revision: 0 }, path.to_string_lossy().as_ref(), text)
+        .map_err(|_| Problem::file(path)(io::ErrorKind::FileTooLarge.into()))?;
+
     *w = w.update(source).expect("unique source file id");
+
     Ok(())
 }
+
 fn load(w: &mut Workspace, files: impl IntoIterator<Item = PathBuf>) -> Result<()> {
     let mut errors = vec![];
+
     for (i, p) in files.into_iter().enumerate() {
         let id = i as u32;
+
         open(w, id, &p)?;
+
         let syntax = w.parse(id, &|| false).unwrap().unwrap();
+
         if syntax.diagnostics.has_errors() {
             errors.push(syntax.diagnostics.clone());
         }
     }
+
     if !errors.is_empty() {
         return Err(Problem::Reports(DiagnosticBag::merge(&errors)));
     }
-    *w = w
-        .with_standard_library(u32::MAX)
-        .expect("reserved library id");
+
+    *w = w.with_standard_library(u32::MAX).expect("reserved library id");
+
     let index = w.index(&|| false).unwrap();
+
     if index.diagnostics.has_errors() {
         return Err(Problem::Reports(index.diagnostics.clone()));
     }
+
     Ok(())
 }
-fn publish(
-    path: &Path,
-    write: impl FnOnce(&mut std::fs::File) -> io::Result<()>,
-) -> io::Result<()> {
-    let parent = path
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
+
+fn publish(path: &Path, write: impl FnOnce(&mut std::fs::File) -> io::Result<()>) -> io::Result<()> {
+    let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     let mut stage = tempfile::NamedTempFile::new_in(parent)?;
+
     write(stage.as_file_mut())?;
     stage.as_file().sync_all()?;
     stage.persist_noclobber(path)?;
+
     Ok(())
 }
+
 fn select(
     w: &mut Workspace,
     selection: Selection,
@@ -182,61 +185,53 @@ fn select(
     out: &mut impl Write,
 ) -> Result<Vec<Issue>> {
     load(w, paths(selection.input))?;
+
     let index = w.index(&|| false).unwrap();
     let module = index.module_for(0).expect("entry module indexed");
     let tree = index.tree(module).unwrap();
     let name = selection.model;
+
     let def = index
         .resolve(module, &name)
         .and_then(|s| index.node(&s))
-        .ok_or_else(|| {
-            Issue::new(
-                tree.roots().next().unwrap().span(),
-                IssueKind::Unknown,
-                name.as_str(),
-            )
-        })?;
+        .ok_or_else(|| Issue::new(tree.roots().next().unwrap().span(), IssueKind::Unknown, name.as_str()))?;
+
     let site = def.name().unwrap_or(def).span();
+
     let result = w
         .model(module, &name, &|| false)
         .unwrap()
         .ok_or_else(|| Issue::new(site, IssueKind::TypeMismatch, name))?;
+
     let model = result.as_ref().as_ref().map_err(Clone::clone)?;
-    run::model(
-        model,
-        site,
-        bindings.as_deref(),
-        selection.output.as_deref(),
-        evidence,
-        out,
-    )
+
+    run::model(model, site, bindings.as_deref(), selection.output.as_deref(), evidence, out)
 }
+
 pub(crate) fn backend() -> BytecodeBackend {
-    BytecodeBackend {
-        instruction_limit: 1_000_000,
-    }
+    BytecodeBackend { instruction_limit: 1_000_000 }
 }
+
 fn check(w: &Workspace, out: &mut impl Write, reports: &mut Vec<Issue>) -> Result<()> {
     let bags = w
         .files()
         .map(|(file, _)| w.diagnostics(file, &|| false).unwrap())
         .collect::<Vec<_>>();
+
     let diagnostics = DiagnosticBag::merge(&bags);
+
     if diagnostics.has_errors() {
         return Err(Problem::Reports(diagnostics));
     }
+
     reports.extend(diagnostics.iter().cloned());
-    writeln!(
-        out,
-        "Checked imports, constants, functions, model outputs and studies"
-    )?;
+    writeln!(out, "Checked imports, constants, functions, model outputs and studies")?;
+
     Ok(())
 }
 
 fn entry(w: &Workspace) -> String {
     let index = w.index(&|| false).unwrap();
-    index
-        .module_for(0)
-        .expect("entry module indexed")
-        .to_owned()
+
+    index.module_for(0).expect("entry module indexed").to_owned()
 }

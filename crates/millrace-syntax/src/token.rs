@@ -1,4 +1,5 @@
 use crate::Kind;
+
 /// Exact lexical kind. Contextual premise modifiers remain usable as names.
 /// The grammar singles out the literal one in unit products.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
@@ -132,6 +133,7 @@ pub enum TokenKind {
     Semicolon,
     One,
 }
+
 impl TokenKind {
     pub fn category(self) -> Kind {
         match self {
@@ -143,11 +145,9 @@ impl TokenKind {
             Self::Clock => Kind::Clock,
             Self::Invalid => Kind::Invalid,
             Self::Eof => Kind::Trailing,
-            Self::Identifier
-            | Self::Initial
-            | Self::Institutional
-            | Self::Behavioural
-            | Self::Observation => Kind::Identifier,
+            Self::Identifier | Self::Initial | Self::Institutional | Self::Behavioural | Self::Observation => {
+                Kind::Identifier
+            }
             Self::RangeInclusive
             | Self::Range
             | Self::Dot
@@ -191,19 +191,18 @@ impl TokenKind {
             _ => Kind::Keyword,
         }
     }
+
     pub fn is_identifier(self) -> bool {
         matches!(
             self,
-            Self::Identifier
-                | Self::Initial
-                | Self::Institutional
-                | Self::Behavioural
-                | Self::Observation
+            Self::Identifier | Self::Initial | Self::Institutional | Self::Behavioural | Self::Observation
         )
     }
+
     pub fn is_integer(self) -> bool {
         matches!(self, Self::One | Self::Integer)
     }
+
     pub fn trivia(self) -> bool {
         matches!(self, Self::Space | Self::Comment)
     }

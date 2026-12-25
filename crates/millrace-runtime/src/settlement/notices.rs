@@ -1,8 +1,6 @@
 use millrace_accounting::Ledger;
 use millrace_core::{InboxId, InstanceId};
-use millrace_execution_ir::{
-    AdvanceSlot, DeliveryPlan, NoticePlan, NoticeSlot, RequestPlan, SettlementPlan,
-};
+use millrace_execution_ir::{AdvanceSlot, DeliveryPlan, NoticePlan, NoticeSlot, RequestPlan, SettlementPlan};
 use millrace_symbols::{EventPayload, LogicalInstant};
 
 use super::issued::Issued;
@@ -41,8 +39,7 @@ impl<'plan> Notices<'plan> {
 
     /// Validation guarantees that the rule's policy is this route's recipient.
     pub(super) fn disclosed(&self, slot: NoticeSlot, at: LogicalInstant) -> bool {
-        self.plan.tables().notices[slot.index()].available() <= at
-            && self.issued.contains(slot.index())
+        self.plan.tables().notices[slot.index()].available() <= at && self.issued.contains(slot.index())
     }
 
     /// Borrow the prefix without changing the index. The end must stop just
@@ -53,43 +50,51 @@ impl<'plan> Notices<'plan> {
         let Some(first) = self.first else {
             return (Due::default(), None);
         };
+
         let start = first.index();
+
         if self.plan.tables().notices[start].available() != at {
             return (Due::default(), Some(first));
         }
-        let due = Due {
-            start,
-            end: start + 1,
-            count: 1,
-        };
+
+        let due = Due { start, end: start + 1, count: 1 };
+
         if self.pending == 1 {
             return (due, None);
         }
+
         self.extend_due(due, at)
     }
 
     fn extend_due(&self, mut due: Due, at: LogicalInstant) -> (Due, Option<NoticeSlot>) {
         let routes = &self.plan.tables().notices;
+
         // A full pending suffix with its last route due now has no
         // holes or later instants. Leave reconstruction to the reader.
         if self.pending == routes.len() - due.start {
             if routes[due.end].available() != at {
                 return (due, NoticeSlot::new(due.end));
             }
+
             if routes[routes.len() - 1].available() == at {
                 due.end = routes.len();
                 due.count = self.pending;
+
                 return (due, None);
             }
         }
+
         while due.count < self.pending {
             let index = self.issued.next_from(due.end).expect("pending successor");
+
             if routes[index].available() != at {
                 return (due, NoticeSlot::new(index));
             }
+
             due.end = index + 1;
             due.count += 1;
         }
+
         (due, None)
     }
 
@@ -104,9 +109,11 @@ impl<'plan> Notices<'plan> {
             self.pending -= due.count;
             self.first = next;
         }
+
         if self.plan.notice_capacity() == 0 {
             return;
         }
+
         for payment in paid {
             if let Some(slot) = self.plan.claims()[payment.claim.index()].notice {
                 self.issued.insert(slot.index());
@@ -134,15 +141,12 @@ impl<'plan> Notices<'plan> {
 
     pub(super) fn route(&self, request: &RequestPlan) -> Option<&NoticePlan> {
         let slot = self.plan.claims()[request.claim.index()].notice?;
+
         Some(&self.plan.tables().notices[slot.index()])
     }
 
     #[inline]
-    pub(super) fn delivered<'a>(
-        &'a self,
-        ledger: &'a Ledger<'plan>,
-        due: Due,
-    ) -> SettlementInbox<'a> {
+    pub(super) fn delivered<'a>(&'a self, ledger: &'a Ledger<'plan>, due: Due) -> SettlementInbox<'a> {
         SettlementInbox::conditional(self, ledger, due.start, due.end, due.count)
     }
 
@@ -156,11 +160,14 @@ impl<'plan> Notices<'plan> {
     ) -> SettlementInbox<'a> {
         if due.count == 1 {
             let route = &self.plan.tables().notices[due.start];
+
             if (route.recipient, route.inbox) == (recipient, inbox) {
                 return self.delivered(ledger, due);
             }
+
             return SettlementInbox::external(&[]);
         }
+
         self.inbox_range(ledger, due, recipient, inbox)
     }
 
@@ -174,22 +181,27 @@ impl<'plan> Notices<'plan> {
         let routes = &self.plan.tables().notices[due.start..due.end];
         let key = (recipient, inbox);
         let address = |n: &NoticePlan| (n.recipient, n.inbox);
+
         // One destination is common even for a very wide burst.
         let first = address(&routes[0]);
         let last = address(&routes[routes.len() - 1]);
+
         if key < first || key > last {
             return SettlementInbox::external(&[]);
         }
+
         let start = if key == first {
             due.start
         } else {
             due.start + routes.partition_point(|n| address(n) < key)
         };
+
         let end = if key == last {
             due.end
         } else {
             due.start + routes.partition_point(|n| address(n) <= key)
         };
+
         // All declarations between the endpoints share the instant, but
         // some of the claims may never have paid.
         let remaining = if start == due.start && end == due.end {
@@ -197,14 +209,17 @@ impl<'plan> Notices<'plan> {
         } else {
             let mut cursor = start;
             let mut count = 0;
+
             while cursor < end
                 && let Some(i) = self.issued.next_from(cursor).filter(|&i| i < end)
             {
                 cursor = i + 1;
                 count += 1;
             }
+
             count
         };
+
         SettlementInbox::conditional(self, ledger, start, end, remaining)
     }
 }
@@ -277,28 +292,24 @@ impl Iterator for SettlementInbox<'_> {
         if self.remaining == 0 {
             return None;
         }
+
         self.remaining -= 1;
+
         match &mut self.source {
             Source::External(iter) => iter.next().copied(),
-            Source::Draws(plan, slots) => {
-                Some(plan.advances()[slots.next()?.index()].request_delivery(plan))
-            }
-            Source::Conditional {
-                notices,
-                ledger,
-                cursor,
-                dense,
-            } => {
+            Source::Draws(plan, slots) => Some(plan.advances()[slots.next()?.index()].request_delivery(plan)),
+            Source::Conditional { notices, ledger, cursor, dense } => {
                 let index = if *dense {
                     *cursor
                 } else {
                     notices.issued.next_from(*cursor).expect("counted notice")
                 };
+
                 *cursor = index + 1;
+
                 let route = &notices.plan.tables().notices[index];
-                let occurred = ledger
-                    .settled_at_slot(route.claim)
-                    .expect("issued by a committed payment");
+                let occurred = ledger.settled_at_slot(route.claim).expect("issued by a committed payment");
+
                 Some(notices.message(route, occurred))
             }
         }

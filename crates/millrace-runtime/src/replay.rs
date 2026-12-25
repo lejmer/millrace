@@ -7,8 +7,8 @@ mod observation;
 mod trace;
 
 use crate::{
-    ActivationError, CommittedBatch, PreparedModel, RunError, SettlementAttempt, SettlementBatch,
-    SettlementRun, Simulation,
+    ActivationError, CommittedBatch, PreparedModel, RunError, SettlementAttempt, SettlementBatch, SettlementRun,
+    Simulation,
 };
 use journal::Journal;
 use millrace_accounting::{OpeningBalances, PostingError};
@@ -20,22 +20,25 @@ use std::fmt;
 
 pub use branch::BranchPoint;
 pub use checkpoint::{Checkpoint, CheckpointManifest};
-pub use trace::{
-    CommitDifference, Difference, InboxDifference, PaymentDecision, TraceCommit, TraceCursor,
-};
+pub use trace::{CommitDifference, Difference, InboxDifference, PaymentDecision, TraceCommit, TraceCursor};
 
 #[derive(Debug)]
 pub enum CheckpointError {
     Format(&'static str),
     Incompatible(&'static str),
     Capacity,
-    InvalidEdit { column: ColumnId, row: usize },
+    InvalidEdit {
+        column: ColumnId,
+        row: usize,
+    },
     MissingKernel,
     MissingActivation,
     Setup(RunError),
     Activation(ActivationError),
     Settlement(PostingError),
-    Evidence { sequence: u64 },
+    Evidence {
+        sequence: u64,
+    },
     Io(std::io::Error),
 }
 
@@ -44,11 +47,13 @@ impl From<std::io::Error> for CheckpointError {
         Self::Io(error)
     }
 }
+
 impl fmt::Display for CheckpointError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "checkpoint error {self:?}")
     }
 }
+
 impl std::error::Error for CheckpointError {}
 
 /// Host revision identities cover authored facts beyond the selected plans.
@@ -93,6 +98,7 @@ impl<'a> ReplayContext<'a> {
         if let Some(binding) = kernel {
             observation::validate_binding(opening.plan(), binding)?;
         }
+
         Ok(Self {
             revision,
             opening,
@@ -113,14 +119,13 @@ impl<'a> ReplayContext<'a> {
                     .flat_map(|check| check.reads.iter())
                     .filter(|read| read.source.is_derived())
                     .map(|read| (read.column, ColumnData::Integer(Box::new([0]))));
-                k.model.start_bound(
-                    k.instances.to_vec(),
-                    k.columns.iter().cloned().chain(derived),
-                    k.capacity,
-                )
+
+                k.model
+                    .start_bound(k.instances.to_vec(), k.columns.iter().cloned().chain(derived), k.capacity)
             })
             .transpose()
             .map_err(CheckpointError::Setup)?;
+
         Ok(State {
             independent: 0,
             settlement: SettlementRun::new(self.opening),
@@ -130,11 +135,7 @@ impl<'a> ReplayContext<'a> {
 
     /// The budget covers additional numerical commands and result evidence.
     /// Pure calendar commits consume no journal space.
-    pub fn start(
-        &self,
-        run_id: u64,
-        journal_bytes: usize,
-    ) -> Result<ReplayRun<'a>, CheckpointError> {
+    pub fn start(&self, run_id: u64, journal_bytes: usize) -> Result<ReplayRun<'a>, CheckpointError> {
         Ok(ReplayRun {
             context: *self,
             state: self.initial()?,
@@ -159,59 +160,43 @@ impl<'a> ReplayRun<'a> {
     pub fn settlement(&self) -> &SettlementRun<'a> {
         &self.state.settlement
     }
+
     pub fn simulation(&self) -> Option<&Simulation<'a>> {
         self.state.simulation.as_ref()
     }
+
     pub fn run_id(&self) -> u64 {
         self.run_id
     }
 
     /// Apply and record a host-authorised input edit at this boundary.
-    pub fn edit(
-        &mut self,
-        column: ColumnId,
-        row: usize,
-        value: ScalarValue,
-    ) -> Result<(), CheckpointError> {
-        self.journal.edit(
-            &mut self.state.simulation,
-            self.state.settlement.sequence(),
-            column,
-            row,
-            value,
-        )
+    pub fn edit(&mut self, column: ColumnId, row: usize, value: ScalarValue) -> Result<(), CheckpointError> {
+        self.journal
+            .edit(&mut self.state.simulation, self.state.settlement.sequence(), column, row, value)
     }
 
-    pub fn activate(
-        &mut self,
-        selection: Selection<'_>,
-    ) -> Result<&CommittedBatch, CheckpointError> {
-        let sim = self
-            .state
-            .simulation
-            .as_mut()
-            .ok_or(CheckpointError::MissingKernel)?;
-        self.journal
-            .check_space(self.state.settlement.sequence(), selection)?;
-        let result = sim
-            .activate(selection)
-            .map_err(CheckpointError::Activation)?;
-        self.journal
-            .record(self.state.settlement.sequence(), false, selection, result);
+    pub fn activate(&mut self, selection: Selection<'_>) -> Result<&CommittedBatch, CheckpointError> {
+        let sim = self.state.simulation.as_mut().ok_or(CheckpointError::MissingKernel)?;
+
+        self.journal.check_space(self.state.settlement.sequence(), selection)?;
+
+        let result = sim.activate(selection).map_err(CheckpointError::Activation)?;
+
+        self.journal.record(self.state.settlement.sequence(), false, selection, result);
         self.state.independent += 1;
+
         Ok(result)
     }
 
-    pub fn stage_next(
-        &mut self,
-        through_second: u64,
-    ) -> Result<Option<RecordedAttempt<'_, 'a>>, CheckpointError> {
+    pub fn stage_next(&mut self, through_second: u64) -> Result<Option<RecordedAttempt<'_, 'a>>, CheckpointError> {
         let sequence = self.state.settlement.sequence();
+
         let attempt = self
             .state
             .settlement
             .stage_next(through_second)
             .map_err(CheckpointError::Settlement)?;
+
         Ok(attempt.map(|attempt| RecordedAttempt {
             attempt,
             sequence,
@@ -235,15 +220,11 @@ impl<'run, 'a> RecordedAttempt<'run, 'a> {
     pub fn pending(&self) -> &SettlementAttempt<'run, 'a> {
         &self.attempt
     }
-    pub fn edit(
-        &mut self,
-        column: ColumnId,
-        row: usize,
-        value: ScalarValue,
-    ) -> Result<(), CheckpointError> {
-        self.journal
-            .edit(self.simulation, self.sequence, column, row, value)
+
+    pub fn edit(&mut self, column: ColumnId, row: usize, value: ScalarValue) -> Result<(), CheckpointError> {
+        self.journal.edit(self.simulation, self.sequence, column, row, value)
     }
+
     /// Run any required check. The host cannot commit only the cash half.
     pub fn commit(self) -> Result<SettlementBatch<'run>, CheckpointError> {
         if let Some(check) = self.simulation.as_ref().and_then(|s| s.plan().check())
@@ -251,39 +232,46 @@ impl<'run, 'a> RecordedAttempt<'run, 'a> {
         {
             return Ok(self.commit_observation(amount)?.0);
         }
+
         Ok(self.attempt.commit())
     }
 
-    fn commit_observation(
-        self,
-        amount: i64,
-    ) -> Result<(SettlementBatch<'run>, &'run CommittedBatch), CheckpointError> {
+    fn commit_observation(self, amount: i64) -> Result<(SettlementBatch<'run>, &'run CommittedBatch), CheckpointError> {
         let selection = observation::ROW;
+
         self.journal.check_space(self.sequence, selection)?;
+
         let sim = self.simulation.as_mut().expect("bound checker");
+
         let (batch, result) = observation::publish(self.attempt, sim, amount)?;
+
         self.journal.record(self.sequence, true, selection, result);
+
         Ok((batch, result))
     }
+
     pub fn commit_checked(
         self,
         selection: Selection<'_>,
     ) -> Result<(SettlementBatch<'run>, &'run CommittedBatch), CheckpointError> {
         if let Some(check) = self.simulation.as_ref().and_then(|s| s.plan().check()) {
             let amount = observation::require_trigger(&self.attempt, check, selection)?;
+
             return self.commit_observation(amount);
         }
-        let sim = self
-            .simulation
-            .as_mut()
-            .ok_or(CheckpointError::MissingKernel)?;
+
+        let sim = self.simulation.as_mut().ok_or(CheckpointError::MissingKernel)?;
+
         self.journal.check_space(self.sequence, selection)?;
+
         let (batch, result) = self
             .attempt
             .stage_check(sim, selection)
             .map_err(CheckpointError::Activation)?
             .commit();
+
         self.journal.record(self.sequence, true, selection, result);
+
         Ok((batch, result))
     }
 }

@@ -53,12 +53,12 @@ pub fn emit_bytecode(
 ) -> Result<BytecodeProgram<'_>, BytecodeEmissionError> {
     let bindings = bindings::Bindings::prepare(plan)?;
     let schedule = schedule::schedule_outputs(plan, bindings, instruction_limit)?;
+
     allocate::allocate_registers(plan, schedule)
 }
 
 fn slot(index: usize) -> Result<u32, BytecodeEmissionError> {
-    index
-        .try_into()
-        .map_err(|_| BytecodeEmissionError::SlotOverflow)
+    index.try_into().map_err(|_| BytecodeEmissionError::SlotOverflow)
 }
+
 pub mod procedure;

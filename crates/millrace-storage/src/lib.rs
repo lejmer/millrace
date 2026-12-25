@@ -13,8 +13,6 @@ pub use results::ResultBuffer;
 // layout in place. The allocation probe guards that optimisation.
 fn empty_views<T, U>(mut views: Vec<T>) -> Vec<U> {
     views.clear();
-    views
-        .into_iter()
-        .map(|_| unreachable!("cleared views"))
-        .collect()
+
+    views.into_iter().map(|_| unreachable!("cleared views")).collect()
 }

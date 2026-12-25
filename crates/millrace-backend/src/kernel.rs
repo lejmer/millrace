@@ -31,6 +31,7 @@ pub trait Backend {
 
 pub trait PreparedProgram: Send + Sync {
     fn scratch_layout(&self) -> ScratchLayout;
+
     /// Each worker owns its scratch. It cannot outlive this program or
     /// accidentally use scratch prepared for another revision.
     fn create_worker(&self) -> Box<dyn KernelWorker + '_>;
@@ -39,11 +40,7 @@ pub trait PreparedProgram: Send + Sync {
 pub trait KernelWorker: Send {
     /// Evaluate only selected rows. Write provisional values in selection
     /// order. On error the caller must discard the entire logical attempt.
-    fn evaluate(
-        &mut self,
-        inputs: BatchInputs<'_>,
-        outputs: BatchOutputs<'_, '_>,
-    ) -> Result<(), EvalError>;
+    fn evaluate(&mut self, inputs: BatchInputs<'_>, outputs: BatchOutputs<'_, '_>) -> Result<(), EvalError>;
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -108,22 +105,19 @@ pub enum EvalError {
 
 impl millrace_diagnostics::Diagnostic for EvalError {
     fn sites(&self) -> [Option<millrace_diagnostics::DiagnosticSite>; 2] {
-        use millrace_diagnostics::DiagnosticSite::{
-            Constraint, Expression, Input, Output, Premise,
-        };
+        use millrace_diagnostics::DiagnosticSite::{Constraint, Expression, Input, Output, Premise};
+
         match *self {
-            Self::Requirement {
-                root, reference, ..
-            } => [Some(Constraint(root, reference)), Some(Premise(reference))],
-            Self::Arithmetic {
-                root, expression, ..
-            } => [Some(Expression(expression)), Some(Output(root))],
+            Self::Requirement { root, reference, .. } => [Some(Constraint(root, reference)), Some(Premise(reference))],
+            Self::Arithmetic { root, expression, .. } => [Some(Expression(expression)), Some(Output(root))],
             Self::InvalidInput { input, .. } => [Some(Input(input)), None],
             _ => [None, None],
         }
     }
+
     fn code(&self) -> millrace_diagnostics::DiagnosticCode {
         use millrace_diagnostics::DiagnosticCode;
+
         match self {
             Self::Requirement { .. } => DiagnosticCode::RuntimeRequirementViolated,
             Self::InvalidInput { .. } => DiagnosticCode::InvalidInput,

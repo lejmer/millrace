@@ -1,0 +1,16 @@
+[package]
+name = "rust-style"
+version = "0.0.0"
+edition.workspace = true
+license = "AGPL-3.0-only"
+publish.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+prose-style = { path = "../prose-style" }
+ra_ap_syntax = "0.0.343"
+rayon = "1.11.0"
+tempfile = "3"

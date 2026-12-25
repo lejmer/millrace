@@ -1,42 +1,39 @@
 use millrace_bytecode::procedure::{Code, Instruction as I};
 use millrace_execution_ir::procedure::Step;
+
 pub struct Verified<'a>(Code<'a>);
+
 impl<'a> Verified<'a> {
     pub fn code(&self) -> &Code<'a> {
         &self.0
     }
 }
+
 pub fn verify_procedures(code: Code<'_>) -> Option<Verified<'_>> {
     if code.plan.routines.len() != code.routines.len() {
         return None;
     }
+
     for (f, ops) in code.plan.routines.iter().zip(&code.routines) {
         if f.steps.len() != ops.len() || ops.is_empty() || f.parameters.len() > f.slots.len() {
             return None;
         }
+
         let valid = |i: u32| (i as usize) < f.slots.len();
         let mut loops = Vec::new();
+
         for (pc, ((_, s), op)) in f.steps.iter().zip(ops).enumerate() {
             let jump = |j: u32| pc < (j as usize) && (j as usize) <= ops.len();
+
             let ok = match (s, *op) {
                 (Step::Set(a, _), I::Eval(i))
                 | (Step::Return(a), I::Return(i))
                 | (Step::Assert(a, _), I::Assert(i)) => valid(i) && *a == i as usize,
                 (Step::Jump(a), I::Jump(j)) => jump(j) && *a == j as usize,
-                (Step::Unless(a, b), I::Unless(i, j)) => {
-                    valid(i) && jump(j) && *a == i as usize && *b == j as usize
-                }
-                (
-                    Step::Iterate {
-                        item,
-                        exit,
-                        source,
-                        end,
-                        ..
-                    },
-                    I::Iterate(i, j),
-                ) => {
+                (Step::Unless(a, b), I::Unless(i, j)) => valid(i) && jump(j) && *a == i as usize && *b == j as usize,
+                (Step::Iterate { item, exit, source, end, .. }, I::Iterate(i, j)) => {
                     loops.push((pc, *exit));
+
                     valid(i)
                         && *source < f.slots.len()
                         && end.is_none_or(|e| e < f.slots.len())
@@ -44,18 +41,19 @@ pub fn verify_procedures(code: Code<'_>) -> Option<Verified<'_>> {
                         && *item == i as usize
                         && *exit == j as usize
                 }
-                (Step::Advance(a), I::Advance(i)) => {
-                    loops.pop() == Some((*a, pc + 1)) && *a == i as usize
-                }
+                (Step::Advance(a), I::Advance(i)) => loops.pop() == Some((*a, pc + 1)) && *a == i as usize,
                 _ => false,
             };
+
             if !ok {
                 return None;
             }
         }
+
         if !loops.is_empty() {
             return None;
         }
     }
+
     Some(Verified(code))
 }

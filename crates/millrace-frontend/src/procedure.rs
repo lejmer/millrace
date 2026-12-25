@@ -11,24 +11,26 @@ use millrace_source::SourceSpan;
 use millrace_syntax::Kind as K;
 use millrace_vm::procedure::{Cause, Failure, Limits, Machine};
 use std::sync::Arc;
+
 pub type Procedures = Result<CheckedModule, Issue>;
+
 pub struct CheckedModule {
     pub plan: ProcedurePlan,
     pub warnings: DiagnosticBag,
 }
+
 pub struct Evaluation {
     pub value: Data,
     pub solves: Vec<(SourceSpan, Solution)>,
 }
+
 pub fn warnings(solves: &[(SourceSpan, Solution)]) -> impl Iterator<Item = Issue> + '_ {
-    solves.iter().filter(|(_, s)| s.warning).map(|(site, s)| {
-        Issue::new(
-            *site,
-            E::RankLoss,
-            format!("{} × {}, r = {}", s.shape.0, s.shape.1, s.rank),
-        )
-    })
+    solves
+        .iter()
+        .filter(|(_, s)| s.warning)
+        .map(|(site, s)| Issue::new(*site, E::RankLoss, format!("{} × {}, r = {}", s.shape.0, s.shape.1, s.rank)))
 }
+
 fn failure(f: Failure, site: SourceSpan) -> Issue {
     let code = match f.cause {
         Cause::ConstantCycle => E::Cycle,
@@ -39,61 +41,60 @@ fn failure(f: Failure, site: SourceSpan) -> Issue {
         Cause::MissingPort(_) => E::Missing,
         Cause::Invalid => E::InvalidCall,
     };
+
     let reason = f.site.unwrap_or(site);
+
     if reason.source() != site.source() {
         Issue::new(site, code, "").with_related(reason)
     } else {
         Issue::new(reason, code, "")
     }
 }
+
 fn compile(ir: &Routines, site: SourceSpan) -> Result<ProcedurePlan, Issue> {
     compile_routines(ir).map_err(|e| e.diagnostic(site))
 }
-pub(crate) fn evaluate_group(
-    ir: &Routines,
-    entries: &[usize],
-    site: SourceSpan,
-) -> Result<Vec<Data>, Issue> {
+
+pub(crate) fn evaluate_group(ir: &Routines, entries: &[usize], site: SourceSpan) -> Result<Vec<Data>, Issue> {
     let plan = compile(ir, site)?;
-    let mut vm = Machine::prepare(&plan, Limits::default())
-        .ok_or_else(|| Issue::new(site, E::ResourceLimit, ""))?;
+    let mut vm = Machine::prepare(&plan, Limits::default()).ok_or_else(|| Issue::new(site, E::ResourceLimit, ""))?;
+
     vm.activate(entries, &[]).map_err(|e| failure(e, site))
 }
+
 pub(crate) fn evaluate(ir: &Routines, site: SourceSpan) -> Result<Data, Issue> {
     run(ir, site).map(|result| result.value)
 }
+
 fn run(ir: &Routines, site: SourceSpan) -> Result<Evaluation, Issue> {
     let plan = compile(ir, site)?;
-    let mut vm = Machine::prepare(&plan, Limits::default())
-        .ok_or_else(|| Issue::new(site, E::ResourceLimit, ""))?;
-    let value = vm
-        .evaluate(plan.roots[0].1, &[])
-        .map_err(|e| failure(e, site))?;
-    Ok(Evaluation {
-        value,
-        solves: vm.evidence,
-    })
+    let mut vm = Machine::prepare(&plan, Limits::default()).ok_or_else(|| Issue::new(site, E::ResourceLimit, ""))?;
+    let value = vm.evaluate(plan.roots[0].1, &[]).map_err(|e| failure(e, site))?;
+
+    Ok(Evaluation { value, solves: vm.evidence })
 }
+
 fn check(index: &Index, module: &str) -> Procedures {
     let tree = index.tree(module).expect("indexed module");
     let site = tree.roots().next().unwrap().span();
     let mut roots = vec![];
-    for id in index.modules[module]
-        .visible
-        .values()
-        .filter(|s| &*s.module == module)
-    {
-        let Some(n) = index.node(id) else { continue };
-        if matches!(n.kind(), K::Constant | K::Predicate | K::Function)
-            && n.child(K::GenericList).is_none()
-        {
+
+    for id in index.modules[module].visible.values().filter(|s| &*s.module == module) {
+        let Some(n) = index.node(id) else {
+            continue;
+        };
+
+        if matches!(n.kind(), K::Constant | K::Predicate | K::Function) && n.child(K::GenericList).is_none() {
             roots.push(id.clone())
         }
     }
+
     roots.sort_unstable();
     roots.dedup();
+
     let ir = bind_routines(index, &roots)?;
     let mut constants = vec![];
+
     let plan = compile_with_order(&ir, |i| {
         if let Some(id) = roots.get(i)
             && index.node(id).is_some_and(|n| n.kind() == K::Constant)
@@ -102,12 +103,16 @@ fn check(index: &Index, module: &str) -> Procedures {
         }
     })
     .map_err(|e| e.diagnostic(site))?;
+
     let mut reports = vec![];
+
     if !constants.is_empty() {
-        let mut vm = Machine::prepare(&plan, Limits::default())
-            .ok_or_else(|| Issue::new(site, E::ResourceLimit, ""))?;
+        let mut vm =
+            Machine::prepare(&plan, Limits::default()).ok_or_else(|| Issue::new(site, E::ResourceLimit, ""))?;
+
         vm.check_constants(constants, |i, evidence| {
             let use_site = index.node(&roots[i]).unwrap().name().unwrap().span();
+
             reports.extend(warnings(evidence).map(|w| {
                 if w.span.source() == use_site.source() {
                     w
@@ -118,55 +123,50 @@ fn check(index: &Index, module: &str) -> Procedures {
         })
         .map_err(|(i, e)| failure(e, index.node(&roots[i]).unwrap().name().unwrap().span()))?;
     }
-    Ok(CheckedModule {
-        plan,
-        warnings: reports.into_iter().collect(),
-    })
+
+    Ok(CheckedModule { plan, warnings: reports.into_iter().collect() })
 }
+
 impl Workspace {
-    pub fn procedures(
-        &self,
-        module: &str,
-        c: &dyn Cancellation,
-    ) -> Result<Option<Arc<Procedures>>, Cancelled> {
+    pub fn procedures(&self, module: &str, c: &dyn Cancellation) -> Result<Option<Arc<Procedures>>, Cancelled> {
         let index = self.index(c)?;
+
         if !index.modules.contains_key(module) {
             return Ok(None);
         }
-        let answer = self
-            .procedures
-            .lock()
-            .unwrap()
-            .entry(module.to_owned())
-            .or_default()
-            .clone();
+
+        let answer = self.procedures.lock().unwrap().entry(module.to_owned()).or_default().clone();
+
         answer
             .get(c, |stop| {
                 stop.check()?;
+
                 Ok(check(&index, module))
             })
             .map(Some)
     }
+
     pub fn evaluate(&self, module: &str, name: &str) -> Result<Data, Issue> {
         self.evaluate_with_evidence(module, name).map(|e| e.value)
     }
+
     pub fn evaluate_with_evidence(&self, module: &str, name: &str) -> Result<Evaluation, Issue> {
         let index = self.index(&|| false).unwrap();
         let tree = index.tree(module).expect("indexed module");
         let site = tree.roots().next().unwrap().span();
-        let id = index
-            .resolve(module, name)
-            .ok_or_else(|| Issue::new(site, E::Unknown, name))?;
-        let n = index
-            .node(&id)
-            .ok_or_else(|| Issue::new(site, E::Unknown, name))?;
+        let id = index.resolve(module, name).ok_or_else(|| Issue::new(site, E::Unknown, name))?;
+        let n = index.node(&id).ok_or_else(|| Issue::new(site, E::Unknown, name))?;
+
         if !matches!(n.kind(), K::Constant | K::Predicate | K::Function) {
             return Err(Issue::new(n.significant_span(), E::InvalidCall, name));
         }
+
         let ir = bind_routines(&index, &[id])?;
+
         if ir.roots.is_empty() {
             return Err(Issue::new(n.significant_span(), E::InvalidCall, name));
         }
+
         run(&ir, n.significant_span())
     }
 }

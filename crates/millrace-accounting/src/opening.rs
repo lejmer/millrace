@@ -24,6 +24,7 @@ impl fmt::Display for OpeningError {
         write!(f, "invalid opening balances {self:?}")
     }
 }
+
 impl Error for OpeningError {}
 
 /// One immutable experiment input bound to its exact plan. Runs copy only
@@ -43,33 +44,31 @@ impl<'plan> OpeningBalances<'plan> {
         rows: impl IntoIterator<Item = (AccountId, i64)>,
     ) -> Result<Self, OpeningError> {
         if currency != plan.currency() {
-            return Err(OpeningError::Currency {
-                expected: plan.currency(),
-                actual: currency,
-            });
+            return Err(OpeningError::Currency { expected: plan.currency(), actual: currency });
         }
+
         let mut rows = rows.into_iter();
         let mut amounts = Vec::with_capacity(plan.accounts().len());
+
         for account in plan.accounts() {
             let (id, amount) = rows.next().ok_or(OpeningError::Missing(account.id))?;
+
             if id != account.id {
-                return Err(OpeningError::Unexpected {
-                    expected: account.id,
-                    actual: id,
-                });
+                return Err(OpeningError::Unexpected { expected: account.id, actual: id });
             }
+
             if amount < 0 {
                 return Err(OpeningError::Negative(id));
             }
+
             amounts.push(amount);
         }
+
         if let Some((id, _)) = rows.next() {
             return Err(OpeningError::Extra(id));
         }
-        Ok(Self {
-            plan,
-            amounts: amounts.into_boxed_slice(),
-        })
+
+        Ok(Self { plan, amounts: amounts.into_boxed_slice() })
     }
 
     pub fn plan(&self) -> &'plan SettlementPlan {

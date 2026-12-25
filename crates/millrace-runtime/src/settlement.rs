@@ -1,20 +1,21 @@
-use millrace_accounting::{
-    Ledger, LoanPosition, OpeningBalances, PostingError, Postings, SettlementOutcome,
-};
+use millrace_accounting::{Ledger, LoanPosition, OpeningBalances, PostingError, Postings, SettlementOutcome};
 use millrace_backend::Selection;
 use millrace_core::{AccountId, ClaimId, InboxId, InstanceId};
 use millrace_execution_ir::{DeliveryPlan, NoticeSlot};
 use millrace_symbols::LogicalInstant;
 
 use crate::{
-    ActivationError, CommittedBatch, EventQueue, Simulation, StagedBatch,
-    activation::StagedActivation, queue::visible,
+    ActivationError, CommittedBatch, EventQueue, Simulation, StagedBatch, activation::StagedActivation, queue::visible,
 };
+
 mod draws;
+
 use draws::Draws;
+
 mod issued;
 mod notices;
 mod policy;
+
 pub use notices::SettlementInbox;
 use notices::{Due, Notices};
 
@@ -34,6 +35,7 @@ pub struct SettlementRun<'plan> {
 impl<'plan> SettlementRun<'plan> {
     pub fn new(opening: &OpeningBalances<'plan>) -> Self {
         let plan = opening.plan();
+
         Self {
             ledger: Ledger::new(opening),
             external: EventQueue::new(plan.schedule()),
@@ -62,6 +64,7 @@ impl<'plan> SettlementRun<'plan> {
     pub fn sequence(&self) -> u64 {
         self.records[self.published].sequence
     }
+
     pub fn latest(&self) -> Option<SettlementBatch<'_>> {
         (self.sequence() != 0).then_some(SettlementBatch {
             record: &self.records[self.published],
@@ -69,16 +72,14 @@ impl<'plan> SettlementRun<'plan> {
             ledger: &self.ledger,
         })
     }
+
     #[inline]
     pub fn pending(&self) -> usize {
         self.external.pending()
             + self.conditional.notices.pending
-            + self
-                .conditional
-                .draws
-                .as_ref()
-                .map_or(0, |d| d.pending.len())
+            + self.conditional.draws.as_ref().map_or(0, |d| d.pending.len())
     }
+
     #[inline]
     pub fn next_instant(&self) -> Option<LogicalInstant> {
         self.next_work().map(|(at, _)| at)
@@ -90,9 +91,11 @@ impl<'plan> SettlementRun<'plan> {
     #[inline]
     fn next_work(&self) -> Option<(LogicalInstant, bool)> {
         let external = self.external.next_instant();
+
         if let Some(at) = self.conditional.draws.as_ref().and_then(|d| d.next()) {
             return Some((at, external == Some(at)));
         }
+
         match (external, self.conditional.notices.next_instant()) {
             (Some(at), Some(notice)) if notice < at => Some((notice, false)),
             (Some(at), _) => Some((at, true)),
@@ -103,11 +106,10 @@ impl<'plan> SettlementRun<'plan> {
     /// Privileged pending requests. These are invisible to the lender
     /// until the next logical batch.
     pub fn pending_draws(&self) -> impl Iterator<Item = DeliveryPlan> + '_ {
-        self.conditional.draws.iter().flat_map(|d| {
-            d.pending
-                .iter()
-                .map(|s| d.plan.advances()[s.index()].request_delivery(d.plan))
-        })
+        self.conditional
+            .draws
+            .iter()
+            .flat_map(|d| d.pending.iter().map(|s| d.plan.advances()[s.index()].request_delivery(d.plan)))
     }
 
     pub fn loan(&self, id: ClaimId) -> Option<LoanPosition> {
@@ -123,10 +125,12 @@ impl<'plan> SettlementRun<'plan> {
     pub fn balance(&self, reader: InstanceId, id: AccountId) -> Option<i64> {
         self.ledger.balance(reader, id)
     }
+
     /// Privileged ledger inspection in minor units.
     pub fn outstanding(&self, id: ClaimId) -> Option<i64> {
         self.ledger.outstanding(id)
     }
+
     pub fn settled_at(&self, id: ClaimId) -> Option<LogicalInstant> {
         self.ledger.settled_at(id)
     }
@@ -134,46 +138,43 @@ impl<'plan> SettlementRun<'plan> {
     /// Combine scheduled work and actually issued notices at one instant.
     /// No cursor, ledger row or publication changes on an error or abort.
     #[inline(always)]
-    pub fn stage_next(
-        &mut self,
-        through_second: u64,
-    ) -> Result<Option<SettlementAttempt<'_, 'plan>>, PostingError> {
-        let Some((at, scheduled)) = self
-            .next_work()
-            .filter(|(at, _)| at.second <= through_second)
-        else {
+    pub fn stage_next(&mut self, through_second: u64) -> Result<Option<SettlementAttempt<'_, 'plan>>, PostingError> {
+        let Some((at, scheduled)) = self.next_work().filter(|(at, _)| at.second <= through_second) else {
             return Ok(None);
         };
+
         let sequence = self.sequence() + 1;
         let staged = &mut self.records[self.published ^ 1];
+
         let postings = if let Some(draws) = &mut self.conditional.draws {
             let plan = draws.plan;
+
             draws.stage(at, |rule| {
-                policy::permits(
-                    rule,
-                    plan,
-                    &self.conditional.notices,
-                    self.ledger.balances(),
-                    at,
-                )
+                policy::permits(rule, plan, &self.conditional.notices, self.ledger.balances(), at)
             });
+
             self.ledger.stage_with_draws(at, &draws.pending)?
         } else if scheduled {
             self.ledger.stage(at)?
         } else {
             self.ledger.stage_idle(at)
         };
+
         let external = if scheduled {
             Some(self.external.stage_at(at))
         } else {
             None
         };
+
         staged.external = external.as_ref().map_or(&[], StagedBatch::due);
         staged.instant = at;
         staged.accounts_touched = postings.accounts_touched();
         staged.sequence = sequence;
+
         let (due, next) = self.conditional.notices.stage(at);
+
         staged.due = due;
+
         Ok(Some(SettlementAttempt {
             next,
             postings,
@@ -219,10 +220,7 @@ impl Record<'_> {
         Self {
             sequence: 0,
             accounts_touched: 0,
-            instant: LogicalInstant {
-                second: 0,
-                batch: 0,
-            },
+            instant: LogicalInstant { second: 0, batch: 0 },
             external: &[],
             due: Due::default(),
         }
@@ -240,13 +238,16 @@ impl<'a> SettlementBatch<'a> {
     pub fn sequence(&self) -> u64 {
         self.record.sequence
     }
+
     pub fn instant(&self) -> LogicalInstant {
         self.record.instant
     }
+
     /// Number of distinct balance rows in the committed write set.
     pub fn accounts_touched(&self) -> usize {
         self.record.accounts_touched
     }
+
     /// All external contenders, including those hidden by rank.
     pub fn external_deliveries(&self) -> &'a [DeliveryPlan] {
         self.record.external
@@ -261,19 +262,15 @@ impl<'a> SettlementBatch<'a> {
             .filter_map(|(_, request)| self.issued_notice(request))
     }
 
-    pub(crate) fn issued_notice(
-        &self,
-        paid: &millrace_execution_ir::RequestPlan,
-    ) -> Option<DeliveryPlan> {
+    pub(crate) fn issued_notice(&self, paid: &millrace_execution_ir::RequestPlan) -> Option<DeliveryPlan> {
         let notices = &self.conditional.notices;
+
         Some(notices.message(notices.route(paid)?, self.instant()))
     }
 
     /// Privileged view of all issued notices delivered in this batch.
     pub fn delivered_notices(&self) -> SettlementInbox<'a> {
-        self.conditional
-            .notices
-            .delivered(self.ledger, self.record.due)
+        self.conditional.notices.delivered(self.ledger, self.record.due)
     }
 
     /// Approved and refused requests. A refusal leaves zero principal.
@@ -290,52 +287,52 @@ impl<'a> SettlementBatch<'a> {
 
     /// Privileged requests created at this commit.
     pub fn issued_draws(&self) -> impl Iterator<Item = DeliveryPlan> + '_ {
-        self.conditional.draws.iter().flat_map(|d| {
-            d.pending
-                .iter()
-                .map(|s| d.plan.advances()[s.index()].request_delivery(d.plan))
-        })
+        self.conditional
+            .draws
+            .iter()
+            .flat_map(|d| d.pending.iter().map(|s| d.plan.advances()[s.index()].request_delivery(d.plan)))
     }
 
     /// Privileged trace of requests and their disposition.
     #[inline]
-    pub fn outcomes(
-        &self,
-    ) -> impl ExactSizeIterator<Item = SettlementOutcome> + DoubleEndedIterator + 'a {
+    pub fn outcomes(&self) -> impl ExactSizeIterator<Item = SettlementOutcome> + DoubleEndedIterator + 'a {
         self.ledger.outcomes()
     }
+
     #[inline]
     pub fn inbox(&self, recipient: InstanceId, inbox: InboxId) -> SettlementInbox<'a> {
         self.read_inbox(recipient, inbox, false)
     }
 
     #[inline(always)]
-    fn read_inbox(
-        &self,
-        recipient: InstanceId,
-        inbox: InboxId,
-        staged: bool,
-    ) -> SettlementInbox<'a> {
+    fn read_inbox(&self, recipient: InstanceId, inbox: InboxId, staged: bool) -> SettlementInbox<'a> {
         // All three sources have disjoint ports. Serve an external hit
         // without searching any pending or published draw slots.
         let messages = visible(self.record.external, recipient, inbox);
+
         if !messages.is_empty() {
             return SettlementInbox::external(messages);
         }
+
         if let Some(d) = &self.conditional.draws {
-            let slots = if staged { &d.pending } else { &d.latest };
+            let slots = if staged {
+                &d.pending
+            } else {
+                &d.latest
+            };
+
             if !slots.is_empty()
                 && let Some(view) = d.inbox(slots, recipient, inbox)
             {
                 return view;
             }
         }
+
         if self.record.due.count == 0 {
             return SettlementInbox::external(messages);
         }
-        self.conditional
-            .notices
-            .inbox(self.ledger, self.record.due, recipient, inbox)
+
+        self.conditional.notices.inbox(self.ledger, self.record.due, recipient, inbox)
     }
 }
 
@@ -353,9 +350,11 @@ impl<'run, 'plan> SettlementAttempt<'run, 'plan> {
     pub fn instant(&self) -> LogicalInstant {
         self.staged.instant
     }
+
     pub fn balance(&self, reader: InstanceId, id: AccountId) -> Option<i64> {
         self.postings.balance(reader, id)
     }
+
     #[inline]
     pub fn inbox(&self, recipient: InstanceId, inbox: InboxId) -> SettlementInbox<'_> {
         SettlementBatch {
@@ -369,14 +368,12 @@ impl<'run, 'plan> SettlementAttempt<'run, 'plan> {
     /// Model checks see only the admitted external use at this instant.
     #[inline]
     pub(crate) fn trigger(&self, check: &millrace_execution_ir::CheckPlan) -> Option<i64> {
-        let mail = self
-            .external
-            .as_ref()?
-            .inbox(check.reader, check.inbox)
-            .first()?;
+        let mail = self.external.as_ref()?.inbox(check.reader, check.inbox).first()?;
+
         let millrace_symbols::EventPayload::Money { minor_units, .. } = mail.payload else {
             unreachable!("validated check inbox")
         };
+
         Some(minor_units)
     }
 
@@ -393,10 +390,8 @@ impl<'run, 'plan> SettlementAttempt<'run, 'plan> {
         selection: Selection<'rows>,
     ) -> Result<CheckedSettlement<'run, 'plan, 'check, 'rows>, ActivationError> {
         let check = run.stage(selection)?;
-        Ok(CheckedSettlement {
-            settlement: self,
-            check,
-        })
+
+        Ok(CheckedSettlement { settlement: self, check })
     }
 
     /// Each claim activates at most once. All checks precede publication.
@@ -405,14 +400,19 @@ impl<'run, 'plan> SettlementAttempt<'run, 'plan> {
         self.conditional
             .notices
             .commit(self.staged.due, self.next, self.postings.paid());
+
         let ledger = self.postings.commit();
+
         if let Some(batch) = self.external {
             batch.commit();
         }
+
         if let Some(draws) = &mut self.conditional.draws {
             draws.commit();
         }
+
         *self.published ^= 1;
+
         SettlementBatch {
             conditional: self.conditional,
             record: self.staged,
@@ -434,6 +434,7 @@ impl<'run, 'check> CheckedSettlement<'run, '_, 'check, '_> {
     #[inline]
     pub fn commit(self) -> (SettlementBatch<'run>, &'check CommittedBatch) {
         let result = self.check.commit();
+
         (self.settlement.commit(), result)
     }
 }

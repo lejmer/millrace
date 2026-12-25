@@ -19,49 +19,34 @@ pub fn resolve_input(
     site: InputSite,
     input: InputId,
 ) -> Result<ResolvedInput, CompileError> {
-    let declaration =
-        model
-            .inputs
-            .get(&input)
-            .ok_or(CompileError::UnboundInput { root, site, input })?;
+    let declaration = model
+        .inputs
+        .get(&input)
+        .ok_or(CompileError::UnboundInput { root, site, input })?;
+
     let (binding, assumption) = match *declaration {
         InputIr::Direct(binding) => (binding, None),
         InputIr::Assumption(reference) => {
-            let fail = |reason| CompileError::InvalidPremise {
-                root,
-                site,
-                input,
-                reference,
-                reason,
-            };
-            let AssumptionContentIr::Binding(binding) =
-                resolve_premise(model, reference).map_err(fail)?
-            else {
+            let fail = |reason| CompileError::InvalidPremise { root, site, input, reference, reason };
+
+            let AssumptionContentIr::Binding(binding) = resolve_premise(model, reference).map_err(fail)? else {
                 return Err(fail(PremiseError::ExpectedBinding));
             };
+
             (*binding, Some(reference))
         }
     };
-    Ok(ResolvedInput {
-        id: input,
-        binding,
-        assumption,
-    })
+
+    Ok(ResolvedInput { id: input, binding, assumption })
 }
 
-fn resolve_premise(
-    model: &ModelIr,
-    reference: AssumptionRef,
-) -> Result<&AssumptionContentIr, PremiseError> {
-    let declaration = model
-        .assumptions
-        .get(reference.id)
-        .ok_or(PremiseError::Missing)?;
+fn resolve_premise(model: &ModelIr, reference: AssumptionRef) -> Result<&AssumptionContentIr, PremiseError> {
+    let declaration = model.assumptions.get(reference.id).ok_or(PremiseError::Missing)?;
+
     if declaration.reference.revision != reference.revision {
-        return Err(PremiseError::Stale {
-            available: declaration.reference.revision,
-        });
+        return Err(PremiseError::Stale { available: declaration.reference.revision });
     }
+
     Ok(&declaration.content)
 }
 
@@ -71,20 +56,17 @@ pub struct ResolvedConstraint<'a> {
     pub declaration: &'a ConstraintIr,
 }
 
-pub fn resolve_constraint(
-    model: &ModelIr,
-    usage: ConstraintUseIr,
-) -> Result<ResolvedConstraint<'_>, CompileError> {
+pub fn resolve_constraint(model: &ModelIr, usage: ConstraintUseIr) -> Result<ResolvedConstraint<'_>, CompileError> {
     let fail = |reason| CompileError::Constraint {
         root: usage.root,
         reference: usage.reference,
         reason: ConstraintError::Premise(reason),
     };
-    let AssumptionContentIr::Constraint(declaration) =
-        resolve_premise(model, usage.reference).map_err(fail)?
-    else {
+
+    let AssumptionContentIr::Constraint(declaration) = resolve_premise(model, usage.reference).map_err(fail)? else {
         return Err(fail(PremiseError::ExpectedConstraint));
     };
+
     Ok(ResolvedConstraint { usage, declaration })
 }
 
@@ -101,14 +83,17 @@ impl ResolvedConstraint<'_> {
         let Some(guard) = self.declaration.guard else {
             return Applicability::Active;
         };
+
         if let OperandIr::Input(id) = guard
             && let BindingSource::Fixed(ScalarValue::Boolean(active)) = source(id)
         {
             if active {
                 return Applicability::Active;
             }
+
             return Applicability::Inactive;
         }
+
         Applicability::Guarded(guard)
     }
 }

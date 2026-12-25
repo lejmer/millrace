@@ -1,19 +1,16 @@
 use super::{fund, mandate};
-use millrace::{
-    ActivationError, Column, ColumnId, Diagnostic, EvalError, Rational, ScalarValue, Simulation,
-};
+use millrace::{ActivationError, Column, ColumnId, Diagnostic, EvalError, Rational, ScalarValue, Simulation};
 
 pub fn percent(value: ScalarValue) -> String {
     let (n, d) = match value {
         ScalarValue::Integer(n) => (n, 1),
-        ScalarValue::Ratio {
-            numerator,
-            denominator,
-        } => (numerator, denominator),
+        ScalarValue::Ratio { numerator, denominator } => (numerator, denominator),
         ScalarValue::Boolean(_) => unreachable!("fund fraction"),
     };
+
     let n = i128::from(n) * 100;
     let d = i128::from(d);
+
     if n % d == 0 {
         format!("{}%", n / d)
     } else {
@@ -29,29 +26,24 @@ pub fn fraction(x: Rational) -> ScalarValue {
 }
 
 pub fn describe(run: &Simulation<'_>, failure: ActivationError) -> String {
-    let ActivationError::Evaluation(
-        error @ EvalError::Requirement {
-            row,
-            instance,
-            root,
-            reference,
-            left,
-            right,
-            ..
-        },
-    ) = failure
+    let ActivationError::Evaluation(error @ EvalError::Requirement { row, instance, root, reference, left, right, .. }) =
+        failure
     else {
         return format!("activation failed {failure:?}");
     };
+
     let population = run.population();
+
     let detail = match reference.id {
         mandate::WEIGHTS => {
             let [a, b] = [fund::WEIGHT_A, fund::WEIGHT_B].map(|id| {
                 let Some(Column::Rational(values)) = population.column(ColumnId(id.0)) else {
                     unreachable!("weight column")
                 };
+
                 percent(fraction(values[row]))
             });
+
             format!(
                 "Weight A {a} plus weight B {b} gives {}. The limit is {}.",
                 percent(left),
@@ -59,12 +51,10 @@ pub fn describe(run: &Simulation<'_>, failure: ActivationError) -> String {
             )
         }
         mandate::WEALTH => format!("Initial wealth must be positive. Received {left:?} in öre."),
-        mandate::RETURN => format!(
-            "Simple return on A must exceed -100%. Received {}.",
-            percent(left)
-        ),
+        mandate::RETURN => format!("Simple return on A must exceed -100%. Received {}.", percent(left)),
         _ => format!("{error:?}"),
     };
+
     format!(
         "{} {:?}. Instance {}, output {}, premise {}@{}. {detail} No batch was published.",
         error.code().id(),

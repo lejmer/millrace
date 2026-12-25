@@ -9,10 +9,7 @@ use millrace_type_checker::{ValidatedModelSelection, type_check_selection};
 /// Validate the requested outputs and their transitive dependencies.
 /// Unreachable definitions can remain incomplete. Both arms of a reachable
 /// branch must type-check even when only one arm will run.
-pub fn validate_outputs<'a>(
-    model: &'a ModelIr,
-    roots: &[RootId],
-) -> Result<ValidatedModelSelection<'a>, CompileError> {
+pub fn validate_outputs<'a>(model: &'a ModelIr, roots: &[RootId]) -> Result<ValidatedModelSelection<'a>, CompileError> {
     type_check_selection(collect_expression_dependencies(model, roots)?)
 }
 
@@ -28,14 +25,10 @@ pub fn compile_outputs(model: &ModelIr, roots: &[RootId]) -> Result<ExecutionPla
 
 /// Compile the model's fixed event calendar independently of numerical outputs.
 pub fn compile_schedule(model: &ModelIr) -> Result<SchedulePlan, ScheduleError> {
-    Ok(crate::lower_to_schedule_plan(&crate::validate_schedule(
-        model,
-    )?))
+    Ok(crate::lower_to_schedule_plan(&crate::validate_schedule(model)?))
 }
 
 /// Compile a closed ledger and the calendar that requests its payments.
 pub fn compile_settlement(model: &ModelIr) -> Result<SettlementPlan, LedgerError> {
-    Ok(crate::lower_to_settlement_plan(
-        &crate::validate_settlement(model)?,
-    ))
+    Ok(crate::lower_to_settlement_plan(&crate::validate_settlement(model)?))
 }

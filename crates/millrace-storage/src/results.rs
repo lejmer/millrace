@@ -25,10 +25,13 @@ pub struct ResultBuffer {
 impl ResultBuffer {
     pub fn new(plan: &ExecutionPlan, capacity: usize) -> Option<Self> {
         let mut columns = Vec::with_capacity(plan.outputs().len());
+
         for output in plan.outputs() {
             let ty = plan.steps()[output.step.index()].ty;
+
             columns.push((output.root, ColumnData::zeroed(ty, capacity)?));
         }
+
         Some(Self {
             capacity,
             views: view_scratch(columns.len()),
@@ -53,6 +56,7 @@ impl ResultBuffer {
         if count > self.capacity() {
             return None;
         }
+
         self.columns
             .iter()
             .find(|(key, _)| *key == root)
@@ -61,32 +65,29 @@ impl ResultBuffer {
 
     pub fn columns(&self, count: usize) -> impl ExactSizeIterator<Item = (RootId, Column<'_>)> {
         assert!(count <= self.capacity());
-        self.columns
-            .iter()
-            .map(move |(root, data)| (*root, data.prefix(count)))
+
+        self.columns.iter().map(move |(root, data)| (*root, data.prefix(count)))
     }
 
     /// Lend only the current block. A kernel cannot reach other blocks.
-    pub fn with_block<R>(
-        &mut self,
-        range: Range<usize>,
-        fill: impl FnOnce(BatchOutputs<'_, '_>) -> R,
-    ) -> R {
+    pub fn with_block<R>(&mut self, range: Range<usize>, fill: impl FnOnce(BatchOutputs<'_, '_>) -> R) -> R {
         if let [(root, data)] = self.columns.as_mut_slice() {
-            return fill(&mut [OutputColumn {
-                root: *root,
-                values: data.destination(range),
-            }]);
+            return fill(&mut [OutputColumn { root: *root, values: data.destination(range) }]);
         }
+
         let mut views = std::mem::take(&mut self.views);
+
         for (root, data) in &mut self.columns {
             views.push(OutputColumn {
                 root: *root,
                 values: data.destination(range.clone()),
             });
         }
+
         let result = fill(&mut views);
+
         self.views = empty_views(views);
+
         result
     }
 }

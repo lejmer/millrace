@@ -9,19 +9,20 @@ mod verification;
 
 use millrace::{ExecutionPlan, PlanStepId, compile_outputs};
 use millrace_bytecode::{
-    BytecodeBinary, BytecodeColumnSlot, BytecodeConstants, BytecodeInstruction, BytecodeOperand,
-    BytecodeOutputSlot, BytecodeProgram, BytecodeProgramError, BytecodeRegister, BytecodeRegisters,
-    BytecodeSource,
+    BytecodeBinary, BytecodeColumnSlot, BytecodeConstants, BytecodeInstruction, BytecodeOperand, BytecodeOutputSlot,
+    BytecodeProgram, BytecodeProgramError, BytecodeRegister, BytecodeRegisters, BytecodeSource,
 };
 
 fn fund_plan() -> ExecutionPlan {
     let model = fund::build_model().unwrap();
+
     compile_outputs(model.as_ir(), &fund::OUTPUTS).unwrap()
 }
 
 #[test]
 fn broken_source_references_are_rejected_before_inspection() {
     let plan = fund_plan();
+
     let error = |sources: &[BytecodeSource]| {
         BytecodeProgram::from_parts(
             &plan,
@@ -32,34 +33,24 @@ fn broken_source_references_are_rejected_before_inspection() {
         )
         .unwrap_err()
     };
-    assert_eq!(
-        error(&[]),
-        BytecodeProgramError::SourceCount {
-            instructions: 1,
-            sources: 0
-        }
-    );
+
+    assert_eq!(error(&[]), BytecodeProgramError::SourceCount { instructions: 1, sources: 0 });
+
     let missing_step = PlanStepId(plan.steps().len());
+
     assert_eq!(
-        error(&[BytecodeSource {
-            step: missing_step,
-            demand: BytecodeOutputSlot(0)
-        }]),
-        BytecodeProgramError::MissingStep {
-            instruction: 0,
-            step: missing_step
-        }
+        error(&[BytecodeSource { step: missing_step, demand: BytecodeOutputSlot(0) }]),
+        BytecodeProgramError::MissingStep { instruction: 0, step: missing_step }
     );
+
     let missing_output = BytecodeOutputSlot(plan.outputs().len().try_into().unwrap());
+
     assert_eq!(
         error(&[BytecodeSource {
             step: plan.outputs()[0].step,
             demand: missing_output
         }]),
-        BytecodeProgramError::MissingOutput {
-            instruction: 0,
-            demand: missing_output
-        }
+        BytecodeProgramError::MissingOutput { instruction: 0, demand: missing_output }
     );
 }
 
@@ -92,9 +83,8 @@ fn program<'p>(
             demand: BytecodeOutputSlot(demand),
         })
         .collect();
-    let code = rows
-        .iter()
-        .map(|&(_, _, instruction)| instruction)
-        .collect();
+
+    let code = rows.iter().map(|&(_, _, instruction)| instruction).collect();
+
     BytecodeProgram::from_parts(plan, registers, constants, code, sources).unwrap()
 }

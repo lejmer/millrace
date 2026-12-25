@@ -51,15 +51,8 @@ impl ExpressionIr {
         match self {
             Self::Zero(_) | Self::One => [None; 3],
             Self::Binary { left, right, .. } => [Some(left), Some(right), None],
-            Self::If {
-                guard,
-                when_true,
-                when_false,
-            } => [Some(guard), Some(when_true), Some(when_false)],
-            Self::Floor(value)
-            | Self::Custom {
-                argument: value, ..
-            } => [Some(value), None, None],
+            Self::If { guard, when_true, when_false } => [Some(guard), Some(when_true), Some(when_false)],
+            Self::Floor(value) | Self::Custom { argument: value, .. } => [Some(value), None, None],
         }
         .into_iter()
         .flatten()

@@ -63,4 +63,5 @@ impl fmt::Display for LedgerError {
         write!(f, "invalid ledger {self:?}")
     }
 }
+
 impl Error for LedgerError {}

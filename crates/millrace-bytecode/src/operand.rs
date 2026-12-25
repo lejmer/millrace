@@ -44,8 +44,6 @@ pub struct BytecodeConstants {
 
 impl BytecodeConstants {
     pub fn allocated_bytes(&self) -> usize {
-        size_of_val(self.integers.as_ref())
-            + size_of_val(self.rationals.as_ref())
-            + size_of_val(self.booleans.as_ref())
+        size_of_val(self.integers.as_ref()) + size_of_val(self.rationals.as_ref()) + size_of_val(self.booleans.as_ref())
     }
 }

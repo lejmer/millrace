@@ -31,6 +31,7 @@ impl ConstraintIr {
             PredicateIr::Holds(value) => (value, None),
             PredicateIr::Compare { left, right, .. } => (left, Some(right)),
         };
+
         [self.guard, Some(first), second].into_iter().flatten()
     }
 }
@@ -62,18 +63,23 @@ pub struct ConstraintUses {
 impl ConstraintUses {
     pub fn insert(&mut self, usage: ConstraintUseIr) -> Result<(), DuplicateConstraintUse> {
         let key = (usage.root, usage.reference.id);
+
         let (target, other) = if usage.role == ConstraintRole::Candidate {
             (&mut self.candidates, &self.required)
         } else {
             (&mut self.required, &self.candidates)
         };
+
         if other.contains_key(&key) {
             return Err(DuplicateConstraintUse(key.0, key.1));
         }
+
         let Entry::Vacant(slot) = target.entry(key) else {
             return Err(DuplicateConstraintUse(key.0, key.1));
         };
+
         slot.insert((usage.reference.revision, usage.role));
+
         Ok(())
     }
 
@@ -86,13 +92,13 @@ impl ConstraintUses {
     }
 
     fn range(index: &UseIndex, root: RootId) -> impl Iterator<Item = ConstraintUseIr> + '_ {
-        index
-            .range((root, AssumptionId(0))..=(root, AssumptionId(u64::MAX)))
-            .map(move |(&(_, id), &(revision, role))| ConstraintUseIr {
+        index.range((root, AssumptionId(0))..=(root, AssumptionId(u64::MAX))).map(
+            move |(&(_, id), &(revision, role))| ConstraintUseIr {
                 root,
                 reference: AssumptionRef { id, revision },
                 role,
-            })
+            },
+        )
     }
 
     pub fn has_requirements(&self) -> bool {
@@ -108,4 +114,5 @@ impl fmt::Display for DuplicateConstraintUse {
         write!(f, "duplicate use of {:?} at {:?}", self.1, self.0)
     }
 }
+
 impl std::error::Error for DuplicateConstraintUse {}

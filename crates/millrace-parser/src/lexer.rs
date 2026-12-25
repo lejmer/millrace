@@ -177,41 +177,46 @@ lexicon! {
     [b','] => Comma,
     [b';'] => Semicolon,
 }
+
 fn digits(b: &[u8], mut i: usize, c: &dyn Cancellation) -> Result<usize, Cancelled> {
     while b.get(i).is_some_and(u8::is_ascii_digit) {
         if i & 4095 < 2 {
             c.check()?
         }
+
         i += 1;
+
         if b.get(i) == Some(&b'_') && b.get(i + 1).is_some_and(u8::is_ascii_digit) {
             i += 1
         }
     }
+
     Ok(i)
 }
+
 pub(crate) fn scan(s: &str, start: usize, c: &dyn Cancellation) -> Result<Token, Cancelled> {
     c.check()?;
+
     let b = s.as_bytes();
+
     let Some(&a) = b.get(start) else {
-        return Ok(Token {
-            start,
-            end: start,
-            kind: T::Eof,
-            leading: None,
-        });
+        return Ok(Token { start, end: start, kind: T::Eof, leading: None });
     };
+
     let mut i = start + 1;
+
     let kind = match a {
         b' ' | b'\t' | b'\n' | b'\r' if a != b'\r' || b.get(i) == Some(&b'\n') => {
             while i < b.len()
-                && (matches!(b[i], b' ' | b'\t' | b'\n')
-                    || (b[i] == b'\r' && b.get(i + 1) == Some(&b'\n')))
+                && (matches!(b[i], b' ' | b'\t' | b'\n') || (b[i] == b'\r' && b.get(i + 1) == Some(&b'\n')))
             {
                 if i & 4095 == 0 {
                     c.check()?
                 }
+
                 i += 1
             }
+
             T::Space
         }
         b'/' if b.get(i) == Some(&b'/') => {
@@ -219,8 +224,10 @@ pub(crate) fn scan(s: &str, start: usize, c: &dyn Cancellation) -> Result<Token,
                 if i & 4095 == 0 {
                     c.check()?
                 }
+
                 i += 1
             }
+
             T::Comment
         }
         b'a'..=b'z' | b'A'..=b'Z' => {
@@ -228,18 +235,21 @@ pub(crate) fn scan(s: &str, start: usize, c: &dyn Cancellation) -> Result<Token,
                 if i & 4095 == 0 {
                     c.check()?
                 }
+
                 i += 1
             }
+
             word(&s[start..i])
         }
         b'0'..=b'9' => {
             i = digits(b, start, c)?;
+
             if i == start + 2
                 && b.get(i) == Some(&b':')
-                && b.get(i + 1..i + 3)
-                    .is_some_and(|x| x.iter().all(u8::is_ascii_digit))
+                && b.get(i + 1..i + 3).is_some_and(|x| x.iter().all(u8::is_ascii_digit))
             {
                 i += 3;
+
                 if &s[start..start + 2] < "24" && &s[start + 3..i] < "60" {
                     T::Clock
                 } else {
@@ -247,6 +257,7 @@ pub(crate) fn scan(s: &str, start: usize, c: &dyn Cancellation) -> Result<Token,
                 }
             } else if b.get(i) == Some(&b'.') && b.get(i + 1).is_some_and(u8::is_ascii_digit) {
                 i = digits(b, i + 1, c)?;
+
                 T::Decimal
             } else {
                 if a == b'1' && i == start + 1 {
@@ -259,26 +270,30 @@ pub(crate) fn scan(s: &str, start: usize, c: &dyn Cancellation) -> Result<Token,
         b'"' => {
             let mut valid = true;
             let mut closed = false;
+
             while i < b.len() && b[i] >= 32 {
                 if i & 4095 < 2 {
                     c.check()?
                 }
+
                 let ch = b[i];
+
                 i += 1;
+
                 if ch == b'"' {
                     closed = true;
                     break;
                 }
+
                 if ch == b'\\' {
-                    if b.get(i)
-                        .is_some_and(|x| matches!(x, b'\\' | b'"' | b'n' | b't' | b'r'))
-                    {
+                    if b.get(i).is_some_and(|x| matches!(x, b'\\' | b'"' | b'n' | b't' | b'r')) {
                         i += 1
                     } else {
                         valid = false
                     }
                 }
             }
+
             if closed && valid {
                 T::String
             } else {
@@ -288,24 +303,23 @@ pub(crate) fn scan(s: &str, start: usize, c: &dyn Cancellation) -> Result<Token,
         _ => {
             if let Some((kind, len)) = punctuation(&b[start..]) {
                 i = start + len;
+
                 kind
             } else {
                 i = start + s[start..].chars().next().unwrap().len_utf8();
+
                 T::Invalid
             }
         }
     };
-    Ok(Token {
-        kind,
-        leading: None,
-        start,
-        end: i,
-    })
+
+    Ok(Token { kind, leading: None, start, end: i })
 }
 
 #[cfg(test)]
 mod tests {
     use super::{T, scan};
+
     #[test]
     fn lexical_boundaries() {
         for (k, good, bad) in [
@@ -329,8 +343,10 @@ mod tests {
         ] {
             let complete = |s: &str| {
                 let token = scan(s, 0, &|| false).unwrap();
+
                 token.end == s.len() && token.kind == k
             };
+
             assert!(complete(good), "{good:?}");
             assert!(!complete(bad), "{bad:?}");
         }

@@ -12,4 +12,5 @@ pub use instruction::{BytecodeBinary, BytecodeInstruction, BytecodeOutputSlot};
 pub use operand::{BytecodeColumnSlot, BytecodeConstants, BytecodeOperand};
 pub use program::{BytecodeProgram, BytecodeProgramError, BytecodeSource};
 pub use register::{BytecodeBank, BytecodeRegister, BytecodeRegisters, BytecodeShape};
+
 pub mod procedure;

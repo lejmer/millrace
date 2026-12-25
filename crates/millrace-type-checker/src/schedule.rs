@@ -27,20 +27,18 @@ impl ValidatedSchedule {
 pub fn validate_schedule(model: &ModelIr) -> Result<ValidatedSchedule, ScheduleError> {
     let schedule = &model.schedule;
     let mut deliveries = Vec::with_capacity(schedule.deliveries.len());
+
     for (&id, &delivery) in &schedule.deliveries {
-        let &occurrence = schedule.occurrences.get(&delivery.occurrence).ok_or(
-            ScheduleError::UnknownOccurrence {
-                delivery: id,
-                occurrence: delivery.occurrence,
-            },
-        )?;
+        let &occurrence = schedule
+            .occurrences
+            .get(&delivery.occurrence)
+            .ok_or(ScheduleError::UnknownOccurrence { delivery: id, occurrence: delivery.occurrence })?;
+
         let inbox = schedule
             .inboxes
             .get(&delivery.inbox)
-            .ok_or(ScheduleError::UnknownInbox {
-                delivery: id,
-                inbox: delivery.inbox,
-            })?;
+            .ok_or(ScheduleError::UnknownInbox { delivery: id, inbox: delivery.inbox })?;
+
         if !inbox.sources.contains(&occurrence.source) {
             return Err(ScheduleError::UnauthorisedSource {
                 delivery: id,
@@ -48,7 +46,9 @@ pub fn validate_schedule(model: &ModelIr) -> Result<ValidatedSchedule, ScheduleE
                 source: occurrence.source,
             });
         }
+
         let actual = occurrence.payload.ty();
+
         if actual != inbox.payload {
             return Err(ScheduleError::IncompatiblePayload {
                 delivery: id,
@@ -58,6 +58,7 @@ pub fn validate_schedule(model: &ModelIr) -> Result<ValidatedSchedule, ScheduleE
                 actual,
             });
         }
+
         if delivery.available < occurrence.at {
             return Err(ScheduleError::PrematureDelivery {
                 delivery: id,
@@ -66,21 +67,17 @@ pub fn validate_schedule(model: &ModelIr) -> Result<ValidatedSchedule, ScheduleE
                 available: delivery.available,
             });
         }
+
         match (inbox.policy, delivery.rank) {
             (InboxPolicy::Single | InboxPolicy::Collect, Some(_)) => {
-                return Err(ScheduleError::UnexpectedRank {
-                    delivery: id,
-                    inbox: delivery.inbox,
-                });
+                return Err(ScheduleError::UnexpectedRank { delivery: id, inbox: delivery.inbox });
             }
             (InboxPolicy::FirstByRank, None) => {
-                return Err(ScheduleError::MissingRank {
-                    delivery: id,
-                    inbox: delivery.inbox,
-                });
+                return Err(ScheduleError::MissingRank { delivery: id, inbox: delivery.inbox });
             }
             _ => {}
         }
+
         deliveries.push(ResolvedDelivery {
             id,
             delivery,
@@ -91,28 +88,21 @@ pub fn validate_schedule(model: &ModelIr) -> Result<ValidatedSchedule, ScheduleE
 
     // IDs give reproducible diagnostics and presentation. Equal priorities
     // are errors, even when both contenders have the same value.
-    deliveries.sort_unstable_by_key(|r| {
-        (
-            r.delivery.available,
-            r.recipient,
-            r.delivery.inbox,
-            r.delivery.rank,
-            r.id,
-        )
-    });
+    deliveries.sort_unstable_by_key(|r| (r.delivery.available, r.recipient, r.delivery.inbox, r.delivery.rank, r.id));
+
     for pair in deliveries.windows(2) {
         let (a, b) = (&pair[0], &pair[1]);
+
         if a.delivery.available != b.delivery.available || a.delivery.inbox != b.delivery.inbox {
             continue;
         }
+
         let inbox = a.delivery.inbox;
+
         if a.delivery.rank.is_none() && schedule.inboxes[&inbox].policy == InboxPolicy::Single {
-            return Err(ScheduleError::MultipleDeliveries {
-                inbox,
-                first: a.id,
-                second: b.id,
-            });
+            return Err(ScheduleError::MultipleDeliveries { inbox, first: a.id, second: b.id });
         }
+
         if let Some(rank) = a.delivery.rank
             && Some(rank) == b.delivery.rank
         {
@@ -124,5 +114,6 @@ pub fn validate_schedule(model: &ModelIr) -> Result<ValidatedSchedule, ScheduleE
             });
         }
     }
+
     Ok(ValidatedSchedule { deliveries })
 }

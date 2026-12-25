@@ -2,39 +2,51 @@ use crate::parser::Parser;
 use millrace_diagnostics::ExpectedSyntax;
 use millrace_syntax::Kind as K;
 use millrace_syntax::TokenKind;
+
 impl Parser<'_> {
     pub fn ty(&mut self) {
         self.nested(Self::type_body)
     }
+
     fn type_body(&mut self) {
         self.start(K::Type);
+
         if self.eat(TokenKind::LeftBracket) {
             self.ty();
+
             self.expect(TokenKind::RightBracket)
         } else if self.eat(TokenKind::Func) {
             self.params(false);
             self.expect(TokenKind::Arrow);
+
             self.ty()
         } else {
             self.path();
+
             if self.at(TokenKind::Less) {
                 self.type_args()
             }
+
             if self.eat(TokenKind::LeftBracket) {
                 self.units();
+
                 self.expect(TokenKind::RightBracket)
             }
         }
+
         self.end()
     }
+
     pub fn annotation(&mut self) {
         if self.eat(TokenKind::Colon) {
             self.ty()
         }
     }
+
     pub fn type_args(&mut self) {
         self.start(K::TypeArguments);
         self.expect(TokenKind::Less);
+
         self.list(TokenKind::Greater, false, |p| {
             if p.at(TokenKind::Question) || p.token().is_integer() {
                 p.bump()
@@ -42,93 +54,124 @@ impl Parser<'_> {
                 p.ty()
             }
         });
+
         self.end()
     }
+
     fn units(&mut self) {
         self.start(K::UnitProduct);
+
         loop {
             self.start(K::UnitFactor);
+
             if self.eat(TokenKind::LeftParen) {
                 self.nested(Self::units);
+
                 self.expect(TokenKind::RightParen)
             } else if !self.eat(TokenKind::One) {
                 self.path();
+
                 if self.at(TokenKind::Less) {
                     self.type_args()
                 }
             }
+
             if self.eat(TokenKind::Power) {
                 self.eat(TokenKind::Minus);
+
                 self.expect(TokenKind::Integer)
             }
+
             self.end();
+
             if !self.eat(TokenKind::Star) && !self.eat(TokenKind::Slash) {
                 break;
             }
         }
+
         self.end()
     }
+
     pub fn generics(&mut self) {
         if !self.at(TokenKind::Less) {
             return;
         }
+
         self.start(K::GenericList);
         self.bump();
+
         self.list(TokenKind::Greater, false, |p| {
             p.start(K::Generic);
+
             if p.eat(TokenKind::Const) {
                 p.id();
                 p.expect(TokenKind::Colon);
+
                 p.path()
             } else {
                 p.id();
+
                 if p.eat(TokenKind::Colon) {
                     p.path()
                 }
+
                 if p.eat(TokenKind::Assign) {
                     p.ty()
                 }
             }
+
             p.end()
         });
+
         self.end()
     }
+
     pub fn params(&mut self, defaults: bool) {
         self.start(K::Parameters);
         self.expect(TokenKind::LeftParen);
+
         if !self.at(TokenKind::RightParen) {
             loop {
                 let at = self.cursor;
+
                 self.start(K::Parameter);
                 self.eat(TokenKind::Pos);
                 self.id();
                 self.expect(TokenKind::Colon);
                 self.ty();
+
                 if defaults && self.eat(TokenKind::Assign) {
                     self.expr()
                 }
+
                 self.end();
-                if self.cursor == at
-                    || !self.eat(TokenKind::Comma)
-                    || self.at(TokenKind::RightParen)
-                {
+
+                if self.cursor == at || !self.eat(TokenKind::Comma) || self.at(TokenKind::RightParen) {
                     break;
                 }
             }
         }
+
         self.expect(TokenKind::RightParen);
+
         self.end()
     }
+
     fn clause(&mut self, invariant: bool) {
         self.start(K::Contract);
+
         if invariant || !self.eat(TokenKind::Ensures) {
             self.eat(TokenKind::Static);
+
             self.expect(TokenKind::Requires)
         }
+
         self.expect(TokenKind::LeftParen);
         self.list(TokenKind::RightParen, false, Self::expr);
+
         self.end()
     }
+
     pub fn contracts(&mut self, invariant: bool) {
         loop {
             match self.token() {
@@ -141,57 +184,67 @@ impl Parser<'_> {
                     self.expr();
                     self.expect(TokenKind::RightParen);
                     self.expect(TokenKind::LeftBrace);
-                    if !matches!(
-                        self.token(),
-                        TokenKind::Static | TokenKind::Requires | TokenKind::Ensures
-                    ) {
+
+                    if !matches!(self.token(), TokenKind::Static | TokenKind::Requires | TokenKind::Ensures) {
                         self.missing(ExpectedSyntax::Obligation)
                     }
-                    while matches!(
-                        self.token(),
-                        TokenKind::Static | TokenKind::Requires | TokenKind::Ensures
-                    ) {
+
+                    while matches!(self.token(), TokenKind::Static | TokenKind::Requires | TokenKind::Ensures) {
                         self.clause(false)
                     }
+
                     self.expect(TokenKind::RightBrace);
+
                     self.end()
                 }
                 _ => break,
             }
         }
     }
+
     pub fn fields(&mut self) {
         self.expect(TokenKind::LeftBrace);
+
         if self.at(TokenKind::RightBrace) {
             self.missing(ExpectedSyntax::Field)
         }
+
         while !self.at(TokenKind::RightBrace) && !self.eof() {
             let at = self.cursor;
+
             self.start(K::Field);
             self.id();
             self.expect(TokenKind::Colon);
             self.ty();
             self.expect(TokenKind::Semicolon);
             self.end();
+
             self.progress(at)
         }
+
         self.expect(TokenKind::RightBrace)
     }
+
     pub fn premise(&mut self) {
         self.start(K::Premise);
+
         while self.at(TokenKind::At) {
             self.start(K::Metadata);
             self.bump();
             self.id();
             self.expect(TokenKind::LeftParen);
+
             if self.at(TokenKind::String) || self.token().is_integer() {
                 self.bump()
             } else {
                 self.missing(ExpectedSyntax::MetadataLiteral)
             }
+
             self.expect(TokenKind::RightParen);
+
             self.end()
         }
+
         if matches!(
             self.token(),
             TokenKind::Initial
@@ -202,11 +255,13 @@ impl Parser<'_> {
         ) {
             self.bump()
         }
+
         self.expect(TokenKind::Premise);
         self.id();
         self.expect(TokenKind::Assign);
         self.expr();
         self.expect(TokenKind::Semicolon);
+
         self.end()
     }
 }

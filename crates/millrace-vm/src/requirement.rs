@@ -20,6 +20,7 @@ impl Registers {
         match instruction {
             Op::RequireInteger(_, a, b) => {
                 let bank = &self.integers;
+
                 check(
                     bank,
                     bank.resolve(a, layout, &pool.integers),
@@ -31,6 +32,7 @@ impl Registers {
             }
             Op::RequireRational(_, a, b) => {
                 let bank = &self.rationals;
+
                 check(
                     bank,
                     bank.resolve(a, layout, &pool.rationals),
@@ -45,12 +47,11 @@ impl Registers {
             }
             Op::RequireBoolean(_, a, b) => {
                 let bank = &self.booleans;
+
                 check(
                     bank,
                     bank.resolve(a, layout, &pool.booleans),
-                    b.map_or(Read::Scalar(true), |v| {
-                        bank.resolve(v, layout, &pool.booleans)
-                    }),
+                    b.map_or(Read::Scalar(true), |v| bank.resolve(v, layout, &pool.booleans)),
                     op,
                     active,
                     ScalarValue::Boolean,
@@ -72,6 +73,7 @@ fn check<T: Element + Ord>(
     active.try_each(|lane| {
         let left = bank.at(a, lane);
         let right = bank.at(b, lane);
+
         if op.holds(left, right) {
             Ok(())
         } else {

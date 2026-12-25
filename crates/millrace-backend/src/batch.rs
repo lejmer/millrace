@@ -3,7 +3,10 @@ use millrace_numerics::Rational;
 
 #[derive(Clone, Copy, Debug)]
 pub enum Selection<'a> {
-    Dense { start: usize, count: usize },
+    Dense {
+        start: usize,
+        count: usize,
+    },
     Sparse(&'a [usize]),
 }
 

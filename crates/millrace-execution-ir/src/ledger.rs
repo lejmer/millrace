@@ -1,10 +1,7 @@
 use millrace_core::{AccountId, ClaimId, DeliveryId, InboxId, InstanceId, OccurrenceId};
 use millrace_symbols::{Currency, EventPayload, LogicalInstant};
 
-use crate::{
-    AccountSlot, ClaimSlot, DeliverySlot, NoticeSlot, ReaderSlot, SchedulePlan,
-    schedule::due_prefix,
-};
+use crate::{AccountSlot, ClaimSlot, DeliverySlot, NoticeSlot, ReaderSlot, SchedulePlan, schedule::due_prefix};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct AccountPlan {
@@ -45,10 +42,7 @@ impl NoticePlan {
     }
 
     pub fn available(&self) -> LogicalInstant {
-        LogicalInstant {
-            second: self.second,
-            batch: self.batch,
-        }
+        LogicalInstant { second: self.second, batch: self.batch }
     }
 
     pub fn order_key(&self) -> (LogicalInstant, InstanceId, InboxId, DeliveryId) {
@@ -109,6 +103,7 @@ impl SettlementPlan {
     ) -> Option<Self> {
         let accounts = &tables.accounts;
         let claims = &tables.claims;
+
         if [accounts.len(), claims.len(), schedule.deliveries().len()]
             .into_iter()
             .any(|len| u32::try_from(len).is_err())
@@ -121,7 +116,9 @@ impl SettlementPlan {
         {
             return None;
         }
+
         let mut routes = 0;
+
         for claim in claims {
             if claim.payer == claim.payee
                 || claim.amount_minor <= 0
@@ -130,33 +127,37 @@ impl SettlementPlan {
             {
                 return None;
             }
+
             routes += usize::from(claim.notice.is_some());
         }
+
         // Every route must point back to its own unique slot. Equal counts
         // then rule out orphaned or extra claim references.
         if routes != tables.notices.len() {
             return None;
         }
+
         let mut previous = None;
+
         for (index, notice) in tables.notices.iter().enumerate() {
             let key = notice.order_key();
-            if previous.is_some_and(|p| p >= key)
-                || claims.get(notice.claim.index())?.notice?.index() != index
-            {
+
+            if previous.is_some_and(|p| p >= key) || claims.get(notice.claim.index())?.notice?.index() != index {
                 return None;
             }
+
             previous = Some(key);
         }
-        let (max_requests, max_payments) =
-            validate_requests(&schedule, owner, request_inbox, &tables)?;
+
+        let (max_requests, max_payments) = validate_requests(&schedule, owner, request_inbox, &tables)?;
+
         // Both tables are time ordered. For disjoint windows even a
         // permuted notice route cannot precede the payment that issues it.
         let notices_follow_requests = match (tables.requests.last(), tables.notices.first()) {
-            (Some(last), Some(first)) => {
-                schedule.deliveries()[last.delivery.index()].available < first.available()
-            }
+            (Some(last), Some(first)) => schedule.deliveries()[last.delivery.index()].available < first.available(),
             _ => true,
         };
+
         Some(Self {
             schedule,
             currency,
@@ -172,31 +173,37 @@ impl SettlementPlan {
     pub fn schedule(&self) -> &SchedulePlan {
         &self.schedule
     }
+
     pub fn currency(&self) -> Currency {
         self.currency
     }
+
     pub fn owner(&self) -> InstanceId {
         self.owner
     }
+
     pub fn tables(&self) -> &SettlementTables {
         &self.tables
     }
+
     pub fn accounts(&self) -> &[AccountPlan] {
         &self.tables.accounts
     }
+
     pub fn can_read_balance(&self, reader: InstanceId, slot: AccountSlot) -> bool {
         self.accounts().get(slot.index()).is_some_and(|a| {
-            reader == self.owner()
-                || a.reader
-                    .is_some_and(|s| self.tables.readers[s.index()] == reader)
+            reader == self.owner() || a.reader.is_some_and(|s| self.tables.readers[s.index()] == reader)
         })
     }
+
     pub fn claims(&self) -> &[ClaimPlan] {
         &self.tables.claims
     }
+
     pub fn requests(&self) -> &[RequestPlan] {
         &self.tables.requests
     }
+
     /// Contiguous uses at the current cursor. Probe exponentially so a
     /// small batch never searches the remaining calendar. The hot loop
     /// then reads compact request slots without streaming all deliveries.
@@ -205,19 +212,23 @@ impl SettlementPlan {
         let requests = &self.requests()[cursor..];
         let calendar = self.schedule.deliveries();
         let due = |r: &RequestPlan| calendar[r.delivery.index()].available == at;
+
         if !requests.first().is_some_and(due) {
             return &[];
         }
+
         due_prefix(requests, self.max_requests == 1, due)
     }
 
     pub fn max_requests(&self) -> usize {
         self.max_requests
     }
+
     /// Largest number of distinct claims due at a single instant.
     pub fn max_payments(&self) -> usize {
         self.max_payments
     }
+
     pub fn notice_capacity(&self) -> usize {
         self.tables.notices.len()
     }
@@ -226,18 +237,18 @@ impl SettlementPlan {
     pub fn notices_follow_requests(&self) -> bool {
         self.notices_follow_requests
     }
+
     pub fn account_slot(&self, id: AccountId) -> Option<AccountSlot> {
         self.accounts()
             .binary_search_by_key(&id, |a| a.id)
             .ok()
             .and_then(AccountSlot::new)
     }
+
     pub fn claim_slot(&self, id: ClaimId) -> Option<ClaimSlot> {
-        self.claims()
-            .binary_search_by_key(&id, |c| c.id)
-            .ok()
-            .and_then(ClaimSlot::new)
+        self.claims().binary_search_by_key(&id, |c| c.id).ok().and_then(ClaimSlot::new)
     }
+
     pub fn allocated_bytes(&self) -> usize {
         self.schedule.allocated_bytes()
             + size_of_val(self.accounts())
@@ -261,50 +272,46 @@ fn validate_requests(
     if schedule.inbox_offsets(owner, inbox).len() != tables.requests.len() {
         return None;
     }
-    let mut previous: Option<(
-        LogicalInstant,
-        AccountSlot,
-        Option<u32>,
-        ClaimSlot,
-        DeliveryId,
-    )> = None;
+
+    let mut previous: Option<(LogicalInstant, AccountSlot, Option<u32>, ClaimSlot, DeliveryId)> = None;
     let mut width = 0;
     let mut maximum = 0;
     let mut distinct = 0;
     let mut max_payments = 0;
+
     for r in &tables.requests {
         let c = tables.claims.get(r.claim.index())?;
         let d = schedule.deliveries().get(r.delivery.index())?;
-        if d.recipient != owner
-            || d.inbox != inbox
-            || d.rank.is_some()
-            || d.payload != EventPayload::Claim(c.id)
-        {
+
+        if d.recipient != owner || d.inbox != inbox || d.rank.is_some() || d.payload != EventPayload::Claim(c.id) {
             return None;
         }
+
         let key = (d.available, c.payer, c.priority, r.claim, d.id);
+
         if let Some((at, payer, priority, claim, id)) = previous {
             if (at, payer, priority, claim, id) >= key {
                 return None;
             }
+
             if at != d.available {
                 width = 0;
                 distinct = 0;
-            } else if payer == c.payer
-                && claim != r.claim
-                && (priority.is_none() || priority == c.priority)
-            {
+            } else if payer == c.payer && claim != r.claim && (priority.is_none() || priority == c.priority) {
                 return None;
             }
         }
+
         // Uses of one claim are adjacent within an instant.
         if previous.is_none_or(|(at, _, _, claim, _)| at != d.available || claim != r.claim) {
             distinct += 1;
             max_payments = max_payments.max(distinct);
         }
+
         previous = Some(key);
         width += 1;
         maximum = maximum.max(width);
     }
+
     Some((maximum, max_payments))
 }

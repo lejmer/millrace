@@ -72,14 +72,17 @@ impl PremiseTest {
 
     pub fn status(&self, obs: Observation) -> PremiseStatus {
         use PremiseStatus::*;
+
         match self.guard.value(obs) {
             Some(ScalarValue::Boolean(false)) => return Inapplicable,
             Some(ScalarValue::Boolean(true)) => {}
             _ => return Unknown,
         }
+
         let Some((a, b)) = self.evidence(obs) else {
             return Unknown;
         };
+
         if compare(self.op, a, b) {
             Satisfied
         } else {
@@ -91,13 +94,15 @@ impl PremiseTest {
         if self.guard.value(obs) != Some(ScalarValue::Boolean(true)) {
             return None;
         }
+
         Some((self.left.value(obs)?, self.right.value(obs)?))
     }
 
     pub(super) fn boundary(&self) -> Option<Rational> {
         match (self.left, self.right) {
-            (PremiseTerm::Variable, PremiseTerm::Fixed(v))
-            | (PremiseTerm::Fixed(v), PremiseTerm::Variable) => rational(v).ok(),
+            (PremiseTerm::Variable, PremiseTerm::Fixed(v)) | (PremiseTerm::Fixed(v), PremiseTerm::Variable) => {
+                rational(v).ok()
+            }
             _ => None,
         }
     }
@@ -110,27 +115,25 @@ pub(super) fn tests(
     domain: ThresholdDomain<'_>,
 ) -> Result<Vec<PremiseTest>, SearchError> {
     use PremiseTerm::*;
+
     let selection = proof.selection();
     let graph = selection.dependencies();
-    let typed = analyze_constraints(graph.model_ir(), &[proof.query().root])
-        .map_err(SearchError::Invalid)?;
-    let column = |id| {
-        selection.resolved_inputs()[graph.input_index(id).unwrap()]
-            .binding
-            .source
-    };
+    let typed = analyze_constraints(graph.model_ir(), &[proof.query().root]).map_err(SearchError::Invalid)?;
+    let column = |id| selection.resolved_inputs()[graph.input_index(id).unwrap()].binding.source;
     let x = column(domain.variable);
     let p = column(proof.query().parameter.unwrap());
     let g = column(domain.guard);
     let mut constants = InlineIndex::<ColumnId, _>::default();
+
     for &(col, v) in proof.background() {
         constants.insert(col, v);
     }
-    let mut values = Vec::with_capacity(
-        typed.resolved_inputs().len() + typed.dependencies().definitions().len(),
-    );
+
+    let mut values = Vec::with_capacity(typed.resolved_inputs().len() + typed.dependencies().definitions().len());
+
     for r in typed.resolved_inputs() {
         let b = r.binding;
+
         let known = |v| {
             if b.check_value(v).is_ok() {
                 Fixed(normalise(v, b.ty).unwrap())
@@ -138,6 +141,7 @@ pub(super) fn tests(
                 Unsupported
             }
         };
+
         values.push(match b.source {
             BindingSource::Fixed(v) => known(v),
             s if s == x => Variable,
@@ -146,14 +150,15 @@ pub(super) fn tests(
             BindingSource::Column(c) => constants.get(c).map_or(Unsupported, known),
         });
     }
+
     let index = |operand| match operand {
         OperandIr::Input(id) => typed.dependencies().input_index(id).unwrap(),
-        OperandIr::Expression(id) => {
-            typed.resolved_inputs().len() + typed.dependencies().expression_index(id).unwrap()
-        }
+        OperandIr::Expression(id) => typed.resolved_inputs().len() + typed.dependencies().expression_index(id).unwrap(),
     };
+
     for node in typed.dependencies().definitions() {
         let get = |v| values[index(v)];
+
         let atom = match *node.expression {
             ExpressionIr::Zero(q) => Fixed(normalise(ScalarValue::Integer(0), q.into()).unwrap()),
             ExpressionIr::One => Fixed(scalar(1.into())),
@@ -165,36 +170,43 @@ pub(super) fn tests(
                 (Fixed(a), Fixed(b)) => binary(op, a, b).map_or(Unsupported, Fixed),
                 _ => Unsupported,
             },
-            ExpressionIr::If {
-                guard,
-                when_true,
-                when_false,
-            } => match get(guard) {
-                Fixed(ScalarValue::Boolean(b)) => get(if b { when_true } else { when_false }),
+            ExpressionIr::If { guard, when_true, when_false } => match get(guard) {
+                Fixed(ScalarValue::Boolean(b)) => get(if b {
+                    when_true
+                } else {
+                    when_false
+                }),
                 _ => Unsupported,
             },
             ExpressionIr::Custom { .. } => Unsupported,
         };
+
         values.push(atom);
     }
+
     let get = |v| values[index(v)];
     let truth = Fixed(ScalarValue::Boolean(true));
+
     typed
         .constraints()
         .iter()
         .map(|r| {
             let guard = r.declaration.guard.map_or(truth, get);
+
             let (left, op, right) = match r.declaration.predicate {
                 PredicateIr::Holds(v) => (get(v), Comparison::Equal, truth),
                 PredicateIr::Compare { left, op, right } => (get(left), op, get(right)),
             };
+
             let reference = r.usage.reference;
+
             if matches!(guard, Unsupported)
                 || (!matches!(guard, Fixed(ScalarValue::Boolean(false)))
                     && (matches!(left, Unsupported) || matches!(right, Unsupported)))
             {
                 return Err(SearchError::UnsupportedPredicate(reference));
             }
+
             Ok(PremiseTest {
                 reference,
                 role: r.usage.role,

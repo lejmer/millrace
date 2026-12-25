@@ -9,6 +9,7 @@ pub fn visit_definitions(program: &Routines, mut visit: impl FnMut(usize)) -> Op
         Read(&'a Statement),
         Finish(usize),
     }
+
     fn enqueue<'a>(body: &'a [Statement], pending: &mut Vec<Visit<'a>>) {
         for statement in body.iter().rev() {
             match &statement.action {
@@ -22,15 +23,19 @@ pub fn visit_definitions(program: &Routines, mut visit: impl FnMut(usize)) -> Op
             }
         }
     }
+
     let mut pending = Vec::new();
     let mut state = vec![0u8; program.entries.len()];
+
     for (id, routine) in program.entries.iter().enumerate() {
         if state[id] != 0 {
             continue;
         }
+
         state[id] = 1;
         pending.push(Visit::Finish(id));
         enqueue(&routine.body, &mut pending);
+
         while let Some(step) = pending.pop() {
             match step {
                 Visit::Finish(i) => {
@@ -41,6 +46,7 @@ pub fn visit_definitions(program: &Routines, mut visit: impl FnMut(usize)) -> Op
                     let Action::Set(_, Operation::Constant(i)) = s.action else {
                         unreachable!()
                     };
+
                     match state[i] {
                         2 => continue,
                         1 => return Some(s),
@@ -54,5 +60,6 @@ pub fn visit_definitions(program: &Routines, mut visit: impl FnMut(usize)) -> Op
             }
         }
     }
+
     None
 }

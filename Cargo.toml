@@ -40,6 +40,9 @@ members = [
     "crates/millrace-type-checker",
     "crates/millrace-value-analysis",
     "crates/millrace-vm",
+    "tools/prose-style",
+    "tools/rust-style",
+    "xtask",
 ]
 resolver = "3"
 

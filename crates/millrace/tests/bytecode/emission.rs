@@ -2,14 +2,13 @@ use std::hint::black_box;
 use std::time::Instant;
 
 use millrace::{
-    BinaryOperator, BindingSource, ColumnId, ExecutionPlan, ExpressionId, ExpressionIr,
-    InputAccess, InputBinding, InputId, InputIr, ModelBuilder, OperandIr, PlanOperand,
-    PlanOperation, PlanOutput, PlanStep, PlanStepId, QuantityType, RootId, ScalarValue, Unit,
-    ValueType, compile_outputs,
+    BinaryOperator, BindingSource, ColumnId, ExecutionPlan, ExpressionId, ExpressionIr, InputAccess, InputBinding,
+    InputId, InputIr, ModelBuilder, OperandIr, PlanOperand, PlanOperation, PlanOutput, PlanStep, PlanStepId,
+    QuantityType, RootId, ScalarValue, Unit, ValueType, compile_outputs,
 };
 use millrace_bytecode::BytecodeInstruction::{
-    AddInteger, BeginIf, CopyInteger, DivideRational, Else, EndIf, IntegerToRational,
-    MultiplyInteger, StoreInteger, StoreRational, SubtractInteger,
+    AddInteger, BeginIf, CopyInteger, DivideRational, Else, EndIf, IntegerToRational, MultiplyInteger, StoreInteger,
+    StoreRational, SubtractInteger,
 };
 use millrace_bytecode::{BytecodeOperand, BytecodeOutputSlot, BytecodeShape};
 use millrace_bytecode_emitter::{BytecodeEmissionError, emit_bytecode};
@@ -36,26 +35,30 @@ fn fixed(ty: ValueType, value: ScalarValue) -> InputIr {
 
 fn compile(mut model: ModelBuilder, expressions: &[ExpressionIr], ids: &[u64]) -> ExecutionPlan {
     for (index, &expr) in expressions.iter().enumerate() {
-        model
-            .define_expression(ExpressionId(index as u64 + 1), expr)
-            .unwrap();
+        model.define_expression(ExpressionId(index as u64 + 1), expr).unwrap();
     }
+
     let mut roots = Vec::new();
+
     for (i, &id) in ids.iter().enumerate() {
         let root = RootId(100 + i as u64);
+
         model.declare_output(root, ExpressionId(id)).unwrap();
         roots.push(root);
     }
+
     compile_outputs(model.as_ir(), &roots).unwrap()
 }
 
 fn integer_columns(count: u64) -> ModelBuilder {
     let mut model = ModelBuilder::new();
+
     for i in 1..=count {
         model
             .bind_quantity_column(InputId(i), QuantityType::integer(Unit::Scalar))
             .unwrap();
     }
+
     model
 }
 
@@ -64,6 +67,7 @@ fn guarded_quotient_is_never_hoisted_or_read_from_an_unrelated_arm() {
     // q = x/y. First root uses q on A, second uses q on !B.
     // The third root finally demands q unconditionally.
     let mut model = integer_columns(2);
+
     for id in [3, 4] {
         model
             .declare_input(
@@ -72,6 +76,7 @@ fn guarded_quotient_is_never_hoisted_or_read_from_an_unrelated_arm() {
             )
             .unwrap();
     }
+
     let plan = compile(
         model,
         &[
@@ -90,11 +95,13 @@ fn guarded_quotient_is_never_hoisted_or_read_from_an_unrelated_arm() {
         ],
         &[3, 4, 1, 1],
     );
+
     let verified = verify_bytecode(emit_bytecode(&plan, 64).unwrap()).unwrap();
     let program = verified.program();
     let mut arm = None;
     let mut divisions = Vec::new();
     let mut promotions = Vec::new();
+
     for (&op, &source) in program.instructions().iter().zip(program.sources()) {
         match op {
             BeginIf(_) => arm = Some(true),
@@ -115,7 +122,9 @@ fn guarded_quotient_is_never_hoisted_or_read_from_an_unrelated_arm() {
             _ => {}
         }
     }
+
     assert_eq!(divisions, [(0, Some(true)), (1, Some(false)), (2, None)]);
+
     let stores: Vec<_> = program
         .instructions()
         .iter()
@@ -124,6 +133,7 @@ fn guarded_quotient_is_never_hoisted_or_read_from_an_unrelated_arm() {
             _ => None,
         })
         .collect();
+
     assert_eq!(stores.len(), 4);
     assert_eq!(stores[2].1, stores[3].1);
 }
@@ -141,8 +151,10 @@ fn repeated_operands_do_not_release_a_slot_twice_or_overwrite_a_live_sibling() {
         ],
         &[5],
     );
+
     let verified = verify_bytecode(emit_bytecode(&plan, 6).unwrap()).unwrap();
     let code = verified.program();
+
     let [
         AddInteger(sum),
         MultiplyInteger(square),
@@ -154,6 +166,7 @@ fn repeated_operands_do_not_release_a_slot_twice_or_overwrite_a_live_sibling() {
     else {
         panic!("unexpected schedule")
     };
+
     assert_eq!(square.left, sum.destination.into());
     assert_eq!(square.right, square.left);
     assert_eq!(diff.destination, sum.destination);
@@ -169,12 +182,11 @@ fn repeated_operands_do_not_release_a_slot_twice_or_overwrite_a_live_sibling() {
 #[test]
 fn a_vector_only_in_the_false_arm_widens_both_writes() {
     let mut model = integer_columns(1);
+
     model
-        .declare_input(
-            InputId(2),
-            fixed(ValueType::Boolean, ScalarValue::Boolean(false)),
-        )
+        .declare_input(InputId(2), fixed(ValueType::Boolean, ScalarValue::Boolean(false)))
         .unwrap();
+
     let plan = compile(
         model,
         &[
@@ -187,28 +199,23 @@ fn a_vector_only_in_the_false_arm_widens_both_writes() {
         ],
         &[2],
     );
+
     let verified = verify_bytecode(emit_bytecode(&plan, 7).unwrap()).unwrap();
     let code = verified.program();
+
     let [
         BeginIf(BytecodeOperand::Constant(0)),
-        CopyInteger {
-            destination: zero, ..
-        },
-        CopyInteger {
-            destination: a,
-            value: x,
-        },
+        CopyInteger { destination: zero, .. },
+        CopyInteger { destination: a, value: x },
         Else,
-        CopyInteger {
-            destination: b,
-            value: y,
-        },
+        CopyInteger { destination: b, value: y },
         EndIf,
         StoreInteger { value, .. },
     ] = code.instructions()
     else {
         panic!("expected structured branch")
     };
+
     assert_eq!(zero.shape, BytecodeShape::Scalar);
     assert_eq!(*x, (*zero).into());
     assert_eq!(*y, column(0));
@@ -222,28 +229,20 @@ fn a_vector_only_in_the_false_arm_widens_both_writes() {
 fn repeated_column_and_reduced_literals_share_storage_but_keep_input_identities() {
     let mut model = ModelBuilder::new();
     let ty = QuantityType::rational(Unit::Scalar);
+
     for id in [1, 2] {
         model
-            .declare_input(
-                InputId(id),
-                InputIr::Direct(InputBinding::column(ColumnId(900), ty)),
-            )
+            .declare_input(InputId(id), InputIr::Direct(InputBinding::column(ColumnId(900), ty)))
             .unwrap();
     }
+
     for (id, value) in [
-        (
-            3,
-            ScalarValue::Ratio {
-                numerator: 6,
-                denominator: 3,
-            },
-        ),
+        (3, ScalarValue::Ratio { numerator: 6, denominator: 3 }),
         (4, ScalarValue::Integer(2)),
     ] {
-        model
-            .declare_input(InputId(id), fixed(ty.into(), value))
-            .unwrap();
+        model.declare_input(InputId(id), fixed(ty.into(), value)).unwrap();
     }
+
     let plan = compile(
         model,
         &[
@@ -252,10 +251,13 @@ fn repeated_column_and_reduced_literals_share_storage_but_keep_input_identities(
         ],
         &[1, 2],
     );
+
     let verified = verify_bytecode(emit_bytecode(&plan, 4).unwrap()).unwrap();
     let code = verified.program();
+
     assert_eq!(code.plan().inputs().len(), 4);
     assert_eq!(code.constants().rationals.as_ref(), [Rational::from(2)]);
+
     let [
         millrace_bytecode::BytecodeInstruction::SubtractRational(first),
         StoreRational { .. },
@@ -265,6 +267,7 @@ fn repeated_column_and_reduced_literals_share_storage_but_keep_input_identities(
     else {
         panic!("unexpected binding schedule")
     };
+
     assert_eq!(first.left, column(0));
     assert_eq!(first.right, first.left);
     assert_eq!(second.left, BytecodeOperand::Constant(0));
@@ -275,9 +278,8 @@ fn repeated_column_and_reduced_literals_share_storage_but_keep_input_identities(
 
 #[test]
 fn integer_floor_and_boolean_branch_keep_their_own_banks() {
-    use millrace_bytecode::BytecodeInstruction::{
-        CopyBoolean, GreaterInteger, MaxInteger, StoreBoolean,
-    };
+    use millrace_bytecode::BytecodeInstruction::{CopyBoolean, GreaterInteger, MaxInteger, StoreBoolean};
+
     let plan = compile(
         integer_columns(2),
         &[
@@ -293,32 +295,26 @@ fn integer_floor_and_boolean_branch_keep_their_own_banks() {
         ],
         &[5],
     );
+
     let verified = verify_bytecode(emit_bytecode(&plan, 10).unwrap()).unwrap();
     let program = verified.program();
+
     let [
-        CopyInteger {
-            destination: rounded,
-            ..
-        },
+        CopyInteger { destination: rounded, .. },
         MaxInteger(max),
         GreaterInteger(guard),
         BeginIf(condition),
         GreaterInteger(inner),
-        CopyBoolean {
-            destination: a,
-            value: x,
-        },
+        CopyBoolean { destination: a, value: x },
         Else,
-        CopyBoolean {
-            destination: b,
-            value: y,
-        },
+        CopyBoolean { destination: b, value: y },
         EndIf,
         StoreBoolean { value, .. },
     ] = program.instructions()
     else {
         panic!("expected integer operations followed by a Boolean merge")
     };
+
     assert_eq!(max.left, (*rounded).into());
     assert_eq!(guard.left, max.destination.into());
     assert_eq!(*condition, guard.destination.into());
@@ -340,12 +336,10 @@ fn incompatible_physical_result_is_an_emission_error() {
             operation: PlanOperation::Zero(QuantityType::integer(Unit::Scalar)),
             ty: ValueType::Boolean,
         }]),
-        Box::new([PlanOutput {
-            root: RootId(99),
-            step: PlanStepId(0),
-        }]),
+        Box::new([PlanOutput { root: RootId(99), step: PlanStepId(0) }]),
     )
     .unwrap();
+
     assert!(matches!(
         emit_bytecode(&bad, 2),
         Err(BytecodeEmissionError::InvalidSignature(_))
@@ -355,11 +349,13 @@ fn incompatible_physical_result_is_an_emission_error() {
 // Direct plans isolate the emitter from model construction and semantic analysis.
 pub(super) fn chain(depth: usize, branch: bool) -> ExecutionPlan {
     let ty = QuantityType::rational(Unit::Scalar).into();
+
     let mut steps = vec![PlanStep {
         source: ExpressionId(1),
         operation: PlanOperation::One,
         ty,
     }];
+
     if branch {
         steps.push(PlanStep {
             source: ExpressionId(2),
@@ -371,9 +367,12 @@ pub(super) fn chain(depth: usize, branch: bool) -> ExecutionPlan {
             ty: ValueType::Boolean,
         });
     }
+
     let mut prev = PlanStepId(0);
+
     for i in 0..depth {
         let input = PlanOperand::Result(prev);
+
         let operation = if branch {
             PlanOperation::Branch {
                 guard: PlanOperand::Result(PlanStepId(1)),
@@ -381,26 +380,17 @@ pub(super) fn chain(depth: usize, branch: bool) -> ExecutionPlan {
                 when_false: input,
             }
         } else {
-            PlanOperation::Binary {
-                op: BinaryOperator::Max,
-                left: input,
-                right: input,
-            }
+            PlanOperation::Binary { op: BinaryOperator::Max, left: input, right: input }
         };
+
         prev = PlanStepId(steps.len());
-        steps.push(PlanStep {
-            source: ExpressionId(i as u64 + 3),
-            operation,
-            ty,
-        });
+        steps.push(PlanStep { source: ExpressionId(i as u64 + 3), operation, ty });
     }
+
     ExecutionPlan::from_parts(
         Box::new([]),
         steps.into_boxed_slice(),
-        Box::new([PlanOutput {
-            root: RootId(9),
-            step: prev,
-        }]),
+        Box::new([PlanOutput { root: RootId(9), step: prev }]),
     )
     .unwrap()
 }
@@ -410,6 +400,7 @@ fn deep_shared_chain_uses_two_scalar_slots_and_no_recursive_descent() {
     let plan = chain(20_000, false);
     let verified = verify_bytecode(emit_bytecode(&plan, 20_002).unwrap()).unwrap();
     let code = verified.program();
+
     assert_eq!(code.instructions().len(), 20_002);
     assert_eq!(code.registers().rationals.scalars, 2);
     assert_eq!(code.registers().rationals.vectors, 0);
@@ -418,6 +409,7 @@ fn deep_shared_chain_uses_two_scalar_slots_and_no_recursive_descent() {
 #[test]
 fn budget_bounds_expansion_of_nested_shared_arms() {
     let plan = chain(64, true);
+
     assert!(matches!(
         emit_bytecode(&plan, 512),
         Err(BytecodeEmissionError::InstructionLimit { limit: 512, .. })
@@ -431,6 +423,7 @@ fn measure_emission() {
     let small = chain(100, false);
     let large = chain(10_000, false);
     let guarded = chain(64, true);
+
     for (label, plan, limit, reps) in [
         ("fund", &fund, 1024, 10_000),
         ("chain 100", &small, 102, 2_000),
@@ -438,6 +431,7 @@ fn measure_emission() {
         ("guarded limit", &guarded, 512, 500),
     ] {
         let first = emit_bytecode(plan, limit);
+
         if let Ok(code) = &first {
             println!(
                 "{label}: {} instructions, {} bytes, {:?}",
@@ -446,25 +440,30 @@ fn measure_emission() {
                 code.registers()
             );
         } else {
-            assert!(matches!(
-                first,
-                Err(BytecodeEmissionError::InstructionLimit { .. })
-            ));
+            assert!(matches!(first, Err(BytecodeEmissionError::InstructionLimit { .. })));
         }
+
         let run = |n| {
             let start = Instant::now();
+
             for _ in 0..n {
                 let result = emit_bytecode(black_box(plan), limit);
+
                 assert_eq!(result.is_ok(), first.is_ok());
                 drop(black_box(result));
             }
+
             start.elapsed().as_secs_f64() * 1e9 / f64::from(n)
         };
+
         run(reps / 10);
+
         let mut samples = [0.; 7];
+
         for value in &mut samples {
             *value = run(reps);
         }
+
         samples.sort_by(f64::total_cmp);
         println!("{label} ns/call {samples:.1?}");
     }

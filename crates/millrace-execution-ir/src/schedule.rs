@@ -24,6 +24,7 @@ impl DeliveryPlan {
         if group.first().is_some_and(|d| d.rank.is_some()) {
             return &group[..1];
         }
+
         group
     }
 
@@ -47,19 +48,28 @@ impl SchedulePlan {
         if deliveries.iter().any(|d| d.occurred > d.available) {
             return None;
         }
+
         let mut ids: Vec<_> = deliveries.iter().map(|d| d.id).collect();
+
         ids.sort_unstable();
+
         if ids.windows(2).any(|p| p[0] == p[1]) {
             return None;
         }
+
         drop(ids);
+
         let mut serial = true;
+
         for pair in deliveries.windows(2) {
             let (a, b) = (&pair[0], &pair[1]);
+
             serial &= a.available != b.available;
+
             if a.group() > b.group() {
                 return None;
             }
+
             if a.group() == b.group() {
                 match (a.rank, b.rank) {
                     (None, None) if a.id < b.id => {}
@@ -68,16 +78,21 @@ impl SchedulePlan {
                 }
             }
         }
+
         // Each inbox's visible deliveries in calendar order. Equal-time
         // ranks have already been checked, so only the first can be visible.
         let mut by_inbox = Vec::with_capacity(deliveries.len());
         let mut start = 0;
+
         for group in deliveries.chunk_by(|a, b| a.group() == b.group()) {
             let count = DeliveryPlan::admitted(group).len();
+
             by_inbox.extend(start..start + count);
             start += group.len();
         }
+
         by_inbox.sort_unstable_by_key(|&i| (deliveries[i].recipient, deliveries[i].inbox, i));
+
         Some(Self {
             deliveries,
             by_inbox: by_inbox.into_boxed_slice(),
@@ -89,9 +104,11 @@ impl SchedulePlan {
     #[inline]
     pub fn batch_from(&self, cursor: usize) -> &[DeliveryPlan] {
         let rows = &self.deliveries[cursor..];
+
         let Some(first) = rows.first() else {
             return &[];
         };
+
         due_prefix(rows, self.serial, |d| d.available == first.available)
     }
 
@@ -105,6 +122,7 @@ impl SchedulePlan {
         let address = |&i: &usize| (self.deliveries[i].recipient, self.deliveries[i].inbox);
         let start = self.by_inbox.partition_point(|i| address(i) < key);
         let end = self.by_inbox.partition_point(|i| address(i) <= key);
+
         &self.by_inbox[start..end]
     }
 
@@ -120,14 +138,19 @@ pub(crate) fn due_prefix<T>(rows: &[T], serial: bool, due: impl Fn(&T) -> bool) 
     if serial {
         return &rows[..1];
     }
+
     let mut end = 1;
+
     while end < rows.len() {
         let limit = end.saturating_mul(2).min(rows.len());
+
         if !due(&rows[limit - 1]) {
             end += rows[end..limit - 1].partition_point(due);
             break;
         }
+
         end = limit;
     }
+
     &rows[..end]
 }

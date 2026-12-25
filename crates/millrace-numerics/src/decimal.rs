@@ -13,16 +13,19 @@ impl Rational {
         let mut digit = false;
         let mut places = 0;
         let mut zeros = 0;
+
         // Removing decimal trailing zeros leaves a factor of 2 or 5 in
         // every remaining denominator place. At most 62 places and 19
         // integer digits can survive reduction to signed 64-bit components.
         let mut digits = [b'0'; 81];
         let mut len = 0usize;
+
         for b in text.bytes().skip(usize::from(negative)) {
             match b {
                 b'0'..=b'9' => {
                     digit = true;
                     places += i64::from(fractional);
+
                     if b == b'0' {
                         if len != 0 {
                             zeros += 1;
@@ -42,60 +45,78 @@ impl Rational {
                 _ => return None,
             }
         }
+
         if !digit {
             return None;
         }
+
         if len == 0 {
             return Some(0.into());
         }
+
         let power = scale.checked_add(zeros as i64 - places)?;
+
         if !(-62..=18).contains(&power) {
             return None;
         }
+
         let significant = &digits[..len];
+
         // Ordinary literals need no heap storage.
         if (len <= 18 || len == 19 && power >= 0) && power >= -18 {
             let mut n = 0i64;
+
             for &d in significant {
                 n = n.checked_mul(10)?.checked_sub(i64::from(d - b'0'))?;
             }
-            let n = if negative { n } else { n.checked_neg()? };
+
+            let n = if negative {
+                n
+            } else {
+                n.checked_neg()?
+            };
+
             let k = 10i64.pow(power.unsigned_abs() as u32);
+
             if power >= 0 {
                 return Some(n.checked_mul(k)?.into());
             }
+
             return Self::new(n, k).ok();
         }
+
         let n = BigInt::parse_bytes(significant, 10)?;
+
         let q = BigRational::new(
-            if negative { -n } else { n },
+            if negative {
+                -n
+            } else {
+                n
+            },
             BigInt::from(10).pow(u32::try_from(-power).ok()?),
         );
+
         Self::new(q.numer().to_i64()?, q.denom().to_i64()?).ok()
     }
 }
+
 #[cfg(test)]
 mod tests {
     use crate::Rational as Q;
+
     #[test]
     fn exact_decimals_reduce_before_checking_storage() {
-        assert_eq!(
-            Q::from_decimal("-9_223_372_036_854_775_808", 0),
-            Some(i64::MIN.into())
-        );
+        assert_eq!(Q::from_decimal("-9_223_372_036_854_775_808", 0), Some(i64::MIN.into()));
         assert_eq!(Q::from_decimal("25.30", 2), Some(2530.into()));
+
         assert_eq!(
             Q::from_decimal("0.0000000000000000005", 0),
             Q::new(1, 2_000_000_000_000_000_000).ok()
         );
-        assert_eq!(
-            Q::from_decimal("922337203685477580.8", 0),
-            Q::new(4611686018427387904, 5).ok()
-        );
-        assert_eq!(
-            Q::from_decimal("100000000000000000000000000000", -29),
-            Some(1.into())
-        );
+
+        assert_eq!(Q::from_decimal("922337203685477580.8", 0), Q::new(4611686018427387904, 5).ok());
+        assert_eq!(Q::from_decimal("100000000000000000000000000000", -29), Some(1.into()));
+
         for bad in [
             "",
             "-",

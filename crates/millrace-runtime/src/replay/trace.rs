@@ -49,6 +49,7 @@ impl<'a, 'history> TraceCursor<'a, 'history> {
             rows: Vec::new(),
         }
     }
+
     pub(super) fn into_state(self) -> State<'a> {
         self.state
     }
@@ -56,31 +57,24 @@ impl<'a, 'history> TraceCursor<'a, 'history> {
     pub fn next_commit(&mut self) -> Result<Option<TraceCommit<'_>>, CheckpointError> {
         let state = &mut self.state;
         let seq = state.settlement.sequence();
-        let action = self.commands.action(
-            seq,
-            self.end,
-            &mut state.simulation,
-            self.capacity,
-            &mut self.rows,
-        )?;
+
+        let action = self
+            .commands
+            .action(seq, self.end, &mut state.simulation, self.capacity, &mut self.rows)?;
+
         let selection = |dense: Option<(usize, usize)>| match dense {
             Some((start, count)) => Selection::Dense { start, count },
             None => Selection::Sparse(&self.rows),
         };
+
         let (settlement, numerical) = match action {
             Action::End => return Ok(None),
-            Action::Numerical {
-                joint: false,
-                dense,
-            } => {
-                let sim = state
-                    .simulation
-                    .as_mut()
-                    .ok_or(CheckpointError::MissingKernel)?;
-                let result = sim
-                    .activate(selection(dense))
-                    .map_err(CheckpointError::Activation)?;
+            Action::Numerical { joint: false, dense } => {
+                let sim = state.simulation.as_mut().ok_or(CheckpointError::MissingKernel)?;
+                let result = sim.activate(selection(dense)).map_err(CheckpointError::Activation)?;
+
                 state.independent += 1;
+
                 (None, Some(result))
             }
             Action::Settlement | Action::Numerical { joint: true, .. } => {
@@ -89,15 +83,16 @@ impl<'a, 'history> TraceCursor<'a, 'history> {
                     .stage_next(u64::MAX)
                     .map_err(CheckpointError::Settlement)?
                     .ok_or(CheckpointError::Format("missing batch"))?;
+
                 let check = self.plan.and_then(ExecutionPlan::check);
+
                 if let Action::Numerical { dense, .. } = action {
-                    let sim = state
-                        .simulation
-                        .as_mut()
-                        .ok_or(CheckpointError::MissingKernel)?;
+                    let sim = state.simulation.as_mut().ok_or(CheckpointError::MissingKernel)?;
                     let selection = selection(dense);
+
                     let (batch, result) = if let Some(check) = check {
                         let amount = observation::require_trigger(&attempt, check, selection)?;
+
                         observation::publish(attempt, sim, amount)?
                     } else {
                         attempt
@@ -105,18 +100,22 @@ impl<'a, 'history> TraceCursor<'a, 'history> {
                             .map_err(CheckpointError::Activation)?
                             .commit()
                     };
+
                     (Some(batch), Some(result))
                 } else {
                     if check.is_some_and(|c| attempt.trigger(c).is_some()) {
                         return Err(CheckpointError::MissingActivation);
                     }
+
                     (Some(attempt.commit()), None)
                 }
             }
         };
+
         if let Some(result) = numerical {
             self.commands.verify(result)?;
         }
+
         Ok(Some(TraceCommit {
             settlement,
             numerical,
@@ -150,10 +149,7 @@ pub enum Difference {
     /// Privileged creation at payment, possibly before either delivery.
     NoticeIssued(Option<DeliveryPlan>, Option<DeliveryPlan>),
     Request(Option<DeliveryPlan>, Option<DeliveryPlan>),
-    Loan(
-        Option<(DeliveryPlan, LoanPosition)>,
-        Option<(DeliveryPlan, LoanPosition)>,
-    ),
+    Loan(Option<(DeliveryPlan, LoanPosition)>, Option<(DeliveryPlan, LoanPosition)>),
     Activation,
     Observation,
     Roots {
@@ -193,11 +189,13 @@ fn payments<'a>(
     batch: &'a SettlementBatch<'a>,
 ) -> impl Iterator<Item = PaymentDecision> + 'a {
     let balances = batch.ledger.balances();
+
     batch
         .outcomes()
         .zip(batch.ledger.committed_requests())
         .map(move |(outcome, request)| {
             let claim = &plan.claims()[request.claim.index()];
+
             PaymentDecision {
                 outcome,
                 payer: plan.accounts()[claim.payer.index()].id,
@@ -213,32 +211,24 @@ fn payments<'a>(
 
 impl ReplayRun<'_> {
     pub fn trace(&self) -> Result<TraceCursor<'_, '_>, CheckpointError> {
-        TraceCursor::new(
-            self.context,
-            Commands::new(self.journal.parts()),
-            self.settlement().sequence(),
-        )
+        TraceCursor::new(self.context, Commands::new(self.journal.parts()), self.settlement().sequence())
     }
 
     /// Replay only on the first mismatch to recover pre-state without
     /// retaining a copy of every touched account in the normal trace.
-    fn prestate(
-        &self,
-        commit: u64,
-        decision: &mut Option<PaymentDecision>,
-    ) -> Result<(), CheckpointError> {
+    fn prestate(&self, commit: u64, decision: &mut Option<PaymentDecision>) -> Result<(), CheckpointError> {
         if let Some(d) = decision {
             let mut cursor = self.trace()?;
+
             for _ in 1..commit {
                 cursor.next_commit()?;
             }
+
             let owner = self.context.opening.plan().owner();
-            d.opening_cash = cursor
-                .state
-                .settlement
-                .balance(owner, d.payer)
-                .expect("validated payer");
+
+            d.opening_cash = cursor.state.settlement.balance(owner, d.payer).expect("validated payer");
         }
+
         Ok(())
     }
 
@@ -252,15 +242,16 @@ impl ReplayRun<'_> {
     ) -> Result<Option<InboxDifference>, CheckpointError> {
         let mut a = self.trace()?;
         let mut b = other.trace()?;
+
         loop {
             let left = a.next_inbox(reader, inbox)?;
             let right = b.next_inbox(reader, inbox)?;
+
             if left.is_none() && right.is_none() {
                 return Ok(None);
             }
-            if let Some((left, right)) =
-                first_change(left.into_iter().flatten(), right.into_iter().flatten())
-            {
+
+            if let Some((left, right)) = first_change(left.into_iter().flatten(), right.into_iter().flatten()) {
                 return Ok(Some(InboxDifference { left, right }));
             }
         }
@@ -268,10 +259,7 @@ impl ReplayRun<'_> {
 
     /// Compare realised commits, independently of run IDs and intended
     /// changes to unused declarations or worker layout.
-    pub fn first_divergence(
-        &self,
-        other: &Self,
-    ) -> Result<Option<CommitDifference>, CheckpointError> {
+    pub fn first_divergence(&self, other: &Self) -> Result<Option<CommitDifference>, CheckpointError> {
         self.compare_from(other, self.trace()?, other.trace()?, 0)
     }
 
@@ -285,37 +273,35 @@ impl ReplayRun<'_> {
         let same_origins = same_origins(a.plan, b.plan);
         let x = self.context.opening.plan();
         let y = other.context.opening.plan();
-        let check_routes =
-            !std::ptr::eq(x, y) && (x.notice_capacity() != 0 || y.notice_capacity() != 0);
+        let check_routes = !std::ptr::eq(x, y) && (x.notice_capacity() != 0 || y.notice_capacity() != 0);
+
         for commit in prefix + 1.. {
             let left = a.next_commit()?;
             let right = b.next_commit()?;
             let instant = |x: &TraceCommit<'_>| x.settlement.as_ref().map(SettlementBatch::instant);
             let left_at = left.as_ref().and_then(instant);
             let right_at = right.as_ref().and_then(instant);
+
             let mut difference = match (&left, &right) {
                 (None, None) => return Ok(None),
                 (Some(l), Some(r)) => {
                     let Some(diff) = compare(x, l, y, r, same_origins, check_routes) else {
                         continue;
                     };
+
                     diff
                 }
-                _ => Difference::End {
-                    left_ended: left.is_none(),
-                },
+                _ => Difference::End { left_ended: left.is_none() },
             };
+
             if let Difference::Payment(x, y) = &mut difference {
                 self.prestate(commit, x)?;
                 other.prestate(commit, y)?;
             }
-            return Ok(Some(CommitDifference {
-                commit,
-                left_at,
-                right_at,
-                difference,
-            }));
+
+            return Ok(Some(CommitDifference { commit, left_at, right_at, difference }));
         }
+
         unreachable!("finite calendar and journal")
     }
 }
@@ -334,13 +320,11 @@ impl TraceCursor<'_, '_> {
         inbox: InboxId,
     ) -> Result<Option<crate::SettlementInbox<'_>>, CheckpointError> {
         while let Some(commit) = self.next_commit()? {
-            if commit
-                .settlement
-                .is_some_and(|batch| !batch.inbox(reader, inbox).is_empty())
-            {
+            if commit.settlement.is_some_and(|batch| !batch.inbox(reader, inbox).is_empty()) {
                 return Ok(Some(self.state.settlement.recipient(reader).inbox(inbox)));
             }
         }
+
         Ok(None)
     }
 }
@@ -351,9 +335,11 @@ fn first_change<T: PartialEq>(
 ) -> Option<(Option<T>, Option<T>)> {
     loop {
         let pair = (a.next(), b.next());
+
         if pair.0 != pair.1 {
             return Some(pair);
         }
+
         pair.0.as_ref()?;
     }
 }
@@ -364,6 +350,7 @@ fn same_origins(left: Option<&ExecutionPlan>, right: Option<&ExecutionPlan>) -> 
     let (Some(x), Some(y)) = (left, right) else {
         return true;
     };
+
     x.same_observations(y)
 }
 
@@ -377,80 +364,92 @@ fn compare(
 ) -> Option<Difference> {
     match (&left.settlement, &right.settlement) {
         (Some(l), Some(r)) => {
-            if let Some((x, y)) = first_change(
-                l.external_deliveries().iter().copied(),
-                r.external_deliveries().iter().copied(),
-            ) {
+            if let Some((x, y)) =
+                first_change(l.external_deliveries().iter().copied(), r.external_deliveries().iter().copied())
+            {
                 return Some(Difference::External(x, y));
             }
+
             if let Some((x, y)) = first_change(l.delivered_notices(), r.delivered_notices()) {
                 return Some(Difference::Notice(x, y));
             }
+
             if let Some((x, y)) = first_change(l.issued_draws(), r.issued_draws()) {
                 return Some(Difference::Request(x, y));
             }
+
             if let Some((x, y)) = first_change(l.draws(), r.draws()) {
                 return Some(Difference::Loan(x, y));
             }
+
             if l.instant() != r.instant() {
                 return Some(Difference::Settlement);
             }
+
             let mut p = payments(a, l);
             let mut q = payments(b, r);
-            let realised = |d: PaymentDecision| {
-                (
-                    d.outcome,
-                    d.payer,
-                    d.payee,
-                    d.amount_minor,
-                    d.payer_after,
-                    d.payee_after,
-                )
-            };
+
+            let realised =
+                |d: PaymentDecision| (d.outcome, d.payer, d.payee, d.amount_minor, d.payer_after, d.payee_after);
+
             let mut index = 0;
+
             loop {
                 let x = p.next();
                 let y = q.next();
+
                 // Changed rank alone need not change a decision.
                 if x.map(realised) != y.map(realised) {
                     return Some(Difference::Payment(x, y));
                 }
-                let Some(payment) = x else { break };
+
+                let Some(payment) = x else {
+                    break;
+                };
+
                 // Match by the paid use before comparing its route. A missing
                 // route cannot shift a later issuance onto a different claim.
                 if check_routes && payment.outcome.status == SettlementStatus::Paid {
                     let left = l.issued_notice(&l.ledger.committed_requests()[index]);
                     let right = r.issued_notice(&r.ledger.committed_requests()[index]);
+
                     if left != right {
                         return Some(Difference::NoticeIssued(left, right));
                     }
                 }
+
                 index += 1;
             }
         }
         (None, None) => {}
         _ => return Some(Difference::Settlement),
     }
+
     match (left.numerical, right.numerical) {
         (None, None) => None,
         (Some(l), Some(r)) => {
             let shared = l.instances().len().min(r.instances().len());
+
             for i in 0..shared {
                 if l.instances()[i] != r.instances()[i] {
                     return Some(instance(i, l, r));
                 }
             }
+
             if l.instances().len() != r.instances().len() {
                 return Some(instance(shared, l, r));
             }
+
             if !same_origins {
                 return Some(Difference::Observation);
             }
+
             // Compare each frozen column once, including derived inputs absent
             // from the host binding. Matching schemas need no ID lookups.
             if shared != 0 {
                 let mut x = l.inputs();
                 let mut y = r.inputs();
+
                 loop {
                     let (id, left, right) = match (x.next(), y.next()) {
                         (None, None) => break,
@@ -459,38 +458,26 @@ fn compare(
                         (_, Some((id, v))) => (id, None, Some(v)),
                         (Some((id, u)), None) => (id, Some(u), None),
                     };
+
                     if let Some((position, left, right)) = column_change(left, right, shared) {
-                        return Some(Difference::Input {
-                            position,
-                            column: id,
-                            left,
-                            right,
-                        });
+                        return Some(Difference::Input { position, column: id, left, right });
                     }
                 }
             }
+
             let mut x = l.columns();
             let mut y = r.columns();
+
             loop {
                 match (x.next(), y.next()) {
                     (None, None) => return None,
                     (Some((root, u)), Some((other, v))) if root == other => {
-                        if let Some((position, left, right)) =
-                            column_change(Some(u), Some(v), shared)
-                        {
-                            return Some(Difference::Output {
-                                position,
-                                root,
-                                left,
-                                right,
-                            });
+                        if let Some((position, left, right)) = column_change(Some(u), Some(v), shared) {
+                            return Some(Difference::Output { position, root, left, right });
                         }
                     }
                     (left, right) => {
-                        return Some(Difference::Roots {
-                            left: left.map(|p| p.0),
-                            right: right.map(|p| p.0),
-                        });
+                        return Some(Difference::Roots { left: left.map(|p| p.0), right: right.map(|p| p.0) });
                     }
                 }
             }
@@ -521,11 +508,14 @@ fn column_change(
                 denominator: v[i].denominator(),
             },
         };
+
         let x = l.map(read);
         let y = r.map(read);
+
         if x != y {
             return Some((i, x, y));
         }
     }
+
     None
 }

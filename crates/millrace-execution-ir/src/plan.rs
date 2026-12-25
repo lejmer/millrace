@@ -1,8 +1,7 @@
 use millrace_core::{ColumnId, ExpressionId, InputId, RootId};
 use millrace_expression_ir::BinaryOperator;
 use millrace_symbols::{
-    AssumptionRef, BindingSource, InputBinding, InputDomainError, QuantityType, ScalarValue,
-    ValueType,
+    AssumptionRef, BindingSource, InputBinding, InputDomainError, QuantityType, ScalarValue, ValueType,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -81,33 +80,31 @@ pub struct ExecutionPlan {
 impl ExecutionPlan {
     /// Structural boundary for already typed operations. Operands must
     /// refer to earlier definitions. Economic validation precedes lowering.
-    pub fn from_parts(
-        inputs: Box<[PlanInput]>,
-        steps: Box<[PlanStep]>,
-        outputs: Box<[PlanOutput]>,
-    ) -> Option<Self> {
+    pub fn from_parts(inputs: Box<[PlanInput]>, steps: Box<[PlanStep]>, outputs: Box<[PlanOutput]>) -> Option<Self> {
         if outputs.is_empty() || outputs.iter().any(|out| out.step.index() >= steps.len()) {
             return None;
         }
+
         for (index, step) in steps.iter().enumerate() {
             let valid = |v| match v {
                 PlanOperand::Input(slot) => slot.index() < inputs.len(),
                 PlanOperand::Result(id) => id.index() < index,
             };
+
             let ok = match step.operation {
                 PlanOperation::Zero(_) | PlanOperation::One => true,
                 PlanOperation::Binary { left, right, .. } => valid(left) && valid(right),
                 PlanOperation::Floor(value) => valid(value),
-                PlanOperation::Branch {
-                    guard,
-                    when_true,
-                    when_false,
-                } => valid(guard) && valid(when_true) && valid(when_false),
+                PlanOperation::Branch { guard, when_true, when_false } => {
+                    valid(guard) && valid(when_true) && valid(when_false)
+                }
             };
+
             if !ok {
                 return None;
             }
         }
+
         Some(Self {
             inputs,
             steps,
@@ -119,19 +116,19 @@ impl ExecutionPlan {
 
     /// Only typed requirements may be attached. Check slots and physical
     /// types even for hosts constructing plans without the Rust frontend.
-    pub fn with_requirements(
-        mut self,
-        requirements: Box<[crate::RequirementPlan]>,
-    ) -> Option<Self> {
+    pub fn with_requirements(mut self, requirements: Box<[crate::RequirementPlan]>) -> Option<Self> {
         if !self.requirements.is_empty() {
             return None;
         }
+
         for (i, r) in requirements.iter().enumerate() {
             if !r.valid(&self) {
                 return None;
             }
+
             if let crate::RequirementCondition::Shared(first) = r.condition {
                 let prior = requirements[..i].get(first)?;
+
                 if r.static_only
                     || prior.reference != r.reference
                     || !matches!(prior.condition, crate::RequirementCondition::Check { .. })
@@ -140,7 +137,9 @@ impl ExecutionPlan {
                 }
             }
         }
+
         self.requirements = requirements;
+
         Some(self)
     }
 
@@ -152,28 +151,33 @@ impl ExecutionPlan {
     pub fn with_check(mut self, check: CheckPlan) -> Option<Self> {
         let mut columns = millrace_core::InlineIndex::default();
         let mut reads = check.reads.iter();
+
         for (i, input) in self.inputs.iter().enumerate() {
             if let BindingSource::Column(column) = input.binding.source {
                 if columns.get(column).is_some() {
                     return None;
                 }
+
                 columns.insert(column, ());
+
                 let read = reads.next()?;
+
                 if read.input.index() != i
                     || column != read.column
-                    || matches!(
-                        read.source,
-                        millrace_symbols::ObservationSource::PreBalance(_)
-                    ) != read.account.is_some()
+                    || matches!(read.source, millrace_symbols::ObservationSource::PreBalance(_))
+                        != read.account.is_some()
                 {
                     return None;
                 }
             }
         }
+
         if self.outputs.len() != 1 || reads.next().is_some() {
             return None;
         }
+
         self.check = Some(Box::new(check));
+
         Some(self)
     }
 
@@ -182,15 +186,11 @@ impl ExecutionPlan {
         match (self.check(), other.check()) {
             (None, None) => true,
             (Some(p), Some(q)) => {
-                (p.reader, p.inbox, p.sender, p.currency)
-                    == (q.reader, q.inbox, q.sender, q.currency)
+                (p.reader, p.inbox, p.sender, p.currency) == (q.reader, q.inbox, q.sender, q.currency)
                     && p.reads
                         .iter()
                         .map(|r| (self.inputs()[r.input.index()].id, r.column, r.source))
-                        .eq(q
-                            .reads
-                            .iter()
-                            .map(|r| (other.inputs()[r.input.index()].id, r.column, r.source)))
+                        .eq(q.reads.iter().map(|r| (other.inputs()[r.input.index()].id, r.column, r.source)))
             }
             _ => false,
         }
@@ -206,9 +206,7 @@ impl ExecutionPlan {
             + size_of_val(self.inputs())
             + size_of_val(self.steps())
             + size_of_val(self.outputs())
-            + self
-                .check()
-                .map_or(0, |c| size_of_val(c) + size_of_val(&*c.reads))
+            + self.check().map_or(0, |c| size_of_val(c) + size_of_val(&*c.reads))
     }
 
     pub fn inputs(&self) -> &[PlanInput] {
@@ -246,19 +244,15 @@ impl ExecutionPlan {
     ) -> Result<(), InstanceValidationError> {
         for input in &self.inputs {
             if let BindingSource::Column(column) = input.binding.source {
-                let value = read(column).ok_or(InstanceValidationError::MissingColumn {
-                    input: input.id,
-                    column,
-                })?;
-                input.binding.check_value(value).map_err(|reason| {
-                    InstanceValidationError::InvalidValue {
-                        input: input.id,
-                        column,
-                        reason,
-                    }
-                })?;
+                let value = read(column).ok_or(InstanceValidationError::MissingColumn { input: input.id, column })?;
+
+                input
+                    .binding
+                    .check_value(value)
+                    .map_err(|reason| InstanceValidationError::InvalidValue { input: input.id, column, reason })?;
             }
         }
+
         Ok(())
     }
 }

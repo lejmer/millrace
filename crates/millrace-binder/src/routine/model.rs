@@ -1,12 +1,13 @@
 //! Model members are memoised zero-argument routines in the activation.
 //! Ordinary functions only see the arguments explicitly passed to them.
 use super::{
-    Action, Builder, Checked, E, Index, Instance, K, LocalScope, Map, Node, Op, Routine, Routines,
-    Symbol, T, V, World, expr, finish_world, issue, name, type_node,
+    Action, Builder, Checked, E, Index, Instance, K, LocalScope, Map, Node, Op, Routine, Routines, Symbol, T, V, World,
+    expr, finish_world, issue, name, type_node,
 };
 use millrace_symbols::{MemberScope, ScalarValue};
-pub(crate) type EvaluateGroup =
-    fn(&Routines, &[usize], millrace_source::SourceSpan) -> Checked<Vec<V>>;
+
+pub(crate) type EvaluateGroup = fn(&Routines, &[usize], millrace_source::SourceSpan) -> Checked<Vec<V>>;
+
 use millrace_core::{InputId, RootId};
 use millrace_model_ir::{BoundModel, Computation};
 use std::collections::BTreeSet;
@@ -16,6 +17,7 @@ impl Builder<'_, '_> {
         if self.inst.source.kind() != K::Model {
             return None;
         }
+
         self.members?.get(key)
     }
 }
@@ -33,41 +35,38 @@ pub(crate) fn requires_routines(index: &Index, id: &Symbol, n: Node<'_>) -> bool
     n.descendants().any(|e| match e.kind() {
         K::Sequence | K::Power | K::Specialise => true,
         K::Type => e.child(K::Path).is_some_and(|p| {
-            matches!(
-                crate::index::path(p).as_str(),
-                "vector" | "matrix" | "real" | "complex"
-            ) || index
-                .resolve(&id.module, &crate::index::path(p))
-                .and_then(|s| index.node(&s))
-                .is_some_and(|d| d.kind() == K::Nominal)
+            matches!(crate::index::path(p).as_str(), "vector" | "matrix" | "real" | "complex")
+                || index
+                    .resolve(&id.module, &crate::index::path(p))
+                    .and_then(|s| index.node(&s))
+                    .is_some_and(|d| d.kind() == K::Nominal)
         }),
         K::Postfix if e.child(K::Arguments).is_some() => {
             let Some(first) = e.parts().next() else {
                 return false;
             };
+
             let key = first.text();
+
             if matches!(key, "min" | "max" | "floor") {
                 return false;
             }
+
             // A plain predicate in the arithmetic fragment retains a symbolic proof path.
-            !index
-                .resolve(&id.module, key)
-                .and_then(|s| index.node(&s))
-                .is_some_and(|d| {
-                    d.kind() == K::Predicate
-                        && !e
-                            .descendants()
-                            .any(|p| p.kind() == K::Argument && p.name().is_some())
-                        && d.child(K::Parameters).is_some_and(|p| {
-                            p.parts()
-                                .filter(|x| x.kind() == K::Parameter)
-                                .all(|x| super::marker(x, super::Token::Pos) && expr(x).is_err())
-                        })
-                })
+            !index.resolve(&id.module, key).and_then(|s| index.node(&s)).is_some_and(|d| {
+                d.kind() == K::Predicate
+                    && !e.descendants().any(|p| p.kind() == K::Argument && p.name().is_some())
+                    && d.child(K::Parameters).is_some_and(|p| {
+                        p.parts()
+                            .filter(|x| x.kind() == K::Parameter)
+                            .all(|x| super::marker(x, super::Token::Pos) && expr(x).is_err())
+                    })
+            })
         }
         _ => false,
     })
 }
+
 struct Definition<'a> {
     decl: Node<'a>,
     value: Node<'a>,
@@ -76,14 +75,10 @@ struct Definition<'a> {
 fn ordered<'a>(n: Node<'a>) -> Checked<Vec<(&'a str, Definition<'a>)>> {
     let mut defs = Map::new();
     let mut outputs = vec![];
+
     for d in n.parts() {
         match d.kind() {
-            K::Input
-            | K::Observation
-            | K::ParameterPort
-            | K::Premise
-            | K::Definition
-            | K::Constant => {
+            K::Input | K::Observation | K::ParameterPort | K::Premise | K::Definition | K::Constant => {
                 defs.insert(name(d)?, Definition { decl: d, value: d });
             }
             K::Output => outputs.push(d),
@@ -91,30 +86,30 @@ fn ordered<'a>(n: Node<'a>) -> Checked<Vec<(&'a str, Definition<'a>)>> {
             _ => {}
         }
     }
+
     for out in outputs {
         let key = name(out)?;
+
         if expr(out).is_ok() {
-            defs.insert(
-                key,
-                Definition {
-                    decl: out,
-                    value: out,
-                },
-            );
+            defs.insert(key, Definition { decl: out, value: out });
         } else {
             let d = defs
                 .get_mut(key)
                 .filter(|d| d.decl.kind() == K::Definition)
                 .ok_or_else(|| issue(out, E::Missing))?;
+
             d.decl = out;
         }
     }
+
     // Kahn's algorithm keeps independent members in lexical name order.
     let mut pending = Map::new();
     let mut users = Map::<_, Vec<_>>::new();
     let mut ready = BTreeSet::new();
+
     for (&key, d) in &defs {
         let mut count = 0usize;
+
         for dependency in references(d.value).chain(
             (d.value.span() != d.decl.span())
                 .then_some(d.decl)
@@ -122,39 +117,48 @@ fn ordered<'a>(n: Node<'a>) -> Checked<Vec<(&'a str, Definition<'a>)>> {
                 .flat_map(references),
         ) {
             if let Some(target) = defs.get(dependency) {
-                if matches!(d.decl.kind(), K::Constant | K::ParameterPort)
-                    && target.decl.kind() != K::Constant
-                {
-                    return Err(issue(d.value, E::Inaccessible)
-                        .with_related(target.decl.significant_span()));
+                if matches!(d.decl.kind(), K::Constant | K::ParameterPort) && target.decl.kind() != K::Constant {
+                    return Err(issue(d.value, E::Inaccessible).with_related(target.decl.significant_span()));
                 }
+
                 users.entry(dependency).or_default().push(key);
                 count += 1;
             }
         }
+
         if count == 0 {
             ready.insert(key);
         }
+
         pending.insert(key, count);
     }
+
     let mut order = Vec::with_capacity(defs.len());
+
     while let Some(k) = ready.pop_first() {
         order.push((k, defs.remove(k).unwrap()));
+
         for user in users.remove(k).unwrap_or_default() {
             let count = pending.get_mut(user).unwrap();
+
             *count -= 1;
+
             if *count == 0 {
                 ready.insert(user);
             }
         }
     }
+
     if let Some((_, d)) = defs.first_key_value() {
         return Err(issue(d.decl, E::Cycle));
     }
+
     Ok(order)
 }
+
 fn scalar(v: &V) -> Option<ScalarValue> {
     use millrace_numerics::Number as N;
+
     Some(match v {
         V::Bool(x) => ScalarValue::Boolean(*x),
         V::Num(N::Int(x)) => ScalarValue::Integer(*x),
@@ -180,25 +184,32 @@ fn initializers<'a>(
     members: &mut MemberScope,
 ) -> Checked<Vec<&'a str>> {
     let mut keys = vec![];
+
     for &(key, ref d) in order {
         if !initial(d.decl) {
             continue;
         }
+
         let mut b = Builder::definition(world, scope, members, key);
         let annotation = type_node(d.decl)?;
         let ty = b.resolve(annotation)?;
         let e = expr(d.decl)?;
         let slot = b.expect(e, &ty)?;
+
         b.quantity(annotation, slot)?;
         b.f.result = ty.clone();
         b.push(e, Action::Return(slot));
+
         let routine = b.f;
+
         if d.decl.kind() == K::Constant {
             members.insert(key.into(), (ir.entries.len(), ty));
         }
+
         keys.push(key);
         ir.entries.push(routine);
     }
+
     Ok(keys)
 }
 
@@ -220,30 +231,22 @@ pub(crate) fn scalar_initializers<'a>(
     if !n.parts().any(initial) {
         return Ok(Map::new());
     }
+
     let order = ordered(n)?;
     let mut world = World::new(index, order.iter().filter(|(_, d)| initial(d.decl)).count());
     let mut ir = Routines::default();
-    let keys = initializers(
-        &mut world,
-        &scope(n, id),
-        &order,
-        &mut ir,
-        &mut MemberScope::new(),
-    )?;
+    let keys = initializers(&mut world, &scope(n, id), &order, &mut ir, &mut MemberScope::new())?;
     let ir = finish_world(world, ir)?;
     let entries: Vec<_> = (0..keys.len()).collect();
     let values = evaluate(&ir, &entries, n.significant_span())?;
+
     keys.into_iter()
         .zip(values)
         .map(|(key, value)| Ok((key, scalar(&value).ok_or_else(|| issue(n, E::Unsupported))?)))
         .collect()
 }
-pub(crate) fn bind<'a>(
-    index: &'a Index,
-    id: Symbol,
-    n: Node<'a>,
-    evaluate: EvaluateGroup,
-) -> Checked<BoundModel> {
+
+pub(crate) fn bind<'a>(index: &'a Index, id: Symbol, n: Node<'a>, evaluate: EvaluateGroup) -> Checked<BoundModel> {
     let mut model = BoundModel::default();
     let mut data = Computation::default();
     let mut ir = Routines::default();
@@ -251,20 +254,26 @@ pub(crate) fn bind<'a>(
     let order = ordered(n)?;
     let guards: Vec<_> = n.parts().filter(|x| x.kind() == K::Guard).collect();
     let scope = scope(n, id);
+
     let extra = order
         .iter()
         .filter(|(_, d)| d.decl.kind() == K::ParameterPort && initial(d.decl))
         .count();
+
     let mut world = World::new(index, order.len() + guards.len() + 2 + extra);
     let keys = initializers(&mut world, &scope, &order, &mut ir, &mut members)?;
+
     data.constants = members.values().map(|(i, _)| *i).collect();
+
     for (key, d) in order {
         if d.decl.kind() == K::Constant {
             continue;
         }
+
         let decl = d.decl;
         let entry = ir.entries.len();
         let mut b = Builder::definition(&mut world, &scope, &members, key);
+
         let ty = if let Some(t) = decl.child(K::Type) {
             Some(b.resolve(t)?)
         } else if decl.kind() == K::Premise {
@@ -272,105 +281,135 @@ pub(crate) fn bind<'a>(
         } else {
             None
         };
+
         if matches!(decl.kind(), K::Input | K::Observation | K::ParameterPort) {
             if decl.child(K::Path).is_some() {
                 return Err(issue(decl, E::Inaccessible));
             }
+
             let t = ty.ok_or_else(|| issue(decl, E::Missing))?;
             let port = InputId(ir.ports.len() as u64);
+
             ir.ports.push(t.clone());
             data.ports.push(port);
             data.boundaries.push(entry);
             model.ports.insert(key.into(), (port, t.clone()));
             model.port_sites.insert(port, decl.name().unwrap().span());
+
             let v = b.emit(decl, t.clone(), Op::Port(port.0 as usize));
+
             b.quantity(type_node(decl)?, v)?;
             b.f.result = t;
             b.push(decl, Action::Return(v));
         } else {
             let e = expr(d.value)?;
+
             b.obligations(decl, false)?;
+
             let slot = if let Some(t) = ty {
                 b.expect(e, &t)?
             } else {
                 b.value(e, None)?
             };
+
             if let Some(t) = decl.child(K::Type) {
                 b.quantity(t, slot)?;
             }
+
             b.f.result = b.ty(slot).clone();
+
             if decl.kind() == K::Output {
-                b.scope.insert(
-                    "result".into(),
-                    millrace_symbols::LocalSymbol {
-                        slot,
-                        mutable: false,
-                    },
-                );
+                b.scope
+                    .insert("result".into(), millrace_symbols::LocalSymbol { slot, mutable: false });
+
                 b.obligations(decl, true)?;
             }
+
             b.push(e, Action::Return(slot));
+
             if matches!(decl.kind(), K::Output | K::Premise) {
                 let root = RootId(data.entries.len() as u64);
+
                 data.entries.insert(root, entry);
                 ir.roots.push((key.to_owned(), entry));
+
                 if decl.kind() == K::Output {
-                    model
-                        .outputs
-                        .insert(key.to_owned(), (root, b.f.result.clone()));
+                    model.outputs.insert(key.to_owned(), (root, b.f.result.clone()));
                 } else {
                     model.premise_roots.insert(key.to_owned(), root);
                 }
             }
         }
+
         let routine = b.f;
+
         members.insert(key.to_owned(), (entry, routine.result.clone()));
         ir.entries.push(routine);
     }
+
     let first = ir.entries.len();
+
     for g in &guards {
         let mut b = Builder::definition(&mut world, &scope, &members, "<guard>");
         let test = b.expect(expr(*g)?, &T::Bool)?;
+
         b.push(*g, Action::Return(test));
         ir.entries.push(b.f);
     }
+
     for post in [false, true] {
         let mut b = Builder::definition(
             &mut world,
             &scope,
             &members,
-            if post { "<post>" } else { "<pre>" },
+            if post {
+                "<post>"
+            } else {
+                "<pre>"
+            },
         );
+
         if post {
             data.after = ir.entries.len()
         } else {
             data.before = ir.entries.len()
         }
+
         b.guard_base = Some(first);
         b.obligations(n, post)?;
+
         let yes = b.emit(n, T::Bool, Op::Literal(V::Bool(true)));
+
         b.push(n, Action::Return(yes));
         ir.entries.push(b.f);
     }
+
     data.routines = finish_world(world, ir)?;
+
     if extra > 0 {
         let defaults: Vec<_> = keys
             .into_iter()
             .enumerate()
             .filter(|(_, key)| model.ports.contains_key(*key))
             .collect();
+
         let entries: Vec<_> = defaults.iter().map(|(i, _)| *i).collect();
         let values = evaluate(&data.routines, &entries, n.significant_span())?;
+
         for ((_, key), v) in defaults.into_iter().zip(values) {
             if let Some(value) = scalar(&v) {
                 model.defaults.insert(key.into(), value);
             }
+
             data.defaults.insert(model.ports[key].0, v);
         }
     }
+
     model.computation = Some(Box::new(data));
+
     Ok(model)
 }
+
 impl<'w, 'a> Builder<'w, 'a> {
     fn definition(
         world: &'w mut World<'a>,

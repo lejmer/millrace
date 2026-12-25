@@ -56,4 +56,5 @@ impl fmt::Display for ScheduleError {
         write!(f, "invalid event schedule {self:?}")
     }
 }
+
 impl Error for ScheduleError {}

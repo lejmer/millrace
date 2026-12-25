@@ -1,6 +1,4 @@
-use millrace_bytecode::{
-    BytecodeBank, BytecodeBinary, BytecodeOperand, BytecodeRegister, BytecodeShape,
-};
+use millrace_bytecode::{BytecodeBank, BytecodeBinary, BytecodeOperand, BytecodeRegister, BytecodeShape};
 use millrace_numerics::{ArithmeticError, Rational};
 
 use crate::batch::Layout;
@@ -24,19 +22,25 @@ impl Registers {
 
 pub(super) trait Element: Copy {
     type Word: Copy;
+
     fn read(data: &[Self::Word], offset: usize, lane: usize) -> Self;
+
     fn write(data: &mut [Self::Word], offset: usize, lane: usize, value: Self);
 }
 
 trait Numeric: Copy {}
+
 impl Numeric for i64 {}
+
 impl Numeric for Rational {}
 
 impl<T: Numeric> Element for T {
     type Word = T;
+
     fn read(data: &[T], offset: usize, lane: usize) -> Self {
         data[offset + lane]
     }
+
     fn write(data: &mut [T], offset: usize, lane: usize, value: Self) {
         data[offset + lane] = value;
     }
@@ -44,12 +48,15 @@ impl<T: Numeric> Element for T {
 
 impl Element for bool {
     type Word = u64;
+
     fn read(data: &[u64], offset: usize, lane: usize) -> Self {
         data[offset + lane / 64] & (1 << (lane % 64)) != 0
     }
+
     fn write(data: &mut [u64], offset: usize, lane: usize, value: Self) {
         let word = &mut data[offset + lane / 64];
         let bit = 1 << (lane % 64);
+
         if value {
             *word |= bit;
         } else {
@@ -82,9 +89,7 @@ impl<T: Element> Bank<T> {
     pub fn resolve(&self, operand: BytecodeOperand<T>, layout: &Layout, pool: &[T]) -> Read<T> {
         match operand {
             BytecodeOperand::Constant(index) => Read::Scalar(pool[index as usize]),
-            BytecodeOperand::Column(slot) => {
-                Read::Vector(layout.columns[slot.0 as usize].slot * self.stride)
-            }
+            BytecodeOperand::Column(slot) => Read::Vector(layout.columns[slot.0 as usize].slot * self.stride),
             BytecodeOperand::Register(register) => match register.shape {
                 BytecodeShape::Scalar => Read::Scalar(self.scalars[register.index as usize]),
                 BytecodeShape::Vector => Read::Vector(register.index as usize * self.stride),
@@ -112,6 +117,7 @@ impl<T: Element> Bank<T> {
             Read::Scalar(value) => active.each(|lane| self.put(slot, lane, value)),
             Read::Vector(offset) => active.each(|lane| {
                 let value = T::read(&self.vectors, offset, lane);
+
                 self.put(slot, lane, value);
             }),
         }
@@ -123,6 +129,7 @@ impl<T: Element> Bank<T> {
                 let Read::Scalar(value) = source else {
                     unreachable!("verified scalar copy")
                 };
+
                 self.scalars[dst.index as usize] = value;
             }
             BytecodeShape::Vector => self.store(dst.index as usize, source, active),
@@ -140,11 +147,7 @@ impl<T: Element> Bank<T> {
         match source {
             Read::Scalar(value) => self.scalars[dst.index as usize] = convert(value),
             Read::Vector(offset) => active.each(|lane| {
-                self.put(
-                    dst.index as usize,
-                    lane,
-                    convert(U::read(&from.vectors, offset, lane)),
-                );
+                self.put(dst.index as usize, lane, convert(U::read(&from.vectors, offset, lane)));
             }),
         }
     }
@@ -176,22 +179,26 @@ impl<T: Element<Word = T> + Ord> Bank<T> {
         let dst = instruction.destination.index as usize;
         let data = &mut self.vectors;
         let base = dst * self.stride;
+
         match (a, b) {
             (Read::Scalar(x), Read::Scalar(y)) => {
-                self.scalars[dst] =
-                    op(x, y).map_err(|error| (active.first.expect("active instruction"), error))?;
+                self.scalars[dst] = op(x, y).map_err(|error| (active.first.expect("active instruction"), error))?;
+
                 Ok(())
             }
             (Read::Vector(x), Read::Scalar(y)) => active.try_each(|i| {
                 data[base + i] = op(data[x + i], y)?;
+
                 Ok(())
             }),
             (Read::Scalar(x), Read::Vector(y)) => active.try_each(|i| {
                 data[base + i] = op(x, data[y + i])?;
+
                 Ok(())
             }),
             (Read::Vector(x), Read::Vector(y)) => active.try_each(|i| {
                 data[base + i] = op(data[x + i], data[y + i])?;
+
                 Ok(())
             }),
         }
@@ -209,17 +216,12 @@ impl<T: Element<Word = T> + Ord> Bank<T> {
         let b = self.resolve(instruction.right, layout, pool);
         let dst = instruction.destination.index as usize;
         let data = &self.vectors;
+
         match (a, b) {
             (Read::Scalar(x), Read::Scalar(y)) => output.scalars[dst] = x > y,
-            (Read::Vector(x), Read::Scalar(y)) => {
-                active.each(|i| output.put(dst, i, data[x + i] > y))
-            }
-            (Read::Scalar(x), Read::Vector(y)) => {
-                active.each(|i| output.put(dst, i, x > data[y + i]))
-            }
-            (Read::Vector(x), Read::Vector(y)) => {
-                active.each(|i| output.put(dst, i, data[x + i] > data[y + i]))
-            }
+            (Read::Vector(x), Read::Scalar(y)) => active.each(|i| output.put(dst, i, data[x + i] > y)),
+            (Read::Scalar(x), Read::Vector(y)) => active.each(|i| output.put(dst, i, x > data[y + i])),
+            (Read::Vector(x), Read::Vector(y)) => active.each(|i| output.put(dst, i, data[x + i] > data[y + i])),
         }
     }
 }

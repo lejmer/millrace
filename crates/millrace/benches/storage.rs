@@ -5,11 +5,10 @@ use std::hint::black_box;
 use std::time::Instant;
 
 use millrace::{
-    AccountId, AccountIr, AccountPlan, ClaimId, ClaimIr, ClaimPlan, Currency, DeliveryId,
-    DeliveryIr, DeliveryPlan, EventPayload, EventType, InboxId, InboxIr, InboxPolicy, InstanceId,
-    LedgerIr, LogicalInstant, ModelBuilder, NoticeIr, NoticePlan, OccurrenceId, OccurrenceIr,
-    OpeningBalances, PostingError, RequestPlan, SettlementRun, SettlementStatus,
-    lower_to_settlement_plan, validate_settlement,
+    AccountId, AccountIr, AccountPlan, ClaimId, ClaimIr, ClaimPlan, Currency, DeliveryId, DeliveryIr, DeliveryPlan,
+    EventPayload, EventType, InboxId, InboxIr, InboxPolicy, InstanceId, LedgerIr, LogicalInstant, ModelBuilder,
+    NoticeIr, NoticePlan, OccurrenceId, OccurrenceIr, OpeningBalances, PostingError, RequestPlan, SettlementRun,
+    SettlementStatus, lower_to_settlement_plan, validate_settlement,
 };
 use stats_alloc::{INSTRUMENTED_SYSTEM, Region, Stats, StatsAlloc};
 
@@ -66,10 +65,7 @@ impl Case {
     }
 
     fn scattered(self) -> bool {
-        matches!(
-            self,
-            Self::Scatter | Self::Mixed | Self::Thin | Self::Rejected
-        )
+        matches!(self, Self::Scatter | Self::Mixed | Self::Thin | Self::Rejected)
     }
 
     fn affordable(self, i: u64) -> bool {
@@ -103,6 +99,7 @@ impl Case {
         if matches!(self, Case::Shuffled | Case::Permuted) {
             return n + (i * 7919) % n;
         }
+
         n + i
     }
 
@@ -110,11 +107,13 @@ impl Case {
         if matches!(self, Self::Refused | Self::Gather | Self::Rejected) {
             return 0;
         }
+
         n as i64
     }
 
     fn build(self, n: u64) -> ModelBuilder {
         let mut model = ModelBuilder::new();
+
         for (inbox, recipient, source) in [(REQUEST, OWNER, SCHEDULER), (NOTICE, POLICY, OWNER)] {
             model
                 .declare_inbox(
@@ -128,19 +127,19 @@ impl Case {
                 )
                 .unwrap();
         }
+
         let mut ledger = LedgerIr::new(Currency::SEK, REQUEST);
-        ledger.accounts.insert(
-            BUYER,
-            AccountIr {
-                opening_minor: self.opening(n),
-                reader: None,
-            },
-        );
+
+        ledger
+            .accounts
+            .insert(BUYER, AccountIr { opening_minor: self.opening(n), reader: None });
+
         let payees = if self.scattered() || self == Self::Gather {
             n
         } else {
             1
         };
+
         for id in 1..=payees {
             ledger.accounts.insert(
                 AccountId(id),
@@ -150,6 +149,7 @@ impl Case {
                 },
             );
         }
+
         for i in 0..n {
             let notice = self.notice_at(i, n).map(|available| NoticeIr {
                 occurrence: OccurrenceId(self.notice_id(i, n)),
@@ -157,19 +157,20 @@ impl Case {
                 inbox: NOTICE,
                 available,
             });
+
             // A stride coprime to all probed sizes visits every payee once.
             let (payer, payee) = if self == Self::Gather {
                 (AccountId(i + 1), BUYER)
             } else {
                 (BUYER, AccountId(1 + i * 7919 % payees))
             };
+
             ledger.claims.insert(
                 ClaimId(i),
                 ClaimIr {
                     payer,
                     payee,
-                    amount_minor: if matches!(self, Self::Mixed | Self::Thin) && !self.affordable(i)
-                    {
+                    amount_minor: if matches!(self, Self::Mixed | Self::Thin) && !self.affordable(i) {
                         n as i64 + 1
                     } else {
                         1
@@ -178,9 +179,11 @@ impl Case {
                     notice,
                 },
             );
+
             if self.requests(n) != 0 && (self != Self::Gaps || i == 0 || i + 1 == n) {
                 let instant = self.request_at(i);
                 let occurrence = OccurrenceId(i);
+
                 model
                     .declare_occurrence(
                         occurrence,
@@ -191,6 +194,7 @@ impl Case {
                         },
                     )
                     .unwrap();
+
                 model
                     .declare_delivery(
                         DeliveryId(i),
@@ -204,7 +208,9 @@ impl Case {
                     .unwrap();
             }
         }
+
         model.declare_ledger(ledger).unwrap();
+
         model
     }
 
@@ -229,37 +235,37 @@ fn benchmark(case: Case, n: u64) {
     let validation = start.elapsed();
     let start = Instant::now();
     let plan = lower_to_settlement_plan(&checked);
+
     drop(checked);
+
     let lowering = start.elapsed();
     let traffic = region.change();
-    assert_eq!(
-        traffic.bytes_allocated - traffic.bytes_deallocated,
-        plan.allocated_bytes()
-    );
+
+    assert_eq!(traffic.bytes_allocated - traffic.bytes_deallocated, plan.allocated_bytes());
+
     println!(
         "{case:?} n={n} plan={} validation={validation:?} lowering={lowering:?} compile={traffic:?}",
         plan.allocated_bytes()
     );
+
     let ledger = model.as_ir().ledger.as_ref().unwrap();
     let binding = Region::new(ALLOCATOR);
     let start = Instant::now();
     let opening = OpeningBalances::bind(&plan, ledger.currency, ledger.openings()).unwrap();
     let elapsed = start.elapsed();
     let traffic = binding.change();
-    assert_eq!(
-        traffic.bytes_allocated - traffic.bytes_deallocated,
-        opening.allocated_bytes()
-    );
-    println!(
-        "opening={} binding={elapsed:?} bind={traffic:?}",
-        opening.allocated_bytes()
-    );
+
+    assert_eq!(traffic.bytes_allocated - traffic.bytes_deallocated, opening.allocated_bytes());
+    println!("opening={} binding={elapsed:?} bind={traffic:?}", opening.allocated_bytes());
     drop(model);
     verify(case, n, &opening);
+
     if case == Case::Gather {
         verify_overflow(&plan, n);
     }
+
     measure::<1>(&opening, case, n);
+
     if n == 100_000
         && matches!(
             case,
@@ -278,27 +284,32 @@ fn verify_overflow(plan: &millrace::SettlementPlan, n: u64) {
     let mut run = SettlementRun::new(&opening);
     let mut times = [0.; 7];
     let region = Region::new(ALLOCATOR);
+
     for pass in 0..=times.len() {
         let start = Instant::now();
-        assert!(matches!(
-            run.stage_next(0),
-            Err(PostingError::BalanceOverflow(BUYER))
-        ));
+
+        assert!(matches!(run.stage_next(0), Err(PostingError::BalanceOverflow(BUYER))));
+
         if pass != 0 {
             times[pass - 1] = start.elapsed().as_secs_f64() * 1e6;
         }
+
         assert_eq!(
             (run.pending(), run.sequence(), run.next_instant()),
             (n as usize, 0, Some(at(0)))
         );
+
         assert!(run.latest().is_none());
     }
+
     assert_eq!(region.change(), Stats::default());
     assert_eq!(run.balance(OWNER, BUYER), Some(i64::MAX));
+
     for i in 0..n {
         assert_eq!(run.outstanding(ClaimId(i)), Some(1));
         assert_eq!(run.balance(OWNER, AccountId(i + 1)), Some(1));
     }
+
     times.sort_by(f64::total_cmp);
     println!("overflow n={n} failed_us={times:.2?} allocations=0");
 }
@@ -308,60 +319,81 @@ fn verify_overflow(plan: &millrace::SettlementPlan, n: u64) {
 fn verify(case: Case, n: u64, opening: &OpeningBalances<'_>) {
     let mut run = SettlementRun::new(opening);
     let requests = case.requests(n);
+
     let paid = match case {
         Case::Refused | Case::Rejected => 0,
         Case::Mixed => n.div_ceil(2),
         Case::Thin => n.div_ceil(100),
         _ => requests,
     };
+
     let (mut processed, mut delivered, mut peak, mut width) = (0, 0, 0, 0);
+
     let region = Region::new(ALLOCATOR);
+
     while let Some(instant) = run.next_instant() {
         let before = (run.pending(), run.sequence());
+
         {
             let attempt = run.stage_next(u64::MAX).unwrap().unwrap();
+
             assert_eq!(attempt.instant(), instant);
             black_box(attempt.inbox(POLICY, NOTICE));
         }
+
         assert_eq!((run.pending(), run.sequence()), before);
+
         let batch = run.stage_next(u64::MAX).unwrap().unwrap().commit();
+
         assert_eq!(batch.instant(), instant);
         assert_eq!(batch.sequence(), before.1 + 1);
+
         for outcome in batch.outcomes() {
             let id = if case == Case::Gaps && processed == 1 {
                 n - 1
             } else {
                 processed
             };
+
             assert_eq!(outcome.claim, ClaimId(id));
             assert_eq!(outcome.delivery, DeliveryId(id));
             assert_eq!(outcome.occurrence, OccurrenceId(id));
             assert_eq!(instant, case.request_at(id));
+
             let expected = if !case.affordable(id) {
                 SettlementStatus::InsufficientFunds
             } else {
                 SettlementStatus::Paid
             };
+
             assert_eq!(outcome.status, expected);
             processed += 1;
         }
+
         if case.wide() {
             let touched = match case {
                 Case::Wide => 2,
                 Case::Rejected => 0,
                 _ => paid as usize + 1,
             };
+
             assert_eq!(batch.accounts_touched(), touched);
         }
+
         let notices = batch.inbox(POLICY, NOTICE);
+
         width = width.max(notices.len() as u64);
+
         for d in notices {
             let id = if case == Case::Permuted {
                 assert_eq!(d.id, DeliveryId(n + delivered));
+
                 let EventPayload::Claim(ClaimId(i)) = d.payload else {
                     panic!("expected claim");
                 };
+
                 assert!(i < n);
+
                 i
             } else if case == Case::Sparse {
                 100 * delivered
@@ -370,6 +402,7 @@ fn verify(case: Case, n: u64, opening: &OpeningBalances<'_>) {
             } else {
                 delivered
             };
+
             assert_eq!(d.id, DeliveryId(case.notice_id(id, n)));
             assert_eq!(d.occurrence, OccurrenceId(case.notice_id(id, n)));
             assert_eq!(d.payload, EventPayload::Claim(ClaimId(id)));
@@ -378,22 +411,25 @@ fn verify(case: Case, n: u64, opening: &OpeningBalances<'_>) {
             assert_eq!(d.available, instant);
             delivered += 1;
         }
+
         let pending = run.pending() as u64 - (requests - processed);
+
         peak = peak.max(pending);
     }
+
     assert_eq!(region.change(), Stats::default());
     assert_eq!((peak, width, delivered), case.pressure(n));
     assert_eq!((processed, run.pending()), (requests, 0));
+
     if case == Case::Gather {
         assert_eq!(run.balance(OWNER, BUYER), Some(n as i64));
+
         for id in 1..=n {
             assert_eq!(run.balance(OWNER, AccountId(id)), Some(0));
         }
     } else {
-        assert_eq!(
-            run.balance(OWNER, BUYER),
-            Some(case.opening(n) - paid as i64)
-        );
+        assert_eq!(run.balance(OWNER, BUYER), Some(case.opening(n) - paid as i64));
+
         if case.scattered() {
             for i in 0..n {
                 assert_eq!(
@@ -405,6 +441,7 @@ fn verify(case: Case, n: u64, opening: &OpeningBalances<'_>) {
             assert_eq!(run.balance(OWNER, FUND), Some(paid as i64));
         }
     }
+
     for i in 0..n {
         let outstanding = match case {
             Case::Gaps if i > 0 && i + 1 < n => 1,
@@ -412,8 +449,10 @@ fn verify(case: Case, n: u64, opening: &OpeningBalances<'_>) {
             Case::Mixed | Case::Thin if !case.affordable(i) => n as i64 + 1,
             _ => 0,
         };
+
         assert_eq!(run.outstanding(ClaimId(i)), Some(outstanding));
     }
+
     println!("pending_peak={peak} due_max={width} delivered={delivered} retry_allocations=0");
 }
 
@@ -431,65 +470,89 @@ fn sweep<const RUNS: usize, const RETRY: bool>(
     let start = Instant::now();
     let mut requests = 0;
     let mut notices = 0;
+
     while runs[0].pending() != 0 {
         for run in &mut runs {
             if RETRY {
                 let attempt = run.stage_next(u64::MAX).unwrap().unwrap();
+
                 for notice in attempt.inbox(POLICY, NOTICE) {
                     black_box(notice);
                 }
             }
+
             let batch = run.stage_next(u64::MAX).unwrap().unwrap().commit();
+
             for outcome in batch.outcomes() {
                 black_box(outcome);
                 requests += 1;
             }
+
             for notice in batch.inbox(POLICY, NOTICE) {
                 black_box(notice);
                 notices += 1;
             }
+
             black_box(batch);
         }
     }
+
     let elapsed = start.elapsed();
+
     assert_eq!(hot.change(), Stats::default());
     assert_eq!(requests, case.requests(n) as usize * RUNS);
     assert_eq!(notices, case.pressure(n).2 as usize * RUNS);
     assert!(runs.iter().all(|run| run.pending() == 0));
+
     let start = Instant::now();
+
     drop(runs);
+
     let teardown_us = start.elapsed().as_secs_f64() * 1e6;
     let total = setup.change();
+
     assert_eq!(total.bytes_allocated, total.bytes_deallocated);
+
     (traffic, init_us, elapsed.as_secs_f64() * 1e6, teardown_us)
 }
 
 fn measure<const RUNS: usize>(opening: &OpeningBalances<'_>, case: Case, n: u64) {
     let (traffic, _, _, _) = sweep::<RUNS, false>(opening, case, n);
+
     let mut retry = [0.; 7];
+
     if case.requests(n) != 0 {
         sweep::<RUNS, true>(opening, case, n);
+
         for sample in &mut retry {
             let (current, _, elapsed, _) = sweep::<RUNS, true>(opening, case, n);
+
             assert_eq!(traffic, current);
             *sample = elapsed;
         }
+
         retry.sort_by(f64::total_cmp);
     }
+
     let mut setup = [0.; 7];
     let mut drain = [0.; 7];
     let mut teardown = [0.; 7];
+
     for i in 0..7 {
         let (current, us, elapsed, drop_us) = sweep::<RUNS, false>(opening, case, n);
+
         assert_eq!(traffic, current);
         setup[i] = us;
         drain[i] = elapsed;
         teardown[i] = drop_us;
     }
+
     setup.sort_by(f64::total_cmp);
     drain.sort_by(f64::total_cmp);
     teardown.sort_by(f64::total_cmp);
+
     let live = traffic.bytes_allocated - traffic.bytes_deallocated;
+
     println!(
         "{case:?} n={n} runs={RUNS} live={live} setup_us={setup:.2?} drain_us={drain:.2?} retry_us={retry:.2?} teardown_us={teardown:.2?} init={traffic:?}"
     );
@@ -503,10 +566,12 @@ fn main() {
         checkpoints::comparisons();
         return;
     }
+
     if std::env::args().any(|arg| arg == "checkpoints") {
         checkpoints::run();
         return;
     }
+
     println!(
         "account={} claim={} request={} delivery={} notice={} run_handle={}",
         size_of::<AccountPlan>(),
@@ -516,6 +581,7 @@ fn main() {
         size_of::<NoticePlan>(),
         size_of::<SettlementRun<'_>>()
     );
+
     for n in [1_000, 100_000, 1_000_000] {
         for case in [
             Case::Dormant,

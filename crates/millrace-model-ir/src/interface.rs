@@ -5,6 +5,7 @@ use millrace_expression_ir::OperandIr as Arg;
 use millrace_source::SourceSpan;
 use millrace_symbols::{ScalarValue as Scalar, Type as T};
 use std::collections::BTreeMap as Map;
+
 #[derive(Debug, Default)]
 pub struct BoundModel {
     /// General pure definitions. Exact scalar selections may instead use
@@ -23,6 +24,7 @@ pub struct BoundModel {
     pub premise_roots: Map<String, RootId>,
     pub premises: Map<String, Premise>,
 }
+
 #[derive(Debug)]
 pub struct Condition {
     pub output: Option<RootId>,

@@ -12,6 +12,7 @@ use std::sync::mpsc::{SyncSender, sync_channel};
 use std::thread;
 
 type Job = Box<dyn FnOnce() -> io::Result<()> + Send>;
+
 pub struct Server {
     workspace: Workspace,
     ids: BTreeMap<String, u32>,
@@ -22,15 +23,19 @@ pub struct Server {
     worker: Option<thread::JoinHandle<io::Result<()>>>,
     shutdown: bool,
 }
+
 impl Default for Server {
     fn default() -> Self {
         let (tx, rx) = sync_channel::<Job>(32);
+
         let worker = thread::spawn(move || {
             for job in rx {
                 job()?
             }
+
             Ok(())
         });
+
         Self {
             workspace: Workspace::standard(),
             ids: BTreeMap::new(),
@@ -43,21 +48,27 @@ impl Default for Server {
         }
     }
 }
+
 impl Drop for Server {
     fn drop(&mut self) {
         self.queue.take();
+
         if let Some(h) = self.worker.take() {
             let _ = h.join();
         }
     }
 }
+
 fn pos(s: &SourceSnapshot, i: usize) -> Value {
     let p = s.position(i, Utf16).expect("token boundary");
-    json!({"line":p.line,"character":p.character})
+
+    json!({ "line": p.line, "character": p.character })
 }
+
 fn range(s: &SourceSnapshot, r: std::ops::Range<usize>) -> Value {
-    json!({"start":pos(s,r.start),"end":pos(s,r.end)})
+    json!({ "start": pos(s, r.start), "end": pos(s, r.end) })
 }
+
 fn offset(s: &SourceSnapshot, p: &Value) -> Option<usize> {
     s.offset(
         Position {
@@ -67,20 +78,26 @@ fn offset(s: &SourceSnapshot, p: &Value) -> Option<usize> {
         Utf16,
     )
 }
+
 fn update(old: Option<&SourceSnapshot>, file: u32, uri: &str, p: &Value) -> Option<SourceSnapshot> {
     let d = &p["textDocument"];
     let revision = d["version"].as_u64()?.try_into().ok()?;
     let make = |text: &str| SourceSnapshot::new(SourceRevision { file, revision }, uri, text).ok();
+
     if let Some(t) = d["text"].as_str() {
         return make(t);
     }
+
     let mut source = old?.clone();
+
     for change in p["contentChanges"].as_array()? {
         let added = change["text"].as_str()?;
+
         if let Some(r) = change.get("range") {
             let mut text = source.text().to_owned();
             let a = offset(&source, &r["start"])?;
             let b = offset(&source, &r["end"])?;
+
             text.get(a..b)?;
             text.replace_range(a..b, added);
             source = make(&text)?;
@@ -88,32 +105,42 @@ fn update(old: Option<&SourceSnapshot>, file: u32, uri: &str, p: &Value) -> Opti
             source = make(added)?
         }
     }
+
     Some(source)
 }
+
 fn answer(id: &Value, value: Value) -> io::Result<()> {
-    send(json!({"jsonrpc":"2.0","id":id,"result":value}))
+    send(json!({ "jsonrpc": "2.0", "id": id, "result": value }))
 }
+
 fn error(id: &Value, code: i64, msg: &str) -> io::Result<()> {
-    send(json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":msg}}))
+    send(json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": msg } }))
 }
+
 impl Server {
     fn replace_document(&mut self, file: u32, next: Workspace) -> io::Result<()> {
         // Use both revisions. A renamed or removed module can lose its
         // incoming edges in the new graph, while new modules gain edges.
         let mut affected = self.workspace.dependents(file);
+
         affected.extend(next.dependents(file));
         self.workspace = next;
+
         for (uri, id) in &self.ids {
             if *id == file || affected.contains(id) {
                 self.publish(uri, *id)?;
             }
         }
+
         Ok(())
     }
+
     fn publish(&self, uri: &str, file: u32) -> io::Result<()> {
         use millrace_diagnostics::DiagnosticOutcome;
+
         let source = self.workspace.source(file).expect("open document");
         let diagnostics = self.workspace.diagnostics(file, &|| false).unwrap();
+
         let reports: Vec<_> = diagnostics
             .iter()
             .map(|d| {
@@ -122,58 +149,90 @@ impl Server {
                     DiagnosticOutcome::OpenObligation => 3,
                     _ => 1,
                 };
+
                 let related: Vec<_> = d
                     .related
                     .iter()
                     .filter_map(|span| {
                         let document = self.workspace.source(span.source().file)?;
-                        let (uri, _) =
-                            self.ids.iter().find(|(_, id)| **id == span.source().file)?;
+
+                        let (uri, _) = self.ids.iter().find(|(_, id)| **id == span.source().file)?;
+
                         let location = json!({
-                           "uri":uri,
-                           "range":range(document,span.range())
+                            "uri": uri,
+                            "range": range(document, span.range())
                         });
-                        Some(json!({"location":location,"message":render(d,self.locale)}))
+
+                        Some(json!({ "location": location, "message": render(d, self.locale) }))
                     })
                     .collect();
+
                 json!({
-                   "relatedInformation":related,
-                   "range":range(source,d.span.range()),
-                   "code":d.kind.code(),
-                   "severity":severity,
-                   "source":"millrace",
-                   "message":render(d,self.locale)
+                    "relatedInformation": related,
+                    "range": range(source, d.span.range()),
+                    "code": d.kind.code(),
+                    "severity": severity,
+                    "source": "millrace",
+                    "message": render(d, self.locale)
                 })
             })
             .collect();
+
         send(json!({
-            "jsonrpc":"2.0","method":"textDocument/publishDiagnostics",
-            "params":{"uri":uri,"version":source.revision().revision,"diagnostics":reports}
+            "jsonrpc": "2.0",
+            "method": "textDocument/publishDiagnostics",
+            "params": {
+                "uri": uri,
+                "version": source.revision().revision,
+                "diagnostics": reports
+            }
         }))
     }
+
     pub fn handle(&mut self, m: Value) -> io::Result<bool> {
         let p = &m["params"];
         let id = &m["id"];
         let method = m["method"].as_str().unwrap_or("");
         let uri = p["textDocument"]["uri"].as_str().unwrap_or("");
-        self.pending
-            .retain(|_, (_, owner)| owner.strong_count() > 0);
+
+        self.pending.retain(|_, (_, owner)| owner.strong_count() > 0);
+
         if self.shutdown && method != "exit" {
             if !id.is_null() {
                 error(id, -32600, "Shutdown")?
             }
+
             return Ok(true);
         }
+
         match method {
             "initialize" => {
                 self.locale = Locale::select(p["locale"].as_str().unwrap_or(""));
+
                 answer(
                     id,
-                    json!({"capabilities":{"textDocumentSync":{"openClose":true,"change":2},"positionEncoding":"utf-16","definitionProvider":true,"completionProvider":{},"documentSymbolProvider":true,"documentFormattingProvider":true,"semanticTokensProvider":{"legend":{"tokenTypes":["keyword","variable","number","string","comment","operator"],"tokenModifiers":[]},"full":true}}}),
+                    json!({
+                        "capabilities": {
+                            "textDocumentSync": { "openClose": true, "change": 2 },
+                            "positionEncoding": "utf-16",
+                            "definitionProvider": true,
+                            "completionProvider": {},
+                            "documentSymbolProvider": true,
+                            "documentFormattingProvider": true,
+                            "semanticTokensProvider": {
+                                "legend": {
+                                    "tokenTypes": ["keyword", "variable", "number", "string", "comment", "operator"],
+                                    "tokenModifiers": []
+                                },
+                                "full": true
+                            }
+                        }
+                    }),
                 )?
             }
             "shutdown" => {
                 self.shutdown = true;
+
                 answer(id, Value::Null)?
             }
             "exit" => return Ok(false),
@@ -186,10 +245,13 @@ impl Server {
                 if method.ends_with("didChange") && !self.ids.contains_key(uri) {
                     return Ok(true);
                 }
+
                 let file = *self.ids.entry(uri.to_owned()).or_insert_with(|| {
                     self.next += 1;
+
                     self.next
                 });
+
                 if let Some(source) = update(self.workspace.source(file), file, uri, p)
                     && let Ok(next) = self.workspace.update(source.clone())
                 {
@@ -198,9 +260,11 @@ impl Server {
             }
             "textDocument/didClose" => {
                 send(json!({
-                    "jsonrpc":"2.0","method":"textDocument/publishDiagnostics",
-                    "params":{"uri":uri,"diagnostics":[]}
+                    "jsonrpc": "2.0",
+                    "method": "textDocument/publishDiagnostics",
+                    "params": { "uri": uri, "diagnostics": [] }
                 }))?;
+
                 if let Some(file) = self.ids.remove(uri) {
                     self.replace_document(file, self.workspace.remove(file))?;
                 }
@@ -212,56 +276,59 @@ impl Server {
             | "textDocument/formatting" => {
                 let Some(&file) = self.ids.get(uri) else {
                     error(id, -32602, "Document is closed")?;
+
                     return Ok(true);
                 };
+
                 let snapshot = self.workspace.clone();
                 let position = p["position"].clone();
                 let token = CancellationToken::default();
                 let owner = std::sync::Arc::new(());
-                self.pending.insert(
-                    id.to_string(),
-                    (token.clone(), std::sync::Arc::downgrade(&owner)),
-                );
+
+                self.pending
+                    .insert(id.to_string(), (token.clone(), std::sync::Arc::downgrade(&owner)));
+
                 let id = id.clone();
                 let method = method.to_string();
+
                 self.queue
                     .as_ref()
                     .unwrap()
                     .send(Box::new(move || {
                         let _owner = owner;
+
                         let Ok(Some(parsed)) = snapshot.parse(file, &token) else {
                             return error(&id, -32800, "Cancelled");
                         };
-                        let result = if method.ends_with("definition")
-                            || method.ends_with("completion")
-                        {
+
+                        let result = if method.ends_with("definition") || method.ends_with("completion") {
                             let Some(at) = offset(parsed.tree.source(), &position) else {
                                 return error(&id, -32602, "Invalid position");
                             };
+
                             let Ok(index) = snapshot.index(&token) else {
                                 return error(&id, -32800, "Cancelled");
                             };
+
                             if method.ends_with("completion") {
                                 Value::Array(
                                     index
                                         .completions(file, at)
                                         .into_iter()
-                                        .map(|name| json!({"label":name}))
+                                        .map(|name| json!({ "label": name }))
                                         .collect(),
                                 )
-                            } else if let Some(dest) = parsed
-                                .tree
-                                .token_at(at)
-                                .and_then(|n| index.definition(n.span()))
+                            } else if let Some(dest) = parsed.tree.token_at(at).and_then(|n| index.definition(n.span()))
                                 && let Some(source) = snapshot.source(dest.source().file)
                             {
-                                json!({"uri":source.origin(),"range":range(source,dest.range())})
+                                json!({ "uri": source.origin(), "range": range(source, dest.range()) })
                             } else {
                                 Value::Null
                             }
                         } else {
                             present(&parsed.tree, &method, &token)
                         };
+
                         if token.cancelled() {
                             error(&id, -32800, "Cancelled")
                         } else {
@@ -273,20 +340,30 @@ impl Server {
             _ if !id.is_null() => error(id, -32601, "Unknown method")?,
             _ => {}
         }
+
         Ok(true)
     }
 }
+
 fn present(tree: &SyntaxTree, method: &str, c: &dyn Cancellation) -> Value {
     let source = tree.source();
+
     if method.ends_with("formatting") {
         let formatted = format_tree(tree);
+
         if formatted == source.text() {
             return json!([]);
         }
-        return json!([{"range":range(source,0..source.text().len()),"newText":formatted}]);
+
+        return json!([{
+            "range": range(source, 0..source.text().len()),
+            "newText": formatted
+        }]);
     }
+
     if method.ends_with("documentSymbol") {
         let mut symbols = vec![];
+
         for node in tree
             .roots()
             .filter(|n| n.kind() == Kind::Declaration)
@@ -295,6 +372,7 @@ fn present(tree: &SyntaxTree, method: &str, c: &dyn Cancellation) -> Value {
             if c.cancelled() {
                 break;
             }
+
             if let Some(name) = node.name() {
                 let kind = match node.kind() {
                     Kind::Function | Kind::Predicate => 12,
@@ -302,17 +380,28 @@ fn present(tree: &SyntaxTree, method: &str, c: &dyn Cancellation) -> Value {
                     Kind::Nominal | Kind::Event => 23,
                     _ => 5,
                 };
-                symbols.push(json!({"name":name.text(),"kind":kind,"range":range(source,node.range()),"selectionRange":range(source,name.range())}))
+
+                symbols.push(json!({
+                    "name": name.text(),
+                    "kind": kind,
+                    "range": range(source, node.range()),
+                    "selectionRange": range(source, name.range())
+                }))
             }
         }
+
         return Value::Array(symbols);
     }
+
     let mut data = Vec::new();
+
     let (mut line, mut col) = (0, 0);
+
     for t in tree.tokens() {
         if c.cancelled() {
             break;
         }
+
         let k = match t.kind() {
             Kind::Keyword => 0,
             Kind::Identifier => 1,
@@ -322,7 +411,9 @@ fn present(tree: &SyntaxTree, method: &str, c: &dyn Cancellation) -> Value {
             Kind::Symbol => 5,
             _ => continue,
         };
+
         let p = source.position(t.range().start, Utf16).unwrap();
+
         data.extend([
             p.line - line,
             if line == p.line {
@@ -334,7 +425,9 @@ fn present(tree: &SyntaxTree, method: &str, c: &dyn Cancellation) -> Value {
             k,
             0,
         ]);
+
         (line, col) = (p.line, p.character)
     }
-    json!({"data":data})
+
+    json!({ "data": data })
 }

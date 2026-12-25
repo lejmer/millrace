@@ -54,24 +54,18 @@ impl<'plan> BytecodeProgram<'plan> {
                 sources: sources.len(),
             });
         }
+
         for (instruction, &BytecodeSource { step, demand }) in sources.iter().enumerate() {
             if step.index() >= plan.steps().len() {
                 return Err(BytecodeProgramError::MissingStep { instruction, step });
             }
+
             if demand.0 as usize >= plan.outputs().len() {
-                return Err(BytecodeProgramError::MissingOutput {
-                    instruction,
-                    demand,
-                });
+                return Err(BytecodeProgramError::MissingOutput { instruction, demand });
             }
         }
-        Ok(Self {
-            plan,
-            registers,
-            constants,
-            instructions,
-            sources,
-        })
+
+        Ok(Self { plan, registers, constants, instructions, sources })
     }
 
     pub fn plan(&self) -> &'plan ExecutionPlan {
@@ -97,8 +91,6 @@ impl<'plan> BytecodeProgram<'plan> {
     /// Retained table payload. Excludes the borrowed plan, worker storage,
     /// inline fields and allocator metadata.
     pub fn allocated_bytes(&self) -> usize {
-        size_of_val(self.instructions())
-            + size_of_val(self.sources())
-            + self.constants.allocated_bytes()
+        size_of_val(self.instructions()) + size_of_val(self.sources()) + self.constants.allocated_bytes()
     }
 }

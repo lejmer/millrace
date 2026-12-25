@@ -13,19 +13,12 @@ pub struct EventQueue<'plan> {
 
 impl<'plan> EventQueue<'plan> {
     pub fn new(plan: &'plan SchedulePlan) -> Self {
-        Self {
-            plan,
-            consumed: 0,
-            latest: None,
-        }
+        Self { plan, consumed: 0, latest: None }
     }
 
     #[inline]
     pub fn next_instant(&self) -> Option<LogicalInstant> {
-        self.plan
-            .deliveries()
-            .get(self.consumed)
-            .map(|d| d.available)
+        self.plan.deliveries().get(self.consumed).map(|d| d.available)
     }
 
     pub fn pending(&self) -> usize {
@@ -49,6 +42,7 @@ impl<'plan> EventQueue<'plan> {
         let plan = self.plan;
         let offsets = plan.inbox_offsets(recipient, inbox);
         let end = offsets.partition_point(|&i| i < self.consumed);
+
         offsets[..end].iter().map(move |&i| &plan.deliveries()[i])
     }
 
@@ -57,9 +51,11 @@ impl<'plan> EventQueue<'plan> {
     #[inline]
     pub fn stage_next(&mut self, through_second: u64) -> Option<StagedBatch<'_, 'plan>> {
         let instant = self.next_instant()?;
+
         if instant.second > through_second {
             return None;
         }
+
         Some(self.stage_at(instant))
     }
 
@@ -67,7 +63,9 @@ impl<'plan> EventQueue<'plan> {
     #[inline]
     pub(crate) fn stage_at(&mut self, instant: LogicalInstant) -> StagedBatch<'_, 'plan> {
         debug_assert_eq!(self.next_instant(), Some(instant));
+
         let count = self.plan.batch_from(self.consumed).len();
+
         StagedBatch { queue: self, count }
     }
 }
@@ -86,6 +84,7 @@ impl<'plan> StagedBatch<'_, 'plan> {
 
     pub(crate) fn due(&self) -> &'plan [DeliveryPlan] {
         let start = self.queue.consumed;
+
         &self.queue.plan.deliveries()[start..start + self.count]
     }
 
@@ -102,12 +101,15 @@ impl<'plan> StagedBatch<'_, 'plan> {
         let queue = self.queue;
         let start = queue.consumed;
         let end = start + self.count;
+
         let batch = EventBatch {
             sequence: queue.sequence() + 1,
             due: &queue.plan.deliveries()[start..end],
         };
+
         queue.consumed = end;
         queue.latest = Some(batch);
+
         batch
     }
 }
@@ -138,12 +140,9 @@ impl<'plan> EventBatch<'plan> {
 }
 
 #[inline]
-pub(crate) fn visible(
-    due: &[DeliveryPlan],
-    recipient: InstanceId,
-    inbox: InboxId,
-) -> &[DeliveryPlan] {
+pub(crate) fn visible(due: &[DeliveryPlan], recipient: InstanceId, inbox: InboxId) -> &[DeliveryPlan] {
     let key = (recipient, inbox);
+
     if let [only] = due {
         return if (only.recipient, only.inbox) == key {
             due
@@ -151,7 +150,9 @@ pub(crate) fn visible(
             &[]
         };
     }
+
     let start = due.partition_point(|d| (d.recipient, d.inbox) < key);
     let end = due.partition_point(|d| (d.recipient, d.inbox) <= key);
+
     DeliveryPlan::admitted(&due[start..end])
 }

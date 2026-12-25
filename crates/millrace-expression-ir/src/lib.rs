@@ -2,7 +2,9 @@
 
 mod comparison;
 mod expression;
+
 pub use comparison::Comparison;
 
 pub use expression::{BinaryOperator, ExpressionIr, OperandIr};
+
 pub mod routine;

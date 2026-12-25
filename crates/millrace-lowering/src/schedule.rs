@@ -18,5 +18,6 @@ pub fn lower_to_schedule_plan(schedule: &ValidatedSchedule) -> SchedulePlan {
             rank: d.delivery.rank,
         })
         .collect();
+
     SchedulePlan::from_parts(deliveries).expect("validated delivery order and identities")
 }

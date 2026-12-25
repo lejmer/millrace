@@ -20,56 +20,63 @@ use std::{
 };
 
 struct Sources<'a>(&'a Workspace);
+
 impl Sources<'_> {
     fn snapshot(&self, id: SourceRevision) -> Result<&SourceSnapshot, Error> {
-        self.0
-            .source(id.file)
-            .filter(|s| s.revision() == id)
-            .ok_or(Error::FileMissing)
+        self.0.source(id.file).filter(|s| s.revision() == id).ok_or(Error::FileMissing)
     }
+
     fn location(&self, span: SourceSpan) -> Result<serde_json::Value, Error> {
         let id = span.source();
         let location = Files::location(self, id, span.range().start)?;
-        Ok(
-            json!({"path":self.name(id)?,"revision":id.revision,"bytes":[span.range().start,span.range().end],"line":location.line_number,"column":location.column_number}),
-        )
+
+        Ok(json!({
+            "path": self.name(id)?,
+            "revision": id.revision,
+            "bytes": [span.range().start, span.range().end],
+            "line": location.line_number,
+            "column": location.column_number
+        }))
     }
 }
+
 impl<'a> Files<'a> for Sources<'_> {
     type FileId = SourceRevision;
     type Name = &'a str;
     type Source = &'a str;
+
     fn name(&'a self, id: SourceRevision) -> Result<&'a str, Error> {
         Ok(self.snapshot(id)?.origin())
     }
+
     fn source(&'a self, id: SourceRevision) -> Result<&'a str, Error> {
         Ok(self.snapshot(id)?.text())
     }
+
     fn line_index(&'a self, id: SourceRevision, byte: usize) -> Result<usize, Error> {
-        Ok(self
-            .snapshot(id)?
-            .line_starts()
-            .partition_point(|&b| b as usize <= byte)
-            - 1)
+        Ok(self.snapshot(id)?.line_starts().partition_point(|&b| b as usize <= byte) - 1)
     }
+
     fn line_range(&'a self, id: SourceRevision, line: usize) -> Result<Range<usize>, Error> {
         let doc = self.snapshot(id)?;
         let offsets = doc.line_starts();
-        let &start = offsets.get(line).ok_or(Error::LineTooLarge {
-            given: line,
-            max: offsets.len() - 1,
-        })?;
-        let end = offsets
-            .get(line + 1)
-            .map_or(doc.text().len(), |v| *v as usize);
+
+        let &start = offsets
+            .get(line)
+            .ok_or(Error::LineTooLarge { given: line, max: offsets.len() - 1 })?;
+
+        let end = offsets.get(line + 1).map_or(doc.text().len(), |v| *v as usize);
+
         Ok(start as usize..end)
     }
 }
+
 pub struct Renderer {
     locale: Locale,
     format: Format,
     colour: ColorChoice,
 }
+
 impl Renderer {
     pub fn new(cli: &Cli) -> Self {
         let tag = cli
@@ -82,80 +89,87 @@ impl Renderer {
                     .find(|s| !s.is_empty())
             })
             .unwrap_or_default();
+
         let colour = match cli.color {
             Colour::Always => ColorChoice::Always,
             Colour::Never => ColorChoice::Never,
             Colour::Auto if io::stderr().is_terminal() => ColorChoice::Auto,
             Colour::Auto => ColorChoice::Never,
         };
+
         Self {
             locale: Locale::select(&tag),
             format: cli.diagnostic_format,
             colour,
         }
     }
+
     pub fn emit(&self, w: &Workspace, p: &Problem) -> Result<(), Error> {
         let files = Sources(w);
+
         match p {
             Problem::Reports(bag) => {
                 for issue in bag.iter() {
                     self.issue(&files, Some(issue), render(issue, self.locale))?
                 }
+
                 Ok(())
             }
-            Problem::Io { path, error } => {
-                self.issue(&files, None, format!("{} · {error}", path.display()))
-            }
+            Problem::Io { path, error } => self.issue(&files, None, format!("{} · {error}", path.display())),
             Problem::Output(e) => self.issue(&files, None, e.to_string()),
         }
     }
-    fn issue(
-        &self,
-        files: &Sources<'_>,
-        issue: Option<&Issue>,
-        message: String,
-    ) -> Result<(), Error> {
+
+    fn issue(&self, files: &Sources<'_>, issue: Option<&Issue>, message: String) -> Result<(), Error> {
         let severity = match issue.map(|i| i.kind.outcome()) {
             Some(DiagnosticOutcome::Warning) => Severity::Warning,
             Some(DiagnosticOutcome::OpenObligation) => Severity::Note,
             _ => Severity::Error,
         };
+
         let code = issue.map(|i| i.kind.code()).unwrap_or("MR-IO001");
         let related = issue.map_or(&[][..], |i| &*i.related);
+
         match self.format {
             Format::Json => {
                 let primary = issue.map(|i| files.location(i.span)).transpose()?;
-                let notes = related
-                    .iter()
-                    .map(|&s| files.location(s))
-                    .collect::<Result<Vec<_>, _>>()?;
+                let notes = related.iter().map(|&s| files.location(s)).collect::<Result<Vec<_>, _>>()?;
+
                 let level = match severity {
                     Severity::Note => "note",
                     Severity::Warning => "warning",
                     _ => "error",
                 };
+
                 writeln!(
                     io::stderr().lock(),
                     "{}",
-                    json!({"code":code,"severity":level,"message":message,"primary":primary,"related":notes})
+                    json!({
+                        "code": code,
+                        "severity": level,
+                        "message": message,
+                        "primary": primary,
+                        "related": notes
+                    })
                 )?;
+
                 Ok(())
             }
             Format::Human => {
-                let mut diagnostic = Diagnostic::new(severity)
-                    .with_code(code)
-                    .with_message(message);
+                let mut diagnostic = Diagnostic::new(severity).with_code(code).with_message(message);
+
                 if let Some(i) = issue {
-                    diagnostic =
-                        diagnostic.with_label(Label::primary(i.span.source(), i.span.range()));
+                    diagnostic = diagnostic.with_label(Label::primary(i.span.source(), i.span.range()));
+
                     for span in related {
-                        diagnostic =
-                            diagnostic.with_label(Label::secondary(span.source(), span.range()))
+                        diagnostic = diagnostic.with_label(Label::secondary(span.source(), span.range()))
                     }
                 }
+
                 let stderr = StandardStream::stderr(self.colour);
                 let styles = Styles::default();
                 let mut writer = StylesWriter::new(stderr.lock(), &styles);
+
                 term::emit_to_write_style(&mut writer, &term::Config::default(), files, &diagnostic)
             }
         }

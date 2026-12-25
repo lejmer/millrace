@@ -1,11 +1,18 @@
 //! Text-facing snapshots and presentation services.
 mod snapshot;
+
 pub use snapshot::{Workspace, bind_model};
+
 mod format;
+
 pub use format::format_tree;
+
 mod package;
 mod procedure;
+
 pub use procedure::{CheckedModule, Evaluation, Procedures, warnings};
 pub use snapshot::BoundStudy;
+
 mod generate;
+
 pub use generate::{Generated, Origin};

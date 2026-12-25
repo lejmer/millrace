@@ -2,12 +2,14 @@ use millrace_expression_ir::routine::{Operation, Slot};
 use millrace_source::SourceSpan;
 use millrace_symbols::Type;
 use std::sync::Arc;
+
 #[derive(Debug)]
 pub struct ProcedurePlan {
     pub ports: Vec<Type>,
     pub routines: Vec<Procedure>,
     pub roots: Vec<(String, usize)>,
 }
+
 #[derive(Debug)]
 pub struct Procedure {
     /// A source procedure consumes call depth and work. A shared definition does not.
@@ -18,6 +20,7 @@ pub struct Procedure {
     pub result: Type,
     pub steps: Vec<(SourceSpan, Step)>,
 }
+
 #[derive(Debug)]
 pub enum Step {
     Set(Slot, Operation),
