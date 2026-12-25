@@ -24,22 +24,27 @@ pub fn model(
         let k = binding.name.as_str();
 
         if !seen.insert(k) {
-            return Err(Issue::new(site, IssueKind::Duplicate, k).into());
+            return Err(Issue::source(site, IssueKind::Duplicate, k).into());
         }
 
-        let (id, ty) = m.ports.get(k).ok_or_else(|| Issue::new(site, IssueKind::Unknown, k))?;
+        let (id, ty) = m.ports.get(k).ok_or_else(|| Issue::source(site, IssueKind::Unknown, k))?;
 
         if let Some(v) = crate::input::scalar(ty, &binding.value) {
             values.insert(*id, v);
         } else if let Some(v) = crate::input::value(ty, &binding.value) {
             decoded.insert(*id, v);
         } else {
-            return Err(Issue::new(m.port_sites[id], IssueKind::Domain, binding.value.as_str()).into());
+            return Err(Issue::source(m.port_sites[id], IssueKind::Domain, binding.value.as_str()).into());
         }
     }
 
     let roots: Vec<_> = if let Some(name) = selected {
-        vec![m.outputs.get(name).ok_or_else(|| Issue::new(site, IssueKind::Unknown, name))?.0]
+        vec![
+            m.outputs
+                .get(name)
+                .ok_or_else(|| Issue::source(site, IssueKind::Unknown, name))?
+                .0,
+        ]
     } else {
         m.outputs.values().map(|v| v.0).collect()
     };

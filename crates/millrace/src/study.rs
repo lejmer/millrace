@@ -79,7 +79,7 @@ fn warnings(model: &BoundModel, study: &Study, cases: &Cases) -> Result<Vec<Issu
                 Read::Output(_) if model.computation.is_some() => continue,
                 Read::Output(r) => {
                     let selection = validate_outputs(&model.ir, &[*r])
-                        .map_err(|_| Issue::new(*site, E::TypeMismatch, key.as_str()))?;
+                        .map_err(|_| Issue::source(*site, E::TypeMismatch, key.as_str()))?;
 
                     cases
                         .treatment
@@ -100,11 +100,11 @@ fn warnings(model: &BoundModel, study: &Study, cases: &Cases) -> Result<Vec<Issu
             };
 
             if depends && cancellation {
-                warnings.push(Issue::new(*site, E::Existing(Code::CancelledDependency), key.as_str()))
+                warnings.push(Issue::source(*site, E::Existing(Code::CancelledDependency), key.as_str()))
             }
 
             if !depends {
-                warnings.push(Issue::new(*site, E::Existing(Code::NoDependencyPath), key.as_str()))
+                warnings.push(Issue::source(*site, E::Existing(Code::NoDependencyPath), key.as_str()))
             }
         }
     }
@@ -145,7 +145,7 @@ pub fn check(model: &BoundModel, study: &Study, backend: &dyn Backend) -> Result
         // Fixed study contracts can be discharged without enumerating a domain.
         run(model, study, backend, Budget::default())?;
     } else if study.requirements.iter().any(|o| o.mandatory) {
-        return Err(Issue::new(study.site, E::Existing(Code::UnprovenRequirement), ""));
+        return Err(Issue::new(study.site, E::Existing(Code::UnprovenRequirement)));
     }
 
     if study.filters.is_empty()
@@ -176,7 +176,7 @@ pub fn run(model: &BoundModel, study: &Study, backend: &dyn Backend, budget: Bud
 
         report
             .diagnostics
-            .push(Issue::new(study.site, E::Existing(Code::OpenThreshold), ""));
+            .push(Issue::new(study.site, E::Existing(Code::OpenThreshold)));
 
         Ok(report)
     };
@@ -199,7 +199,7 @@ pub fn run(model: &BoundModel, study: &Study, backend: &dyn Backend, budget: Bud
         if !proof.complete() {
             report
                 .diagnostics
-                .push(Issue::new(study.site, E::Existing(Code::OpenThreshold), ""))
+                .push(Issue::new(study.site, E::Existing(Code::OpenThreshold)))
         }
 
         report.finding = Finding::Derived(proof);
@@ -224,7 +224,7 @@ pub fn run(model: &BoundModel, study: &Study, backend: &dyn Backend, budget: Bud
             if axis.lo == axis.hi {
                 vec![axis.lo]
             } else if study.request == Request::Record {
-                return Err(Issue::new(study.site, E::Existing(Code::InvalidExperiment), ""));
+                return Err(Issue::new(study.site, E::Existing(Code::InvalidExperiment)));
             } else if study.request == Request::Supports {
                 if model.computation.is_some() {
                     return open(report);
@@ -320,7 +320,7 @@ pub fn run(model: &BoundModel, study: &Study, backend: &dyn Backend, budget: Bud
         Request::Record => Finding::Records,
         Request::Supports => Finding::Supports(
             minimal_witnesses(study.candidates.len(), labels, budget.subsets)
-                .map_err(|_| Issue::new(study.site, E::ResourceLimit, ""))?,
+                .map_err(|_| Issue::new(study.site, E::ResourceLimit))?,
         ),
         Request::Prove | Request::Counterexample => Finding::Entailed,
         Request::Derive(_) => unreachable!(),

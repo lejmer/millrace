@@ -10,3 +10,15 @@ workspace = true
 
 [dependencies]
 millrace-diagnostics.workspace = true
+millrace-expression-ir.workspace = true
+millrace-numerics.workspace = true
+millrace-symbols.workspace = true
+fluent-bundle = "0.16"
+unic-langid = "0.9"
+
+[build-dependencies]
+fluent-syntax = "0.12"
+unic-langid = "0.9"
+
+[dev-dependencies]
+millrace-core.workspace = true

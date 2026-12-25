@@ -1,18 +1,18 @@
 use millrace_core::InstrumentId;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum NumberDomain {
     Integer,
     Rational,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Currency {
     SEK,
     EUR,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Unit {
     Scalar,
     Money(Currency),
@@ -24,7 +24,7 @@ pub enum Unit {
 }
 
 /// Numerical representation and economic dimension.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct QuantityType {
     pub domain: NumberDomain,
     pub unit: Unit,
@@ -40,7 +40,7 @@ impl QuantityType {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum ValueType {
     Quantity(QuantityType),
     Boolean,

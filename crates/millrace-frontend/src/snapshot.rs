@@ -256,10 +256,7 @@ impl Workspace {
                         errors.extend(checked.warnings.iter().filter(|e| e.span.source().file == file).cloned())
                     }
                     Err(e) if e.span.source().file == file => errors.push(e.clone()),
-                    Err(e) => errors.push(
-                        Issue::new(parsed.tree.roots().next().unwrap().significant_span(), e.kind, e.detail.clone())
-                            .with_related(e.span),
-                    ),
+                    Err(e) => errors.push(e.clone().at_use(parsed.tree.roots().next().unwrap().significant_span())),
                 }
             }
 
@@ -305,9 +302,7 @@ impl Workspace {
 
                 match result {
                     Ok(warnings) => errors.extend(warnings),
-                    Err(e) if e.span.source().file != file => {
-                        errors.push(Issue::new(id.span(), e.kind, id.text()).with_related(e.span))
-                    }
+                    Err(e) if e.span.source().file != file => errors.push(e.at_use(id.span())),
                     Err(e) => errors.push(e),
                 }
             }

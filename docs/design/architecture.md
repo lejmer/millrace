@@ -1048,7 +1048,7 @@ under `crates/` may depend on them.
 | `millrace-protocol` | Versioned result views, decision explanations, reusable comparison scratch, session-bound research envelopes and versioned JSON export. Future observations and commands. |
 | `millrace` | Public Rust API, assembly, examples and integration tests |
 | `millrace-base` | Read-only cancellation and persistent paged directories. No economic IDs, filesystem or language dependencies. |
-| `millrace-messages` | Locale selection and message catalogue shared by CLI and editor clients. Client adapters own their presentation. |
+| `millrace-messages` | [Fluent catalogues](diagnostics.md), locale selection and typed rendering for Rust, CLI and editor clients. Client adapters own layout and protocol fields. |
 | `millrace-syntax` | Lossless immutable green nodes and tokens, trivia, recovery structures and lazy typed red views |
 | `millrace-parser` | On-demand lexer, cursor, recursive descent, recovery and incremental reparsing |
 | `millrace-frontend` | Text query storage, parser and binder orchestration, source projection, single-study generation and formatting shared by CLI and editor |
@@ -1103,6 +1103,8 @@ source, diagnostics and compilation crates in place. Source owns shared
 snapshots and lazy indexes alongside borrowed views. Diagnostics owns
 persistent bags and structured evidence. Messages consumes diagnostics.
 No semantic pass depends on message rendering or a selected locale.
+Preserve [typed evidence](diagnostics.md) through query caching and
+cross-module forwarding. Keep translated sentences out of error types.
 
 Compilation owns shared query coordination and semantic compilation.
 It accepts IR independently of text. Frontend owns text workspace snapshots,

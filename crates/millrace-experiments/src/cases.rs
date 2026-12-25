@@ -16,7 +16,7 @@ pub fn cell(v: V, site: SourceSpan) -> Result<Cell, Issue> {
         V::Boolean(x) => Cell::Bool(x),
         V::Integer(n) => Cell::Int(n),
         V::Ratio { numerator, denominator } => {
-            Cell::Ratio(Q::new(numerator, denominator).map_err(|_| Issue::new(site, E::Domain, ""))?)
+            Cell::Ratio(Q::new(numerator, denominator).map_err(|_| Issue::new(site, E::Domain))?)
         }
     })
 }
@@ -67,7 +67,7 @@ impl Cases {
 
         for (&id, (p, at)) in &study.producers {
             let site = *at;
-            let too_many = || Issue::new(site, E::ResourceLimit, "");
+            let too_many = || Issue::new(site, E::ResourceLimit);
 
             let axis = match p {
                 Producer::Fixed(v) => {
@@ -90,7 +90,7 @@ impl Cases {
                     (0..n).map(|k| Cell::Int((i128::from(*lo) + k) as i64)).collect()
                 }
                 Producer::Interval { lo, hi, inclusive } => {
-                    let value = |v| numeric(cell(v, site)?).ok_or_else(|| Issue::new(site, E::TypeMismatch, ""));
+                    let value = |v| numeric(cell(v, site)?).ok_or_else(|| Issue::new(site, E::TypeMismatch));
 
                     let interval = Interval {
                         id,
@@ -104,7 +104,7 @@ impl Cases {
                     }
 
                     if out.interval.replace(interval).is_some() {
-                        return Err(Issue::new(site, E::Unsupported, ""));
+                        return Err(Issue::new(site, E::Unsupported));
                     }
 
                     continue;
@@ -145,7 +145,7 @@ impl Trial {
             Read::Output(i) => self.outputs.get(&i).copied(),
             Read::Fixed(v) => return cell(v, site),
         }
-        .ok_or_else(|| Issue::new(site, E::Missing, ""))
+        .ok_or_else(|| Issue::new(site, E::Missing))
     }
 }
 
@@ -159,7 +159,7 @@ impl Case {
     pub fn test(&self, t: Test) -> Result<bool, Issue> {
         let read = |term: Term| {
             let trial = if term.arm == Arm::Treatment {
-                self.treatment.as_ref().ok_or_else(|| Issue::new(t.site, E::Missing, ""))?
+                self.treatment.as_ref().ok_or_else(|| Issue::new(t.site, E::Missing))?
             } else {
                 &self.baseline
             };
@@ -173,7 +173,7 @@ impl Case {
             return Ok(t.relation.holds(u, v));
         }
 
-        let num = |x| numeric(x).ok_or_else(|| Issue::new(t.site, E::TypeMismatch, ""));
+        let num = |x| numeric(x).ok_or_else(|| Issue::new(t.site, E::TypeMismatch));
 
         Ok(t.relation.holds(num(a)?, num(b)?))
     }

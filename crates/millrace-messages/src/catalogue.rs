@@ -1,113 +1,143 @@
-use millrace_diagnostics::{DiagnosticCode, Issue, IssueKind};
+//! Only requested catalogues are parsed. Immutable bundles are shared across clients and threads.
+use std::sync::OnceLock;
 
-#[derive(Clone, Copy, Default)]
-pub enum Locale {
-    #[default]
-    English,
-    Swedish,
+use fluent_bundle::{FluentArgs, FluentResource, concurrent::FluentBundle};
+use unic_langid::LanguageIdentifier;
+
+type Bundle = FluentBundle<FluentResource>;
+
+struct Catalogue {
+    tag: &'static str,
+    source: &'static str,
+    bundle: OnceLock<Bundle>,
+}
+
+impl Catalogue {
+    const fn new(tag: &'static str, source: &'static str) -> Self {
+        Self { tag, source, bundle: OnceLock::new() }
+    }
+
+    fn bundle(&self) -> &Bundle {
+        self.bundle.get_or_init(|| {
+            let language: LanguageIdentifier = self.tag.parse().expect("validated language tag");
+            let mut bundle = Bundle::new_concurrent(vec![language]);
+            let resource = FluentResource::try_new(self.source.to_owned()).expect("validated Fluent source");
+
+            bundle.add_resource(resource).expect("unique message keys");
+
+            bundle
+        })
+    }
+}
+
+// One generated variant per message. A missing key or renamed argument breaks the
+// Rust call site at compile time. Translators can reorder arguments freely.
+macro_rules! messages {
+    ($($name:ident $id:literal $({ $($arg:ident),+ })?,)*) => {
+        pub(crate) enum Message<'a> {
+            $($name $({ $($arg: &'a str),+ })?,)*
+        }
+
+        impl Locale {
+            pub(crate) fn text(self, message: Message<'_>) -> String {
+                let (key, args) = match message {
+                    $(Message::$name $({ $($arg),+ })? => {
+                        let args = FluentArgs::new();
+                        $(let args = {
+                            let mut args = args;
+                            $(args.set(stringify!($arg), $arg);)+
+                            args
+                        };)?
+
+                        ($id, args)
+                    },)*
+                };
+
+                self.format(key, &args)
+            }
+        }
+    };
+}
+
+include!(concat!(env!("OUT_DIR"), "/catalogues.rs"));
+
+#[derive(Clone, Copy)]
+pub struct Locale(&'static Catalogue);
+
+impl Default for Locale {
+    fn default() -> Self {
+        Self(CATALOGUES.iter().find(|c| c.tag == "en").expect("English catalogue"))
+    }
 }
 
 impl Locale {
+    /// Accept editor language tags and OS locale names such as sv_SE.UTF-8.
     pub fn select(tag: &str) -> Self {
-        if tag.split('-').next().is_some_and(|x| x.eq_ignore_ascii_case("sv")) {
-            Self::Swedish
-        } else {
-            Self::English
+        let tag = tag.split(['.', '@']).next().unwrap_or_default().replace('_', "-");
+        let mut candidate = tag.as_str();
+
+        loop {
+            if let Some(catalogue) = CATALOGUES.iter().find(|c| c.tag.eq_ignore_ascii_case(candidate)) {
+                return Self(catalogue);
+            }
+
+            let Some((parent, _)) = candidate.rsplit_once('-') else {
+                return Self::default();
+            };
+
+            candidate = parent;
         }
     }
-}
 
-pub fn render(issue: &Issue, locale: Locale) -> String {
-    use millrace_diagnostics::ExpectedSyntax as Syntax;
-
-    let (en, sv) = match issue.kind {
-        IssueKind::ExpectedSyntax(syntax) => match syntax {
-            Syntax::Declaration => ("Expected a declaration", "Förväntade en deklaration"),
-            Syntax::DurationUnit => ("Expected a duration unit", "Förväntade en tidsenhet"),
-            Syntax::Effect => ("Expected an effect", "Förväntade en effekt"),
-            Syntax::Expression => ("Expected an expression", "Förväntade ett uttryck"),
-            Syntax::Assignment => ("Expected an assignment", "Förväntade en tilldelning"),
-            Syntax::Obligation => ("Expected an obligation", "Förväntade ett villkor"),
-            Syntax::Field => ("Expected a field", "Förväntade ett fält"),
-            Syntax::MetadataLiteral => ("Expected a metadata literal", "Förväntade ett metadatavärde"),
-        },
-        IssueKind::InvalidToken => ("Invalid token", "Ogiltig symbol"),
-        IssueKind::Expected => ("Expected", "Förväntade"),
-        IssueKind::Unexpected => ("Unexpected input", "Oväntad indata"),
-        IssueKind::DepthLimit => ("Nesting limit exceeded", "För många nästlade uttryck"),
-        IssueKind::Duplicate => ("Duplicate declaration", "Dubbel deklaration"),
-        IssueKind::Unknown => ("Unresolved name", "Okänt namn"),
-        IssueKind::Cycle => ("Cyclic dependency", "Cykliskt beroende"),
-        IssueKind::TypeMismatch => ("Incompatible types", "Oförenliga typer"),
-        IssueKind::Missing => ("Missing value", "Värde saknas"),
-        IssueKind::Unsupported => ("Unsupported operation", "Åtgärden stöds inte"),
-        IssueKind::Domain => ("Outside the allowed domain", "Utanför tillåtet intervall"),
-        IssueKind::Contract => ("Contract violation", "Kontraktsbrott"),
-        IssueKind::Ambiguous => ("Ambiguous name", "Tvetydigt namn"),
-        IssueKind::Inaccessible => ("Access denied", "Åtkomst nekad"),
-        IssueKind::InvalidCall => ("Invalid call", "Ogiltigt anrop"),
-        IssueKind::ResourceLimit => ("Resource limit exceeded", "Resursgräns överskriden"),
-        IssueKind::RankLoss => ("Rank deficient matrix", "Rangdefekt matris"),
-        IssueKind::Solver => ("Solver could not certify a result", "Lösaren kunde inte verifiera ett resultat"),
-        IssueKind::Existing(c) => existing(c),
-    };
-
-    let msg = match locale {
-        Locale::English => en,
-        Locale::Swedish => sv,
-    };
-
-    if issue.detail.is_empty() {
-        msg.to_owned()
-    } else {
-        format!("{msg} · {}", issue.detail)
+    pub fn tag(self) -> &'static str {
+        self.0.tag
     }
-}
 
-fn existing(c: DiagnosticCode) -> (&'static str, &'static str) {
-    match c {
-        DiagnosticCode::InvalidSelection => ("Invalid selection", "Ogiltigt urval"),
-        DiagnosticCode::InvalidExperiment => ("Invalid experiment", "Ogiltigt experiment"),
-        DiagnosticCode::InvalidPremise => ("Invalid premise", "Ogiltig premiss"),
-        DiagnosticCode::InvalidConstraint => ("Invalid constraint", "Ogiltigt villkor"),
-        DiagnosticCode::UnprovenRequirement => ("Missing static proof", "Statiskt bevis saknas"),
-        DiagnosticCode::RequirementViolated | DiagnosticCode::RuntimeRequirementViolated => {
-            ("Requirement violated", "Kravet är inte uppfyllt")
-        }
-        DiagnosticCode::UndefinedRequirement => ("Undefined requirement", "Odefinierat krav"),
-        DiagnosticCode::ConflictingRequirements => ("Conflicting requirements", "Motstridiga krav"),
-        DiagnosticCode::InvalidBatch => ("Invalid batch", "Ogiltig sats"),
-        DiagnosticCode::InvalidInput => ("Invalid input", "Ogiltig indata"),
-        DiagnosticCode::ArithmeticFailure => ("Arithmetic failure", "Aritmetiskt fel"),
-        DiagnosticCode::NoDependencyPath => ("No dependency path", "Beroende saknas"),
-        DiagnosticCode::CancelledDependency => ("Dependency cancels", "Beroendet tar ut sig självt"),
-        DiagnosticCode::OpenThreshold => ("Unresolved threshold", "Olöst tröskelvärde"),
+    fn format(self, key: &str, args: &FluentArgs<'_>) -> String {
+        let bundle = self.0.bundle();
+
+        let Some(pattern) = bundle.get_message(key).and_then(|message| message.value()) else {
+            // The generated message enum guarantees a complete English catalogue.
+            assert_ne!(self.tag(), "en", "missing English message {key}");
+
+            let parent = self
+                .tag()
+                .rsplit_once('-')
+                .map_or_else(Self::default, |(base, _)| Self::select(base));
+
+            return parent.format(key, args);
+        };
+
+        let mut errors = Vec::new();
+        let result = bundle.format_pattern(pattern, Some(args), &mut errors);
+
+        assert!(errors.is_empty(), "invalid Fluent arguments for {key}: {errors:?}");
+
+        result.into_owned()
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Locale, render};
-    use millrace_diagnostics::{DiagnosticBag, Issue, IssueKind, SourceFile, SourceRevision};
+    use super::{CATALOGUES, Catalogue, Locale, Message};
 
     #[test]
-    fn locale_and_occurrence() {
-        let file = SourceFile {
-            revision: SourceRevision { file: 0, revision: 0 },
-            text: "abc",
-        };
+    fn regional_overrides_fall_back_per_key() {
+        static REGIONAL: Catalogue = Catalogue::new("sv-FI", "unknown = Lokal översättning\n");
 
-        let a = Issue::new(file.span(0..1).unwrap(), IssueKind::Expected, ";");
-        let mut b = a.clone();
+        let locale = Locale(&REGIONAL);
 
-        b.occurrence = 1;
+        assert_eq!(locale.text(Message::Unknown), "Lokal översättning");
+        assert_eq!(locale.text(Message::ExpectedInteger), "Förväntade ett heltal");
+    }
 
-        let bag: DiagnosticBag = [a.clone(), b].into_iter().collect();
-        let union = DiagnosticBag::merge([&bag, &bag]);
+    #[test]
+    fn every_embedded_bundle_loads_and_is_reused() {
+        for catalogue in &CATALOGUES {
+            let locale = Locale::select(catalogue.tag);
 
-        assert_eq!(union.iter().len(), 2);
-        assert!(std::ptr::eq(bag.iter().next().unwrap(), union.iter().next().unwrap()));
-        assert_eq!(render(&a, Locale::select("xx")), render(&a, Locale::English));
-        assert_ne!(render(&a, Locale::select("sv-SE")), render(&a, Locale::English));
+            assert_eq!(locale.tag(), catalogue.tag);
+            assert!(std::ptr::eq(locale.0.bundle(), catalogue.bundle()));
+        }
     }
 }

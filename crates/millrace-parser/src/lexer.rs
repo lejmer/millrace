@@ -1,4 +1,5 @@
 use millrace_base::{Cancellation, Cancelled};
+use millrace_diagnostics::ExpectedSyntax;
 use millrace_syntax::TokenKind as T;
 
 #[derive(Clone, Copy, Debug)]
@@ -9,7 +10,12 @@ pub(crate) struct Token {
     pub end: usize,
 }
 
-// Each spelling has a single owner, including diagnostic spelling.
+pub(crate) enum Spelling {
+    Literal(&'static str),
+    Category(ExpectedSyntax),
+}
+
+// Keyword and punctuation spellings belong to the lexer. Clients translate category names.
 macro_rules! lexicon {
     ($($word:literal => $keyword:ident,)* ; $([$($punct:literal),+] => $symbol:ident,)*) => {
         fn punctuation(bytes: &[u8]) -> Option<(T, usize)> {
@@ -26,20 +32,20 @@ macro_rules! lexicon {
             }
         }
 
-        pub(crate) fn spelling(kind: T) -> &'static str {
+        pub(crate) fn spelling(kind: T) -> Spelling {
             match kind {
-                $(T::$keyword => $word,)*
-                $(T::$symbol => std::str::from_utf8(&[$($punct),+]).unwrap(),)*
-                T::Integer => "integer",
-                T::Identifier => "identifier",
-                T::One => "1",
-                T::Clock => "HH:MM",
-                T::Decimal => "decimal",
-                T::String => "string",
-                T::Space => "space",
-                T::Comment => "comment",
-                T::Eof => "end of input",
-                T::Invalid => "invalid token",
+                $(T::$keyword => Spelling::Literal($word),)*
+                $(T::$symbol => Spelling::Literal(std::str::from_utf8(&[$($punct),+]).unwrap()),)*
+                T::One => Spelling::Literal("1"),
+                T::Clock => Spelling::Literal("HH:MM"),
+                T::Integer => Spelling::Category(ExpectedSyntax::Integer),
+                T::Identifier => Spelling::Category(ExpectedSyntax::Identifier),
+                T::Decimal => Spelling::Category(ExpectedSyntax::Decimal),
+                T::String => Spelling::Category(ExpectedSyntax::String),
+                T::Space => Spelling::Category(ExpectedSyntax::Space),
+                T::Comment => Spelling::Category(ExpectedSyntax::Comment),
+                T::Eof => Spelling::Category(ExpectedSyntax::EndOfInput),
+                T::Invalid => Spelling::Category(ExpectedSyntax::InvalidToken),
             }
         }
 
@@ -47,7 +53,9 @@ macro_rules! lexicon {
         #[test]
         fn every_terminal_round_trips() {
             for kind in [$(T::$keyword,)* $(T::$symbol,)* T::One] {
-                let text = spelling(kind);
+                let Spelling::Literal(text) = spelling(kind) else {
+                    panic!("expected literal spelling for {kind:?}");
+                };
                 let token = scan(text, 0, &|| false).unwrap();
                 assert_eq!(token.kind, kind, "{text}");
                 assert_eq!(token.end, text.len());

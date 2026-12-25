@@ -1,0 +1,167 @@
+use crate::{CompileError, Diagnostic, DiagnosticCode, DiagnosticOutcome, SourceSpan};
+use std::sync::Arc;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Ord, PartialOrd)]
+pub enum ExpectedSyntax {
+    Identifier,
+    Integer,
+    Decimal,
+    String,
+    Space,
+    Comment,
+    EndOfInput,
+    InvalidToken,
+    Declaration,
+    DurationUnit,
+    Effect,
+    Expression,
+    Assignment,
+    Obligation,
+    Field,
+    MetadataLiteral,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Ord, PartialOrd)]
+pub enum IssueKind {
+    ExpectedSyntax(ExpectedSyntax),
+    InvalidToken,
+    Expected,
+    Unexpected,
+    DepthLimit,
+    Duplicate,
+    Unknown,
+    Cycle,
+    TypeMismatch,
+    Missing,
+    Unsupported,
+    Domain,
+    Contract,
+    Ambiguous,
+    Inaccessible,
+    InvalidCall,
+    ResourceLimit,
+    RankLoss,
+    Solver,
+    Existing(DiagnosticCode),
+}
+
+impl IssueKind {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::InvalidToken => "MR-S001",
+            Self::Expected | Self::ExpectedSyntax(_) => "MR-S002",
+            Self::Unexpected => "MR-S003",
+            Self::DepthLimit => "MR-S004",
+            Self::Duplicate => "MR-B001",
+            Self::Unknown => "MR-B002",
+            Self::Cycle => "MR-B003",
+            Self::TypeMismatch => "MR-B004",
+            Self::Missing => "MR-B005",
+            Self::Unsupported => "MR-B006",
+            Self::Domain => "MR-B007",
+            Self::Contract => "MR-B008",
+            Self::Ambiguous => "MR-B009",
+            Self::Inaccessible => "MR-B010",
+            Self::InvalidCall => "MR-B011",
+            Self::ResourceLimit => "MR-B012",
+            Self::RankLoss => "MR-W003",
+            Self::Solver => "MR-B013",
+            Self::Existing(c) => c.id(),
+        }
+    }
+
+    pub fn outcome(self) -> DiagnosticOutcome {
+        match self {
+            Self::Existing(c) => c.outcome(),
+            Self::RankLoss => DiagnosticOutcome::Warning,
+            _ => DiagnosticOutcome::CompileTimeError,
+        }
+    }
+}
+
+/// Evidence is independent of the client locale. Source text is never interpreted as a template.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Hash)]
+pub enum IssueDetail {
+    #[default]
+    None,
+    Source(Arc<str>),
+    Token(&'static str),
+    Compile(Arc<CompileError>),
+    Rank {
+        rows: usize,
+        columns: usize,
+        rank: usize,
+    },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
+pub struct Issue {
+    pub span: SourceSpan,
+    pub kind: IssueKind,
+    detail: IssueDetail,
+    pub related: Arc<[SourceSpan]>,
+    pub occurrence: u64,
+}
+
+impl Issue {
+    pub fn new(span: SourceSpan, kind: IssueKind) -> Self {
+        Self {
+            span,
+            kind,
+            detail: IssueDetail::None,
+            related: Arc::default(),
+            occurrence: 0,
+        }
+    }
+
+    /// Preserve a spelling from the source program or a client-supplied value.
+    pub fn source(span: SourceSpan, kind: IssueKind, text: impl AsRef<str>) -> Self {
+        let mut issue = Self::new(span, kind);
+
+        if !text.as_ref().is_empty() {
+            issue.detail = IssueDetail::Source(text.as_ref().into());
+        }
+
+        issue
+    }
+
+    pub fn token(span: SourceSpan, kind: IssueKind, spelling: &'static str) -> Self {
+        Self {
+            detail: IssueDetail::Token(spelling),
+            ..Self::new(span, kind)
+        }
+    }
+
+    pub fn rank_loss(span: SourceSpan, (rows, columns): (usize, usize), rank: usize) -> Self {
+        Self {
+            detail: IssueDetail::Rank { rows, columns, rank },
+            ..Self::new(span, IssueKind::RankLoss)
+        }
+    }
+
+    pub fn detail(&self) -> &IssueDetail {
+        &self.detail
+    }
+
+    pub fn compile(span: SourceSpan, error: CompileError) -> Self {
+        Self {
+            detail: IssueDetail::Compile(Arc::new(error)),
+            ..Self::new(span, IssueKind::Existing(error.code()))
+        }
+    }
+
+    /// Reanchor a dependency failure without replacing its evidence or losing related sites.
+    pub fn at_use(mut self, span: SourceSpan) -> Self {
+        let origin = std::mem::replace(&mut self.span, span);
+
+        self.related = std::iter::once(origin).chain(self.related.iter().copied()).collect();
+
+        self
+    }
+
+    pub fn with_related(mut self, span: SourceSpan) -> Self {
+        self.related = Arc::from([span]);
+
+        self
+    }
+}

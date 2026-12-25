@@ -33,6 +33,7 @@ def edit(version, a, b, text):
 
 def fund_warning(report):
     assert [(d["code"], d["severity"]) for d in report["diagnostics"]] == [("MR-W001", 2)]
+    assert "Beroende saknas" in report["diagnostics"][0]["message"]
 
 
 try:

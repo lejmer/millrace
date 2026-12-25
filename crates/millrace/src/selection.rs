@@ -31,7 +31,7 @@ enum Kernel<'a> {
 impl<'a> ModelProgram<'a> {
     pub fn compile(model: &'a BoundModel, roots: &[RootId], site: SourceSpan) -> Result<Self, Issue> {
         if roots.is_empty() {
-            return Err(Issue::new(site, IssueKind::Missing, ""));
+            return Err(Issue::new(site, IssueKind::Missing));
         }
 
         Ok(Self(if let Some(graph) = model.computation.as_deref() {
@@ -126,6 +126,6 @@ pub(super) fn cell(value: &Data, site: SourceSpan) -> Result<Cell, Issue> {
         Data::Bool(v) => Cell::Bool(*v),
         Data::Num(Number::Int(v)) => Cell::Int(*v),
         Data::Num(Number::Ratio(v)) => Cell::Ratio(*v),
-        _ => return Err(Issue::new(site, IssueKind::TypeMismatch, "")),
+        _ => return Err(Issue::new(site, IssueKind::TypeMismatch)),
     })
 }

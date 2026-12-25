@@ -135,9 +135,9 @@ use identities. Equal rendered text at two occurrences must survive.
 
 Keep typed arguments, primary locations, related declarations, labels,
 notes and suggested edits separate from display strings. `millrace-messages`
-owns the catalogue, locale fallback and rendering. Start with English.
-Check catalogue coverage and argument types. Exercise fallback and a
-test locale without reparsing or checking. Clients choose presentation.
+owns the [Fluent catalogues, locale fallback and rendering](diagnostics.md).
+The build validates keys and named arguments. Exercise fallback and a
+second locale without reparsing or checking. Clients choose presentation.
 Runtime evidence and machine-readable codes remain locale-independent.
 
 The first `millrace-lsp` supports open, change and close, incremental

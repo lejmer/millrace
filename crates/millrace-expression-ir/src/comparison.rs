@@ -1,5 +1,5 @@
 /// Comparison of quantities of the same type. Equality also accepts Booleans.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Comparison {
     Equal,
     Less,

@@ -24,8 +24,8 @@ impl RoutineError {
         use millrace_diagnostics::{Issue, IssueKind};
 
         match self {
-            Self::Invalid(at) => Issue::new(at.unwrap_or(site), IssueKind::TypeMismatch, ""),
-            Self::Cycle(at) => Issue::new(at, IssueKind::Cycle, ""),
+            Self::Invalid(at) => Issue::new(at.unwrap_or(site), IssueKind::TypeMismatch),
+            Self::Cycle(at) => Issue::new(at, IssueKind::Cycle),
         }
     }
 }
