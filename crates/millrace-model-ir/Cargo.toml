@@ -13,3 +13,4 @@ millrace-assumption-ir.workspace = true
 millrace-core.workspace = true
 millrace-expression-ir.workspace = true
 millrace-symbols.workspace = true
+millrace-source.workspace = true

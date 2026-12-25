@@ -1,0 +1,443 @@
+use millrace_base::{Cancellation, Cancelled};
+use millrace_diagnostics::{DiagnosticBag, Issue, IssueKind as E};
+use millrace_source::SourceSpan;
+use millrace_syntax::{Kind as K, SyntaxNode as Node, SyntaxTree};
+use std::collections::{BTreeMap as Map, BTreeSet as Set};
+use std::sync::Arc;
+
+#[derive(Clone, Debug, Ord, PartialOrd, Eq, PartialEq)]
+pub struct Symbol {
+    pub module: Arc<str>,
+    pub name: Arc<str>,
+}
+impl Symbol {
+    fn module(m: &str) -> Self {
+        Self {
+            module: m.into(),
+            name: "".into(),
+        }
+    }
+    fn local(m: &str, name: &str) -> Self {
+        Self {
+            module: m.into(),
+            name: name.into(),
+        }
+    }
+    pub fn qualified(&self) -> String {
+        if self.name.is_empty() {
+            self.module.to_string()
+        } else {
+            format!("{}.{}", self.module, self.name)
+        }
+    }
+}
+#[derive(Default, Debug)]
+pub struct Scope {
+    pub visible: Map<String, Symbol>,
+    pub exports: Map<String, Symbol>,
+    ambiguous: Set<String>,
+    declarations: Map<Arc<str>, usize>,
+    pub dependencies: Set<String>,
+}
+#[derive(Default, Debug)]
+pub struct Index {
+    pub modules: Map<String, Scope>,
+    pub diagnostics: DiagnosticBag,
+    trees: Map<String, SyntaxTree>,
+    links: Map<SourceSpan, SourceSpan>,
+}
+pub(crate) fn path(n: Node<'_>) -> String {
+    n.significant().map(|t| t.text()).collect()
+}
+pub(crate) fn declaration(n: Node<'_>) -> Option<Node<'_>> {
+    n.parts().find(|t| !t.kind().token())
+}
+fn exported(n: Node<'_>) -> bool {
+    n.parts().next().is_some_and(|t| t.text() == "export")
+}
+pub(crate) fn issue(n: Node<'_>, k: E) -> Issue {
+    Issue::new(n.span(), k, n.trimmed())
+}
+impl Index {
+    pub fn build(
+        trees: impl IntoIterator<Item = SyntaxTree>,
+        stop: &dyn Cancellation,
+    ) -> Result<Self, Cancelled> {
+        let mut this = Self::default();
+        let mut errors = vec![];
+        for tree in trees {
+            stop.check()?;
+            let Some(header) = tree.roots().next().and_then(|n| n.child(K::Path)) else {
+                continue;
+            };
+            let name = path(header);
+            if let Some(old) = this.trees.get(&name) {
+                errors.push(
+                    issue(header, E::Duplicate).with_related(old.roots().next().unwrap().span()),
+                );
+                continue;
+            }
+            this.trees.insert(name, tree);
+        }
+        let mut pending = Map::new();
+        let mut clients: Map<String, Vec<String>> = Map::new();
+        for (m, t) in &this.trees {
+            let mut scope = Scope::default();
+            let mut names = Set::new();
+            for (i, n) in t.roots().enumerate() {
+                stop.check()?;
+                if n.kind() == K::Import {
+                    let Some(p) = n.child(K::Path) else { continue };
+                    let full = path(p);
+                    let mut found = false;
+                    for prefix in prefixes(&full) {
+                        if this.trees.contains_key(prefix) {
+                            scope.dependencies.insert(prefix.to_owned());
+                            found = true
+                        }
+                    }
+                    if !found {
+                        errors.push(issue(p, E::Unknown))
+                    }
+                    if !names.insert(path(n)) {
+                        errors.push(issue(p, E::Duplicate))
+                    }
+                } else if n.kind() == K::Declaration
+                    && let Some(d) = declaration(n)
+                    && let Some(id) = d.name()
+                {
+                    let name = id.text();
+                    let sym = Symbol::local(m, name);
+                    if let Some(&j) = scope.declarations.get(name) {
+                        let prev = t.roots().nth(j).unwrap();
+                        errors.push(issue(id, E::Duplicate).with_related(prev.span()));
+                        continue;
+                    }
+                    scope.declarations.insert(sym.name.clone(), i);
+                    scope.visible.insert(name.into(), sym.clone());
+                    if exported(n) {
+                        scope.exports.insert(name.into(), sym);
+                    }
+                }
+            }
+            for d in &scope.dependencies {
+                clients.entry(d.clone()).or_default().push(m.clone())
+            }
+            pending.insert(m.clone(), scope.dependencies.len());
+            this.modules.insert(m.clone(), scope);
+        }
+        let mut ready: Vec<_> = pending
+            .iter()
+            .filter(|(_, count)| **count == 0)
+            .map(|(m, _)| m.clone())
+            .collect();
+        while let Some(m) = ready.pop() {
+            stop.check()?;
+            pending.remove(&m);
+            this.imports(&m, &mut errors);
+            this.aliases(&m, &mut errors);
+            for name in clients.remove(&m).unwrap_or_default() {
+                let count = pending.get_mut(&name).unwrap();
+                *count -= 1;
+                if *count == 0 {
+                    ready.push(name)
+                }
+            }
+        }
+        for m in pending.keys() {
+            errors.push(issue(this.trees[m].roots().next().unwrap(), E::Cycle))
+        }
+        this.local_links(&mut errors, stop)?;
+        this.diagnostics = errors.into_iter().collect();
+        Ok(this)
+    }
+    pub fn tree(&self, m: &str) -> Option<&SyntaxTree> {
+        self.trees.get(m)
+    }
+    pub fn node(&self, id: &Symbol) -> Option<Node<'_>> {
+        let t = self.tree(&id.module)?;
+        if id.name.is_empty() {
+            return t.roots().next();
+        }
+        declaration(
+            t.roots()
+                .nth(*self.modules.get(&*id.module)?.declarations.get(&id.name)?)?,
+        )
+    }
+    pub fn resolve(&self, m: &str, s: &str) -> Option<Symbol> {
+        let scope = self.modules.get(m)?;
+        for p in prefixes(s) {
+            if scope.ambiguous.contains(p) {
+                return None;
+            }
+            if let Some(v) = scope.visible.get(p) {
+                return self.follow(v.clone(), &s[p.len()..]);
+            }
+        }
+        None
+    }
+    fn follow(&self, mut v: Symbol, tail: &str) -> Option<Symbol> {
+        for part in tail.split('.').filter(|p| !p.is_empty()) {
+            if !v.name.is_empty() {
+                return None;
+            }
+            v = self.modules.get(&*v.module)?.exports.get(part)?.clone();
+        }
+        Some(v)
+    }
+    fn imports(&mut self, m: &str, errors: &mut Vec<Issue>) {
+        let tree = self.trees[m].clone();
+        for imp in tree.roots().filter(|n| n.kind() == K::Import) {
+            let Some(p) = imp.child(K::Path) else {
+                continue;
+            };
+            let full = path(p);
+            let public = exported(imp);
+            let targets: Set<_> = prefixes(&full)
+                .filter(|pre| self.modules.contains_key(*pre))
+                .filter_map(|pre| self.follow(Symbol::module(pre), &full[pre.len()..]))
+                .collect();
+            if targets.len() != 1 {
+                errors.push(issue(
+                    p,
+                    if targets.is_empty() {
+                        E::Unknown
+                    } else {
+                        E::Ambiguous
+                    },
+                ));
+                continue;
+            }
+            let id = targets.into_iter().next().unwrap();
+            let mut routes = Vec::new();
+            if let Some(sel) = imp.child(K::Selection) {
+                let mut seen = Set::new();
+                for n in sel.parts().filter(|n| n.kind() == K::Identifier) {
+                    if !seen.insert(n.text()) {
+                        errors.push(issue(n, E::Duplicate));
+                        continue;
+                    }
+                    if let Some(v) = self.follow(id.clone(), n.text()) {
+                        routes.push((format!("{full}.{}", n.text()), v, false));
+                    } else {
+                        errors.push(issue(n, E::Inaccessible))
+                    }
+                }
+            } else {
+                if id.name.is_empty() {
+                    for (k, v) in &self.modules[&*id.module].exports {
+                        routes.push((format!("{full}.{k}"), v.clone(), false))
+                    }
+                }
+                routes.push((full.clone(), id.clone(), id.name.is_empty()));
+            }
+            let scope = self.modules.get_mut(m).unwrap();
+            for (qualified, sym, namespace) in routes {
+                let short = qualified.rsplit('.').next().unwrap().to_string();
+                if scope.declarations.contains_key(&*short) && (!namespace || short == qualified) {
+                    errors.push(issue(p, E::Duplicate));
+                    continue;
+                }
+                if short != qualified {
+                    scope.visible.insert(qualified.clone(), sym.clone());
+                }
+                if (!namespace || short == qualified)
+                    && scope
+                        .visible
+                        .insert(short.clone(), sym.clone())
+                        .is_some_and(|old| old != sym)
+                {
+                    scope.ambiguous.insert(short.clone());
+                }
+                if public
+                    && scope
+                        .exports
+                        .insert(short, sym.clone())
+                        .is_some_and(|old| old != sym)
+                {
+                    errors.push(issue(p, E::Ambiguous))
+                }
+            }
+        }
+    }
+    fn aliases(&mut self, m: &str, errors: &mut Vec<Issue>) {
+        let tree = self.trees[m].clone();
+        let mut links = Map::new();
+        for n in tree
+            .roots()
+            .filter_map(declaration)
+            .filter(|n| n.kind() == K::Alias)
+        {
+            let Some(id) = n.name() else { continue };
+            let Some(ty) = n.child(K::Type) else { continue };
+            let Some(p) = ty.child(K::Path) else { continue };
+            let word = path(p);
+            let Some(sym) = self.resolve(m, &word) else {
+                if !builtin(&word) && n.child(K::GenericList).is_none() {
+                    errors.push(issue(p, E::Unknown))
+                }
+                continue;
+            };
+            let bare = ty.parts().count() == 1 && n.child(K::GenericList).is_none();
+            if exported(n.parent().unwrap())
+                && !sym.name.is_empty()
+                && self
+                    .node(&sym)
+                    .and_then(|d| d.parent())
+                    .is_some_and(|d| !exported(d))
+            {
+                errors.push(issue(p, E::Inaccessible))
+            }
+            links.insert(id.text(), (sym, bare, p));
+        }
+        let mut done: Map<String, Symbol> = Map::new();
+        for &name in links.keys() {
+            if done.contains_key(name) {
+                continue;
+            }
+            let mut v = Symbol::local(m, name);
+            let mut chain = Vec::new();
+            let mut seen = Set::new();
+            while &*v.module == m {
+                if let Some(cached) = done.get(&*v.name) {
+                    v = cached.clone();
+                    break;
+                }
+                let Some((next, bare, p)) = links.get(&*v.name) else {
+                    break;
+                };
+                if !seen.insert(v.name.clone()) {
+                    errors.push(issue(*p, E::Cycle));
+                    break;
+                }
+                chain.push((v.clone(), *bare));
+                v = next.clone()
+            }
+            for (alias, bare) in chain.into_iter().rev() {
+                if !bare {
+                    v = alias.clone()
+                }
+                done.insert(alias.name.to_string(), v.clone());
+            }
+        }
+        let scope = self.modules.get_mut(m).unwrap();
+        for (name, target) in done {
+            if let Some(id) = scope.exports.get_mut(&name) {
+                *id = target.clone()
+            }
+            scope.visible.insert(name, target);
+        }
+    }
+    fn local_links(
+        &mut self,
+        errors: &mut Vec<Issue>,
+        stop: &dyn Cancellation,
+    ) -> Result<(), Cancelled> {
+        for (m, t) in &self.trees {
+            for d in t.roots().filter_map(declaration) {
+                stop.check()?;
+                let mut names = Map::new();
+                let mut outputs = Set::new();
+                for n in d
+                    .parts()
+                    .chain(d.child(K::Parameters).into_iter().flat_map(|p| p.parts()))
+                {
+                    if !matches!(
+                        n.kind(),
+                        K::Input
+                            | K::ParameterPort
+                            | K::Observation
+                            | K::Output
+                            | K::Definition
+                            | K::Instance
+                            | K::Premise
+                            | K::Field
+                            | K::Parameter
+                            | K::State
+                            | K::Driver
+                            | K::Constant
+                            | K::Trigger
+                    ) {
+                        continue;
+                    }
+                    let Some(id) = n.name() else { continue };
+                    if n.kind() == K::Output {
+                        if !outputs.insert(id.text()) {
+                            errors.push(issue(id, E::Duplicate))
+                        }
+                        if !n.parts().any(|e| e.text() == "=") {
+                            continue;
+                        }
+                    }
+                    if let Some(first) = names.insert(id.text(), id.span()) {
+                        errors.push(issue(id, E::Duplicate).with_related(first))
+                    }
+                }
+                for n in d.descendants() {
+                    if n.kind() == K::Path {
+                        if let Some(target) = self
+                            .resolve(m, &path(n))
+                            .and_then(|id| self.node(&id))
+                            .and_then(|n| n.name())
+                        {
+                            self.links.insert(n.span(), target.span());
+                        }
+                    } else if n.kind() == K::Identifier {
+                        if let Some(&target) = names.get(n.text()) {
+                            self.links.insert(n.span(), target);
+                        } else if let Some(target) = self
+                            .resolve(m, n.text())
+                            .and_then(|id| self.node(&id))
+                            .and_then(|n| n.name())
+                        {
+                            self.links.insert(n.span(), target.span());
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+    pub fn definition(&self, span: SourceSpan) -> Option<SourceSpan> {
+        self.links.get(&span).copied()
+    }
+    pub fn completions(&self, file: u32, at: usize) -> Set<&str> {
+        let mut names = Set::new();
+        if let Some((m, t)) = self
+            .trees
+            .iter()
+            .find(|(_, t)| t.source().revision().file == file)
+        {
+            let scope = &self.modules[m];
+            names.extend(
+                scope
+                    .visible
+                    .keys()
+                    .filter(|s| !scope.ambiguous.contains(*s))
+                    .map(String::as_str),
+            );
+            if let Some(d) = t
+                .roots()
+                .find(|r| r.range().contains(&at))
+                .and_then(declaration)
+            {
+                names.extend(
+                    d.parts()
+                        .chain(d.child(K::Parameters).into_iter().flat_map(|p| p.parts()))
+                        .filter_map(|n| n.name())
+                        .map(|n| n.text()),
+                )
+            }
+        }
+        names
+    }
+}
+fn prefixes(s: &str) -> impl Iterator<Item = &str> {
+    std::iter::once(s).chain(s.rmatch_indices('.').map(|(i, _)| &s[..i]))
+}
+fn builtin(s: &str) -> bool {
+    matches!(
+        s,
+        "bool" | "int" | "rational" | "real" | "complex" | "vector" | "matrix"
+    )
+}

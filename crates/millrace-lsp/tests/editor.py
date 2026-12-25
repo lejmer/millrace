@@ -42,6 +42,14 @@ try:
     doc = dict(textDocument=dict(uri=uri))
     send("textDocument/documentSymbol", doc, 2)
     assert "RebalancingFund" in [s["name"] for s in receive()["result"]]
+    lines = source.splitlines()
+    line = next(i for i, s in enumerate(lines) if "target_b -" in s)
+    position = dict(line=line, character=lines[line].index("target_b"))
+    send("textDocument/definition", dict(**doc, position=position), 11)
+    definition = receive()["result"]
+    assert "def target_b" in lines[definition["range"]["start"]["line"]]
+    send("textDocument/completion", dict(**doc, position=position), 12)
+    assert "weight_b" in [item["label"] for item in receive()["result"]]
     edit(2, 0, 6, "😀")
     d = receive()["params"]
     assert d["version"] == 2 and d["diagnostics"][0]["range"]["end"]["character"] == 2

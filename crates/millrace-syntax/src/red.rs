@@ -101,6 +101,12 @@ impl<'a> SyntaxNode<'a> {
         self.children().find(|n| n.kind() == kind)
     }
     pub fn name(self) -> Option<Self> {
+        if self.kind() == Kind::Premise {
+            return self
+                .parts()
+                .skip_while(|t| t.text() != "premise")
+                .find(|n| n.kind() == Kind::Identifier);
+        }
         self.child(Kind::Identifier)
     }
     pub fn descendants(self) -> impl DoubleEndedIterator<Item = Self> + Clone {

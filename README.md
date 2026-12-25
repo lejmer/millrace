@@ -5,7 +5,7 @@ Rust engine for analysing and simulating them. The research question is how
 local decisions, contracts and constraints interact across markets to produce
 observable behaviour.
 
-Today, models run through the Rust API. The [language design](docs/design/language.md)
+Models run through the Rust API and the exact scalar subset of Edition 1. The [language design](docs/design/language.md)
 defines one semantic IR and one set of economic rules for every frontend.
 The [Edition 1 specification](docs/language/README.md) defines the
 [lexical grammar](docs/language/lexical.ebnf), [syntax](docs/language/syntax.ebnf)
@@ -24,6 +24,23 @@ highlighting, document symbols and indentation. See the
 M4 starts with the written language and compiler. The [M4–M11 roadmap](docs/roadmap.md)
 covers the simulation engine, markets, interacting economies, research,
 parallel and native execution, external clients and an integrated release.
+
+### Try the text compiler
+
+```sh
+cargo build --release -p millrace-cli
+target/release/millrace check docs/language/examples/rebalancing.mr
+target/release/millrace run docs/language/examples/rebalancing.mr RebalancingFund wealth=10000000 net_flow=0 weight_a=0.4 weight_b=0.3 return_a=1/250 return_b=0 lot_size=1 price_b=2500 venue_open=true
+```
+
+External inputs and results use storage units. The adjustment is 4800
+öre (SEK 48), one lot and one share. Use `--out=adjustment_b` to select
+one result. `inspect` shows the port types and portable plan. `fmt`
+prints a reindented document. `package FILE DESTINATION` writes a new
+source bundle exclusively. Use `--lib=FILE` to include other modules.
+`verify PACKAGE` checks the container and reruns the model checks.
+See the [implementation log](docs/implementation.md#m4-implementation-log)
+for the scope of semantic checking.
 
 [M1–M3 are complete](docs/implementation.md#m35-verification).
 The proof of concept derives when a fund submits an order, identifies

@@ -19,3 +19,5 @@ pub use settlement::{
     CheckedSettlement, RecipientView, SettlementAttempt, SettlementBatch, SettlementInbox,
     SettlementRun,
 };
+mod single;
+pub use single::{Activation, Cell, SingleError};
