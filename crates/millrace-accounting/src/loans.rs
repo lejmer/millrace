@@ -41,17 +41,15 @@ impl LoanBook {
         }
     }
 
-    pub(crate) fn position(
-        &self,
-        plan: &SettlementPlan,
-        slot: AdvanceSlot,
-    ) -> Option<LoanPosition> {
+    pub(crate) fn position(&self, plan: &SettlementPlan, slot: AdvanceSlot) -> Option<LoanPosition> {
         let rule = plan.advances().get(slot.index())?;
+
         let principal_minor = if self.is_funded(slot) {
             rule.amount_minor(plan)
         } else {
             0
         };
+
         Some(LoanPosition {
             debt: rule.debt,
             lender: plan.accounts()[rule.lender.index()].id,
@@ -60,10 +58,7 @@ impl LoanBook {
         })
     }
 
-    pub(crate) fn principals<'a>(
-        &'a self,
-        plan: &'a SettlementPlan,
-    ) -> impl Iterator<Item = i64> + 'a {
+    pub(crate) fn principals<'a>(&'a self, plan: &'a SettlementPlan) -> impl Iterator<Item = i64> + 'a {
         plan.advances().iter().enumerate().map(move |(i, rule)| {
             if self.is_funded(AdvanceSlot::new(i).expect("checked advance count")) {
                 rule.amount_minor(plan)

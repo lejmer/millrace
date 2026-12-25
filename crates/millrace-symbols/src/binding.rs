@@ -18,7 +18,10 @@ pub enum InputAccess {
 pub enum ScalarValue {
     Boolean(bool),
     Integer(i64),
-    Ratio { numerator: i64, denominator: i64 },
+    Ratio {
+        numerator: i64,
+        denominator: i64,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -60,9 +63,11 @@ impl InputBinding {
         {
             return Err(InputDomainError::InvalidLotSize);
         }
+
         if let BindingSource::Fixed(value) = self.source {
             self.check_value(value)?;
         }
+
         Ok(())
     }
 
@@ -75,19 +80,19 @@ impl InputBinding {
                 _ => Err(InputDomainError::WrongType),
             };
         };
+
         let numerator = match value {
             ScalarValue::Integer(n) => n,
-            ScalarValue::Ratio {
-                numerator,
-                denominator,
-            } if quantity.domain == NumberDomain::Rational => {
+            ScalarValue::Ratio { numerator, denominator } if quantity.domain == NumberDomain::Rational => {
                 if denominator <= 0 {
                     return Err(InputDomainError::NonPositiveDenominator);
                 }
+
                 numerator
             }
             _ => return Err(InputDomainError::WrongType),
         };
+
         match quantity.unit {
             Unit::SharesPerLot(_) if numerator <= 0 || quantity.domain != NumberDomain::Integer => {
                 Err(InputDomainError::InvalidLotSize)

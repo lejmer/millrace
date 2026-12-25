@@ -1,7 +1,6 @@
 //! Selection and preparation for repeated, atomic, single-instance activations.
 use crate::{
-    Backend, BoundModel, Cell, EvalError, ExecutionPlan, InputId, RootId, SourceSpan,
-    compile_output, compile_outputs,
+    Backend, BoundModel, Cell, EvalError, ExecutionPlan, InputId, RootId, SourceSpan, compile_output, compile_outputs,
 };
 use millrace_diagnostics::{Diagnostic, DiagnosticCode as Code, Issue, IssueKind as Kind};
 use millrace_model_ir::Condition;
@@ -15,6 +14,7 @@ pub struct ScalarProgram<'model> {
     outputs: ExecutionPlan,
     tests: Vec<(&'model Condition, ExecutionPlan)>,
 }
+
 pub struct ScalarActivation<'a> {
     model: &'a BoundModel,
     site: SourceSpan,
@@ -22,33 +22,32 @@ pub struct ScalarActivation<'a> {
     tests: Vec<(&'a Condition, Activation<'a>)>,
     proven: BTreeMap<InputId, Cell>,
 }
+
 impl<'model> ScalarProgram<'model> {
-    pub fn compile(
-        model: &'model BoundModel,
-        roots: &[RootId],
-        site: SourceSpan,
-    ) -> Result<Self, Issue> {
-        let outputs = compile_outputs(&model.ir, roots)
-            .map_err(|e| Issue::new(site, Kind::Existing(e.code()), e.to_string()))?;
+    pub fn compile(model: &'model BoundModel, roots: &[RootId], site: SourceSpan) -> Result<Self, Issue> {
+        let outputs =
+            compile_outputs(&model.ir, roots).map_err(|e| Issue::new(site, Kind::Existing(e.code()), e.to_string()))?;
+
         let mut tests = Vec::new();
+
         for c in &model.contracts {
             if c.output.is_some_and(|id| !roots.contains(&id)) {
                 continue;
             }
+
             let plan = compile_output(&model.ir, c.test)
                 .map_err(|e| Issue::new(c.span, Kind::Existing(e.code()), e.to_string()))?;
+
             tests.push((c, plan));
         }
-        Ok(Self {
-            model,
-            site,
-            outputs,
-            tests,
-        })
+
+        Ok(Self { model, site, outputs, tests })
     }
+
     pub fn plan(&self) -> &ExecutionPlan {
         &self.outputs
     }
+
     /// Prove obligations against a run configuration. Retain the actual values
     /// used by proofs so a caller cannot silently reuse them after an edit.
     pub fn prepare_with_fixed(
@@ -58,21 +57,20 @@ impl<'model> ScalarProgram<'model> {
     ) -> Result<ScalarActivation<'_>, Issue> {
         let obligations: Vec<_> = self.tests.iter().map(|(c, _)| *c).collect();
         let roots: Vec<_> = self.outputs.outputs().iter().map(|r| r.root).collect();
-        let resolutions = millrace_type_checker::projection::discharge(
-            self.model,
-            &obligations,
-            &roots,
-            self.site,
-            |i| fixed.get(&i).copied().map(Into::into),
-        )?;
+
+        let resolutions =
+            millrace_type_checker::projection::discharge(self.model, &obligations, &roots, self.site, |i| {
+                fixed.get(&i).copied().map(Into::into)
+            })?;
+
         let mut proven = BTreeMap::new();
-        let outputs = Activation::prepare(&self.outputs, backend)
-            .map_err(|e| failure(self.model, self.site, e))?;
+        let outputs = Activation::prepare(&self.outputs, backend).map_err(|e| failure(self.model, self.site, e))?;
         let mut tests = vec![];
+
         for ((c, plan), resolution) in self.tests.iter().zip(resolutions) {
             if resolution == crate::RequirementResolution::Deferred {
-                let test = Activation::prepare(plan, backend)
-                    .map_err(|e| failure(self.model, c.span, e))?;
+                let test = Activation::prepare(plan, backend).map_err(|e| failure(self.model, c.span, e))?;
+
                 tests.push((*c, test));
             } else {
                 for i in plan.inputs() {
@@ -84,6 +82,7 @@ impl<'model> ScalarProgram<'model> {
                 }
             }
         }
+
         Ok(ScalarActivation {
             model: self.model,
             site: self.site,
@@ -93,6 +92,7 @@ impl<'model> ScalarProgram<'model> {
         })
     }
 }
+
 impl ScalarActivation<'_> {
     pub fn worker(&self) -> ScalarWorker<'_> {
         ScalarWorker {
@@ -104,6 +104,7 @@ impl ScalarActivation<'_> {
         }
     }
 }
+
 pub struct ScalarWorker<'a> {
     model: &'a BoundModel,
     site: SourceSpan,
@@ -111,11 +112,9 @@ pub struct ScalarWorker<'a> {
     outputs: millrace_runtime::SingleWorker<'a>,
     tests: Vec<(&'a Condition, millrace_runtime::SingleWorker<'a>)>,
 }
+
 impl ScalarWorker<'_> {
-    pub fn evaluate(
-        &mut self,
-        inputs: &BTreeMap<InputId, Cell>,
-    ) -> Result<BTreeMap<RootId, Cell>, Issue> {
+    pub fn evaluate(&mut self, inputs: &BTreeMap<InputId, Cell>) -> Result<BTreeMap<RootId, Cell>, Issue> {
         for (port, value) in self.proven {
             if inputs.get(port) != Some(value) {
                 return Err(Issue::new(
@@ -125,51 +124,45 @@ impl ScalarWorker<'_> {
                 ));
             }
         }
+
         self.enforce(inputs, false)?;
-        let values = self
-            .outputs
-            .evaluate(inputs)
-            .map_err(|e| failure(self.model, self.site, e))?;
+
+        let values = self.outputs.evaluate(inputs).map_err(|e| failure(self.model, self.site, e))?;
+
         self.enforce(inputs, true)?;
+
         Ok(values)
     }
+
     fn enforce(&mut self, inputs: &BTreeMap<InputId, Cell>, post: bool) -> Result<(), Issue> {
         for (c, test) in &mut self.tests {
             if c.post != post || c.port.is_some_and(|i| !inputs.contains_key(&i)) {
                 continue;
             }
-            let result = test
-                .condition(inputs, c.test)
-                .map_err(|e| failure(self.model, c.span, e))?;
+
+            let result = test.condition(inputs, c.test).map_err(|e| failure(self.model, c.span, e))?;
+
             if !result {
-                return Err(Issue::new(
-                    c.span,
-                    Kind::Existing(Code::RuntimeRequirementViolated),
-                    "",
-                ));
+                return Err(Issue::new(c.span, Kind::Existing(Code::RuntimeRequirementViolated), ""));
             }
         }
+
         Ok(())
     }
 }
+
 fn failure(model: &BoundModel, site: SourceSpan, error: SingleError) -> Issue {
     match error {
         SingleError::Missing(id) | SingleError::Invalid(id) => {
-            let name = model
-                .ports
-                .iter()
-                .find(|(_, v)| v.0 == id)
-                .map_or("", |(n, _)| n);
+            let name = model.ports.iter().find(|(_, v)| v.0 == id).map_or("", |(n, _)| n);
+
             let kind = if matches!(error, SingleError::Missing(_)) {
                 Kind::Missing
             } else {
                 Kind::Existing(Code::InvalidInput)
             };
-            Issue::new(
-                model.port_sites.get(&id).copied().unwrap_or(site),
-                kind,
-                name,
-            )
+
+            Issue::new(model.port_sites.get(&id).copied().unwrap_or(site), kind, name)
         }
         SingleError::Prepare(_) => Issue::new(site, Kind::ResourceLimit, ""),
         SingleError::Execute(e) => {
@@ -177,6 +170,7 @@ fn failure(model: &BoundModel, site: SourceSpan, error: SingleError) -> Issue {
                 EvalError::Arithmetic { expression, .. } => model.origins.get(&expression).copied(),
                 _ => None,
             };
+
             Issue::new(span.unwrap_or(site), Kind::Existing(e.code()), "")
         }
     }
@@ -187,10 +181,12 @@ pub fn default_inputs(m: &BoundModel) -> Result<BTreeMap<InputId, Cell>, Issue> 
         .iter()
         .map(|(key, &v)| {
             let id = m.ports[key].0;
+
             Ok((id, millrace_experiments::cases::cell(v, m.port_sites[&id])?))
         })
         .collect()
 }
+
 impl ScalarWorker<'_> {
     pub(super) fn values(
         &mut self,
@@ -200,6 +196,7 @@ impl ScalarWorker<'_> {
             .iter()
             .map(|(&id, v)| Ok((id, crate::selection::cell(v, self.site)?)))
             .collect::<Result<_, Issue>>()?;
+
         Ok(self
             .evaluate(&cells)?
             .into_iter()

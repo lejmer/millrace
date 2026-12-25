@@ -44,9 +44,11 @@ pub struct AssumptionCatalogue {
 impl AssumptionCatalogue {
     pub fn insert(&mut self, assumption: AssumptionIr) -> Result<(), DuplicateAssumption> {
         let id = assumption.reference.id;
+
         match self.entries.entry(id) {
             Entry::Vacant(entry) => {
                 entry.insert(assumption);
+
                 Ok(())
             }
             Entry::Occupied(_) => Err(DuplicateAssumption(id)),

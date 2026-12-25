@@ -1,10 +1,9 @@
 use millrace::{
-    BinaryOperator, ColumnId, ExecutionPlan, ExpressionId, ExpressionIr, InputId, InstanceId,
-    ModelBuilder, OperandIr, QuantityType, RootId, Unit, compile_outputs,
+    BinaryOperator, ColumnId, ExecutionPlan, ExpressionId, ExpressionIr, InputId, InstanceId, ModelBuilder, OperandIr,
+    QuantityType, RootId, Unit, compile_outputs,
 };
 use millrace_backend::{
-    Backend, BatchInputs, Column, Destination, EvalError, InputColumn, OutputColumn, PrepareError,
-    Selection,
+    Backend, BatchInputs, Column, Destination, EvalError, InputColumn, OutputColumn, PrepareError, Selection,
 };
 use millrace_numerics::{ArithmeticError, Rational};
 use millrace_vm::BytecodeBackend;
@@ -29,35 +28,31 @@ fn branch(guard: u64, yes: u64, no: u64) -> ExpressionIr {
 
 fn compile(expressions: &[ExpressionIr], roots: &[u64]) -> ExecutionPlan {
     let mut model = ModelBuilder::new();
+
     for id in [InputId(1), InputId(2)] {
-        model
-            .bind_quantity_column(id, QuantityType::integer(Unit::Scalar))
-            .unwrap();
+        model.bind_quantity_column(id, QuantityType::integer(Unit::Scalar)).unwrap();
     }
+
     for (i, &expression) in expressions.iter().enumerate() {
-        model
-            .define_expression(ExpressionId(i as u64 + 1), expression)
-            .unwrap();
+        model.define_expression(ExpressionId(i as u64 + 1), expression).unwrap();
     }
+
     let mut outputs = Vec::new();
+
     for &id in roots {
         let root = RootId(100 + id);
+
         model.declare_output(root, ExpressionId(id)).unwrap();
         outputs.push(root);
     }
+
     compile_outputs(model.as_ir(), &outputs).unwrap()
 }
 
 fn columns<'a>(x: &'a [i64], y: &'a [i64]) -> [InputColumn<'a>; 2] {
     [
-        InputColumn {
-            id: ColumnId(1),
-            values: Column::Integer(x),
-        },
-        InputColumn {
-            id: ColumnId(2),
-            values: Column::Integer(y),
-        },
+        InputColumn { id: ColumnId(1), values: Column::Integer(x) },
+        InputColumn { id: ColumnId(2), values: Column::Integer(y) },
     ]
 }
 
@@ -79,47 +74,52 @@ fn nested_masks_preserve_boolean_and_ratio_results_across_word_boundaries() {
         ],
         &[8, 9, 10],
     );
+
     let ids: Vec<_> = (0..140).map(InstanceId).collect();
+
     let x: Vec<_> = (0..140)
-        .map(|i| if i % 3 == 0 { 0 } else { i + 1 })
+        .map(|i| {
+            if i % 3 == 0 {
+                0
+            } else {
+                i + 1
+            }
+        })
         .collect();
-    let y: Vec<_> = (0..140).map(|i| if i % 5 == 1 { 0 } else { 3 }).collect();
+
+    let y: Vec<_> = (0..140)
+        .map(|i| {
+            if i % 5 == 1 {
+                0
+            } else {
+                3
+            }
+        })
+        .collect();
+
     let views = columns(&x, &y);
     let rows: Vec<_> = (0..130).map(|i| (i * 37) % 140).collect();
+
     for backend in backends() {
         let prepared = backend.prepare(&plan, target(130)).unwrap();
         let mut worker = prepared.create_worker();
+
         for selection in [
-            Selection::Dense {
-                start: 1,
-                count: 130,
-            },
+            Selection::Dense { start: 1, count: 130 },
             Selection::Sparse(&rows),
-            Selection::Dense {
-                start: 2,
-                count: 65,
-            },
+            Selection::Dense { start: 2, count: 65 },
             Selection::Sparse(&[0, 0, 3, 6, 9]),
-            Selection::Dense {
-                start: 0,
-                count: 64,
-            },
-            Selection::Dense {
-                start: usize::MAX,
-                count: 0,
-            },
+            Selection::Dense { start: 0, count: 64 },
+            Selection::Dense { start: usize::MAX, count: 0 },
             Selection::Sparse(&rows[..127]),
         ] {
             let mut values = [Rational::from(-1); 131];
             let mut taken = [true; 131];
             let mut large = [false; 131];
+
             worker
                 .evaluate(
-                    BatchInputs {
-                        instances: &ids,
-                        columns: &views,
-                        selection,
-                    },
+                    BatchInputs { instances: &ids, columns: &views, selection },
                     &mut [
                         OutputColumn {
                             root: RootId(108),
@@ -136,9 +136,12 @@ fn nested_masks_preserve_boolean_and_ratio_results_across_word_boundaries() {
                     ],
                 )
                 .unwrap();
+
             let n = selection.lane_count();
+
             for lane in 0..n {
                 let row = selection.row(lane).unwrap();
+
                 let expected = if x[row] == 0 {
                     0.into()
                 } else if y[row] == 0 {
@@ -146,10 +149,12 @@ fn nested_masks_preserve_boolean_and_ratio_results_across_word_boundaries() {
                 } else {
                     Rational::new(x[row], y[row]).unwrap()
                 };
+
                 assert_eq!(values[lane], expected);
                 assert_eq!(taken[lane], x[row] > 0 && y[row] > 0);
                 assert_eq!(large[lane], expected > 1.into());
             }
+
             assert!(values[n..].iter().all(|&x| x == (-1).into()));
             assert!(taken[n..].iter().all(|&x| x));
             assert!(large[n..].iter().all(|&x| !x));
@@ -173,18 +178,23 @@ fn first_failed_lane_wins_across_arms_roots_and_invalid_rows() {
         ],
         &[3, 6, 7],
     );
+
     let views = columns(&[0, 1, i64::MAX, 1], &[1, 0, 1, 1]);
+
     let ids = [
         InstanceId(42),
         InstanceId(22),
         InstanceId(81),
         InstanceId(17),
     ];
+
     for backend in backends() {
         let prepared = backend.prepare(&plan, target(130)).unwrap();
         let mut worker = prepared.create_worker();
         let mut rows = vec![3; 66];
+
         rows.extend([0, 1, 999]);
+
         for (indices, instance, root, expr, reason) in [
             (&rows[..], 42, 106, 5, ArithmeticError::DivisionByZero),
             (&[2, 0, 1, 999][..], 81, 107, 7, ArithmeticError::Overflow),
@@ -193,6 +203,7 @@ fn first_failed_lane_wins_across_arms_roots_and_invalid_rows() {
             let mut a = [Rational::from(47); 130];
             let mut b = a;
             let mut c = [47; 130];
+
             let error = worker.evaluate(
                 BatchInputs {
                     instances: &ids,
@@ -214,6 +225,7 @@ fn first_failed_lane_wins_across_arms_roots_and_invalid_rows() {
                     },
                 ],
             );
+
             assert_eq!(
                 error,
                 Err(EvalError::Arithmetic {
@@ -223,6 +235,7 @@ fn first_failed_lane_wins_across_arms_roots_and_invalid_rows() {
                     reason
                 })
             );
+
             assert_eq!(a, [47.into(); 130]);
             assert_eq!(a, b);
             assert_eq!(c, [47; 130]);
@@ -242,16 +255,17 @@ fn empty_arm_skips_a_faulting_scalar_and_reused_worker_masks_stale_tail_bits() {
         ],
         &[5],
     );
+
     let ids = [InstanceId(11); 66];
     let mut x = [0; 66];
+
     x[65] = 1;
-    let views = [InputColumn {
-        id: ColumnId(1),
-        values: Column::Integer(&x),
-    }];
+
+    let views = [InputColumn { id: ColumnId(1), values: Column::Integer(&x) }];
     let prepared = VM.prepare(&plan, target(66)).unwrap();
     let mut worker = prepared.create_worker();
     let mut values = [Rational::from(7); 66];
+
     for count in [66, 65, 1, 64] {
         let result = worker.evaluate(
             BatchInputs {
@@ -264,6 +278,7 @@ fn empty_arm_skips_a_faulting_scalar_and_reused_worker_masks_stale_tail_bits() {
                 values: Destination::Rational(&mut values),
             }],
         );
+
         if count == 66 {
             assert!(matches!(
                 result,
@@ -273,6 +288,7 @@ fn empty_arm_skips_a_faulting_scalar_and_reused_worker_masks_stale_tail_bits() {
                     ..
                 })
             ));
+
             assert_eq!(values, [7.into(); 66]);
         } else {
             result.unwrap();
@@ -298,11 +314,14 @@ fn scalar_guard_selects_a_vector_and_broadcasts_a_boolean_output() {
         ],
         &[8, 2],
     );
+
     let views = columns(&[-1, 21, i64::MAX], &[2, 8, 1]);
+
     for backend in backends() {
         let prepared = backend.prepare(&plan, target(3)).unwrap();
         let mut results = [-1; 3];
         let mut flags = [true; 3];
+
         prepared
             .create_worker()
             .evaluate(
@@ -323,6 +342,7 @@ fn scalar_guard_selects_a_vector_and_broadcasts_a_boolean_output() {
                 ],
             )
             .unwrap();
+
         assert_eq!(results, [0, 13, i64::MAX - 1]);
         assert_eq!(flags, [false; 3]);
     }
@@ -331,15 +351,16 @@ fn scalar_guard_selects_a_vector_and_broadcasts_a_boolean_output() {
 #[test]
 fn preparation_enforces_budget_and_counts_all_worker_buffers() {
     let plan = fund_plan();
-    let backend = BytecodeBackend {
-        instruction_limit: 25,
-    };
+    let backend = BytecodeBackend { instruction_limit: 25 };
+
     assert!(matches!(
         backend.prepare(&plan, target(1)),
         Err(PrepareError::InstructionLimit { limit: 25, .. })
     ));
+
     for lanes in [1, 63, 64, 65, 256] {
         let prepared = VM.prepare(&plan, target(lanes)).unwrap();
+
         // 24 scalar bytes, 80 vector bytes per lane, five rational
         // inputs, one integer input, three outputs and three packed masks.
         assert_eq!(

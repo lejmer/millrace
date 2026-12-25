@@ -3,6 +3,7 @@
 mod analysis;
 mod derivation;
 mod session;
+
 pub use session::{ResearchCapture, ResearchEnvelope, ResearchSession};
 
 use crate::{
@@ -64,56 +65,37 @@ impl ResearchRecord<'_, '_, '_> {
     // Only the session can select the header and release this payload.
     fn write_json(&self, scope: ResearchScope, mut out: impl Write) -> io::Result<()> {
         if scope.audience != Audience::PrivilegedResearch {
-            return Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                "research evidence is private",
-            ));
+            return Err(io::Error::new(io::ErrorKind::PermissionDenied, "research evidence is private"));
         }
+
         let (kind, code, outcome) = match self {
             Self::Rejected {
-                error:
-                    CompileError::Constraint {
-                        reason: ConstraintError::Violation { .. },
-                        ..
-                    },
+                error: CompileError::Constraint { reason: ConstraintError::Violation { .. }, .. },
                 ..
-            } => (
-                "rejected",
-                DiagnosticCode::RequirementViolated.id(),
-                "compile_error",
-            ),
-            Self::Aborted {
-                error: EvalError::Requirement { .. },
-                ..
-            } => (
-                "aborted",
-                DiagnosticCode::RuntimeRequirementViolated.id(),
-                "runtime_error",
-            ),
-            Self::Open(p) if !p.is_complete() => (
-                "open",
-                DiagnosticCode::OpenThreshold.id(),
-                "open_obligation",
-            ),
+            } => ("rejected", DiagnosticCode::RequirementViolated.id(), "compile_error"),
+            Self::Aborted { error: EvalError::Requirement { .. }, .. } => {
+                ("aborted", DiagnosticCode::RuntimeRequirementViolated.id(), "runtime_error")
+            }
+            Self::Open(p) if !p.is_complete() => ("open", DiagnosticCode::OpenThreshold.id(), "open_obligation"),
             Self::Observation(..) => ("observation", "", ""),
-            Self::Pair(pair) if pair.cancelled => {
-                ("pair", DiagnosticCode::CancelledDependency.id(), "warning")
-            }
-            Self::Pair(pair) if pair.no_path => {
-                ("pair", DiagnosticCode::NoDependencyPath.id(), "warning")
-            }
+            Self::Pair(pair) if pair.cancelled => ("pair", DiagnosticCode::CancelledDependency.id(), "warning"),
+            Self::Pair(pair) if pair.no_path => ("pair", DiagnosticCode::NoDependencyPath.id(), "warning"),
             Self::Pair(_) => ("pair", "", ""),
             _ => return Err(invalid()),
         };
+
         write!(
             out,
             r#"{{"schema":"millrace.research","version":{RESEARCH_VERSION},"model_revision":"{}","experiment":"{}","observer":"privileged_research","horizon":"one_decision","kind":"{kind}","diagnostics":["#,
             scope.model_revision, scope.experiment
         )?;
+
         if !code.is_empty() {
             write!(out, r#"{{"code":"{code}","outcome":"{outcome}"}}"#)?;
         }
+
         out.write_all(b"],")?;
+
         match self {
             Self::Rejected { error, assignments } => {
                 let CompileError::Constraint {
@@ -124,27 +106,16 @@ impl ResearchRecord<'_, '_, '_> {
                 else {
                     return Err(invalid());
                 };
+
                 out.write_all(br#""run":null,"plan_created":false,"#)?;
                 violation(&mut out, root, reference, left, op, right, assignments)?;
             }
             Self::Aborted { error, assignments } => {
-                let EvalError::Requirement {
-                    row,
-                    instance,
-                    root,
-                    reference,
-                    left,
-                    op,
-                    right,
-                } = *error
-                else {
+                let EvalError::Requirement { row, instance, root, reference, left, op, right } = *error else {
                     return Err(invalid());
                 };
-                write!(
-                    out,
-                    r#""published":false,"row":"{row}","instance":"{}","#,
-                    instance.0
-                )?;
+
+                write!(out, r#""published":false,"row":"{row}","instance":"{}","#, instance.0)?;
                 violation(&mut out, root, reference, left, op, right, assignments)?;
             }
             Self::Open(proof) => {
@@ -158,6 +129,7 @@ impl ResearchRecord<'_, '_, '_> {
             }
             Self::Pair(pair) => analysis::write_pair(&mut out, pair)?,
         }
+
         out.write_all(b"}")
     }
 }
@@ -165,6 +137,7 @@ impl ResearchRecord<'_, '_, '_> {
 fn reference(out: &mut impl Write, r: AssumptionRef) -> io::Result<()> {
     write!(out, r#"{{"id":"{}","revision":{}}}"#, r.id.0, r.revision)
 }
+
 fn comparison(op: Comparison) -> &'static str {
     match op {
         Comparison::Equal => "eq",
@@ -191,11 +164,13 @@ fn violation(
     out.write_all(br#","right":"#)?;
     scalar(out, right)?;
     out.write_all(br#","assignments":["#)?;
+
     for (i, (id, v)) in assignments.iter().enumerate() {
         separator(out, i)?;
         write!(out, r#"{{"input":"{}","value":"#, id.0)?;
         scalar(out, *v)?;
         out.write_all(b"}")?;
     }
+
     out.write_all(b"]")
 }

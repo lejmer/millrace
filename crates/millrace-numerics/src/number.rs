@@ -12,6 +12,7 @@ pub enum Number {
     ExactComplex(Q, Q),
     Complex(f64, f64),
 }
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fault {
     Arithmetic(ArithmeticError),
@@ -29,12 +30,15 @@ pub enum Fault {
         reason: ArithmeticError,
     },
 }
+
 impl From<ArithmeticError> for Fault {
     fn from(e: ArithmeticError) -> Self {
         Self::Arithmetic(e)
     }
 }
+
 pub(crate) type Checked<T> = Result<T, Fault>;
+
 fn finite(x: f64) -> Checked<f64> {
     if x.is_finite() {
         Ok(x)
@@ -42,9 +46,11 @@ fn finite(x: f64) -> Checked<f64> {
         Err(ArithmeticError::Overflow.into())
     }
 }
+
 fn ordered(a: f64, b: f64, op: &str) -> Checked<f64> {
     finite(a)?;
     finite(b)?;
+
     finite(match op {
         "+" => a + b,
         "-" => a - b,
@@ -55,6 +61,7 @@ fn ordered(a: f64, b: f64, op: &str) -> Checked<f64> {
         _ => return Err(Fault::Domain),
     })
 }
+
 fn exact(a: Q, b: Q, op: &str) -> Checked<Q> {
     Ok(match op {
         "+" => a.checked_add(b),
@@ -64,23 +71,16 @@ fn exact(a: Q, b: Q, op: &str) -> Checked<Q> {
         _ => return Err(Fault::Domain),
     }?)
 }
-fn complex<T: Copy>(
-    a: T,
-    b: T,
-    c: T,
-    d: T,
-    op: &str,
-    calc: fn(T, T, &str) -> Checked<T>,
-) -> Checked<(T, T)> {
+
+fn complex<T: Copy>(a: T, b: T, c: T, d: T, op: &str, calc: fn(T, T, &str) -> Checked<T>) -> Checked<(T, T)> {
     let f = calc;
+
     Ok(match op {
         "+" | "-" => (f(a, c, op)?, f(b, d, op)?),
-        "*" => (
-            f(f(a, c, "*")?, f(b, d, "*")?, "-")?,
-            f(f(a, d, "*")?, f(b, c, "*")?, "+")?,
-        ),
+        "*" => (f(f(a, c, "*")?, f(b, d, "*")?, "-")?, f(f(a, d, "*")?, f(b, c, "*")?, "+")?),
         "/" => {
             let q = f(f(c, c, "*")?, f(d, d, "*")?, "+")?;
+
             (
                 f(f(f(a, c, "*")?, f(b, d, "*")?, "+")?, q, "/")?,
                 f(f(f(b, c, "*")?, f(a, d, "*")?, "-")?, q, "/")?,
@@ -89,6 +89,7 @@ fn complex<T: Copy>(
         _ => return Err(Fault::Domain),
     })
 }
+
 impl Number {
     pub fn domain(self) -> D {
         match self {
@@ -99,6 +100,7 @@ impl Number {
             Self::Complex(..) => D::Complex,
         }
     }
+
     pub fn small(d: D, x: i64) -> Self {
         match d {
             D::Int => Self::Int(x),
@@ -108,6 +110,7 @@ impl Number {
             D::Complex => Self::Complex(x as f64, 0.),
         }
     }
+
     pub fn to_real(self) -> Checked<Self> {
         match self {
             Self::Int(i) => Ok(Self::Real(i as f64)),
@@ -119,16 +122,16 @@ impl Number {
             _ => Err(Fault::Domain),
         }
     }
+
     pub fn compare(self, b: Self) -> Checked<Ordering> {
         match (self, b) {
             (Self::Int(x), Self::Int(y)) => Ok(x.cmp(&y)),
             (Self::Ratio(x), Self::Ratio(y)) => Ok(x.cmp(&y)),
-            (Self::Real(x), Self::Real(y)) => {
-                finite(x)?.partial_cmp(&finite(y)?).ok_or(Fault::Domain)
-            }
+            (Self::Real(x), Self::Real(y)) => finite(x)?.partial_cmp(&finite(y)?).ok_or(Fault::Domain),
             _ => Err(Fault::Domain),
         }
     }
+
     pub fn floor(self) -> Checked<Self> {
         Ok(Self::Int(match self {
             Self::Int(x) => x,
@@ -137,6 +140,7 @@ impl Number {
             _ => return Err(Fault::Domain),
         }))
     }
+
     pub fn negated(self) -> Checked<Self> {
         match self {
             Self::Real(x) => Ok(Self::Real(finite(-x)?)),
@@ -144,6 +148,7 @@ impl Number {
             _ => Self::small(self.domain(), 0).binary("-", self),
         }
     }
+
     pub fn conj(self) -> Checked<Self> {
         Ok(match self {
             Self::Complex(x, y) => Self::Complex(finite(x)?, finite(-y)?),
@@ -151,23 +156,26 @@ impl Number {
             _ => self,
         })
     }
+
     pub fn binary(self, op: &str, rhs: Self) -> Checked<Self> {
         use Number::{Complex, ExactComplex, Int, Ratio, Real};
+
         if op == "^"
             && let Int(n) = rhs
         {
             return self.pow_integer(n);
         }
+
         if matches!(op, "min" | "max") {
             let ord = self.compare(rhs)?;
-            return Ok(
-                if (op == "max" && ord.is_lt()) || (op == "min" && ord.is_gt()) {
-                    rhs
-                } else {
-                    self
-                },
-            );
+
+            return Ok(if (op == "max" && ord.is_lt()) || (op == "min" && ord.is_gt()) {
+                rhs
+            } else {
+                self
+            });
         }
+
         match (self, rhs) {
             (Int(a), Int(b)) if op == "/" => Ok(Ratio(exact(a.into(), b.into(), op)?)),
             (Int(a), Int(b)) => Ok(Int(match op {
@@ -183,35 +191,45 @@ impl Number {
             (Real(a), Real(b)) => Ok(Real(ordered(a, b, op)?)),
             (Complex(a, b), Complex(c, d)) => {
                 let (x, y) = complex(a, b, c, d, op, ordered)?;
+
                 Ok(Complex(x, y))
             }
             (ExactComplex(a, b), ExactComplex(c, d)) => {
                 let (x, y) = complex(a, b, c, d, op, exact)?;
+
                 Ok(ExactComplex(x, y))
             }
             _ => Err(Fault::Domain),
         }
     }
+
     pub fn pow_integer(self, n: i64) -> Checked<Self> {
         let x = if n < 0 {
             Self::small(self.domain(), 1).binary("/", self)?
         } else {
             self
         };
+
         let k = n.unsigned_abs();
+
         if k == 0 {
             return Ok(Self::small(self.domain(), 1));
         }
+
         let mut product = x;
+
         for bit in (0..63 - k.leading_zeros()).rev() {
             product = product.binary("*", product)?;
+
             if (k >> bit) & 1 == 1 {
                 product = product.binary("*", x)?
             }
         }
+
         Ok(product)
     }
 }
+
 impl std::fmt::Display for Number {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match *self {

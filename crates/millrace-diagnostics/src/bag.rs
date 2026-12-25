@@ -13,6 +13,7 @@ pub enum ExpectedSyntax {
     Field,
     MetadataLiteral,
 }
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Ord, PartialOrd)]
 pub enum IssueKind {
     ExpectedSyntax(ExpectedSyntax),
@@ -36,6 +37,7 @@ pub enum IssueKind {
     Solver,
     Existing(DiagnosticCode),
 }
+
 impl IssueKind {
     pub fn code(self) -> &'static str {
         match self {
@@ -60,6 +62,7 @@ impl IssueKind {
             Self::Existing(c) => c.id(),
         }
     }
+
     pub fn outcome(self) -> DiagnosticOutcome {
         match self {
             Self::Existing(c) => c.outcome(),
@@ -68,6 +71,7 @@ impl IssueKind {
         }
     }
 }
+
 #[derive(Clone, Debug, Eq, PartialEq, Hash, Ord, PartialOrd)]
 pub struct Issue {
     pub span: SourceSpan,
@@ -76,6 +80,7 @@ pub struct Issue {
     pub related: Arc<[SourceSpan]>,
     pub occurrence: u64,
 }
+
 impl Issue {
     pub fn new(span: SourceSpan, kind: IssueKind, detail: impl Into<Arc<str>>) -> Self {
         Self {
@@ -86,21 +91,27 @@ impl Issue {
             occurrence: 0,
         }
     }
+
     pub fn with_related(mut self, span: SourceSpan) -> Self {
         self.related = Arc::from([span]);
+
         self
     }
 }
+
 /// A query publishes a sorted immutable bag. Union shares the reports.
 #[derive(Clone, Debug, Default)]
 pub struct DiagnosticBag(Option<Arc<[Arc<Issue>]>>);
+
 impl DiagnosticBag {
     pub fn iter(&self) -> impl ExactSizeIterator<Item = &Issue> {
         self.0.as_deref().unwrap_or(&[]).iter().map(AsRef::as_ref)
     }
+
     pub fn is_empty(&self) -> bool {
         self.0.is_none()
     }
+
     pub fn has_errors(&self) -> bool {
         self.iter().any(|d| {
             matches!(
@@ -109,11 +120,13 @@ impl DiagnosticBag {
             )
         })
     }
+
     pub fn merge<'a>(bags: impl IntoIterator<Item = &'a Self>) -> Self {
         let all: BTreeSet<_> = bags
             .into_iter()
             .flat_map(|b| b.0.as_deref().unwrap_or(&[]).iter().cloned())
             .collect();
+
         if all.is_empty() {
             Self::default()
         } else {
@@ -121,11 +134,14 @@ impl DiagnosticBag {
         }
     }
 }
+
 impl FromIterator<Issue> for DiagnosticBag {
     fn from_iter<I: IntoIterator<Item = Issue>>(issues: I) -> Self {
         let mut v: Vec<_> = issues.into_iter().collect();
+
         v.sort_unstable();
         v.dedup();
+
         if v.is_empty() {
             Self::default()
         } else {

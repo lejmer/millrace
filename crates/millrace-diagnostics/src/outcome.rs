@@ -58,10 +58,9 @@ impl DiagnosticCode {
             | Self::UndefinedRequirement
             | Self::RequirementViolated
             | Self::UnprovenRequirement => DiagnosticOutcome::CompileTimeError,
-            Self::InvalidBatch
-            | Self::RuntimeRequirementViolated
-            | Self::InvalidInput
-            | Self::ArithmeticFailure => DiagnosticOutcome::RuntimeError,
+            Self::InvalidBatch | Self::RuntimeRequirementViolated | Self::InvalidInput | Self::ArithmeticFailure => {
+                DiagnosticOutcome::RuntimeError
+            }
             Self::NoDependencyPath | Self::CancelledDependency => DiagnosticOutcome::Warning,
             Self::OpenThreshold => DiagnosticOutcome::OpenObligation,
         }
@@ -71,10 +70,12 @@ impl DiagnosticCode {
 /// Passes keep their own structured evidence. Classification requires no formatting.
 pub trait Diagnostic {
     fn code(&self) -> DiagnosticCode;
+
     /// Primary occurrence and an optional related declaration or use.
     fn sites(&self) -> [Option<crate::DiagnosticSite>; 2] {
         [None, None]
     }
+
     fn outcome(&self) -> DiagnosticOutcome {
         self.code().outcome()
     }

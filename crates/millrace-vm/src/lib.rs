@@ -7,9 +7,7 @@ mod prepare;
 mod register;
 mod requirement;
 
-use millrace_backend::{
-    BatchInputs, BatchOutputs, EvalError, KernelWorker, PreparedProgram, ScratchLayout,
-};
+use millrace_backend::{BatchInputs, BatchOutputs, EvalError, KernelWorker, PreparedProgram, ScratchLayout};
 use millrace_bytecode_verifier::VerifiedBytecodeProgram;
 
 use batch::Layout;
@@ -37,6 +35,7 @@ impl PreparedProgram for Program<'_> {
 
     fn create_worker(&self) -> Box<dyn KernelWorker + '_> {
         let width = self.scratch.max_lanes.get();
+
         Box::new(Worker {
             program: self,
             registers: Registers::new(&self.layout, width),
@@ -52,34 +51,35 @@ struct Worker<'p> {
 }
 
 impl KernelWorker for Worker<'_> {
-    fn evaluate(
-        &mut self,
-        batch: BatchInputs<'_>,
-        outputs: BatchOutputs<'_, '_>,
-    ) -> Result<(), EvalError> {
+    fn evaluate(&mut self, batch: BatchInputs<'_>, outputs: BatchOutputs<'_, '_>) -> Result<(), EvalError> {
         let layout = &self.program.layout;
+
         layout.check(batch, outputs, self.program.scratch.max_lanes.get())?;
+
         let (lanes, invalid) = layout.gather(batch, &mut self.registers);
+
         if lanes != 0 {
             self.execute(batch, lanes)?;
         }
+
         // Materialise the winning diagnostic only after executing the
         // earlier prefix. A truncated prefix without a domain fault
         // ends at the first out-of-range row.
         if let Some((input, reason)) = invalid {
             let row = batch.selection.row(lanes).expect("gathered row");
-            return Err(EvalError::InvalidInput {
-                instance: batch.instances[row],
-                input,
-                reason,
-            });
+
+            return Err(EvalError::InvalidInput { instance: batch.instances[row], input, reason });
         }
+
         if lanes != batch.selection.lane_count() {
             return Err(EvalError::InvalidRow { lane: lanes });
         }
+
         layout.publish(&self.registers, outputs, lanes);
+
         Ok(())
     }
 }
+
 pub mod intrinsic;
 pub mod procedure;

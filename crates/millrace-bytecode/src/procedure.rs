@@ -1,5 +1,6 @@
 //! Register bytecode. Large operands and source sites stay in the shared plan.
 use millrace_execution_ir::procedure::ProcedurePlan;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Instruction {
     Eval(u32),
@@ -10,6 +11,7 @@ pub enum Instruction {
     Iterate(u32, u32),
     Advance(u32),
 }
+
 pub struct Code<'a> {
     pub plan: &'a ProcedurePlan,
     pub routines: Vec<Box<[Instruction]>>,

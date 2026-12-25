@@ -32,17 +32,19 @@ impl Relation {
     // floor(x) is integral even when the requested bound is fractional.
     pub(crate) fn through_floor(self, h: Rational) -> Result<(Self, Rational), ArithmeticError> {
         let n = h.floor();
+
         let bump = match self {
             Self::AtLeast | Self::Less => h.denominator() != 1,
             Self::AtMost | Self::Greater => true,
         };
-        let boundary = n
-            .checked_add(i64::from(bump))
-            .ok_or(ArithmeticError::Overflow)?;
+
+        let boundary = n.checked_add(i64::from(bump)).ok_or(ArithmeticError::Overflow)?;
+
         let relation = match self {
             Self::AtLeast | Self::Greater => Self::AtLeast,
             Self::AtMost | Self::Less => Self::Less,
         };
+
         Ok((relation, boundary.into()))
     }
 }
@@ -56,15 +58,11 @@ pub struct AffineBound {
 
 impl AffineBound {
     pub fn at(self, parameter: Rational) -> Result<Rational, ArithmeticError> {
-        self.offset
-            .checked_add(self.coefficient.checked_mul(parameter)?)
+        self.offset.checked_add(self.coefficient.checked_mul(parameter)?)
     }
 
     pub(crate) fn constant(value: impl Into<Rational>) -> Self {
-        Self {
-            offset: value.into(),
-            coefficient: 0.into(),
-        }
+        Self { offset: value.into(), coefficient: 0.into() }
     }
 
     pub(crate) fn scalar(self) -> Option<Rational> {
@@ -74,12 +72,15 @@ impl AffineBound {
     pub(crate) fn sign(self, positive_parameter: bool) -> Option<Ordering> {
         let offset = self.offset.numerator().cmp(&0);
         let slope = self.coefficient.numerator().cmp(&0);
+
         if slope == Ordering::Equal {
             return Some(offset);
         }
+
         if positive_parameter && (offset == Ordering::Equal || offset == slope) {
             return Some(slope);
         }
+
         None
     }
 
@@ -87,7 +88,9 @@ impl AffineBound {
         if let (Some(a), Some(b)) = (self.scalar(), rhs.scalar()) {
             return Some(relation.holds(a, b));
         }
+
         let sign = self.sub(rhs).ok()?.sign(positive)?;
+
         Some(match relation {
             Relation::AtLeast => sign.is_ge(),
             Relation::AtMost => sign.is_le(),
@@ -115,6 +118,7 @@ impl AffineBound {
             Some(n) => (n, rhs),
             None => (rhs.scalar()?, self),
         };
+
         Some(term.scale(factor))
     }
 

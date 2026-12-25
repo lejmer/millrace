@@ -16,10 +16,7 @@ pub struct Rational {
 
 impl From<i64> for Rational {
     fn from(numerator: i64) -> Self {
-        Self {
-            numerator,
-            denominator: 1,
-        }
+        Self { numerator, denominator: 1 }
     }
 }
 
@@ -28,7 +25,9 @@ impl Rational {
         if denominator <= 0 {
             return Err(ArithmeticError::NonPositiveDenominator);
         }
+
         let divisor = gcd(numerator, denominator);
+
         Ok(Self {
             numerator: numerator / divisor,
             denominator: denominator / divisor,
@@ -59,16 +58,19 @@ impl Rational {
         let common = gcd(self.denominator, rhs.denominator);
         let a = i128::from(self.denominator / common);
         let b = i128::from(rhs.denominator / common);
+
         // Each product has magnitude < 2^126. The only possible common
         // factors left in the sum divide the original denominator GCD.
         let n = i128::from(self.numerator) * b + sign * i128::from(rhs.numerator) * a;
         let reduce = i128::from(gcd((n % i128::from(common)) as i64, common));
+
         Self::narrow(n / reduce, a * (i128::from(rhs.denominator) / reduce))
     }
 
     pub fn checked_mul(self, rhs: Self) -> Result<Self, ArithmeticError> {
         let a = gcd(self.numerator, rhs.denominator);
         let b = gcd(rhs.numerator, self.denominator);
+
         Self::narrow(
             i128::from(self.numerator / a) * i128::from(rhs.numerator / b),
             i128::from(self.denominator / b) * i128::from(rhs.denominator / a),
@@ -79,14 +81,13 @@ impl Rational {
         if rhs.numerator == 0 {
             return Err(ArithmeticError::DivisionByZero);
         }
+
         // Both numerators may be i64::MIN. Their GCD need not fit i64.
-        let a = i128::from(unsigned_gcd(
-            self.numerator.unsigned_abs(),
-            rhs.numerator.unsigned_abs(),
-        ));
+        let a = i128::from(unsigned_gcd(self.numerator.unsigned_abs(), rhs.numerator.unsigned_abs()));
         let b = gcd(self.denominator, rhs.denominator);
         let n = (i128::from(self.numerator) / a) * i128::from(rhs.denominator / b);
         let d = (i128::from(rhs.numerator) / a) * i128::from(self.denominator / b);
+
         Self::narrow(n * d.signum(), d.abs())
     }
 
@@ -102,6 +103,7 @@ impl Ord for Rational {
     fn cmp(&self, rhs: &Self) -> Ordering {
         let left = i128::from(self.numerator) * i128::from(rhs.denominator);
         let right = i128::from(rhs.numerator) * i128::from(self.denominator);
+
         left.cmp(&right)
     }
 }
@@ -121,5 +123,6 @@ fn unsigned_gcd(mut a: u64, mut b: u64) -> u64 {
     while b != 0 {
         (a, b) = (b, a % b);
     }
+
     a
 }

@@ -30,22 +30,16 @@ impl<'a> Cursor<'a> {
     }
 
     fn at(&self, id: PlanStepId) -> Result<Op, Violation> {
-        let source = self
-            .program
-            .sources()
-            .get(self.pc)
-            .ok_or(Violation::UnexpectedEnd)?;
+        let source = self.program.sources().get(self.pc).ok_or(Violation::UnexpectedEnd)?;
+
         if source.step != id || source.demand.0 as usize != self.output {
             return Err(Violation::WrongSource);
         }
+
         Ok(self.program.instructions()[self.pc])
     }
 
-    fn read<T: Physical>(
-        &self,
-        expected: Value,
-        actual: BytecodeOperand<T>,
-    ) -> Result<(), Violation> {
+    fn read<T: Physical>(&self, expected: Value, actual: BytecodeOperand<T>) -> Result<(), Violation> {
         expected.check(self.program, &self.writers, actual)
     }
 
@@ -56,19 +50,24 @@ impl<'a> Cursor<'a> {
         vector: bool,
     ) -> Result<Slot, Violation> {
         let slot = Slot::checked(self.program, register)?;
+
         if slot.domain != Domain::of(self.program.plan().steps()[id.index()].ty) {
             return Err(Violation::WrongDomain);
         }
+
         if slot.vector != vector {
             return Err(Violation::WrongShape);
         }
+
         Ok(slot)
     }
 
     fn write(&mut self, slot: Slot) -> Value {
         let pc = self.pc;
+
         self.writers.insert(slot, pc);
         self.pc += 1;
+
         Value::Definition(slot, pc)
     }
 
@@ -81,10 +80,13 @@ impl<'a> Cursor<'a> {
     ) -> Result<Slot, Violation> {
         self.read(a, binary.left)?;
         self.read(b, binary.right)?;
+
         let slot = self.destination(id, binary.destination, a.vector() || b.vector())?;
+
         if a.occupies(slot) || b.occupies(slot) {
             return Err(Violation::AliasedDestination);
         }
+
         Ok(slot)
     }
 
@@ -92,11 +94,15 @@ impl<'a> Cursor<'a> {
         if input.domain() != Domain::Integer {
             return Ok(input);
         }
+
         let Op::IntegerToRational { destination, value } = self.at(id)? else {
             return Err(Violation::WrongOperation);
         };
+
         self.read(input, value)?;
+
         let slot = self.destination(id, destination, input.vector())?;
+
         Ok(self.write(slot))
     }
 
@@ -108,11 +114,12 @@ impl<'a> Cursor<'a> {
         mut b: Value,
     ) -> Result<Value, Violation> {
         use BinaryOperator::{Add, Divide, Greater, Max, Multiply, Subtract};
-        if op == Divide || (op == Multiply && [a.domain(), b.domain()].contains(&Domain::Rational))
-        {
+
+        if op == Divide || (op == Multiply && [a.domain(), b.domain()].contains(&Domain::Rational)) {
             a = self.promote(id, a)?;
             b = self.promote(id, b)?;
         }
+
         let slot = match (op, self.at(id)?) {
             (Add, Op::AddInteger(x))
             | (Subtract, Op::SubtractInteger(x))
@@ -127,6 +134,7 @@ impl<'a> Cursor<'a> {
             (Greater, Op::GreaterRational(x)) => self.operands(id, x, a, b)?,
             _ => return Err(Violation::WrongOperation),
         };
+
         Ok(self.write(slot))
     }
 
@@ -134,32 +142,40 @@ impl<'a> Cursor<'a> {
         let slot = match self.at(id)? {
             Op::CopyInteger { destination, value } => {
                 self.read(input, value)?;
+
                 Slot::checked(self.program, destination)?
             }
             Op::CopyRational { destination, value } => {
                 self.read(input, value)?;
+
                 Slot::checked(self.program, destination)?
             }
             Op::CopyBoolean { destination, value } => {
                 self.read(input, value)?;
+
                 Slot::checked(self.program, destination)?
             }
             _ => return Err(Violation::WrongOperation),
         };
+
         if input.occupies(slot) {
             return Err(Violation::AliasedDestination);
         }
+
         if slot.domain != Domain::of(self.program.plan().steps()[id.index()].ty) {
             return Err(Violation::WrongDomain);
         }
+
         Ok(slot)
     }
 
     pub fn copy(&mut self, id: PlanStepId, input: Value) -> Result<Value, Violation> {
         let slot = self.copy_slot(id, input)?;
+
         if slot.vector != input.vector() {
             return Err(Violation::WrongShape);
         }
+
         Ok(self.write(slot))
     }
 
@@ -167,11 +183,15 @@ impl<'a> Cursor<'a> {
         if input.domain() == Domain::Integer {
             return self.copy(id, input);
         }
+
         let Op::FloorRational { destination, value } = self.at(id)? else {
             return Err(Violation::WrongOperation);
         };
+
         self.read(input, value)?;
+
         let slot = self.destination(id, destination, input.vector())?;
+
         Ok(self.write(slot))
     }
 
@@ -179,8 +199,10 @@ impl<'a> Cursor<'a> {
         let Op::BeginIf(actual) = self.at(id)? else {
             return Err(Violation::InvalidScope);
         };
+
         self.read(guard, actual)?;
         self.pc += 1;
+
         Ok(())
     }
 
@@ -195,10 +217,14 @@ impl<'a> Cursor<'a> {
             {
                 return Ok(slot);
             }
+
             return Err(Violation::IncompleteMerge);
         }
+
         let slot = self.copy_slot(id, input)?;
+
         self.write(slot);
+
         Ok(slot)
     }
 
@@ -206,7 +232,9 @@ impl<'a> Cursor<'a> {
         if self.at(id)? != Op::Else {
             return Err(Violation::InvalidScope);
         }
+
         self.pc += 1;
+
         Ok(())
     }
 
@@ -214,54 +242,60 @@ impl<'a> Cursor<'a> {
         if self.at(id)? != Op::EndIf {
             return Err(Violation::InvalidScope);
         }
+
         // Both children wrote this slot on complementary masks. The join
         // defines the only new value available under the restored mask.
         Ok(self.write(slot))
     }
 
-    pub fn require(
-        &mut self,
-        id: PlanStepId,
-        index: usize,
-        a: Value,
-        b: Option<Value>,
-    ) -> Result<(), Violation> {
+    pub fn require(&mut self, id: PlanStepId, index: usize, a: Value, b: Option<Value>) -> Result<(), Violation> {
         let invalid = Violation::WrongOperation;
+
         let actual = match self.at(id)? {
             Op::RequireInteger(i, left, right) => {
                 self.read(a, left)?;
                 self.read(b.ok_or(invalid)?, right)?;
+
                 i
             }
             Op::RequireRational(i, left, right) => {
                 self.read(a, left)?;
                 self.read(b.ok_or(invalid)?, right)?;
+
                 i
             }
             Op::RequireBoolean(i, left, right) => {
                 self.read(a, left)?;
+
                 match (b, right) {
                     (Some(expected), Some(value)) => self.read(expected, value)?,
                     (None, None) => {}
                     _ => return Err(invalid),
                 }
+
                 i
             }
             _ => return Err(invalid),
         };
+
         if actual as usize != index {
             return Err(invalid);
         }
+
         self.pc += 1;
+
         Ok(())
     }
 
     pub fn end_requirement(&mut self, id: PlanStepId) -> Result<(), Violation> {
         self.otherwise(id)?;
+
         if self.at(id)? != Op::EndIf {
             return Err(Violation::InvalidScope);
         }
+
         self.pc += 1;
+
         Ok(())
     }
 
@@ -269,22 +303,28 @@ impl<'a> Cursor<'a> {
         let output = match self.at(id)? {
             Op::StoreInteger { output, value } => {
                 self.read(expected, value)?;
+
                 output
             }
             Op::StoreRational { output, value } => {
                 self.read(expected, value)?;
+
                 output
             }
             Op::StoreBoolean { output, value } => {
                 self.read(expected, value)?;
+
                 output
             }
             _ => return Err(Violation::WrongOutput),
         };
+
         if output.0 as usize != self.output {
             return Err(Violation::WrongOutput);
         }
+
         self.pc += 1;
+
         Ok(())
     }
 }

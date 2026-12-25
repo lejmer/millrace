@@ -35,24 +35,20 @@ fn rule(
     parameter: i64,
 ) -> Result<Rule, SearchError> {
     let mut index = 0;
+
     loop {
         let step = &proof.steps()[index];
+
         index = match step.rule {
             DerivationRule::Equivalent(i) => i,
             DerivationRule::Known(v) => return Ok(Rule::Known(v)),
             DerivationRule::Input if step.operand == OperandIr::Input(domain.variable) => {
                 return Ok(Rule::Compare(
                     step.relation,
-                    step.bound
-                        .at(parameter.into())
-                        .map_err(|_| SearchError::Arithmetic)?,
+                    step.bound.at(parameter.into()).map_err(|_| SearchError::Arithmetic)?,
                 ));
             }
-            DerivationRule::Select {
-                guard: g,
-                when_true,
-                when_false,
-            } if g == OperandIr::Input(domain.guard) => {
+            DerivationRule::Select { guard: g, when_true, when_false } if g == OperandIr::Input(domain.guard) => {
                 if guard {
                     when_true
                 } else {
@@ -69,19 +65,16 @@ fn witness(a: Rational, b: Rational, limit: i64) -> Result<Rational, SearchError
         a
     } else {
         // A mediant lies strictly between distinct ordered fractions.
-        let n = a
-            .numerator()
-            .checked_add(b.numerator())
-            .ok_or(SearchError::Arithmetic)?;
-        let d = a
-            .denominator()
-            .checked_add(b.denominator())
-            .ok_or(SearchError::Arithmetic)?;
+        let n = a.numerator().checked_add(b.numerator()).ok_or(SearchError::Arithmetic)?;
+        let d = a.denominator().checked_add(b.denominator()).ok_or(SearchError::Arithmetic)?;
+
         Rational::new(n, d).map_err(|_| SearchError::Arithmetic)?
     };
+
     if r.denominator() > limit {
         return Err(SearchError::UnrepresentableRegion);
     }
+
     Ok(r)
 }
 
@@ -93,39 +86,46 @@ pub(super) fn partition(
 ) -> Result<Vec<Region>, SearchError> {
     let mut regions = Vec::new();
     let mut cuts = Vec::new();
+
     for &parameter in domain.parameters {
         for guard in [false, true] {
             let rule = rule(proof, domain, guard, parameter)?;
+
             cuts.clear();
             cuts.extend([domain.lower, domain.upper]);
             cuts.extend(tests.iter().filter_map(PremiseTest::boundary));
+
             if let Rule::Compare(_, value) = rule {
                 cuts.push(value)
             }
+
             cuts.retain(|&x| domain.lower <= x && x <= domain.upper);
             cuts.sort_unstable();
             cuts.dedup();
+
             let count = cuts.len() * 2 - 1;
+
             if count > limit - regions.len() {
                 return Err(SearchError::RegionLimit);
             }
+
             regions.reserve(count);
+
             for i in 0..count {
                 let lower = cuts[i / 2];
                 let upper = cuts[i.div_ceil(2)];
                 let variable = witness(lower, upper, domain.max_denominator)?;
-                let case = DecisionCase {
-                    variable,
-                    parameter,
-                    guard,
-                };
+                let case = DecisionCase { variable, parameter, guard };
+
                 let prediction = match rule {
                     Rule::Known(v) => v,
                     Rule::Compare(op, bound) => op.holds(variable, bound),
                 };
+
                 let mut admitted = true;
                 let mut candidates = 0;
                 let mut bit = 0;
+
                 for test in tests {
                     let satisfied = match test.status(case.into()) {
                         PremiseStatus::Satisfied | PremiseStatus::Inapplicable => true,
@@ -134,6 +134,7 @@ pub(super) fn partition(
                             return Err(SearchError::UnsupportedPredicate(test.reference));
                         }
                     };
+
                     if test.role == ConstraintRole::Candidate {
                         candidates |= usize::from(satisfied) << bit;
                         bit += 1;
@@ -141,6 +142,7 @@ pub(super) fn partition(
                         admitted &= satisfied;
                     }
                 }
+
                 regions.push(Region {
                     lower,
                     upper,
@@ -152,5 +154,6 @@ pub(super) fn partition(
             }
         }
     }
+
     Ok(regions)
 }

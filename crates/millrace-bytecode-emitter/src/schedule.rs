@@ -1,6 +1,4 @@
-use millrace_bytecode::{
-    BytecodeColumnSlot, BytecodeConstants, BytecodeOutputSlot, BytecodeShape, BytecodeSource,
-};
+use millrace_bytecode::{BytecodeColumnSlot, BytecodeConstants, BytecodeOutputSlot, BytecodeShape, BytecodeSource};
 use millrace_execution_ir::{ExecutionPlan, PlanOperand, PlanOperation, PlanStepId};
 use millrace_expression_ir::BinaryOperator;
 use millrace_symbols::{NumberDomain, ValueType};
@@ -70,12 +68,7 @@ pub(super) struct ScheduledValueId(pub usize);
 
 #[derive(Clone, Copy)]
 pub(super) enum Action {
-    Binary(
-        BinaryOperator,
-        ScheduledValueId,
-        ScheduledValueId,
-        ScheduledValueId,
-    ),
+    Binary(BinaryOperator, ScheduledValueId, ScheduledValueId, ScheduledValueId),
     Copy(ScheduledValueId, ScheduledValueId),
     Promote(ScheduledValueId, ScheduledValueId),
     Floor(ScheduledValueId, ScheduledValueId),
@@ -103,13 +96,8 @@ impl Action {
 
     pub fn destination(self) -> Option<ScheduledValueId> {
         match self {
-            Self::Binary(_, dst, ..)
-            | Self::Copy(dst, _)
-            | Self::Promote(dst, _)
-            | Self::Floor(dst, _) => Some(dst),
-            Self::BeginIf(_) | Self::Else | Self::EndIf | Self::Store(_) | Self::Require(..) => {
-                None
-            }
+            Self::Binary(_, dst, ..) | Self::Copy(dst, _) | Self::Promote(dst, _) | Self::Floor(dst, _) => Some(dst),
+            Self::BeginIf(_) | Self::Else | Self::EndIf | Self::Store(_) | Self::Require(..) => None,
         }
     }
 }
@@ -124,7 +112,9 @@ pub(super) struct Schedule {
 impl Schedule {
     fn value(&mut self, value: ScheduledValue) -> ScheduledValueId {
         let id = ScheduledValueId(self.values.len());
+
         self.values.push(value);
+
         id
     }
 
@@ -177,7 +167,9 @@ pub(super) fn schedule_outputs(
 ) -> Result<Schedule, BytecodeEmissionError> {
     // Reserve the straight-line case. Never reserve a full caller budget.
     let capacity = limit.min(plan.steps().len().saturating_add(plan.outputs().len()));
+
     bindings.inputs.reserve(capacity);
+
     let mut scheduler = Scheduler {
         plan,
         schedule: Schedule {
@@ -192,48 +184,50 @@ pub(super) fn schedule_outputs(
         definitions: Vec::with_capacity(plan.steps().len().min(limit)),
         tasks: Vec::new(),
     };
+
     for (index, requirement) in plan.requirements().iter().enumerate() {
         use millrace_execution_ir::RequirementCondition;
-        let RequirementCondition::Check {
-            guard, left, right, ..
-        } = requirement.condition
-        else {
+
+        let RequirementCondition::Check { guard, left, right, .. } = requirement.condition else {
             continue;
         };
+
         let source = BytecodeSource {
             step: plan.outputs()[requirement.output].step,
             demand: BytecodeOutputSlot(slot(requirement.output)?),
         };
+
         let checkpoint = if let Some(g) = guard {
             let value = scheduler.evaluate(g, source.demand)?;
+
             scheduler.push(source, Action::BeginIf(value))?;
+
             Some(scheduler.definitions.len())
         } else {
             None
         };
+
         let a = scheduler.evaluate(left, source.demand)?;
-        let b = right
-            .map(|r| scheduler.evaluate(r, source.demand))
-            .transpose()?;
+        let b = right.map(|r| scheduler.evaluate(r, source.demand)).transpose()?;
+
         scheduler.push(source, Action::Require(slot(index)?, a, b))?;
+
         if let Some(start) = checkpoint {
             scheduler.close_scope(start);
             scheduler.push(source, Action::Else)?;
             scheduler.push(source, Action::EndIf)?;
         }
     }
+
     for (index, output) in plan.outputs().iter().enumerate() {
         let demand = BytecodeOutputSlot(slot(index)?);
         let value = scheduler.evaluate(PlanOperand::Result(output.step), demand)?;
-        scheduler.push(
-            BytecodeSource {
-                step: output.step,
-                demand,
-            },
-            Action::Store(value),
-        )?;
+
+        scheduler.push(BytecodeSource { step: output.step, demand }, Action::Store(value))?;
     }
+
     scheduler.schedule.constants = scheduler.bindings.constants();
+
     Ok(scheduler.schedule)
 }
 
@@ -244,38 +238,35 @@ impl Scheduler<'_> {
         demand: BytecodeOutputSlot,
     ) -> Result<ScheduledValueId, BytecodeEmissionError> {
         self.tasks.push(Task::Demand(operand));
+
         while let Some(task) = self.tasks.pop() {
             self.visit(task, demand)?;
         }
+
         Ok(self.lookup(operand))
     }
 
-    fn push(
-        &mut self,
-        source: BytecodeSource,
-        action: Action,
-    ) -> Result<(), BytecodeEmissionError> {
+    fn push(&mut self, source: BytecodeSource, action: Action) -> Result<(), BytecodeEmissionError> {
         let pc = self.schedule.actions.len();
+
         if pc >= self.limit {
-            return Err(BytecodeEmissionError::InstructionLimit {
-                limit: self.limit,
-                source,
-            });
+            return Err(BytecodeEmissionError::InstructionLimit { limit: self.limit, source });
         }
+
         for id in action.reads().into_iter().flatten() {
             self.schedule.values[id.0].last_read = pc;
         }
+
         self.schedule.actions.push(action);
         self.schedule.sources.push(source);
+
         Ok(())
     }
 
     fn lookup(&self, operand: PlanOperand) -> ScheduledValueId {
         match operand {
             PlanOperand::Input(slot) => ScheduledValueId(slot.index()),
-            PlanOperand::Result(step) => {
-                self.visible[step.index()].expect("operand scheduled in visible scope")
-            }
+            PlanOperand::Result(step) => self.visible[step.index()].expect("operand scheduled in visible scope"),
         }
     }
 
@@ -294,9 +285,11 @@ impl Scheduler<'_> {
         let PlanOperand::Result(id) = operand else {
             return;
         };
+
         if self.visible[id.index()].is_some() {
             return;
         }
+
         match self.plan.steps()[id.index()].operation {
             PlanOperation::Branch { guard, .. } => {
                 self.tasks.push(Task::Enter(id));
@@ -315,40 +308,32 @@ impl Scheduler<'_> {
         }
     }
 
-    fn visit(
-        &mut self,
-        task: Task,
-        demand: BytecodeOutputSlot,
-    ) -> Result<(), BytecodeEmissionError> {
+    fn visit(&mut self, task: Task, demand: BytecodeOutputSlot) -> Result<(), BytecodeEmissionError> {
         let source = |step| BytecodeSource { step, demand };
+
         match task {
             Task::Demand(operand) => self.demand(operand),
             Task::Compute(id) => self.compute(source(id))?,
             Task::Enter(id) => {
-                let PlanOperation::Branch {
-                    guard, when_true, ..
-                } = self.plan.steps()[id.index()].operation
-                else {
+                let PlanOperation::Branch { guard, when_true, .. } = self.plan.steps()[id.index()].operation else {
                     unreachable!("only a branch opens a scope")
                 };
+
                 self.push(source(id), Action::BeginIf(self.lookup(guard)))?;
-                self.tasks
-                    .push(Task::FinishTrue(id, self.definitions.len()));
+                self.tasks.push(Task::FinishTrue(id, self.definitions.len()));
                 self.tasks.push(Task::Demand(when_true));
             }
             Task::FinishTrue(id, start) => {
                 let step = self.plan.steps()[id.index()];
-                let PlanOperation::Branch {
-                    guard,
-                    when_true,
-                    when_false,
-                } = step.operation
-                else {
+
+                let PlanOperation::Branch { guard, when_true, when_false } = step.operation else {
                     unreachable!("scheduled branch")
                 };
+
                 let value = self.lookup(when_true);
                 let shape = self.schedule.combined_shape(self.lookup(guard), value);
                 let dst = self.schedule.temporary(Domain::of(step.ty), shape);
+
                 self.push(source(id), Action::Copy(dst, value))?;
                 self.close_scope(start);
                 self.push(source(id), Action::Else)?;
@@ -356,12 +341,12 @@ impl Scheduler<'_> {
                 self.tasks.push(Task::Demand(when_false));
             }
             Task::FinishFalse(id, start, dst) => {
-                let PlanOperation::Branch { when_false, .. } =
-                    self.plan.steps()[id.index()].operation
-                else {
+                let PlanOperation::Branch { when_false, .. } = self.plan.steps()[id.index()].operation else {
                     unreachable!("scheduled branch")
                 };
+
                 let value = self.lookup(when_false);
+
                 // Both copies refer to this ID. Finalise its shape before
                 // allocation, including a vector appearing only in the else arm.
                 self.schedule.values[dst.0].shape = self.schedule.combined_shape(dst, value);
@@ -371,6 +356,7 @@ impl Scheduler<'_> {
                 self.define(id, dst);
             }
         }
+
         Ok(())
     }
 
@@ -382,55 +368,68 @@ impl Scheduler<'_> {
         if self.schedule.values[value.0].domain != Domain::Integer {
             return Ok(value);
         }
-        let dst = self
-            .schedule
-            .temporary(Domain::Rational, self.schedule.shape(value));
+
+        let dst = self.schedule.temporary(Domain::Rational, self.schedule.shape(value));
+
         self.push(source, Action::Promote(dst, value))?;
+
         Ok(dst)
     }
 
     fn compute(&mut self, source: BytecodeSource) -> Result<(), BytecodeEmissionError> {
         let step = self.plan.steps()[source.step.index()];
         let domain = Domain::of(step.ty);
+
         let dst = match step.operation {
             PlanOperation::Zero(_) | PlanOperation::One => {
                 let n = i64::from(step.operation == PlanOperation::One);
+
                 if matches!(step.operation, PlanOperation::Zero(q) if step.ty != q.into())
                     || (n == 1 && domain != Domain::Rational)
                 {
                     return Err(BytecodeEmissionError::InvalidSignature(source));
                 }
+
                 let index = self.bindings.integer_literal(domain, n)?;
                 let value = self.schedule.value(ScheduledValue::constant(domain, index));
                 let dst = self.schedule.temporary(domain, BytecodeShape::Scalar);
+
                 self.push(source, Action::Copy(dst, value))?;
+
                 dst
             }
             PlanOperation::Floor(input) => {
                 let value = self.lookup(input);
                 let dst = self.schedule.temporary(domain, self.schedule.shape(value));
+
                 self.push(source, Action::Floor(dst, value))?;
+
                 dst
             }
             PlanOperation::Binary { op, left, right } => {
                 let mut a = self.lookup(left);
                 let mut b = self.lookup(right);
+
                 let mixed_product = op == BinaryOperator::Multiply
                     && (self.schedule.values[a.0].domain == Domain::Rational
                         || self.schedule.values[b.0].domain == Domain::Rational);
+
                 if op == BinaryOperator::Divide || mixed_product {
                     a = self.promote(source, a)?;
                     b = self.promote(source, b)?;
                 }
-                let dst = self
-                    .schedule
-                    .temporary(domain, self.schedule.combined_shape(a, b));
+
+                let dst = self.schedule.temporary(domain, self.schedule.combined_shape(a, b));
+
                 self.push(source, Action::Binary(op, dst, a, b))?;
+
                 dst
             }
             PlanOperation::Branch { .. } => unreachable!("branch has its own continuation"),
         };
+
         self.define(source.step, dst);
+
         Ok(())
     }
 }

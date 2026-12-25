@@ -16,10 +16,11 @@ impl Slots {
         if let Some(slot) = self.free.pop() {
             return Ok(slot);
         }
+
         let slot = self.count;
-        self.count = slot
-            .checked_add(1)
-            .ok_or(BytecodeEmissionError::SlotOverflow)?;
+
+        self.count = slot.checked_add(1).ok_or(BytecodeEmissionError::SlotOverflow)?;
+
         Ok(slot)
     }
 }
@@ -53,6 +54,7 @@ impl Allocator {
             Domain::Rational => &mut self.rationals,
             Domain::Boolean => &mut self.booleans,
         };
+
         match value.shape {
             BytecodeShape::Scalar => &mut bank.scalar,
             BytecodeShape::Vector => &mut bank.vector,
@@ -75,24 +77,24 @@ pub(super) fn allocate_registers(
     plan: &ExecutionPlan,
     schedule: Schedule,
 ) -> Result<BytecodeProgram<'_>, BytecodeEmissionError> {
-    let Schedule {
-        actions,
-        sources,
-        mut values,
-        constants,
-    } = schedule;
+    let Schedule { actions, sources, mut values, constants } = schedule;
     let mut allocator = Allocator::default();
     let mut code = Vec::with_capacity(actions.len());
+
     for (pc, action) in actions.into_iter().enumerate() {
         if let Some(dst) = action.destination() {
             let value = &mut values[dst.0];
+
             if matches!(value.location, Location::Temporary) {
                 value.location = Location::Register(allocator.slots(*value).acquire()?);
             }
         }
+
         code.push(select_instruction(action, &values, sources[pc])?);
+
         for id in action.reads().into_iter().flatten() {
             let value = values[id.0];
+
             if value.last_read == pc
                 && let Location::Register(index) = value.location
             {
@@ -100,6 +102,7 @@ pub(super) fn allocate_registers(
             }
         }
     }
+
     BytecodeProgram::from_parts(
         plan,
         allocator.counts(),

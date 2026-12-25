@@ -51,16 +51,13 @@ pub struct BytecodeBank {
 }
 
 impl BytecodeBank {
-    fn payload_bytes(
-        self,
-        vector_elements: usize,
-        element_size: usize,
-        scalar_size: usize,
-    ) -> Option<usize> {
+    fn payload_bytes(self, vector_elements: usize, element_size: usize, scalar_size: usize) -> Option<usize> {
         let scalars = (self.scalars as usize).checked_mul(scalar_size)?;
+
         let vectors = (self.vectors as usize)
             .checked_mul(vector_elements)?
             .checked_mul(element_size)?;
+
         scalars.checked_add(vectors)
     }
 }
@@ -78,16 +75,15 @@ impl BytecodeRegisters {
     /// addressable range of one Rust allocation.
     pub fn payload_bytes(self, width: NonZeroUsize) -> Option<usize> {
         let lanes = width.get();
-        let integers = self
-            .integers
-            .payload_bytes(lanes, size_of::<i64>(), size_of::<i64>())?;
-        let rationals =
-            self.rationals
-                .payload_bytes(lanes, size_of::<Rational>(), size_of::<Rational>())?;
+        let integers = self.integers.payload_bytes(lanes, size_of::<i64>(), size_of::<i64>())?;
+
+        let rationals = self
+            .rationals
+            .payload_bytes(lanes, size_of::<Rational>(), size_of::<Rational>())?;
+
         let words = lanes.div_ceil(u64::BITS as usize);
-        let booleans = self
-            .booleans
-            .payload_bytes(words, size_of::<u64>(), size_of::<bool>())?;
+        let booleans = self.booleans.payload_bytes(words, size_of::<u64>(), size_of::<bool>())?;
+
         integers
             .checked_add(rationals)?
             .checked_add(booleans)

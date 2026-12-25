@@ -19,31 +19,33 @@ pub enum Producer {
         treatment: Value,
     },
 }
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Arm {
     Shared,
     Baseline,
     Treatment,
 }
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Read {
     Port(InputId),
     Output(RootId),
     Fixed(Value),
 }
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Term {
     pub arm: Arm,
     pub read: Read,
 }
+
 impl Term {
     pub fn fixed(v: Value) -> Self {
-        Self {
-            arm: Arm::Shared,
-            read: Read::Fixed(v),
-        }
+        Self { arm: Arm::Shared, read: Read::Fixed(v) }
     }
 }
+
 #[derive(Clone, Copy, Debug)]
 pub struct Test {
     pub left: Term,
@@ -51,12 +53,14 @@ pub struct Test {
     pub right: Term,
     pub site: SourceSpan,
 }
+
 #[derive(Clone, Debug)]
 pub struct Candidate {
     pub name: String,
     pub predicate: Test,
     pub revision: u32,
 }
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Request {
     Record,
@@ -65,6 +69,7 @@ pub enum Request {
     Counterexample,
     Prove,
 }
+
 #[derive(Clone, Copy, Debug)]
 pub struct Obligation {
     pub guard: Option<usize>,
@@ -72,6 +77,7 @@ pub struct Obligation {
     pub post: bool,
     pub mandatory: bool,
 }
+
 #[derive(Debug)]
 pub struct Study {
     pub site: SourceSpan,

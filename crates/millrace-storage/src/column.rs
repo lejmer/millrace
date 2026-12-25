@@ -67,7 +67,9 @@ impl ColumnData {
 
 pub(super) fn filled<T: Copy>(count: usize, value: T) -> Option<Box<[T]>> {
     let mut values = Vec::new();
+
     values.try_reserve_exact(count).ok()?;
     values.resize(count, value);
+
     Some(values.into_boxed_slice())
 }

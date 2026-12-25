@@ -30,6 +30,7 @@ pub enum ExperimentError {
 impl Diagnostic for ExperimentError {
     fn sites(&self) -> [Option<millrace_diagnostics::DiagnosticSite>; 2] {
         use millrace_diagnostics::DiagnosticSite::{Input, Output, Premise};
+
         let site = match *self {
             Self::UnknownTarget(root) | Self::BooleanTarget(root) => Output(root),
             Self::ConflictingInstructions(r)
@@ -39,8 +40,10 @@ impl Diagnostic for ExperimentError {
             Self::SharedColumn(_, id) => Input(id),
             Self::InvalidReplacement(_) | Self::ScheduledDecision => return [None, None],
         };
+
         [Some(site), None]
     }
+
     fn code(&self) -> DiagnosticCode {
         DiagnosticCode::InvalidExperiment
     }
@@ -53,12 +56,16 @@ pub struct ExperimentWarning {
     pub change: AssumptionRef,
     pub target: Observable,
 }
+
 impl Diagnostic for ExperimentWarning {
     fn sites(&self) -> [Option<millrace_diagnostics::DiagnosticSite>; 2] {
         use millrace_diagnostics::DiagnosticSite::{Intervention, Output};
+
         let (Observable::Value(root) | Observable::Positive(root)) = self.target;
+
         [Some(Intervention(root, self.change)), Some(Output(root))]
     }
+
     fn code(&self) -> DiagnosticCode {
         if self.cancelled {
             DiagnosticCode::CancelledDependency
@@ -79,9 +86,11 @@ impl<'a> ValidatedExperiment<'a> {
     pub fn warning(&self) -> Option<ExperimentWarning> {
         self.warning
     }
+
     pub fn design(&self) -> ExperimentDesign<'a> {
         self.design
     }
+
     pub fn background(&self) -> impl Iterator<Item = &PlanInput> {
         self.plan
             .inputs()
@@ -95,59 +104,65 @@ pub fn validate_experiment<'a>(
     design: ExperimentDesign<'a>,
 ) -> Result<ValidatedExperiment<'a>, ExperimentError> {
     use ExperimentError::*;
+
     if plan.check().is_some() {
         return Err(ScheduledDecision);
     }
+
     let (Observable::Value(root) | Observable::Positive(root)) = design.target;
-    let output = plan
-        .outputs()
-        .iter()
-        .find(|o| o.root == root)
-        .ok_or(UnknownTarget(root))?;
-    if matches!(design.target, Observable::Positive(_))
-        && plan.steps()[output.step.index()].ty == ValueType::Boolean
-    {
+    let output = plan.outputs().iter().find(|o| o.root == root).ok_or(UnknownTarget(root))?;
+
+    if matches!(design.target, Observable::Positive(_)) && plan.steps()[output.step.index()].ty == ValueType::Boolean {
         return Err(BooleanTarget(root));
     }
+
     let mut held = InlineIndex::default();
+
     for &r in design.held_fixed {
         if r.id == design.change.id {
             return Err(ConflictingInstructions(r));
         }
+
         if held.get(r.id).is_some() {
             return Err(DuplicateHold(r));
         }
+
         held.insert(r.id, (r.revision, false));
     }
+
     let mut column = None;
+
     for input in plan.inputs() {
-        let Some(r) = input.assumption else { continue };
+        let Some(r) = input.assumption else {
+            continue;
+        };
+
         if let Some((revision, _)) = held.get(r.id)
             && revision == r.revision
         {
             held.insert(r.id, (revision, true))
         }
+
         if r == design.change {
             let BindingSource::Column(c) = input.binding.source else {
                 return Err(FixedBinding(r));
             };
-            input
-                .binding
-                .check_value(design.replacement)
-                .map_err(InvalidReplacement)?;
+
+            input.binding.check_value(design.replacement).map_err(InvalidReplacement)?;
             column = Some(c);
         }
     }
+
     for &r in design.held_fixed {
         if held.get(r.id) != Some((r.revision, true)) {
             return Err(UnknownRevision(r));
         }
     }
+
     let column = column.ok_or(UnknownRevision(design.change))?;
+
     for input in plan.inputs() {
-        if input.binding.source == BindingSource::Column(column)
-            && input.assumption != Some(design.change)
-        {
+        if input.binding.source == BindingSource::Column(column) && input.assumption != Some(design.change) {
             return Err(SharedColumn(column, input.id));
         }
     }
@@ -155,6 +170,7 @@ pub fn validate_experiment<'a>(
     // Follow every possible value path, including guard and both arms.
     // A requirement can reject a row but does not compute this observable.
     use millrace_expression_ir::BinaryOperator::{Greater, Subtract};
+
     // Keep structural reachability even across exact cancellation. This
     // describes values on successful runs and never elides a VM operation.
     #[derive(Clone, Copy, Eq, PartialEq, Ord, PartialOrd)]
@@ -163,7 +179,9 @@ pub fn validate_experiment<'a>(
         Cancelled,
         Possible,
     }
+
     let mut affected = Vec::with_capacity(output.step.index() + 1);
+
     for step in &plan.steps()[..=output.step.index()] {
         let path = |op| match op {
             PlanOperand::Input(slot) => {
@@ -175,40 +193,35 @@ pub fn validate_experiment<'a>(
             }
             PlanOperand::Result(id) => affected[id.index()],
         };
+
         let depends = match step.operation {
             PlanOperation::Zero(_) | PlanOperation::One => Path::Absent,
             PlanOperation::Floor(v) => path(v),
-            PlanOperation::Binary {
-                op: Subtract | Greater,
-                left,
-                right,
-            } if left == right => path(left).min(Path::Cancelled),
+            PlanOperation::Binary { op: Subtract | Greater, left, right } if left == right => {
+                path(left).min(Path::Cancelled)
+            }
             PlanOperation::Binary { left, right, .. } => path(left).max(path(right)),
-            PlanOperation::Branch {
-                guard,
-                when_true,
-                when_false,
-            } => {
+            PlanOperation::Branch { guard, when_true, when_false } => {
                 let condition = if when_true == when_false {
                     path(guard).min(Path::Cancelled)
                 } else {
                     path(guard)
                 };
+
                 condition.max(path(when_true)).max(path(when_false))
             }
         };
+
         affected.push(depends);
     }
+
     let dependency = affected[output.step.index()];
+
     let warning = (dependency != Path::Possible).then_some(ExperimentWarning {
         cancelled: dependency == Path::Cancelled,
         change: design.change,
         target: design.target,
     });
-    Ok(ValidatedExperiment {
-        plan,
-        design,
-        column,
-        warning,
-    })
+
+    Ok(ValidatedExperiment { plan, design, column, warning })
 }

@@ -40,14 +40,12 @@ pub enum BytecodeInstruction {
     MultiplyInteger(BytecodeBinary<i64>),
     MaxInteger(BytecodeBinary<i64>),
     GreaterInteger(BytecodeBinary<i64, bool>),
-
     AddRational(BytecodeBinary<Rational>),
     SubtractRational(BytecodeBinary<Rational>),
     MultiplyRational(BytecodeBinary<Rational>),
     DivideRational(BytecodeBinary<Rational>),
     MaxRational(BytecodeBinary<Rational>),
     GreaterRational(BytecodeBinary<Rational, bool>),
-
     IntegerToRational {
         destination: BytecodeRegister<Rational>,
         value: BytecodeOperand<i64>,
@@ -56,7 +54,6 @@ pub enum BytecodeInstruction {
         destination: BytecodeRegister<i64>,
         value: BytecodeOperand<Rational>,
     },
-
     // Both arms can populate the same vector under disjoint masks.
     CopyInteger {
         destination: BytecodeRegister<i64>,
@@ -70,14 +67,12 @@ pub enum BytecodeInstruction {
         destination: BytecodeRegister<bool>,
         value: BytecodeOperand<bool>,
     },
-
     /// Save the parent mask and split it by the guard before entering the true arm.
     BeginIf(BytecodeOperand<bool>),
     /// Switch to the saved false lanes of the innermost open branch.
     Else,
     /// Restore the parent mask.
     EndIf,
-
     // Stores target provisional output buffers. No instruction commits effects.
     StoreInteger {
         output: BytecodeOutputSlot,

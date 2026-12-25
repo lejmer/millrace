@@ -9,14 +9,17 @@ fn transpose(a: &T) -> Option<T> {
         _ => return None,
     })
 }
+
 fn product(t: &T, u: &T) -> Option<T> {
     if let T::Pattern(ts) = t {
         let first = scalar_result("*", ts.first()?, u.element(0)?)?;
+
         for (i, x) in ts.iter().enumerate() {
             if scalar_result("*", x, u.element(i)?)? != first {
                 return None;
             }
         }
+
         Some(first)
     } else if matches!(u, T::Pattern(_)) {
         product(u, t)
@@ -24,6 +27,7 @@ fn product(t: &T, u: &T) -> Option<T> {
         scalar_result("*", t, u)
     }
 }
+
 fn contract(a: &T, b: &T) -> Option<T> {
     Some(match (a, b) {
         (T::Matrix(t, m, k), T::Matrix(u, l, n)) if aligned(k, l) => {
@@ -44,43 +48,43 @@ fn contract(a: &T, b: &T) -> Option<T> {
         _ => return None,
     })
 }
+
 fn element(op: B, a: &T, b: &T, power: Option<i64>) -> Option<T> {
     let equality = matches!(op, B::Eq | B::Ne);
-    let wrap = |t: T| if equality { T::Bool } else { t };
+
+    let wrap = |t: T| {
+        if equality {
+            T::Bool
+        } else {
+            t
+        }
+    };
+
     let scalar = matches!(op, B::Mul | B::Div | B::Pow);
+
     match (a, b) {
         (T::Vector(t, m, r), T::Vector(u, n, s)) if r == s && aligned(m, n) => {
-            return Some(wrap(T::Vector(
-                element(op, t, u, None)?.into(),
-                m.clone(),
-                *r,
-            )));
+            return Some(wrap(T::Vector(element(op, t, u, None)?.into(), m.clone(), *r)));
         }
         (T::Matrix(t, m, n), T::Matrix(u, i, j)) if aligned(m, i) && aligned(n, j) => {
-            return Some(wrap(T::Matrix(
-                element(op, t, u, None)?.into(),
-                m.clone(),
-                n.clone(),
-            )));
+            return Some(wrap(T::Matrix(element(op, t, u, None)?.into(), m.clone(), n.clone())));
         }
         (T::Vector(t, m, r), T::Number(..)) if scalar => {
             return Some(T::Vector(element(op, t, b, power)?.into(), m.clone(), *r));
         }
         (T::Matrix(t, m, n), T::Number(..)) if scalar => {
-            return Some(T::Matrix(
-                element(op, t, b, power)?.into(),
-                m.clone(),
-                n.clone(),
-            ));
+            return Some(T::Matrix(element(op, t, b, power)?.into(), m.clone(), n.clone()));
         }
         (T::Number(..), T::Vector(..) | T::Matrix(..)) if op == B::Mul => {
             return element(op, b, a, None);
         }
         (T::Pattern(ts), _) | (_, T::Pattern(ts)) => {
             let mut values = vec![];
+
             for i in 0..ts.len() {
                 values.push(element(op, a.element(i)?, b.element(i)?, power)?)
             }
+
             return Some(wrap(T::Pattern(values.into())));
         }
         (T::Number(d, u), T::Number(D::Int, v)) if op == B::Pow && v.0.is_empty() => {
@@ -89,11 +93,13 @@ fn element(op: B, a: &T, b: &T, power: Option<i64>) -> Option<T> {
             } else {
                 *d
             };
+
             let units = if u.0.is_empty() {
                 u.clone()
             } else {
                 Measure::default().product(u, power?)?
             };
+
             return Some(T::Number(domain, units));
         }
         (T::Number(D::Real, _), T::Number(D::Real, _)) if op == B::Pow => {
@@ -102,6 +108,7 @@ fn element(op: B, a: &T, b: &T, power: Option<i64>) -> Option<T> {
         (T::Nominal(..) | T::Sequence(_), _) if equality && a == b => return Some(T::Bool),
         _ => {}
     }
+
     scalar_result(
         match op {
             B::Add => "+",
@@ -122,23 +129,24 @@ fn element(op: B, a: &T, b: &T, power: Option<i64>) -> Option<T> {
         b,
     )
 }
+
 pub fn result_type(op: B, args: &[&T], constant: Option<i64>) -> Option<T> {
     let int = T::number(D::Int);
     let a = *args.first()?;
+
     if args.len() != op.arity() && !(op == B::Index && args.len() == 3) {
         return None;
     }
+
     Some(match op {
         B::Neg | B::Conj if a.domain().is_some() => a.clone(),
         B::Not if *a == T::Bool => T::Bool,
         B::Transpose | B::Adjoint => transpose(a)?,
         B::Dot => {
-            if !matches!(
-                (a, args[1]),
-                (T::Vector(_, _, false), T::Vector(_, _, false))
-            ) {
+            if !matches!((a, args[1]), (T::Vector(_, _, false), T::Vector(_, _, false))) {
                 return None;
             }
+
             contract(&transpose(a)?, args[1])?
         }
         B::Outer => contract(a, &transpose(args[1])?)?,
@@ -147,6 +155,7 @@ pub fn result_type(op: B, args: &[&T], constant: Option<i64>) -> Option<T> {
             if args[1..].iter().any(|i| **i != int) {
                 return None;
             }
+
             match a {
                 T::Vector(t, ..) | T::Sequence(t) if args.len() == 2 => {
                     if matches!(&**t, T::Pattern(_)) {
@@ -162,12 +171,17 @@ pub fn result_type(op: B, args: &[&T], constant: Option<i64>) -> Option<T> {
         B::Length if matches!(a, T::Vector(..) | T::Sequence(_)) => int,
         B::Rows | B::Cols | B::Rank if matches!(a, T::Matrix(..)) => int,
         B::Solve | B::Inverse => {
-            let T::Matrix(t, m, n) = a else { return None };
+            let T::Matrix(t, m, n) = a else {
+                return None;
+            };
+
             if op == B::Inverse {
                 if !aligned(m, n) {
                     return None;
                 }
+
                 let v = scalar_result("/", &T::number(t.domain()?), t)?;
+
                 T::Matrix(v.into(), n.clone(), m.clone())
             } else {
                 match args[1] {
@@ -188,19 +202,18 @@ pub fn result_type(op: B, args: &[&T], constant: Option<i64>) -> Option<T> {
             a.clone()
         }
         B::Floor | B::ToReal | B::Widen | B::Sqrt | B::Exp => {
-            let T::Number(d, u) = a else { return None };
+            let T::Number(d, u) = a else {
+                return None;
+            };
+
             match op {
-                B::Floor if matches!(d, D::Int | D::Rational | D::Real) => {
-                    T::Number(D::Int, u.clone())
-                }
+                B::Floor if matches!(d, D::Int | D::Rational | D::Real) => T::Number(D::Int, u.clone()),
                 B::ToReal if matches!(d, D::Int | D::Rational) => T::Number(D::Real, u.clone()),
                 B::Widen if *d == D::Int => T::Number(D::Rational, u.clone()),
                 B::Exp if *d == D::Real && u.0.is_empty() => a.clone(),
                 B::Sqrt if *d == D::Real && u.0.values().all(|v| v % 2 == 0) => T::Number(
                     D::Real,
-                    Measure(std::sync::Arc::new(
-                        u.0.iter().map(|(k, v)| (k.clone(), v / 2)).collect(),
-                    )),
+                    Measure(std::sync::Arc::new(u.0.iter().map(|(k, v)| (k.clone(), v / 2)).collect())),
                 ),
                 _ => return None,
             }
@@ -232,11 +245,10 @@ pub fn result_type(op: B, args: &[&T], constant: Option<i64>) -> Option<T> {
         | B::Gt
         | B::Le
         | B::Ge => {
-            if matches!(op, B::Min | B::Max | B::Lt | B::Le | B::Gt | B::Ge)
-                && !matches!(a, T::Number(..))
-            {
+            if matches!(op, B::Min | B::Max | B::Lt | B::Le | B::Gt | B::Ge) && !matches!(a, T::Number(..)) {
                 return None;
             }
+
             element(op, a, args[1], constant)?
         }
         _ => return None,

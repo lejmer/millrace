@@ -30,26 +30,18 @@ pub struct OutputColumn<'a> {
     pub values: Column<'a>,
 }
 
-pub fn project_results<'a>(
-    run: &'a Simulation<'_>,
-    version: u32,
-) -> Result<ResultProjection<'a>, ProjectionError> {
+pub fn project_results<'a>(run: &'a Simulation<'_>, version: u32) -> Result<ResultProjection<'a>, ProjectionError> {
     if version != RESULT_VERSION {
         return Err(ProjectionError::UnsupportedVersion(version));
     }
+
     let batch = run.latest().ok_or(ProjectionError::NoCommit)?;
-    if run
-        .plan()
-        .inputs()
-        .iter()
-        .any(|i| i.binding.access != InputAccess::Readable)
-    {
+
+    if run.plan().inputs().iter().any(|i| i.binding.access != InputAccess::Readable) {
         return Err(ProjectionError::RestrictedInput);
     }
-    Ok(ResultProjection {
-        plan: run.plan(),
-        batch,
-    })
+
+    Ok(ResultProjection { plan: run.plan(), batch })
 }
 
 impl ResultProjection<'_> {
@@ -72,7 +64,9 @@ impl ResultProjection<'_> {
             .zip(self.batch.columns())
             .map(|(output, (root, values))| {
                 debug_assert_eq!(root, output.root);
+
                 let step = self.plan.steps()[output.step.index()];
+
                 OutputColumn {
                     root: output.root,
                     expression: step.source,

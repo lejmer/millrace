@@ -24,6 +24,7 @@ pub enum Format {
     Human,
     Json,
 }
+
 #[derive(Clone, Copy, ValueEnum)]
 pub enum Colour {
     Auto,
@@ -57,7 +58,9 @@ pub enum Command {
         files: Vec<PathBuf>,
     },
     /// Print the reindented source to stdout.
-    Fmt { file: PathBuf },
+    Fmt {
+        file: PathBuf,
+    },
     /// Generate a module containing just the selected study and its background.
     Emit {
         #[command(flatten)]
@@ -74,7 +77,9 @@ pub enum Command {
         destination: PathBuf,
     },
     /// Verify a source package and check its models.
-    Verify { package: PathBuf },
+    Verify {
+        package: PathBuf,
+    },
     /// Inspect the interface and portable execution plan.
     Inspect(Selection),
     /// Run a model. Use storage units, fractions or JSON arrays. Complex values are [real,imag].
@@ -88,6 +93,7 @@ pub enum Command {
         evidence: bool,
     },
 }
+
 #[derive(Args)]
 pub struct Input {
     /// Entry module.
@@ -96,6 +102,7 @@ pub struct Input {
     #[arg(long = "lib", value_name = "FILE")]
     pub libraries: Vec<PathBuf>,
 }
+
 #[derive(Args)]
 pub struct Selection {
     #[command(flatten)]
@@ -106,22 +113,23 @@ pub struct Selection {
     #[arg(long = "out", value_name = "NAME")]
     pub output: Option<String>,
 }
+
 #[derive(Debug, Clone)]
 pub struct Binding {
     pub name: String,
     pub value: String,
 }
+
 impl FromStr for Binding {
     type Err = &'static str;
+
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         let (name, value) = s
             .split_once('=')
             .filter(|(k, v)| !k.is_empty() && !v.is_empty() && !v.contains('='))
             .ok_or("expected NAME=VALUE")?;
-        Ok(Self {
-            name: name.to_owned(),
-            value: value.to_owned(),
-        })
+
+        Ok(Self { name: name.to_owned(), value: value.to_owned() })
     }
 }
 
@@ -129,6 +137,7 @@ impl FromStr for Binding {
 mod tests {
     use super::Cli;
     use clap::CommandFactory;
+
     #[test]
     fn consistent_schema() {
         Cli::command().debug_assert()

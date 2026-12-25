@@ -24,20 +24,14 @@ pub struct ResearchEnvelope<'s, 'a, 'q, 'm> {
 }
 
 fn denied() -> io::Error {
-    io::Error::new(
-        io::ErrorKind::PermissionDenied,
-        "research session mismatch or access denied",
-    )
+    io::Error::new(io::ErrorKind::PermissionDenied, "research session mismatch or access denied")
 }
 
 impl ResearchSession {
     /// Host authority boundary. The host must authenticate the audience
     /// and allocate the model and experiment identities before capture.
     pub fn new(scope: ResearchScope) -> Self {
-        Self {
-            scope,
-            state: Cell::new(State::Fresh),
-        }
+        Self { scope, state: Cell::new(State::Fresh) }
     }
 
     pub fn revoke(&self) {
@@ -50,20 +44,19 @@ impl ResearchSession {
         if self.scope.audience != Audience::PrivilegedResearch || self.state.get() != State::Fresh {
             return Err(denied());
         }
+
         self.state.set(State::Started);
+
         Ok(ResearchCapture(self))
     }
 
     /// Check the exact issuing session again before touching the sink.
     /// Discard a partial record on I/O failure.
-    pub fn write_json(
-        &self,
-        evidence: &ResearchEnvelope<'_, '_, '_, '_>,
-        out: impl Write,
-    ) -> io::Result<()> {
+    pub fn write_json(&self, evidence: &ResearchEnvelope<'_, '_, '_, '_>, out: impl Write) -> io::Result<()> {
         if !std::ptr::eq(self, evidence.issuer) || self.state.get() != State::Captured {
             return Err(denied());
         }
+
         evidence.record.write_json(self.scope, out)
     }
 }
@@ -78,10 +71,9 @@ impl<'s> ResearchCapture<'s> {
         if self.0.state.get() != State::Started {
             return Err(denied());
         }
+
         self.0.state.set(State::Captured);
-        Ok(ResearchEnvelope {
-            issuer: self.0,
-            record,
-        })
+
+        Ok(ResearchEnvelope { issuer: self.0, record })
     }
 }

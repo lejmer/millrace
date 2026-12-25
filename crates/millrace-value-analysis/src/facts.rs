@@ -49,10 +49,12 @@ impl<'a, 'model> ValueFactTable<'a, 'model> {
 
     pub fn get(&self, operand: OperandIr) -> Option<ValueFact> {
         let graph = self.selection.dependencies();
+
         match operand {
             OperandIr::Expression(id) => self.values.get(graph.expression_index(id)?).copied(),
             OperandIr::Input(id) => {
                 let binding = self.selection.resolved_inputs()[graph.input_index(id)?].binding;
+
                 Some(ValueFact::from_binding(binding))
             }
         }
@@ -61,24 +63,21 @@ impl<'a, 'model> ValueFactTable<'a, 'model> {
     /// Return the ordered IR operands, including guards and repeated uses.
     pub fn direct_operands(&self, id: ExpressionId) -> Option<impl Iterator<Item = OperandIr>> {
         let graph = self.selection.dependencies();
-        Some(
-            graph.definitions()[graph.expression_index(id)?]
-                .expression
-                .operands(),
-        )
+
+        Some(graph.definitions()[graph.expression_index(id)?].expression.operands())
     }
 }
 
 /// Derive value facts for this selection without modifying the semantic IR.
-pub fn analyze_values<'a, 'model>(
-    selection: &'a ValidatedModelSelection<'model>,
-) -> ValueFactTable<'a, 'model> {
+pub fn analyze_values<'a, 'model>(selection: &'a ValidatedModelSelection<'model>) -> ValueFactTable<'a, 'model> {
     let mut facts = ValueFactTable {
         selection,
         values: Vec::with_capacity(selection.expression_types().len()),
     };
+
     for node in selection.dependencies().definitions() {
         let known = |op| facts.get(op).expect("topological operand");
+
         let fact = match *node.expression {
             ExpressionIr::Zero(_) => ValueFact::Exact(ScalarValue::Integer(0)),
             ExpressionIr::One => ValueFact::Exact(ScalarValue::Integer(1)),
@@ -87,13 +86,10 @@ pub fn analyze_values<'a, 'model>(
                 left,
                 right,
             } if known(left).is_positive() && known(right).is_positive() => ValueFact::Positive,
-            ExpressionIr::If {
-                when_true,
-                when_false,
-                ..
-            } => {
+            ExpressionIr::If { when_true, when_false, .. } => {
                 let a = known(when_true);
                 let b = known(when_false);
+
                 if a == b {
                     a
                 } else if a.is_positive() && b.is_positive() {
@@ -104,7 +100,9 @@ pub fn analyze_values<'a, 'model>(
             }
             _ => ValueFact::Unknown,
         };
+
         facts.values.push(fact);
     }
+
     facts
 }

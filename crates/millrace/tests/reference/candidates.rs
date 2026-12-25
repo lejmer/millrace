@@ -1,15 +1,15 @@
 use super::{fund, research, threshold};
 use millrace::{
-    AssumptionCategory, AssumptionContentIr, AssumptionId, AssumptionIr, AssumptionRef,
-    ConstraintIr, ConstraintRole, ConstraintUseIr, ModelBuilder, OperandIr, PredicateIr,
+    AssumptionCategory, AssumptionContentIr, AssumptionId, AssumptionIr, AssumptionRef, ConstraintIr, ConstraintRole,
+    ConstraintUseIr, ModelBuilder, OperandIr, PredicateIr,
 };
+
 pub fn expanded(k: u64) -> ModelBuilder {
     let mut model = research::build().unwrap();
+
     for i in 4..k {
-        let reference = AssumptionRef {
-            id: AssumptionId(400 + i),
-            revision: 1,
-        };
+        let reference = AssumptionRef { id: AssumptionId(400 + i), revision: 1 };
+
         model
             .declare_assumption(AssumptionIr {
                 reference,
@@ -25,6 +25,7 @@ pub fn expanded(k: u64) -> ModelBuilder {
                 }),
             })
             .unwrap();
+
         model
             .attach_constraint(ConstraintUseIr {
                 root: threshold::query().root,
@@ -33,5 +34,6 @@ pub fn expanded(k: u64) -> ModelBuilder {
             })
             .unwrap();
     }
+
     model
 }

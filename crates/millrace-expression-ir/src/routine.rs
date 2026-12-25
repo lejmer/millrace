@@ -3,6 +3,7 @@ use millrace_numerics::{Array, Number};
 use millrace_source::SourceSpan;
 use millrace_symbols::{Domain, Type};
 use std::sync::Arc;
+
 #[derive(Clone, Debug)]
 pub enum Data {
     Bool(bool),
@@ -12,7 +13,9 @@ pub enum Data {
     Record(Arc<[Data]>),
     Callable(usize),
 }
+
 pub type Slot = usize;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Builtin {
     Add,
@@ -53,12 +56,14 @@ pub enum Builtin {
     Inverse,
     MatrixPower,
 }
+
 impl Builtin {
     pub fn arity(self) -> usize {
         use Builtin::{
-            Adjoint, Cols, Conj, Exp, Floor, ImagPart, Inverse, Length, Neg, Not, Rank, RealPart,
-            Rows, Sqrt, ToReal, Transpose, Widen,
+            Adjoint, Cols, Conj, Exp, Floor, ImagPart, Inverse, Length, Neg, Not, Rank, RealPart, Rows, Sqrt, ToReal,
+            Transpose, Widen,
         };
+
         if matches!(
             self,
             Neg | Not
@@ -84,6 +89,7 @@ impl Builtin {
         }
     }
 }
+
 #[derive(Clone, Debug)]
 pub enum Operation {
     Literal(Data),
@@ -101,6 +107,7 @@ pub enum Operation {
     Array(millrace_numerics::Shape, Domain, Box<[Slot]>),
     Field(Slot, usize),
 }
+
 #[derive(Clone, Debug)]
 pub enum Action {
     Set(Slot, Operation),
@@ -119,11 +126,13 @@ pub enum Action {
         body: Vec<Statement>,
     },
 }
+
 #[derive(Clone, Debug)]
 pub struct Statement {
     pub site: SourceSpan,
     pub action: Action,
 }
+
 #[derive(Clone, Debug)]
 pub struct Routine {
     /// A source procedure consumes call depth and work. A shared definition does not.
@@ -134,12 +143,14 @@ pub struct Routine {
     pub result: Type,
     pub body: Vec<Statement>,
 }
+
 #[derive(Clone, Debug, Default)]
 pub struct Routines {
     pub ports: Vec<Type>,
     pub entries: Vec<Routine>,
     pub roots: Vec<(String, usize)>,
 }
+
 impl std::fmt::Display for Data {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -153,13 +164,17 @@ impl std::fmt::Display for Data {
                 } else {
                     ("(", ")")
                 };
+
                 f.write_str(l)?;
+
                 for (i, value) in seq.iter().enumerate() {
                     if i != 0 {
                         f.write_str(", ")?
                     }
+
                     value.fmt(f)?
                 }
+
                 f.write_str(r)
             }
         }

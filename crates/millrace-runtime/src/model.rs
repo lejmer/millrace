@@ -9,7 +9,9 @@ use crate::Simulation;
 pub enum RunError {
     Population(PopulationError),
     RequiresSettlement,
-    Capacity { requested: usize },
+    Capacity {
+        requested: usize,
+    },
 }
 
 /// Immutable kernel preparation shared by any number of runs.
@@ -19,15 +21,8 @@ pub struct PreparedModel<'plan> {
 }
 
 impl<'plan> PreparedModel<'plan> {
-    pub fn prepare(
-        plan: &'plan ExecutionPlan,
-        backend: &dyn Backend,
-        target: Target,
-    ) -> Result<Self, PrepareError> {
-        Ok(Self {
-            plan,
-            program: backend.prepare(plan, target)?,
-        })
+    pub fn prepare(plan: &'plan ExecutionPlan, backend: &dyn Backend, target: Target) -> Result<Self, PrepareError> {
+        Ok(Self { plan, program: backend.prepare(plan, target)? })
     }
 
     pub fn plan(&self) -> &'plan ExecutionPlan {
@@ -48,6 +43,7 @@ impl<'plan> PreparedModel<'plan> {
         if self.plan.check().is_some() {
             return Err(RunError::RequiresSettlement);
         }
+
         self.start_bound(instances, columns, capacity)
     }
 
@@ -57,21 +53,15 @@ impl<'plan> PreparedModel<'plan> {
         columns: impl IntoIterator<Item = (ColumnId, ColumnData)>,
         capacity: usize,
     ) -> Result<Simulation<'_>, RunError> {
-        let population =
-            Population::new(self.plan, instances, columns).map_err(RunError::Population)?;
-        let buffer = || {
-            ResultBuffer::new(self.plan, capacity).ok_or(RunError::Capacity {
-                requested: capacity,
-            })
-        };
+        let population = Population::new(self.plan, instances, columns).map_err(RunError::Population)?;
+        let buffer = || ResultBuffer::new(self.plan, capacity).ok_or(RunError::Capacity { requested: capacity });
+
         Ok(Simulation::new(
             self.plan,
             &*self.program,
             population
                 .snapshot_buffer(capacity)
-                .ok_or(RunError::Capacity {
-                    requested: capacity,
-                })?,
+                .ok_or(RunError::Capacity { requested: capacity })?,
             population,
             buffer()?,
             buffer()?,

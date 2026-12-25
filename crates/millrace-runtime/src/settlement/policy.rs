@@ -19,6 +19,7 @@ pub(super) fn permits(
                 MoneyReadPlan::DeliveredMoney => rule.amount_minor(plan),
                 MoneyReadPlan::PreBalance(slot) => balances[slot.index()],
             };
+
             read(left) > read(right)
         }
     }

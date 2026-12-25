@@ -1,7 +1,6 @@
 use super::{BoundModel, Code, E, InputId, Inputs, Issue, Q, Read, Study};
 use crate::{
-    BindingSource, DerivationRule as Rule, DerivationStep, OperandIr, ThresholdQuery, Unit,
-    ValueType, validate_outputs,
+    BindingSource, DerivationRule as Rule, DerivationStep, OperandIr, ThresholdQuery, Unit, ValueType, validate_outputs,
 };
 use millrace_experiments::cases::{Interval, cell, numeric};
 use millrace_expression_ir::Comparison;
@@ -14,6 +13,7 @@ pub struct Derivation {
     pub variable: InputId,
     pub parameter: Option<InputId>,
 }
+
 impl Derivation {
     pub fn complete(&self) -> bool {
         !self.steps.is_empty()
@@ -34,18 +34,23 @@ pub(super) fn derive(
 ) -> Result<Derivation, Issue> {
     let invalid = || Issue::new(study.site, E::Existing(Code::InvalidExperiment), "");
     let target = study.target.ok_or_else(invalid)?;
+
     let (Read::Output(root), Comparison::AtLeast, Read::Fixed(limit)) =
         (target.left.read, target.relation, target.right.read)
     else {
         return Err(Issue::new(target.site, E::Unsupported, ""));
     };
+
     let minimum = numeric(cell(limit, target.site)?).ok_or_else(invalid)?;
     let selection = validate_outputs(&model.ir, &[root]).map_err(|_| invalid())?;
+
     if selection.dependencies().input_index(variable).is_none() || fixed.contains_key(&variable) {
         return Err(invalid());
     }
+
     let mut assignments = vec![];
     let mut parameter = None;
+
     for input in selection.resolved_inputs() {
         if let BindingSource::Column(col) = input.binding.source {
             if let Some(value) = fixed.get(&input.id) {
@@ -54,27 +59,15 @@ pub(super) fn derive(
                 && matches!(input.binding.ty, ValueType::Quantity(_))
                 && parameter.replace(input.id).is_some()
             {
-                return Ok(Derivation {
-                    steps: vec![],
-                    parameter: None,
-                    variable,
-                });
+                return Ok(Derivation { steps: vec![], parameter: None, variable });
             }
         }
     }
-    let query = ThresholdQuery {
-        root,
-        minimum,
-        unit: Unit::Scalar,
-        parameter,
-    };
-    let proof = derive_constrained_threshold(&selection, query, &assignments, budget, model)
-        .map_err(|_| invalid())?;
-    Ok(Derivation {
-        steps: proof.steps().to_vec(),
-        parameter,
-        variable,
-    })
+
+    let query = ThresholdQuery { root, minimum, unit: Unit::Scalar, parameter };
+    let proof = derive_constrained_threshold(&selection, query, &assignments, budget, model).map_err(|_| invalid())?;
+
+    Ok(Derivation { steps: proof.steps().to_vec(), parameter, variable })
 }
 
 /// For fixed discrete coordinates all target and premise comparisons must
@@ -88,10 +81,13 @@ pub(super) fn partition(
     budget: usize,
 ) -> Result<Option<Vec<Q>>, Issue> {
     let proof = derive(model, study, fixed, range.id, budget)?;
+
     if !proof.complete() || proof.parameter.is_some() {
         return Ok(None);
     }
+
     let mut cuts = BTreeSet::from([range.lo, range.hi]);
+
     for step in &proof.steps {
         match step.rule {
             Rule::Input if step.operand == OperandIr::Input(range.id) => {
@@ -103,6 +99,7 @@ pub(super) fn partition(
             _ => return Ok(None),
         }
     }
+
     for test in study
         .candidates
         .iter()
@@ -114,10 +111,12 @@ pub(super) fn partition(
         let (Read::Port(id), Read::Fixed(v)) = (test.left.read, test.right.read) else {
             return Ok(None);
         };
+
         if id == range.id {
             let Some(q) = numeric(cell(v, test.site)?) else {
                 return Ok(None);
             };
+
             if range.contains(q) {
                 cuts.insert(q);
             }
@@ -125,19 +124,25 @@ pub(super) fn partition(
             return Ok(None);
         }
     }
+
     let mut points = vec![];
     let mut prev: Option<Q> = None;
+
     for q in cuts {
         if let Some(p) = prev {
             let Ok(mid) = p.checked_add(q).and_then(|v| v.checked_div(2.into())) else {
                 return Ok(None);
             };
+
             points.push(mid)
         }
+
         if range.contains(q) {
             points.push(q)
         }
+
         prev = Some(q)
     }
+
     Ok(Some(points))
 }

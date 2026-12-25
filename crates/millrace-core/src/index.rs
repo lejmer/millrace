@@ -11,10 +11,7 @@ pub struct InlineIndex<K, V> {
 
 impl<K: Copy, V: Copy> Default for InlineIndex<K, V> {
     fn default() -> Self {
-        Self {
-            local: [None; INLINE],
-            overflow: BTreeMap::new(),
-        }
+        Self { local: [None; INLINE], overflow: BTreeMap::new() }
     }
 }
 
@@ -22,10 +19,12 @@ impl<K: Copy + Ord, V: Copy> InlineIndex<K, V> {
     pub fn get(&self, key: K) -> Option<V> {
         for entry in &self.local {
             let (id, value) = (*entry)?;
+
             if id == key {
                 return Some(value);
             }
         }
+
         self.overflow.get(&key).copied()
     }
 
@@ -36,6 +35,7 @@ impl<K: Copy + Ord, V: Copy> InlineIndex<K, V> {
                 return;
             }
         }
+
         self.overflow.insert(key, value);
     }
 }

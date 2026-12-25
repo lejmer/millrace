@@ -32,17 +32,11 @@ pub struct QuantityType {
 
 impl QuantityType {
     pub const fn integer(unit: Unit) -> Self {
-        Self {
-            domain: NumberDomain::Integer,
-            unit,
-        }
+        Self { domain: NumberDomain::Integer, unit }
     }
 
     pub const fn rational(unit: Unit) -> Self {
-        Self {
-            domain: NumberDomain::Rational,
-            unit,
-        }
+        Self { domain: NumberDomain::Rational, unit }
     }
 }
 

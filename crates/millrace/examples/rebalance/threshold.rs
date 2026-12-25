@@ -14,20 +14,8 @@ pub fn query() -> ThresholdQuery {
 pub fn background(wealth_ore: i64, price_ore: i64) -> [(ColumnId, ScalarValue); 4] {
     [
         (ColumnId(fund::WEALTH.0), ScalarValue::Integer(wealth_ore)),
-        (
-            ColumnId(fund::WEIGHT_A.0),
-            ScalarValue::Ratio {
-                numerator: 2,
-                denominator: 5,
-            },
-        ),
-        (
-            ColumnId(fund::WEIGHT_B.0),
-            ScalarValue::Ratio {
-                numerator: 3,
-                denominator: 10,
-            },
-        ),
+        (ColumnId(fund::WEIGHT_A.0), ScalarValue::Ratio { numerator: 2, denominator: 5 }),
+        (ColumnId(fund::WEIGHT_B.0), ScalarValue::Ratio { numerator: 3, denominator: 10 }),
         (ColumnId(fund::PRICE.0), ScalarValue::Integer(price_ore)),
     ]
 }

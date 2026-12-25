@@ -18,6 +18,7 @@ impl SourceSpan {
     pub fn source(self) -> SourceRevision {
         self.source
     }
+
     pub fn range(self) -> Range<usize> {
         self.start as usize..self.end as usize
     }
@@ -31,6 +32,7 @@ pub struct SourceFile<'a> {
 impl<'a> SourceFile<'a> {
     pub fn span(&self, range: Range<usize>) -> Option<SourceSpan> {
         self.text.get(range.clone())?;
+
         Some(SourceSpan {
             source: self.revision,
             start: range.start.try_into().ok()?,
@@ -42,6 +44,7 @@ impl<'a> SourceFile<'a> {
         if self.revision != span.source {
             return None;
         }
+
         self.text.get(span.range())
     }
 }

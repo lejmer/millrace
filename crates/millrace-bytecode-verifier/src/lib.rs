@@ -43,18 +43,13 @@ impl std::fmt::Display for BytecodeVerificationError {
         match self {
             Self::InvalidInput(id) => write!(f, "invalid bytecode input {id:?}"),
             Self::DuplicateRoot(id) => write!(f, "duplicate output {id:?}"),
-            Self::Instruction {
-                instruction,
-                source,
-                reason,
-            } => {
-                write!(
-                    f,
-                    "bytecode instruction {instruction} failed verification ({reason:?})"
-                )?;
+            Self::Instruction { instruction, source, reason } => {
+                write!(f, "bytecode instruction {instruction} failed verification ({reason:?})")?;
+
                 if let Some(source) = source {
                     write!(f, " at {source:?}")?;
                 }
+
                 Ok(())
             }
         }
@@ -84,13 +79,10 @@ impl<'plan> VerifiedBytecodeProgram<'plan> {
 
 /// Check the M1 demand order, physical signatures, storage and definite writes.
 /// No verifier state or per-lane bitmaps are retained by the result.
-pub fn verify_bytecode(
-    program: BytecodeProgram<'_>,
-) -> Result<VerifiedBytecodeProgram<'_>, BytecodeVerificationError> {
+pub fn verify_bytecode(program: BytecodeProgram<'_>) -> Result<VerifiedBytecodeProgram<'_>, BytecodeVerificationError> {
     let max_branch_depth = check::verify(&program)?;
-    Ok(VerifiedBytecodeProgram {
-        program,
-        max_branch_depth,
-    })
+
+    Ok(VerifiedBytecodeProgram { program, max_branch_depth })
 }
+
 pub mod procedure;

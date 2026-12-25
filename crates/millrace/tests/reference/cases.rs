@@ -3,29 +3,25 @@
 use super::{adapter::ScalarBackend, fund};
 use millrace::{BindingSource, ColumnId, ExecutionPlan, InstanceId, compile_outputs};
 use millrace_backend::{
-    Backend, BatchInputs, Column, Destination, EvalError, InputColumn, KernelWorker, OutputColumn,
-    Selection, Target,
+    Backend, BatchInputs, Column, Destination, EvalError, InputColumn, KernelWorker, OutputColumn, Selection, Target,
 };
 use millrace_numerics::Rational;
 use millrace_vm::BytecodeBackend;
 
 pub(super) const WIDTHS: [usize; 5] = [64, 128, 256, 512, 1024];
-pub(super) const VM: BytecodeBackend = BytecodeBackend {
-    instruction_limit: 100_000,
-};
+pub(super) const VM: BytecodeBackend = BytecodeBackend { instruction_limit: 100_000 };
 
 pub(super) fn backends() -> [&'static dyn Backend; 2] {
     [&ScalarBackend, &VM]
 }
 
 pub(super) fn target(width: usize) -> Target {
-    Target {
-        max_lanes: width.try_into().unwrap(),
-    }
+    Target { max_lanes: width.try_into().unwrap() }
 }
 
 pub(super) fn fund_plan() -> ExecutionPlan {
     let model = fund::build_model().unwrap();
+
     compile_outputs(model.as_ir(), &fund::OUTPUTS).unwrap()
 }
 
@@ -51,13 +47,15 @@ pub(super) struct Expected {
 pub(super) fn fixture(count: usize) -> (Population, Vec<Expected>) {
     let mut population = Population::default();
     let mut expected = Vec::new();
-    let rows = include_str!("../../../../docs/fixtures/rebalance.csv")
-        .lines()
-        .skip(1);
+    let rows = include_str!("../../../../docs/fixtures/rebalance.csv").lines().skip(1);
+
     assert_eq!(rows.clone().count(), 13);
+
     let parsed: Vec<Vec<_>> = rows.map(|line| line.split(',').collect()).collect();
+
     for (i, fields) in parsed.iter().cycle().take(count).enumerate() {
         let n = |index: usize| fields[index].parse::<i64>().unwrap();
+
         population.ids.push(InstanceId(1000 + i as u64));
         population.wealth.push(n(1));
         population.a.push(Rational::new(n(2), 10000).unwrap());
@@ -66,6 +64,7 @@ pub(super) fn fixture(count: usize) -> (Population, Vec<Expected>) {
         population.price.push(n(6));
         population.lot_size.push(n(7));
         population.open.push(fields[8].parse().unwrap());
+
         expected.push(Expected {
             case: fields[0],
             adjustment: n(9).into(),
@@ -73,17 +72,15 @@ pub(super) fn fixture(count: usize) -> (Population, Vec<Expected>) {
             shares: n(11),
         });
     }
+
     (population, expected)
 }
 
 impl Population {
     // Deliberately use declaration order, independent of plan slot order.
-    pub(super) fn start<'a>(
-        self,
-        model: &'a millrace::PreparedModel<'_>,
-        capacity: usize,
-    ) -> millrace::Simulation<'a> {
+    pub(super) fn start<'a>(self, model: &'a millrace::PreparedModel<'_>, capacity: usize) -> millrace::Simulation<'a> {
         use millrace::ColumnData::{Boolean, Integer, Rational};
+
         model
             .start(
                 self.ids,
@@ -108,6 +105,7 @@ impl Population {
                 let BindingSource::Column(id) = input.binding.source else {
                     return None;
                 };
+
                 let values = match id {
                     ColumnId(1) => Column::Integer(&self.wealth),
                     ColumnId(2) => Column::Rational(&self.a),
@@ -118,6 +116,7 @@ impl Population {
                     ColumnId(7) => Column::Boolean(&self.open),
                     _ => panic!("unexpected {id:?}"),
                 };
+
                 Some(InputColumn { id, values })
             })
             .collect()
@@ -140,12 +139,9 @@ impl Results {
         }
     }
 
-    pub(super) fn evaluate(
-        &mut self,
-        worker: &mut dyn KernelWorker,
-        inputs: BatchInputs<'_>,
-    ) -> Result<(), EvalError> {
+    pub(super) fn evaluate(&mut self, worker: &mut dyn KernelWorker, inputs: BatchInputs<'_>) -> Result<(), EvalError> {
         let [adjustment, lots, shares] = fund::OUTPUTS;
+
         worker.evaluate(
             inputs,
             &mut [
@@ -168,6 +164,7 @@ impl Results {
     pub(super) fn check(&self, expected: &[Expected], selection: Selection<'_>) {
         for lane in 0..selection.lane_count() {
             let e = &expected[selection.row(lane).unwrap()];
+
             assert_eq!(
                 (self.adjustment[lane], self.lots[lane], self.shares[lane]),
                 (e.adjustment, e.lots, e.shares),

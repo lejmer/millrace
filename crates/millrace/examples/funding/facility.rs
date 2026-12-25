@@ -1,9 +1,9 @@
 use super::scenario::{self, C7, CHECKER, DEADLINE, FUND, POLICY, SHORTFALL, Timing, sek};
 use millrace::{
-    AccountId, AccountIr, AdvanceGuardIr, AdvanceIr, BytecodeBackend, ClaimId, Column, Currency,
-    DeliveryId, DeliveryIr, EventType, InboxId, InboxIr, InboxPolicy, InstanceId, LogicalInstant,
-    ModelIr, NumericalBinding, OccurrenceId, OccurrenceIr, OpeningBalances, PreparedModel,
-    ReplayContext, ReplayRevision, ReplayRun, Target, compile_output, compile_settlement,
+    AccountId, AccountIr, AdvanceGuardIr, AdvanceIr, BytecodeBackend, ClaimId, Column, Currency, DeliveryId,
+    DeliveryIr, EventType, InboxId, InboxIr, InboxPolicy, InstanceId, LogicalInstant, ModelIr, NumericalBinding,
+    OccurrenceId, OccurrenceIr, OpeningBalances, PreparedModel, ReplayContext, ReplayRevision, ReplayRun, Target,
+    compile_output, compile_settlement,
 };
 use std::error::Error;
 
@@ -25,6 +25,7 @@ pub fn build(delay_seconds: u64, check_batch: u32) -> Result<ModelIr, Box<dyn Er
         check_batch,
         notice: at(DEADLINE + 120, 0),
     })?;
+
     for (id, recipient, source) in [
         (TRIGGER, LENDER, LENDER),
         (OFFER, POLICY, LENDER),
@@ -40,9 +41,11 @@ pub fn build(delay_seconds: u64, check_batch: u32) -> Result<ModelIr, Box<dyn Er
             },
         )?;
     }
+
     // One external offer occurrence, immediately visible to its issuer.
     // The policy receives its own use only after the contractual delay.
     let offer = OccurrenceId(5);
+
     model.declare_occurrence(
         offer,
         OccurrenceIr {
@@ -51,15 +54,10 @@ pub fn build(delay_seconds: u64, check_batch: u32) -> Result<ModelIr, Box<dyn Er
             payload: sek(4000),
         },
     )?;
+
     for (id, inbox, second) in [
         (105, TRIGGER, START),
-        (
-            106,
-            OFFER,
-            START
-                .checked_add(delay_seconds)
-                .ok_or("offer delay overflow")?,
-        ),
+        (106, OFFER, START.checked_add(delay_seconds).ok_or("offer delay overflow")?),
     ] {
         model.declare_delivery(
             DeliveryId(id),
@@ -71,31 +69,28 @@ pub fn build(delay_seconds: u64, check_batch: u32) -> Result<ModelIr, Box<dyn Er
             },
         )?;
     }
+
     let mut ir = model.into_ir();
     let ledger = ir.ledger.as_mut().expect("C7 ledger");
-    ledger.accounts.insert(
-        RESERVE,
-        AccountIr {
-            opening_minor: 10_000,
-            reader: Some(LENDER),
-        },
-    );
+
+    ledger
+        .accounts
+        .insert(RESERVE, AccountIr { opening_minor: 10_000, reader: Some(LENDER) });
+
     ledger.advances.insert(
         DEBT,
         AdvanceIr {
             lender: RESERVE,
             borrower: FUND,
             offer: DeliveryId(106),
-            guard: AdvanceGuardIr::Notice {
-                claim: C7,
-                disclosed: false,
-            },
+            guard: AdvanceGuardIr::Notice { claim: C7, disclosed: false },
             response_batches: 1,
             request: OccurrenceId(6),
             delivery: DeliveryId(107),
             inbox: DRAW,
         },
     );
+
     Ok(ir)
 }
 
@@ -108,22 +103,16 @@ pub fn experiment<T>(
     let ledger = ir.ledger.as_ref().unwrap();
     let opening = OpeningBalances::bind(&plan, ledger.currency, ledger.openings())?;
     let expression = compile_output(ir, SHORTFALL)?;
+
     let prepared = PreparedModel::prepare(
         &expression,
-        &BytecodeBackend {
-            instruction_limit: 16,
-        },
-        Target {
-            max_lanes: width.try_into()?,
-        },
+        &BytecodeBackend { instruction_limit: 16 },
+        Target { max_lanes: width.try_into()? },
     )
     .map_err(|e| format!("VM preparation failed {e:?}"))?;
+
     work(ReplayContext::new(
-        ReplayRevision {
-            model: 24,
-            calendar: 1,
-            data: 1,
-        },
+        ReplayRevision { model: 24, calendar: 1, data: 1 },
         &opening,
         Some(NumericalBinding {
             model: &prepared,
@@ -138,5 +127,6 @@ pub fn shortfall(run: &ReplayRun<'_>) -> Option<i64> {
     let Column::Integer([gap]) = run.simulation()?.latest()?.column(SHORTFALL)? else {
         return None;
     };
+
     Some(*gap)
 }

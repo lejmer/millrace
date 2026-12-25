@@ -2,9 +2,5 @@
 mod batch;
 mod kernel;
 
-pub use batch::{
-    BatchInputs, BatchOutputs, Column, Destination, InputColumn, OutputColumn, Selection,
-};
-pub use kernel::{
-    Backend, EvalError, KernelWorker, PrepareError, PreparedProgram, ScratchLayout, Target,
-};
+pub use batch::{BatchInputs, BatchOutputs, Column, Destination, InputColumn, OutputColumn, Selection};
+pub use kernel::{Backend, EvalError, KernelWorker, PrepareError, PreparedProgram, ScratchLayout, Target};

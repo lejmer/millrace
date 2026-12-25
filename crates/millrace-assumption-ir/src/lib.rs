@@ -4,10 +4,7 @@ mod catalogue;
 mod constraint;
 
 pub use constraint::{
-    Comparison, ConstraintIr, ConstraintRole, ConstraintUseIr, ConstraintUses,
-    DuplicateConstraintUse, PredicateIr,
+    Comparison, ConstraintIr, ConstraintRole, ConstraintUseIr, ConstraintUses, DuplicateConstraintUse, PredicateIr,
 };
 
-pub use catalogue::{
-    AssumptionCatalogue, AssumptionCategory, AssumptionContentIr, AssumptionIr, DuplicateAssumption,
-};
+pub use catalogue::{AssumptionCatalogue, AssumptionCategory, AssumptionContentIr, AssumptionIr, DuplicateAssumption};
