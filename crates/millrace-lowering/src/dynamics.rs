@@ -45,6 +45,7 @@ pub fn lower_to_dynamic_plan(checked: ValidatedScenario, digest: [u8; 32], refin
         routes,
         events: s.events.into(),
         drivers: s.drivers.into(),
+        integration: crate::groups::partition_processes(&s.processes),
         processes: s.processes.into(),
         realisation: s.realisation,
         cancellation: s.cancellation,

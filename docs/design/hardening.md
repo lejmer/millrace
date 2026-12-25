@@ -89,3 +89,31 @@ minor units and increments. There is no implicit exchange or rounding.
 
 Run `cargo test --locked -p millrace --test markets` for the working
 auction and the wrong currency, asset, denominator and right-hand units.
+
+## M6.5f Integration groups
+
+Lowering packs weakly connected components of state links into dense
+ranges. Even a one-way corrector needs its neighbour's predictor.
+Sharing addressed noise alone leaves step selection independent.
+A component uses its smallest maximum step and halves on a rejected
+trial. The reduced limit holds for the rest of the prefix.
+
+Before solving, bracket armed monotone guards against their anchors.
+Advance all remaining guarded components together, tick by tick,
+until the earliest hit or the bracketed boundary. Independent groups
+advance to this common time. Publish simultaneous hits in plan order.
+The next queued event and the requested horizon are hard limits.
+
+For cancellation, one prefix spans at most 1,024 times the shortest
+declared group step. If adaptive subdivision would exceed 1,024 accepted
+steps in a group, rewind and retry once over 1,024 ticks. A veto or
+failure restores every value, guard latch and custom history length.
+There is no history copy. The work limit counts public transitions.
+Accepted and rejected step counts describe the committed integration.
+Coordinate trials include every proposed component member, even during
+a budget retry. Anchor probes are separate from solver trials.
+
+The v3 dynamics digest and MRDYN004 checkpoint tag supersede the
+versions above. Time partitions can change approximations. Compare
+errors on a pinned path and use identical horizons for exact replay.
+Run the process tests and the dynamics benchmark for controls.

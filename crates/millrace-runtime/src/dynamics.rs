@@ -64,7 +64,10 @@ pub struct Record {
 
 #[derive(Default, Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 pub struct Evidence {
+    /// Number of component steps, or clock advances for an empty system.
     pub accepted_steps: u64,
+    /// Sum of group widths across accepted and rejected solver trials.
+    pub coordinate_trials: u64,
     pub rejected_steps: u64,
     pub max_local_error: f64,
     pub monitored_on_grid: bool,

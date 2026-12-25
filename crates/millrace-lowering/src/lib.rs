@@ -14,4 +14,5 @@ pub mod dynamics;
 
 mod market;
 
+mod groups;
 mod retention;

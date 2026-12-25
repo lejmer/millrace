@@ -59,6 +59,7 @@ pub struct DynamicPlanTables {
     pub events: Box<[Delivery]>,
     pub drivers: Box<[Driver]>,
     pub processes: Box<[Process]>,
+    pub integration: IntegrationPlan,
     pub realisation: Realisation,
     pub cancellation: CancellationRule,
 }
@@ -75,4 +76,21 @@ pub struct HistoryNeed {
     pub archive: bool,
     pub latest: bool,
     pub window: Option<u64>,
+}
+
+/// Coordinate indices packed by weak dependency component. The grid
+/// monitors, when present, form one leading synchronous group.
+#[derive(Debug)]
+pub struct IntegrationPlan {
+    pub members: Box<[usize]>,
+    pub groups: Box<[IntegrationGroup]>,
+    pub monotone_guards: Box<[usize]>,
+    pub shortest_step: u64,
+}
+
+#[derive(Debug)]
+pub struct IntegrationGroup {
+    pub members: std::ops::Range<usize>,
+    pub max_step: u64,
+    pub grid: bool,
 }
