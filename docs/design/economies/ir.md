@@ -21,6 +21,24 @@ scalar scenario. Endpoint schemas are shared by installations. Inspect
 them through `Simulation::endpoints`. State labels include the role.
 Generated names and configuration maps stay outside the event loop.
 
+## Implemented in M10.5a2
+
+`PopulationIr` retains link paths and creation demands for starts.
+`EconomyIr` carries the same links and evaluated initial values. Both
+source and Rust selections check nominal endpoints and account paths.
+`HandlerIr` groups payload scope, entry and exit contracts, guard
+captures and proposed effects. One event demand can feed multiple links.
+
+[Demand lowering](../../../crates/millrace-frontend/src/dynamics/demands.rs)
+assigns flat result ranges, including one contiguous range per event.
+A predicate can refer only to an earlier guard. The VM uses one cache and
+work budget per evaluation. It reads through the runtime's frozen ports
+only when demanded. Inactive results are absent and a skipped inner
+predicate is false. Explanations capture actual reads. A connection has
+a distinct causal route with a shared destination kernel. The queue,
+conflict checks, ledger, rollback and checkpoint format stay in the
+existing engine.
+
 This layout intentionally pays per explicit singleton. The a3 population
 representation must share layouts and store member values in bulk.
 The remaining tables describe the design target.

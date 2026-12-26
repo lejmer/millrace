@@ -87,11 +87,74 @@ fn owners() {
     }
 }
 
+fn turns() {
+    use millrace::dynamics::{Retention, Run};
+    use millrace_frontend::{Workspace, dynamics::Job};
+
+    let standard = Workspace::standard();
+
+    for (name, model, manifest) in [
+        (
+            "control",
+            include_str!("../../../examples/dynamics/circulation.mr"),
+            include_str!("../../../examples/dynamics/circulation.json"),
+        ),
+        (
+            "turns",
+            include_str!("../../../docs/language/examples/turns.mr"),
+            include_str!("../../../examples/dynamics/turns.json"),
+        ),
+    ] {
+        let doc = SourceSnapshot::new(SourceRevision { file: 1, revision: 0 }, "circulation.mr", model).unwrap();
+        let site = doc.span(0..6).unwrap();
+
+        let build = || {
+            let workspace = standard.update(doc.clone()).unwrap();
+            let mut j: Job = serde_json::from_str(manifest).unwrap();
+
+            j.scenario.retention = Retention::Required { archive: vec![], trace: false };
+
+            workspace.simulation("circulation", j, site).unwrap()
+        };
+
+        sample(&format!("{name}-compile"), build);
+
+        let sim = build();
+        let prepare = || (Run::new(&sim.plan).unwrap(), sim.prepare().unwrap());
+
+        sample(&format!("{name}-prepare"), prepare);
+
+        let (mut run, mut vm) = prepare();
+
+        let mut days = 1;
+
+        run.advance(86399, &mut vm).unwrap();
+
+        for n in [1, 100, 1000] {
+            sample(&format!("{name}-{n}-days"), || {
+                let allocations = Region::new(GLOBAL);
+
+                days += n;
+
+                run.advance(days * 86400 - 1, &mut vm).unwrap();
+
+                let stats = allocations.change();
+
+                assert_eq!((stats.allocations, stats.reallocations), (0, 0));
+                assert_eq!(run.pending(), 1);
+                assert_eq!(run.balances().iter().sum::<i64>(), 1000);
+            });
+        }
+    }
+}
+
 fn main() {
     println!("case min_ns median_ns p95_ns drop_ns alloc bytes live");
 
-    if std::env::args().nth(1).as_deref() == Some("owners") {
-        return owners();
+    match std::env::args().nth(1).as_deref() {
+        Some("owners") => return owners(),
+        Some("turns") => return turns(),
+        _ => {}
     }
 
     for n in [100u32, 10000] {

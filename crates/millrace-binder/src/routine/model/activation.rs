@@ -10,7 +10,10 @@ use millrace_model_ir::dynamics::{ActivationIr, BoundaryIr, HandlerIr, ProposalI
 use millrace_symbols::Domain;
 use std::collections::BTreeSet;
 
+mod handlers;
+
 pub(super) struct Binding {
+    endpoints: Map<String, std::sync::Arc<millrace_model_ir::economy::EndpointIr>>,
     pub(super) guards: std::ops::Range<usize>,
     ports: Vec<BoundaryIr>,
     handlers: Vec<HandlerIr>,
@@ -27,6 +30,7 @@ pub fn bind_activation<'a>(index: &'a Index, id: Symbol, n: Node<'a>) -> Checked
     let endpoints = endpoints(index, &id.module, n)?;
 
     let mut binding = Binding {
+        endpoints,
         guards: 0..0,
         ports: vec![],
         handlers: vec![],
@@ -45,7 +49,7 @@ pub fn bind_activation<'a>(index: &'a Index, id: Symbol, n: Node<'a>) -> Checked
         .collect();
 
     Ok(ActivationIr {
-        endpoints,
+        endpoints: binding.endpoints,
         guards: binding.guards,
         initial: binding.initial,
         defaults: binding.defaults,
@@ -56,7 +60,7 @@ pub fn bind_activation<'a>(index: &'a Index, id: Symbol, n: Node<'a>) -> Checked
     })
 }
 
-fn endpoints(
+pub fn endpoints(
     index: &Index,
     module: &str,
     n: Node<'_>,
@@ -65,14 +69,35 @@ fn endpoints(
 
     let mut types = crate::Types::new(index);
     let mut endpoints = Map::new();
+    let mut sends = Map::new();
 
-    for port in n.parts().filter(|m| matches!(m.kind(), K::Trigger | K::EventOutput)) {
+    for send in n.descendants().filter(|x| x.kind() == K::Send) {
+        sends.entry(name(send)?).or_insert_with(|| send.significant_span());
+    }
+
+    for port in n.parts().filter(|m| {
+        matches!(m.kind(), K::Trigger | K::EventOutput) || (m.kind() == K::Observation && m.child(K::Path).is_none())
+    }) {
         let target = port.child(K::Type).unwrap_or(port);
+
+        if port.kind() == K::Observation && target.child(K::Path).is_none() {
+            continue;
+        }
+
         let reference = target.child(K::Path).ok_or_else(|| issue(target, E::TypeMismatch))?;
 
-        let event = index
-            .resolve(module, &path(reference))
-            .ok_or_else(|| issue(reference, E::Unknown))?;
+        let resolved = index.resolve(module, &path(reference));
+
+        if port.kind() == K::Observation
+            && !resolved
+                .as_ref()
+                .and_then(|id| index.node(id))
+                .is_some_and(|n| n.kind() == K::Event)
+        {
+            continue;
+        }
+
+        let event = resolved.ok_or_else(|| issue(reference, E::Unknown))?;
 
         let decl = index
             .node(&event)
@@ -95,6 +120,8 @@ fn endpoints(
             event,
             fields,
             outgoing: port.kind() == K::EventOutput,
+            observation: port.kind() == K::Observation,
+            first_send: sends.get(name(port)?).copied(),
             site: port.significant_span(),
         };
 
@@ -110,17 +137,7 @@ fn effect(n: Node<'_>) -> bool {
     matches!(n.kind(), K::Next | K::Check | K::Transfer)
 }
 
-pub(super) fn extra_entries(n: Node<'_>) -> usize {
-    n.descendants()
-        .map(|d| match d.kind() {
-            K::Next | K::Posting | K::State => 1,
-            K::Driver => 2,
-            _ => 0,
-        })
-        .sum()
-}
-
-fn seconds(n: Node<'_>) -> Checked<u64> {
+pub(super) fn seconds(n: Node<'_>) -> Checked<u64> {
     let Some(t) = n.child(K::Integer) else {
         return Ok(0);
     };
@@ -158,7 +175,22 @@ fn clock(n: Node<'_>) -> Checked<u16> {
 
 impl Binding {
     pub(super) fn check_scope(&mut self, n: Node<'_>, order: &[(&str, Definition<'_>)]) -> Checked<()> {
-        if n.parts().filter(|d| d.kind() == K::Trigger).count() > 1 {
+        let explicit = n.parts().any(|d| d.kind() == K::Trigger && d.child(K::Effects).is_some());
+
+        if explicit {
+            if n.parts()
+                .any(|d| effect(d) || d.kind() == K::Trigger && d.child(K::Effects).is_none())
+            {
+                return Err(issue(n, E::Inaccessible));
+            }
+
+            self.payload.extend(
+                n.parts()
+                    .filter(|d| d.kind() == K::Trigger)
+                    .map(|d| name(d).map(str::to_string))
+                    .collect::<Checked<Vec<_>>>()?,
+            );
+        } else if n.parts().filter(|d| d.kind() == K::Trigger).count() > 1 {
             return Err(issue(n, E::Duplicate));
         }
 
@@ -171,6 +203,11 @@ impl Binding {
         for &(key, ref d) in order {
             let kind = d.decl.kind();
 
+            if kind == K::Trigger {
+                self.payload.insert(key.into());
+                continue;
+            }
+
             for dependency in references(d.value).chain(references(d.decl)) {
                 if let Some(&target) = declarations.get(dependency)
                     && (kind == K::State && !matches!(target, K::State | K::ParameterPort | K::Constant)
@@ -180,12 +217,12 @@ impl Binding {
                 }
 
                 if self.payload.contains(dependency) {
+                    if explicit {
+                        return Err(issue(d.value, E::Inaccessible));
+                    }
+
                     self.payload.insert(key.into());
                 }
-            }
-
-            if kind == K::Trigger {
-                self.payload.insert(key.into());
             }
 
             if kind == K::Output && self.payload.contains(key) {
@@ -278,6 +315,7 @@ impl Binding {
         scope: &Instance<'a>,
         members: &MemberScope,
         ir: &mut Routines,
+        contracts: (usize, usize),
     ) -> Checked<()> {
         let mut expression = |n: Node<'a>, expected: Option<&T>| {
             let mut b = Builder::definition(world, scope, members, "<demand>");
@@ -307,6 +345,10 @@ impl Binding {
             .collect();
 
         for (i, p) in self.ports.iter().enumerate() {
+            if matches!(p.role, Role::AccountRead { .. }) {
+                continue;
+            }
+
             let d = definitions[p.name.as_str()];
 
             let entries = match p.role {
@@ -327,93 +369,12 @@ impl Binding {
             self.initial.push((i, entries));
         }
 
-        for block in std::iter::once(scope.source).chain(scope.source.parts().filter(|n| n.kind() == K::Schedule)) {
-            let mut handler = HandlerIr::default();
-
-            if block.kind() == K::Schedule {
-                handler.minute = Some(clock(block)?);
-            }
-
-            let mut writes = BTreeSet::new();
-
-            for d in block.parts().filter(|d| effect(*d)) {
-                let offset = handler.entries.len();
-
-                handler.effects.push(match d.kind() {
-                    K::Check => {
-                        let key = path(d.child(K::Path).ok_or_else(|| issue(d, E::Missing))?);
-
-                        let (entry, ty) = members.get(&key).ok_or_else(|| issue(d, E::Missing))?;
-
-                        if !matches!(definitions[key.as_str()].kind(), K::Output | K::Definition) || ty != &T::Bool {
-                            return Err(issue(d, E::TypeMismatch));
-                        }
-
-                        if handler.minute.is_some() && self.payload.contains(&key) {
-                            return Err(issue(d, E::Inaccessible));
-                        }
-
-                        handler.entries.push(*entry);
-
-                        ProposalIr::Check(offset)
-                    }
-                    K::Next => {
-                        let key = name(d)?;
-
-                        let p = self
-                            .ports
-                            .iter()
-                            .find(|p| p.name == key && matches!(p.role, Role::State))
-                            .ok_or_else(|| issue(d, E::Inaccessible))?;
-
-                        if !writes.insert(key) {
-                            return Err(issue(d, E::Duplicate));
-                        }
-
-                        handler.entries.push(expression(d, Some(&p.ty))?);
-
-                        ProposalIr::Next(key.into(), offset)
-                    }
-                    K::Transfer => {
-                        let mut labels = Map::new();
-
-                        for arg in d.parts().filter(|n| n.kind() == K::Posting) {
-                            let label = if marker(arg, Token::From) {
-                                "from"
-                            } else {
-                                name(arg)?
-                            };
-
-                            if labels.insert(label, handler.entries.len()).is_some() {
-                                return Err(issue(arg, E::Duplicate));
-                            }
-
-                            handler.entries.push(expression(arg, None)?);
-                        }
-
-                        let get = |key| labels.get(key).copied().ok_or_else(|| issue(d, E::InvalidCall));
-
-                        if labels.len() != 3 {
-                            return Err(issue(d, E::InvalidCall));
-                        }
-
-                        ProposalIr::Transfer {
-                            from: get("from")?,
-                            to: get("to")?,
-                            amount: get("amount")?,
-                        }
-                    }
-                    _ => unreachable!(),
-                });
-            }
-
-            self.handlers.push(handler);
-        }
+        self.bind_handlers(world, scope, members, ir, contracts)?;
 
         for h in &self.handlers {
-            for p in &h.effects {
+            for (_, p) in &h.effects {
                 if let ProposalIr::Transfer { from, to, amount } = *p {
-                    let ty = |i: usize| &ir.entries[h.entries[i]].result;
+                    let ty = |i: usize| &ir.entries[h.entries[i].entry].result;
                     let valid = millrace_type_checker::dynamics::compatible_transfer(ty(from), ty(to), ty(amount));
 
                     if !valid {

@@ -17,6 +17,7 @@ pub struct Element {
 fn role(kind: K) -> Option<&'static str> {
     Some(match kind {
         K::Model => "model",
+        K::Link => "link",
         K::Actor => "actor",
         K::Resource => "resource",
         K::Role => "role",

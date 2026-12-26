@@ -1,7 +1,7 @@
 //! Demand-only replay. No observer hook, string or trace copy in a live kernel.
 use super::{Live, Saved, Table};
 use crate::{Reply, fail};
-use millrace::dynamics::{Fault, Kernels, Outcome, Run, Value as Cell};
+use millrace::dynamics::{Fault, Kernels, Outcome, Ports, Run, Value as Cell};
 use millrace_base::Cancellation;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -18,21 +18,33 @@ impl<K: Kernels> Kernels for Probe<'_, K> {
         self.inner.revision()
     }
 
-    fn evaluate(&mut self, entry: u32, inputs: &[Option<Cell>], results: &mut Vec<Cell>) -> Result<(), Fault> {
-        self.inner.evaluate(entry, inputs, results)?;
-
-        if entry == self.kernel && self.capture.is_none() {
-            if self.skip == 0 {
-                self.capture = Some(json!({"inputs":inputs,"outputs":results}));
-            } else {
+    fn evaluate(&mut self, entry: u32, inputs: Ports<'_>, results: &mut Vec<Option<Cell>>) -> Result<(), Fault> {
+        if entry != self.kernel || self.capture.is_some() || self.skip != 0 {
+            if entry == self.kernel && self.skip != 0 {
                 self.skip -= 1;
             }
+
+            return self.inner.evaluate(entry, inputs, results);
         }
+
+        let values = std::cell::RefCell::new(vec![None; inputs.count]);
+
+        let read = |i| {
+            let v = (inputs.read)(i)?;
+
+            values.borrow_mut()[i] = Some(v);
+
+            Ok(v)
+        };
+
+        self.inner.evaluate(entry, Ports { read: &read, ..inputs }, results)?;
+
+        self.capture = Some(json!({"inputs":values.into_inner(),"outputs":results}));
 
         Ok(())
     }
 
-    fn validate_post(&mut self, entry: u32, inputs: &[Option<Cell>]) -> Result<(), Fault> {
+    fn validate_post(&mut self, entry: u32, inputs: Ports<'_>) -> Result<(), Fault> {
         self.inner.validate_post(entry, inputs)
     }
 }

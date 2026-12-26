@@ -176,7 +176,12 @@ fn check_route(s: &ScenarioIr, r: &RouteIr) -> Result<(), Fault> {
             EffectIr::Market(op) => crate::market::check_operation(s, r, *op)?,
             EffectIr::Next { slot, value } => {
                 require(ty(ReadIr::State(*slot))? == ty(*value)?, Fault::Type)?;
-                require(writes.insert(*slot), Fault::Conflict)?;
+
+                // Distinct dynamic predicates may be mutually exclusive.
+                // The batch rejects two actual writes before publication.
+                if a.when.is_none() {
+                    require(writes.insert(*slot), Fault::Conflict)?;
+                }
             }
             EffectIr::Check(x) | EffectIr::Require(x) => require(ty(*x)? == Kind::Bool, Fault::Type)?,
             EffectIr::Record(x) => {

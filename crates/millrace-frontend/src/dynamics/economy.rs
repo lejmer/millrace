@@ -211,6 +211,10 @@ impl Workspace {
                     }
                 }
 
+                for entry in &population.creation.demands {
+                    collect_units(&population.creation.computation.routines.entries[*entry].result, &mut units);
+                }
+
                 units.sort();
                 units.dedup();
 
@@ -238,7 +242,61 @@ impl Workspace {
                         owners.insert(key, instantiate(ir, o.definition, results, &units, o.site)?);
                     }
 
-                    Ok(EconomyIr { units, owners })
+                    let mut starts = Map::new();
+
+                    for (target, start) in population.starts {
+                        let mut fields = Map::new();
+
+                        for (key, arg) in start.fields {
+                            let value = match arg {
+                                Argument::Fixed(i) => {
+                                    let ty = &config.computation.routines.entries[config.demands[i]].result;
+
+                                    Argument::Fixed(
+                                        boundary_kind(ty, &units)
+                                            .and_then(|k| external(&args[i], k))
+                                            .map_err(|f| Issue::new(start.site, E::Dynamics(f, false)))?,
+                                    )
+                                }
+                                Argument::Handle(n) => Argument::Handle(n),
+                                _ => return Err(Issue::new(start.site, E::InvalidCall)),
+                            };
+
+                            fields.insert(key, value);
+                        }
+
+                        starts.insert(
+                            target,
+                            millrace_model_ir::economy::StartIr { event: start.event, fields, site: start.site },
+                        );
+                    }
+
+                    let economy = EconomyIr { links: population.links, starts, units, owners };
+
+                    {
+                        let mut definitions = Map::new();
+                        let mut endpoints = Map::new();
+
+                        for (owner, o) in &economy.owners {
+                            for (role, r) in &o.roles {
+                                let id = &r.mechanism;
+
+                                if let std::collections::btree_map::Entry::Vacant(slot) = definitions.entry(id) {
+                                    let node = index.node(id).ok_or_else(|| Issue::new(r.site, E::Unknown))?;
+
+                                    slot.insert(millrace_binder::routine::endpoints(&index, &id.module, node)?);
+                                }
+
+                                for (key, e) in &definitions[id] {
+                                    endpoints.insert(format!("{owner}.{role}.{key}"), e.clone());
+                                }
+                            }
+                        }
+
+                        millrace_type_checker::economy::topology(&economy, &endpoints)?;
+                    }
+
+                    Ok(economy)
                 };
 
                 let result = run();

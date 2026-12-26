@@ -31,7 +31,7 @@ impl View<'_> {
             .chain(self.visible[start..end].iter().map(|&i| &self.due[i]))
     }
 
-    pub fn read(&self, x: ReadIr, results: &[Value]) -> Result<Value, Fault> {
+    pub fn read(&self, x: ReadIr, results: &[Option<Value>]) -> Result<Value, Fault> {
         let e = self.event;
 
         let r = &self.data.resources;
@@ -147,7 +147,7 @@ impl View<'_> {
 
                 total.ok_or(Fault::Missing)?
             }
-            ReadIr::Result(i) => *results.get(i as usize).ok_or(Fault::Kernel)?,
+            ReadIr::Result(i) => results.get(i as usize).copied().flatten().ok_or(Fault::Kernel)?,
         };
 
         if let Value::Account(i) = value {
@@ -157,24 +157,10 @@ impl View<'_> {
         Ok(value)
     }
 
-    pub fn inputs(&self, ports: &mut Vec<Option<Value>>) -> Result<(), Fault> {
-        ports.clear();
-
+    pub fn input(&self, i: usize) -> Result<Value, Fault> {
         let call = self.plan.routes[self.event.route as usize].call.as_ref().ok_or(Fault::Kernel)?;
+        let x = call.inputs.get(i).ok_or(Fault::Kernel)?.1.ok_or(Fault::Missing)?;
 
-        for &(_, x) in &call.inputs {
-            let Some(x) = x else {
-                ports.push(None);
-                continue;
-            };
-
-            ports.push(match self.read(x, &[]) {
-                Ok(v) => Some(v),
-                Err(Fault::Missing) => None,
-                Err(f) => return Err(f),
-            });
-        }
-
-        Ok(())
+        self.read(x, &[])
     }
 }

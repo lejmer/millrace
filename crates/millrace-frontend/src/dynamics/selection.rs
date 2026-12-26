@@ -64,6 +64,10 @@ pub enum Field {
 
 #[derive(Default)]
 pub(super) struct Projection {
+    pub routes: Map<String, u32>,
+    pub sends: Map<String, Vec<(u32, u64)>>,
+    // The destination kernel is shared by all incoming causal routes.
+    pub aliases: Vec<(u32, u32)>,
     pub roles: Vec<(Symbol, String)>,
     pub definitions: Map<Symbol, ActivationIr>,
     pub endpoints: Map<String, std::sync::Arc<EndpointIr>>,
@@ -191,7 +195,7 @@ impl Projection {
 
         job.units.clone_from(&economy.units);
 
-        let mut routes = Map::new();
+        let mut sources = Map::new();
 
         for (i, (owner, o)) in economy.owners.iter().enumerate() {
             for (key, role) in &o.roles {
@@ -289,6 +293,7 @@ impl Projection {
                     result.endpoints.insert(name.clone(), e.clone());
 
                     if e.outgoing {
+                        sources.insert(name, i as u32);
                         continue;
                     }
 
@@ -301,8 +306,13 @@ impl Projection {
                         .collect::<Result<_, _>>()
                         .map_err(|f| Issue::new(e.site, E::Dynamics(f, false)))?;
 
-                    routes.insert(name.clone(), route);
-                    binding.route = Some(route);
+                    result.routes.insert(name.clone(), route);
+
+                    if e.observation {
+                        binding.observations.insert(port.clone(), route);
+                    } else {
+                        binding.route = Some(route);
+                    }
 
                     s.routes.push(RouteIr {
                         name,
@@ -322,8 +332,78 @@ impl Projection {
             }
         }
 
+        millrace_type_checker::economy::topology(economy, &result.endpoints)?;
+
+        for (name, link) in &economy.links {
+            let target = result.routes[&link.destination];
+            let mut route = s.routes[target as usize].clone();
+
+            route.source = sources[&link.source];
+            route.name = name.clone();
+
+            let observation = result.endpoints[&link.destination].observation;
+
+            let id = if observation {
+                target
+            } else {
+                u32::try_from(s.routes.len()).map_err(|_| Issue::new(link.site, E::ResourceLimit))?
+            };
+
+            let delay = link
+                .seconds
+                .checked_mul(s.ticks_per_second.into())
+                .filter(|t| *t <= 1 << 62)
+                .ok_or_else(|| Issue::new(link.site, E::Dynamics(Fault::InvalidTime, false)))?;
+
+            result.sends.entry(link.source.clone()).or_default().push((id, delay));
+
+            if observation {
+                s.routes[id as usize] = route;
+            } else {
+                result.aliases.push((target, id));
+                s.routes.push(route);
+            }
+        }
+
+        for (endpoint, start) in &economy.starts {
+            use sha2::{Digest, Sha256};
+
+            let digest = Sha256::digest(endpoint.as_bytes());
+            let id = u64::from_le_bytes(digest[..8].try_into().unwrap()) & ((1 << 62) - 1);
+
+            let fields = result.endpoints[endpoint]
+                .fields
+                .iter()
+                .map(|(key, _)| match &start.fields[key] {
+                    Argument::Fixed(v) => Ok(*v),
+                    Argument::Handle(n) => slots
+                        .get(n)
+                        .copied()
+                        .map(Value::Account)
+                        .ok_or_else(|| Issue::new(start.site, E::Unknown)),
+                    _ => Err(Issue::new(start.site, E::TypeMismatch)),
+                })
+                .collect::<Result<_, _>>()?;
+
+            s.events.push(Delivery {
+                id,
+                occurrence: id,
+                revision: s.revision,
+                route: result.routes[endpoint],
+                occurred: s.start,
+                at: Time::new(s.start, 0),
+                precedence: None,
+                fields,
+            });
+        }
+
         for input in selection.deliveries {
-            let route = *routes
+            if input.at == Time::new(s.start, 0) && economy.starts.contains_key(&input.endpoint) {
+                return Err(Issue::new(site, E::Duplicate));
+            }
+
+            let route = *result
+                .routes
                 .get(&input.endpoint)
                 .ok_or_else(|| Issue::source(site, E::Unknown, input.endpoint.as_str()))?;
 
