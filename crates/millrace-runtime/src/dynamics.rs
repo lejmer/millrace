@@ -19,7 +19,7 @@ use millrace_backend::dynamics::Kernels;
 use millrace_diagnostics::dynamics::{Failure, Fault};
 use millrace_execution_ir::dynamics::DynamicPlan;
 use millrace_stochastic::CustomLaw;
-use millrace_symbols::dynamics::{Delivery, Time, Value};
+use millrace_symbols::dynamics::{Delivery, DeliveryOrigin, Time, Value};
 use serde::{Deserialize, Serialize};
 
 use batch::Batch;
@@ -148,7 +148,7 @@ impl<'a> Run<'a> {
                 last: None,
                 sequence: 0,
                 same_time: 0,
-                next: 1 << 63,
+                next: DeliveryOrigin::GENERATED_START,
                 state: plan.state.iter().map(|s| s.initial).collect(),
                 resources: millrace_accounting::market::Resources::new(plan),
                 market: millrace_markets::State::new(&plan.market),
@@ -176,6 +176,12 @@ impl<'a> Run<'a> {
 
     pub fn tick(&self) -> u64 {
         self.data.tick
+    }
+
+    /// Most recent committed batch. A continuous advance may have
+    /// taken the clock beyond this point without another delivery.
+    pub fn last_batch(&self) -> Option<Time> {
+        self.data.last
     }
 
     pub fn sequence(&self) -> u64 {

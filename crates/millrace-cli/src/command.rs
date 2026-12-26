@@ -72,8 +72,10 @@ pub enum Command {
         #[arg(long,conflicts_with="emit",num_args=0..=1,default_missing_value="")]
         assumptions: Option<String>,
     },
-    /// Execute a pinned dynamic scenario and emit its committed trace as JSON.
+    /// Simulate a pinned scenario. Use -v for the full retained trace.
     Simulate {
+        #[command(flatten)]
+        presentation: Presentation,
         #[command(flatten)]
         input: Input,
         #[arg(long)]
@@ -183,6 +185,7 @@ impl Command {
     pub fn presentation(&self) -> Option<&Presentation> {
         match self {
             Self::Study { presentation, .. }
+            | Self::Simulate { presentation, .. }
             | Self::Check { presentation, .. }
             | Self::Run { presentation, .. }
             | Self::Eval { presentation, .. }

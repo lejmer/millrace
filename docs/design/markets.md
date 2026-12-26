@@ -27,14 +27,15 @@ The quote supplies a limit. Only the book supplies the execution price.
 | 8 | Settlement reports arrive. |
 | 10 | The seller repays the loan and retains 800. The bank's balance returns to 10,000. |
 
-The JSON report is a privileged view. Look at `trace` in sequence order.
-A `Market` outcome indexes `market.events`, whose delivery and action site
-identify the instruction. A fill, deferral or settlement indexes the same
-entry in `market.trades`. Compare its `filled`, `due` and `settled` times.
-The final cash vector is `[2995190, 800, 10, 10000, 4000]`.
-The loan's `posted` flag remains true after repayment. Look at
-`resources.debts` for current exposure. Heap indices and cursors are
-implementation details of this diagnostic export.
+The [simulation report](cli.md#simulation-reports) shows the trade,
+account balances and loan status. Pass `-v` to see queue links. For a
+privileged machine view, use `--format json`. Read `items` in order.
+Each market item pairs its record with the market event from that
+delivery and action site. A fill, deferral or settlement references the
+same entry in `summary.market.trades`. Compare its `filled`, `due` and
+`settled` times. The final cash vector in `summary.balances` is
+`[2995190, 800, 10, 10000, 4000]`. The loan's `posted` flag remains
+true after repayment. Look at `summary.resources.debts` for current exposure.
 
 Change only `scenario.market.venues[0].settlement_delay` to 0.
 The cash posts at (2, 1). The first supplier payment succeeds and the

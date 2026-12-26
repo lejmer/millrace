@@ -64,6 +64,7 @@ pub struct Settlement {
 
 pub struct Simulation {
     pub plan: DynamicPlan,
+    pub units: Vec<String>,
     programs: Vec<ProcedurePlan>,
     kernels: Vec<RoutineKernelPlan>,
 }
@@ -193,6 +194,33 @@ impl Workspace {
         Some(bind_activation(&index, id, node).ok()?.boundaries)
     }
 
+    /// Recover display scales for manifest unit identities from the same
+    /// typed declarations used by the source binder. External units can be
+    /// absent from source, in which case callers must keep storage values.
+    pub fn unit_scales(&self, units: &[String]) -> Vec<Option<u8>> {
+        let index = self.index(&|| false).unwrap();
+        let mut types = millrace_binder::Types::new(&index);
+
+        units
+            .iter()
+            .map(|name| {
+                let (module, local) = name.rsplit_once('.')?;
+
+                let id = index.resolve(module, local)?;
+                let node = index.node(&id)?;
+
+                if node.kind() != millrace_syntax::Kind::Unit {
+                    return None;
+                }
+
+                match types.instantiate(&id, vec![], node).ok()? {
+                    Type::Unit(b) if b.identity.as_ref() == name => Some(b.scale),
+                    _ => None,
+                }
+            })
+            .collect()
+    }
+
     pub fn simulation(&self, module: &str, mut job: Job, site: SourceSpan) -> Result<Simulation, Issue> {
         let index = self.index(&|| false).unwrap();
         let err = |f| Issue::new(site, E::Dynamics(f, false));
@@ -287,7 +315,7 @@ impl Workspace {
 
         let plan = compile_scenario(job.scenario).map_err(|f| diagnostic(site, f, false))?;
 
-        Ok(Simulation { plan, programs, kernels })
+        Ok(Simulation { plan, units: job.units, programs, kernels })
     }
 }
 

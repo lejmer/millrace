@@ -30,7 +30,8 @@ target/release/millrace simulate examples/dynamics/funding.mr --manifest example
 target/release/millrace simulate examples/dynamics/funding.mr --manifest examples/dynamics/funding.json --through 57720 --resume offer.mrc
 ```
 
-The resumed JSON must match the uninterrupted report, including the draw,
+With `--format json`, the [resumed report](cli.md#verify-checkpoint-replay)
+must match the uninterrupted one, including the draw,
 solver evidence and sequence numbers. To intervene, start a new run. In
 `scenario.routes[0]` increase the send delay from 60 to 120 ticks. At the
 deadline the fund now sees only 6,000 öre. Moving the calendar check from

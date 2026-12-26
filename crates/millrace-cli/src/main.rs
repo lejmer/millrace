@@ -5,6 +5,7 @@ mod input;
 mod presentation;
 mod report;
 mod run;
+mod simulation;
 mod study;
 
 use clap::Parser;

@@ -124,6 +124,12 @@ target/release/millrace simulate docs/language/examples/rebalancing.mr --manifes
 cargo run --locked --release -p millrace --example markets
 ```
 
+Look for **Input #6** filling trade #0 and **Generated #2** settling it.
+Use `-v` to follow the queue links. The [simulation guide](docs/design/cli.md#simulation-reports)
+shows how to pause with the loan outstanding and verify replay.
+Scripts should select `--format json` or `--format jsonl` and read the
+[versioned result](docs/design/cli.md#simulation-data).
+
 The [market guide](docs/design/markets.md) walks through the JSON,
 the immediate-settlement control and the Rust auction with a joint price
 and quantity. See the [measurements](docs/benchmarks/m6.md) for costs.

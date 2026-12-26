@@ -340,3 +340,28 @@ pub struct Delivery {
     #[serde(default)]
     pub fields: Payload,
 }
+
+/// Disjoint wire identities for manifest events, expanded calendar dates
+/// and deliveries created during execution. Offsets are local to each range.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeliveryOrigin {
+    Input,
+    Calendar,
+    Generated,
+}
+
+impl DeliveryOrigin {
+    pub const CALENDAR_START: u64 = 1 << 62;
+    pub const GENERATED_START: u64 = 1 << 63;
+
+    pub fn classify(id: u64) -> (Self, u64) {
+        if id >= Self::GENERATED_START {
+            (Self::Generated, id - Self::GENERATED_START)
+        } else if id >= Self::CALENDAR_START {
+            (Self::Calendar, id - Self::CALENDAR_START)
+        } else {
+            (Self::Input, id)
+        }
+    }
+}

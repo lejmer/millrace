@@ -109,7 +109,7 @@ impl<'a> Run<'a> {
             || !data.market.valid(&plan.market, &data.resources)
             || data.tick < plan.start
             || data.tick > 1 << 62
-            || data.next < 1 << 63
+            || data.next < super::DeliveryOrigin::GENERATED_START
             || data.same_time > plan.batch_limit
             || data.state.len() != plan.state.len()
             || data.cash.len() != plan.accounts.len()

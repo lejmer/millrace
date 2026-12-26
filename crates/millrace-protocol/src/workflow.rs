@@ -27,6 +27,11 @@ pub enum Count {
         completed: usize,
         total: usize,
     },
+    Simulation {
+        tick: u64,
+        through: u64,
+        transitions: u64,
+    },
     Cases {
         completed: usize,
         total: Option<usize>,

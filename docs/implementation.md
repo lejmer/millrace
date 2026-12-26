@@ -8,7 +8,7 @@ runs. The [M6 review](reviews/m6.md) covers markets, contracts and
 accounting. The [M6.5 review](reviews/m65.md) closes the work before
 composition. The [M7 review](reviews/m7.md) covers interconnected
 economies and resolution changes. The [M8 review](reviews/m8.md) covers
-discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. The [M10 review](reviews/m10.md) and [follow-up](#m10-review-follow-up) cover the simulation host and clients. UX1.4 is ready for [compiler command evaluation](#ux14-compiler-commands).
+discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. The [M10 review](reviews/m10.md) and [follow-up](#m10-review-follow-up) cover the simulation host and clients. UX1.5 is ready for [simulation evaluation](#ux15-simulation-reports).
 Use the [coverage matrix](design/frontend-coverage.md) and
 [frontend plan](design/frontend.md) to compare concrete layouts, work
 and memory costs before choosing implementations.
@@ -32,18 +32,32 @@ both when scope changes. Retain the prototype results as regression controls.
 | [M8](roadmap.md#m8-research-inference-and-hypothesis-discovery) | M4–M7 | Exit demonstration complete | Generate, derive, falsify and empirically test claims with inspectable evidence |
 | [M9](roadmap.md#m9-optimisation-parallelism-and-native-execution) | M4–M7 | Exit demonstration complete | Preserve economics across optimised plans, parallel workers, native kernels and distributed execution |
 | [M10](roadmap.md#m10-simulation-host-tooling-and-visual-authoring) | M7, M8 | Exit demonstration complete | Author and control the same studies through the CLI, host, non-Rust clients and visual editor |
-| [UX1](roadmap.md#ux1-toolchain-experience-and-output) | M8, M9, M10 | UX1.1–UX1.4 implemented | Evaluate `check`, `run`, `eval` and `inspect` before simulation |
+| [UX1](roadmap.md#ux1-toolchain-experience-and-output) | M8, M9, M10 | UX1.1–UX1.5 implemented | Evaluate `simulate` before research and comparisons |
 | [M11](roadmap.md#m11-integrated-release) | M8, M9, M10, UX1 | Planned | Install, exchange, migrate and reproduce complete research programs across supported environments |
 
 These are delivery dependencies. Work on independent foundations can
 start earlier. In particular P01–P09 apply throughout, and M4 establishes
 the portable optimisation boundary before scaling it in M9.
 
+### UX1.5 simulation reports
+
+Follow the [fund and funding examples](design/cli.md#simulation-reports).
+Check that a reader can identify who owes whom, follow a fill through
+settlement, distinguish input, calendar and generated deliveries and
+replay an exact batch checkpoint. Evaluate this before UX1.6.
+
+- Time and identity come from the committed runtime and the shared
+  delivery ID ranges. The driver reports progress at transition boundaries.
+- Human reports preview activity in bounded space. Structured output
+  carries every retained record with its market event when applicable.
+- [Process tests](../crates/millrace-cli/tests/simulation_output.rs)
+  cover horizon and batch boundaries, failure, retention and byte-exact
+  replay. See the [release measurements](benchmarks/ux1.md#ux15-simulation-output).
+
 ### UX1.4 compiler commands
 
-Evaluate the [four examples](design/cli.md#compiler-commands) separately
-before UX1.5. Check whether each report answers its question, whether a
-warning leads to the right source and whether the units make sense.
+The [four examples](design/cli.md#compiler-commands) were reviewed before
+UX1.5. Each demonstrates a different question about program behaviour.
 
 - `check` lists the supplied modules and counts their declarations.
 - `run` shows supplied and defaulted inputs and the selected results.

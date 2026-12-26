@@ -1,24 +1,16 @@
+//! Drive committed transitions. The horizon is never shortened to report
+//! progress or to pause between same-tick batches.
 use super::{Command, Problem, Result, Workspace, entry, load, paths, publish};
-use millrace::dynamics::{Evidence, Realisation, Trace, Value};
-use std::io::{self, Write};
+use crate::{
+    presentation::{Count, Monitor, Phase},
+    report::Renderer,
+    simulation::Report,
+};
+use millrace::dynamics::{Failure, Fault, Progress, Run, Time};
+use millrace_frontend::dynamics::{Job, diagnostic};
+use std::io::Write;
 
-#[derive(serde::Serialize)]
-struct Report<'a> {
-    manifest: [u8; 32],
-    tick: u64,
-    pending: usize,
-    balances: &'a [i64],
-    state: &'a [Value],
-    market: &'a millrace::market::State,
-    resources: &'a millrace::market::Resources,
-    posted: &'a [bool],
-    realisation: Realisation,
-    evidence: Evidence,
-    processes: Vec<Option<f64>>,
-    trace: Trace<'a>,
-}
-
-pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write) -> Result<()> {
+pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, renderer: &Renderer) -> Result<()> {
     let Command::Simulate {
         input,
         manifest,
@@ -26,79 +18,128 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write) -> 
         pause_after,
         resume,
         save,
+        presentation,
     } = cmd
     else {
         unreachable!()
     };
 
-    use millrace::dynamics::{Fault, Progress, Run, Time};
-    use millrace_frontend::dynamics::{Job, diagnostic};
-    load(w, paths(input))?;
+    let mut progress = Monitor::new(&presentation, renderer.locale, renderer.color, renderer.format);
+    let name = manifest.to_string_lossy();
 
-    let site = w.parse(0, &|| false).unwrap().unwrap().tree.roots().next().unwrap().span();
-    let bytes = std::fs::read(&manifest).map_err(Problem::file(&manifest))?;
-    let job: Job = serde_json::from_slice(&bytes).map_err(|e| Problem::file(&manifest)(e.into()))?;
-    let sim = w.simulation(&entry(w), job, site)?;
-    let error = |f| diagnostic(site, f, true);
-    let mut machines = sim.prepare().map_err(|f| error(f.into()))?;
+    progress.start(out, "simulate", &name)?;
 
-    let mut run = if let Some(path) = resume {
-        Run::restore(&sim.plan, &std::fs::read(&path).map_err(Problem::file(&path))?)
-    } else {
-        Run::new(&sim.plan)
-    }
-    .map_err(error)?;
+    progress.run(out, |progress, mut out| {
+        progress.phase(&mut out, Phase::Compiling, &input.file.to_string_lossy())?;
+        load(w, paths(input))?;
 
-    if let [tick, batch] = pause_after.as_slice() {
-        let target = Time::new(*tick, u32::try_from(*batch).map_err(|_| error(Fault::InvalidTime.into()))?);
-        let mut reached = false;
+        let site = w.parse(0, &|| false).unwrap().unwrap().tree.roots().next().unwrap().span();
+        let module = entry(w);
 
-        for _ in 0..sim.plan.work_limit {
-            match run
+        progress.phase(&mut out, Phase::Binding, &module)?;
+
+        let job: Job = {
+            let bytes = std::fs::read(&manifest).map_err(Problem::file(&manifest))?;
+
+            serde_json::from_slice(&bytes).map_err(|e| Problem::file(&manifest)(e.into()))?
+        };
+
+        progress.phase(&mut out, Phase::Preparing, &name)?;
+
+        let sim = w.simulation(&module, job, site)?;
+        let error = |f| diagnostic(site, f, true);
+        let mut machines = sim.prepare().map_err(|f| error(f.into()))?;
+
+        let mut run = if let Some(path) = &resume {
+            progress.phase(&mut out, Phase::Restoring, &path.to_string_lossy())?;
+
+            Run::restore(&sim.plan, &std::fs::read(path).map_err(Problem::file(path))?)
+        } else {
+            Run::new(&sim.plan)
+        }
+        .map_err(error)?;
+
+        let restored = resume
+            .as_deref()
+            .map(|path| (path, run.tick(), run.last_batch().filter(|at| at.tick == run.tick())));
+
+        let target = match pause_after.as_slice() {
+            [tick, batch] => Some(Time::new(
+                *tick,
+                u32::try_from(*batch).map_err(|_| error(Fault::InvalidTime.into()))?,
+            )),
+            _ => None,
+        };
+
+        progress.phase(&mut out, Phase::Running, &module)?;
+
+        let interrupted = |fault, run: &Run<'_>| {
+            let time = run
+                .last_batch()
+                .filter(|at| at.tick == run.tick())
+                .unwrap_or(Time::new(run.tick(), 0));
+
+            error(Failure {
+                time,
+                sequence: run.sequence(),
+                ..Failure::from(fault)
+            })
+        };
+
+        let mut complete = false;
+
+        for i in 1..=sim.plan.work_limit {
+            let step = run
                 .step(through, &mut machines)
-                .map_err(|f| diagnostic(machines.site.unwrap_or(site), f, true))?
-            {
-                Progress::Batch(at) if at == target => {
-                    reached = true;
+                .map_err(|f| diagnostic(machines.site.unwrap_or(site), f, true))?;
+
+            match (step, target) {
+                (Progress::Batch(at), Some(stop)) if at > stop => return Err(interrupted(Fault::Missing, &run).into()),
+                (Progress::Complete, Some(_)) => return Err(interrupted(Fault::Missing, &run).into()),
+                (Progress::Batch(at), Some(stop)) if at == stop => {
+                    complete = true;
                     break;
                 }
-                Progress::Batch(at) if at > target => return Err(error(Fault::Missing.into()).into()),
-                Progress::Complete => return Err(error(Fault::Missing.into()).into()),
+                (Progress::Complete, None) => {
+                    complete = true;
+                    break;
+                }
                 _ => {}
+            }
+
+            if i.is_multiple_of(256) {
+                progress.update(&mut out, Count::Simulation { tick: run.tick(), through, transitions: i })?;
             }
         }
 
-        if !reached {
-            return Err(error(Fault::Exhausted.into()).into());
+        // The last permitted transition can itself finish the horizon.
+        if !complete && (target.is_some() || !run.complete_through(through)) {
+            return Err(interrupted(Fault::Exhausted, &run).into());
         }
-    } else {
-        run.advance(through, &mut machines)
-            .map_err(|f| diagnostic(machines.site.unwrap_or(site), f, true))?;
-    }
 
-    if let Some(path) = save {
-        let bytes = run.checkpoint().map_err(|f| error(f.into()))?;
+        if let Some(path) = &save {
+            progress.phase(&mut out, Phase::Saving, &path.to_string_lossy())?;
 
-        publish(&path, |file| file.write_all(&bytes)).map_err(Problem::file(&path))?;
-    }
+            let bytes = run.checkpoint().map_err(|f| error(f.into()))?;
 
-    let report = Report {
-        manifest: sim.plan.digest,
-        tick: run.tick(),
-        pending: run.pending(),
-        balances: run.balances(),
-        state: run.state(),
-        market: run.market(),
-        resources: run.resources(),
-        posted: run.posted(),
-        realisation: run.realisation(),
-        evidence: run.evidence(),
-        processes: (0..sim.plan.processes.len()).map(|i| run.process(i as u32)).collect(),
-        trace: run.trace(),
-    };
+            publish(path, |file| file.write_all(&bytes)).map_err(Problem::file(path))?;
+        }
 
-    serde_json::to_writer(&mut *out, &report).map_err(io::Error::from)?;
-    writeln!(out)?;
+        let scales = w.unit_scales(&sim.units);
 
-    Ok(())
+        Report {
+            module: &module,
+            manifest: &manifest,
+            through,
+            paused: target.is_some(),
+            restored,
+            saved: save.as_deref(),
+            units: &sim.units,
+            scales: &scales,
+            run: &run,
+        }
+        .write(&mut out, &presentation, renderer)?;
+
+        Ok(())
+    })
 }
