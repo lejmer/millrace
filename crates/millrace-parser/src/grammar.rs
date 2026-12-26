@@ -77,9 +77,17 @@ impl Parser<'_> {
             }
 
             if self.eat(TokenKind::Power) {
-                self.eat(TokenKind::Minus);
+                let fraction = self.eat(TokenKind::LeftParen);
 
-                self.expect(TokenKind::Integer)
+                self.eat(TokenKind::Minus);
+                self.expect(TokenKind::Integer);
+
+                if fraction {
+                    self.expect(TokenKind::Slash);
+                    self.expect(TokenKind::Integer);
+
+                    self.expect(TokenKind::RightParen)
+                }
             }
 
             self.end();

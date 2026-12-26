@@ -131,8 +131,10 @@ requires a direct call or a unique expected callable signature.
   extent cannot establish a constant. Do not infer from omitted arguments.
 - For a quantity pattern, match a known applied quantity's arguments
   or solve Q1 unit equality by cancelling known factors. Infer a unit
-  parameter only from a single remaining factor of exponent one or
-  minus one with a unique matching identity. Repeat until fixed.
+  parameter only from a single remaining factor of the required dimension
+  whose exponent equals the parameter's nonzero reduced power. For
+  example, matching `T ^ (1 / 2)` to `Year ^ (2 / 4)` binds `T` to
+  `Year`. Repeat until fixed.
   Explicit type arguments resolve cases that require search.
 - Defer contextual literals while a peer or result can fix their type.
   Otherwise apply V2 defaults, then generic defaults to still unbound

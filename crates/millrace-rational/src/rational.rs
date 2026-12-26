@@ -8,7 +8,7 @@ pub enum ArithmeticError {
 }
 
 /// Coprime components with a strictly positive denominator. Zero is 0/1.
-#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Eq, Hash, PartialEq)]
 #[serde(into = "(i64, i64)", try_from = "(i64, i64)")]
 pub struct Rational {
     numerator: i64,
@@ -36,6 +36,13 @@ impl From<i64> for Rational {
 }
 
 impl Rational {
+    pub const ONE: Self = Self { numerator: 1, denominator: 1 };
+    pub const HALF: Self = Self { numerator: 1, denominator: 2 };
+
+    pub fn as_integer(self) -> Option<i64> {
+        (self.denominator == 1).then_some(self.numerator)
+    }
+
     pub fn new(numerator: i64, denominator: i64) -> Result<Self, ArithmeticError> {
         if denominator <= 0 {
             return Err(ArithmeticError::NonPositiveDenominator);
@@ -70,6 +77,16 @@ impl Rational {
     }
 
     fn sum(self, rhs: Self, sign: i128) -> Result<Self, ArithmeticError> {
+        if self.denominator == 1 && rhs.denominator == 1 {
+            let value = if sign == 1 {
+                self.numerator.checked_add(rhs.numerator)
+            } else {
+                self.numerator.checked_sub(rhs.numerator)
+            };
+
+            return value.map(Self::from).ok_or(ArithmeticError::Overflow);
+        }
+
         let common = gcd(self.denominator, rhs.denominator);
         let a = i128::from(self.denominator / common);
         let b = i128::from(rhs.denominator / common);
@@ -83,6 +100,14 @@ impl Rational {
     }
 
     pub fn checked_mul(self, rhs: Self) -> Result<Self, ArithmeticError> {
+        if self.denominator == 1 && rhs.denominator == 1 {
+            return self
+                .numerator
+                .checked_mul(rhs.numerator)
+                .map(Self::from)
+                .ok_or(ArithmeticError::Overflow);
+        }
+
         let a = gcd(self.numerator, rhs.denominator);
         let b = gcd(rhs.numerator, self.denominator);
 

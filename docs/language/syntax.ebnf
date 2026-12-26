@@ -54,7 +54,10 @@ type-arg       = type | integer | "?" ;
 
 unit-product   = unit-factor { ( "*" | "/" ) unit-factor } ;
 unit-factor    = ( path [ type-args ] | "1" | "(" unit-product ")" )
-                 [ "^" [ "-" ] integer ]
+                 [ "^" unit-power ]
+               ;
+unit-power     = [ "-" ] integer
+               | "(" [ "-" ] integer "/" integer ")"
                ;
 
 constant       = "const" identifier ":" type "=" expression ";" ;

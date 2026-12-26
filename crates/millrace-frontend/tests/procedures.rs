@@ -412,15 +412,115 @@ fn unit_inference_cancels_only_unique_factors() {
     let src = "dim Currency;dim Asset;unit SEK:Currency(2);unit Stock:Asset;qty Rate<A:Asset> = rational[SEK/A];func positive<A:Asset>(pos x:Rate<A>)->bool=x>0;const rate:Rate<Stock> = 25;const answer:bool=positive(rate);";
 
     assert_eq!(value(src), Ok("true".into()));
-    assert!(value(&src.replace("SEK/A", "SEK/A^2")).is_err());
 
-    assert_eq!(
-        value(
-            &src.replace("SEK/A", "SEK/A^2")
-                .replace("positive(rate)", "positive::<Stock>(rate)")
-        ),
-        Ok("true".into())
-    );
+    for unit in ["SEK/A^2", "SEK/A^(1/2)", "SEK*A^(-2/4)"] {
+        let inferred = src.replace("SEK/A", unit);
+
+        assert_eq!(value(&inferred), Ok("true".into()));
+        assert!(value(&inferred.replace("rate:Rate<Stock>", "rate:rational[SEK/Stock]")).is_err());
+    }
+}
+
+#[test]
+fn diffusion_cancels_half_powers() {
+    let source = include_str!("../../../docs/language/examples/diffusion.mr");
+    let w = files(&[source]);
+    let shock = w.evaluate("research.diffusion", "shock").unwrap();
+
+    assert_eq!(shock.to_string().parse::<f64>().unwrap(), 0.2 * 0.75);
+
+    let wrong = source.replace("sigma * dw", "sigma * dt");
+
+    assert!(files(&[&wrong]).evaluate("research.diffusion", "shock").is_err());
+}
+
+#[test]
+fn unit_powers_reduce_and_preserve_nominal_bases() {
+    let common = "dim Duration; unit Y: Duration; unit M: Duration; const t: real[Y] = 16;";
+
+    for (expression, expected) in [
+        ("real[Y ^ (2/8)] = sqrt(sqrt(t))", "2"),
+        ("real[(Y ^ (1/3)) ^ (3/2)] = sqrt(t)", "4"),
+        ("real[Y ^ (1/3) * Y ^ (2/3)] = t", "16"),
+        ("real[Y ^ (0/7)] = sqrt(t) / sqrt(t)", "1"),
+        ("real[Y] = sqrt(t) ^ 2", "16"),
+        ("real[Y ^ (1_0/2_0)] = sqrt(t)", "4"),
+        ("real[Y ^ -9223372036854775808 / Y ^ -9223372036854775808] = t / t", "1"),
+    ] {
+        assert_eq!(
+            value(&format!("{common} const answer: {expression};")),
+            Ok(expected.into()),
+            "{expression}"
+        );
+    }
+
+    for expression in [
+        "real[M ^ (1/2)] = sqrt(t)",
+        "real[Y ^ (1/3)] = sqrt(t)",
+        "real[Y ^ (1/2)] = t ^ 0.5",
+    ] {
+        assert!(value(&format!("{common} const answer: {expression};")).is_err(), "{expression}");
+    }
+
+    for expression in [
+        "real[Y ^ (1/0)] = 1",
+        "real[Y ^ (1/9223372036854775808)] = 1",
+        "real[Y ^ (9223372036854775808/2)] = 1",
+        "real[Y ^ (1/9223372036854775807) * Y ^ (1/2)] = 1",
+        "real[Y ^ 9223372036854775807 * Y] = 1",
+        "real[1 / Y ^ -9223372036854775808] = 1",
+    ] {
+        assert_eq!(
+            value(&format!("{common} const answer: {expression};")),
+            Err(IssueKind::InvalidUnitPower),
+            "{expression}"
+        );
+    }
+}
+
+#[test]
+fn contraction_cancels_fractional_component_powers() {
+    let source = "dim Duration; unit Y: Duration;
+        const loadings: matrix<real[Y ^ (-1 / 2)], 1, 2> = [[0.25, 0.5]];
+        const noise: vector<real[Y ^ (1 / 2)], 2> = [2, 4];
+        const answer: vector<real, 1> = loadings @ noise;";
+
+    assert_eq!(value(source), Ok("[2.5]".into()));
+    assert!(value(&source.replace("(1 / 2)", "(1 / 3)")).is_err());
+}
+
+#[test]
+fn dividing_values_subtracts_even_the_minimum_unit_power() {
+    let source = "dim Time; unit Y: Time;
+        const x: real[Y ^ (-9223372036854775808 / 3)] = 2;
+        const answer: real = x / x;";
+
+    assert_eq!(value(source), Ok("1".into()));
+}
+
+#[test]
+fn exact_decimal_scale_is_computed_after_unit_normalisation() {
+    let common = "dim Cash; unit A: Cash(1); unit B: Cash(1); unit C: Cash(2);";
+
+    for (expression, expected) in [
+        ("rational[C ^ (1/2)] = 1.5", "15"),
+        ("rational[(A * B) ^ (1/2)] = 1.5", "15"),
+        ("rational[(A / B) ^ (1/2)] = 1.5", "3/2"),
+        ("real[A ^ (1/2)] = 0.0", "0"),
+    ] {
+        assert_eq!(
+            value(&format!("{common} const answer: {expression};")),
+            Ok(expected.into()),
+            "{expression}"
+        );
+    }
+
+    for domain in ["real", "int", "rational"] {
+        assert_eq!(
+            value(&format!("{common} const answer: {domain}[A ^ (1/2)] = 1;")),
+            Err(IssueKind::LiteralScale)
+        );
+    }
 }
 
 #[test]

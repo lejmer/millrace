@@ -1,8 +1,5 @@
 //! Bounded exact primitives shared by execution backends.
-mod decimal;
-mod rational;
-
-pub use rational::{ArithmeticError, Rational};
+pub use millrace_rational::{ArithmeticError, Rational};
 
 mod number;
 

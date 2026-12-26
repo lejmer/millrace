@@ -207,6 +207,37 @@ fn declarations_defaults_and_plan_references() {
 }
 
 #[test]
+fn report_exact_unit_powers_and_scales() {
+    let source = "docs/language/examples/diffusion.mr";
+    let args = ["eval", source, "sigma"];
+    let result = document(&args);
+    let ty = &result["items"][0]["type"];
+
+    assert_eq!(ty["basis"][0]["power"], json!({"numerator":-1, "denominator":2}));
+    assert_eq!(ty["scale"], 0);
+    assert!(human(&args).contains("1/Year^(1/2)"));
+    assert!(human(&["eval", source, "dw"]).contains("Year^(1/2)"));
+    assert_eq!(document(&["eval", source, "dt"])["items"][0]["type"]["basis"][0]["power"], 1);
+    assert_eq!(document(&["eval", source, "shock"])["items"][0]["type"]["basis"], json!([]));
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("scaled.mr");
+
+    std::fs::write(
+        &path,
+        "module scaled; dim Cash; unit A: Cash(1);
+        const x: real[A] = 0.4; const y: real[A ^ (1 / 2)] = sqrt(x);",
+    )
+    .unwrap();
+
+    let args = ["eval", path.to_str().unwrap(), "y"];
+    let result = document(&args);
+
+    assert_eq!(result["items"][0]["type"]["scale"], json!({"numerator":1,"denominator":2}));
+    assert!(human(&args).contains("(A^(1/2))"));
+}
+
+#[test]
 fn exact_results_and_evidence_point_at_distinct_sources() {
     let args = ["eval", ALGEBRA, "estimate"];
     let result = document(&args);

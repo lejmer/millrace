@@ -10,7 +10,7 @@ workspace = true
 
 [dependencies]
 serde.workspace = true
-num-bigint = "0.4.8"
+millrace-rational = { workspace = true, features = ["decimal"] }
 num-traits = "0.2"
 millrace-symbols.workspace = true
 num-rational = "0.4.2"

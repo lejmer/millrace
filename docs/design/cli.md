@@ -356,7 +356,10 @@ the privileged host view.
 - Scalars have exactly one of `int`, `bool` or `ratio` (numerator and
   denominator). Use a lossless integer parser for 64-bit components.
   Numeric types give the domain, basis factors (unit, dimension, power,
-  scale) and aggregate scale. Multiply the storage value by 10 raised
+  scale) and aggregate scale. Integral powers and scales are JSON integers.
+  Fractional powers and aggregate scales use reduced signed numerator
+  and positive denominator fields, for example `{"numerator":-1,"denominator":2}`.
+  Multiply the storage value by 10 raised
   to the negative aggregate scale to obtain the displayed quantity.
   A null scale is unavailable. Use original storage values for comparisons.
 - Cases have a zero-based index, baseline and optional treatment. Each arm

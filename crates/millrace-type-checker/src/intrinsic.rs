@@ -1,6 +1,6 @@
 use crate::{compatible_axis as aligned, scalar_result};
 use millrace_expression_ir::routine::Builtin as B;
-use millrace_symbols::{Domain as D, Measure, Type as T};
+use millrace_symbols::{Domain as D, Type as T, UnitPower};
 
 fn transpose(a: &T) -> Option<T> {
     Some(match a {
@@ -97,7 +97,7 @@ fn element(op: B, a: &T, b: &T, power: Option<i64>) -> Option<T> {
             let units = if u.0.is_empty() {
                 u.clone()
             } else {
-                Measure::default().product(u, power?)?
+                u.raised(power?.into())?
             };
 
             return Some(T::Number(domain, units));
@@ -215,10 +215,7 @@ pub fn result_type(op: B, args: &[&T], constant: Option<i64>) -> Option<T> {
                 B::ToReal if matches!(d, D::Int | D::Rational) => T::Number(D::Real, u.clone()),
                 B::Widen if *d == D::Int => T::Number(D::Rational, u.clone()),
                 B::Exp | B::Ln | B::Cos if *d == D::Real && u.0.is_empty() => a.clone(),
-                B::Sqrt if *d == D::Real && u.0.values().all(|v| v % 2 == 0) => T::Number(
-                    D::Real,
-                    Measure(std::sync::Arc::new(u.0.iter().map(|(k, v)| (k.clone(), v / 2)).collect())),
-                ),
+                B::Sqrt if *d == D::Real => T::Number(D::Real, u.raised(UnitPower::HALF)?),
                 _ => return None,
             }
         }

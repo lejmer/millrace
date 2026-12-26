@@ -30,7 +30,13 @@ fn main() {
             "one",
             "module example; using std.random; const ok: bool = Bernoulli(p = 0.75, u = 0.5);",
         ),
+        (
+            "units",
+            "module sample; dim Duration; unit Year: Duration; qty Rate = real[Year ^ -1];
+             const dt: real[Year] = 0.25; const rate: Rate = 0.2; const step: real = rate * dt;",
+        ),
         ("traders", include_str!("../../../docs/language/examples/samplers.mr")),
+        ("diffusion", include_str!("../../../docs/language/examples/diffusion.mr")),
     ] {
         for count in [1, 100, 1000] {
             let region = Region::new(GLOBAL);

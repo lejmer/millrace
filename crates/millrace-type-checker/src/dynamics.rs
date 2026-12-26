@@ -556,7 +556,8 @@ pub fn boundary_kind(ty: &Type, units: &[String]) -> Result<Kind, Fault> {
                 Kind::Shares(asset)
             } else if m.0.len() == 2
                 && m.0.iter().any(|(b, &p)| {
-                    p == -1 && b.identity.as_ref() == format!("std.finance.Lot<{}>", units[asset as usize])
+                    p.as_integer() == Some(-1)
+                        && b.identity.as_ref() == format!("std.finance.Lot<{}>", units[asset as usize])
                 })
             {
                 Kind::LotSize(asset)
@@ -566,14 +567,14 @@ pub fn boundary_kind(ty: &Type, units: &[String]) -> Result<Kind, Fault> {
         }
         Type::Number(Domain::Rational, m) if m.0.len() == 2 => {
             let asset = crate::market::instrument_basis(m, -1, units)?;
-            let currency = m.0.iter().find(|(_, p)| **p == 1).ok_or(Fault::Type)?.0;
+            let currency = m.0.iter().find(|(_, p)| p.as_integer() == Some(1)).ok_or(Fault::Type)?.0;
 
             Kind::Price { unit: unit(currency)?, asset }
         }
         Type::Number(Domain::Rational, m) if m.0.len() == 1 => {
             let (u, p) = m.0.first_key_value().unwrap();
 
-            if *p != 1 {
+            if p.as_integer() != Some(1) {
                 return Err(Fault::Type);
             }
 

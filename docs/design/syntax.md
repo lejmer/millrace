@@ -230,6 +230,13 @@ lots. Multiplying those by shares per lot gives whole shares of the same
 asset. Mixing currencies or instruments requires an explicit compatible
 conversion. A bare `rational` denotes a dimensionless quantity.
 
+Write rational powers in parentheses inside a unit expression.
+In the [diffusion example](../language/examples/diffusion.mr),
+`sqrt(dt)` carries `Year ^ (1 / 2)`. Multiplying by volatility in
+`Year ^ (-1 / 2)` cancels the time unit. The compiler reduces these
+powers exactly. See [Q1–Q3](../language/quantities.md) for the rules
+on powers, literal scaling and roots.
+
 **Literal conventions for the examples.** Read `0.40` as exactly `2 / 5` in
 a rational context and `1 / 480` as exact division. Underscores separate
 digits. A binding supplies the expected unit to a numeric literal.

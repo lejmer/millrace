@@ -6,10 +6,28 @@ file or export a dataset.
 
 | Task | Examples |
 | --- | --- |
+| Check units | [Evaluate a diffusion term](#check-the-units-of-a-diffusion-term) |
 | Test a model | [Compare lot sizes](#compare-lot-sizes), [find a counterexample](#find-a-counterexample), [test a prediction](#discover-and-test-a-prediction) |
 | Simulate a market | [Simulate arrivals](#simulate-order-arrivals), [follow an order](#follow-the-funds-order), [check a funding deadline](#check-a-funding-deadline), [trace a credit shock](#trace-a-credit-shock) |
 | Model households and firms | [Run payroll](#run-payroll), [track wages and spending](#follow-ten-years-of-wages-and-spending), [schedule a shift](#schedule-a-shift) |
 | Work with results | [Read a report](#read-a-study-report), [save tables](#save-analytical-tables), [edit a model](#inspect-a-run-and-edit-the-model), [compare execution paths](#compare-execution-paths) |
+
+## Check the units of a diffusion term
+
+The [diffusion example](../docs/language/examples/diffusion.mr) uses a
+quarter-year step, annualised volatility of 20% and a fixed standard
+normal draw of 1.5. Inspect the units before and after multiplication.
+
+```sh
+target/release/millrace eval docs/language/examples/diffusion.mr sigma
+target/release/millrace eval docs/language/examples/diffusion.mr dw
+target/release/millrace eval docs/language/examples/diffusion.mr shock
+```
+
+The Brownian increment `dw` is 0.75 in square-root years. Volatility
+`sigma` carries the inverse unit. Their product is dimensionless and
+approximately 0.15. Try replacing `sigma * dw` with `sigma * dt` in a
+copy. The remaining half power of time causes a compile-time type error.
 
 ## Studies and predictions
 

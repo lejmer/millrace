@@ -228,7 +228,7 @@ impl<'a> Builder<'_, 'a> {
             unreachable!()
         };
 
-        let scale = u.scale().ok_or_else(|| issue(n, E::Domain))?;
+        let scale = u.literal_scale(n.text()).ok_or_else(|| issue(n, E::LiteralScale))?;
 
         let v = if *d == D::Real {
             let raw = n.text().replace('_', "");

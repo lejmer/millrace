@@ -1,13 +1,53 @@
 use crate::Index;
 use crate::index::{issue, path};
 use millrace_diagnostics::{Issue, IssueKind as E};
-use millrace_symbols::{Axis, Basis, Domain as D, Measure, Type as T};
+use millrace_symbols::{Axis, Basis, Domain as D, Measure, Type as T, UnitPower};
 use millrace_symbols::{Parameters, Symbol, TypeInstances};
 use millrace_syntax::{Kind as K, SyntaxNode as Node, TokenKind as Token};
 use std::collections::{BTreeMap as Map, BTreeSet};
 use std::sync::Arc;
 
 type Checked<T> = Result<T, Issue>;
+
+fn unit_power(factor: Node<'_>) -> Option<UnitPower> {
+    let mut parts = factor.parts();
+
+    if !parts.any(|part| part.token_kind() == Some(Token::Power)) {
+        return Some(UnitPower::ONE);
+    }
+
+    let mut parts = parts.peekable();
+    let fraction = parts.next_if(|p| p.token_kind() == Some(Token::LeftParen)).is_some();
+    let negative = parts.next_if(|p| p.token_kind() == Some(Token::Minus)).is_some();
+    let numerator = power_integer(parts.next()?, negative)?;
+
+    if !fraction {
+        return Some(numerator.into());
+    }
+
+    let denominator = power_integer(parts.nth(1)?, false)?;
+
+    UnitPower::new(numerator, denominator).ok()
+}
+
+fn power_integer(token: Node<'_>, negative: bool) -> Option<i64> {
+    if !token.token_kind()?.is_integer() {
+        return None;
+    }
+
+    // Accumulate negatively so the minimum signed numerator is representable.
+    let value = token
+        .text()
+        .bytes()
+        .filter(|&b| b != b'_')
+        .try_fold(0i64, |v, b| v.checked_mul(10)?.checked_sub(i64::from(b - b'0')))?;
+
+    if negative {
+        Some(value)
+    } else {
+        value.checked_neg()
+    }
+}
 
 pub struct Types<'a> {
     pub index: &'a Index,
@@ -180,16 +220,16 @@ impl<'a> Types<'a> {
 
     fn units(&mut self, m: &str, n: Node<'_>, env: &Parameters) -> Checked<Measure> {
         let mut out = Measure::default();
-        let mut sign = 1i64;
+        let mut divide = false;
 
         for f in n.parts() {
             match f.token_kind() {
                 Some(Token::Star) => {
-                    sign = 1;
+                    divide = false;
                     continue;
                 }
                 Some(Token::Slash) => {
-                    sign = -1;
+                    divide = true;
                     continue;
                 }
                 _ => {}
@@ -207,23 +247,14 @@ impl<'a> Types<'a> {
                 Measure::default()
             };
 
-            let exponent = if f.parts().any(|x| x.token_kind() == Some(Token::Power)) {
-                let raw = f
-                    .parts()
-                    .skip_while(|x| x.token_kind() != Some(Token::Power))
-                    .skip(1)
-                    .map(|x| x.text())
-                    .collect::<String>()
-                    .replace('_', "");
+            let exponent = unit_power(f).ok_or_else(|| issue(f, E::InvalidUnitPower))?;
 
-                raw.parse::<i64>().map_err(|_| issue(f, E::Domain))?
+            out = if divide {
+                out.quotient(&base, exponent)
             } else {
-                1
-            };
-
-            out = out
-                .product(&base, exponent.checked_mul(sign).ok_or_else(|| issue(f, E::Domain))?)
-                .ok_or_else(|| issue(f, E::Domain))?;
+                out.product(&base, exponent)
+            }
+            .ok_or_else(|| issue(f, E::InvalidUnitPower))?;
         }
 
         Ok(out)

@@ -32,6 +32,8 @@ Does a larger lot always mean fewer shares?
 [Find a counterexample](examples/README.md#find-a-counterexample)
 or [follow the order through settlement](examples/README.md#follow-the-funds-order).
 
+For a smaller example of unit checking, [evaluate a diffusion term](examples/README.md#check-the-units-of-a-diffusion-term).
+
 ## Documentation
 
 - [Worked examples](examples/README.md) for studies, simulations, data export, and the editor

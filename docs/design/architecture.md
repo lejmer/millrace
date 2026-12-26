@@ -1075,6 +1075,7 @@ delegates to Cargo and the ordinary CLI. No product crate links xtask.
 | --- | --- |
 | `millrace-core` | Stable identity types and shared indexing primitives |
 | `millrace-source` | Shared UTF-8 source snapshots, byte spans, revision identities and lazy editor indexes |
+| `millrace-rational` | Bounded, reduced fractions and checked arithmetic shared by symbol unit powers and the numerical kernels. Only numerical consumers enable decimal parsing. This leaf keeps symbols independent of runtime numbers and arrays. |
 | `millrace-symbols` | Declaration identities, symbol scopes, exports, generic parameter bindings and type instances, structural and named types, normalised unit maps, axes, domains, bindings, logical instants and their successor, event types, compact delivery payloads, observation sources and typed role and link contracts |
 | `millrace-diagnostics` | Shared diagnostic codes, outcomes, references to definitions and uses, and optional source maps. Domain passes own the checks and supporting evidence. |
 | `millrace-expression-ir` | Pure operators, operands, branches, expression data, response policies and their bindings |

@@ -49,3 +49,42 @@ plan is checked and lowered normally. Generic instantiations and modules
 with workspace dependencies still need their calling context. Compare
 [the parity tests](../../crates/millrace-frontend/tests/stdlib.rs) for
 source ranges, callable indices, results, sharing and invalidation.
+
+## Exact unit powers
+
+Compare the same release probe on `6ec927f` and with rational unit powers.
+Use the command and machine above. Add the `units` case to both builds.
+The [diffusion case](../language/examples/diffusion.mr) runs last and
+only in the new build because the baseline rejects fractional powers.
+Run one warm-up pair and five measured pairs, reversing process order
+each time. Inputs are fixed, including the draw in the diffusion example.
+This measures compilation and checking only.
+
+Median milliseconds for 1,000 fresh workspaces (range), and allocation
+calls / reallocations / cumulative allocated bytes per workspace.
+
+| Source | Before | Rational powers | Before allocations | Rational powers allocations |
+| --- | ---: | ---: | ---: | ---: |
+| Empty | 46.7 (41.7–48.0) | 42.9 (36.6–46.1) | 286 / 7 / 28,997 | 286 / 7 / 28,997 |
+| Bernoulli | 86.4 (73.0–94.3) | 83.1 (70.0–89.7) | 523 / 34 / 58,898 | 523 / 34 / 58,898 |
+| Integer units | 74.5 (63.2–76.0) | 69.5 (59.1–76.1) | 417 / 18 / 46,199 | 415 / 18 / 46,623 |
+| Four traders | 340.8 (304.1–367.0) | 342.8 (282.6–359.8) | 1,534 / 135 / 227,720 | 1,533 / 135 / 227,680 |
+| Diffusion | — | 104.6 (99.4–114.5) | — | 497 / 38 / 60,254 |
+
+The first workspace, including library decoding, took a median 369 µs
+before and 453 µs after. At 100 workspaces the integer case took 7.08
+and 6.72 ms respectively. Diffusion took 10.97 ms. Process peak working
+sets sampled every 8 ms were 6,972–7,008 KiB before and 7,040–7,300 KiB
+after. The latter includes the additional case. Elapsed ranges overlap.
+These measurements do not establish a speedup or isolate editor latency.
+
+The unit map still shares immutable trees. Each power now occupies 16 bytes
+instead of 8 per map slot, including unused capacity. Integer powers skip
+fraction reduction in arithmetic. Fractional operations use bounded GCD
+and checked intermediates. Raising a map takes linear work in its factors.
+Combining maps copies the left tree and does logarithmic lookup per right
+factor. Inference compares maps without allocating a residual tree.
+The numerator and denominator stay in type metadata. No extra fields
+are added to scalar values or per-path execution state. The workspace
+suite checks the diffusion result, rejection of mismatched units,
+arithmetic against unbounded fractions and existing market replay.

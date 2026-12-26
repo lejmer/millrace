@@ -552,8 +552,11 @@ impl<'a> Binder<'a> {
                         unreachable!()
                     };
 
-                    let v = Rational::from_decimal(first.text(), u.scale().ok_or_else(|| issue(n, E::Domain))?)
-                        .ok_or_else(|| issue(n, E::Domain))?;
+                    let v = Rational::from_decimal(
+                        first.text(),
+                        u.literal_scale(first.text()).ok_or_else(|| issue(n, E::LiteralScale))?,
+                    )
+                    .ok_or_else(|| issue(n, E::Domain))?;
 
                     let s = if v.denominator() == 1 {
                         Scalar::Integer(v.numerator())

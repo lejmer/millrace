@@ -1,0 +1,15 @@
+module research.diffusion;
+
+dim Duration;
+unit Year: Duration;
+
+qty Volatility = real[Year ^ (-1 / 2)];
+qty BrownianIncrement = real[Year ^ (1 / 2)];
+
+const dt: real[Year] = 0.25;
+const sigma: Volatility = 0.2;
+
+// A fixed standard normal draw makes the example reproducible.
+const z: real = 1.5;
+const dw: BrownianIncrement = sqrt(dt) * z;
+const shock: real = sigma * dw;

@@ -1,3 +1,4 @@
+use crate::UnitPower;
 use std::{collections::BTreeMap, sync::Arc};
 
 /// Unit identities include the defining module and canonical generic arguments.
@@ -9,41 +10,92 @@ pub struct Basis {
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Default, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Measure(pub Arc<BTreeMap<Basis, i64>>);
+pub struct Measure(pub Arc<BTreeMap<Basis, UnitPower>>);
 
 impl Measure {
     pub fn basis(unit: Basis) -> Self {
-        Self(Arc::new(BTreeMap::from([(unit, 1)])))
+        Self(Arc::new(BTreeMap::from([(unit, UnitPower::ONE)])))
     }
 
-    pub fn product(&self, rhs: &Self, power: i64) -> Option<Self> {
-        if power == 0 || rhs.0.is_empty() {
+    pub fn product(&self, rhs: &Self, power: impl Into<UnitPower>) -> Option<Self> {
+        self.combine(rhs, power.into(), false)
+    }
+
+    pub fn quotient(&self, rhs: &Self, power: impl Into<UnitPower>) -> Option<Self> {
+        self.combine(rhs, power.into(), true)
+    }
+
+    fn combine(&self, rhs: &Self, power: UnitPower, divide: bool) -> Option<Self> {
+        if power.numerator() == 0 || rhs.0.is_empty() {
             return Some(self.clone());
         }
 
-        if self.0.is_empty() && power == 1 {
-            return Some(rhs.clone());
+        if !divide && self.0.is_empty() {
+            return rhs.raised(power);
         }
 
         let mut map = (*self.0).clone();
 
         for (unit, n) in rhs.0.iter() {
-            let p = map.get(unit).copied().unwrap_or(0).checked_add(n.checked_mul(power)?)?;
+            let term = n.checked_mul(power).ok()?;
 
-            if p == 0 {
+            // Subtract directly. Negating the minimum numerator could
+            // overflow even when two identical powers cancel exactly.
+            let prior = map.get(unit).copied().unwrap_or_else(|| 0.into());
+
+            let next = if divide {
+                prior.checked_sub(term)
+            } else {
+                prior.checked_add(term)
+            }
+            .ok()?;
+
+            if next.numerator() == 0 {
                 map.remove(unit);
             } else {
-                map.insert(unit.clone(), p);
+                map.insert(unit.clone(), next);
             }
         }
 
         Some(Self(Arc::new(map)))
     }
 
-    pub fn scale(&self) -> Option<i64> {
+    pub fn raised(&self, power: UnitPower) -> Option<Self> {
+        if power == UnitPower::ONE || self.0.is_empty() {
+            return Some(self.clone());
+        }
+
+        if power.numerator() == 0 {
+            return Some(Self::default());
+        }
+
+        let mut map = (*self.0).clone();
+
+        for p in map.values_mut() {
+            *p = p.checked_mul(power).ok()?;
+        }
+
+        Some(Self(Arc::new(map)))
+    }
+
+    pub fn scale_power(&self) -> Option<UnitPower> {
         self.0
             .iter()
-            .try_fold(0i64, |sum, (unit, p)| sum.checked_add(p.checked_mul(i64::from(unit.scale))?))
+            .filter(|(unit, _)| unit.scale != 0)
+            .try_fold(UnitPower::from(0), |sum, (unit, p)| {
+                sum.checked_add(p.checked_mul(i64::from(unit.scale).into()).ok()?).ok()
+            })
+    }
+
+    pub fn scale(&self) -> Option<i64> {
+        self.scale_power()?.as_integer()
+    }
+
+    /// The scale applies to the whole literal. Zero stays exact even
+    /// when a fractional decimal scale would require an irrational factor.
+    pub fn literal_scale(&self, text: &str) -> Option<i64> {
+        self.scale()
+            .or_else(|| text.bytes().all(|b| matches!(b, b'0' | b'_' | b'.')).then_some(0))
     }
 }
 
@@ -95,7 +147,7 @@ impl Type {
             scale: 0,
         };
 
-        Self::Number(Domain::Real, Measure(Arc::new(BTreeMap::from([(second, -1)]))))
+        Self::Number(Domain::Real, Measure(Arc::new(BTreeMap::from([(second, (-1).into())]))))
     }
 
     pub fn number(d: Domain) -> Self {

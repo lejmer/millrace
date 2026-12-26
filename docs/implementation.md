@@ -617,6 +617,10 @@ selection and emits immutable Execution IR.
 
 M1.3.1 introduces `millrace-backend` for the borrowed batch and worker
 contracts and `millrace-numerics` for bounded exact primitives.
+[Unit powers](language/quantities.md) and numerical values now share
+`millrace-rational`. The [diffusion example](language/examples/diffusion.mr)
+checks cancellation of opposite half powers through the source frontend.
+See the [release measurements](benchmarks/stdlib.md#exact-unit-powers).
 M1.3.2 adds `millrace-bytecode` for the format. M1.3.3 adds
 `millrace-bytecode-emitter` for scheduling, allocation and instruction
 selection. M1.3.4 adds `millrace-bytecode-verifier` for static checks.
