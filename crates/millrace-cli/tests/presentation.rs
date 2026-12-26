@@ -93,6 +93,14 @@ fn transcript(name: &str, args: &[&str], success: bool) -> String {
     log.read_to_string(&mut text).unwrap();
     assert_eq!(status.success(), success, "{text}");
 
+    let lines: Vec<_> = text.lines().collect();
+
+    for (i, rule) in lines.iter().enumerate().filter(|(_, s)| s.starts_with("── ")) {
+        assert_eq!(rule.chars().count(), 42);
+        assert!(lines[i - 1].is_empty() && lines[i + 1].is_empty(), "{text}");
+        assert!(!lines[i - 2].is_empty() && !lines[i + 2].is_empty(), "{text}");
+    }
+
     text
 }
 
@@ -112,10 +120,6 @@ fn terminal_sections_follow_completion() {
     .map(|s| report.find(s).unwrap());
 
     assert!(order.windows(2).all(|a| a[0] < a[1]), "{report}");
-
-    for rule in report.lines().filter(|s| s.starts_with("── ")) {
-        assert_eq!(rule.chars().count(), 42);
-    }
 
     let failed = transcript("Missing", &[], false);
 

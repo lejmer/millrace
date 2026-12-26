@@ -132,7 +132,8 @@ impl Renderer {
                     _ => Section::Errors,
                 };
 
-                divider(self.color, width, &self.locale.label(key))?;
+                // Codespan already leaves a blank line after each diagnostic.
+                divider(self.color, width, &self.locale.label(key), previous.is_none())?;
                 previous = Some(severity);
             }
 
