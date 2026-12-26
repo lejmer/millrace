@@ -1,6 +1,7 @@
 //! Repository maintenance tasks.
 
 mod fmt;
+mod stdlib;
 
 use clap::{Parser, Subcommand};
 use std::path::Path;
@@ -15,6 +16,12 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Task {
+    /// Build the bundled standard library and check its sources with Millrace.
+    Stdlib {
+        /// Build the optimised toolchain.
+        #[arg(long)]
+        release: bool,
+    },
     /// Format all Rust sources with rustfmt and the workspace spacing rules.
     Fmt {
         /// Report formatting differences without writing any files.
@@ -29,6 +36,7 @@ fn main() -> ExitCode {
         .expect("xtask is a direct child of the workspace root");
 
     let result = match Cli::parse().task {
+        Task::Stdlib { release } => stdlib::run(root, release),
         Task::Fmt { check } => fmt::run(root, check),
     };
 

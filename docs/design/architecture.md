@@ -1049,8 +1049,25 @@ plan. Creation uses the stochastic crate directly. Occurrence demands
 carry typed draw ports in execution IR and obtain their addressed values
 through the runtime input view. The VM runs the same pure routine for
 sampled and explicit calls. It owns neither a generator nor a catalogue
-of source functions. The embedded [std.random module](../language/examples/random.mr)
+of source functions. The embedded [std.random module](../../stdlib/std/random.mr)
 uses the same declarations, contracts and calls as user code.
+
+#### Bundled standard library
+
+The [frontend build script](../../crates/millrace-frontend/build.rs)
+invokes the host parser, binder and type checker over the [standard library](../../stdlib/README.md).
+Cargo owns invalidation. The resulting lossless green blocks and typed
+routine bodies are internal to that build. Source packages remain source
+and cannot supply compiler caches. The frontend shares green blocks and
+attaches an image only to its matching embedded document.
+
+The binder links a reachable body by its qualified declaration identity.
+Its local callee indices and statement spans are relocated to the current
+specialisation table and source revision. The type checker validates
+the assembled program before lowering. User sources, edited documents,
+module dependencies and generic instantiations retain normal workspace
+binding. The [repository task](../xtask.md#build-and-check-the-standard-library)
+delegates to Cargo and the ordinary CLI. No product crate links xtask.
 
 ### Implemented components
 
@@ -1147,7 +1164,7 @@ consumer or dependency constraint before splitting another crate.
 Symbols own nominal declarations, generic parameters, canonical unit maps,
 scalar domains, shapes and ordered axes. Type checking owns compatibility,
 substitutions, constructor obligations and residual shape checks.
-Source and library declarations give [finance](../language/examples/finance.mr)
+Source and library declarations give [finance](../../stdlib/std/finance.mr)
 its vocabulary. Do not extend the fixed prototype operator table for
 each industry. Preserve runtime authority checks for opaque accounts.
 

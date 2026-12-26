@@ -124,7 +124,7 @@ contracts on every activation. A pure output demand has no payload.
 A posting must supply each of `from`, `to` and `amount` exactly once in
 any order. Reject all other labels. Evaluate arguments in written order.
 Accounts must be distinct live `Account<C>` values of the same currency
-from [std.finance](examples/finance.mr), subject to T3.
+from [std.finance](../../stdlib/std/finance.mr), subject to T3.
 The amount must be `Money<C>` in its exact default domain, positive and
 an integral number of minor units. Check authority, applicable constraints
 and ledger revision before settlement. An invalid proposal fails the

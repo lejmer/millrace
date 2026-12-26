@@ -40,7 +40,14 @@ pub(super) fn execute(
             Command::Check { files, presentation } => {
                 let total = files.len();
 
-                load(w, files)?;
+                super::load_with_progress(w, files, |i, file| {
+                    if i > 0 && presentation.verbose > 0 {
+                        progress.phase(&mut out, Phase::Compiling, &file.to_string_lossy())?;
+                    }
+
+                    Ok(())
+                })?;
+
                 progress.phase(&mut out, Phase::Checking, &path)?;
 
                 let mut completed = 0;
@@ -49,6 +56,10 @@ pub(super) fn execute(
                     if !w.is_embedded(id) {
                         completed += 1;
                         progress.update(&mut out, Count::Files { completed, total })?;
+
+                        if presentation.verbose > 0 && completed < total {
+                            progress.phase(&mut out, Phase::Checking, &files[completed].to_string_lossy())?;
+                        }
                     }
 
                     Ok(())

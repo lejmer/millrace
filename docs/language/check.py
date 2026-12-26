@@ -16,6 +16,11 @@ CONTEXTUAL = {
 META = re.compile(r'\s*("(?:\\.|[^"\\])*"|\? \[[^\n]*?\] \?|[a-z][a-z-]*|[=;|(){}\[\]])')
 
 
+def program_sources():
+    paths = [*(HERE / "examples").glob("*.mr"), *(HERE.parents[1] / "stdlib/std").glob("*.mr")]
+    return sorted(paths, key=lambda p: (p.name, p.parent.name))
+
+
 def require(ok, message):
     if not ok:
         raise ValueError(message)
@@ -223,7 +228,7 @@ def check():
     require(tokenize("A'==B")[1:3] == [("symbol", "'"), ("symbol", "==")],
             "Transpose consumed equality")
     tested = set()
-    for path in sorted((HERE / "examples").glob("*.mr")):
+    for path in program_sources():
         source = path.read_bytes().decode("utf-8")
         ok, visited = accepts(source)
         require(ok, f"Rejected program {path.name}")

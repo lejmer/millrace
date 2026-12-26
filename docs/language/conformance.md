@@ -103,7 +103,7 @@ its nested call. A resource failure cannot count as a successful cap.
 
 ## Declarations and modules
 
-The [finance interface](examples/finance.mr), [declarations](examples/declarations.mr)
+The [finance interface](../../stdlib/std/finance.mr), [declarations](examples/declarations.mr)
 and [portfolio](examples/portfolio.mr) form an import graph. The library
 pins its opaque provider. Declare each module once in the test manifest.
 The declarations program produces EUR 100, a checked interval and a

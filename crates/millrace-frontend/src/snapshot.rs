@@ -1,3 +1,5 @@
+mod library;
+
 use millrace_base::{Cancellation, Cancelled, Directory};
 use millrace_compilation::Query;
 use millrace_parser::{Parsed, reparse};
@@ -19,7 +21,7 @@ pub struct Workspace {
 }
 
 struct Document {
-    embedded: bool,
+    library: Option<&'static library::Library>,
     source: SourceSnapshot,
     parsed: Query<Parsed>,
     base: std::sync::Mutex<Option<Arc<Parsed>>>,
@@ -39,7 +41,15 @@ impl Workspace {
                 }
             }
 
-            millrace_binder::Index::build(trees, stop)
+            let mut index = millrace_binder::Index::build(trees, stop)?;
+
+            for (file, doc) in self.files.iter() {
+                if let Some(library) = doc.library.filter(|m| m.checked) {
+                    index.attach_library(file, &library.compiled);
+                }
+            }
+
+            Ok(index)
         })
     }
 
@@ -48,10 +58,14 @@ impl Workspace {
     }
 
     pub fn update(&self, source: SourceSnapshot) -> Result<Self, SourceError> {
-        self.insert_document(source, false)
+        self.insert_document(source, None)
     }
 
-    fn insert_document(&self, source: SourceSnapshot, embedded: bool) -> Result<Self, SourceError> {
+    fn insert_document(
+        &self,
+        source: SourceSnapshot,
+        library: Option<&'static library::Library>,
+    ) -> Result<Self, SourceError> {
         let id = source.revision().file;
         let old = self.files.get(id);
 
@@ -72,7 +86,7 @@ impl Workspace {
         next.files.insert(
             id,
             Arc::new(Document {
-                embedded,
+                library,
                 source,
                 parsed: Query::default(),
                 models: Default::default(),
@@ -107,11 +121,14 @@ impl Workspace {
 
     /// Authored documents for progress and inspection. Explicit standard modules still count.
     pub fn authored_files(&self) -> impl Iterator<Item = (u32, &SourceSnapshot)> {
-        self.files.iter().filter(|(_, doc)| !doc.embedded).map(|(i, f)| (i, &f.source))
+        self.files
+            .iter()
+            .filter(|(_, doc)| doc.library.is_none())
+            .map(|(i, f)| (i, &f.source))
     }
 
     pub fn is_embedded(&self, file: u32) -> bool {
-        self.files.get(file).is_some_and(|doc| doc.embedded)
+        self.files.get(file).is_some_and(|doc| doc.library.is_some())
     }
 
     pub fn parse(&self, id: u32, c: &dyn Cancellation) -> Result<Option<Arc<Parsed>>, Cancelled> {
@@ -119,6 +136,10 @@ impl Workspace {
             .get(id)
             .map(|d| {
                 d.parsed.get(c, |stop| {
+                    if let Some(parsed) = d.library.and_then(|m| m.parsed(d.source.clone())) {
+                        return Ok(parsed);
+                    }
+
                     let mut base = d.base.lock().unwrap();
                     let parsed = reparse(d.source.clone(), base.as_deref(), stop)?;
 
@@ -148,59 +169,6 @@ struct ModelQuery {
 }
 
 impl Workspace {
-    pub fn standard() -> Self {
-        Self::default().with_standard_library(0).expect("fresh workspace")
-    }
-
-    /// Prefer the explicitly supplied standard module when present.
-    pub fn with_standard_library(&self, file: u32) -> Result<Self, SourceError> {
-        let modules = [
-            ("finance", include_str!("../../../docs/language/examples/finance.mr")),
-            ("random", include_str!("../../../docs/language/examples/random.mr")),
-        ];
-
-        let mut present = modules.map(|_| false);
-
-        for (id, _) in self.files() {
-            let syntax = self.parse(id, &|| false).unwrap().unwrap();
-
-            if let Some(path) = syntax.tree.roots().next().and_then(|n| n.child(millrace_syntax::Kind::Path)) {
-                for (i, (name, _)) in modules.iter().enumerate() {
-                    present[i] |= path.significant().map(|t| t.text()).eq(["std", ".", name]);
-                }
-            }
-        }
-
-        let mut result = self.clone();
-
-        for (offset, (name, text)) in modules.into_iter().enumerate() {
-            if present[offset] {
-                continue;
-            }
-
-            let first = file.wrapping_sub(offset as u32);
-            let mut slot = first;
-
-            while result.source(slot).is_some() {
-                slot = slot.wrapping_sub(1);
-
-                if slot == first {
-                    return Err(SourceError::TooLarge);
-                }
-            }
-
-            let source = SourceSnapshot::new(
-                millrace_source::SourceRevision { file: slot, revision: 0 },
-                format!("millrace:std.{name}"),
-                text,
-            )?;
-
-            result = result.insert_document(source, true)?;
-        }
-
-        Ok(result)
-    }
-
     pub fn model(&self, module: &str, name: &str, c: &dyn Cancellation) -> Result<Option<Arc<ModelResult>>, Cancelled> {
         let index = self.index(c)?;
 
@@ -294,6 +262,10 @@ impl Workspace {
         if errors.is_empty()
             && let Some(module) = index.module_for(file)
         {
+            if index.precompiled(module) {
+                return Ok(DiagnosticBag::default());
+            }
+
             if let Some(result) = self.procedures(module, c)? {
                 match &*result {
                     Ok(checked) => {

@@ -453,3 +453,47 @@ expt Run {
         assert!(!machine.contains('…') && machine.contains("total_portfolio_at_cutoff"));
     }
 }
+
+#[test]
+fn verbose_check_reports_each_standard_module_in_order() {
+    let output = Command::new(env!("CARGO_BIN_EXE_millrace"))
+        .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+        .args([
+            "check",
+            "--locale",
+            "en",
+            "--color",
+            "never",
+            "--progress",
+            "always",
+            "-v",
+            "stdlib/std/finance.mr",
+            "stdlib/std/random.mr",
+        ])
+        .output()
+        .unwrap();
+
+    let progress = String::from_utf8(output.stderr).unwrap();
+    let report = String::from_utf8(output.stdout).unwrap();
+
+    assert!(output.status.success(), "{progress}");
+
+    let files: Vec<_> = progress
+        .lines()
+        .filter(|s| s.ends_with(".mr"))
+        .map(|s| s.split_whitespace().collect::<Vec<_>>())
+        .collect();
+
+    assert_eq!(
+        files,
+        [
+            ["Compiling", "stdlib/std/finance.mr"],
+            ["Compiling", "stdlib/std/random.mr"],
+            ["Checking", "stdlib/std/finance.mr"],
+            ["Checking", "stdlib/std/random.mr"],
+        ]
+    );
+
+    assert!(report.contains("std.finance") && report.contains("std.random"));
+    assert!(!report.contains("Compiling"));
+}

@@ -9,6 +9,6 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-serde.workspace = true
+serde = { workspace = true, features = ["rc"] }
 millrace-core.workspace = true
 smallvec = { version = "1.15", features = ["serde"] }

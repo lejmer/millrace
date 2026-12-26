@@ -3,7 +3,7 @@ use crate::{Fault, Number as N, Rational as Q};
 use millrace_symbols::Domain as D;
 use std::sync::Arc;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Shape {
     Column(usize),
     Row(usize),

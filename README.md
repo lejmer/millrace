@@ -36,6 +36,7 @@ or [follow the order through settlement](examples/README.md#follow-the-funds-ord
 
 - [Worked examples](examples/README.md) for studies, simulations, data export, and the editor
 - [Language guide](docs/design/syntax.md), [sample programs](docs/language/examples), and [Edition 1 specification](docs/language/README.md)
+- [Standard library](stdlib/README.md) and [build instructions](docs/xtask.md#build-and-check-the-standard-library)
 - [Command-line guide](docs/design/cli.md) and [language server](docs/design/frontend.md#implemented-interfaces)
 - [Rust examples](crates/millrace/examples) and [Python client](docs/design/host.md)
 - [Implementation status](docs/implementation.md#milestones) and [roadmap](docs/roadmap.md)
@@ -45,6 +46,7 @@ or [follow the order through settlement](examples/README.md#follow-the-funds-ord
 Run the workspace tests and check formatting from the repository root.
 
 ```sh
+cargo xtask stdlib
 cargo test --locked --workspace
 cargo xtask fmt --check
 ```

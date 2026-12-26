@@ -1,5 +1,5 @@
 """Reproduce the Rust parser's production mutation index from the published EBNF."""
-from check import HERE, accepts, syntax, tokenize, require, lex, pattern
+from check import HERE, accepts, syntax, tokenize, require, lex, pattern, program_sources
 import re
 import sys
 
@@ -24,7 +24,7 @@ def lexical():
 def cases():
     covered = {}
     seen = set()
-    for path in sorted((HERE / "examples").glob("*.mr")):
+    for path in program_sources():
         source = path.read_text(encoding="utf-8")
         witnesses = {}
         require(accepts(source, witnesses=witnesses)[0], path.name)
@@ -34,15 +34,16 @@ def cases():
                 continue
             for start, end in spans:
                 pos = next((i for i in range(start, end)
-                            if (path.name, i) not in seen), None)
+                            if (path, i) not in seen), None)
                 if pos is None:
                     continue
                 replacement = ")" if tokens[pos] == ";" else ";"
                 mutant = " ".join(tokens[:pos] + [replacement] + tokens[pos+1:])
                 if accepts(mutant)[0]:
                     continue
-                covered[rule] = f"{rule} {path.name} {pos} {tokens[pos]} {replacement}\n"
-                seen.add((path.name, pos))
+                relative = path.relative_to(HERE.parents[1]).as_posix()
+                covered[rule] = f"{rule} {relative} {pos} {tokens[pos]} {replacement}\n"
+                seen.add((path, pos))
                 break
     require(covered.keys() == syntax.keys(), f"Missing {syntax.keys() - covered.keys()}")
     return "".join(covered[k] for k in sorted(covered))

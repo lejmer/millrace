@@ -4,8 +4,11 @@ mod boundary;
 mod call;
 mod expression;
 mod inference;
+mod library;
 pub(crate) mod model;
 mod sampling;
+
+pub use library::CompiledModule;
 
 pub use model::activation::{bind_activation, endpoints};
 pub use model::creation::{bind_actor, bind_population};
@@ -160,6 +163,26 @@ impl<'a> World<'a> {
     }
 }
 
+/// All concrete procedures that require checking when compiling a module.
+pub fn module_roots(index: &Index, module: &str) -> Vec<Symbol> {
+    let mut roots = vec![];
+
+    for id in index.modules[module].visible.values().filter(|s| &*s.module == module) {
+        let Some(n) = index.node(id) else {
+            continue;
+        };
+
+        if matches!(n.kind(), K::Constant | K::Predicate | K::Function) && n.child(K::GenericList).is_none() {
+            roots.push(id.clone())
+        }
+    }
+
+    roots.sort_unstable();
+    roots.dedup();
+
+    roots
+}
+
 pub fn bind_routines(index: &Index, roots: &[Symbol]) -> Checked<Routines> {
     let mut world = World::new(index, 0);
     let mut ir = Routines::default();
@@ -239,6 +262,13 @@ fn finish_world(mut world: World<'_>, mut ir: Routines) -> Checked<Routines> {
         world.current = Some(current);
 
         let inst = world.entries[current].clone();
+
+        if let Some(compiled) = world.types.index.library.get(inst.symbol.module.as_ref()).copied()
+            && let Some(f) = compiled.link(&mut world, &inst)?
+        {
+            ir.entries.push(f);
+            continue;
+        }
 
         let T::Callable(parameters, out) = &inst.signature else {
             unreachable!()

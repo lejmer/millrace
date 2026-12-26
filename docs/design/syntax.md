@@ -192,7 +192,7 @@ delivery type. See [T1–T4](../language/types.md).
 | `SharesPerLot<EquityB>`, `CostPerLot<SEK, EquityB>` | The conversion between lots and shares and the monetary cost of a lot |
 | `[real]`, `func(pos x: real) -> real` | Sequence and callable types for algorithms |
 
-The [standard finance module](../language/examples/finance.mr) defines
+The [standard finance module](../../stdlib/std/finance.mr) defines
 the economic vocabulary. User modules can declare their own.
 
 ```text

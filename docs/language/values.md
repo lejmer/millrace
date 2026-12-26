@@ -100,7 +100,7 @@ stops evaluation. Each operand occurrence is a distinct use even if it
 references shared work.
 
 **Units.** Use [Q1](quantities.md#q1-dimensions-and-normal-forms) for
-all products and quotients. The [finance declarations](examples/finance.mr)
+all products and quotients. The [finance declarations](../../stdlib/std/finance.mr)
 are examples of this general rule. Scalar complex arithmetic is defined
 by V4 and V6.
 

@@ -4,19 +4,22 @@ use millrace_source::SourceSpan;
 use millrace_symbols::{Domain, Type};
 use std::sync::Arc;
 
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 pub enum Data {
     Bool(bool),
     Num(Number),
-    Array(Array),
     List(Arc<[Data]>),
     Record(Arc<[Data]>),
     Callable(usize),
+    // Source arrays lower to Operation::Array. Keep VM-only variants after
+    // serializable ones so binary variant indices remain contiguous.
+    #[serde(skip)]
+    Array(Array),
 }
 
 pub type Slot = usize;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Builtin {
     Add,
     Sub,
@@ -94,7 +97,7 @@ impl Builtin {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 pub enum Operation {
     Literal(Data),
     Copy(Slot),
@@ -113,7 +116,7 @@ pub enum Operation {
     Field(Slot, usize),
 }
 
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 pub enum Action {
     Set(Slot, Operation),
     Assert(Slot, bool),
@@ -132,13 +135,13 @@ pub enum Action {
     },
 }
 
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 pub struct Statement {
     pub site: SourceSpan,
     pub action: Action,
 }
 
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 pub struct Routine {
     /// A source procedure consumes call depth and work. A shared definition does not.
     pub callable: bool,

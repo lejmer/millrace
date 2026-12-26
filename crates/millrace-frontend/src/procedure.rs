@@ -83,21 +83,7 @@ fn run(ir: &Routines, site: SourceSpan) -> Result<Evaluation, Issue> {
 fn check(index: &Index, module: &str) -> Procedures {
     let tree = index.tree(module).expect("indexed module");
     let site = tree.roots().next().unwrap().span();
-    let mut roots = vec![];
-
-    for id in index.modules[module].visible.values().filter(|s| &*s.module == module) {
-        let Some(n) = index.node(id) else {
-            continue;
-        };
-
-        if matches!(n.kind(), K::Constant | K::Predicate | K::Function) && n.child(K::GenericList).is_none() {
-            roots.push(id.clone())
-        }
-    }
-
-    roots.sort_unstable();
-    roots.dedup();
-
+    let roots = millrace_binder::routine::module_roots(index, module);
     let ir = bind_routines(index, &roots)?;
     let mut constants = vec![];
 
