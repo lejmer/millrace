@@ -27,7 +27,9 @@ impl Span {
 
 #[derive(Default, Debug, PartialEq, Serialize, Deserialize)]
 pub(super) struct Log {
+    #[serde(deserialize_with = "super::decode::bulk")]
     spans: Vec<Span>,
+    #[serde(deserialize_with = "super::decode::bulk")]
     outcomes: Vec<Outcome>,
 }
 

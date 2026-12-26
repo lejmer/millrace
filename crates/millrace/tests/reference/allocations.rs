@@ -4,6 +4,9 @@ mod adapter;
 mod cases;
 #[path = "../../examples/rebalance/fund.rs"]
 mod fund;
+#[allow(dead_code)]
+#[path = "../../examples/rebalance/kernels.rs"]
+mod kernels;
 
 use std::alloc::System;
 use std::hint::black_box;
@@ -60,7 +63,11 @@ fn measure_workers() {
 
         let batch = |selection| BatchInputs { instances: &p.ids, columns: &columns, selection };
 
-        for (name, backend) in ["scalar", "vm"].into_iter().zip(backends()) {
+        for (name, backend) in ["scalar", "vm", "native"].into_iter().zip(
+            backends()
+                .into_iter()
+                .chain([&kernels::fund::BACKEND as &dyn millrace::Backend]),
+        ) {
             let mut out = Results::new(width);
             let lifetime = Region::new(ALLOCATOR);
 
@@ -153,7 +160,11 @@ fn measure_activations() {
 
     let plan = fund_plan();
 
-    for (name, backend) in ["scalar", "vm"].into_iter().zip(backends()) {
+    for (name, backend) in ["scalar", "vm", "native"].into_iter().zip(
+        backends()
+            .into_iter()
+            .chain([&kernels::fund::BACKEND as &dyn millrace::Backend]),
+    ) {
         for width in [64, 256] {
             let model = PreparedModel::prepare(&plan, backend, target(width)).unwrap();
             let count = width * 4 + 1;

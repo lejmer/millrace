@@ -457,7 +457,10 @@ fn checkpoint_replays_ordered_evidence_then_restores_edited_working_inputs() {
         (run.checkpoint(), decision)
     };
 
-    for backend in backends() {
+    for backend in backends()
+        .into_iter()
+        .chain([&super::kernels::fund::BACKEND as &dyn millrace::Backend])
+    {
         let prepared = PreparedModel::prepare(&plan, backend, target(7)).unwrap();
 
         let binding = NumericalBinding {

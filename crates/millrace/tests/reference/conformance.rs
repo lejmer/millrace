@@ -22,7 +22,10 @@ fn check_partitions(p: &Population, expected: &[Expected]) {
     let rows: Vec<_> = (0..p.ids.len()).rev().chain([3, 3]).collect();
 
     for width in widths() {
-        for backend in backends() {
+        for backend in backends()
+            .into_iter()
+            .chain([&super::kernels::fund::BACKEND as &dyn millrace::Backend])
+        {
             let model = millrace::PreparedModel::prepare(&plan, backend, target(width)).unwrap();
             let mut run = p.clone().start(&model, rows.len());
 
@@ -190,7 +193,10 @@ fn first_selected_failure_preserves_instance_root_and_authored_premises() {
     };
 
     for width in widths() {
-        for backend in backends() {
+        for backend in backends()
+            .into_iter()
+            .chain([&super::kernels::fund::BACKEND as &dyn millrace::Backend])
+        {
             let program = backend.prepare(&plan, target(width)).unwrap();
             let mut worker = program.create_worker();
             let mut out = Results::new(width);

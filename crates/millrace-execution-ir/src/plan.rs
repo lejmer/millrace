@@ -4,7 +4,7 @@ use millrace_symbols::{
     AssumptionRef, BindingSource, InputBinding, InputDomainError, QuantityType, ScalarValue, ValueType,
 };
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct PlanInputSlot(pub usize);
 
 impl PlanInputSlot {
@@ -13,7 +13,7 @@ impl PlanInputSlot {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct PlanStepId(pub usize);
 
 impl PlanStepId {
@@ -22,7 +22,7 @@ impl PlanStepId {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum PlanOperand {
     Input(PlanInputSlot),
     Result(PlanStepId),
@@ -37,7 +37,7 @@ pub struct PlanInput {
 
 /// A dependency graph, not an eager instruction stream. Begin at each
 /// output. Branches demand the guard and only the selected arm per lane.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum PlanOperation {
     Zero(QuantityType),
     One,
@@ -266,7 +266,7 @@ pub struct ReadPlan {
     pub account: Option<crate::AccountSlot>,
 }
 
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CheckPlan {
     pub reader: millrace_core::InstanceId,
     pub inbox: millrace_core::InboxId,

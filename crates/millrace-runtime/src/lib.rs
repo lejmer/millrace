@@ -2,6 +2,8 @@
 
 mod activation;
 mod model;
+pub mod parallel;
+pub mod partitions;
 mod queue;
 mod replay;
 mod settlement;

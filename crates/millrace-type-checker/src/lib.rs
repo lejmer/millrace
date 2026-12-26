@@ -2,6 +2,10 @@
 
 mod advance;
 mod binary;
+mod scalar_plan;
+
+pub use scalar_plan::check_scalar_steps;
+
 mod check;
 mod constraint;
 mod ledger;

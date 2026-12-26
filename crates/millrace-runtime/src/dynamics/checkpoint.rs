@@ -1,5 +1,5 @@
 //! Exact replay on the same arithmetic target. The manifest is supplied independently.
-use super::{Batch, Queue, Run, Snapshot, Solver};
+use super::{Batch, Run, Snapshot, Solver, decode::Pending};
 use bincode::Options;
 use millrace_diagnostics::dynamics::{Failure, Fault};
 use millrace_execution_ir::dynamics::DynamicPlan;
@@ -23,18 +23,36 @@ pub(super) fn trim_log<T>(log: &mut Vec<T>) {
 
 impl<'a> Run<'a> {
     pub fn checkpoint(&self) -> Result<Vec<u8>, Fault> {
+        self.checkpoint_bounded(usize::MAX)
+    }
+
+    pub(crate) fn checkpoint_bounded(&self, limit: usize) -> Result<Vec<u8>, Fault> {
         let mut pending: Vec<_> = self.queue.pending().collect();
 
         pending.sort_unstable_by_key(|e| (e.at, e.id));
 
-        let mut bytes = Vec::new();
+        let contents = (&self.data, pending);
+
+        let size = bincode::DefaultOptions::new()
+            .with_limit(LIMIT)
+            .serialized_size(&contents)
+            .map_err(|_| Fault::Checkpoint)?;
+
+        if size > LIMIT {
+            return Err(Fault::Checkpoint);
+        }
+
+        if size as usize + 72 > limit {
+            return Err(Fault::Exhausted);
+        }
+
+        let mut bytes = Vec::with_capacity(size as usize + 72);
 
         bytes.extend_from_slice(MAGIC);
         bytes.extend_from_slice(&self.plan.digest);
 
         bincode::DefaultOptions::new()
-            .with_limit(LIMIT)
-            .serialize_into(&mut bytes, &(&self.data, pending))
+            .serialize_into(&mut bytes, &contents)
             .map_err(|_| Fault::Checkpoint)?;
 
         let checksum = Sha256::digest(&bytes);
@@ -63,7 +81,7 @@ impl<'a> Run<'a> {
             return Err(Fault::Revision.into());
         }
 
-        let (mut data, pending): (Snapshot, Vec<Delivery>) = bincode::DefaultOptions::new()
+        let (mut data, Pending(queue)): (Snapshot, Pending) = bincode::DefaultOptions::new()
             .with_limit(LIMIT)
             .reject_trailing_bytes()
             .deserialize(&body[40..])
@@ -103,8 +121,8 @@ impl<'a> Run<'a> {
             })
         };
 
-        if pending
-            .iter()
+        if queue
+            .pending()
             .any(|e| !valid(e) || e.at.tick < data.tick || Some(e.at) <= data.last)
         {
             return Err(Fault::Checkpoint.into());
@@ -145,7 +163,7 @@ impl<'a> Run<'a> {
         Ok(Self {
             plan,
             data,
-            queue: Queue::from_events(pending)?,
+            queue,
             batch: Batch::default(),
             solver,
             due: Vec::new(),

@@ -26,6 +26,9 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
+pub use millrace_native as native;
+pub use millrace_runtime::{parallel, partitions};
+
 mod research;
 
 pub use millrace_accounting::{

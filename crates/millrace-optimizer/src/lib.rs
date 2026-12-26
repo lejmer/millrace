@@ -1,4 +1,5 @@
 //! Portable plan analysis. Verification is separate from semantic research.
+pub mod passes;
 mod proposal;
 mod rewrite;
 

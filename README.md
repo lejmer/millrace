@@ -134,6 +134,20 @@ windows, equation units and independent process steps. Regenerate older
 checkpoints with the updated manifests. See the [measurements](docs/benchmarks/m65.md)
 for the costs of full history and selected observation.
 
+## Compare execution paths
+
+```sh
+cargo run --locked --release -p millrace --example scaling
+cargo run --locked --release -p millrace --example distributed
+```
+
+The first example compares the fund decisions across the portable VM,
+linked Rust kernels, optimised plans and parallel workers. The second
+starts separate worker processes, checkpoints two stochastic replicas
+and checks their settlement against serial execution. See the
+[execution guide](docs/design/scaling.md) for the trust and replay
+requirements and the [release measurements](docs/benchmarks/m9.md).
+
 ## Documentation
 
 - [Language guide](docs/design/syntax.md) and [example programs](docs/language/examples)

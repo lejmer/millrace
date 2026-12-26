@@ -4,6 +4,7 @@ use millrace_execution_ir::procedure::ProcedurePlan;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Instruction {
     Eval(u32),
+    Invariant(u32),
     Assert(u32),
     Return(u32),
     Unless(u32, u32),
