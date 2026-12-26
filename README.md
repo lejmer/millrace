@@ -166,7 +166,9 @@ changes. Playback speed affects the display only.
 
 The [host guide](docs/design/host.md) covers the Python and Rust clients,
 `millrace host`, `millrace compare`, participant permissions, persistent
-recovery and the editor protocol.
+recovery, retry IDs, run release and the editor protocol. The
+[host measurements](docs/benchmarks/m10-followup.md) cover observation,
+participant lookup and explanation latency.
 
 ## Documentation
 

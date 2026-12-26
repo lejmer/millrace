@@ -76,7 +76,7 @@ python clients/python/studio.py --source examples/research/credit.mr --research 
 
 ## Transport and trust boundary
 
-`millrace host [--store PATH] [--lag N] [--audit-bytes N]` serves one
+`millrace host [--store PATH] [--lag N] [--audit-bytes N] [--memory-bytes N]` serves one
 trusted parent over private stdin/stdout pipes. There is no network listener.
 Each frame is one UTF-8 JSON object followed by LF. Send one request and
 consume its reply before sending another. The first line is an owner grant
@@ -86,7 +86,7 @@ illustrates a request with a placeholder key and its response.
 
 ```json
 {"v":1,"session":1,"key":"<secret>","command":{"op":"list"}}
-{"v":1,"ok":{"head":0,"runs":[],"checkpoints":[],"audit":0}}
+{"v":1,"ok":{"head":0,"runs":[],"checkpoints":[],"audit":0,"memory":{"reserved":0,"limit":1073741824}}}
 ```
 
 A failure has `v` and `error` instead, with a machine-readable `code` and
@@ -109,6 +109,7 @@ no authority. A `target` always contains both `revision` and `run`.
 | Owner command | Effect |
 | --- | --- |
 | `list` | Read current source head, runs, saved IDs with origins and audit length |
+| `recovery_stats` | Read the number of controls covered by verified images during this restart |
 | `grant(target, actor)` | An actor index creates participant access. Explicit null creates read-only research access to this run and revision |
 | `revoke(session)` | Invalidate a delegated grant and its cursor immediately |
 | `audit(offset)` | Read one accepted command with its ordinal and total count |
@@ -128,6 +129,7 @@ data cannot be recalled.
 | Command | Result |
 | --- | --- |
 | `build(base, files, manifest?)` | Whole workspace of ordered `{uri,text}` documents, entry first. Return revision, module, diagnostics and optional dynamic plan digest |
+| `refactor(base, files, moves, manifest?)` | Compile replacement documents with explicit old-to-new element paths and preserve their identities |
 | `edit(base, element, text)` | Replace one named declaration, including its keyword and terminator, and retain its qualified identity |
 | `inspect(revision)` | Source files, declaration hierarchy, named ports and types, premises, dependency edges, diagnostics, optional manifest and lowered actor and route identities |
 | `source(revision, file)` | Historical URI, source version and text |
@@ -139,8 +141,16 @@ data cannot be recalled.
 
 Use base zero initially and the current head thereafter. A stale base,
 invalid model, failed manifest or lost identity publishes no revision.
-Use a full build for renames. An element path combines its module, owner
-and role/name pairs. File versions may predate the workspace revision
+An element path combines its module, owner and role/name pairs. Use the
+current `id` for navigation and edits. The separate `identity` field
+tracks continuity across edits and explicit moves. For example, pass
+`{"alpha/constant/x":"beta/constant/y"}` as `moves` with the new files.
+Both endpoints must exist, be unique and have the same declaration role.
+Unmapped children follow a moved parent when their local paths still
+match. Explicit child mappings take precedence. Ambiguous paths and
+collisions fail the whole command. A new `build` starts path identities
+afresh. Continuity records author intent and does not imply equivalence.
+File versions may predate the workspace revision
 when an edit shares unchanged files. The manifest uses the same Job as
 `simulate`, including [network](../../examples/dynamics/network.json) and
 [market](../../examples/markets/fund.json) inputs. Rust builders can submit
@@ -167,12 +177,30 @@ frames as `millrace/host` parameters. Explicitly build the documents to
 pin for research. Normal text document changes and closing a file leave
 the study snapshots intact.
 
+The editor queues host work on its bounded worker. Use
+`$/cancelRequest` with the request ID. The private pipe supports one
+exception to the request/reply sequence. Supply a fresh secret of 64
+hexadecimal characters in the optional envelope field `cancel_key`.
+While awaiting a read, send a line containing only
+`{"cancel":"<same secret>"}`. This notification has no reply.
+Cancellation is cooperative. Studies check the evaluation token, run
+comparisons check between pages and replay checks between transitions.
+A computation already inside a single kernel or image validation can
+finish before cancellation takes effect. Read clients must handle either
+a completed response or `cancelled`. Admitted, audited commands retain
+their ordinary publication and acknowledgement rules.
+
+The Tk editor serialises requests on one background worker. **Cancel read**
+stops playback and discards late results. Only the Tk thread updates
+widgets. Long JSON previews are clipped. Export uses the complete result.
+
 ## Control and evidence
 
 | Command | Effect |
 | --- | --- |
 | `start(revision)` | Prepare the VM on first use and return a target and initial status |
 | `control(target, version, action)` | Admit one action at the current run version, then return updated status |
+| `release(target, version)` | Retire the live run and its grants. Preserve its source, audit history and any saved branch points |
 | `checkpoint(target, version)` | Save an immutable branch point and return its ID, engine image length and SHA-256 digest |
 | `branch(target, checkpoint)` | Restore the saved target into a separate paused run at version zero, including any scheduled edit |
 | `snapshot(target)` | Get a fresh authorised view and cursor at position zero |
@@ -213,34 +241,62 @@ a new snapshot. After a lost reply or invalid cursor also resynchronise.
 Read retained history separately in pages of 256. Select full retention
 when every decision must remain inspectable.
 
-An explanation replays the accepted lineage on fresh economic state and
-checks the trace prefix and selected market record before releasing an
-activation. `layout` maps input slices to named boundaries. The catalogue
+To explain a kernel call the host walks the accepted lineage backwards
+to a verified checkpoint ending before the record, or to the beginning.
+`replayed_from` gives the first trace offset replayed. A sibling image
+cannot stand in for the selected run. The host checks the replayed
+records through the selected event and its market payload before
+releasing the activation. `layout` maps input slices to named boundaries. The catalogue
 lists declared premises. `referenced_premises` identifies direct references
 from the enclosing declaration and selected outputs. Neither set is a
 minimal support proof. The first difference compares retained outcomes.
 Final summaries separately compare clocks, sequence, balances, state,
-pending count, evidence, changes and trades. Neither comparison substitutes
-for an engine checkpoint digest.
+pending count, evidence, changes and trades. Summary arrays preview the
+first 256 entries. Use `balance_count`, `state_count`, `change_count`
+and `trade_count` for full lengths. The summary `digest` covers the
+four complete arrays. Neither comparison substitutes for an engine
+checkpoint digest.
 
 ## Recovery and capacity
 
-Outcome-changing commands, including builds, checkpoints and forks,
-reserve mandatory audit capacity before mutation. The default 64 MiB
-budget charges canonical command bytes plus 68 bytes per record. On
-`audit_full` reads remain available. Restart with a larger budget for a
-durable store. A viewer has no producer queue and cannot consume audit
-capacity by polling. The owner must manage the run's own retention policy.
+Audited commands reserve capacity before mutation. The default 64 MiB
+budget charges canonical command bytes and 68 bytes of framing in memory
+or in a legacy store. New stores charge 80 bytes of framing and the size
+of any embedded image. On `audit_full` reads remain available. Restart
+with a larger audit budget for a durable store.
 
-With `--store`, an exclusive file starts with `MRLOG001`. Each record
-contains a little-endian u32 length, UTF-8 command, 32-byte result digest
-and 32-byte chained SHA-256 checksum. Sync precedes acknowledgement.
-Storage failure fences the host. Restart with the same executable and
-store to rebuild revisions, actions, checkpoints and runs. A bad record,
-torn tail, incompatible replay or larger-than-budget history fails closed.
-After restart, obtain fresh grants and snapshots. Consult `list` and
-`audit` before retrying an unacknowledged change. Without a file, state
-lasts only for the lifetime of the host.
+For safe retransmission choose an application-unique `retry` string
+of 1–128 UTF-8 bytes before sending an audited command. Use it on the
+envelope, outside `command`. An identical canonical command returns its
+original reply, including the original version, even after restart.
+Reusing the ID with different arguments fails with `retry_conflict`.
+IDs appear in the owner's audit view. Keep secrets out of them. Without
+an ID, inspect the audit before retrying an uncertain change.
+
+```python
+start = owner.call("start", revision=1, retry="experiment-28/control-1")
+run = owner.attach(start["target"])
+```
+
+With `--store`, the file is exclusively locked. Version `MRLOG002`
+records a little-endian u32 length, UTF-8 command (or retry ID and command
+as a pair), 32-byte result digest, u64 charged history growth, u32 image
+length, optional economic image and 32-byte chained SHA-256 checksum.
+Legacy `MRLOG001` omits growth, image length and image and keeps that
+layout on append. Sync precedes acknowledgement. Storage failure fences
+the host. Without a file, state lasts for one process.
+
+Recovery verifies the complete chain and rebuilds source and lineage.
+A checkpoint with no continuation or scheduled edit can carry an image
+when it fits the remaining log. The runtime validates it against the
+plan. The host checks the checkpoint reply against its recorded digest.
+Covered controls reconstruct versions and ancestry without executing
+their economic transitions. Controls with retry IDs require their
+original results, so replay includes the prefix needed to recover them.
+Uncovered commands replay with result checks. Restart with the same
+executable and sufficient budgets. A bad record, torn tail, incompatible
+replay or over-budget history fails closed. Obtain fresh grants and
+snapshots after restart.
 
 Keep the store private. It contains model inputs and no session keys.
 Checksums detect accidental corruption. A trusted storage owner must
@@ -252,6 +308,19 @@ unterminated pipe frames close the transport. Each build accepts up to
 256 documents. A host admits 256 revisions, 16 revisions with executors,
 128 runs, 256 live sessions including the owner and 256 saved images
 totalling at most 256 MiB. A study admits at most one million derivation
-steps. These are admission limits. They do not cap total working memory.
-Whole graph inspection, study evaluation, summary comparison and runtime
-history still depend on the input. See the [review](../reviews/m10.md).
+steps.
+
+The default 1 GiB memory allowance covers estimated reservations. Inspect
+`list.memory` for retained reservations and the limit in bytes. Admission
+prices source, encoded input, prepared execution, history growth, saved
+images and temporary work for compilation, studies, comparisons and
+explanation. The [pricing rules](../../crates/millrace-host/src/budget.rs)
+are scheduling estimates. They cannot bound RSS, allocator slack, all
+nested payloads or compiler caches. A failed reservation returns `memory`.
+A save checks the pending index and encoded image before allocating the
+output and can return `capacity`. A history refusal during execution
+reports exhaustion before commit of that batch. Earlier batches remain
+committed. Release unused runs to reclaim their reservations. The last
+live run of a revision also releases the executor. IDs are never reused.
+Saved images and source remain available until the host is discarded.
+See the [review](../reviews/m10.md).

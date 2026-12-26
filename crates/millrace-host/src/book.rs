@@ -1,27 +1,42 @@
 use crate::{
     Reply, fail,
     model::{Revision, diagnostic},
-    run::{Saved, Worker},
+    run::{Entry, Saved, Worker},
 };
 use millrace_protocol::host::{Command, PAGE, Target};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, sync::Arc};
 
+pub enum Recovery {
+    Execute,
+    Covered(usize),
+    Replay(usize),
+    Image(Vec<u8>),
+}
+
 #[derive(Default)]
 pub struct Book {
+    pub growth: usize,
+    pub(crate) budget: crate::budget::Budget,
     models: Vec<Revision>,
     workers: BTreeMap<u32, Worker>,
     runs: Vec<u32>,
+    dormant: BTreeMap<u32, Vec<Entry>>,
     saved: Vec<(Target, Arc<Saved>)>,
     saved_bytes: usize,
 }
 
 impl Book {
+    pub fn anchor(&self) -> &[u8] {
+        self.saved.last().map_or(&[], |(_, s)| s.anchor())
+    }
+
     pub fn list(&self) -> Value {
         let runs: Vec<_> = self
             .runs
             .iter()
             .enumerate()
+            .filter(|(_, r)| **r != 0)
             .map(|(i, r)| Target { revision: *r, run: i as u64 + 1 })
             .collect();
 
@@ -75,23 +90,50 @@ impl Book {
     fn start(&mut self, revision: u32, image: Option<Arc<Saved>>) -> Reply {
         let sim = self.model(revision)?.simulation.clone().ok_or_else(|| fail("manifest"))?;
 
-        if self.runs.len() >= 128 || self.workers.len() >= 16 && !self.workers.contains_key(&revision) {
+        if self.runs.iter().filter(|&&r| r != 0).count() >= 128
+            || self.workers.len() >= 16 && !self.workers.contains_key(&revision)
+        {
             return Err(fail("capacity"));
         }
 
-        if let std::collections::btree_map::Entry::Vacant(slot) = self.workers.entry(revision) {
-            slot.insert(Worker::spawn(sim)?);
-        }
-
         let run = self.runs.len() as u64 + 1;
-        let status = self.workers[&revision].ask(move |t| t.start(run, image))?;
+
+        let status = if let std::collections::btree_map::Entry::Vacant(slot) = self.workers.entry(revision) {
+            let worker = Worker::spawn(sim)?;
+            let status = worker.ask(move |t| t.start(run, image))?;
+
+            if let Some(history) = self.dormant.remove(&revision) {
+                worker.ask(move |t| {
+                    t.resume_history(history);
+
+                    Ok(())
+                })?;
+            }
+
+            slot.insert(worker);
+
+            status
+        } else {
+            self.workers[&revision].ask(move |t| t.start(run, image))?
+        };
 
         self.runs.push(revision);
 
         Ok(json!({"target":Target{revision,run},"status":status}))
     }
 
-    pub fn apply(&mut self, c: Command) -> Reply {
+    pub(crate) fn active(&self, revision: u32) -> bool {
+        self.workers.contains_key(&revision)
+    }
+
+    pub(crate) fn image_size(&self, id: u64) -> Reply<usize> {
+        self.saved
+            .get(id.wrapping_sub(1) as usize)
+            .map(|(_, s)| s.bytes())
+            .ok_or_else(|| fail("checkpoint"))
+    }
+
+    pub(crate) fn execute(&mut self, c: Command, available: usize, recovery: Recovery) -> Reply {
         use Command::*;
 
         match c {
@@ -99,6 +141,14 @@ impl Book {
                 let id = self.next(base)?;
 
                 self.install(Revision::build(id, files, manifest)?)
+            }
+            Refactor { base, files, manifest, moves } => {
+                let id = self.next(base)?;
+                let mut next = Revision::build(id, files, manifest)?;
+
+                next.inherit(self.model(base)?, &moves)?;
+
+                self.install(next)
             }
             Edit { base, element, text } => {
                 let id = self.next(base)?;
@@ -108,11 +158,41 @@ impl Book {
             }
             Start { revision } => self.start(revision, None),
             Control { target, version, action } => {
+                // Never let extra memory on restart turn a previously refused
+                // batch into a commit. Interventions use transient validation
+                // space only, so they still need the full scratch allowance.
+                let available = match recovery {
+                    Recovery::Covered(growth) | Recovery::Replay(growth) => {
+                        if growth > available {
+                            return Err(fail("memory"));
+                        }
+
+                        if matches!(action, millrace_protocol::host::Action::Intervene { .. }) {
+                            available
+                        } else {
+                            growth
+                        }
+                    }
+                    _ => available,
+                };
+
+                if let Recovery::Covered(growth) = recovery {
+                    self.worker(target)?
+                        .ask(move |t| t.cover(target.run, version, action, available))?;
+
+                    self.budget.grow(target.run, growth);
+
+                    return Ok(Value::Null);
+                }
+
                 let site = self.model(target.revision)?.site;
 
-                let (mut value, issue) = self
+                let (mut value, issue, growth) = self
                     .worker(target)?
-                    .ask(move |t| t.control(target.run, version, action, site))?;
+                    .ask(move |t| t.control(target.run, version, action, site, available))?;
+
+                self.budget.grow(target.run, growth);
+                self.growth = growth;
 
                 if let Some(issue) = issue {
                     let m = self.model(target.revision)?;
@@ -124,17 +204,42 @@ impl Book {
 
                 Ok(value)
             }
-            Checkpoint { target, version } => {
-                let saved = self.worker(target)?.ask(move |t| t.get(target.run)?.save(version))?;
+            Release { target, version } => {
+                let history = self.worker(target)?.ask(move |t| t.release(target.run, version))?;
 
-                if self.saved.len() >= 256 || saved.bytes() > (256 << 20) - self.saved_bytes {
+                self.runs[target.run as usize - 1] = 0;
+                self.budget.release(target.run, history.is_some());
+
+                if let Some(history) = history {
+                    self.workers.remove(&target.revision);
+
+                    if self.saved.iter().any(|(t, _)| t.revision == target.revision) {
+                        self.dormant.insert(target.revision, history);
+                    }
+                }
+
+                Ok(json!({"released":target}))
+            }
+            Checkpoint { target, version } => {
+                if self.saved.len() >= 256 {
                     return Err(fail("capacity"));
                 }
+
+                let limit = (256 << 20) - self.saved_bytes;
+
+                let saved = self.worker(target)?.ask(move |t| match recovery {
+                    Recovery::Image(image) if image.len() <= limit.min(available) => {
+                        t.restore(target.run, version, image)
+                    }
+                    Recovery::Execute => t.get(target.run)?.save(target.run, version, limit, available),
+                    _ => Err(fail("checkpoint")),
+                })?;
 
                 let bytes = saved.bytes();
                 let digest = saved.digest();
 
                 self.saved_bytes += bytes;
+                self.budget.used += bytes;
                 self.saved.push((target, Arc::new(saved)));
 
                 Ok(json!({"checkpoint":self.saved.len(),"bytes":bytes,"digest":digest}))
@@ -155,8 +260,15 @@ impl Book {
         }
     }
 
-    pub fn explain(&self, target: Target, index: usize) -> Reply {
-        let mut value = self.worker(target)?.ask(move |t| t.explain(target.run, index))?;
+    pub fn explain(&self, target: Target, index: usize, token: millrace_compilation::CancellationToken) -> Reply {
+        let points = self
+            .saved
+            .iter()
+            .filter(|(t, _)| t.revision == target.revision)
+            .map(|(_, image)| image.clone())
+            .collect();
+
+        let mut value = self.worker(target)?.ask(move |t| t.explain(target.run, index, points, token))?;
         let m = self.model(target.revision)?;
         let route = &value["record"]["route"];
 
@@ -175,16 +287,28 @@ impl Book {
         Ok(value)
     }
 
-    pub fn page(&self, target: Target, offset: usize) -> Reply<Vec<Value>> {
-        self.worker(target)?.ask(move |t| t.get(target.run)?.page(offset))
+    pub fn page(&self, target: Target, offset: usize, meta: Option<Value>, wire: &mut Option<Vec<u8>>) -> Reply {
+        let buffer = wire.take();
+
+        let (value, encoded) = self
+            .worker(target)?
+            .ask(move |t| t.get(target.run)?.encode_page(offset, meta, buffer))?;
+
+        *wire = encoded;
+
+        Ok(value)
     }
 
-    pub fn compare(&self, left: Target, right: Target) -> Reply {
+    pub fn compare(&self, left: Target, right: Target, token: &dyn millrace_base::Cancellation) -> Reply {
         let a = self.worker(left)?.ask(move |t| Ok(t.get(left.run)?.summary()))?;
         let b = self.worker(right)?.ask(move |t| Ok(t.get(right.run)?.summary()))?;
         let mut start = 0;
 
         let divergence = loop {
+            if token.cancelled() {
+                return Err(fail("cancelled"));
+            }
+
             let page = |target: Target| self.worker(target)?.ask(move |t| Ok(t.get(target.run)?.evidence_page(start)));
             let x = page(left)?;
             let y = page(right)?;

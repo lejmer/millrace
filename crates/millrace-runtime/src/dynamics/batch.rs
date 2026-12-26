@@ -461,6 +461,21 @@ impl Batch {
         Ok(())
     }
 
+    pub(super) fn history_cost(&self, plan: &DynamicPlan) -> usize {
+        let archived = self.visible.len();
+
+        let records = if plan.trace {
+            self.records.len()
+        } else {
+            0
+        };
+
+        archived
+            .saturating_add(self.sends.len())
+            .saturating_mul(size_of::<Delivery>())
+            .saturating_add(records.saturating_mul(size_of::<Record>()))
+    }
+
     pub fn commit(&mut self, plan: &DynamicPlan, data: &mut Snapshot, queue: &mut Queue, due: &mut Vec<Delivery>) {
         data.last = Some(due[0].at);
         data.sequence += 1;

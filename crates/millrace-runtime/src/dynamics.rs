@@ -294,6 +294,17 @@ impl<'a> Run<'a> {
         kernels: &mut impl Kernels,
         accept: impl FnOnce(Progress) -> Result<(), Fault>,
     ) -> Result<Progress, Failure> {
+        self.step_with_cost(horizon, kernels, |progress, _| accept(progress))
+    }
+
+    /// The host may reject staged history growth before publication. The
+    /// estimate charges typed payloads, not allocator or hash-table slack.
+    pub fn step_with_cost(
+        &mut self,
+        horizon: u64,
+        kernels: &mut impl Kernels,
+        accept: impl FnOnce(Progress, usize) -> Result<(), Fault>,
+    ) -> Result<Progress, Failure> {
         if horizon < self.data.tick || horizon > 1 << 62 {
             return Err(self.failure(Fault::Late));
         }
@@ -322,7 +333,7 @@ impl<'a> Run<'a> {
             let attempt = self
                 .batch
                 .prepare(self.plan, &self.data, &self.queue, &self.due, kernels)
-                .and_then(|_| accept(progress));
+                .and_then(|_| accept(progress, self.batch.history_cost(self.plan)));
 
             if let Err(fault) = attempt {
                 let mut failure = self.failure(fault);
@@ -349,7 +360,8 @@ impl<'a> Run<'a> {
 
         let end = next.map_or(horizon, |at| horizon.min(at.tick));
 
-        self.advance_prefix(end, accept).map_err(|fault| self.failure(fault))
+        self.advance_prefix(end, |progress| accept(progress, 0))
+            .map_err(|fault| self.failure(fault))
     }
 
     fn failure(&self, fault: Fault) -> Failure {

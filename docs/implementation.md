@@ -8,7 +8,7 @@ runs. The [M6 review](reviews/m6.md) covers markets, contracts and
 accounting. The [M6.5 review](reviews/m65.md) closes the work before
 composition. The [M7 review](reviews/m7.md) covers interconnected
 economies and resolution changes. The [M8 review](reviews/m8.md) covers
-discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. The [M10 review](reviews/m10.md) assesses the simulation host and clients. UX1 is next.
+discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. The [M10 review](reviews/m10.md) and [follow-up](#m10-review-follow-up) cover the simulation host and clients. UX1 is next.
 Use the [coverage matrix](design/frontend-coverage.md) and
 [frontend plan](design/frontend.md) to compare concrete layouts, work
 and memory costs before choosing implementations.
@@ -38,6 +38,22 @@ both when scope changes. Retain the prototype results as regression controls.
 These are delivery dependencies. Work on independent foundations can
 start earlier. In particular P01–P09 apply throughout, and M4 establishes
 the portable optimisation boundary before scaling it in M9.
+
+### M10 review follow-up
+
+The [review disposition](reviews/m10.md#follow-up) and [measurements](benchmarks/m10-followup.md)
+cover the local host changes. Use the M10 checks below and run
+`python -B clients/python/host_probe.py` against the release CLI.
+
+- Revoke grants on release and preserve source and branch ancestry.
+- Encode trace and column pages directly. Index actor projections lazily.
+- Admit by bytes, preflight images and reject excess history before commit.
+- Cancel reads, bound summary previews and replay from a verified ancestor.
+- Recover from embedded images and retry audited commands by ID.
+- Carry explicit declaration identities across checked renames and moves.
+
+UX1 still owns human workflow and accessibility evaluation. M11 owns
+cross-version migration and release compatibility.
 
 ### M10 implementation log
 

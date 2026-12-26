@@ -1,8 +1,10 @@
 //! Demand-only replay. No observer hook, string or trace copy in a live kernel.
-use super::{Live, Table};
+use super::{Live, Saved, Table};
 use crate::{Reply, fail};
 use millrace::dynamics::{Fault, Kernels, Outcome, Run, Value as Cell};
+use millrace_base::Cancellation;
 use serde_json::{Value, json};
+use std::sync::Arc;
 
 struct Probe<'a, K> {
     inner: &'a mut K,
@@ -36,7 +38,13 @@ impl<K: Kernels> Kernels for Probe<'_, K> {
 }
 
 impl Table<'_> {
-    pub fn explain(&mut self, id: u64, index: usize) -> Reply {
+    pub fn explain(
+        &mut self,
+        id: u64,
+        index: usize,
+        points: Vec<Arc<Saved>>,
+        token: millrace_compilation::CancellationToken,
+    ) -> Reply {
         let state = self.runs.get(&id).ok_or_else(|| fail("run"))?;
         let trace = state.run.trace();
         let selected = trace.from_index(index).next().ok_or_else(|| fail("record"))?;
@@ -53,59 +61,100 @@ impl Table<'_> {
             return Ok(answer);
         };
 
-        if !trace
-            .from_index(0)
-            .take(index + 1)
-            .any(|r| r.delivery == selected.delivery && r.route == selected.route && r.outcome == Outcome::Delivery)
-        {
-            return Ok(answer);
+        // A later checkpoint on a sibling branch is never a replay anchor.
+        // Match the exact predecessor in this revision's shared lineage.
+        let anchors: std::collections::BTreeMap<_, _> = points
+            .iter()
+            .filter(|s| s.records <= index)
+            .filter_map(|s| {
+                let i = s.last?;
+
+                (self.history[i].run == s.origin).then_some((i, s))
+            })
+            .collect();
+
+        let mut actions = Vec::new();
+        let mut next = state.last;
+        let mut anchor = None;
+
+        while let Some(i) = next {
+            if token.cancelled() {
+                return Err(fail("cancelled"));
+            }
+
+            if let Some(point) = anchors.get(&i) {
+                anchor = Some(point.as_ref());
+                break;
+            }
+
+            let entry = &self.history[i];
+
+            actions.push(entry);
+            next = entry.previous;
         }
 
-        // A call is issued once, in delivery order, for each uncancelled
-        // delivery to this route. Cancelled or failed trials leave no delivery.
-        let count = |start: usize| {
-            trace
-                .from_index(start)
-                .take(index + 1 - start)
-                .filter(|r| r.route == selected.route && r.outcome == Outcome::Delivery)
-                .take_while(|r| r.delivery != selected.delivery)
-                .count()
+        let start = anchor.map_or(0, |s| s.records);
+
+        answer["replayed_from"] = json!(start);
+
+        // Each committed delivery to the selected route invokes its kernel once.
+        let ordinal = |start: usize| -> Reply<Option<usize>> {
+            let mut count = 0;
+
+            for (i, r) in trace.from_index(start).take(index + 1 - start).enumerate() {
+                if i % 256 == 0 && token.cancelled() {
+                    return Err(fail("cancelled"));
+                }
+
+                if r.route == selected.route && r.outcome == Outcome::Delivery {
+                    if r.delivery == selected.delivery {
+                        return Ok(Some(count));
+                    }
+
+                    count += 1;
+                }
+            }
+
+            Ok(None)
+        };
+
+        let Some(skip) = ordinal(start)? else {
+            return Ok(answer);
         };
 
         let mut probe = Probe {
             inner: &mut self.machines,
             kernel: call.kernel,
-            skip: count(0),
+            skip,
             capture: None,
         };
 
-        let run = Run::new(plan).map_err(|_| fail("replay"))?;
+        let run = if let Some(s) = anchor {
+            Run::restore(plan, &s.bytes)
+        } else {
+            Run::new(plan)
+        }
+        .map_err(|_| fail("replay"))?;
 
         let mut replay = Live {
             run,
             version: 0,
-            remaining: 0,
-            goal: None,
-            intervention: None,
+            remaining: anchor.map_or(0, |s| s.remaining),
+            goal: anchor.and_then(|s| s.goal),
+            intervention: anchor.and_then(|s| s.intervention.clone()),
             last: None,
         };
 
-        let mut actions = Vec::new();
-        let mut next = state.last;
-
-        while let Some(i) = next {
-            let entry = &self.history[i];
-
-            actions.push(&entry.action);
-            next = entry.previous;
-        }
-
-        for action in actions.into_iter().rev() {
-            let failure = replay.apply(action, &mut probe)?;
+        for entry in actions.into_iter().rev() {
+            let mut available = entry.budget;
+            let failure = replay.apply(&entry.action, &mut probe, &|| token.cancelled(), &mut available)?;
             let observed = replay.run.trace();
 
             if observed.len() > index {
-                if trace.iter().take(index + 1).ne(observed.iter().take(index + 1))
+                if trace
+                    .from_index(start)
+                    .take(index + 1 - start)
+                    .ne(observed.from_index(start).take(index + 1 - start))
                     || state.record(selected) != replay.record(selected)
                 {
                     return Err(fail("diverged"));
@@ -119,7 +168,7 @@ impl Table<'_> {
             }
 
             if failure.is_some() {
-                probe.skip = count(observed.len());
+                probe.skip = ordinal(observed.len())?.ok_or_else(|| fail("missing_evidence"))?;
                 probe.capture = None;
             }
         }

@@ -1,5 +1,7 @@
 //! The executor owns the plan on its stack. All commands rendezvous at
 //! commit boundaries. Runs share immutable code and one set of VM scratch.
+mod directory;
+mod encode;
 mod explain;
 mod view;
 
@@ -33,12 +35,24 @@ pub struct Live<'p> {
 }
 
 pub struct Saved {
+    pub origin: u64,
+    goal: Option<u64>,
+    remaining: u64,
+    records: usize,
     bytes: Vec<u8>,
     intervention: Option<Arc<Intervention>>,
     last: Option<usize>,
 }
 
 impl Saved {
+    pub fn anchor(&self) -> &[u8] {
+        if self.goal.is_none() && self.intervention.is_none() {
+            &self.bytes
+        } else {
+            &[]
+        }
+    }
+
     pub fn digest(&self) -> [u8; 32] {
         use sha2::{Digest, Sha256};
 
@@ -52,12 +66,15 @@ impl Saved {
 
 // One entry per accepted control. Branches and saved images retain a
 // single index regardless of how much history precedes the fork.
-struct Entry {
+pub(crate) struct Entry {
+    run: u64,
+    budget: usize,
     previous: Option<usize>,
     action: Action,
 }
 
 pub struct Table<'p> {
+    directory: std::sync::OnceLock<directory::Directory>,
     history: Vec<Entry>,
     simulation: &'p Simulation,
     machines: Machines<'p>,
@@ -82,6 +99,7 @@ impl Worker {
                 };
 
                 let mut state = Table {
+                    directory: Default::default(),
                     history: Vec::new(),
                     simulation: &sim,
                     machines,
@@ -141,6 +159,50 @@ impl Table<'_> {
         Ok(status)
     }
 
+    pub fn cover(&mut self, id: u64, version: u64, action: Action, budget: usize) -> Reply<()> {
+        let state = self.runs.get_mut(&id).ok_or_else(|| fail("run"))?;
+
+        state.check(version)?;
+        state.version += 1;
+
+        let previous = state.last.replace(self.history.len());
+
+        self.history.push(Entry { run: id, previous, action, budget });
+
+        Ok(())
+    }
+
+    pub fn restore(&mut self, id: u64, version: u64, bytes: Vec<u8>) -> Reply<Saved> {
+        let state = self.runs.get_mut(&id).ok_or_else(|| fail("run"))?;
+
+        state.check(version)?;
+        state.run = Run::restore(&self.simulation.plan, &bytes).map_err(|_| fail("checkpoint"))?;
+        state.goal = None;
+        state.intervention = None;
+        state.remaining = 0;
+
+        Ok(Saved {
+            origin: id,
+            records: state.run.trace().len(),
+            last: state.last,
+            bytes,
+            goal: None,
+            remaining: 0,
+            intervention: None,
+        })
+    }
+
+    pub fn release(&mut self, id: u64, version: u64) -> Reply<Option<Vec<Entry>>> {
+        self.get(id)?.check(version)?;
+        self.runs.remove(&id);
+
+        Ok(self.runs.is_empty().then(|| std::mem::take(&mut self.history)))
+    }
+
+    pub fn resume_history(&mut self, history: Vec<Entry>) {
+        self.history = history;
+    }
+
     pub fn get(&self, id: u64) -> Reply<&Live<'_>> {
         self.runs.get(&id).ok_or_else(|| fail("run"))
     }
@@ -151,17 +213,19 @@ impl Table<'_> {
         expected: u64,
         action: Action,
         site: millrace_source::SourceSpan,
-    ) -> Reply<(Value, Option<millrace_diagnostics::Issue>)> {
+        budget: usize,
+    ) -> Reply<(Value, Option<millrace_diagnostics::Issue>, usize)> {
         let state = self.runs.get_mut(&id).ok_or_else(|| fail("run"))?;
 
         state.check(expected)?;
         self.machines.site = None;
 
-        let error = state.apply(&action, &mut self.machines)?;
+        let mut available = budget;
+        let error = state.apply(&action, &mut self.machines, &|| false, &mut available)?;
 
         let previous = state.last.replace(self.history.len());
 
-        self.history.push(Entry { previous, action });
+        self.history.push(Entry { run: id, previous, action, budget });
 
         let issue = error
             .map(|failure| millrace_frontend::dynamics::diagnostic(self.machines.site.unwrap_or(site), failure, true));
@@ -175,7 +239,7 @@ impl Table<'_> {
             });
         }
 
-        Ok((status, issue))
+        Ok((status, issue, budget - available))
     }
 }
 
@@ -188,12 +252,19 @@ impl Live<'_> {
         Ok(())
     }
 
-    pub fn save(&self, expected: u64) -> Reply<Saved> {
+    pub fn save(&self, id: u64, expected: u64, limit: usize, available: usize) -> Reply<Saved> {
         self.check(expected)?;
 
-        let bytes = self.run.checkpoint().map_err(|_| fail("checkpoint"))?;
+        let bytes = self.run.checkpoint_with_budget(limit, available).map_err(|f| match f {
+            Fault::Exhausted => fail("capacity"),
+            _ => fail("checkpoint"),
+        })?;
 
         Ok(Saved {
+            origin: id,
+            goal: self.goal,
+            remaining: self.remaining,
+            records: self.run.trace().len(),
             bytes,
             intervention: self.intervention.clone(),
             last: self.last,
@@ -208,7 +279,13 @@ impl Live<'_> {
         })
     }
 
-    fn apply(&mut self, action: &Action, kernels: &mut impl Kernels) -> Reply<Option<Failure>> {
+    fn apply(
+        &mut self,
+        action: &Action,
+        kernels: &mut impl Kernels,
+        cancelled: &dyn Fn() -> bool,
+        available: &mut usize,
+    ) -> Reply<Option<Failure>> {
         let (horizon, quantum, unit) = match action {
             Action::Pause => {
                 self.goal = None;
@@ -222,7 +299,14 @@ impl Live<'_> {
                 }
 
                 // Validate the entire edit against a private topology before accepting it.
-                let bytes = self.run.checkpoint().map_err(|_| fail("checkpoint"))?;
+                let bytes = self
+                    .run
+                    .checkpoint_with_budget(*available / 2, *available / 2)
+                    .map_err(|f| match f {
+                        Fault::Exhausted => fail("capacity"),
+                        _ => fail("checkpoint"),
+                    })?;
+
                 let mut trial = Run::restore(self.run.plan(), &bytes).map_err(|_| fail("checkpoint"))?;
 
                 trial.edit(trial.sequence(), changes).map_err(|_| fail("intervention"))?;
@@ -250,11 +334,19 @@ impl Live<'_> {
         }
 
         for _ in 0..quantum.min(self.remaining) {
+            if cancelled() {
+                return Err(fail("cancelled"));
+            }
+
             self.remaining -= 1;
 
             let boundary = self.intervention.as_ref().map_or(stop, |p| stop.min(p.after));
 
-            let progress = match self.run.step(boundary, kernels) {
+            let progress = match self.run.step_with_cost(boundary, kernels, |_, growth| {
+                *available = available.checked_sub(growth).ok_or(Fault::Exhausted)?;
+
+                Ok(())
+            }) {
                 Ok(p) => p,
                 Err(f) => return Ok(Some(f)),
             };

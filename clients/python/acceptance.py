@@ -128,6 +128,8 @@ def simulation(store):
         assert comparison["first"] is None and comparison["same_summary"]
         assert run.checkpoint()["digest"] == branch.checkpoint()["digest"]
         assert branch.explain(8)["activation"] == run.explain(8)["activation"]
+        assert branch.explain(8)["replayed_from"] == 6
+        assert run.explain(8)["replayed_from"] == 6
         compare_headless(run)
         permissions(owner, run, branch)
         elements = owner.inspect(1)["elements"]
@@ -197,10 +199,104 @@ def generation(path):
         assert json.loads(path.read_bytes()) == report
 
 
+def recovery(store):
+    with Connection(HOST, store=store) as owner:
+        owner.build(FILES, JOB)
+        start = owner.call("start", revision=1, retry="launch-1")
+        run = owner.attach(start["target"])
+        run.advance(1)
+        prefix = run.checkpoint()
+        run.advance(12)
+        tail = run.checkpoint()
+        original = run.explain(8)
+        assert original["replayed_from"] == 6
+        assert owner.call("start", revision=1, retry="launch-1") == start
+        with rejected("retry_conflict"):
+            owner.call("start", revision=2, retry="launch-1")
+        before = owner.call("list")
+    with Connection(HOST, store=store) as owner:
+        assert owner.call("recovery_stats")["covered"] == 2
+        assert owner.call("list") == before
+        assert owner.call("start", revision=1, retry="launch-1") == start
+        assert owner.call("list") == before
+        run = owner.attach(start["target"])
+        assert run.explain(8) == original
+        assert run.checkpoint()["digest"] == tail["digest"]
+        reader = owner.grant(run.target, actor=None)
+        run.release()
+        with rejected("denied"):
+            reader.inspect(1)
+        with rejected("target"):
+            owner.watch(run.target)
+        branch = run.branch(prefix["checkpoint"])
+        branch.advance(12)
+        assert branch.explain(8) == original
+        assert branch.checkpoint()["digest"] == tail["digest"]
+    damaged = bytearray(store.read_bytes())
+    # Last record ends with an embedded image followed by the chain digest.
+    damaged[-40] ^= 1
+    store.write_bytes(damaged)
+    failed = subprocess.run([HOST, "host", "--store", store], input=b"", capture_output=True)
+    assert failed.returncode and not failed.stdout
+
+
+def continuation(store):
+    with Connection(HOST, store=store) as owner:
+        owner.build(FILES, JOB)
+        run = owner.start(1)
+        run.control("resume", through=12, quantum=2)
+        assert run.status["running"] == 12 and run.status["records"] == 6
+        fork = run.branch(run.checkpoint()["checkpoint"])
+        # A fresh branch shares the predecessor but has no continuation goal.
+        fork.checkpoint()
+        fork.advance(12)
+        action = dict(kind="continue", quantum=100)
+        control = dict(target=run.target, version=1, action=action, retry="finish")
+        answer = owner.call("control", **control)
+        evidence = run.explain(8)
+        assert evidence["replayed_from"] == 6
+        assert evidence["activation"] == fork.explain(8)["activation"]
+        owner.attach(run.target).checkpoint()
+    with Connection(HOST, store=store) as owner:
+        assert owner.call("control", **control) == answer
+        assert owner.attach(run.target).explain(8) == evidence
+
+
+def lifetime():
+    with Connection(HOST) as owner:
+        for i in range(18):
+            owner.build(FILES, JOB, base=i)
+            run = owner.start(i + 1)
+            live = owner.call("list")["memory"]["reserved"]
+            run.release()
+            assert owner.call("list")["memory"]["reserved"] < live
+        assert owner.call("list")["runs"] == []
+        assert owner.inspect(1)["module"] == owner.inspect(18)["module"]
+        assert owner.start(1).target["run"] == 19
+
+
+def identities():
+    with Connection(HOST) as owner:
+        owner.build({"old.mr": "module alpha; const x: int = 1; const other: int = 2;"})
+        moved = {"new.mr": "module beta; const y: int = 1;"}
+        target = "beta/constant/y"
+        old = "alpha/constant/x"
+        with rejected("identity"):
+            owner.refactor(1, moved, {old: target, "alpha/constant/other": target})
+        owner.refactor(1, moved, {old: target})
+        owner.edit(2, target, "const y: int = 3;")
+        for rev in (1, 2, 3):
+            assert owner.inspect(rev)["elements"][0]["identity"] == old
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as directory:
         simulation(Path(directory) / "study.log")
         interventions()
+        recovery(Path(directory) / "recovery.log")
+        continuation(Path(directory) / "continuation.log")
+        lifetime()
+        identities()
         generation(Path(directory) / "report.json")
         comparison = Path(directory) / "comparison.json"
         command = [HOST, "compare", SOURCE, SOURCE, "LotSizeEffect", "--export", comparison]

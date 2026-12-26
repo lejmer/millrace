@@ -18,6 +18,8 @@ struct Frame<'a> {
     session: u64,
     key: &'a str,
     command: &'a Command,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    retry: Option<&'a str>,
 }
 
 fn receive(input: &mut impl BufRead) -> io::Result<Value> {
@@ -48,7 +50,18 @@ impl Client {
     }
 
     pub fn invoke(&self, command: &Command, exchange: impl FnOnce(&[u8]) -> io::Result<Value>) -> io::Result<Value> {
+        self.invoke_with_retry(command, None, exchange)
+    }
+
+    /// Reuse an ID only for a retransmission of the same audited command.
+    pub fn invoke_with_retry(
+        &self,
+        command: &Command,
+        retry: Option<&str>,
+        exchange: impl FnOnce(&[u8]) -> io::Result<Value>,
+    ) -> io::Result<Value> {
         let frame = Frame {
+            retry,
             v: self.v,
             session: self.session,
             key: &self.key,
@@ -75,7 +88,17 @@ impl Client {
     }
 
     pub fn call(&self, command: &Command, input: &mut impl BufRead, output: &mut impl Write) -> io::Result<Value> {
-        self.invoke(command, |bytes| {
+        self.call_with_retry(command, None, input, output)
+    }
+
+    pub fn call_with_retry(
+        &self,
+        command: &Command,
+        retry: Option<&str>,
+        input: &mut impl BufRead,
+        output: &mut impl Write,
+    ) -> io::Result<Value> {
+        self.invoke_with_retry(command, retry, |bytes| {
             output.write_all(bytes)?;
             output.write_all(b"\n")?;
             output.flush()?;

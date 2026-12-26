@@ -32,6 +32,11 @@ fn rust_authoring_and_paged_history() {
 
     for offset in [0, 1, 255, 256, 512, 619, 620] {
         let page = client.send(json!({"op":"trace","target":target,"offset":offset})).unwrap();
+        let mut wire = Vec::new();
+
+        client.wire(json!({"op":"trace","target":target,"offset":offset}), &mut wire);
+        assert_eq!(serde_json::from_slice::<Value>(&wire).unwrap()["ok"], page);
+
         let rows = page["records"].as_array().unwrap();
 
         assert_eq!(rows.len(), (620 - offset).min(256));
@@ -86,4 +91,185 @@ fn exclusive_restart_invalidates_sessions_and_rejects_damaged_history() {
     bytes[32] ^= 1;
     std::fs::write(&path, &bytes[..bytes.len() - 1]).unwrap();
     assert!(open().is_err());
+}
+
+#[test]
+fn wire_and_tree_agree_on_tails_and_actor_scope() {
+    let mut client = Client::open();
+
+    client.send(support::population(300)).unwrap();
+
+    let target = client.send(json!({"op":"start","revision":1})).unwrap()["target"].take();
+    let mut buffer = vec![];
+
+    for offset in [0, 256, 300] {
+        let cmd = json!({"op":"columns","target":target,"version":0,"offset":offset});
+
+        client.wire(cmd.clone(), &mut buffer);
+
+        assert_eq!(
+            serde_json::from_slice::<Value>(&buffer).unwrap()["ok"],
+            client.send(cmd).unwrap()
+        );
+    }
+
+    let grant = client.send(json!({"op":"grant","target":target,"actor":299})).unwrap();
+
+    client.as_reader(grant);
+
+    let state = client.send(json!({"op":"snapshot","target":target})).unwrap()["state"].take();
+
+    assert_eq!(state["accounts"], json!([{"account":299,"balance":299,"unit":0}]));
+    assert_eq!(state["routes"], json!([]));
+}
+
+#[test]
+fn cancelled_reads_and_byte_refusals_do_not_publish() {
+    let (mut host, h) = Host::with_budget(None, 1 << 20, 256, 180_000).unwrap();
+
+    let command = build(1);
+
+    assert_eq!(request(&mut host, &h, command)["ok"]["revision"], 1);
+
+    let token = millrace_compilation::CancellationToken::default();
+
+    token.cancel();
+
+    let frame = json!({"v":1,"session":h["session"],"key":h["key"],"command":{"op":"inspect","revision":1}});
+
+    assert_eq!(
+        host.cancellable(&serde_json::to_vec(&frame).unwrap(), token)["error"]["code"],
+        "cancelled"
+    );
+
+    assert_eq!(
+        request(&mut host, &h, json!({"op":"start","revision":1}))["error"]["code"],
+        "memory"
+    );
+
+    assert_eq!(request(&mut host, &h, json!({"op":"list"}))["ok"]["audit"], 1);
+}
+
+#[test]
+fn old_journals_stay_readable() {
+    use sha2::{Digest, Sha256};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("v1");
+
+    let (mut host, h) = Host::open(None, 1 << 20, 256).unwrap();
+
+    let cmd = build(2);
+    let answer = request(&mut host, &h, cmd.clone());
+    let result = Sha256::digest(serde_json::to_vec(&answer["ok"]).unwrap());
+    let bytes = serde_json::to_vec(&cmd).unwrap();
+
+    let chain = Sha256::new()
+        .chain_update([0; 32])
+        .chain_update(&bytes)
+        .chain_update(result)
+        .finalize();
+
+    let mut legacy = b"MRLOG001".to_vec();
+
+    legacy.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
+    legacy.extend_from_slice(&bytes);
+    legacy.extend_from_slice(&result);
+    legacy.extend_from_slice(&chain);
+    std::fs::write(&path, legacy).unwrap();
+
+    let (mut host, h) = Host::open(Some(&path), 1 << 20, 256).unwrap();
+
+    assert_eq!(request(&mut host, &h, json!({"op":"list"}))["ok"]["head"], 1);
+}
+
+#[test]
+fn recovery_cannot_spend_new_memory_on_a_refused_batch() {
+    fn start(host: &mut Host, h: &Value) -> u64 {
+        assert_eq!(request(host, h, build(310))["ok"]["revision"], 1);
+        assert_eq!(request(host, h, json!({"op":"start","revision":1}))["ok"]["target"]["run"], 1);
+
+        request(host, h, json!({"op":"list"}))["ok"]["memory"]["reserved"]
+            .as_u64()
+            .unwrap()
+    }
+
+    let (mut probe, h) = Host::open(None, 1 << 20, 256).unwrap();
+
+    let baseline = start(&mut probe, &h) as usize;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("store");
+
+    let (mut host, h) = Host::with_budget(Some(&path), 1 << 20, 256, baseline + 4096).unwrap();
+
+    start(&mut host, &h);
+
+    let target = json!({"revision":1,"run":1});
+
+    let status = request(
+        &mut host,
+        &h,
+        json!({"op":"control","target":target,"version":0,
+        "action":{"kind":"resume","quantum":1024,"through":310}}),
+    )["ok"]
+        .take();
+
+    let records = status["records"].as_u64().unwrap();
+
+    assert!(records > 0 && records < 620 && records.is_multiple_of(2));
+    assert_eq!(status["diagnostics"][0]["evidence"]["fault"], "Exhausted");
+
+    let snapshot = json!({"op":"snapshot","target":target});
+    let before = request(&mut host, &h, snapshot.clone())["ok"]["state"].take();
+
+    assert_eq!(before["pending"], 310 - records / 2);
+    drop(host);
+
+    let (mut host, h) = Host::open(Some(&path), 1 << 20, 256).unwrap();
+
+    assert_eq!(request(&mut host, &h, snapshot)["ok"]["state"], before);
+}
+
+#[test]
+fn cancelled_mutation_still_returns_a_recoverable_receipt() {
+    let (mut host, h) = Host::open(None, 1 << 20, 256).unwrap();
+
+    let session = millrace_protocol::host::Client::from_grant(h.clone()).unwrap();
+    let token = millrace_compilation::CancellationToken::default();
+
+    token.cancel();
+
+    let cmd = serde_json::from_value(build(1)).unwrap();
+
+    let first = session
+        .invoke_with_retry(&cmd, Some("install"), |frame| Ok(host.cancellable(frame, token)))
+        .unwrap();
+
+    let repeated = session
+        .invoke_with_retry(&cmd, Some("install"), |frame| Ok(host.request(frame)))
+        .unwrap();
+
+    assert_eq!(first, repeated);
+    assert_eq!(request(&mut host, &h, json!({"op":"list"}))["ok"]["audit"], 1);
+}
+
+#[test]
+fn summary_equality_includes_hidden_tail_balances() {
+    let mut client = Client::open();
+    let mut command = support::population(300);
+
+    client.send(command.clone()).unwrap();
+    command["base"] = json!(1);
+    command["manifest"]["scenario"]["accounts"][299]["opening"] = json!(0);
+    client.send(command).unwrap();
+
+    let mut start = |revision: u32| client.send(json!({"op":"start","revision":revision})).unwrap()["target"].take();
+    let left = start(1);
+    let right = start(2);
+    let comparison = client.send(json!({"op":"compare","left":left,"right":right})).unwrap();
+
+    assert_eq!(comparison["left"]["balances"].as_array().unwrap().len(), 256);
+    assert_eq!(comparison["left"]["balances"], comparison["right"]["balances"]);
+    assert_eq!(comparison["same_summary"], false);
+    assert!(comparison["first"].is_null());
 }
