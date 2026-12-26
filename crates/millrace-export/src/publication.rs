@@ -8,6 +8,11 @@ use std::{
 use tempfile::{Builder, TempDir};
 
 pub trait Encoding {
+    /// Cap format-specific buffering such as per-group Parquet footer entries.
+    fn batches_per_file(&self) -> usize {
+        usize::MAX
+    }
+
     fn extension(&self) -> &'static str;
 
     fn encode(&self, schema: &Schema, out: Output) -> io::Result<Box<dyn Writer>>;
@@ -48,14 +53,26 @@ impl Output {
     }
 }
 
-struct Directory<'a> {
-    path: &'a Path,
-    encoding: &'a dyn Encoding,
+struct Directory {
+    path: PathBuf,
+    encoding: Box<dyn Encoding>,
 }
 
-impl Factory for Directory<'_> {
-    fn open(&self, schema: &Schema) -> io::Result<Box<dyn Writer>> {
-        let name = format!("{}.{}", schema.name, self.encoding.extension());
+fn filename(table: &str, part: usize, extension: &str) -> String {
+    if part == 0 {
+        format!("{table}.{extension}")
+    } else {
+        format!("{table}.{part:06}.{extension}")
+    }
+}
+
+impl Factory for Directory {
+    fn batches_per_file(&self) -> usize {
+        self.encoding.batches_per_file()
+    }
+
+    fn open(&self, schema: &Schema, part: usize) -> io::Result<Box<dyn Writer>> {
+        let name = filename(schema.name, part, self.encoding.extension());
         let file = File::create_new(self.path.join(&name))?;
 
         self.encoding
@@ -73,7 +90,7 @@ pub struct Publication {
 impl Publication {
     pub fn create(
         target: &Path,
-        encoding: &dyn Encoding,
+        encoding: Box<dyn Encoding>,
         schemas: Vec<Schema>,
         selection: &Selection,
     ) -> io::Result<Self> {
@@ -92,7 +109,12 @@ impl Publication {
         fs::create_dir_all(parent)?;
 
         let stage = Builder::new().prefix(".millrace-").tempdir_in(parent)?;
-        let data = Dataset::open(schemas, selection, &Directory { path: stage.path(), encoding })?;
+
+        let data = Dataset::open(
+            schemas,
+            selection,
+            Box::new(Directory { path: stage.path().to_owned(), encoding }),
+        )?;
 
         Ok(Self { data, stage, target: target.to_owned(), format })
     }
@@ -110,8 +132,10 @@ impl Publication {
         };
 
         for table in &manifest.tables {
-            if table.file != format!("{}.{}", table.schema.name, self.format) {
-                return Err(io::ErrorKind::InvalidData.into());
+            for (i, file) in table.storage.files().enumerate() {
+                if file.file != filename(table.schema.name, i, self.format) {
+                    return Err(io::ErrorKind::InvalidData.into());
+                }
             }
         }
 
@@ -128,7 +152,13 @@ impl Publication {
 
         let mut linked = Vec::new();
 
-        for name in manifest.tables.iter().map(|t| t.file.as_str()).chain([marker]) {
+        for name in manifest
+            .tables
+            .iter()
+            .flat_map(|t| t.storage.files())
+            .map(|r| r.file.as_str())
+            .chain([marker])
+        {
             let dest = self.target.join(name);
             let staged = tempfile::TempPath::try_from_path(self.stage.path().join(name));
 

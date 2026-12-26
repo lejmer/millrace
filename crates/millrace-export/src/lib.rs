@@ -28,15 +28,45 @@ pub struct Table {
     #[serde(flatten)]
     pub schema: Schema,
     pub rows: u64,
-    pub file: String,
-    pub sha256: String,
-    pub bytes: u64,
+    #[serde(flatten)]
+    pub storage: Storage,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub enum Storage {
+    Single(Receipt),
+    Partitioned {
+        parts: Vec<Part>,
+    },
+}
+
+impl Storage {
+    pub fn files(&self) -> impl Iterator<Item = &Receipt> {
+        let (first, rest) = match self {
+            Self::Single(file) => (Some(file), &[][..]),
+            Self::Partitioned { parts } => (None, parts.as_slice()),
+        };
+
+        first.into_iter().chain(rest.iter().map(|p| &p.receipt))
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct Part {
+    pub rows: u64,
+    #[serde(flatten)]
+    pub receipt: Receipt,
 }
 
 /// A factory creates an independent sink for each selected table.
 /// Empty tables receive the schema and a finish call.
 pub trait Factory {
-    fn open(&self, schema: &Schema) -> io::Result<Box<dyn Writer>>;
+    fn batches_per_file(&self) -> usize {
+        usize::MAX
+    }
+
+    fn open(&self, schema: &Schema, part: usize) -> io::Result<Box<dyn Writer>>;
 }
 
 pub trait Writer {
@@ -45,6 +75,7 @@ pub trait Writer {
     fn finish(self: Box<Self>) -> io::Result<Receipt>;
 }
 
+#[derive(Debug, Serialize)]
 pub struct Receipt {
     pub file: String,
     pub sha256: String,
@@ -53,6 +84,7 @@ pub struct Receipt {
 
 pub struct Dataset {
     tables: Vec<Option<Stream>>,
+    factory: Box<dyn Factory>,
     limit: usize,
     poisoned: bool,
 }
@@ -62,12 +94,24 @@ struct Stream {
     batch: Batch,
     schema: Schema,
     rows: u64,
+    parts: Vec<Part>,
+    batches: usize,
 }
 
 impl Stream {
-    fn flush(&mut self) -> io::Result<()> {
+    fn flush(&mut self, factory: &dyn Factory) -> io::Result<()> {
         if self.batch.rows() > 0 {
+            if self.batches == factory.batches_per_file() {
+                let next = factory.open(&self.schema, self.parts.len() + 1)?;
+                let receipt = std::mem::replace(&mut self.writer, next).finish()?;
+
+                self.parts.push(Part { receipt, rows: self.rows });
+                self.rows = 0;
+                self.batches = 0;
+            }
+
             self.writer.write(&self.batch)?;
+            self.batches += 1;
             self.rows += self.batch.rows() as u64;
             self.batch.clear();
         }
@@ -87,7 +131,11 @@ impl millrace_results::Sink for Dataset {
 }
 
 impl Dataset {
-    pub fn open(schemas: Vec<Schema>, selection: &Selection, factory: &dyn Factory) -> io::Result<Self> {
+    pub fn open(schemas: Vec<Schema>, selection: &Selection, factory: Box<dyn Factory>) -> io::Result<Self> {
+        if factory.batches_per_file() == 0 {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+
         let projected = selection.resolve(&schemas)?;
         let mut tables = Vec::with_capacity(schemas.len());
 
@@ -101,12 +149,24 @@ impl Dataset {
 
             schema.columns.retain(|f| fields.contains(f.name));
 
-            let writer = factory.open(&schema)?;
+            let writer = factory.open(&schema, 0)?;
 
-            tables.push(Some(Stream { writer, batch, schema, rows: 0 }));
+            tables.push(Some(Stream {
+                writer,
+                batch,
+                schema,
+                rows: 0,
+                parts: Vec::new(),
+                batches: 0,
+            }));
         }
 
-        Ok(Self { tables, limit: selection.rows, poisoned: false })
+        Ok(Self {
+            tables,
+            factory,
+            limit: selection.rows,
+            poisoned: false,
+        })
     }
 
     pub fn selected(&self, table: usize) -> bool {
@@ -124,7 +184,7 @@ impl Dataset {
             stream.batch.push(row)?;
 
             if stream.batch.rows() >= self.limit || stream.batch.bytes() >= 2 * 1024 * 1024 {
-                stream.flush()?;
+                stream.flush(&*self.factory)?;
             }
         }
 
@@ -141,17 +201,21 @@ impl Dataset {
         let mut out = vec![];
 
         for mut s in self.tables.into_iter().flatten() {
-            s.flush()?;
+            s.flush(&*self.factory)?;
 
             let receipt = s.writer.finish()?;
 
-            out.push(Table {
-                schema: s.schema,
-                rows: s.rows,
-                file: receipt.file,
-                sha256: receipt.sha256,
-                bytes: receipt.bytes,
-            });
+            let rows = s.parts.iter().map(|p| p.rows).sum::<u64>() + s.rows;
+
+            let storage = if s.parts.is_empty() {
+                Storage::Single(receipt)
+            } else {
+                s.parts.push(Part { receipt, rows: s.rows });
+
+                Storage::Partitioned { parts: s.parts }
+            };
+
+            out.push(Table { schema: s.schema, rows, storage });
         }
 
         Ok(out)

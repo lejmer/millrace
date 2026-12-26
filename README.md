@@ -164,12 +164,15 @@ the check one batch later brings the shortfall back to zero. See
 [dynamic runs](docs/design/dynamics.md) for checkpoints, stochastic
 processes and the distinction between posting and disclosure.
 
-See the [dataset contract and implementation status](docs/design/datasets.md) for tabular results.
-
 ### Save analytical tables
+
+Choose a new directory with `-o` for Parquet tables and a manifest.
+The same option works for `check`, `run`, `eval`, `inspect`, `study`,
+`research`, `compare` and `simulate`.
 
 ```sh
 target/release/millrace simulate examples/dynamics/circulation.mr --through 259199 -o results
+target/release/millrace research examples/research/credit.mr -o discovery
 ```
 
 Open `results/payments.parquet` directly in Python or DuckDB. Add

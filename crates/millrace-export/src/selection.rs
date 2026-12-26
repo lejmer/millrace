@@ -25,6 +25,7 @@ fn valid(name: &str) -> bool {
 impl Selection {
     pub(super) fn resolve(&self, schemas: &[Schema]) -> io::Result<Vec<Option<BTreeSet<&'static str>>>> {
         let bad = || io::Error::from(io::ErrorKind::InvalidInput);
+        let invalid = |value: &str| io::Error::new(io::ErrorKind::InvalidInput, format!("{} · {value:?}", bad()));
         let mut names = BTreeMap::new();
 
         if !(1..=1048576).contains(&self.rows) {
@@ -33,12 +34,15 @@ impl Selection {
 
         for (i, s) in schemas.iter().enumerate() {
             let mut fields = BTreeSet::new();
+            let mut keys = BTreeSet::new();
 
             if !valid(s.name)
                 || names.insert(s.name, i).is_some()
                 || s.columns.iter().any(|f| !valid(f.name) || !fields.insert(f.name))
                 || s.key.is_empty()
-                || s.key.iter().any(|k| !fields.contains(k))
+                || s.key.iter().any(|k| {
+                    !fields.contains(k) || !keys.insert(k) || s.columns.iter().any(|f| f.name == *k && f.nullable)
+                })
             {
                 return Err(bad());
             }
@@ -53,7 +57,7 @@ impl Selection {
         let mut included = BTreeSet::new();
 
         while let Some(name) = pending.pop() {
-            let i = *names.get(name).ok_or_else(bad)?;
+            let i = *names.get(name).ok_or_else(|| invalid(name))?;
 
             if included.insert(i) {
                 pending.extend(schemas[i].requires.iter().copied());
@@ -63,15 +67,15 @@ impl Selection {
         let mut choices = vec![None; schemas.len()];
 
         for col in &self.columns {
-            let (name, key) = col.split_once('.').ok_or_else(bad)?;
+            let (name, key) = col.split_once('.').ok_or_else(|| invalid(col))?;
 
-            let i = *names.get(name).ok_or_else(bad)?;
+            let i = *names.get(name).ok_or_else(|| invalid(name))?;
 
             if !included.contains(&i) {
-                return Err(bad());
+                return Err(invalid(col));
             }
 
-            let f = schemas[i].columns.iter().find(|f| f.name == key).ok_or_else(bad)?;
+            let f = schemas[i].columns.iter().find(|f| f.name == key).ok_or_else(|| invalid(col))?;
 
             choices[i].get_or_insert_with(BTreeSet::new).insert(f.name);
         }

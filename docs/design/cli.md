@@ -43,6 +43,15 @@ and linear solve evidence, or `--evidence` for solve detail alone.
 Quiet output keeps results and explicit evidence. Diagnostics stay on
 stderr. The JSON formats always include complete values and solve records.
 
+## Saving analytical results
+
+Add `-o DIR` to `check`, `run`, `eval`, `inspect`, `study`, `research`,
+`compare` or `simulate`. Choose a new directory each time. Parquet is
+the default. Use `--output-format csv` for text files. Report options,
+diagnostic language and verbosity are independent of
+[table selection](datasets.md#analytical-commands). A check that finds
+errors still fails and can publish its diagnostic rows.
+
 ## Simulation reports
 
 Use [dataset output](datasets.md#writing-a-dataset) for committed tables independently of the report.

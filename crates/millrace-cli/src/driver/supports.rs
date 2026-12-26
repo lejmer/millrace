@@ -128,12 +128,18 @@ fn run(
     writing?;
     progress.pause();
 
+    let mut tables = crate::study::Tables::new(&presentation.dataset)?;
     let digest = (save.is_some() || resume.is_some()).then(|| revision(w, &name));
 
     if let Some(path) = &resume {
         progress.phase(out, Phase::Restoring, &path.to_string_lossy())?;
 
         let bytes = std::fs::read(path).map_err(Problem::file(path))?;
+
+        if presentation.dataset.destination.is_some() {
+            tables.resumed_from = Some(crate::dataset::digest(&bytes));
+        }
+
         let invalid = || Issue::new(study.site, IssueKind::Existing(DiagnosticCode::InvalidSupportCursor));
 
         let Finding::Frontier(mut f) = report.finding else {
@@ -155,7 +161,6 @@ fn run(
         resumed: resume.is_some(),
     };
 
-    let mut tables = crate::study::Tables::new(&presentation.dataset)?;
     let mut output = Output::new(&presentation, renderer, assumptions, explain);
     let mut summary = Summary::new(&report);
 
@@ -226,6 +231,10 @@ fn run(
             out.flush()?;
 
             let bytes = f.search.checkpoint(digest.unwrap());
+
+            if presentation.dataset.destination.is_some() {
+                tables.checkpoint = Some(crate::dataset::digest(&bytes));
+            }
 
             publish(path, |file| file.write_all(&bytes)).map_err(Problem::file(path))?;
             summary.checkpoint = Some(path.to_string_lossy().into_owned());

@@ -12,6 +12,8 @@ use serde_json::json;
 pub struct Tables {
     output: Option<Publication>,
     next: u64,
+    pub resumed_from: Option<String>,
+    pub checkpoint: Option<String>,
 }
 
 fn scalar(v: Value) -> [Cell<'static>; 3] {
@@ -31,7 +33,12 @@ fn operand(o: OperandIr) -> [Cell<'static>; 2] {
 
 impl Tables {
     pub fn new(o: &Options) -> Result<Self> {
-        let mut tables = Self { output: None, next: 0 };
+        let mut tables = Self {
+            output: None,
+            next: 0,
+            resumed_from: None,
+            checkpoint: None,
+        };
 
         if o.destination.is_none() {
             return Ok(tables);
@@ -262,6 +269,8 @@ impl Tables {
         let mut metadata = machine::metadata(v, finding);
 
         metadata["sources"] = sources(v.w);
+        metadata["resumed_from_sha256"] = json!(self.resumed_from);
+        metadata["checkpoint_sha256"] = json!(self.checkpoint);
         metadata["summary"] = json!(summary);
         metadata["diagnostics"] = json!(issues.iter().map(|i| i.kind.code()).collect::<Vec<_>>());
 

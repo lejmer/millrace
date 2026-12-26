@@ -2,7 +2,7 @@
 use millrace_export::{Encoding, Output, Receipt, Writer};
 use millrace_results::{Batch, Kind, Schema, Values};
 use parquet::{
-    basic::{Compression, LogicalType, Repetition, Type as Physical},
+    basic::{Compression, Encoding as Codec, LogicalType, Repetition, Type as Physical},
     data_type::{BoolType, ByteArray, ByteArrayType, DoubleType, Int64Type},
     file::{
         properties::{EnabledStatistics, WriterProperties},
@@ -21,14 +21,28 @@ struct Encoder {
 }
 
 impl Encoding for Parquet {
+    fn batches_per_file(&self) -> usize {
+        // Bound live row group metadata and leave room for wide schemas.
+        256
+    }
+
     fn extension(&self) -> &'static str {
         "parquet"
     }
 
     fn encode(&self, schema: &Schema, out: Output) -> io::Result<Box<dyn Writer>> {
         let mut fields = Vec::new();
+        let mut props = WriterProperties::builder().set_dictionary_enabled(false);
 
         for f in &schema.columns {
+            // Clock and identity columns are usually monotone or repeated.
+            // Avoid a dictionary allocation per high-cardinality numeric column.
+            props = match f.kind {
+                Kind::I64 | Kind::U64 => props.set_column_encoding(f.name.into(), Codec::DELTA_BINARY_PACKED),
+                Kind::Utf8 => props.set_column_dictionary_enabled(f.name.into(), true),
+                _ => props,
+            };
+
             let (storage, logical) = match f.kind {
                 Kind::I64 => (Physical::INT64, None),
                 Kind::U64 => (Physical::INT64, Some(LogicalType::Integer { bit_width: 64, is_signed: false })),
@@ -55,7 +69,7 @@ impl Encoding for Parquet {
             .build()
             .map_err(io::Error::other)?;
 
-        let props = WriterProperties::builder()
+        let props = props
             .set_compression(Compression::SNAPPY)
             .set_statistics_enabled(EnabledStatistics::Chunk)
             .build();
@@ -102,6 +116,8 @@ impl Writer for Encoder {
 
             sink.close().map_err(io::Error::other)?;
         }
+
+        self.strings.clear();
 
         let metadata = group.close().map_err(io::Error::other)?;
 

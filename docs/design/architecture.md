@@ -965,9 +965,12 @@ borrowed observations. The private Host v1 protocol retains its independent
 framing, sessions and permission checks.
 
 Define schema versions, compatibility and unsupported-feature diagnostics
-independently of Rust object layout. JSON or Protocol Buffers for control,
-Arrow IPC for bulk data and Parquet for historical results are candidates.
-No encoding or transport is mandated by this contract.
+independently of Rust object layout. [Result datasets](datasets.md)
+use typed column batches and publish Parquet by default or CSV on request.
+The private host keeps JSON framing. The simulation engine and compiler
+IR have no dependency on either file encoder. The writer may block after
+a successful transition. It cannot change the run's selection, information
+access, retention policy or replay state.
 
 [Host v1](host.md) implements a private command pipe and an embedded
 editor endpoint. The host checks grants, pins immutable revisions and
