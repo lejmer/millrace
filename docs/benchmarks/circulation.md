@@ -11,6 +11,9 @@ cargo build --locked --release -p millrace-cli
 python -B docs/benchmarks/circulation.py
 ```
 
+The original measurements below predate [external settlement storage](trade-archive.md).
+The probe now also compares archived history and replay.
+
 ## One initial delivery, two balance sheets
 
 One tick is a second. A firm starts with 1,000 öre and a household with

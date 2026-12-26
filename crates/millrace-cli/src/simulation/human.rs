@@ -139,8 +139,8 @@ impl View<'_> {
 
         rows.push((L::Pending, run.pending().to_string()));
 
-        if !run.market().trades.is_empty() {
-            rows.push((L::Trades, run.market().trades.len().to_string()));
+        if run.market().trade_count() > 0 {
+            rows.push((L::Trades, run.market().trade_count().to_string()));
         }
 
         if !self.quiet && self.plan().trace {
@@ -171,10 +171,12 @@ impl View<'_> {
     }
 
     fn trades(&self, out: &mut impl Write) -> io::Result<()> {
-        let trades = &self.report.run.market().trades;
+        let trades = self.report.run.trades()?;
         let paint = self.layout.paint;
 
-        for (id, t) in trades.iter().enumerate() {
+        for (id, trade) in trades.enumerate() {
+            let t = trade?;
+
             if !self.verbose && id == PAGE {
                 return self.more(out);
             }

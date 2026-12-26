@@ -2,6 +2,9 @@
 #[path = "../examples/markets/scenario.rs"]
 mod scenario;
 
+#[path = "market/retention.rs"]
+mod retention;
+
 use millrace::dynamics::{Fault, Progress, Run, ScenarioIr, compile_scenario};
 use millrace::market::MarketOpIr;
 use scenario::{exchange, instruction, order, system};
@@ -51,6 +54,8 @@ fn workload(n: u64) -> ScenarioIr {
 
 fn main() {
     println!("phase,n,ns,allocations,reallocations,requested,retained");
+
+    retention::measure_history();
 
     let mut s = exchange();
 

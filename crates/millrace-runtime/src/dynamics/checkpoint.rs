@@ -1,13 +1,21 @@
 //! Exact replay on the same arithmetic target. The manifest is supplied independently.
-use super::{Batch, Run, Snapshot, Solver, decode::Pending};
+use super::{
+    Batch, Run, Snapshot, Solver,
+    archive::{Archive, Seal},
+    decode::Pending,
+};
 use bincode::Options;
 use millrace_diagnostics::dynamics::{Failure, Fault};
 use millrace_execution_ir::dynamics::DynamicPlan;
 use millrace_stochastic::CustomLaw;
 use millrace_symbols::dynamics::{Delivery, Value};
 use sha2::{Digest, Sha256};
+use std::path::Path;
 
 const MAGIC: &[u8; 8] = b"MRDYN005";
+// Preserve the ordinary image byte-for-byte. An external cut additionally
+// requires live trade IDs and one verified settlement frontier per venue.
+const ARCHIVED: &[u8; 8] = b"MRDYNARC";
 const LIMIT: u64 = 512 * 1024 * 1024;
 
 // The decoder caps initial reservation for untrusted lengths. Subsequent
@@ -49,8 +57,18 @@ impl<'a> Run<'a> {
 
         pending.sort_unstable_by_key(|e| (e.at, e.id));
 
-        let contents = (&self.data, pending);
+        self.sync_trades().map_err(|_| Fault::TradeArchive)?;
 
+        if let Some(archive) = &self.archive {
+            let live = self.market().outstanding().ok_or(Fault::Checkpoint)?;
+
+            self.encode(ARCHIVED, (&self.data, pending, live, &archive.cuts), limit)
+        } else {
+            self.encode(MAGIC, (&self.data, pending), limit)
+        }
+    }
+
+    fn encode(&self, magic: &[u8; 8], contents: impl serde::Serialize, limit: usize) -> Result<Vec<u8>, Fault> {
         let size = bincode::DefaultOptions::new()
             .with_limit(LIMIT)
             .serialized_size(&contents)
@@ -66,7 +84,7 @@ impl<'a> Run<'a> {
 
         let mut bytes = Vec::with_capacity(size as usize + 72);
 
-        bytes.extend_from_slice(MAGIC);
+        bytes.extend_from_slice(magic);
         bytes.extend_from_slice(&self.plan.digest);
 
         bincode::DefaultOptions::new()
@@ -94,7 +112,31 @@ impl<'a> Run<'a> {
         laws: &[&'a dyn CustomLaw],
         renewals: &[&'a dyn super::RenewalLaw],
     ) -> Result<Self, Failure> {
-        if bytes.len() < 72 || bytes.len() as u64 > LIMIT + 72 || &bytes[..8] != MAGIC {
+        Self::restore_inner(plan, bytes, laws, renewals, None)
+    }
+
+    pub fn restore_archived(plan: &'a DynamicPlan, bytes: &[u8], root: &Path) -> Result<Self, Failure> {
+        Self::restore_inner(plan, bytes, &[], &[], Some(root))
+    }
+
+    pub fn restore_archived_with_adapters(
+        plan: &'a DynamicPlan,
+        bytes: &[u8],
+        laws: &[&'a dyn CustomLaw],
+        renewals: &[&'a dyn super::RenewalLaw],
+        root: &Path,
+    ) -> Result<Self, Failure> {
+        Self::restore_inner(plan, bytes, laws, renewals, Some(root))
+    }
+
+    fn restore_inner(
+        plan: &'a DynamicPlan,
+        bytes: &[u8],
+        laws: &[&'a dyn CustomLaw],
+        renewals: &[&'a dyn super::RenewalLaw],
+        root: Option<&Path>,
+    ) -> Result<Self, Failure> {
+        if bytes.len() < 72 || bytes.len() as u64 > LIMIT + 72 || (&bytes[..8] != MAGIC && &bytes[..8] != ARCHIVED) {
             return Err(Fault::Checkpoint.into());
         }
 
@@ -108,11 +150,22 @@ impl<'a> Run<'a> {
             return Err(Fault::Revision.into());
         }
 
-        let (mut data, Pending(queue)): (Snapshot, Pending) = bincode::DefaultOptions::new()
-            .with_limit(LIMIT)
-            .reject_trailing_bytes()
-            .deserialize(&body[40..])
-            .map_err(|_| Fault::Checkpoint)?;
+        let decoder = bincode::DefaultOptions::new().with_limit(LIMIT).reject_trailing_bytes();
+
+        let (mut data, Pending(queue), seals) = if &body[..8] == ARCHIVED {
+            type Archived = (Snapshot, Pending, Box<millrace_markets::Outstanding>, Vec<Seal>);
+
+            let (mut snapshot, pending, live, cuts): Archived =
+                decoder.deserialize(&body[40..]).map_err(|_| Fault::Checkpoint)?;
+
+            snapshot.market.attach_outstanding(live);
+
+            (snapshot, pending, Some(cuts))
+        } else {
+            let (snapshot, pending) = decoder.deserialize(&body[40..]).map_err(|_| Fault::Checkpoint)?;
+
+            (snapshot, pending, None)
+        };
 
         if !data.resources.valid(plan, &data.cash, &data.posted)
             || !data.market.valid(&plan.market, &data.resources)
@@ -190,7 +243,17 @@ impl<'a> Run<'a> {
         trim_log(&mut data.market.events);
         trim_log(&mut data.market.trades);
 
+        let archive = match (root, seals) {
+            (None, None) => None,
+            (Some(path), Some(cuts)) => Some(
+                Archive::open(path, plan, data.realisation, &data.market, Some(cuts))
+                    .map_err(|_| Fault::TradeArchive)?,
+            ),
+            _ => return Err(Fault::TradeArchive.into()),
+        };
+
         Ok(Self {
+            archive,
             clocks: super::clocks::Book::new(plan, renewals, Some(&data))?,
             plan,
             data,

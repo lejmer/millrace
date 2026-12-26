@@ -87,6 +87,8 @@ fn title(kind: IssueKind) -> Message<'static> {
                 Fault::Ordering => Message::DynamicsOrdering,
                 Fault::Numerical => Message::DynamicsNumerical,
                 Fault::Checkpoint => Message::DynamicsCheckpoint,
+                Fault::ArchiveRetention => Message::DynamicsArchiveRetention,
+                Fault::TradeArchive => Message::DynamicsTradeArchive,
                 Fault::Revision => Message::DynamicsRevision,
                 Fault::Late => Message::DynamicsLate,
                 Fault::Cancellation => Message::DynamicsCancellation,

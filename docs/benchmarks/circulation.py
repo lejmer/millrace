@@ -157,7 +157,7 @@ def measure_market(directory):
     path = directory / "market.json"
     path.write_text(json.dumps(job), encoding="utf-8")
 
-    print("settled_trades checkpoint_bytes json_bytes")
+    print("settled_trades full_checkpoint bounded_checkpoint segment_bytes json_bytes")
     for n in (1, 100, 10000):
         image = directory / f"fills-{n}.mrc"
         data = subprocess.check_output([
@@ -174,7 +174,22 @@ def measure_market(directory):
             assert trade["quantity"] == 1 and trade["price"] == 2400
             assert trade["filled"] == {"tick": 10 * i + 2, "batch": 0}
             assert trade["settled"] == {"tick": 10 * i + 7, "batch": 0}
-        print(n, image.stat().st_size, len(data))
+        archive = directory / f"trades-{n}"
+        cut = directory / f"bounded-{n}.mrc"
+        command = [
+            CLI, "simulate", ROOT / "docs/language/examples/rebalancing.mr",
+            "--manifest", path, "--through", str(10 * n), "--format=json",
+            "--trade-archive", archive,
+        ]
+        bounded = subprocess.check_output([*command, "--save", cut])
+        assert bounded == data
+        assert subprocess.check_output([*command, "--resume", cut]) == data
+        segment = archive / "venue-0.mrt"
+        old_size = segment.stat().st_size
+        assert subprocess.check_output([*command, "--resume", archive / "start.mrc"]) == data
+        assert segment.stat().st_size == old_size
+        assert cut.stat().st_size < 512
+        print(n, image.stat().st_size, cut.stat().st_size, old_size, len(data))
 
 
 if __name__ == "__main__":

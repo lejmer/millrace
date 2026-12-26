@@ -14,7 +14,7 @@ use std::fs;
 fn auction_settlement_and_solution_are_independent_of_trace_retention() {
     let mut baseline = None;
 
-    for compact in [false, true] {
+    for (compact, archived) in [(false, false), (true, false), (true, true)] {
         let mut s = exchange();
 
         s.market.problems.push(system());
@@ -43,6 +43,10 @@ fn auction_settlement_and_solution_are_independent_of_trace_retention() {
 
         let mut commit = results::capture(&p.data);
         let mut run = Run::new_with_commit(&plan, &mut commit).unwrap();
+
+        if archived {
+            run.archive_trades(&dir.path().join("archive")).unwrap();
+        }
 
         loop {
             results::committed(&mut p.data, &run, &commit).unwrap();

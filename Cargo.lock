@@ -705,6 +705,7 @@ dependencies = [
  "millrace-vm",
  "serde_json",
  "stats_alloc",
+ "tempfile",
 ]
 
 [[package]]

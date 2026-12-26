@@ -17,6 +17,7 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
         through,
         pause_after,
         resume,
+        trade_archive,
         save,
         presentation,
     } = cmd
@@ -54,6 +55,11 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
 
         let sim = w.simulation(&module, job, site)?;
         let error = |f| diagnostic(site, f, true);
+
+        if trade_archive.is_some() && sim.plan.trace {
+            return Err(error(Fault::ArchiveRetention.into()).into());
+        }
+
         let mut machines = sim.prepare().map_err(|f| error(f.into()))?;
 
         let mut output = if dataset.destination.is_some() {
@@ -74,13 +80,28 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
                 restored_hash = Some(crate::dataset::digest(&bytes));
             }
 
-            Run::restore(&sim.plan, &bytes)
+            match &trade_archive {
+                Some(root) => Run::restore_archived(&sim.plan, &bytes, root),
+                None => Run::restore(&sim.plan, &bytes),
+            }
         } else if let Some(c) = &mut batch {
             Run::new_with_commit(&sim.plan, c)
         } else {
             Run::new(&sim.plan)
         }
         .map_err(error)?;
+
+        if resume.is_none()
+            && let Some(root) = &trade_archive
+        {
+            run.archive_trades(root).map_err(Problem::file(root))?;
+
+            // A failed first invocation must itself have a recoverable cut.
+            let origin = root.join("start.mrc");
+            let bytes = run.checkpoint().map_err(|f| error(f.into()))?;
+
+            publish(&origin, |file| file.write_all(&bytes)).map_err(Problem::file(&origin))?;
+        }
 
         let after_sequence = resume.as_ref().map(|_| run.sequence());
 
@@ -151,6 +172,12 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
         // The last permitted transition can itself finish the horizon.
         if !complete && (target.is_some() || !run.complete_through(through)) {
             return Err(interrupted(Fault::Exhausted, &run).into());
+        }
+
+        if save.is_none()
+            && let Some(root) = &trade_archive
+        {
+            run.sync_trades().map_err(Problem::file(root))?;
         }
 
         let mut saved_hash = None;

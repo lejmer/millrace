@@ -235,6 +235,10 @@ paths, history-dependent dynamics, replay and threshold detection.
 
 ## Recovery, evidence and conformance
 
+M10.5c implements [settlement archiving](../trade-archive.md) at the
+runtime commit boundary. Archive storage is a run selection independent
+of the economic plan. It requires a plan with tracing disabled.
+
 A restart binds the plan revision, topology and generations, current
 calendar and process ordinals, residuals and numerical history, addressed
 noise, active orders and obligations, pending deliveries, observation

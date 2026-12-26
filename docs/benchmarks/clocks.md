@@ -67,5 +67,5 @@ relative to the sending instant. Sizes ranged from one to eight.
 
 The fixed-seed frequency checks are regression controls. They do not
 establish statistical calibration for a real market. This probe has
-no order book or archive writer. The outstanding-exposure and archive
-growth checks belong to M10.5c.
+no order book or archive writer. See the [M10.5c controls](trade-archive.md) for
+outstanding exposure and archive growth.

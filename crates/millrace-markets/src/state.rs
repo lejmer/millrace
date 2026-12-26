@@ -6,6 +6,7 @@ use millrace_symbols::{
     market::{Service, Side},
 };
 use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, VecDeque};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Trade {
@@ -98,14 +99,25 @@ pub struct Event {
     pub decision: Decision,
 }
 
+/// Stable fill IDs are independent of physical storage and settlement order.
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct Outstanding {
+    next: usize,
+    live: BTreeMap<usize, Trade>,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct State {
     pub book: Book,
+    /// Full-retention rows only. Use Run::trades for a retention-independent scan.
     pub trades: Vec<Trade>,
+    // Encoded alongside the archive seals in the extended checkpoint only.
+    #[serde(skip)]
+    outstanding: Option<Box<Outstanding>>,
     pub events: Vec<Event>,
     pub solutions: Vec<i64>,
     pub(super) latest: Vec<Option<usize>>,
-    pub(super) by_venue: Vec<Vec<usize>>,
+    pub(super) by_venue: Vec<VecDeque<usize>>,
     pub(super) cursor: Vec<usize>,
 }
 
@@ -114,11 +126,65 @@ impl State {
         Self {
             book: Book::new(p),
             trades: Vec::new(),
+            outstanding: None,
             events: Vec::new(),
             solutions: Vec::new(),
             latest: vec![None; p.problems.len()],
-            by_venue: vec![Vec::new(); p.venues.len()],
+            by_venue: vec![VecDeque::new(); p.venues.len()],
             cursor: vec![0; p.venues.len()],
+        }
+    }
+
+    /// Selected by the runtime only when a trade archive is attached.
+    pub fn attach_outstanding(&mut self, live: Box<Outstanding>) {
+        self.outstanding = Some(live);
+    }
+
+    pub fn outstanding(&self) -> Option<&Outstanding> {
+        self.outstanding.as_deref()
+    }
+
+    pub fn trade_count(&self) -> usize {
+        self.outstanding.as_ref().map_or(self.trades.len(), |o| o.next)
+    }
+
+    pub fn resident_count(&self) -> usize {
+        self.outstanding.as_ref().map_or(self.trades.len(), |o| o.live.len())
+    }
+
+    pub fn resident(&self, id: usize) -> Option<&Trade> {
+        match &self.outstanding {
+            None => self.trades.get(id),
+            Some(o) => o.live.get(&id),
+        }
+    }
+
+    pub(super) fn fill(&mut self, trade: Trade) {
+        let id = self.trade_count();
+
+        self.by_venue[trade.venue as usize].push_back(id);
+
+        if let Some(o) = &mut self.outstanding {
+            o.live.insert(id, trade);
+            o.next += 1;
+        } else {
+            self.trades.push(trade);
+        }
+    }
+
+    pub(super) fn settle(&mut self, venue: usize, end: usize, at: Time) {
+        let ids = &mut self.by_venue[venue];
+
+        if let Some(o) = &mut self.outstanding {
+            for id in ids.drain(..end) {
+                o.live.remove(&id);
+            }
+        } else {
+            for &id in ids.range(self.cursor[venue]..end) {
+                self.trades[id].settled = Some(at);
+            }
+
+            self.cursor[venue] = end;
         }
     }
 
@@ -163,7 +229,9 @@ impl State {
     pub fn unsettled(&self, venue: u32) -> impl Iterator<Item = (usize, &Trade)> {
         let i = venue as usize;
 
-        self.by_venue[i][self.cursor[i]..].iter().map(|&id| (id, &self.trades[id]))
+        self.by_venue[i]
+            .range(self.cursor[i]..)
+            .map(|&id| (id, self.resident(id).expect("live trade")))
     }
 
     pub fn valid(&self, p: &MarketPlan, r: &Resources) -> bool {
@@ -171,6 +239,16 @@ impl State {
             || self.latest.len() != p.problems.len()
             || self.by_venue.len() != p.venues.len()
             || self.cursor.len() != p.venues.len()
+        {
+            return false;
+        }
+
+        if let Some(o) = &self.outstanding
+            && (!self.trades.is_empty()
+                || self.cursor.iter().any(|&v| v != 0)
+                || o.next > i64::MAX as usize
+                || o.live.last_key_value().is_some_and(|(&id, _)| id >= o.next)
+                || self.events.iter().any(|e| !matches!(e.decision, Decision::Solution { .. })))
         {
             return false;
         }
@@ -211,12 +289,12 @@ impl State {
         let mut count = 0;
 
         for (i, ids) in self.by_venue.iter().enumerate() {
-            if self.cursor[i] > ids.len() || ids.windows(2).any(|w| w[0] >= w[1]) {
+            if self.cursor[i] > ids.len() || ids.iter().zip(ids.iter().skip(1)).any(|(a, b)| a >= b) {
                 return false;
             }
 
             for (j, &id) in ids.iter().enumerate() {
-                let Some(t) = self.trades.get(id) else {
+                let Some(t) = self.resident(id) else {
                     return false;
                 };
 
@@ -261,7 +339,7 @@ impl State {
             }
         }
 
-        count == self.trades.len()
+        count == self.resident_count()
             && held.iter().zip(&r.locked).all(|(&x, &y)| x == i128::from(y))
             && offered.iter().zip(&r.positions).all(|(&x, y)| x == i128::from(y.offered))
     }
