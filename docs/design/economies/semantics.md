@@ -10,7 +10,7 @@ extensions below. The examples select the proposed library versions.
 
 Replace the productions named `declaration`, `actor-type`, `actor-item`,
 `template`, `event`, `scenario`, `background`,
-`mechanism`, `mechanism-item`, `duration` and `request` in the published syntax with
+`mechanism`, `mechanism-item`, `body`, `action`, `duration` and `request` in the published syntax with
 their overlay definitions. Add the other productions. Keep the lexical
 grammar and the reserved set unchanged.
 

@@ -99,6 +99,10 @@ pub enum Role {
     State,
     Parameter,
     Input,
+    AccountRead {
+        port: String,
+        available: bool,
+    },
     UniformOpen,
 }
 
@@ -116,6 +120,11 @@ pub struct BoundaryIr {
 pub enum ProposalIr {
     Next(String, usize),
     Check(usize),
+    Send {
+        port: String,
+        value: usize,
+        site: SourceSpan,
+    },
     Transfer {
         from: usize,
         to: usize,
@@ -126,8 +135,24 @@ pub enum ProposalIr {
 #[derive(Default)]
 pub struct HandlerIr {
     pub minute: Option<u16>,
-    pub entries: Vec<usize>,
-    pub effects: Vec<ProposalIr>,
+    pub entries: Vec<HandlerDemandIr>,
+    pub effects: Vec<(Option<usize>, ProposalIr)>,
+    pub inbox: Option<String>,
+    pub contracts: Option<(usize, usize)>,
+    pub captures: std::ops::Range<usize>,
+}
+
+/// One typed expression, regardless of the number of fields in its event.
+pub struct HandlerDemandIr {
+    pub entry: usize,
+    pub guard: Option<usize>,
+    pub kind: DemandKind,
+}
+
+pub enum DemandKind {
+    Scalar,
+    Predicate,
+    Event(std::sync::Arc<crate::economy::EndpointIr>),
 }
 
 pub struct ActivationIr {

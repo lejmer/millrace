@@ -116,6 +116,12 @@ fn ordered<'a>(n: Node<'a>, dynamic: bool) -> Checked<Vec<(&'a str, Definition<'
     for (&key, d) in &defs {
         let mut count = 0usize;
 
+        if d.decl.kind() == K::Trigger {
+            ready.insert(key);
+            pending.insert(key, 0);
+            continue;
+        }
+
         for dependency in references(d.value).chain(
             (d.value.span() != d.decl.span())
                 .then_some(d.decl)
@@ -293,7 +299,12 @@ fn bind_inner<'a>(index: &'a Index, id: Symbol, n: Node<'a>, mut target: Target<
 
     let mut world = World::new(
         index,
-        demands + order.len() + guards.len() + 2 + extra + dynamic.as_ref().map_or(0, |_| activation::extra_entries(n)),
+        demands
+            + order.len()
+            + guards.len()
+            + 2
+            + extra
+            + dynamic.as_ref().map_or(0, |_| activation::Binding::extra_entries(n)),
     );
 
     let keys = initializers(&mut world, &scope, &order, &mut ir, &mut members)?;
@@ -348,7 +359,15 @@ fn bind_inner<'a>(index: &'a Index, id: Symbol, n: Node<'a>, mut target: Target<
 
             b.obligations(decl, false)?;
 
-            let slot = if let Some(t) = ty {
+            let read = if let Some(binding) = &mut dynamic {
+                binding.account_read(&mut b, e, ty.as_ref(), &mut ir)?
+            } else {
+                None
+            };
+
+            let slot = if let Some(slot) = read {
+                slot
+            } else if let Some(t) = ty {
                 b.expect(e, &t)?
             } else {
                 b.value(e, None)?
@@ -439,7 +458,7 @@ fn bind_inner<'a>(index: &'a Index, id: Symbol, n: Node<'a>, mut target: Target<
     }
 
     if let Some(binding) = &mut dynamic {
-        binding.effects(&mut world, &scope, &members, &mut ir)?;
+        binding.effects(&mut world, &scope, &members, &mut ir, (data.before, data.after))?;
     }
 
     if let Target::Creation(d) = &mut target {

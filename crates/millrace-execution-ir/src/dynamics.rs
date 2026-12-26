@@ -65,9 +65,35 @@ pub struct DynamicPlanTables {
     pub cancellation: CancellationRule,
 }
 
+/// Indices address earlier Boolean results of the same activation.
+/// A skipped nested predicate is false. Other skipped values are absent.
+#[derive(Clone, Copy, Debug)]
+pub struct Demand {
+    pub entry: usize,
+    pub guard: Option<usize>,
+    pub shape: OutputShape,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum OutputShape {
+    Scalar,
+    Predicate,
+    Event(usize),
+}
+
+impl OutputShape {
+    pub fn width(self) -> usize {
+        match self {
+            Self::Scalar | Self::Predicate => 1,
+            Self::Event(n) => n,
+        }
+    }
+}
+
 pub struct RoutineKernelPlan {
+    pub demands: Vec<Demand>,
     pub program: usize,
-    pub entries: Vec<usize>,
+    pub before: usize,
     pub after: usize,
     pub outputs: Vec<Kind>,
 }

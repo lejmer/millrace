@@ -2,12 +2,20 @@
 use millrace_diagnostics::dynamics::Fault;
 use millrace_symbols::dynamics::Value;
 
+/// A demand can only select a pre-authorised port. The runtime supplies
+/// its value from the frozen snapshot, including any access fault.
+#[derive(Clone, Copy)]
+pub struct Ports<'a> {
+    pub count: usize,
+    pub read: &'a dyn Fn(usize) -> Result<Value, Fault>,
+}
+
 pub trait Kernels {
     fn revision(&self) -> [u8; 32];
 
-    fn evaluate(&mut self, entry: u32, inputs: &[Option<Value>], results: &mut Vec<Value>) -> Result<(), Fault>;
+    fn evaluate(&mut self, entry: u32, inputs: Ports<'_>, results: &mut Vec<Option<Value>>) -> Result<(), Fault>;
 
-    fn validate_post(&mut self, entry: u32, inputs: &[Option<Value>]) -> Result<(), Fault>;
+    fn validate_post(&mut self, entry: u32, inputs: Ports<'_>) -> Result<(), Fault>;
 }
 
 impl Kernels for () {
@@ -15,11 +23,11 @@ impl Kernels for () {
         [0; 32]
     }
 
-    fn evaluate(&mut self, _: u32, _: &[Option<Value>], _: &mut Vec<Value>) -> Result<(), Fault> {
+    fn evaluate(&mut self, _: u32, _: Ports<'_>, _: &mut Vec<Option<Value>>) -> Result<(), Fault> {
         Err(Fault::Kernel)
     }
 
-    fn validate_post(&mut self, _: u32, _: &[Option<Value>]) -> Result<(), Fault> {
+    fn validate_post(&mut self, _: u32, _: Ports<'_>) -> Result<(), Fault> {
         Err(Fault::Kernel)
     }
 }

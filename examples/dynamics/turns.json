@@ -1,0 +1,37 @@
+{
+  "scenario": {
+    "revision": 1,
+    "start": 0,
+    "ticks_per_second": 1,
+    "batch_limit": 16,
+    "work_limit": 2000000,
+    "actors": [],
+    "routes": []
+  },
+  "economy": {
+    "scenario": "Circulation",
+    "provider": {
+      "name": "std.finance.Account",
+      "version": 1,
+      "scope": 1,
+      "issues": [
+        {
+          "resource": "firm.cash",
+          "serial": 12,
+          "unit": "circulation.SEK",
+          "opening": 1000,
+          "from": 0,
+          "until": 4000000000
+        },
+        {
+          "resource": "family.cash",
+          "serial": 18,
+          "unit": "circulation.SEK",
+          "opening": 0,
+          "from": 0,
+          "until": 4000000000
+        }
+      ]
+    }
+  }
+}

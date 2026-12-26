@@ -9,6 +9,7 @@ pub enum Payload {
     #[default]
     Empty,
     Scalar(Value),
+    Accounts(u32, u32),
     Payment {
         accepted: bool,
         unit: u32,
@@ -32,7 +33,7 @@ impl Payload {
         match self {
             Self::Empty => 0,
             Self::Scalar(_) => 1,
-            Self::Payment { .. } => 2,
+            Self::Accounts(..) | Self::Payment { .. } => 2,
             Self::Trade { .. } => 3,
             Self::Fields(v) => v.len(),
         }
@@ -45,6 +46,7 @@ impl Payload {
     pub fn get(&self, index: usize) -> Option<Value> {
         match (self, index) {
             (Self::Scalar(v), 0) => Some(*v),
+            (Self::Accounts(a, _), 0) | (Self::Accounts(_, a), 1) => Some(Value::Account(*a)),
             (Self::Trade { id, .. }, 0) => Some(Value::Int(*id)),
             (Self::Payment { accepted, .. }, 0) | (Self::Trade { accepted, .. }, 1) => Some(Value::Bool(*accepted)),
             (Self::Payment { minor, unit, .. }, 1) | (Self::Trade { minor, unit, .. }, 2) => {
@@ -83,6 +85,7 @@ impl Payload {
         match values.as_slice() {
             [] => Self::Empty,
             [v] => Self::Scalar(*v),
+            [Value::Account(a), Value::Account(b)] => Self::Accounts(*a, *b),
             [Value::Bool(accepted), Value::Money { unit, minor }] => {
                 Self::Payment { accepted: *accepted, unit: *unit, minor: *minor }
             }

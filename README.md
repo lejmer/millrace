@@ -166,20 +166,23 @@ processes and the distinction between posting and disclosure.
 
 ### Follow ten years of wages and spending
 
-One initial delivery starts a [firm and household](examples/dynamics/circulation.mr)
-paying each other every twelve hours. Each decides how much to pay from
-its own balance. The [job](examples/dynamics/circulation.json) connects
-the turns. Run three days with all details, then 3,650 days with a preview.
+A [firm and household](docs/language/examples/turns.mr) pay each other
+every twelve hours. One `start` triggers the first wage. Each handler
+chooses an amount from its own balance and sends the next turn along
+a named link. The [manifest](examples/dynamics/turns.json) pins account
+grants and run settings. Run three days with all details, then 3,650
+days with a preview.
 
 ```sh
-target/release/millrace simulate examples/dynamics/circulation.mr --manifest examples/dynamics/circulation.json --through 259199 -v
-target/release/millrace simulate examples/dynamics/circulation.mr --manifest examples/dynamics/circulation.json --through 315359999
+target/release/millrace simulate docs/language/examples/turns.mr --manifest examples/dynamics/turns.json --through 259199 -v
+target/release/millrace simulate docs/language/examples/turns.mr --manifest examples/dynamics/turns.json --through 315359999
 ```
 
 The second run ends with SEK 9 at the firm, SEK 1 at the household and
 one wage pending. The [paired experiment](docs/benchmarks/circulation.md)
 shows how changing household spending can lower the firm's next wage.
-The [review](docs/reviews/sustained.md) identifies the remaining gaps.
+The [release comparison](docs/benchmarks/turns.md) checks both policies
+against the original [numeric control](examples/dynamics/circulation.mr).
 To declare the owners, accounts and mechanism roles in source, run
 [payroll](docs/language/examples/owners.mr) with two named external deliveries.
 

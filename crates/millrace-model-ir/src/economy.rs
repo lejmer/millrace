@@ -11,6 +11,9 @@ pub struct EndpointIr {
     pub event: Symbol,
     pub fields: Vec<(String, Type)>,
     pub outgoing: bool,
+    pub observation: bool,
+    /// A closed scenario must route even a conditionally used output.
+    pub first_send: Option<SourceSpan>,
     pub site: SourceSpan,
 }
 
@@ -34,7 +37,24 @@ pub struct OwnerIr {
     pub site: SourceSpan,
 }
 
+#[derive(Clone, Debug)]
+pub struct LinkIr {
+    pub source: String,
+    pub destination: String,
+    pub seconds: u64,
+    pub site: SourceSpan,
+}
+
+#[derive(Clone, Debug)]
+pub struct StartIr<T> {
+    pub event: Symbol,
+    pub fields: Map<String, Argument<T>>,
+    pub site: SourceSpan,
+}
+
 pub struct PopulationIr {
+    pub links: Map<String, LinkIr>,
+    pub starts: Map<String, StartIr<usize>>,
     pub creation: CreationIr,
     pub owners: Map<String, OwnerIr>,
 }
@@ -73,6 +93,8 @@ pub struct InstanceIr {
 
 #[derive(Clone, Debug, Default)]
 pub struct EconomyIr {
+    pub links: Map<String, LinkIr>,
+    pub starts: Map<String, StartIr<Value>>,
     pub units: Vec<String>,
     pub owners: Map<String, InstanceIr>,
 }

@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod invariants;
+mod records;
 
 use crate::intrinsic::{apply, int, item, length, number};
 use millrace_bytecode::procedure::Instruction as I;
@@ -119,6 +120,7 @@ pub struct Machine<'p> {
     positions: Vec<usize>,
     touched: Vec<usize>,
     constants: Vec<V>,
+    records: Option<Box<records::Records>>,
     fixed: usize,
     evidence_remaining: usize,
     pub evidence: Vec<(SourceSpan, Solution)>,
@@ -222,6 +224,11 @@ impl<'p> Machine<'p> {
         }
 
         self.constants.truncate(self.fixed);
+
+        if let Some(records) = &mut self.records {
+            records.reset();
+        }
+
         self.evidence.clear();
         self.evidence_remaining = self.limits.evidence_entries;
     }
@@ -235,6 +242,7 @@ impl<'p> Machine<'p> {
             frames: Vec::new(),
             loops: Vec::new(),
             constants: Vec::new(),
+            records: None,
             fixed: 0,
             touched: Vec::new(),
             evidence_remaining: limits.evidence_entries,
@@ -248,7 +256,7 @@ impl<'p> Machine<'p> {
         let mut site = None;
         let mut work = self.limits.work;
 
-        self.run(entry, args, &[], &mut work, &mut site).map_err(|cause| {
+        self.run(entry, args, &|_| None, &mut work, &mut site).map_err(|cause| {
             self.evidence.clear();
 
             Failure { site, cause }
@@ -278,7 +286,7 @@ impl<'p> Machine<'p> {
         let mut remaining = self.limits.work;
 
         for &id in entries {
-            match self.demand(id, ports, &mut remaining) {
+            match self.demand(id, &|i| ports.get(i).cloned().flatten(), &mut remaining) {
                 Ok(v) => values.push(v),
                 Err(failure) => {
                     values.clear();
@@ -292,7 +300,19 @@ impl<'p> Machine<'p> {
         Ok(())
     }
 
-    fn demand(&mut self, id: usize, ports: &[Option<V>], remaining: &mut usize) -> Result<V, Failure> {
+    pub(crate) fn begin_demands(&mut self) -> usize {
+        self.reset();
+        self.records.get_or_insert_default();
+
+        self.limits.work
+    }
+
+    pub(crate) fn demand(
+        &mut self,
+        id: usize,
+        ports: &dyn Fn(usize) -> Option<V>,
+        remaining: &mut usize,
+    ) -> Result<V, Failure> {
         if let Some(&pos) = self.positions.get(id)
             && pos >= 2
         {
@@ -329,7 +349,7 @@ impl<'p> Machine<'p> {
             let touched = self.touched.len();
             let mut work = self.limits.work;
 
-            if let Err(failure) = self.demand(id, &[], &mut work) {
+            if let Err(failure) = self.demand(id, &|_| None, &mut work) {
                 self.reset();
 
                 return Err((id, failure));
@@ -357,7 +377,7 @@ impl<'p> Machine<'p> {
         &mut self,
         entry: usize,
         args: &[V],
-        ports: &[Option<V>],
+        ports: &dyn Fn(usize) -> Option<V>,
         work: &mut usize,
         site: &mut Option<SourceSpan>,
     ) -> Result<V, Cause> {
@@ -525,12 +545,12 @@ impl<'p> Machine<'p> {
                     let value = match op {
                         Op::Literal(v) => v.clone(),
                         Op::Port(port) => {
-                            let v = ports.get(*port).and_then(Option::as_ref).ok_or(Cause::MissingPort(*port))?;
+                            let v = ports(*port).ok_or(Cause::MissingPort(*port))?;
                             let ty = code.plan.ports.get(*port).ok_or(Cause::Invalid)?;
 
-                            external(code.plan, ty, v, self.limits.depth.min(128))?;
+                            external(code.plan, ty, &v, self.limits.depth.min(128))?;
 
-                            v.clone()
+                            v
                         }
                         Op::Copy(i) => read(*i)?.clone(),
                         Op::Call { .. } | Op::Constant(_) => {
@@ -610,14 +630,11 @@ impl<'p> Machine<'p> {
 
                             continue;
                         }
-                        Op::Sequence(slots) | Op::Record(slots) => {
+                        Op::Record(slots) => records::build(self.records.as_deref_mut(), slots, reg)?,
+                        Op::Sequence(slots) => {
                             let values = slots.iter().map(|&s| read(s).cloned()).collect::<Result<Vec<_>, _>>()?;
 
-                            if matches!(op, Op::Record(_)) {
-                                V::Record(values.into())
-                            } else {
-                                V::List(values.into())
-                            }
+                            V::List(values.into())
                         }
                         Op::Array(shape, domain, slots) => {
                             let n = shape.extents().1;

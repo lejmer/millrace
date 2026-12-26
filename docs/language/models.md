@@ -80,14 +80,14 @@ separate permissions.
 
 An `event` declares a nominal immutable record. Each field name occurs
 once. Payloads consist of values from V1 excluding callables, including
-through nested fields or sequences. Construct them at the runtime boundary
+through nested fields or sequences. Construct them by field name, at the runtime boundary
 or through typed library operations. Require exactly one valid value for
 every field and the declared event identity. Projection preserves the
 field type and the delivery's permissions.
 
 `on p: E;` registers a trigger for deliveries of event type E on the
-instance's route and binds p to that payload. Edition 1 permits at most
-one `on` per mechanism. Each distinct matching delivery creates one
+instance's route and binds p to that payload. This implicit form permits one
+trigger. See [M8](#m8-handlers-and-links) for explicit handlers. Each distinct matching delivery creates one
 activation. A route must name its recipient, trigger, payload type and
 logical instant. Reject duplicate delivery IDs. Distinct deliveries of
 equal data remain distinct. All ungrouped effects of the mechanism
@@ -252,12 +252,66 @@ settlement priority. See [the payroll example](examples/owners.mr).
   Check field types, grant validity and time before admission. Processing
   uses the same M3–M6 transition as an existing dynamic route.
 
-The current closed singleton profile selects a scenario containing only
-named owners. It accepts a mechanism's single inbox, flat event fields,
-fixed scalar bindings, account handles and live account inputs. It does
-not yet compose studies, link outputs, or schedule initial messages from
-source. The [manifest](../../examples/dynamics/owners.json) supplies both
-external deliveries and the provider pins. Its scenario settings retain
-the existing time, work and retention contract. Leave numeric actor and
-route lists empty and omit numeric binding tables. Mixing independently
-authored layouts is an error.
+A closed singleton selection contains named owners, links and starts.
+Use flat event fields representable at the scalar boundary, fixed
+arguments, account handles and live account inputs. The [payroll
+manifest](../../examples/dynamics/owners.json) supplies both external
+deliveries and provider pins. The [turns manifest](../../examples/dynamics/turns.json)
+uses a source start and supplies only provider pins and run settings.
+Keep numeric actor and route lists empty and omit numeric binding
+tables. Mixing independently authored layouts is an error.
+
+## M8. Handlers and links
+
+See [the circulating cash loop](examples/turns.mr). Each explicit
+`on p: E { ... }` defines a distinct receiving endpoint on an installed
+role. Multiple endpoints may share an event type. A delivery activates
+only its destination handler. All handlers of a role share the same
+state. Reject mixing explicit handlers with the M3 implicit form or
+ungrouped effects. Scheduled activations keep their separate scope.
+
+- A handler may declare F4 obligations before its body. The payload
+  is in scope in those obligations and the body. Mechanism-wide contracts
+  must hold on every activation and cannot refer to a particular payload.
+  Capture contract guards on entry. Check postconditions against the
+  proposed post-state and the original payload. A failed obligation
+  aborts the entire batch.
+- A body declares local `def` values and proposals. Require at least one
+  effect, directly or inside a guarded body. Resolve definitions together
+  regardless of order. Reject cycles, duplicate bindings and shadowing of
+  visible members and endpoints. Local definitions stay inside the
+  declaring body and its nested bodies. A mechanism-level definition or
+  output may bind `posted(wallet)` or `available(wallet)` directly for a
+  fixed local account handle. Check access on demand under M7.
+- `when (condition) { ... }` requires a Boolean. Check the entire body
+  statically. A false condition skips all demands within it, including
+  nested conditions. All true siblings apply to the same entry snapshot.
+  Reject duplicate `next` targets within one body. If active proposals
+  conflict across bodies or deliveries, fail the batch even for equal
+  values. No source ordering resolves the conflict.
+- `send port = e;` requires an `out event` of the exact nominal type
+  of e. Evaluate e once per active site. Each named link carries one
+  immutable delivery. A used output must be connected in a closed
+  scenario, including a use under a guard. A declaration alone can
+  remain unconnected. Sends and state updates are independent of
+  transfer acceptance. Publish them together under M6.
+- `link name: owner.role.output -> owner.role.input delay 12 hours;`
+  connects an output to an inbox or an unsourced event observation.
+  Require matching nominal event and field types. A link name identifies
+  one connection. Parallel links create distinct deliveries. Permit
+  one incoming link per observation. Observations follow M2 and never
+  trigger the recipient. Omitted or zero delay delivers at the same tick
+  in the next batch. A positive duration delivers at batch zero of the
+  future tick. Convert seconds, minutes or hours exactly, rejecting
+  overflow. Preserve the occurrence tick. M6 bounds same-tick feedback.
+- `start owner.role.input = Event(field = value);` supplies one envelope
+  at the configured start tick, batch zero. Supply all fields by name
+  exactly once. Use fixed creation expressions for scalars and
+  `owner.resource` paths for accounts. Validate the nominal destination,
+  grants and fields before admission. A start may seed an observation.
+  Reject duplicate starts, an external delivery at the same initial
+  endpoint and batch, or any collision of delivery IDs. Derive a start's
+  external ID from the low 62 bits of the first eight SHA-256 digest
+  bytes of the UTF-8 destination path read little-endian. Reordering
+  declarations preserves the ID. A handle conveyed by any delivery
+  grants no new rights.

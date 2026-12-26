@@ -1,0 +1,301 @@
+use millrace::dynamics::{Fault, Run, Time, Value};
+use millrace_frontend::{
+    Workspace,
+    dynamics::{Job, Simulation},
+};
+use millrace_source::{SourceRevision, SourceSnapshot, SourceSpan};
+
+const MODEL: &str = include_str!("../../../docs/language/examples/turns.mr");
+const JOB: &str = include_str!("../../../examples/dynamics/turns.json");
+const PAIR: &str = r#"module circulation;
+event Ping { amount: int; }
+event Pong { amount: int; }
+
+mechanism Counter {
+    state counter: int = 0;
+    out event reply: Pong;
+    on ping: Ping requires(ping.amount > 0) when (counter == 0) { ensures(counter == ping.amount) }
+    {
+        when (ping.amount > 0) {
+            next counter = delta;
+            def delta = ping.amount + counter;
+            send reply = Pong(amount = delta);
+        }
+        when (ping.amount < 0) {
+            when (1 / counter > 0) { next counter = -1; }
+        }
+    }
+
+    on pong: Pong {
+        next counter = counter + pong.amount;
+    }
+}
+
+actor Node { role count: Counter; }
+scenario Circulation {
+    actor node: Node;
+    link answer: node.count.reply -> node.count.pong;
+    start node.count.ping = Ping(amount = 3);
+}
+"#;
+
+fn workspace(text: &str) -> (Workspace, SourceSpan) {
+    let source = SourceSnapshot::new(SourceRevision { file: 1, revision: 0 }, "turns.mr", text).unwrap();
+    let site = source.span(0..6).unwrap();
+
+    (Workspace::standard().update(source).unwrap(), site)
+}
+
+fn job() -> Job {
+    serde_json::from_str(JOB).unwrap()
+}
+
+fn pair(text: &str) -> Simulation {
+    let (w, site) = workspace(text);
+
+    let diagnostics = w.diagnostics(1, &|| false).unwrap();
+
+    assert!(!diagnostics.has_errors(), "{:?}", diagnostics.iter().collect::<Vec<_>>());
+
+    let mut j = job();
+
+    j.economy.as_mut().unwrap().provider = None;
+
+    w.simulation("circulation", j, site).unwrap()
+}
+
+#[test]
+fn zero_delay_captures_guards_and_skips_dormant_demands() {
+    let sim = pair(PAIR);
+    let mut r = Run::new(&sim.plan).unwrap();
+    let mut vm = sim.prepare().unwrap();
+
+    r.step(0, &mut vm).unwrap();
+    assert_eq!(r.last_batch(), Some(Time::new(0, 0)));
+    assert_eq!(r.state(), [Value::Int(3)]);
+    assert_eq!(r.pending(), 1);
+
+    let mut resumed = Run::restore(&sim.plan, &r.checkpoint().unwrap()).unwrap();
+
+    r.advance(0, &mut vm).unwrap();
+    resumed.advance(0, &mut sim.prepare().unwrap()).unwrap();
+    assert_eq!(r.state(), [Value::Int(6)]);
+    assert_eq!(r.last_batch(), Some(Time::new(0, 1)));
+    assert_eq!(r.checkpoint().unwrap(), resumed.checkpoint().unwrap());
+}
+
+#[test]
+fn parallel_links_preserve_both_deliveries_and_rollback_the_conflict() {
+    let sim = pair(&PAIR.replace("link answer:", "link also: node.count.reply -> node.count.pong; link answer:"));
+    let mut r = Run::new(&sim.plan).unwrap();
+    let mut vm = sim.prepare().unwrap();
+
+    r.step(0, &mut vm).unwrap();
+    assert_eq!(r.pending(), 2);
+
+    let before = r.checkpoint().unwrap();
+
+    assert_eq!(r.advance(0, &mut vm).unwrap_err().fault, Fault::Conflict);
+    assert_eq!(r.checkpoint().unwrap(), before);
+}
+
+#[test]
+fn linked_observation_is_visible_to_a_simultaneous_handler() {
+    let source = PAIR
+        .replace("state counter:", "obs latest: Pong; state counter:")
+        .replace("counter + pong.amount", "counter + latest.amount")
+        .replace(
+            "link answer:",
+            "link report: node.count.reply -> node.count.latest; link answer:",
+        );
+
+    let sim = pair(&source);
+    let mut r = Run::new(&sim.plan).unwrap();
+
+    r.advance(0, &mut sim.prepare().unwrap()).unwrap();
+    assert_eq!(r.state(), [Value::Int(6)]);
+    assert_eq!(r.last_batch(), Some(Time::new(0, 1)));
+    assert_eq!(r.pending(), 0);
+}
+
+#[test]
+fn instantaneous_loop_stops_at_the_batch_limit() {
+    let (w, site) = workspace(&MODEL.replace(" delay 12 hours", ""));
+
+    let sim = w.simulation("circulation", job(), site).unwrap();
+    let mut r = Run::new(&sim.plan).unwrap();
+
+    assert_eq!(r.advance(0, &mut sim.prepare().unwrap()).unwrap_err().fault, Fault::Feedback);
+    assert_eq!(r.last_batch(), Some(Time::new(0, 15)));
+    assert_eq!(r.state(), [Value::Int(8); 2]);
+    assert_eq!(r.pending(), 1);
+}
+
+#[test]
+fn failed_obligations_and_simultaneous_writes_rollback_the_whole_batch() {
+    for (from, to, fault) in [
+        ("counter == ping.amount", "counter != ping.amount", Fault::Invariant),
+        ("requires(ping.amount > 0)", "requires(ping.amount < 0)", Fault::Invariant),
+        ("when (ping.amount < 0)", "when (true)", Fault::Numerical),
+        (
+            "when (ping.amount < 0)",
+            "when (true) {next counter = 0;} when (false)",
+            Fault::Conflict,
+        ),
+    ] {
+        let sim = pair(&PAIR.replace(from, to));
+        let mut r = Run::new(&sim.plan).unwrap();
+        let before = r.checkpoint().unwrap();
+
+        assert_eq!(r.advance(0, &mut sim.prepare().unwrap()).unwrap_err().fault, fault);
+        assert_eq!(r.checkpoint().unwrap(), before);
+    }
+}
+
+#[test]
+fn check_nominal_fields_direction_local_scope_and_unguarded_duplicates() {
+    for (from, to) in [
+        ("link answer: node.count.reply -> node.count.pong;", ""),
+        ("reply -> node.count.pong", "reply -> node.count.ping"),
+        ("reply -> node.count.pong", "pong -> node.count.reply"),
+        ("node.count.ping = Ping", "node.count.ping = Pong"),
+        (
+            "node.count.ping = Ping",
+            "node.count.ping = Ping(amount = 1); start node.count.ping = Ping",
+        ),
+        ("send reply = Pong", "send reply = Ping"),
+        ("send reply = Pong", "send pong = Pong"),
+        ("counter + pong.amount", "counter + ping.amount"),
+        ("counter + pong.amount", "counter + delta"),
+        ("counter + pong.amount", "0; next counter = 1"),
+        ("counter + pong.amount", "true"),
+        ("counter = -1", "counter = false"),
+        ("counter + pong.amount", "counter + pong.amount; def bad = bad"),
+        ("on pong: Pong", "on old: Ping; on pong: Pong"),
+    ] {
+        let (w, _) = workspace(&PAIR.replace(from, to));
+
+        assert!(w.diagnostics(1, &|| false).unwrap().has_errors(), "accepted {to}");
+    }
+}
+
+#[test]
+fn dormant_observations_can_be_missing_and_active_ones_see_committed_envelopes() {
+    let source = PAIR
+        .replace("state counter:", "obs latest: Ping; state counter:")
+        .replace("counter + pong.amount", "counter + latest.amount");
+
+    let sim = pair(&source);
+    let mut r = Run::new(&sim.plan).unwrap();
+    let mut vm = sim.prepare().unwrap();
+
+    r.step(0, &mut vm).unwrap();
+    assert_eq!(r.advance(0, &mut vm).unwrap_err().fault, Fault::Missing);
+
+    let sim = pair(&source.replace(
+        "actor node: Node;",
+        "actor node: Node; start node.count.latest = Ping(amount = 7);",
+    ));
+
+    let mut r = Run::new(&sim.plan).unwrap();
+
+    r.advance(0, &mut sim.prepare().unwrap()).unwrap();
+    assert_eq!(r.state(), [Value::Int(10)]);
+}
+
+#[test]
+fn rust_topology_replays_the_same_payments_and_checks_destinations() {
+    use millrace_model_ir::economy::{Argument, LinkIr, StartIr};
+    use millrace_symbols::Symbol;
+
+    let (w, site) = workspace(MODEL);
+
+    let query = w.economy("circulation", "Circulation", &|| false).unwrap().unwrap();
+    let mut economy = query.as_ref().as_ref().unwrap().clone();
+
+    let link = |sender: &str, recipient: &str| LinkIr {
+        source: format!("{sender}.pay.handoff"),
+        destination: format!("{recipient}.pay.turn"),
+        seconds: 43200,
+        site,
+    };
+
+    economy.links = [
+        ("wage".into(), link("family", "firm")),
+        ("spending".into(), link("firm", "family")),
+    ]
+    .into();
+
+    let start = StartIr {
+        event: Symbol::local("circulation", "Turn"),
+        fields: [
+            ("payee".into(), Argument::Handle("family.cash".into())),
+            ("payer".into(), Argument::Handle("firm.cash".into())),
+        ]
+        .into(),
+        site,
+    };
+
+    economy.starts = [("firm.pay.turn".into(), start)].into();
+
+    let build = |e: &millrace_model_ir::economy::EconomyIr| {
+        let j = job();
+
+        w.simulate_economy(e, j.scenario, j.economy.unwrap(), site)
+    };
+
+    let execute = |sim: Simulation| {
+        let mut r = Run::new(&sim.plan).unwrap();
+
+        r.advance(315359999, &mut sim.prepare().unwrap()).unwrap();
+        assert_eq!(r.balances(), [100, 900]);
+
+        r.checkpoint().unwrap()
+    };
+
+    assert_eq!(
+        execute(build(&economy).unwrap()),
+        execute(w.simulation("circulation", job(), site).unwrap())
+    );
+
+    economy.links.get_mut("wage").unwrap().destination = "firm.pay.handoff".into();
+    assert!(build(&economy).is_err());
+}
+
+#[test]
+fn skipped_event_does_not_evaluate_fields_or_shift_later_results() {
+    let source = MODEL.replace("next attempts", "when (false) { send handoff = turn; } next attempts");
+
+    let (w, site) = workspace(&source);
+
+    let sim = w.simulation("circulation", job(), site).unwrap();
+    let mut r = Run::new(&sim.plan).unwrap();
+
+    r.advance(43200, &mut sim.prepare().unwrap()).unwrap();
+    assert_eq!(r.balances(), [200, 800]);
+    assert_eq!(r.pending(), 1);
+}
+
+#[test]
+fn payroll_runs_both_arms_and_refusal_from_a_single_start() {
+    for (args, days, balances) in [
+        ("regular = 4", 3650, [100, 900]),
+        ("regular = 10", 3650, [800, 200]),
+        ("regular = 4, reduced = 4", 1, [300, 700]),
+    ] {
+        let (w, site) = workspace(&MODEL.replace("regular = 4", args));
+
+        let emitted = w.emit_economy("circulation", "Circulation").unwrap();
+
+        let (w, _) = workspace(&emitted.text);
+
+        let sim = w.simulation("circulation", job(), site).unwrap();
+        let mut vm = sim.prepare().unwrap();
+        let mut r = Run::new(&sim.plan).unwrap();
+
+        r.advance(days * 86400 - 1, &mut vm).unwrap();
+        assert_eq!(r.balances(), balances);
+        assert_eq!(r.state(), [Value::Int(days as i64); 2]);
+        assert_eq!(r.pending(), 1);
+    }
+}

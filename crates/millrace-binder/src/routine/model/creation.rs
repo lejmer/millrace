@@ -6,6 +6,7 @@ use super::{
 };
 use crate::{Types, index::path, routine::args};
 use millrace_model_ir::economy::{ActorIr, Argument, CreationIr, OwnerIr, PopulationIr, ResourceIr, RoleIr};
+use millrace_model_ir::economy::{LinkIr, StartIr};
 use millrace_symbols::{Domain, Measure, MemberScope};
 
 #[derive(Default)]
@@ -112,7 +113,7 @@ impl<'a> Templates<'a> {
     }
 }
 
-fn account_money(ty: &T, site: Node<'_>) -> Checked<T> {
+pub(super) fn account_money(ty: &T, site: Node<'_>) -> Checked<T> {
     if let T::Nominal(id, args) = ty
         && id.as_ref() == "std.finance.Account"
         && let [T::Unit(u)] = args.as_ref()
@@ -126,7 +127,7 @@ fn account_money(ty: &T, site: Node<'_>) -> Checked<T> {
 
 // Descriptors are scoped capabilities of the imported finance provider.
 // A local function or ambiguous name must never manufacture one.
-fn provider_call<'a>(index: &Index, module: &str, n: Node<'a>) -> Option<(&'a str, Node<'a>)> {
+pub(super) fn provider_call<'a>(index: &Index, module: &str, n: Node<'a>) -> Option<(&'a str, Node<'a>)> {
     if n.kind() != K::Postfix {
         return None;
     }
@@ -246,6 +247,84 @@ pub fn bind_actor<'a>(index: &'a Index, id: Symbol, d: Node<'a>) -> Checked<Acto
     })
 }
 
+fn start<'a>(types: &mut Types<'a>, module: &str, n: Node<'a>, demands: &mut Demands<'a>) -> Checked<StartIr<usize>> {
+    let e = expr(n)?;
+
+    if e.kind() != K::Postfix {
+        return Err(issue(e, E::InvalidCall));
+    }
+
+    let mut parts = e.parts();
+    let mut key = name(e)?.to_string();
+
+    parts.next();
+
+    for part in parts.by_ref() {
+        if part.kind() == K::Arguments {
+            break;
+        }
+
+        if part.kind() != K::Member {
+            return Err(issue(part, E::InvalidCall));
+        }
+
+        key.push('.');
+        key.push_str(name(part)?);
+    }
+
+    let list = e.child(K::Arguments).ok_or_else(|| issue(e, E::InvalidCall))?;
+
+    if parts.next().is_some() {
+        return Err(issue(e, E::InvalidCall));
+    }
+
+    let event = types.index.resolve(module, &key).ok_or_else(|| issue(e, E::Unknown))?;
+
+    let decl = types
+        .index
+        .node(&event)
+        .filter(|x| x.kind() == K::Event)
+        .ok_or_else(|| issue(e, E::TypeMismatch))?;
+
+    let mut inputs = Map::new();
+
+    for arg in args(list) {
+        if inputs.insert(name(arg)?, expr(arg)?).is_some() {
+            return Err(issue(arg, E::Duplicate));
+        }
+    }
+
+    let mut fields = Map::new();
+
+    for field in decl.parts().filter(|x| x.kind() == K::Field) {
+        let key = name(field)?;
+
+        let value = inputs
+            .remove(key)
+            .ok_or_else(|| issue(e, E::Missing).with_related(field.significant_span()))?;
+
+        let ty = types.resolve(&event.module, type_node(field)?, &Map::new())?;
+
+        let argument = if matches!(&ty, T::Nominal(id, _) if id.as_ref() == "std.finance.Account") {
+            if value.kind() != K::Postfix || value.parts().count() != 2 || value.child(K::Member).is_none() {
+                return Err(issue(value, E::TypeMismatch));
+            }
+
+            Argument::Handle(path(value))
+        } else {
+            Argument::Fixed(demands.push(value, ty))
+        };
+
+        fields.insert(key.into(), argument);
+    }
+
+    if !inputs.is_empty() {
+        return Err(issue(e, E::InvalidCall));
+    }
+
+    Ok(StartIr { event, fields, site: n.significant_span() })
+}
+
 pub fn bind_population<'a>(index: &'a Index, id: Symbol, d: Node<'a>) -> Checked<PopulationIr> {
     if d.kind() != K::Scenario {
         return Err(issue(d, E::TypeMismatch));
@@ -255,8 +334,39 @@ pub fn bind_population<'a>(index: &'a Index, id: Symbol, d: Node<'a>) -> Checked
     let mut templates = Templates::default();
     let mut demands = Demands::default();
     let mut owners = Map::new();
+    let mut links = Map::new();
+    let mut starts = Map::new();
 
     for member in d.parts().filter(|m| !m.kind().token()) {
+        if member.kind() == K::Link {
+            let mut paths = member.parts().filter(|d| d.kind() == K::Path).map(path);
+            let mut next = || paths.next().ok_or_else(|| issue(member, E::Missing));
+
+            let link = LinkIr {
+                source: next()?,
+                destination: next()?,
+                seconds: super::activation::seconds(member)?,
+                site: member.significant_span(),
+            };
+
+            if links.insert(name(member)?.into(), link).is_some() {
+                return Err(issue(member, E::Duplicate));
+            }
+
+            continue;
+        }
+
+        if member.kind() == K::Start {
+            let destination = path(member.child(K::Path).ok_or_else(|| issue(member, E::Missing))?);
+            let start = start(&mut types, &id.module, member, &mut demands)?;
+
+            if starts.insert(destination, start).is_some() {
+                return Err(issue(member, E::Duplicate));
+            }
+
+            continue;
+        }
+
         if member.kind() != K::Owner {
             return Err(issue(member, E::Unsupported));
         }
@@ -275,5 +385,10 @@ pub fn bind_population<'a>(index: &'a Index, id: Symbol, d: Node<'a>) -> Checked
         );
     }
 
-    Ok(PopulationIr { creation: demands.finish(index, id, d)?, owners })
+    Ok(PopulationIr {
+        links,
+        starts,
+        creation: demands.finish(index, id, d)?,
+        owners,
+    })
 }

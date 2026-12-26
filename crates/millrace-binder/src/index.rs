@@ -544,6 +544,7 @@ impl Index {
                             | K::Driver
                             | K::Constant
                             | K::Resource
+                            | K::Link
                             | K::Owner
                             | K::Role
                             | K::EventOutput

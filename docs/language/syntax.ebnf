@@ -193,7 +193,11 @@ actor-item     = "in" identifier ":" type ";"
 template       = path [ arguments ] ;
 
 scenario       = "scenario" identifier contracts
-                 "{" { background | "actor" identifier ":" template ";" } "}"
+                 "{" { background
+                     | "actor" identifier ":" template ";"
+                     | "link" identifier ":" path "->" path [ "delay" duration ] ";"
+                     | "start" path "=" expression ";"
+                     } "}"
                ;
 
 background     = import
@@ -248,10 +252,18 @@ duration       = integer ( "seconds" | "minutes" | "hours" ) ;
 mechanism      = "mechanism" identifier contracts "{" { mechanism-item } "}" ;
 
 mechanism-item = member
-               | "on" identifier ":" path ";"
+               | "on" identifier ":" path ( ";" | contracts body )
                | "out" "event" identifier ":" type ";"
                | effect
                | "at" clock "{" effect { effect } "}"
+               ;
+
+body           = "{" action { action } "}" ;
+
+action         = definition
+               | effect
+               | "send" identifier "=" expression ";"
+               | "when" "(" expression ")" body
                ;
 
 effect         = "check" path ";"

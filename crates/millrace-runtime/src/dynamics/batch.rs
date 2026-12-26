@@ -1,6 +1,6 @@
 use super::{Outcome, Queue, Record, Snapshot, view::View};
 use millrace_accounting::dynamics::{Request, Transaction};
-use millrace_backend::dynamics::Kernels;
+use millrace_backend::dynamics::{Kernels, Ports};
 use millrace_diagnostics::dynamics::Fault;
 use millrace_execution_ir::dynamics::DynamicPlan;
 use millrace_expression_ir::dynamics::{EffectIr, Posting, ReadIr};
@@ -18,8 +18,7 @@ pub(super) struct Batch {
     visible: Vec<usize>,
     sends: Vec<Delivery>,
     records: Vec<Record>,
-    inputs: Vec<Option<Value>>,
-    results: Vec<Value>,
+    results: Vec<Option<Value>>,
     captured: Vec<Option<Value>>,
     pub current: Option<u64>,
 }
@@ -187,11 +186,18 @@ impl Batch {
             self.results.clear();
 
             if let Some(call) = &r.call {
-                view.inputs(&mut self.inputs)?;
-                kernels.evaluate(call.kernel, &self.inputs, &mut self.results)?;
+                kernels.evaluate(
+                    call.kernel,
+                    Ports { count: call.inputs.len(), read: &|i| view.input(i) },
+                    &mut self.results,
+                )?;
 
                 if call.outputs.len() != self.results.len()
                     || self.results.iter().zip(&call.outputs).any(|(&v, &k)| {
+                        let Some(v) = v else {
+                            return false;
+                        };
+
                         v.kind(&plan.accounts) != Some(k)
                             || matches!(v, Value::Account(i) if !plan.market.live(i, e.at.tick))
                     })
@@ -200,7 +206,7 @@ impl Batch {
                 }
 
                 self.captured
-                    .extend(self.results[self.results.len() - call.captured..].iter().copied().map(Some));
+                    .extend(self.results[self.results.len() - call.captured..].iter().copied());
             }
 
             let read = |x| view.read(x, &self.results);
@@ -433,7 +439,7 @@ impl Batch {
             }
         }
 
-        let mut captured = self.captured.iter().copied();
+        let mut captured = self.captured.as_slice();
 
         for e in due {
             if self.cancelled.contains(&e.id) {
@@ -452,9 +458,21 @@ impl Batch {
                     post: Some((&self.ledger, &self.writes)),
                 };
 
-                view.inputs(&mut self.inputs)?;
-                self.inputs.extend(captured.by_ref().take(call.captured));
-                kernels.validate_post(call.kernel, &self.inputs)?;
+                let (guards, rest) = captured.split_at(call.captured);
+
+                captured = rest;
+
+                let count = call.inputs.len();
+
+                let read = |i: usize| {
+                    if i < count {
+                        view.input(i)
+                    } else {
+                        guards.get(i - count).copied().flatten().ok_or(Fault::Kernel)
+                    }
+                };
+
+                kernels.validate_post(call.kernel, Ports { count: count + guards.len(), read: &read })?;
             }
         }
 

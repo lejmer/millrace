@@ -81,6 +81,9 @@ pub enum TokenKind {
     Seconds,
     Minutes,
     Hours,
+    Link,
+    Start,
+    Send,
     Actor,
     Res,
     Role,
@@ -149,6 +152,9 @@ impl TokenKind {
             Self::Invalid => Kind::Invalid,
             Self::Eof => Kind::Trailing,
             Self::Identifier
+            | Self::Link
+            | Self::Start
+            | Self::Send
             | Self::Actor
             | Self::Res
             | Self::Role
@@ -204,6 +210,9 @@ impl TokenKind {
         matches!(
             self,
             Self::Identifier
+                | Self::Link
+                | Self::Start
+                | Self::Send
                 | Self::Actor
                 | Self::Res
                 | Self::Role

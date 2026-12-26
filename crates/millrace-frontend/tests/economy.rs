@@ -115,6 +115,8 @@ fn rust_configuration_uses_the_same_validation_and_kernels() {
     };
 
     let mut economy = EconomyIr {
+        links: Default::default(),
+        starts: Default::default(),
         units: vec!["owners.SEK".into()],
         owners: [
             ("firm".into(), owner(1000, 300)),

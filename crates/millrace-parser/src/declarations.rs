@@ -173,6 +173,8 @@ impl Parser<'_> {
             }
             TokenKind::Def => K::Definition,
             TokenKind::Model if !actor => K::Instance,
+            TokenKind::Link if parent == K::Scenario => K::Link,
+            TokenKind::Start if parent == K::Scenario => K::Start,
             TokenKind::Actor if parent == K::Scenario => K::Owner,
             TokenKind::Role if actor => K::Role,
             TokenKind::Res if actor => K::Resource,
@@ -220,6 +222,23 @@ impl Parser<'_> {
 
                 self.expr()
             }
+            K::Link => {
+                self.id();
+                self.expect(TokenKind::Colon);
+                self.path();
+                self.expect(TokenKind::Arrow);
+                self.path();
+
+                if self.eat(TokenKind::Delay) {
+                    self.duration()
+                }
+            }
+            K::Start => {
+                self.path();
+                self.expect(TokenKind::Assign);
+
+                self.expr()
+            }
             K::Owner | K::Role => {
                 self.id();
                 self.expect(TokenKind::Colon);
@@ -240,6 +259,13 @@ impl Parser<'_> {
                 self.id();
                 self.expect(TokenKind::Colon);
                 self.path();
+
+                if kind == K::Trigger && !self.at(TokenKind::Semicolon) {
+                    self.contracts(false);
+                    self.nested(Self::effects);
+                    self.end();
+                    return;
+                }
 
                 if kind == K::Driver {
                     self.arguments()
@@ -262,13 +288,7 @@ impl Parser<'_> {
                     self.path();
 
                     if self.eat(TokenKind::Delay) {
-                        self.expect(TokenKind::Integer);
-
-                        if matches!(self.token(), TokenKind::Seconds | TokenKind::Minutes | TokenKind::Hours) {
-                            self.bump()
-                        } else {
-                            self.missing(ExpectedSyntax::DurationUnit)
-                        }
+                        self.duration()
                     }
                 }
             }
@@ -350,6 +370,60 @@ impl Parser<'_> {
         if !matches!(kind, K::State | K::Constant | K::Resource | K::Schedule | K::Intervention) {
             self.expect(TokenKind::Semicolon)
         }
+
+        self.end()
+    }
+
+    fn duration(&mut self) {
+        self.expect(TokenKind::Integer);
+
+        if matches!(self.token(), TokenKind::Seconds | TokenKind::Minutes | TokenKind::Hours) {
+            self.bump()
+        } else {
+            self.missing(ExpectedSyntax::DurationUnit)
+        }
+    }
+
+    fn effects(&mut self) {
+        self.start(K::Effects);
+        self.expect(TokenKind::LeftBrace);
+
+        if self.at(TokenKind::RightBrace) {
+            self.missing(ExpectedSyntax::Effect)
+        }
+
+        while !self.eof() && !self.at(TokenKind::RightBrace) {
+            let start = self.cursor;
+
+            match self.token() {
+                TokenKind::When => {
+                    self.start(K::When);
+                    self.bump();
+                    self.expect(TokenKind::LeftParen);
+                    self.expr();
+                    self.expect(TokenKind::RightParen);
+                    self.nested(Self::effects);
+
+                    self.end()
+                }
+                TokenKind::Def => self.item(K::Effects),
+                TokenKind::Send => {
+                    self.start(K::Send);
+                    self.bump();
+                    self.id();
+                    self.expect(TokenKind::Assign);
+                    self.expr();
+                    self.expect(TokenKind::Semicolon);
+
+                    self.end()
+                }
+                _ => self.effect(),
+            }
+
+            self.progress(start)
+        }
+
+        self.expect(TokenKind::RightBrace);
 
         self.end()
     }

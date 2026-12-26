@@ -1,5 +1,5 @@
 //! Dynamic simulations. Compile once, then create independent run states.
-pub use millrace_backend::dynamics::Kernels;
+pub use millrace_backend::dynamics::{Kernels, Ports};
 pub use millrace_compilation::dynamics::compile_scenario;
 pub use millrace_diagnostics::dynamics::{Failure, Fault, LinkSite};
 pub use millrace_execution_ir::dynamics::DynamicPlan;

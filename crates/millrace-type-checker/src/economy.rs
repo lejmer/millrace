@@ -74,3 +74,77 @@ pub fn argument(
         _ => Err(Fault::Type),
     }
 }
+
+/// Check links and initial envelopes by nominal identity, before assigning
+/// route slots. A resource path conveys identity only.
+pub fn topology(
+    economy: &millrace_model_ir::economy::EconomyIr,
+    endpoints: &std::collections::BTreeMap<String, std::sync::Arc<millrace_model_ir::economy::EndpointIr>>,
+) -> Result<(), millrace_diagnostics::Issue> {
+    use millrace_diagnostics::{Issue, IssueKind as E};
+
+    let endpoint = |path: &str, outgoing, site| {
+        let e = endpoints.get(path).ok_or_else(|| Issue::source(site, E::Unknown, path))?;
+
+        if e.outgoing != outgoing {
+            return Err(Issue::new(site, E::Inaccessible).with_related(e.site));
+        }
+
+        Ok(e)
+    };
+
+    let mut connected = std::collections::BTreeSet::new();
+    let mut observation_sources = std::collections::BTreeSet::new();
+
+    for edge in economy.links.values() {
+        let src = endpoint(&edge.source, true, edge.site)?;
+
+        connected.insert(&edge.source);
+
+        let dst = endpoint(&edge.destination, false, edge.site)?;
+
+        if dst.observation && !observation_sources.insert(&edge.destination) {
+            return Err(Issue::new(edge.site, E::Duplicate).with_related(dst.site));
+        }
+
+        if src.event != dst.event || src.fields != dst.fields {
+            return Err(Issue::new(edge.site, E::TypeMismatch).with_related(dst.site));
+        }
+    }
+
+    for (name, e) in endpoints {
+        if let Some(site) = e.first_send
+            && !connected.contains(name)
+        {
+            return Err(Issue::source(site, E::Missing, name).with_related(e.site));
+        }
+    }
+
+    for (name, start) in &economy.starts {
+        let dst = endpoint(name, false, start.site)?;
+        let error = || Issue::new(start.site, E::TypeMismatch).with_related(dst.site);
+
+        if dst.event != start.event || dst.fields.len() != start.fields.len() {
+            return Err(error());
+        }
+
+        for (field, ty) in &dst.fields {
+            match start.fields.get(field) {
+                Some(Argument::Handle(path)) => {
+                    let (owner, res) = path.split_once('.').ok_or_else(error)?;
+
+                    let request = economy.owners.get(owner).and_then(|o| o.resources.get(res)).ok_or_else(error)?;
+
+                    if &request.account != ty {
+                        return Err(error());
+                    }
+                }
+                Some(Argument::Fixed(v))
+                    if v.kind(&[]) == Some(boundary_kind(ty, &economy.units).map_err(|_| error())?) => {}
+                _ => return Err(error()),
+            }
+        }
+    }
+
+    Ok(())
+}

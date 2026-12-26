@@ -1,8 +1,11 @@
 //! VM adapter for the backend contract. It receives no scheduler or ledger handles.
 use crate::procedure::{Cause, Limits, Machine};
-use millrace_backend::dynamics::Kernels;
+use millrace_backend::dynamics::{Kernels, Ports};
 use millrace_diagnostics::dynamics::Fault;
-use millrace_execution_ir::{dynamics::RoutineKernelPlan, procedure::ProcedurePlan};
+use millrace_execution_ir::{
+    dynamics::{OutputShape, RoutineKernelPlan},
+    procedure::ProcedurePlan,
+};
 use millrace_expression_ir::routine::Data;
 use millrace_numerics::Number;
 use millrace_symbols::dynamics::{Kind, Value};
@@ -51,8 +54,6 @@ pub struct Machines<'a> {
     kernels: &'a [RoutineKernelPlan],
     pub site: Option<millrace_source::SourceSpan>,
     machines: Vec<Machine<'a>>,
-    ports: Vec<Option<Data>>,
-    values: Vec<Data>,
 }
 
 impl<'a> Machines<'a> {
@@ -61,10 +62,25 @@ impl<'a> Machines<'a> {
         programs: &'a [ProcedurePlan],
         kernels: &'a [RoutineKernelPlan],
     ) -> Result<Self, Fault> {
-        if kernels
-            .iter()
-            .any(|k| k.program >= programs.len() || k.entries.len() != k.outputs.len() + 1)
-        {
+        if kernels.iter().any(|k| {
+            let mut slot = 0;
+
+            for d in &k.demands {
+                let width = d.shape.width();
+
+                if width == 0
+                    || width > k.outputs.len() - slot
+                    || d.guard.is_some_and(|j| j >= slot || k.outputs[j] != Kind::Bool)
+                    || matches!(d.shape, OutputShape::Predicate) && k.outputs[slot] != Kind::Bool
+                {
+                    return true;
+                }
+
+                slot += width;
+            }
+
+            k.program >= programs.len() || slot != k.outputs.len()
+        }) {
             return Err(Fault::Kernel);
         }
 
@@ -73,44 +89,86 @@ impl<'a> Machines<'a> {
             .map(|p| Machine::prepare(p, Limits::default()).ok_or(Fault::Exhausted))
             .collect::<Result<_, _>>()?;
 
-        Ok(Machines {
-            revision,
-            kernels,
-            site: None,
-            machines,
-            ports: vec![],
-            values: vec![],
-        })
+        Ok(Machines { revision, kernels, site: None, machines })
     }
 }
 
 impl Machines<'_> {
-    fn demand(&mut self, entry: u32, inputs: &[Option<Value>], post: bool) -> Result<(), Fault> {
+    fn demand(&mut self, entry: u32, inputs: Ports<'_>, outputs: Option<&mut Vec<Option<Value>>>) -> Result<(), Fault> {
         self.site = None;
-        self.ports.clear();
-        self.ports.extend(inputs.iter().map(|v| v.map(internal)));
 
         let k = self.kernels.get(entry as usize).ok_or(Fault::Kernel)?;
+        let machine = &mut self.machines[k.program];
+        let mut work = machine.begin_demands();
+        let fault = std::cell::Cell::new(None);
 
-        let entries = if post {
-            std::slice::from_ref(&k.after)
-        } else {
-            &k.entries
+        let port = |i| match (inputs.read)(i) {
+            Ok(v) => Some(internal(v)),
+            Err(e) => {
+                fault.set(Some(e));
+
+                None
+            }
         };
 
-        self.machines[k.program]
-            .activate_into(entries, &self.ports, &mut self.values)
-            .map_err(|e| {
+        let mut demand = |id| {
+            machine.demand(id, &port, &mut work).map_err(|e| {
                 self.site = e.site;
 
                 match e.cause {
-                    Cause::MissingPort(_) => Fault::Missing,
+                    Cause::MissingPort(_) => fault.get().unwrap_or(Fault::Missing),
                     Cause::Contract | Cause::Static => Fault::Invariant,
                     Cause::Limit => Fault::Exhausted,
                     Cause::Numeric(_) => Fault::Numerical,
                     _ => Fault::Kernel,
                 }
             })
+        };
+
+        if let Some(results) = outputs {
+            results.clear();
+            demand(k.before)?;
+
+            for d in &k.demands {
+                let start = results.len();
+                let end = start + d.shape.width();
+
+                if let Some(i) = d.guard {
+                    let Some(Value::Bool(active)) = results[i] else {
+                        return Err(Fault::Kernel);
+                    };
+
+                    if !active {
+                        let skipped = matches!(d.shape, OutputShape::Predicate).then_some(Value::Bool(false));
+
+                        results.resize(end, skipped);
+                        continue;
+                    }
+                }
+
+                let value = demand(d.entry)?;
+
+                if let OutputShape::Event(width) = d.shape {
+                    let Data::Record(fields) = value else {
+                        return Err(Fault::Kernel);
+                    };
+
+                    if fields.len() != width {
+                        return Err(Fault::Kernel);
+                    }
+
+                    for (field, &kind) in fields.iter().zip(&k.outputs[start..end]) {
+                        results.push(Some(external(field, kind)?));
+                    }
+                } else {
+                    results.push(Some(external(&value, k.outputs[start])?));
+                }
+            }
+        } else {
+            demand(k.after)?;
+        }
+
+        Ok(())
     }
 }
 
@@ -119,19 +177,11 @@ impl Kernels for Machines<'_> {
         self.revision
     }
 
-    fn evaluate(&mut self, entry: u32, inputs: &[Option<Value>], results: &mut Vec<Value>) -> Result<(), Fault> {
-        self.demand(entry, inputs, false)?;
-
-        let k = &self.kernels[entry as usize];
-
-        for (v, &kind) in self.values[1..].iter().zip(&k.outputs) {
-            results.push(external(v, kind)?);
-        }
-
-        Ok(())
+    fn evaluate(&mut self, entry: u32, inputs: Ports<'_>, results: &mut Vec<Option<Value>>) -> Result<(), Fault> {
+        self.demand(entry, inputs, Some(results))
     }
 
-    fn validate_post(&mut self, entry: u32, inputs: &[Option<Value>]) -> Result<(), Fault> {
-        self.demand(entry, inputs, true)
+    fn validate_post(&mut self, entry: u32, inputs: Ports<'_>) -> Result<(), Fault> {
+        self.demand(entry, inputs, None)
     }
 }

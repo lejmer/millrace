@@ -90,7 +90,7 @@ impl Dispatch {
         &mut self,
         p: &NetworkPlan,
         view: &View<'_>,
-        results: &[Value],
+        results: &[Option<Value>],
         parent: usize,
         records: &mut Vec<Record>,
     ) -> Result<(), Fault> {

@@ -8,6 +8,7 @@ use millrace_binder::{Index, routine::bind_activation};
 use millrace_compilation::procedure::ProcedurePlan;
 use millrace_diagnostics::{Issue, IssueKind as E};
 
+mod demands;
 pub mod economy;
 mod observation;
 pub mod selection;
@@ -364,6 +365,8 @@ impl Workspace {
                 links: &mut links,
                 published: &mut published,
                 kernels: &mut kernels,
+                routes: &projection.routes,
+                sends: &projection.sends,
                 role: installation.map(|(_, key)| key.as_str()),
                 program: *program,
             };
@@ -371,6 +374,13 @@ impl Workspace {
             context
                 .connect(binding, a, &init)
                 .map_err(|f| Issue::new(n.significant_span(), E::Dynamics(f, false)))?;
+        }
+
+        for (target, id) in projection.aliases {
+            let routes = &mut job.scenario.routes;
+
+            routes[id as usize].call = routes[target as usize].call.clone();
+            routes[id as usize].actions = routes[target as usize].actions.clone();
         }
 
         let mut producers = Producers::index(&job.scenario, &job.bindings);
@@ -393,6 +403,8 @@ impl Workspace {
 }
 
 struct Layout<'a> {
+    routes: &'a Map<String, u32>,
+    sends: &'a Map<String, Vec<(u32, u64)>>,
     role: Option<&'a str>,
     scenario: &'a mut ScenarioIr,
     units: &'a [String],
@@ -406,13 +418,17 @@ impl Layout<'_> {
     fn connect(&mut self, b: &mut Binding, a: &ActivationIr, init: &Initialized) -> Result<(), Fault> {
         let s = &mut self.scenario;
 
-        if s.actors.get(b.actor as usize).is_none() || b.schedules.len() + 1 != a.handlers.len() {
+        if s.actors.get(b.actor as usize).is_none()
+            || b.schedules.len() != a.handlers.iter().filter(|h| h.minute.is_some()).count()
+        {
             return Err(Fault::Missing);
         }
 
         let mut inputs = vec![];
         let mut states = Map::new();
-        let mut trigger = None;
+        let mut triggers = Map::new();
+        let mut accounts = Map::new();
+        let endpoint = |port: &str| format!("{}.{}.{port}", s.actors[b.actor as usize], self.role.unwrap_or_default());
 
         for p in &a.boundaries {
             let fields = p
@@ -423,13 +439,20 @@ impl Layout<'_> {
 
             let read = match &p.role {
                 Role::Trigger(event) => {
-                    let r = s.routes.get(b.route.ok_or(Fault::Missing)? as usize).ok_or(Fault::Missing)?;
+                    let route = if self.role.is_some() {
+                        self.routes.get(&endpoint(&p.name)).copied()
+                    } else {
+                        b.route
+                    }
+                    .ok_or(Fault::Missing)?;
+
+                    let r = s.routes.get(route as usize).ok_or(Fault::Missing)?;
 
                     if r.event != *event || r.fields != fields {
                         return Err(Fault::Type);
                     }
 
-                    trigger = Some(p.first..p.first + p.width);
+                    triggers.insert(p.name.as_str(), (route, p.first..p.first + p.width));
                     inputs.extend(fields.into_iter().enumerate().map(|(i, k)| (k, Some(ReadIr::Field(i as u32)))));
                     continue;
                 }
@@ -495,6 +518,15 @@ impl Layout<'_> {
 
                     ReadIr::Draw(i as u32)
                 }
+                Role::AccountRead { port, available } => {
+                    let slot = *accounts.get(port).ok_or(Fault::Access)?;
+
+                    if *available {
+                        ReadIr::Available(slot)
+                    } else {
+                        ReadIr::Balance(slot)
+                    }
+                }
                 Role::Input => b.inputs.remove(&p.name).ok_or(Fault::Missing)?,
                 Role::Parameter => {
                     let v = if let Some(Value::Account(slot)) = b.parameters.get(&p.name) {
@@ -527,6 +559,10 @@ impl Layout<'_> {
                 return Err(Fault::Type);
             }
 
+            if let ReadIr::Literal(Value::Account(slot)) = read {
+                accounts.insert(p.name.clone(), slot);
+            }
+
             inputs.push((fields[0], Some(read)));
         }
 
@@ -536,26 +572,36 @@ impl Layout<'_> {
 
         let mut transfers = b.transfers.iter();
 
-        for (i, h) in a.handlers.iter().enumerate() {
+        let mut schedules = b.schedules.iter();
+
+        for h in &a.handlers {
             let mut ports = inputs.clone();
 
+            for (key, (_, range)) in &triggers {
+                if h.minute.is_some() || h.inbox.as_deref().is_some_and(|n| n != *key) {
+                    for slot in &mut ports[range.clone()] {
+                        slot.1 = None;
+                    }
+                }
+            }
+
             let target = if let Some(minute) = h.minute {
-                let target = b.schedules[i - 1];
+                let target = *schedules.next().ok_or(Fault::Missing)?;
 
                 if !s.calendars.iter().any(|c| c.route == target && c.minute == minute) {
                     return Err(Fault::Calendar);
                 }
 
-                if let Some(range) = trigger.clone() {
-                    for slot in &mut ports[range] {
-                        slot.1 = None;
-                    }
+                target
+            } else if let Some(key) = &h.inbox {
+                if self.role.is_none() {
+                    return Err(Fault::Missing);
                 }
 
-                target
+                triggers.get(key.as_str()).ok_or(Fault::Missing)?.0
             } else if let Some(r) = b.route {
                 r
-            } else if trigger.is_none() && b.outputs.is_empty() {
+            } else if triggers.is_empty() && b.outputs.is_empty() {
                 continue;
             } else {
                 return Err(Fault::Missing);
@@ -567,14 +613,36 @@ impl Layout<'_> {
                 return Err(Fault::Access);
             }
 
-            let mut entries = vec![a.computation.before];
+            let published = if h.minute.is_none() {
+                b.outputs.as_slice()
+            } else {
+                &[]
+            };
 
-            entries.extend(&h.entries);
+            let results = demands::lower(self.program, a, h, self.units, published)?;
+            let result = |i: usize| ReadIr::Result(results.slots[i].start as u32);
 
-            let result = |i: usize| ReadIr::Result(i as u32);
+            for (site, (guard, p)) in h.effects.iter().enumerate() {
+                let when = guard.map(result);
 
-            for p in &h.effects {
                 let effect = match p {
+                    ProposalIr::Send { port, value, .. } => {
+                        let destinations = self.sends.get(&endpoint(port)).ok_or(Fault::Missing)?;
+
+                        for &(route_id, delay) in destinations {
+                            route.actions.push(ActionIr {
+                                key: site as u64,
+                                when,
+                                effect: EffectIr::Send {
+                                    route: route_id,
+                                    delay,
+                                    fields: results.slots[*value].clone().map(|j| ReadIr::Result(j as u32)).collect(),
+                                },
+                            });
+                        }
+
+                        continue;
+                    }
                     ProposalIr::Next(key, i) => EffectIr::Next { slot: states[key], value: result(*i) },
                     ProposalIr::Check(i) => EffectIr::Check(result(*i)),
                     ProposalIr::Transfer { from, to, amount } => {
@@ -591,45 +659,29 @@ impl Layout<'_> {
                     }
                 };
 
-                route.actions.push(ActionIr::from(effect));
+                route.actions.push(ActionIr { key: 0, when, effect });
             }
 
-            if h.minute.is_none() {
-                for name in &b.outputs {
-                    if self
-                        .published
-                        .insert((b.actor, name.clone()), (entries.len() - 1) as u32)
-                        .is_some()
-                    {
-                        return Err(Fault::Duplicate);
-                    }
+            for (i, name) in published.iter().enumerate() {
+                let slot = results.slots[h.entries.len() + i].start as u32;
 
-                    route.actions.push(EffectIr::Record(result(entries.len() - 1)).into());
-                    entries.push(*a.outputs.get(name).ok_or(Fault::Missing)?);
+                if self.published.insert((b.actor, name.clone()), slot).is_some() {
+                    return Err(Fault::Duplicate);
                 }
+
+                route.actions.push(EffectIr::Record(ReadIr::Result(slot)).into());
             }
-
-            entries.extend(a.guards.clone());
-
-            let outputs = entries[1..]
-                .iter()
-                .map(|&id| boundary_kind(&a.computation.routines.entries[id].result, self.units))
-                .collect::<Result<Vec<_>, _>>()?;
 
             let kernel = self.kernels.len() as u32;
+            let outputs = results.plan.outputs.clone();
 
-            self.kernels.push(RoutineKernelPlan {
-                program: self.program,
-                entries,
-                after: a.computation.after,
-                outputs: outputs.clone(),
-            });
+            self.kernels.push(results.plan);
 
             route.call = Some(CallIr {
                 kernel,
                 inputs: ports,
                 outputs,
-                captured: a.guards.len(),
+                captured: a.guards.len() + h.captures.len(),
             });
         }
 
