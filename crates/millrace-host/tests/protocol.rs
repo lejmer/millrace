@@ -273,3 +273,47 @@ fn summary_equality_includes_hidden_tail_balances() {
     assert_eq!(comparison["same_summary"], false);
     assert!(comparison["first"].is_null());
 }
+
+#[test]
+fn inspection_preserves_template_edges_and_member_scope() {
+    let mut client = Client::open();
+    let job: Value = serde_json::from_str(include_str!("../../../examples/dynamics/population.json")).unwrap();
+    let source = include_str!("../../../docs/language/examples/population.mr");
+
+    client
+        .send(json!({"op":"build","base":0,"files":[{"uri":"population.mr","text":source}],"manifest":job}))
+        .unwrap();
+
+    let graph = client.send(json!({"op":"inspect","revision":1})).unwrap();
+    let actors = &graph["plan"]["actors"];
+
+    assert_eq!(actors.as_array().unwrap().len(), 2);
+    assert_eq!(actors[1]["slots"], json!({"start":1,"end":13}));
+
+    let link = graph["plan"]["links"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["name"] == "attendance")
+        .unwrap();
+
+    assert_eq!(link["source"], actors[1]["id"]);
+    assert_eq!(link["recipient"], actors[0]["id"]);
+
+    assert_eq!(
+        link["slots"]["end"].as_u64().unwrap() - link["slots"]["start"].as_u64().unwrap(),
+        12
+    );
+
+    let target = client.send(json!({"op":"start","revision":1})).unwrap()["target"].take();
+    let grant = client.send(json!({"op":"grant","target":target,"actor":12})).unwrap();
+
+    client.as_reader(grant);
+
+    let response = client.send(json!({"op":"snapshot","target":target})).unwrap();
+    let state = &response["state"];
+
+    assert_eq!(state["name"], "workers[11]");
+    assert_eq!(state["member_key"], "11");
+    assert_eq!(state["routes"].as_array().unwrap().len(), 4);
+}

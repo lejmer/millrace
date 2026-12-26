@@ -115,6 +115,8 @@ fn rust_configuration_uses_the_same_validation_and_kernels() {
     };
 
     let mut economy = EconomyIr {
+        counts: Default::default(),
+        deferred: Default::default(),
         links: Default::default(),
         starts: Default::default(),
         units: vec!["owners.SEK".into()],
@@ -179,7 +181,7 @@ fn pins_payload_and_destination_are_checked_before_execution() {
             0 => p.version += 1,
             1 => p.issues[0].from = 1,
             2 => p.issues[0].unit = "owners.EUR".into(),
-            3 => p.issues[0].opening += 1,
+            3 => *p.issues[0].opening.as_mut().unwrap() += 1,
             4 => p.issues[0].serial = p.issues[1].serial,
             5 => d.endpoint = "firm.pay.handoff".into(),
             6 => d.event = "owners.OtherTurn".into(),

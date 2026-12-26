@@ -62,9 +62,11 @@ impl Table<'_> {
         let selected = trace.from_index(index).next().ok_or_else(|| fail("record"))?;
         let plan = &self.simulation.plan;
 
-        let Some(route) = plan.routes.get(selected.route as usize) else {
+        if plan.route_ids.get(selected.route as usize).is_none() {
             return Ok(json!({"index":index,"record":state.record(selected)}));
         };
+
+        let route = plan.route(selected.route);
 
         let mut answer =
             json!({"index":index,"record":state.record(selected),"route":route.name,"actions":route.actions});

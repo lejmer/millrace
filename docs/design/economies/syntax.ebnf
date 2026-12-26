@@ -44,7 +44,7 @@ mechanism      = "mechanism" identifier [ generics ] contracts
 mechanism-item = member
                | "on" identifier ":" path ";"
                | effect
-               | "out" "event" identifier ":" type ";"
+               | "out" ( "event" | "command" ) identifier ":" type ";"
                | process
                | handler
                ;

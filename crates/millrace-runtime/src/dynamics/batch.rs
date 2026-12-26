@@ -40,7 +40,7 @@ fn message(
 
     let (plan, index) = site;
 
-    let origin = &plan.routes[parent.route as usize];
+    let origin = &plan.route(parent.route);
 
     // Queue sequence numbers must not couple interventions. Follow causal ancestry.
     let occurrence = super::occurrence(
@@ -86,7 +86,7 @@ impl Batch {
         for e in due {
             self.current = Some(e.id);
 
-            let r = &plan.routes[e.route as usize];
+            let r = &plan.route(e.route);
 
             for action in &r.actions {
                 let EffectIr::Cancel(id) = action.effect else {
@@ -103,7 +103,8 @@ impl Batch {
                     let i = due.binary_search_by_key(&id, |x| x.id).map_err(|_| Fault::Missing)?;
                     let event = &due[i];
 
-                    if plan.routes[event.route as usize]
+                    if plan
+                        .route(event.route)
                         .actions
                         .iter()
                         .any(|a| matches!(a.effect, EffectIr::Cancel(_)))
@@ -111,7 +112,7 @@ impl Batch {
                         return Err(Fault::Cancellation);
                     }
 
-                    if plan.routes[event.route as usize].source != r.recipient {
+                    if plan.route(event.route).source != r.recipient {
                         return Err(Fault::Access);
                     }
 
@@ -122,7 +123,7 @@ impl Batch {
                     }
                 };
 
-                if plan.routes[target.route as usize].source != r.recipient {
+                if plan.route(target.route).source != r.recipient {
                     return Err(Fault::Access);
                 }
 
@@ -171,7 +172,7 @@ impl Batch {
 
             self.current = Some(e.id);
 
-            let r = &plan.routes[e.route as usize];
+            let r = &plan.route(e.route);
 
             let view = View {
                 plan,
@@ -232,11 +233,13 @@ impl Batch {
                     EffectIr::Next { slot, value } => {
                         let v = read(*value)?;
 
-                        if self.writes.insert(*slot, v).is_some() {
+                        let slot = plan.families.as_ref().map_or(*slot, |f| f.states.slot(*slot, r.lane));
+
+                        if self.writes.insert(slot, v).is_some() {
                             return Err(Fault::Conflict);
                         }
 
-                        Outcome::Write(*slot, v)
+                        Outcome::Write(slot, v)
                     }
                     EffectIr::Check(x) | EffectIr::Record(x) => Outcome::Record(read(*x)?),
                     EffectIr::Require(x) => {
@@ -257,7 +260,17 @@ impl Batch {
                             return Err(Fault::Provider);
                         }
 
-                        Outcome::Queued(message(data, &mut self.sends, e, (plan, site as u32), *route, at, values)?)
+                        let mut targets = plan.targets(*route, r.lane);
+                        let last = targets.next_back().ok_or(Fault::Missing)?;
+
+                        for target in targets {
+                            let id =
+                                message(data, &mut self.sends, e, (plan, site as u32), target, at, values.clone())?;
+
+                            self.records.push(record(data, e, Outcome::Queued(id)));
+                        }
+
+                        Outcome::Queued(message(data, &mut self.sends, e, (plan, site as u32), last, at, values)?)
                     }
                     EffectIr::Transfer { from, to, amount, posting, priority, notice } => {
                         // Only the two literal slots named by an opening obligation
@@ -446,7 +459,7 @@ impl Batch {
                 continue;
             }
 
-            if let Some(call) = &plan.routes[e.route as usize].call {
+            if let Some(call) = &plan.route(e.route).call {
                 self.current = Some(e.id);
 
                 let view = View {
@@ -538,8 +551,13 @@ impl Batch {
         for &i in &self.visible {
             let e = &mut due[i];
 
-            data.expirations
-                .commit(&mut data.history[e.route as usize], plan.history_needs[e.route as usize], e);
+            if let Some(slot) = plan.history_slot(e.route) {
+                data.expirations.commit(
+                    &mut data.history[slot],
+                    plan.history_needs[plan.route(e.route).template as usize],
+                    e,
+                );
+            }
         }
 
         data.expirations.advance(plan, &mut data.history, data.tick);

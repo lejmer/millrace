@@ -10,6 +10,10 @@ use millrace_model_ir::economy::{ActorIr, Argument, CreationIr, EconomyIr, Insta
 use millrace_symbols::{Symbol, Type};
 use std::sync::Arc;
 
+mod samples;
+
+pub(super) use samples::materialize;
+
 pub struct Actor {
     pub ir: ActorIr,
     plan: ProcedurePlan,
@@ -61,14 +65,23 @@ impl<'a> Initializer<'a> {
         })
     }
 
-    fn evaluate(&mut self, supplied: &Map<String, usize>, values: &[Data], site: SourceSpan) -> Result<&[Data], Issue> {
+    fn bind(
+        &mut self,
+        supplied: impl Fn(&str) -> Option<Data>,
+        samples: &[millrace_model_ir::economy::SampleIr],
+        site: SourceSpan,
+    ) -> Result<(), Issue> {
         let failure = |e| procedure::failure(e, site);
 
         self.ports.fill(None);
 
         for (name, (i, _)) in &self.ir.ports {
-            self.ports[*i] = Some(if let Some(k) = supplied.get(name) {
-                values[*k].clone()
+            if samples.iter().any(|s| &s.name == name) {
+                continue;
+            }
+
+            self.ports[*i] = Some(if let Some(v) = supplied(name) {
+                v
             } else if let Some(entry) = self.ir.defaults.get(name) {
                 self.vm
                     .activate_into(&[*entry], &self.ports, &mut self.results)
@@ -79,6 +92,14 @@ impl<'a> Initializer<'a> {
                 return Err(Issue::source(site, E::Missing, name.as_str()));
             });
         }
+
+        Ok(())
+    }
+
+    fn evaluate(&mut self, supplied: &Map<String, usize>, values: &[Data], site: SourceSpan) -> Result<&[Data], Issue> {
+        self.bind(|name| supplied.get(name).map(|&i| values[i].clone()), &[], site)?;
+
+        let failure = |e| procedure::failure(e, site);
 
         self.vm
             .activate_into(&self.entries, &self.ports, &mut self.results)
@@ -233,9 +254,50 @@ impl Workspace {
                     }
 
                     let mut owners = Map::new();
+                    let mut counts = Map::new();
+                    let mut deferred = Map::new();
 
                     for (key, o) in population.owners {
                         let (ir, vm) = machines.get_mut(&o.definition).unwrap();
+
+                        if let Some(i) = o.count {
+                            let Data::Num(millrace_numerics::Number::Int(n)) = args[i] else {
+                                return Err(Issue::new(o.site, E::TypeMismatch));
+                            };
+
+                            let count = u32::try_from(n).map_err(|_| Issue::new(o.site, E::Domain))?;
+
+                            if u64::from(count) > millrace_model_ir::economy::MAX_MEMBERS {
+                                return Err(Issue::new(o.site, E::ResourceLimit));
+                            }
+
+                            counts.insert(key.clone(), count);
+                        }
+
+                        if !ir.samples.is_empty() {
+                            vm.bind(|name| o.arguments.get(name).map(|&i| args[i].clone()), &ir.samples, o.site)?;
+
+                            for sample in &ir.samples {
+                                samples::fixed_arguments(vm, sample)?;
+                            }
+
+                            deferred.insert(
+                                key,
+                                millrace_model_ir::economy::DeferredIr {
+                                    definition: o.definition,
+                                    arguments: o.arguments.iter().map(|(k, &i)| (k.clone(), args[i].clone())).collect(),
+                                    resources: ir
+                                        .resources
+                                        .iter()
+                                        .map(|(k, r)| (k.clone(), r.account.clone()))
+                                        .collect(),
+                                    roles: ir.roles.iter().map(|(k, r)| (k.clone(), r.mechanism.clone())).collect(),
+                                    site: o.site,
+                                },
+                            );
+
+                            continue;
+                        }
 
                         let results = vm.evaluate(&o.arguments, args, o.site)?;
 
@@ -271,30 +333,16 @@ impl Workspace {
                         );
                     }
 
-                    let economy = EconomyIr { links: population.links, starts, units, owners };
+                    let economy = EconomyIr {
+                        links: population.links,
+                        starts,
+                        units,
+                        owners,
+                        counts,
+                        deferred,
+                    };
 
-                    {
-                        let mut definitions = Map::new();
-                        let mut endpoints = Map::new();
-
-                        for (owner, o) in &economy.owners {
-                            for (role, r) in &o.roles {
-                                let id = &r.mechanism;
-
-                                if let std::collections::btree_map::Entry::Vacant(slot) = definitions.entry(id) {
-                                    let node = index.node(id).ok_or_else(|| Issue::new(r.site, E::Unknown))?;
-
-                                    slot.insert(millrace_binder::routine::endpoints(&index, &id.module, node)?);
-                                }
-
-                                for (key, e) in &definitions[id] {
-                                    endpoints.insert(format!("{owner}.{role}.{key}"), e.clone());
-                                }
-                            }
-                        }
-
-                        millrace_type_checker::economy::topology(&economy, &endpoints)?;
-                    }
+                    topology(&index, &economy)?;
 
                     Ok(economy)
                 };
@@ -307,4 +355,33 @@ impl Workspace {
             })
             .map(Some)
     }
+}
+
+pub(super) fn topology(index: &Index, economy: &EconomyIr) -> Result<(), Issue> {
+    let mut definitions = Map::new();
+    let mut endpoints = Map::new();
+
+    let fixed = economy
+        .owners
+        .iter()
+        .flat_map(|(owner, o)| o.roles.iter().map(move |(role, r)| (owner, role, &r.mechanism, r.site)));
+
+    let sampled = economy
+        .deferred
+        .iter()
+        .flat_map(|(owner, o)| o.roles.iter().map(move |(role, id)| (owner, role, id, o.site)));
+
+    for (owner, role, id, at) in fixed.chain(sampled) {
+        if let std::collections::btree_map::Entry::Vacant(slot) = definitions.entry(id) {
+            let node = index.node(id).ok_or_else(|| Issue::new(at, E::Unknown))?;
+
+            slot.insert(millrace_binder::routine::endpoints(index, &id.module, node)?);
+        }
+
+        for (key, e) in &definitions[id] {
+            endpoints.insert(format!("{owner}.{role}.{key}"), e.clone());
+        }
+    }
+
+    millrace_type_checker::economy::topology(economy, &endpoints)
 }

@@ -310,7 +310,16 @@ fn calendar(s: &mut ScenarioIr) -> Result<(), Fault> {
     Ok(())
 }
 
-pub fn validate_scenario(mut s: ScenarioIr) -> Result<ValidatedScenario, Failure> {
+pub mod families;
+
+pub fn validate_scenario(s: ScenarioIr) -> Result<ValidatedScenario, Failure> {
+    validate_members(s, &Default::default())
+}
+
+pub fn validate_members(
+    mut s: ScenarioIr,
+    ingress: &std::collections::BTreeMap<u64, u32>,
+) -> Result<ValidatedScenario, Failure> {
     require(
         s.ticks_per_second != 0 && s.batch_limit != 0 && s.work_limit != 0 && s.start <= 1 << 62,
         Fault::InvalidTime,
@@ -455,7 +464,10 @@ pub fn validate_scenario(mut s: ScenarioIr) -> Result<ValidatedScenario, Failure
             if action.when.is_none()
                 && let EffectIr::Next { slot, .. } = action.effect
             {
-                require(writes.insert((event.at, slot)), Fault::Conflict)?;
+                require(
+                    writes.insert((event.at, slot, ingress.get(&event.id).copied().unwrap_or(0))),
+                    Fault::Conflict,
+                )?;
             }
         }
     }

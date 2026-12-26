@@ -126,6 +126,14 @@ data cannot be recalled.
 
 ## Building and inspecting
 
+For a fixed population, `inspect` returns the shared template graph.
+Actor and link nodes include `slots` with an inclusive `start` and
+exclusive `end` in the physical actor or route directory. Actor nodes
+also identify populations with `population`. A grant selects a physical
+actor slot. Its snapshot includes the indexed display name and decimal
+`member_key` for a member, or a null key for a scalar. The actor sees
+only its own accounts and incoming routes.
+
 | Command | Result |
 | --- | --- |
 | `build(base, files, manifest?)` | Whole workspace of ordered `{uri,text}` documents, entry first. Return revision, module, diagnostics and optional dynamic plan digest |

@@ -94,16 +94,35 @@ pub fn topology(
     };
 
     let mut connected = std::collections::BTreeSet::new();
+
+    let family = |path: &str| {
+        path.split_once('.')
+            .and_then(|(owner, _)| economy.counts.get_key_value(owner).map(|p| p.0))
+    };
+
     let mut observation_sources = std::collections::BTreeSet::new();
 
     for edge in economy.links.values() {
         let src = endpoint(&edge.source, true, edge.site)?;
 
-        connected.insert(&edge.source);
+        let a = family(&edge.source);
+        let b = family(&edge.destination);
+
+        if a.is_some() && b.is_some() && a != b {
+            return Err(Issue::new(edge.site, E::InvalidCall).with_related(src.site));
+        }
+
+        let first = connected.insert(&edge.source);
+
+        if src.command && (!first || a.is_none() && b.is_some()) {
+            return Err(Issue::new(edge.site, E::Duplicate).with_related(src.site));
+        }
 
         let dst = endpoint(&edge.destination, false, edge.site)?;
 
-        if dst.observation && !observation_sources.insert(&edge.destination) {
+        if dst.observation
+            && (src.command || a.is_some() && b.is_none() || !observation_sources.insert(&edge.destination))
+        {
             return Err(Issue::new(edge.site, E::Duplicate).with_related(dst.site));
         }
 
@@ -133,9 +152,19 @@ pub fn topology(
                 Some(Argument::Handle(path)) => {
                     let (owner, res) = path.split_once('.').ok_or_else(error)?;
 
-                    let request = economy.owners.get(owner).and_then(|o| o.resources.get(res)).ok_or_else(error)?;
+                    let account = economy
+                        .owners
+                        .get(owner)
+                        .and_then(|o| o.resources.get(res))
+                        .map(|r| &r.account)
+                        .or_else(|| economy.deferred.get(owner)?.resources.get(res))
+                        .ok_or_else(error)?;
 
-                    if &request.account != ty {
+                    if family(path).is_some() && family(path) != family(name) {
+                        return Err(error());
+                    }
+
+                    if account != ty {
                         return Err(error());
                     }
                 }

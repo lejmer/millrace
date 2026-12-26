@@ -147,6 +147,22 @@ for the fund's demand rule and see why a compatible model can still fail
 an intervention test. See the [network measurements](docs/benchmarks/m7.md)
 for the costs of rewiring and aggregation.
 
+## Try a population
+
+A factory announces one shift to twelve workers. Each worker receives
+a private assignment, tracks hours and reports back to the office.
+The [source](docs/language/examples/population.mr) uses a shared demand
+draw and independent overtime. Change `count 12` to scale the workforce.
+
+```sh
+target/release/millrace simulate docs/language/examples/population.mr --manifest examples/dynamics/population.json --through 0 -o shifts
+```
+
+The report shows names such as `workers[3].clock.worked`. Join
+`shifts/actors.parquet` to `states.parquet` by `actor_id`, then to
+`final_state.parquet` by `state_id`. See [population rules](docs/language/models.md#m9-fixed-populations)
+and the [100,000-member comparison](docs/benchmarks/population.md).
+
 ## Try a dynamic simulation
 
 A lender sends an offer when its capacity reaches SEK 40. Can the fund

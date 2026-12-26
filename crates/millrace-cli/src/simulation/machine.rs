@@ -17,10 +17,10 @@ struct Metadata<'a> {
     through: u64,
     ticks_per_second: u32,
     trace_retained: bool,
-    actors: &'a [String],
+    actors: Actors<'a>,
     accounts: &'a [Account],
     claims: &'a [Claim],
-    states: &'a [State],
+    states: States<'a>,
     instruments: &'a [market::Instrument],
     positions: &'a [market::Position],
     tickets: &'a [market::Ticket],
@@ -29,21 +29,49 @@ struct Metadata<'a> {
     scales: &'a [Option<u8>],
 }
 
+struct Actors<'a>(&'a DynamicPlan);
+
+struct States<'a>(&'a DynamicPlan);
+
+impl Serialize for Actors<'_> {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_seq((0..self.0.actor_ids.len() as u32).map(|id| self.0.actor_name(id)))
+    }
+}
+
+impl Serialize for States<'_> {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        if self.0.families.is_none() {
+            return self.0.state.serialize(s);
+        }
+
+        s.collect_seq((0..self.0.state_len() as u32).map(|id| {
+            let (owner, state, initial) = self.0.state_info(id);
+
+            State { owner, name: state.name.clone(), initial }
+        }))
+    }
+}
+
 struct Routes<'a>(&'a DynamicPlan);
 
 impl Serialize for Routes<'_> {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         #[derive(Serialize)]
         struct Route<'a> {
-            name: &'a str,
+            name: std::borrow::Cow<'a, str>,
             source: u32,
             recipient: u32,
         }
 
-        s.collect_seq(self.0.routes.iter().map(|r| Route {
-            name: &r.name,
-            source: r.source,
-            recipient: r.recipient,
+        s.collect_seq((0..self.0.route_ids.len() as u32).map(|id| {
+            let r = self.0.route(id);
+
+            Route {
+                name: self.0.route_name(id),
+                source: r.source,
+                recipient: r.recipient,
+            }
         }))
     }
 }
@@ -149,11 +177,11 @@ pub(super) fn write(out: &mut impl Write, report: &Report<'_>, lines: bool) -> i
             through: report.through,
             ticks_per_second: plan.hz,
             trace_retained: plan.trace,
-            actors: &plan.actors,
+            actors: Actors(plan),
             routes: Routes(plan),
             accounts: &plan.accounts,
             claims: &plan.claims,
-            states: &plan.state,
+            states: States(plan),
             instruments: &plan.market.instruments,
             positions: &plan.market.positions,
             tickets: &plan.market.tickets,

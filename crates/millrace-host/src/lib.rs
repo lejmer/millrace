@@ -197,7 +197,7 @@ impl Host {
 
                 let m = self.book.model(target.revision)?;
 
-                if actor.is_some_and(|id| id as usize >= m.simulation.as_ref().unwrap().plan.actors.len()) {
+                if actor.is_some_and(|id| id as usize >= m.simulation.as_ref().unwrap().plan.actor_ids.len()) {
                     return Err(fail("actor"));
                 }
 

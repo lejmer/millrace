@@ -171,6 +171,10 @@ impl<'a> SyntaxNode<'a> {
     }
 
     pub fn name(self) -> Option<Self> {
+        if self.kind() == Kind::EventOutput {
+            return self.parts().nth(2).filter(|n| n.kind() == Kind::Identifier);
+        }
+
         if self.kind() == Kind::Premise {
             return self
                 .parts()
@@ -180,7 +184,14 @@ impl<'a> SyntaxNode<'a> {
 
         if matches!(
             self.kind(),
-            Kind::Link | Kind::Send | Kind::Actor | Kind::Resource | Kind::Role | Kind::Owner
+            Kind::Link
+                | Kind::Send
+                | Kind::Actor
+                | Kind::Resource
+                | Kind::Role
+                | Kind::Owner
+                | Kind::Population
+                | Kind::Sample
         ) {
             return self.parts().nth(1).filter(|n| n.kind() == Kind::Identifier);
         }

@@ -20,6 +20,8 @@ use serde::{Deserialize, Serialize};
 #[serde(deny_unknown_fields)]
 pub struct Selection {
     pub scenario: String,
+    #[serde(default)]
+    pub rosters: Map<String, Vec<u64>>,
     pub provider: Option<Authority>,
     #[serde(default)]
     pub deliveries: Vec<Ingress>,
@@ -40,7 +42,8 @@ pub struct Issuance {
     pub resource: String,
     pub serial: u64,
     pub unit: String,
-    pub opening: i64,
+    pub opening: Option<i64>,
+    pub max_opening: Option<i64>,
     pub from: u64,
     pub until: u64,
 }
@@ -51,6 +54,7 @@ pub struct Ingress {
     pub id: u64,
     pub at: Time,
     pub endpoint: String,
+    pub member: Option<u64>,
     pub event: String,
     pub fields: Map<String, Field>,
 }
@@ -64,6 +68,8 @@ pub enum Field {
 
 #[derive(Default)]
 pub(super) struct Projection {
+    pub families: millrace_model_ir::economy::FamiliesIr,
+    pub columns: Map<String, Vec<Value>>,
     pub account_paths: Vec<String>,
     pub routes: Map<String, u32>,
     pub sends: Map<String, Vec<(u32, u64)>>,
@@ -100,6 +106,7 @@ fn issue_accounts(
     s: &mut ScenarioIr,
     economy: &EconomyIr,
     pin: Option<Authority>,
+    result: &mut Projection,
     site: SourceSpan,
 ) -> Result<Map<String, u32>, Issue> {
     let error = |span| Issue::new(span, E::Dynamics(Fault::Provider, false));
@@ -154,11 +161,27 @@ fn issue_accounts(
             let account = account(r, &economy.units, owner, grant, s.start, p.scope)
                 .map_err(|f| Issue::new(o.site, E::Dynamics(f, false)).with_related(r.site))?;
 
-            if request.opening != account.opening {
-                return Err(error(o.site).with_related(r.site));
-            }
-
             let slot = u32::try_from(s.accounts.len()).map_err(|_| Issue::new(r.site, E::ResourceLimit))?;
+
+            let varying = result.columns.remove(&path);
+
+            match (request.opening, request.max_opening) {
+                (Some(n), None) if varying.is_none() && account.opening == n => {}
+                (None, Some(limit)) if economy.counts.contains_key(name) && account.opening <= limit => {
+                    if let Some(values) = varying {
+                        let openings = values
+                            .into_iter()
+                            .map(|v| match v {
+                                Value::Money { minor, .. } if minor <= limit => Ok(minor),
+                                _ => Err(error(o.site).with_related(r.site)),
+                            })
+                            .collect::<Result<_, _>>()?;
+
+                        result.families.openings.insert(slot, openings);
+                    }
+                }
+                _ => return Err(error(o.site).with_related(r.site)),
+            }
 
             slots.insert(path, slot);
             s.accounts.push(account);
@@ -175,6 +198,7 @@ fn issue_accounts(
 
 impl Projection {
     pub fn resolve(
+        workspace: &super::Workspace,
         index: &Index,
         job: &mut Job,
         economy: &EconomyIr,
@@ -192,7 +216,31 @@ impl Projection {
         }
 
         let mut result = Self::default();
-        let slots = issue_accounts(s, economy, selection.provider, site)?;
+        let mut selected;
+
+        let economy = if !economy.counts.is_empty() || !economy.deferred.is_empty() || !selection.rosters.is_empty() {
+            if economy.counts.values().any(|&count| count == 0) {
+                super::economy::topology(index, economy)?;
+            }
+
+            selected = economy.clone();
+
+            super::economy::materialize(
+                workspace,
+                index,
+                &mut selected,
+                selection.rosters,
+                s.realisation,
+                &mut result,
+                site,
+            )?;
+
+            &selected
+        } else {
+            economy
+        };
+
+        let slots = issue_accounts(s, economy, selection.provider, &mut result, site)?;
 
         job.units.clone_from(&economy.units);
 
@@ -333,13 +381,33 @@ impl Projection {
             }
         }
 
-        millrace_type_checker::economy::topology(economy, &result.endpoints)?;
+        let absent = |path: &str| {
+            path.split_once('.')
+                .is_some_and(|(owner, _)| economy.counts.get(owner) == Some(&0))
+        };
+
+        if !economy.counts.values().any(|&count| count == 0) {
+            millrace_type_checker::economy::topology(economy, &result.endpoints)?;
+        }
 
         for (name, link) in &economy.links {
-            let target = result.routes[&link.destination];
+            if absent(&link.source) {
+                continue;
+            }
+
+            if absent(&link.destination) {
+                result.sends.entry(link.source.clone()).or_default();
+                continue;
+            }
+
+            let target = *result
+                .routes
+                .get(&link.destination)
+                .ok_or_else(|| Issue::new(link.site, E::Unknown))?;
+
             let mut route = s.routes[target as usize].clone();
 
-            route.source = sources[&link.source];
+            route.source = *sources.get(&link.source).ok_or_else(|| Issue::new(link.site, E::Unknown))?;
             route.name = name.clone();
 
             let observation = result.endpoints[&link.destination].observation;
@@ -369,21 +437,31 @@ impl Projection {
         for (endpoint, start) in &economy.starts {
             use sha2::{Digest, Sha256};
 
+            if absent(endpoint) {
+                continue;
+            }
+
+            if !result.routes.contains_key(endpoint) {
+                return Err(Issue::new(start.site, E::Unknown));
+            }
+
             let digest = Sha256::digest(endpoint.as_bytes());
             let id = u64::from_le_bytes(digest[..8].try_into().unwrap()) & ((1 << 62) - 1);
 
             let fields = result.endpoints[endpoint]
                 .fields
                 .iter()
-                .map(|(key, _)| match &start.fields[key] {
-                    Argument::Fixed(v) => Ok(*v),
-                    Argument::Handle(n) => slots
-                        .get(n)
-                        .copied()
-                        .map(Value::Account)
-                        .ok_or_else(|| Issue::new(start.site, E::Unknown)),
-                    _ => Err(Issue::new(start.site, E::TypeMismatch)),
-                })
+                .map(
+                    |(key, _)| match start.fields.get(key).ok_or_else(|| Issue::new(start.site, E::Missing))? {
+                        Argument::Fixed(v) => Ok(*v),
+                        Argument::Handle(n) => slots
+                            .get(n)
+                            .copied()
+                            .map(Value::Account)
+                            .ok_or_else(|| Issue::new(start.site, E::Unknown)),
+                        _ => Err(Issue::new(start.site, E::TypeMismatch)),
+                    },
+                )
                 .collect::<Result<_, _>>()?;
 
             s.events.push(Delivery {
@@ -411,6 +489,18 @@ impl Projection {
             let e = &result.endpoints[&input.endpoint];
             let error = || Issue::new(site, E::TypeMismatch).with_related(e.site);
 
+            let recipient = s.routes[route as usize].recipient;
+
+            match (result.families.domains.get(&recipient), input.member) {
+                (Some(domain), Some(key)) => {
+                    let lane = domain.lane(key).ok_or_else(error)?;
+
+                    result.families.ingress.insert(input.id, lane);
+                }
+                (None, None) => {}
+                _ => return Err(error()),
+            }
+
             if e.event.qualified() != input.event || e.fields.len() != input.fields.len() {
                 return Err(error());
             }
@@ -421,7 +511,16 @@ impl Projection {
                 .map(|(field, _)| match input.fields.get(field) {
                     Some(Field::Scalar(Value::Account(_))) | None => Err(error()),
                     Some(Field::Scalar(v)) => Ok(*v),
-                    Some(Field::Resource(n)) => slots.get(n).copied().map(Value::Account).ok_or_else(error),
+                    Some(Field::Resource(n)) => {
+                        let slot = *slots.get(n).ok_or_else(error)?;
+                        let owner = s.accounts[slot as usize].owner;
+
+                        if owner != recipient && result.families.domains.contains_key(&owner) {
+                            return Err(error());
+                        }
+
+                        Ok(Value::Account(slot))
+                    }
                 })
                 .collect::<Result<_, _>>()?;
 

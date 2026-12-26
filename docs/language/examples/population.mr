@@ -1,0 +1,78 @@
+module workforce;
+
+event Shift
+{
+    duration: int;
+}
+
+mechanism Bell
+{
+    out event ring: Shift;
+
+    on open: Shift
+    {
+        send ring = Shift(duration = open.duration);
+    }
+}
+
+mechanism Schedule
+{
+    param extra: int;
+    state planned: int = extra;
+    out command assign: Shift;
+
+    on begin: Shift
+    {
+        next planned = begin.duration + extra;
+        send assign = Shift(duration = begin.duration + extra);
+    }
+}
+
+mechanism Clock
+{
+    state worked: int = 0;
+    out event report: Shift;
+
+    on shift: Shift
+    {
+        next worked = shift.duration;
+        send report = Shift(duration = shift.duration);
+    }
+}
+
+mechanism Office
+{
+    on submitted: Shift
+        requires(submitted.duration > 0)
+    {
+        def valid = submitted.duration > 0;
+        check valid;
+    }
+}
+
+actor Factory
+{
+    role bell: Bell;
+    role office: Office;
+}
+
+actor Worker
+{
+    param limit: int;
+    sample overtime: int = UniformInt(low = 0, high = limit) independent;
+    sample busy: bool = Bernoulli(probability = 0.75) shared demand;
+    role schedule: Schedule(extra = if busy then overtime else 0);
+    role clock: Clock;
+}
+
+scenario Shifts
+{
+    actor factory: Factory;
+    pop workers: Worker(limit = 4) count 12;
+
+    link announce: factory.bell.ring -> workers.schedule.begin;
+    link assignment: workers.schedule.assign -> workers.clock.shift;
+    link attendance: workers.clock.report -> factory.office.submitted;
+
+    start factory.bell.open = Shift(duration = 8);
+}

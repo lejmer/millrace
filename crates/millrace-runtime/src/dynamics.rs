@@ -140,6 +140,10 @@ impl<'a> Run<'a> {
         laws: &[&'a dyn CustomLaw],
         realisation: millrace_symbols::dynamics::Realisation,
     ) -> Result<Self, Failure> {
+        if plan.families.as_ref().is_some_and(|f| f.sampled) && realisation != plan.realisation {
+            return Err(Fault::Revision.into());
+        }
+
         let solver = Solver::new(plan, laws, realisation)?;
 
         let mut run = Self {
@@ -153,12 +157,12 @@ impl<'a> Run<'a> {
                 sequence: 0,
                 same_time: 0,
                 next: DeliveryOrigin::GENERATED_START,
-                state: plan.state.iter().map(|s| s.initial).collect(),
+                state: (0..plan.state_len() as u32).map(|i| plan.state_info(i).2).collect(),
                 resources: millrace_accounting::market::Resources::new(plan),
                 market: millrace_markets::State::new(&plan.market),
                 cash: plan.accounts.iter().map(|a| a.opening).collect(),
                 posted: vec![false; plan.claims.len()],
-                history: vec![Default::default(); plan.routes.len()],
+                history: vec![Default::default(); plan.history_len()],
                 expirations: Default::default(),
                 flows: solver.initial(plan)?,
                 evidence: Evidence::default(),
@@ -265,17 +269,21 @@ impl<'a> Run<'a> {
     }
 
     pub fn retained_deliveries(&self, route: u32) -> Option<usize> {
-        self.data.history.get(route as usize).map(|h| h.len())
+        self.plan.route_ids.get(route as usize)?;
+
+        Some(self.plan.history_slot(route).map_or(0, |slot| self.data.history[slot].len()))
     }
 
     pub fn inbox(&self, recipient: u32, route: u32) -> Result<&std::collections::VecDeque<Delivery>, Fault> {
-        let r = self.plan.routes.get(route as usize).ok_or(Fault::Missing)?;
+        self.plan.route_ids.get(route as usize).ok_or(Fault::Missing)?;
 
-        if r.recipient != recipient || !self.plan.history_needs[route as usize].archive {
+        let r = self.plan.route(route);
+
+        if r.recipient != recipient || !self.plan.history_needs[r.template as usize].archive {
             return Err(Fault::Access);
         }
 
-        Ok(&self.data.history[route as usize])
+        Ok(&self.data.history[self.plan.history_slot(route).ok_or(Fault::Access)?])
     }
 
     pub fn advance(&mut self, horizon: u64, kernels: &mut impl Kernels) -> Result<(), Failure> {

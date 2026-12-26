@@ -10,8 +10,10 @@ pub fn snapshot(
 ) -> io::Result<()> {
     let p = run.plan();
 
-    for (i, name) in p.actors.iter().enumerate() {
-        row!(out, Actors, index(i), U64(p.actor_ids[i].0), Text(name));
+    for (i, identity) in p.actor_ids.iter().enumerate() {
+        let (name, key) = p.actor_info(i as u32);
+
+        row!(out, Actors, index(i), U64(identity.0), Text(name), key.map_or(Null, U64));
     }
 
     for (i, name) in units.iter().enumerate() {
@@ -25,6 +27,8 @@ pub fn snapshot(
     }
 
     for (i, a) in p.accounts.iter().enumerate() {
+        let template = p.families.as_ref().map_or(i, |f| f.accounts.locate(i as u32).0 as usize);
+
         row!(
             out,
             Accounts,
@@ -32,7 +36,7 @@ pub fn snapshot(
             id(a.owner),
             id(a.unit),
             I64(a.opening),
-            account_paths.get(i).map_or(Null, |s| Text(s))
+            account_paths.get(template).map_or(Null, |s| Text(s))
         );
 
         row!(
@@ -44,7 +48,9 @@ pub fn snapshot(
         );
     }
 
-    for (i, r) in p.routes.iter().enumerate() {
+    for i in 0..p.route_ids.len() {
+        let r = p.route(i as u32);
+
         row!(
             out,
             Routes,
@@ -57,8 +63,10 @@ pub fn snapshot(
         );
     }
 
-    for (i, s) in p.state.iter().enumerate() {
-        typed!(out, States, s.initial, index(i), id(s.owner), Text(&s.name));
+    for i in 0..p.state_len() {
+        let (owner, s, initial) = p.state_info(i as u32);
+
+        typed!(out, States, initial, index(i), id(owner), Text(&s.name));
         typed!(out, FinalState, run.state()[i], index(i));
     }
 

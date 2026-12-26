@@ -176,3 +176,29 @@ pub fn sample(d: &Driver, root: Realisation, a: Address) -> Result<f64, RandomEr
 
     value.is_finite().then_some(value).ok_or(RandomError::NonFinite)
 }
+
+impl Stream {
+    /// A creation occasion is disjoint from all runtime drivers. Shared
+    /// groups omit the member and inclusion, preserving the primitive stream.
+    pub fn creation(root: Realisation, scope: u64, site: u64, shared: bool) -> Self {
+        Self {
+            root,
+            scope,
+            key: site,
+            namespace: if shared {
+                4
+            } else {
+                3
+            },
+            component: None,
+        }
+    }
+
+    pub fn inclusive(self, key: u64, low: i64, high: i64) -> Result<i64, RandomError> {
+        if high < low {
+            return Err(RandomError::InvalidLaw);
+        }
+
+        Ok(self.generator(5, Address { occurrence: key, purpose: 0 }).gen_range(low..=high))
+    }
+}

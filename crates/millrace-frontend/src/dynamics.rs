@@ -1,13 +1,12 @@
 //! Resolve the manifest against typed source declarations before lowering.
 use crate::{Workspace, procedure};
 use millrace::dynamics::Law;
-use millrace::dynamics::{
-    ActionIr, CallIr, DynamicPlan, EffectIr, Fault, Posting, ReadIr, ScenarioIr, State, Value, compile_scenario,
-};
+use millrace::dynamics::{ActionIr, CallIr, DynamicPlan, EffectIr, Fault, Posting, ReadIr, ScenarioIr, State, Value};
 use millrace_binder::{Index, routine::bind_activation};
 use millrace_compilation::procedure::ProcedurePlan;
 use millrace_diagnostics::{Issue, IssueKind as E};
 
+mod columns;
 mod demands;
 pub mod economy;
 mod observation;
@@ -70,6 +69,7 @@ pub struct Settlement {
 }
 
 pub struct Simulation {
+    /// Template paths. Join with the physical account owner for the member key.
     pub account_paths: Vec<String>,
     pub endpoints: Map<String, std::sync::Arc<millrace_model_ir::economy::EndpointIr>>,
     pub plan: DynamicPlan,
@@ -240,6 +240,7 @@ impl Workspace {
                 .ok_or_else(|| Issue::new(site, E::Unknown))?;
 
             Projection::resolve(
+                self,
                 &index,
                 &mut job,
                 economy.as_ref().as_ref().map_err(Clone::clone)?,
@@ -263,7 +264,7 @@ impl Workspace {
     ) -> Result<Simulation, Issue> {
         let index = self.index(&|| false).unwrap();
         let mut job = Job { scenario, ..Job::default() };
-        let projection = Projection::resolve(&index, &mut job, economy, selection, site)?;
+        let projection = Projection::resolve(self, &index, &mut job, economy, selection, site)?;
 
         self.compile_job("", job, site, projection)
     }
@@ -360,6 +361,9 @@ impl Workspace {
 
             let init = initialize(a, &programs[*program], n.significant_span(), params, false)?;
 
+            let state_base = job.scenario.state.len() as u32;
+            let first_kernel = kernels.len() as u32;
+
             let mut context = Layout {
                 scenario: &mut job.scenario,
                 units: &job.units,
@@ -375,6 +379,26 @@ impl Workspace {
             context
                 .connect(binding, a, &init)
                 .map_err(|f| Issue::new(n.significant_span(), E::Dynamics(f, false)))?;
+
+            if !projection.columns.is_empty()
+                && let Some((_, role)) = installation
+            {
+                columns::install(
+                    &mut projection.columns,
+                    &mut projection.families,
+                    columns::Mount {
+                        role,
+                        owner: &job.scenario.actors[binding.actor as usize],
+                        binding,
+                        kernels: first_kernel..kernels.len() as u32,
+                        state_base,
+                        units: &job.units,
+                    },
+                    a,
+                    &programs[*program],
+                    init,
+                )?;
+            }
         }
 
         for (target, id) in projection.aliases {
@@ -391,7 +415,12 @@ impl Workspace {
                 .map_err(|f| Issue::new(link.site, E::Dynamics(f, false)))?;
         }
 
-        let plan = compile_scenario(job.scenario).map_err(|f| diagnostic(site, f, false))?;
+        if !projection.columns.is_empty() {
+            return Err(err(Fault::Missing));
+        }
+
+        let plan = millrace_compilation::dynamics::compile_families(job.scenario, projection.families)
+            .map_err(|f| diagnostic(site, f, false))?;
 
         Ok(Simulation {
             plan,

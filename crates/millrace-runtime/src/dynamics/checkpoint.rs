@@ -111,24 +111,27 @@ impl<'a> Run<'a> {
             || data.tick > 1 << 62
             || data.next < super::DeliveryOrigin::GENERATED_START
             || data.same_time > plan.batch_limit
-            || data.state.len() != plan.state.len()
+            || plan.families.as_ref().is_some_and(|f| f.sampled) && data.realisation != plan.realisation
+            || data.state.len() != plan.state_len()
             || data.cash.len() != plan.accounts.len()
             || data.posted.len() != plan.claims.len()
-            || data.history.len() != plan.routes.len()
+            || data.history.len() != plan.history_len()
             || data.flows.len() != plan.processes.len()
             || data.cash.iter().any(|&v| v < 0)
             || data.last.is_some_and(|t| t.tick > data.tick)
             || data
                 .state
                 .iter()
-                .zip(&plan.state)
-                .any(|(&v, s)| v.kind(&plan.accounts) != s.initial.kind(&plan.accounts))
+                .enumerate()
+                .any(|(i, &v)| v.kind(&plan.accounts) != plan.state_info(i as u32).2.kind(&plan.accounts))
         {
             return Err(Fault::Checkpoint.into());
         }
 
         let valid = |e: &Delivery| {
-            plan.routes.get(e.route as usize).is_some_and(|r| {
+            plan.route_ids.get(e.route as usize).is_some_and(|_| {
+                let r = plan.route(e.route);
+
                 e.occurred <= e.at.tick
                     && e.id < data.next
                     && r.fields.len() == e.fields.len()
@@ -150,7 +153,7 @@ impl<'a> Run<'a> {
             if !past.iter().is_sorted_by_key(|e| (e.at, e.precedence))
                 || past
                     .iter()
-                    .any(|e| !valid(e) || e.route as usize != i || Some(e.at) > data.last)
+                    .any(|e| !valid(e) || e.route != plan.history_route(i) || Some(e.at) > data.last)
             {
                 return Err(Fault::Checkpoint.into());
             }
@@ -162,7 +165,7 @@ impl<'a> Run<'a> {
 
         solver.validate_restored(plan, &data.flows, data.tick)?;
 
-        if !data.trace.restore(plan.routes.len()) {
+        if !data.trace.restore(plan.route_ids.len()) {
             return Err(Fault::Checkpoint.into());
         }
 

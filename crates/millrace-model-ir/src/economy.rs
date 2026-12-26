@@ -1,4 +1,4 @@
-//! Named singleton definitions and their creation-time projection.
+//! Named owner definitions and their creation-time projection.
 //! A resource reference is local to an owner. Only a pinned provider
 //! can turn its request into an issued account in a selected scenario.
 use crate::Computation;
@@ -11,6 +11,7 @@ pub struct EndpointIr {
     pub event: Symbol,
     pub fields: Vec<(String, Type)>,
     pub outgoing: bool,
+    pub command: bool,
     pub observation: bool,
     /// A closed scenario must route even a conditionally used output.
     pub first_send: Option<SourceSpan>,
@@ -24,7 +25,24 @@ pub struct CreationIr {
     pub demands: Vec<usize>,
 }
 
+/// Entries into the creation program, in dependency order.
+pub struct SampleIr {
+    pub name: String,
+    pub shared: Option<String>,
+    pub law: CreationLaw,
+    pub arguments: Vec<usize>,
+    pub site: SourceSpan,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum CreationLaw {
+    Bernoulli,
+    Pick,
+    UniformInt,
+}
+
 pub struct ActorIr {
+    pub samples: Vec<SampleIr>,
     pub creation: CreationIr,
     pub resources: Map<String, ResourceIr<usize>>,
     pub roles: Map<String, RoleIr<usize>>,
@@ -32,6 +50,7 @@ pub struct ActorIr {
 }
 
 pub struct OwnerIr {
+    pub count: Option<usize>,
     pub definition: Symbol,
     pub arguments: Map<String, usize>,
     pub site: SourceSpan,
@@ -93,8 +112,37 @@ pub struct InstanceIr {
 
 #[derive(Clone, Debug, Default)]
 pub struct EconomyIr {
+    /// Counts are run-fixed. Absent entries are scalar owners.
+    pub counts: Map<String, u32>,
+    /// Sampled owners are materialised only with a pinned realisation.
+    pub deferred: Map<String, DeferredIr>,
     pub links: Map<String, LinkIr>,
     pub starts: Map<String, StartIr<Value>>,
     pub units: Vec<String>,
     pub owners: Map<String, InstanceIr>,
+}
+
+#[derive(Clone, Debug)]
+pub struct DeferredIr {
+    pub definition: Symbol,
+    pub site: SourceSpan,
+    pub arguments: Map<String, millrace_expression_ir::routine::Data>,
+    pub resources: Map<String, Type>,
+    pub roles: Map<String, Symbol>,
+}
+
+/// Admission bound for a single fixed population selection across families.
+pub const MAX_MEMBERS: u64 = 1_000_000;
+
+/// Sparse exceptions to a shared scalar layout. Keys are local template
+/// indices. Uniform values stay in the template, even for large domains.
+#[derive(Default, serde::Serialize)]
+pub struct FamiliesIr {
+    pub domains: Map<u32, millrace_symbols::dynamics::MemberDomain>,
+    pub openings: Map<u32, Vec<i64>>,
+    pub parameters: Map<(u32, usize), usize>,
+    pub columns: Vec<Vec<Value>>,
+    pub states: Map<u32, Vec<Value>>,
+    pub ingress: Map<u64, u32>,
+    pub sampled: bool,
 }

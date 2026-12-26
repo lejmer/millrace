@@ -283,22 +283,46 @@ impl Revision {
         let plan = self.simulation.as_ref().map(|s| {
             let p = &s.plan;
 
+            // Keep the inspection graph proportional to source complexity.
+            // A template's range indexes the physical actor or inbox query.
+            let (owners, inboxes) = p
+                .families
+                .as_ref()
+                .map_or((&p.actor_ids, &p.route_ids), |f| (&f.actor_templates, &f.route_templates));
+
             let actors: Vec<_> = p
                 .actors
                 .iter()
-                .zip(&p.actor_ids)
-                .map(|(name, id)| json!({"name": name, "id": id.0}))
+                .zip(owners)
+                .enumerate()
+                .map(|(i, (name, id))| {
+                    let mut node = json!({"name":name,"id":id.0});
+
+                    if let Some(f) = &p.families {
+                        node["slots"] = json!(f.actors.range(i as u32));
+                        node["population"] = json!(f.domains.contains_key(&(i as u32)));
+                    }
+
+                    node
+                })
                 .collect();
 
             let links: Vec<_> = p
                 .routes
                 .iter()
-                .zip(&p.route_ids)
-                .map(|(r, id)| {
-                    json!({
-                        "id": id.0, "name": r.name, "source": p.actor_ids[r.source as usize].0,
-                        "recipient": p.actor_ids[r.recipient as usize].0, "event": r.event, "fields": r.fields
-                    })
+                .zip(inboxes)
+                .enumerate()
+                .map(|(i, (r, id))| {
+                    let mut edge = json!({
+                        "id":id.0,"name":r.name,"source":owners[r.source as usize].0,
+                        "recipient":owners[r.recipient as usize].0,"event":r.event,"fields":r.fields
+                    });
+
+                    if let Some(f) = &p.families {
+                        edge["slots"] = json!(f.routes.range(i as u32));
+                    }
+
+                    edge
                 })
                 .collect();
 

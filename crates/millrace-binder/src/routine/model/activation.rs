@@ -120,6 +120,11 @@ pub fn endpoints(
             event,
             fields,
             outgoing: port.kind() == K::EventOutput,
+            command: port.kind() == K::EventOutput
+                && port
+                    .parts()
+                    .nth(1)
+                    .is_some_and(|p| p.token_kind() == Some(millrace_syntax::TokenKind::Command)),
             observation: port.kind() == K::Observation,
             first_send: sends.get(name(port)?).copied(),
             site: port.significant_span(),
