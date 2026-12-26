@@ -72,8 +72,10 @@ The footer distinguishes the finding from command completion.
 | `--format jsonl` | One versioned event per line, including lifecycle and progress | Diagnostics |
 
 Use a labelled horizontal rule between sections of a human terminal
-transcript. The rule fits the layout width up to 80 columns. Every command
-with progress follows the same order.
+transcript. Leave one blank line above and below each rule, counting any
+blank line already supplied by the diagnostic renderer. The rule fits the
+layout width up to 80 columns. Every command with progress follows the
+same order.
 
 1. Show work as it happens, ending with `Finished` and elapsed time on
    success or `Failed` on error.

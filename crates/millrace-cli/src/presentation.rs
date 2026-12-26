@@ -22,11 +22,19 @@ pub fn layout_width(width: Option<u16>) -> usize {
 }
 
 /// Section boundaries belong to the terminal, keeping redirected results clean.
-pub fn divider(colour: Colour, width: usize, title: &str) -> io::Result<()> {
+pub fn divider(colour: Colour, width: usize, title: &str, leading_blank: bool) -> io::Result<()> {
     let mut err = anstream::AutoStream::new(io::stderr().lock(), choice(colour));
     let tail = width.min(80).saturating_sub(title.width() + 4);
 
-    writeln!(err, "\x1b[2m──\x1b[0m \x1b[1m{title}\x1b[0m \x1b[2m{}\x1b[0m", "─".repeat(tail))
+    if leading_blank {
+        writeln!(err)?;
+    }
+
+    writeln!(
+        err,
+        "\x1b[2m──\x1b[0m \x1b[1m{title}\x1b[0m \x1b[2m{}\x1b[0m\n",
+        "─".repeat(tail)
+    )
 }
 
 pub fn choice(colour: Colour) -> anstream::ColorChoice {
@@ -263,7 +271,7 @@ impl Monitor {
 
         let value = result?;
 
-        divider(self.colour, width, &self.locale.label(Label::Report))?;
+        divider(self.colour, width, &self.locale.label(Label::Report), true)?;
         io::copy(stage.get_mut(), out)?;
         out.flush()?;
 
