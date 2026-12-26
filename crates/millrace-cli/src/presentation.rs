@@ -332,6 +332,7 @@ mod tests {
     #[test]
     fn counts_are_delayed_and_throttled() {
         let options = Presentation {
+            dataset: crate::dataset::Options::default(),
             format: OutputFormat::Jsonl,
             progress: ProgressMode::Auto,
             quiet: false,

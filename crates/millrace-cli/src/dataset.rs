@@ -1,4 +1,8 @@
 //! Explicit dataset output is orthogonal to the terminal and JSON protocols.
+pub mod check;
+pub mod compare;
+pub mod research;
+
 use crate::driver::{Problem, Result};
 use clap::{Args, ValueEnum};
 use millrace_export::{Encoding, Publication, Selection};
@@ -8,13 +12,14 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 
-#[derive(Clone, Copy, ValueEnum)]
+#[derive(Clone, Copy, Default, ValueEnum)]
 enum Format {
+    #[default]
     Parquet,
     Csv,
 }
 
-#[derive(Args)]
+#[derive(Args, Default)]
 pub struct Options {
     /// Write analytical tables to a new directory.
     #[arg(long = "output", short = 'o', value_name = "DIR")]

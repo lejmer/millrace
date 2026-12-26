@@ -10,7 +10,7 @@ composition. The [M7 review](reviews/m7.md) covers interconnected
 economies and resolution changes. The [M8 review](reviews/m8.md) covers
 discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. The [M10 review](reviews/m10.md) and [follow-up](#m10-review-follow-up) cover the simulation host and clients.
 
-**Next is [M10.5a2.4](design/datasets.md).**
+**Next is [M10.5a2.5](design/datasets.md).**
 The UX1.5 evaluation prompted a [review of sustained simulation](reviews/sustained.md).
 Resume UX1.6 after both M10.5 workloads pass.
 Use the [coverage matrix](design/frontend-coverage.md) and
@@ -97,6 +97,11 @@ typed relations independently of history retention.
 **M10.5a2.3 complete.** [Export a simulation](design/datasets.md#writing-a-dataset)
 with `-o DIR`. Parquet with Snappy is the default. CSV, projection,
 segmented resume and independent Python readers share the same schema.
+
+**M10.5a2.4 complete.** The [analytical commands](design/datasets.md#analytical-commands)
+share the dataset options. Applications can read compiler diagnostics,
+selected model values, solve evidence, plans, study cases and witnesses,
+comparison deltas and research vintages under the same contract.
 
 **M10.5a3.** Add `pop`, stable member keys, shared layouts, keyed
 creation and family routing. Compare zero, one and 100,000 members with

@@ -1,4 +1,8 @@
 //! Borrowed observations shared by all study output formats.
+mod tables;
+
+pub use tables::Tables;
+
 mod human;
 mod machine;
 mod quantity;
@@ -77,6 +81,7 @@ impl<'a> View<'a> {
     }
 }
 
+#[derive(Clone, Copy)]
 pub enum Item<'a> {
     Case(usize, &'a Case),
     Proof(&'a Proof, &'a Witnesses),

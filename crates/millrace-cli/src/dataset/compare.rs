@@ -1,0 +1,90 @@
+//! Host v1 supplies the first divergent case, not a second study execution.
+use super::{Options, Result};
+use millrace_results::{Cell::*, table};
+use serde_json::{Value, json};
+
+pub fn save(options: &Options, result: &Value, hashes: &[String]) -> Result<()> {
+    let Some(mut p) = options.open(
+        vec![
+            table!("comparison", "Host evidence comparison", [study], [], study: Utf8, left_finding: Utf8,
+            right_finding: Utf8, same_evidence: Bool, same_exclusions: Bool, first_case: U64 true),
+            table!("differences", "Paired values at the first differing case", [case_id, side, arm, role, name],
+            ["comparison"], case_id: U64, side: Utf8, arm: Utf8, role: Utf8, name: Utf8, integer: I64 true,
+            denominator: I64 true, boolean: Bool true),
+        ],
+        vec![],
+    )?
+    else {
+        return Ok(());
+    };
+
+    let c = &result["comparison"];
+    let missing = || std::io::Error::from(std::io::ErrorKind::InvalidData);
+    let first = c["first"]["index"].as_u64();
+
+    p.data.push(
+        0,
+        &[
+            Text(result["name"].as_str().ok_or_else(missing)?),
+            Text(c["left"].as_str().ok_or_else(missing)?),
+            Text(c["right"].as_str().ok_or_else(missing)?),
+            Bool(c["same_evidence"].as_bool().ok_or_else(missing)?),
+            Bool(c["same_exclusions"].as_bool().ok_or_else(missing)?),
+            first.map_or(Null, U64),
+        ],
+    )?;
+
+    if let Some(i) = first {
+        for side in ["left", "right"] {
+            for arm in ["baseline", "treatment"] {
+                for role in ["inputs", "outputs"] {
+                    if let Some(fields) = c["first"][side][arm][role].as_object() {
+                        for (name, value) in fields {
+                            let values = if let Some(n) = value["int"].as_i64() {
+                                [I64(n), Null, Null]
+                            } else if let Some(b) = value["bool"].as_bool() {
+                                [Null, Null, Bool(b)]
+                            } else {
+                                [
+                                    I64(value["ratio"][0].as_i64().ok_or_else(missing)?),
+                                    I64(value["ratio"][1].as_i64().ok_or_else(missing)?),
+                                    Null,
+                                ]
+                            };
+
+                            p.data.push(
+                                1,
+                                &[
+                                    U64(i),
+                                    Text(side),
+                                    Text(arm),
+                                    Text(role),
+                                    Text(name),
+                                    values[0],
+                                    values[1],
+                                    values[2],
+                                ],
+                            )?;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    options.finish(
+        p,
+        "compare",
+        "completed",
+        json!({
+            "host_version":result["v"],
+            "steps":result["steps"],
+            "revisions":result["revisions"],
+            "left":result["left"],
+            "right":result["right"],
+            "source_sha256":hashes,
+            "left_diagnostics":c["left_diagnostics"],
+            "right_diagnostics":c["right_diagnostics"]
+        }),
+    )
+}

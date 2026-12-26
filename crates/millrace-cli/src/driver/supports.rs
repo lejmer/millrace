@@ -155,17 +155,24 @@ fn run(
         resumed: resume.is_some(),
     };
 
+    let mut tables = crate::study::Tables::new(&presentation.dataset)?;
     let mut output = Output::new(&presentation, renderer, assumptions, explain);
     let mut summary = Summary::new(&report);
 
     output.begin(out, &view, &report)?;
 
     for (index, case) in report.cases.iter().enumerate() {
-        output.item(out, &view, Item::Case(index, case))?;
+        let item = Item::Case(index, case);
+
+        tables.item(&view, item)?;
+        output.item(out, &view, item)?;
     }
 
     if let Finding::Derived(d) = &report.finding {
-        output.item(out, &view, Item::Derivation(d))?;
+        let item = Item::Derivation(d);
+
+        tables.item(&view, item)?;
+        output.item(out, &view, item)?;
     }
 
     if let Finding::Frontier(f) = &mut report.finding {
@@ -178,7 +185,11 @@ fn run(
 
             f.search.try_advance(visits, &|| false, |proof| -> Result<()> {
                 progress.pause();
-                output.item(out, &view, Item::Proof(&proof, &f.witnesses))?;
+
+                let item = Item::Proof(&proof, &f.witnesses);
+
+                tables.item(&view, item)?;
+                output.item(out, &view, item)?;
                 summary.supports += 1;
 
                 Ok(())
@@ -221,6 +232,7 @@ fn run(
         }
     }
 
+    tables.finish(&presentation.dataset, &view, &report.finding, &summary, &report.diagnostics)?;
     output.finish(out, &view, &summary, &report.diagnostics)?;
 
     Ok(report.diagnostics)

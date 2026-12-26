@@ -1,6 +1,7 @@
 mod inspect;
 mod report;
 mod solve;
+mod tables;
 mod values;
 
 use crate::presentation::{Monitor, Phase};

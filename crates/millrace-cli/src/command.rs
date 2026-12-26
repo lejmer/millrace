@@ -50,6 +50,8 @@ pub enum Command {
     },
     /// Compare a named study in two standalone modules through Host v1.
     Compare {
+        #[command(flatten)]
+        dataset: crate::dataset::Options,
         left: PathBuf,
         right: PathBuf,
         name: String,
@@ -62,9 +64,12 @@ pub enum Command {
     /// Discover a threshold, replay its hypotheses and evaluate a pinned vintage.
     Research {
         #[command(flatten)]
+        dataset: crate::dataset::Options,
+        #[command(flatten)]
         input: Input,
+        /// Defaults to the input file with its extension changed to .json.
         #[arg(long)]
-        manifest: PathBuf,
+        manifest: Option<PathBuf>,
         /// Create a new editable module when a mechanism is reproduced.
         #[arg(long)]
         emit: Option<PathBuf>,
@@ -74,8 +79,6 @@ pub enum Command {
     },
     /// Simulate a pinned scenario. Use -v for the full retained trace.
     Simulate {
-        #[command(flatten)]
-        dataset: crate::dataset::Options,
         #[command(flatten)]
         presentation: Presentation,
         #[command(flatten)]
@@ -214,6 +217,8 @@ pub enum ProgressMode {
 
 #[derive(Args)]
 pub struct Presentation {
+    #[command(flatten)]
+    pub dataset: crate::dataset::Options,
     /// Human report, one JSON document or a stream of JSON Lines events.
     #[arg(long,value_enum,default_value_t=OutputFormat::Human)]
     pub format: OutputFormat,

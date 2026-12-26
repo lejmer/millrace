@@ -10,7 +10,7 @@ verbosity nor locale changes data selection. No implicit file creation.
 1. **M10.5a2.1 shipped.** Schema, selection and writer interface.
 2. **M10.5a2.2 shipped.** Project committed simulation facts independently of trace retention.
 3. **M10.5a2.3 shipped.** Publish Parquet by default or CSV on request. Check independent Python readers.
-4. **M10.5a2.4** Project the other analytical commands through the same contract.
+4. **M10.5a2.4 shipped.** Project the other analytical commands through the same contract.
 5. **M10.5a2.5** Measure, exercise failure recovery and review the architecture.
 
 ## Contract
@@ -125,3 +125,41 @@ strictly after its checkpoint sequence. Check the plan digest and match
 `checkpoint_sha256` to `resumed_from_sha256` before concatenating event
 tables. Use only the latest closing snapshots and one set of definitions.
 JSON retains its existing complete retained-prefix semantics.
+
+## Analytical commands
+
+Add `-o DIR` to any of these workflows. The same selection, format and
+batch options apply. Keep the report format independent. For instance
+`--format json -o results` still writes Parquet. Source formatting,
+packaging, code emission and the private host keep their own protocols.
+
+```sh
+millrace check examples/research/credit.mr -o checks
+millrace run examples/research/credit.mr Credit funds=5 reserve=1 -o run
+millrace eval docs/language/examples/algebra.mr estimate -o fit
+millrace inspect examples/research/credit.mr Credit -o plan
+millrace study docs/language/examples/rebalancing.mr LotSizeEffect -o trials
+millrace research examples/research/credit.mr -o research
+millrace compare left.mr right.mr LotSizeEffect -o comparison
+```
+
+| Command | Tables and interpretation |
+| --- | --- |
+| check | `files`, `diagnostics`, `related`. Byte ranges exclude the end. Failed checks publish diagnostics with status `failed` and preserve the error exit. |
+| run, eval | `bindings`, `values`, `solves`, `residuals`. Includes supplied and defaulted values, selected results and solve evidence even in quiet mode. |
+| inspect | `bindings` and default `values`, scalar `steps`, `operands`, `roots` or procedure `routines`. Does not run the model. |
+| study | `cases`, `bindings`, `derivation`, `supports`, `removals`, `witnesses`. Each proof is exported during search. Partial searches have status `partial`. Resuming lists new proofs with segment-local IDs. Witness ordinal zero certifies consistency. |
+| compare | `comparison` and `differences`. Host v1 supplies the first differing case with all available arm values from both sides. Evidence and exclusions can differ independently. |
+| research | `assumptions`, `references`, `candidates`, `domain`, `scores`, `training`, `holdout`, `excluded`, `blocks`. The sibling JSON is the default job. With `--assumptions` only the matching rules and references are available. |
+
+For a run, evaluation or inspection, join on `binding_id`. Index
+`metadata.types` with that ID for the complete domain, axes and unit
+basis. The empty path denotes a top-level value. Nested records and
+lists append slash-separated zero-based positions. Coordinates (0, 0)
+denote the value itself, including array shape. Array elements use
+one-based row and column coordinates in logical order. Numerators and
+denominators remain separate integers, including for exact imaginary
+parts. Solver residuals and certificate bounds use exact rational text
+because their integers can exceed 64 bits. Callable IDs are local to
+the evaluation. For studies use the typed input and output definitions
+in metadata. Keep `case_id` and `arm` together when joining bindings.

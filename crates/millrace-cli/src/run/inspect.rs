@@ -168,7 +168,18 @@ impl Report<'_> {
         out: &mut impl Write,
         model: &BoundModel,
         program: &ModelProgram<'_>,
-    ) -> io::Result<()> {
+    ) -> crate::driver::Result<()> {
+        if let Some(mut tables) = self.tables.take() {
+            tables.plan(model, program)?;
+            tables.finish(self.options)?;
+        }
+
+        self.write_plan(out, model, program)?;
+
+        Ok(())
+    }
+
+    fn write_plan(mut self, out: &mut impl Write, model: &BoundModel, program: &ModelProgram<'_>) -> io::Result<()> {
         let paint = self.layout.paint;
 
         if self.stream.is_none() {
@@ -236,6 +247,113 @@ impl Report<'_> {
 
         if !self.verbose {
             self.layout.hint(out, 4, self.locale.label(L::Details))?;
+        }
+
+        Ok(())
+    }
+}
+
+pub(super) fn schemas() -> [millrace_results::Schema; 4] {
+    use millrace_results::table;
+
+    [
+        table!("steps", "Scalar plan operations", [step_id], [], step_id: U64, operation: Utf8, file_id: U64
+            true, start: U64 true, end: U64 true),
+        table!("operands", "Scalar step arguments in evaluation order", [step_id, ordinal], ["steps",
+            "bindings"], step_id: U64, ordinal: U64, kind: Utf8, source_step: U64 true, port: Utf8 true,
+            column_id: U64 true, boolean: Bool true, integer: I64 true, denominator: I64 true),
+        table!("roots", "Plan outputs", [name], ["steps", "bindings"], name: Utf8, step_id: U64),
+        table!("routines", "Compiled procedures", [routine_id], [], routine_id: U64, name: Utf8, instructions:
+            U64, file_id: U64 true, start: U64 true, end: U64 true),
+    ]
+}
+
+impl super::tables::Tables {
+    pub(super) fn plan(&mut self, model: &BoundModel, program: &ModelProgram<'_>) -> io::Result<()> {
+        use super::tables::span;
+        use millrace_results::Cell::*;
+
+        let data = &mut self.output.data;
+
+        if let Some(plan) = program.scalar_plan() {
+            let graph = Graph {
+                plan,
+                ports: model.ports.iter().map(|(name, (id, _))| (*id, name.as_str())).collect(),
+            };
+
+            for (i, s) in plan.steps().iter().enumerate() {
+                let id = U64(i as u64);
+
+                let (op, args) = graph.operation(s.operation);
+
+                let [file, start, end] = model.origins.get(&s.source).copied().map_or([Null; 3], span);
+
+                data.push(2, &[id, Text(op), file, start, end])?;
+
+                for (j, arg) in args.into_iter().enumerate() {
+                    let mut row = [id, U64(j as u64), Null, Null, Null, Null, Null, Null, Null];
+
+                    row[2] = Text(match arg {
+                        Operand::Step(i) => {
+                            row[3] = U64(i as u64);
+
+                            "step"
+                        }
+                        Operand::Port(name) => {
+                            row[4] = Text(name);
+
+                            "port"
+                        }
+                        Operand::Column(i) => {
+                            row[5] = U64(i);
+
+                            "column"
+                        }
+                        Operand::Bool(b) => {
+                            row[6] = Bool(b);
+
+                            "bool"
+                        }
+                        Operand::Int(i) => {
+                            row[7] = I64(i);
+
+                            "int"
+                        }
+                        Operand::Ratio([n, d]) => {
+                            row[7] = I64(n);
+                            row[8] = I64(d);
+
+                            "rational"
+                        }
+                    });
+
+                    data.push(3, &row)?;
+                }
+            }
+
+            let outputs: BTreeMap<_, _> = model.outputs.iter().map(|(name, (id, _))| (*id, name.as_str())).collect();
+
+            for output in plan.outputs() {
+                if let Some(name) = outputs.get(&output.root) {
+                    data.push(4, &[Text(name), U64(output.step.index() as u64)])?;
+                }
+            }
+        } else if let Some(plan) = program.procedure_plan() {
+            for (i, r) in plan.routines.iter().enumerate() {
+                let [file, start, end] = r.steps.first().map_or([Null; 3], |(s, _)| span(*s));
+
+                data.push(
+                    5,
+                    &[
+                        U64(i as u64),
+                        Text(&r.name),
+                        U64(r.steps.len() as u64),
+                        file,
+                        start,
+                        end,
+                    ],
+                )?;
+            }
         }
 
         Ok(())

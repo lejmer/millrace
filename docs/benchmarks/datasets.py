@@ -89,6 +89,41 @@ def verify(work):
     print("Parquet, CSV, full IDs, checksums, projection and segmented replay passed")
 
 
+def verify_commands(work):
+    fund = "docs/language/examples/rebalancing.mr"
+    credit = "examples/research/credit.mr"
+    other = work / "changed.mr"
+    other.write_text((ROOT / fund).read_text(encoding="utf-8").replace("100_000", "50_000"),
+                     encoding="utf-8")
+    commands = [
+        ["check", fund],
+        ["run", credit, "Credit", "funds=5", "reserve=1"],
+        ["eval", "docs/language/examples/algebra.mr", "estimate"],
+        ["inspect", fund, "RebalancingFund", "--out", "buy_shares"],
+        ["study", fund, "LotSizeEffect"],
+        ["study", fund, "SufficientConditions"],
+        ["study", fund, "FirstBuyLot"],
+        ["compare", fund, other, "LotSizeEffect"],
+        ["research", credit],
+        ["research", credit, "--assumptions"],
+    ]
+    for i, args in enumerate(commands):
+        def export(name, *options):
+            dest = work / f"{i}-{name}"
+            subprocess.run([CLI, *args, "-o", dest, *options], cwd=ROOT,
+                           check=True, capture_output=True)
+            return read(dest)
+
+        tables = export("default")
+        assert tables == export("csv", "--output-format=csv", "--batch-rows=2", "--locale=sv")
+        if args[0] == "eval":
+            assert [r[5:7] for r in tables["values"][1:]] == [(7, 10), (7, 10)]
+        if args[0] == "compare":
+            assert {r[1] for r in tables["differences"]} == {"left", "right"}
+    print("All analytical commands agree across formats and locales")
+
+
 if __name__ == "__main__":
     with TemporaryDirectory() as directory:
         verify(Path(directory))
+        verify_commands(Path(directory))

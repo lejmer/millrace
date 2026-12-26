@@ -28,7 +28,7 @@ pub(super) fn execute(
 
     progress.start(out, kind, name.map_or(&path, String::as_str))?;
 
-    progress.run(out, |progress, mut out| {
+    let result = progress.run(out, |progress, mut out| {
         progress.phase(&mut out, Phase::Compiling, &path)?;
 
         enum Task<'a> {
@@ -118,5 +118,17 @@ pub(super) fn execute(
                 run::model(model, target, request, report, progress, &mut out)
             }
         }
-    })
+    });
+
+    if kind == "check" && settings.dataset.destination.is_some() {
+        match &result {
+            Ok(rows) => crate::dataset::check::save(&settings.dataset, w, rows.iter(), "completed")?,
+            Err(super::Problem::Reports(rows)) => {
+                crate::dataset::check::save(&settings.dataset, w, rows.iter(), "failed")?
+            }
+            _ => {}
+        }
+    }
+
+    result
 }
