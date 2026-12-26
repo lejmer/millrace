@@ -38,14 +38,9 @@ fn inline(s: &str) -> String {
 
 impl Human {
     pub fn new(settings: &Presentation, locale: Locale, assumptions: bool, explain: bool) -> Self {
-        let width = settings
-            .width
-            .or_else(|| terminal_size::terminal_size().map(|s| s.0.0))
-            .unwrap_or(100);
-
         Self {
             locale,
-            width: width.into(),
+            width: crate::presentation::layout_width(settings.width),
             verbose: settings.verbose > 0,
             quiet: settings.quiet,
             premises: assumptions,

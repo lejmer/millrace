@@ -1,3 +1,6 @@
+ui-report = Rapport
+ui-errors = Fel
+ui-notes = Anmärkningar
 ui-experiment = Experiment
 ui-hypothesis = Hypotes
 ui-query = Fråga

@@ -1,6 +1,7 @@
 //! Render one structured diagnostic stream as annotated source or JSON Lines.
-use crate::command::{Cli, Colour, Format};
+use crate::command::{Cli, Colour, Format, ProgressMode};
 use crate::driver::Problem;
+use crate::presentation::{divider, layout_width};
 use codespan_reporting::{
     diagnostic::{Diagnostic, Label, Severity},
     files::{Error, Files},
@@ -11,7 +12,7 @@ use codespan_reporting::{
 };
 use millrace_diagnostics::{DiagnosticOutcome, Issue};
 use millrace_frontend::Workspace;
-use millrace_messages::{Locale, render};
+use millrace_messages::{Label as Section, Locale, render};
 use millrace_source::{SourceRevision, SourceSnapshot, SourceSpan};
 use serde_json::json;
 use std::{
@@ -76,6 +77,7 @@ pub struct Renderer {
     pub format: Format,
     pub color: Colour,
     colour: ColorChoice,
+    section_width: Option<usize>,
 }
 
 impl Renderer {
@@ -98,7 +100,14 @@ impl Renderer {
             Colour::Auto => ColorChoice::Never,
         };
 
+        let settings = cli.command.presentation();
+
+        let visible = io::stderr().is_terminal() && std::env::var("TERM").as_deref() != Ok("dumb")
+            || settings.is_some_and(|p| p.progress == ProgressMode::Always && !p.quiet);
+
         Self {
+            section_width: (cli.diagnostic_format == Format::Human && visible)
+                .then(|| layout_width(settings.and_then(|p| p.width))),
             locale: Locale::select(&tag),
             format: cli.diagnostic_format,
             color: cli.color,
@@ -109,26 +118,55 @@ impl Renderer {
     pub fn emit(&self, w: &Workspace, p: &Problem) -> Result<(), Error> {
         let files = Sources(w);
 
+        let mut previous = None;
+
+        let mut emit = |issue: Option<&Issue>, message: String| {
+            let severity = Self::severity(issue);
+
+            if let Some(width) = self.section_width
+                && previous != Some(severity)
+            {
+                let key = match severity {
+                    Severity::Warning => Section::Warnings,
+                    Severity::Note => Section::Notes,
+                    _ => Section::Errors,
+                };
+
+                divider(self.color, width, &self.locale.label(key))?;
+                previous = Some(severity);
+            }
+
+            self.issue(&files, issue, severity, message)
+        };
+
         match p {
             Problem::Reports(bag) => {
                 for issue in bag.iter() {
-                    self.issue(&files, Some(issue), render(issue, self.locale))?
+                    emit(Some(issue), render(issue, self.locale))?
                 }
 
                 Ok(())
             }
-            Problem::Io { path, error } => self.issue(&files, None, format!("{} · {error}", path.display())),
-            Problem::Output(e) => self.issue(&files, None, e.to_string()),
+            Problem::Io { path, error } => emit(None, format!("{} · {error}", path.display())),
+            Problem::Output(e) => emit(None, e.to_string()),
         }
     }
 
-    fn issue(&self, files: &Sources<'_>, issue: Option<&Issue>, message: String) -> Result<(), Error> {
-        let severity = match issue.map(|i| i.kind.outcome()) {
+    fn severity(issue: Option<&Issue>) -> Severity {
+        match issue.map(|i| i.kind.outcome()) {
             Some(DiagnosticOutcome::Warning) => Severity::Warning,
             Some(DiagnosticOutcome::OpenObligation) => Severity::Note,
             _ => Severity::Error,
-        };
+        }
+    }
 
+    fn issue(
+        &self,
+        files: &Sources<'_>,
+        issue: Option<&Issue>,
+        severity: Severity,
+        message: String,
+    ) -> Result<(), Error> {
         let code = issue.map(|i| i.kind.code()).unwrap_or("MR-IO001");
         let related = issue.map_or(&[][..], |i| &*i.related);
 

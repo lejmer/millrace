@@ -15,6 +15,9 @@ macro_rules! labels {
 }
 
 labels! {
+    Report => UiReport,
+    Errors => UiErrors,
+    Notes => UiNotes,
     Experiment => UiExperiment,
     Hypothesis => UiHypothesis,
     Query => UiQuery,

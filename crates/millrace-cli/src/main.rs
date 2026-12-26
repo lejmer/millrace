@@ -16,7 +16,7 @@ fn main() -> ExitCode {
     let mut workspace = millrace_frontend::Workspace::default();
     let mut stdout = std::io::stdout().lock();
 
-    let result = if let command::Command::Study { presentation, .. } = &args.command {
+    let result = if let Some(presentation) = args.command.presentation() {
         let mode = if presentation.format == command::OutputFormat::Human {
             presentation::choice(args.color)
         } else {

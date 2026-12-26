@@ -4,14 +4,30 @@ use crate::command::{Colour, Format, OutputFormat, Presentation, ProgressMode};
 use indicatif::{ProgressBar, ProgressStyle};
 use millrace_messages::{Label, Locale};
 use serde::Serialize;
-use std::io::{self, IsTerminal, Write};
+use std::io::{self, IsTerminal, Seek, Write};
 use std::time::{Duration, Instant};
+use unicode_width::UnicodeWidthStr;
 
 pub use millrace_protocol::workflow::{Count, Phase, VERSION};
 use millrace_protocol::workflow::{Event, Frame};
 
 const REFRESH: Duration = Duration::from_millis(100);
 const DELAY: Duration = Duration::from_millis(250);
+
+pub fn layout_width(width: Option<u16>) -> usize {
+    width
+        .or_else(|| terminal_size::terminal_size().map(|s| s.0.0))
+        .unwrap_or(100)
+        .into()
+}
+
+/// Section boundaries belong to the terminal, keeping redirected results clean.
+pub fn divider(colour: Colour, width: usize, title: &str) -> io::Result<()> {
+    let mut err = anstream::AutoStream::new(io::stderr().lock(), choice(colour));
+    let tail = width.min(80).saturating_sub(title.width() + 4);
+
+    writeln!(err, "\x1b[2m──\x1b[0m \x1b[1m{title}\x1b[0m \x1b[2m{}\x1b[0m", "─".repeat(tail))
+}
 
 pub fn choice(colour: Colour) -> anstream::ColorChoice {
     match colour {
@@ -47,7 +63,7 @@ impl PhaseLabel for Phase {
     }
 }
 
-#[derive(PartialEq)]
+#[derive(Clone, Copy, PartialEq)]
 enum Destination {
     Silent,
     Terminal,
@@ -66,6 +82,7 @@ pub struct Monitor {
     interactive: bool,
     spinner: Option<ProgressBar>,
     json_lines: bool,
+    report_width: Option<usize>,
 }
 
 impl Monitor {
@@ -99,6 +116,10 @@ impl Monitor {
             interactive: tty && colour != Colour::Never,
             spinner: None,
             json_lines: settings.format == OutputFormat::Jsonl,
+            report_width: (destination == Destination::Terminal
+                && settings.format == OutputFormat::Human
+                && (io::stdout().is_terminal() || settings.progress == ProgressMode::Always))
+                .then(|| layout_width(settings.width)),
         }
     }
 
@@ -213,7 +234,43 @@ impl Monitor {
         }
     }
 
-    pub fn finish(&mut self, out: &mut impl Write, success: bool) -> io::Result<()> {
+    /// Only a human report sharing the progress display needs to wait.
+    /// Spool large reports so even an exhaustive search has bounded RAM overhead.
+    pub fn run<T, E: From<io::Error>>(
+        &mut self,
+        out: &mut impl Write,
+        execute: impl FnOnce(&mut Self, &mut dyn Write) -> Result<T, E>,
+    ) -> Result<T, E> {
+        let Some(width) = self.report_width else {
+            let result = execute(self, out);
+
+            out.flush()?;
+            self.finish(out, result.is_ok())?;
+
+            return result;
+        };
+
+        let mut stage = io::BufWriter::new(tempfile::spooled_tempfile(64 * 1024));
+
+        let result = execute(self, &mut stage).and_then(|value| {
+            stage.flush()?;
+            stage.get_mut().rewind()?;
+
+            Ok(value)
+        });
+
+        self.finish(out, result.is_ok())?;
+
+        let value = result?;
+
+        divider(self.colour, width, &self.locale.label(Label::Report))?;
+        io::copy(stage.get_mut(), out)?;
+        out.flush()?;
+
+        Ok(value)
+    }
+
+    fn finish(&mut self, out: &mut impl Write, success: bool) -> io::Result<()> {
         self.clear()?;
 
         let elapsed = self.start.elapsed();

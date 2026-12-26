@@ -1,3 +1,6 @@
+ui-report = Report
+ui-errors = Errors
+ui-notes = Notes
 ui-experiment = Experiment
 ui-hypothesis = Hypothesis
 ui-query = Query

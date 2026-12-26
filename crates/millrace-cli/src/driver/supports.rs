@@ -42,26 +42,23 @@ pub(super) fn execute(
 
     progress.start(out, "study", name)?;
 
-    // A failed exclusive checkpoint publication must not leave a partial
-    // JSON document. Only this combination needs a disk-backed stage.
-    let result = if presentation.format == OutputFormat::Json && matches!(command, Command::Study { save: Some(_), .. })
-    {
+    let atomic_json =
+        presentation.format == OutputFormat::Json && matches!(command, Command::Study { save: Some(_), .. });
+
+    progress.run(out, |progress, mut out| {
+        if !atomic_json {
+            return run(w, command, &mut out, renderer, progress);
+        }
+
+        // Avoid publishing a partial document on checkpoint conflicts.
         let mut stage = tempfile::tempfile()?;
+        let diagnostics = run(w, command, &mut stage, renderer, progress)?;
 
-        run(w, command, &mut stage, renderer, &mut progress).and_then(|diagnostics| {
-            stage.rewind()?;
-            io::copy(&mut stage, out)?;
+        stage.rewind()?;
+        io::copy(&mut stage, out)?;
 
-            Ok(diagnostics)
-        })
-    } else {
-        run(w, command, out, renderer, &mut progress)
-    };
-
-    out.flush()?;
-    progress.finish(out, result.is_ok())?;
-
-    result
+        Ok(diagnostics)
+    })
 }
 
 fn run(

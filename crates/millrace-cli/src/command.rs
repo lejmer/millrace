@@ -168,6 +168,15 @@ pub enum Command {
     },
 }
 
+impl Command {
+    pub fn presentation(&self) -> Option<&Presentation> {
+        match self {
+            Self::Study { presentation, .. } => Some(presentation),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum OutputFormat {
     Human,
