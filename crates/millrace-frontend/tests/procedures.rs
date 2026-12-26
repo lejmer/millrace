@@ -38,6 +38,14 @@ fn value(s: &str) -> Result<String, IssueKind> {
 }
 
 #[test]
+fn predicate_keyword_leaves_pred_available_as_a_name() {
+    let source = "predicate pred(pos x: int) = x > 0;
+        const answer: bool = pred(1) && !pred(0);";
+
+    assert_eq!(value(source), Ok("true".into()));
+}
+
+#[test]
 fn algebra() {
     let w = files(&[include_str!("../../../docs/language/examples/algebra.mr")]);
 

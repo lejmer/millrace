@@ -83,7 +83,7 @@ function       = "func" identifier [ generics ] parameters "->" type
 innovations    = "uses" "(" innovation { "," innovation } [ "," ] ")" ;
 innovation     = identifier "=" path arguments ;
 
-predicate      = "pred" identifier [ generics ] parameters
+predicate      = "predicate" identifier [ generics ] parameters
                  "=" expression ";"
                ;
 

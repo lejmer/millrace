@@ -108,7 +108,7 @@ distinction applies to the enclosing declarations below.
 | `model Name`, `scenario Name`, `expt Name`, `query Name`, `hyp Name` | Applicable preconditions and postconditions, then a declarative block. The domain, target and study requests go inside the block. |
 | `out name: Type` | Optional source definition, applicable contracts, then `;`. The output is the contract's subject. |
 | `func name(parameters) -> Type` | Optional contracts, then `= expression;` or an ordered block. |
-| `pred name(parameters)` | A Boolean definition written `= expression;`. |
+| `predicate name(parameters)` | A Boolean definition written `= expression;`. |
 | `event Name`, `mechanism Name` | A payload block or a block describing triggers and proposed effects. |
 
 ### Four kinds of order
@@ -398,12 +398,12 @@ unproved candidate may become evidence for itself.
 
 ## Functions and predicates
 
-A `pred` names a reusable Boolean test. Applying it in a requirement
+A `predicate` names a reusable Boolean test. Applying it in a requirement
 gives that particular call an obligation. A `func` has one signature and
 contract convention, with a choice of expression or procedural body.
 
 ```text
-pred within(pos x: int, lower: int, upper: int) =
+predicate within(pos x: int, lower: int, upper: int) =
     x >= lower && x <= upper;
 
 func square(pos x: int) -> int
@@ -587,7 +587,7 @@ unit SEK: Currency(2);
 unit EquityA: Instrument;
 unit EquityB: Instrument;
 
-pred valid_return(pos r: rational) = r > -1;
+predicate valid_return(pos r: rational) = r > -1;
 
 model RebalancingFund
     requires(PositiveWealth, NoLeverage, ValidReturn)

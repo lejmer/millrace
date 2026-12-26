@@ -26,7 +26,7 @@ pub enum TokenKind {
     Axis,
     Const,
     Func,
-    Pred,
+    Predicate,
     Pos,
     Requires,
     Static,

@@ -15,7 +15,7 @@ impl Parser<'_> {
             TokenKind::Opaque => K::Opaque,
             TokenKind::Const => K::Constant,
             TokenKind::Func => K::Function,
-            TokenKind::Pred => K::Predicate,
+            TokenKind::Predicate => K::Predicate,
             TokenKind::Model => K::Model,
             TokenKind::Event => K::Event,
             TokenKind::Actor => K::Actor,
