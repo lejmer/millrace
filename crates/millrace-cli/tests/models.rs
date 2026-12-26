@@ -11,6 +11,7 @@ fn run(text: &str, name: &str, args: &[&str]) -> Result<String, String> {
         .arg("run")
         .arg(&path)
         .arg(name)
+        .arg("--quiet")
         .args(args)
         .output()
         .unwrap();
@@ -28,12 +29,12 @@ fn subtraction() {
 
     assert_eq!(
         run(text, "Adjustment", &["target_b=120", "current=72"]).unwrap().trim(),
-        "value = 48"
+        "value = 0.48 SEK"
     );
 
     assert_eq!(
         run(text, "Adjustment", &["target_b=55", "current=60"]).unwrap().trim(),
-        "value = -5"
+        "value = -0.05 SEK"
     );
 
     let bad = run(&text.replace("current: Money<SEK>", "current: Money<EUR>"), "Adjustment", &[]).unwrap_err();
@@ -74,6 +75,7 @@ fn fund() {
             .arg("run")
             .arg(&path)
             .arg("RebalancingFund")
+            .arg("--format=json")
             .args([
                 format!("wealth={}", r[1]),
                 format!("weight_a={}/10000", r[2]),
@@ -90,9 +92,25 @@ fn fund() {
 
         assert!(p.status.success(), "{row} {}", String::from_utf8_lossy(&p.stderr));
 
+        let doc: serde_json::Value = serde_json::from_slice(&p.stdout).unwrap();
+
+        let values: Vec<_> = doc["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|v| v["kind"] == "output")
+            .map(|v| (v["name"].as_str().unwrap(), &v["value"]))
+            .collect();
+
+        let expected = |i: usize| r[i].parse::<i64>().unwrap();
+
         assert_eq!(
-            String::from_utf8(p.stdout).unwrap().replace('\r', ""),
-            format!("adjustment_b = {}\nbuy_lots = {}\nbuy_shares = {}\n", r[9], r[10], r[11]),
+            values,
+            vec![
+                ("adjustment_b", &serde_json::json!({"ratio":[expected(9),1]})),
+                ("buy_lots", &serde_json::json!({"int":expected(10)})),
+                ("buy_shares", &serde_json::json!({"int":expected(11)})),
+            ],
             "{}",
             r[0]
         );
@@ -178,7 +196,7 @@ fn example_and_rank_warning() {
 
     let stdout = String::from_utf8(result.stdout).unwrap();
 
-    assert!(stdout.contains("[7/10, 7/10]") && stdout.contains("residual_squared[0] = 1/5"));
+    assert!(stdout.contains("[7/10, 7/10]") && stdout.contains("1/5"));
 
     let json: serde_json::Value = serde_json::from_slice(&result.stderr).unwrap();
 
@@ -226,10 +244,17 @@ fn typed_model_arguments_and_dimension_checks() {
 fn shared_model_evidence_and_static_proofs() {
     let s = r"module m; model M {in b:vector<rational,2>; def x=[[1,1],[2,2]]; out a:rational=answer[0]; out c:rational=answer[1];def answer = x\b;}";
     let s = s.replace("def x=", "const x:matrix<rational,2,2> = ");
-    let result = run(&s, "M", &["b=[1,3]", "--evidence"]).unwrap();
+    let result = run(&s, "M", &["b=[1,3]", "--evidence", "--locale=en"]).unwrap();
 
-    assert_eq!(result.matches("rank = 1").count(), 1);
-    assert_eq!(result.matches("7/10").count(), 2);
+    assert_eq!(
+        result
+            .lines()
+            .filter(|line| line.contains("Effective rank") && line.ends_with("  1"))
+            .count(),
+        1
+    );
+
+    assert_eq!(result.matches("0.7").count(), 2);
 
     let s = "module m; func f(pos x:int)->int static requires(x>0) = x; model M {in x:int;out answer:int=f(x);}";
 

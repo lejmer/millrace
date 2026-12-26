@@ -79,7 +79,12 @@ Use `--explain` to follow a derivation and `--assumptions` to see the
 model's declared premises. For scripts, choose `--format json` for one
 document or `--format jsonl` for a stream of events. Both preserve exact
 storage values, including the 4800 öre behind 48.00 SEK. See the
-[study output guide](docs/design/cli.md) for progress and exit behaviour.
+[CLI output guide](docs/design/cli.md) for progress and exit behaviour.
+
+The same report and machine formats are available for `check`, `run`,
+`eval` and `inspect`. Try the [four compiler examples](docs/design/cli.md#compiler-commands)
+to check a module, run the fund, investigate a rank warning and inspect
+the plan for one output.
 
 ## Discover and test a prediction
 

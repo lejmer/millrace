@@ -1,3 +1,9 @@
+mod inspect;
+mod report;
+mod solve;
+mod values;
+
+use crate::presentation::{Monitor, Phase};
 use crate::{
     command::Binding,
     driver::{Result, backend},
@@ -5,17 +11,35 @@ use crate::{
 use millrace::{BoundModel, Cell, ModelProgram};
 use millrace_diagnostics::{Issue, IssueKind};
 use millrace_source::SourceSpan;
+use millrace_syntax::SyntaxNode;
+pub use report::Report;
 use std::collections::BTreeSet;
 use std::io::Write;
 
+#[derive(Clone, Copy)]
+pub struct Target<'a> {
+    pub name: &'a str,
+    pub module: &'a str,
+    pub site: SourceSpan,
+    pub def: SyntaxNode<'a>,
+}
+
+pub struct Request<'a> {
+    pub bindings: Option<&'a [Binding]>,
+    pub selected: Option<&'a str>,
+    pub evidence: bool,
+}
+
 pub fn model(
     m: &BoundModel,
-    site: SourceSpan,
-    args: Option<&[Binding]>,
-    selected: Option<&str>,
-    evidence: bool,
+    target: Target<'_>,
+    request: Request<'_>,
+    mut report: Report<'_>,
+    progress: &mut Monitor,
     out: &mut impl Write,
 ) -> Result<Vec<Issue>> {
+    let Request { bindings: args, selected, evidence } = request;
+    let site = target.site;
     let mut values = millrace::default_inputs(m)?;
     let mut decoded = std::collections::BTreeMap::new();
     let mut seen = BTreeSet::new();
@@ -49,28 +73,23 @@ pub fn model(
         m.outputs.values().map(|v| v.0).collect()
     };
 
+    progress.phase(
+        out,
+        if args.is_some() {
+            Phase::Preparing
+        } else {
+            Phase::Inspecting
+        },
+        target.name,
+    )?;
+
     let program = ModelProgram::compile(m, &roots, site)?;
 
     if args.is_none() {
-        for (name, (_, ty)) in &m.ports {
-            writeln!(out, "in {name}  {}", ty.label())?
-        }
-
-        for (name, (root, ty)) in &m.outputs {
-            if roots.contains(root) {
-                writeln!(out, "out {name}  {}", ty.label())?
-            }
-        }
-
-        if let Some(plan) = program.scalar_plan() {
-            for step in plan.steps() {
-                writeln!(out, "{}  {:?}", step.source.0, step.operation)?
-            }
-        } else if let Some(plan) = program.procedure_plan() {
-            for proc in &plan.routines {
-                writeln!(out, "{}  {} instructions", proc.name, proc.steps.len())?;
-            }
-        }
+        decoded.extend(values.into_iter().map(|(k, v)| (k, millrace::value_from_cell(v))));
+        report.begin(out, "inspect", millrace_messages::Label::Inspection, target)?;
+        report.interface(out, target, m, &decoded, &seen, values::Mode::Inspect(selected))?;
+        report.plan(out, m, &program)?;
 
         return Ok(vec![]);
     }
@@ -90,37 +109,15 @@ pub fn model(
     decoded.extend(values.into_iter().map(|(k, v)| (k, millrace::value_from_cell(v))));
 
     let mut worker = activation.worker();
+
+    progress.phase(out, Phase::Running, target.name)?;
+
     let result = worker.evaluate_values(&decoded)?;
 
-    for (key, (id, _)) in &m.outputs {
-        if let Some(v) = result.get(id) {
-            writeln!(out, "{key} = {v}")?
-        }
-    }
+    report.begin(out, "run", millrace_messages::Label::Run, target)?;
+    report.interface(out, target, m, &decoded, &seen, values::Mode::Run(&result))?;
 
-    solves(out, worker.solves(), evidence)
-}
-
-pub fn solves(
-    out: &mut impl Write,
-    solves: &[(SourceSpan, millrace_numerics::Solution)],
-    evidence: bool,
-) -> Result<Vec<Issue>> {
-    if evidence {
-        for (_, solution) in solves {
-            writeln!(
-                out,
-                "{:?} v1  {} × {}  rank = {}",
-                solution.method, solution.shape.0, solution.shape.1, solution.rank
-            )?;
-
-            for (i, squared) in solution.residual_squared.iter().enumerate() {
-                writeln!(out, "residual_squared[{i}] = {squared}")?
-            }
-        }
-    }
-
-    Ok(millrace_frontend::warnings(solves).collect())
+    report.finish(out, worker.solves(), evidence, result.len())
 }
 
 pub fn display(value: Cell) -> String {

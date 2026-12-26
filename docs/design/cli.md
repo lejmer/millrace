@@ -1,7 +1,46 @@
 # Command-line output
 
 UX1.1–UX1.3 establish the conventions with `millrace study FILE NAME`.
-Other commands keep their previous interfaces during this evaluation.
+UX1.4 applies them to `check`, `run`, `eval` and `inspect`.
+
+## Compiler commands
+
+From the repository root, build with `cargo build --locked --release -p millrace-cli`.
+Use the executable in `target/release` for the following commands.
+
+```sh
+millrace check docs/language/examples/rebalancing.mr
+millrace run docs/language/examples/rebalancing.mr RebalancingFund wealth=10000000 net_flow=0 weight_a=0.4 weight_b=0.3 return_a=0.004 return_b=0 price_b=2500 lot_size=1 venue_open=true
+millrace eval docs/language/examples/algebra.mr estimate --evidence
+millrace inspect docs/language/examples/rebalancing.mr RebalancingFund --out buy_shares
+```
+
+| Command | Question | What to look for |
+| --- | --- | --- |
+| `check` | Which modules passed and what deserves attention? | The fund has four studies. Warning `MR-W001` points to a recorded amount that does not depend on lot size. Add `-v` for file paths. |
+| `run` | What does the fund buy? | An adjustment of 48.00 SEK buys one share at 25.00 SEK. Enter monetary arguments in storage units (öre here). Inputs, parameters and observations show supplied or defaulted values. |
+| `eval` | Can I trust the estimate? | Both coefficients are 7/10. The matrix has rank one and the squared residual is 1/5. Warning `MR-W003` leads to the solve inside `fit`. |
+| `inspect` | What would I need to supply, and how is the output computed? | The interface retains declared inputs. `--out` selects `buy_shares` and its obligations. Add `-v` to follow the graph from the inputs to the published result. |
+
+`check` counts declarations by source module, excluding the implicit
+standard library. Models include mechanisms, functions include predicates
+and studies include experiments, hypotheses and queries. These counts
+describe the source. They do not measure executed paths or generic
+instantiations. Pass several files positionally to check them together.
+
+For the other three commands, use `--lib FILE` for each additional module.
+`run` shows the bindings available to the model. A binding can be present
+even when evaluation skips its branch. `inspect` shows declared types
+and defaults without evaluating outputs. In verbose scalar graphs,
+`%n` identifies a step and the arrow names its destination. A branch
+demands only its selected arm. Procedure plans show compiled routine
+sizes, independent of how often the VM might call them.
+
+`run` and `eval` show up to 16 array elements in full. Larger arrays
+show their shape and a preview. Use `-v` for full values, source detail
+and linear solve evidence, or `--evidence` for solve detail alone.
+Quiet output keeps results and explicit evidence. Diagnostics stay on
+stderr. The JSON formats always include complete values and solve records.
 
 ## Try the same question four ways
 
@@ -28,7 +67,7 @@ A checkpoint is trusted local state tied to the same sources and study.
 Choose a new path for each save. A resumed slice emits only new proofs.
 Keep results from preceding slices if the complete set matters.
 
-## Human reports
+## Human study reports
 
 The heading identifies the declaration, module, scenario and model.
 Put conditions beside the question. Show changes beside both absolute
@@ -103,7 +142,7 @@ still comes last.
 
 Progress uses Cargo-style persistent phase lines. Only announce work the
 command enters. After 250 ms, counts can update at most ten times per
-second at 256-case or 256-branch boundaries. Display one temporary line on
+second at file, 256-case or 256-branch boundaries. Display one temporary line on
 interactive terminals and clear it before emitting proofs, changing phase
 or finishing. Suppress fabricated percentages. A short job can finish with
 no intermediate counts. Time comes from a monotonic clock and has no
@@ -127,14 +166,14 @@ channels concurrently. A failed or interrupted process can leave incomplete
 output. Discard it on failure, a missing terminal frame or a parse error.
 A diagnostic can follow the final progress line. Check process status too.
 
-## Study v1 for scripts and GUI clients
+## Workflow v1 for scripts and GUI clients
 
 ```sh
 millrace study docs/language/examples/rebalancing.mr LotSizeEffect --format json --diagnostic-format json
 millrace study docs/language/examples/rebalancing.mr FirstBuyLot --format jsonl
 ```
 
-The document has `v: 1`, `command: "study"`, `metadata`, ordered `items`
+The document has `v: 1`, `command` (the subcommand name), `metadata`, ordered `items`
 and `summary`. JSON Lines emits the same data incrementally. Every line
 has `v: 1` and an `event`. Accept additional fields within v1. Reject
 incompatible versions. Treat unknown findings as unclassified.
@@ -142,10 +181,10 @@ incompatible versions. Treat unknown findings as unclassified.
 | Event | Additional fields | When |
 | --- | --- | --- |
 | `started` | `command`, `name` | First |
-| `phase` | `phase`, `subject` | Compiling, binding, preparing, running, deriving, restoring, searching or saving, in lower case |
-| `progress` | `phase`, `unit` and counts | `cases` carries completed attempts and nullable total, `branches` carries cumulative visits as `visited` and new `supports` |
-| `study` | `metadata` | Once after successful preparation |
-| `result` | `item` | Once per retained case, step or emitted support |
+| `phase` | `phase`, `subject` | Compiling, binding, checking, inspecting, evaluating, preparing, running, deriving, restoring, searching or saving, in lower case |
+| `progress` | `phase`, `unit` and counts | `files` carries completed and total files, `cases` carries completed attempts and nullable total, `branches` carries cumulative visits as `visited` and new `supports` |
+| Command name | `metadata` | Once before the first result |
+| `result` | `item` | Once per observation, in document order |
 | `summary` | `summary` | Once on successful completion |
 | `finished` | `success`, `elapsed_ns` | Last, including handled errors when the channel remains writable |
 
@@ -156,7 +195,34 @@ For example, the following is one result frame from a study recording
 {"v":1,"event":"result","item":{"kind":"case","index":0,"baseline":{"inputs":{"x":{"int":1}},"outputs":{"y":{"int":1}}},"treatment":null}}
 ```
 
-### Data fields
+### Compiler command data
+
+- `check` gives the file count in metadata, one `module` item per supplied
+  source with its path and declaration counts, then file and warning counts.
+- `run`, `eval` and `inspect` identify the entry module, requested name and
+  declaration source in metadata. Source locations carry the path, a
+  one-based line and a half-open range of UTF-8 bytes.
+- Field items give `kind` (input, parameter, observation, output or result),
+  `name`, `source`, authored type spelling in `declared`, resolved `type`,
+  `defaulted` and `value`. A null value in an interface means no value was
+  supplied or computed. The scalar tags and unit scaling below also apply
+  here. A real carries a JSON number. Complex values carry real and
+  imaginary components, with two numerator-denominator pairs for
+  `exact_complex`. An `array` gives `shape` (row, column or matrix), `rows`,
+  `columns` and flat row-major `values` in logical order even after transpose.
+  Lists and records contain ordered values. A callable marker conveys
+  presence only. VM addresses and handles are private.
+- `run` and `eval` append `solve` items with source, method and version,
+  shape, effective rank, warning flag, squared residuals in column order
+  and certificate. Residuals and certificate numbers are exact arbitrary
+  precision strings (`n` or `n/d`). The summary counts outputs, solves
+  and warnings.
+- `inspect` adds `step` items with an operation and operands followed by
+  `publish` links for scalar plans, or `routine` items with instruction
+  counts for procedure plans. Step and routine IDs are local to the plan.
+  The summary names the plan and gives its size.
+
+### Study data
 
 - Metadata gives `module`, `name`, declaration `kind`, `request`,
   `capability`, `source` (path and half-open UTF-8 byte range), `scenario`

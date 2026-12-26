@@ -11,7 +11,10 @@ use unicode_width::UnicodeWidthStr;
 pub use millrace_protocol::workflow::{Count, Phase, VERSION};
 use millrace_protocol::workflow::{Event, Frame};
 
+pub mod data;
 pub mod layout;
+pub mod machine;
+pub mod quantity;
 pub mod style;
 pub mod table;
 
@@ -67,6 +70,9 @@ impl PhaseLabel for Phase {
     fn label(self) -> Label {
         match self {
             Self::Compiling => Label::Compiling,
+            Self::Checking => Label::Checking,
+            Self::Evaluating => Label::Evaluating,
+            Self::Inspecting => Label::Inspecting,
             Self::Binding => Label::Binding,
             Self::Preparing => Label::Preparing,
             Self::Running => Label::Running,
@@ -213,6 +219,9 @@ impl Monitor {
 
         if self.destination == Destination::Terminal {
             let text = match count {
+                Count::Files { completed, total } => {
+                    format!("{}  {completed} / {total}", self.locale.label(Label::Files))
+                }
                 Count::Cases { completed, total } => format!(
                     "{}  {completed}{}",
                     self.locale.label(Label::Cases),

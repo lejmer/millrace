@@ -1,9 +1,6 @@
-use crate::{
-    command::{Binding, Command, Input, Selection},
-    run,
-};
+use crate::command::{Command, Input};
 use millrace::BytecodeBackend;
-use millrace_diagnostics::{DiagnosticBag, Issue, IssueKind};
+use millrace_diagnostics::{DiagnosticBag, Issue};
 use millrace_frontend::{Workspace, format_tree};
 use millrace_source::{SourceRevision, SourceSnapshot};
 use std::{
@@ -61,14 +58,8 @@ pub fn execute(
         cmd @ Command::Research { .. } => research::execute(w, cmd, out)?,
         cmd @ Command::Simulate { .. } => simulation::execute(w, cmd, out)?,
         cmd @ Command::Study { .. } => reports.extend(supports::execute(w, cmd, out, renderer)?),
-        Command::Eval { input, name, evidence } => {
-            load(w, paths(input))?;
-
-            let module = &entry(w);
-            let result = w.evaluate_with_evidence(module, &name)?;
-
-            writeln!(out, "{name} = {}", result.value)?;
-            reports.extend(run::solves(out, &result.solves, evidence)?);
+        cmd @ (Command::Check { .. } | Command::Run { .. } | Command::Eval { .. } | Command::Inspect { .. }) => {
+            reports.extend(tools::execute(w, cmd, out, renderer)?)
         }
         Command::Fmt { file } => {
             open(w, 0, &file)?;
@@ -82,11 +73,6 @@ pub fn execute(
 
             *w = Workspace::load_package(&bytes).map_err(Problem::file(&package))?;
             check(w, out, &mut reports)?;
-        }
-        Command::Check { files } => {
-            load(w, files)?;
-
-            check(w, out, &mut reports)?
         }
         Command::Emit { input, name, output } => {
             load(w, paths(input))?;
@@ -103,10 +89,6 @@ pub fn execute(
             load(w, paths(input))?;
 
             publish(&destination, |file| w.emit_package(file)).map_err(Problem::file(&destination))?
-        }
-        Command::Inspect(selection) => reports.extend(select(w, selection, None, false, out)?),
-        Command::Run { selection, bindings, evidence } => {
-            reports.extend(select(w, selection, Some(bindings), evidence, out)?)
         }
     }
 
@@ -130,13 +112,13 @@ fn open(w: &mut Workspace, file: u32, path: &Path) -> Result<()> {
     Ok(())
 }
 
-fn load(w: &mut Workspace, files: impl IntoIterator<Item = PathBuf>) -> Result<()> {
+fn load(w: &mut Workspace, files: impl IntoIterator<Item = impl AsRef<Path>>) -> Result<()> {
     let mut errors = vec![];
 
     for (i, p) in files.into_iter().enumerate() {
         let id = i as u32;
 
-        open(w, id, &p)?;
+        open(w, id, p.as_ref())?;
 
         let syntax = w.parse(id, &|| false).unwrap().unwrap();
 
@@ -171,46 +153,24 @@ fn publish(path: &Path, write: impl FnOnce(&mut std::fs::File) -> io::Result<()>
     Ok(())
 }
 
-fn select(
-    w: &mut Workspace,
-    selection: Selection,
-    bindings: Option<Vec<Binding>>,
-    evidence: bool,
-    out: &mut impl Write,
-) -> Result<Vec<Issue>> {
-    load(w, paths(selection.input))?;
-
-    let index = w.index(&|| false).unwrap();
-    let module = index.module_for(0).expect("entry module indexed");
-    let tree = index.tree(module).unwrap();
-    let name = selection.model;
-
-    let def = index
-        .resolve(module, &name)
-        .and_then(|s| index.node(&s))
-        .ok_or_else(|| Issue::source(tree.roots().next().unwrap().span(), IssueKind::Unknown, name.as_str()))?;
-
-    let site = def.name().unwrap_or(def).span();
-
-    let result = w
-        .model(module, &name, &|| false)
-        .unwrap()
-        .ok_or_else(|| Issue::source(site, IssueKind::TypeMismatch, name))?;
-
-    let model = result.as_ref().as_ref().map_err(Clone::clone)?;
-
-    run::model(model, site, bindings.as_deref(), selection.output.as_deref(), evidence, out)
-}
-
 pub(crate) fn backend() -> BytecodeBackend {
     BytecodeBackend { instruction_limit: 1_000_000 }
 }
 
 fn check(w: &Workspace, out: &mut impl Write, reports: &mut Vec<Issue>) -> Result<()> {
-    let bags = w
-        .files()
-        .map(|(file, _)| w.diagnostics(file, &|| false).unwrap())
-        .collect::<Vec<_>>();
+    reports.extend(diagnostics(w, |_| Ok(()))?);
+    writeln!(out, "Checked imports, constants, functions, model outputs and studies")?;
+
+    Ok(())
+}
+
+fn diagnostics(w: &Workspace, mut complete: impl FnMut(u32) -> io::Result<()>) -> Result<Vec<Issue>> {
+    let mut bags = vec![];
+
+    for (id, _) in w.files() {
+        bags.push(w.diagnostics(id, &|| false).unwrap());
+        complete(id)?;
+    }
 
     let diagnostics = DiagnosticBag::merge(&bags);
 
@@ -218,11 +178,10 @@ fn check(w: &Workspace, out: &mut impl Write, reports: &mut Vec<Issue>) -> Resul
         return Err(Problem::Reports(diagnostics));
     }
 
-    reports.extend(diagnostics.iter().cloned());
-    writeln!(out, "Checked imports, constants, functions, model outputs and studies")?;
-
-    Ok(())
+    Ok(diagnostics.iter().cloned().collect())
 }
+
+mod tools;
 
 fn entry(w: &Workspace) -> String {
     let index = w.index(&|| false).unwrap();

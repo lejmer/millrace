@@ -1,43 +1,17 @@
 //! Study v1. A JSON document and JSON Lines contain the same metadata,
 //! ordered observations and final summary, with at most one proof in flight.
 use super::{Capability, Form, Item, Request, Result, Summary, View};
-use crate::presentation::{VERSION, line};
+use crate::presentation::{data::ty, machine::Stream};
 use millrace::{
     BoundModel,
     study::{Finding, Inputs, Producer, Trial},
 };
 use millrace_diagnostics::Issue;
 use millrace_protocol::study::{Scalar, step};
-use millrace_symbols::{Domain, ScalarValue, Type};
+use millrace_symbols::ScalarValue;
 use serde::{Serialize, Serializer, ser::SerializeMap};
 use serde_json::{Value, json};
 use std::io::Write;
-
-fn ty(t: &Type) -> Value {
-    let Type::Number(domain, measure) = t else {
-        return json!({"domain":if matches!(t,Type::Bool) {"bool"} else {"non_scalar"}});
-    };
-
-    let domain = match domain {
-        Domain::Int => "int",
-        Domain::Rational => "rational",
-        Domain::Real => "real",
-        Domain::Complex => "complex",
-        Domain::ExactComplex => "exact_complex",
-    };
-
-    let basis: Vec<_> = measure
-        .0
-        .iter()
-        .map(|(b, p)| {
-            json!({
-                "unit":&*b.identity,"dimension":&*b.dimension,"power":p,"scale":b.scale
-            })
-        })
-        .collect();
-
-    json!({"domain":domain,"basis":basis,"scale":measure.scale()})
-}
 
 fn scalar(v: &ScalarValue) -> Scalar {
     match *v {
@@ -207,49 +181,21 @@ enum Observation<'a> {
     },
 }
 
-pub struct Machine {
-    lines: bool,
-    first: bool,
-}
+pub struct Machine(Stream);
 
 impl Machine {
     pub fn new(lines: bool) -> Self {
-        Self { lines, first: true }
+        Self(Stream::new(lines))
     }
 
     pub fn begin(&self, out: &mut impl Write, v: &View<'_>, finding: &Finding) -> Result<()> {
-        let metadata = metadata(v, finding);
-
-        if self.lines {
-            line(out, &json!({"v":VERSION,"event":"study","metadata":metadata}))?;
-        } else {
-            write!(
-                out,
-                "{{\"v\":{VERSION},\"command\":\"study\",\"metadata\":{metadata},\"items\":["
-            )?;
-        }
+        self.0.begin(out, "study", &metadata(v, finding))?;
 
         Ok(())
     }
 
     fn emit(&mut self, out: &mut impl Write, item: Observation<'_>) -> Result<()> {
-        if self.lines {
-            #[derive(Serialize)]
-            struct Record<'a> {
-                v: u32,
-                event: &'static str,
-                item: Observation<'a>,
-            }
-
-            line(out, &Record { v: VERSION, event: "result", item })?;
-        } else {
-            if !self.first {
-                out.write_all(b",")?;
-            }
-
-            self.first = false;
-            serde_json::to_writer(out, &item).map_err(std::io::Error::other)?;
-        }
+        self.0.emit(out, item)?;
 
         Ok(())
     }
@@ -325,11 +271,7 @@ impl Machine {
 
         result["diagnostics"] = json!(codes);
 
-        if self.lines {
-            line(out, &json!({"v":VERSION,"event":"summary","summary":result}))?;
-        } else {
-            writeln!(out, "],\"summary\":{result}}}")?;
-        }
+        self.0.finish(out, result)?;
 
         Ok(())
     }
