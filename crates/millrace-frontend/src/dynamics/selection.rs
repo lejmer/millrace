@@ -64,6 +64,7 @@ pub enum Field {
 
 #[derive(Default)]
 pub(super) struct Projection {
+    pub account_paths: Vec<String>,
     pub routes: Map<String, u32>,
     pub sends: Map<String, Vec<(u32, u64)>>,
     // The destination kernel is shared by all incoming causal routes.
@@ -434,6 +435,12 @@ impl Projection {
                 precedence: None,
                 fields,
             });
+        }
+
+        result.account_paths.resize_with(slots.len(), String::new);
+
+        for (path, slot) in slots {
+            result.account_paths[slot as usize] = path;
         }
 
         Ok(result)

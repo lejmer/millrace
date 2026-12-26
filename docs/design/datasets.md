@@ -8,7 +8,7 @@ verbosity nor locale changes data selection. No implicit file creation.
 ## Delivery sequence
 
 1. **M10.5a2.1 shipped.** Schema, selection and writer interface.
-2. **M10.5a2.2** Project committed simulation facts independently of trace retention.
+2. **M10.5a2.2 shipped.** Project committed simulation facts independently of trace retention.
 3. **M10.5a2.3** Publish Parquet by default or CSV on request. Check independent Python readers.
 4. **M10.5a2.4** Project the other analytical commands through the same contract.
 5. **M10.5a2.5** Measure, exercise failure recovery and review the architecture.
@@ -53,3 +53,26 @@ A reader may only export facts available under its existing authority.
 Export of a resumed run must specify coverage and must never manufacture
 the missing prefix. A partial interval is never a full observation.
 The proposed sampled series in M10.5e are separate from recorded events.
+
+## Simulation projection
+
+The [catalogue](../../crates/millrace/src/results/schema.rs) defines keys
+and dependencies. Account paths identify named resources when available.
+Use `actors.actor_id`, `routes.route_id` and `accounts.account_id` within
+one pinned plan. An effect key is the committed sequence and its zero-based
+ordinal in that transition. The same delivery can have several effects.
+Join a delivery's `occurred_tick` to its availability `tick` and `batch`
+without assuming immediate observation. Payload indexes are zero-based.
+For typed value columns use `kind` to interpret the integer (including
+minor units, account slots or a rational numerator), denominator, real,
+Boolean, unit and asset. Observations contain only records and publications
+requested by the model. No implicit state sampling takes place.
+
+In Rust, allocate one `Commit` with `results::capture`, then use
+`Run::new_with_commit` and `Run::step_into`. Call `results::committed` after
+initialization and each successful step. Use `results::snapshot` at the
+final cut. Scratch lives outside the checkpoint and scales with one
+transition. Envelope payloads are copied only for selected deliveries.
+Ordinary execution skips the capture. The run's own retention policy
+and ledger lifetimes still apply. The snapshot includes all trades
+through the cut, including earlier unsettled trades after a restore.

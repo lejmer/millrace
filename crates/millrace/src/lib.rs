@@ -30,6 +30,7 @@ pub use millrace_native as native;
 pub use millrace_runtime::{parallel, partitions};
 
 mod research;
+pub mod results;
 
 pub use millrace_accounting::{
     LoanPosition, OpeningBalances, OpeningError, PostingError, SettlementOutcome, SettlementStatus,

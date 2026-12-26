@@ -1,0 +1,259 @@
+//! Project authoritative committed facts, without inspecting any report text.
+mod schema;
+
+use crate::{
+    dynamics::{Commit, Outcome, Run, Value},
+    market::{Decision, Refusal, Service},
+};
+use millrace_results::{Cell, Cell::*, Sink};
+use schema::Table;
+pub use schema::schemas;
+use std::io;
+
+macro_rules! row {
+    ($out:expr,$table:ident,$($v:expr),+ $(,)?) => {
+        if $out.selected(Table::$table as usize) {
+            $out.push(Table::$table as usize,&[$($v),+])?;
+        }
+    };
+}
+
+macro_rules! typed {
+    ($out:expr,$table:ident,$v:expr,$($key:expr),+) => {{
+        if $out.selected(Table::$table as usize) {
+            let [kind,integer,denominator,real,boolean,unit,asset]=value($v);
+            row!($out,$table,$($key),+,kind,integer,denominator,real,boolean,unit,asset);
+        }
+    }};
+}
+
+mod snapshot;
+
+pub use snapshot::snapshot;
+
+fn id(i: u32) -> Cell<'static> {
+    U64(i.into())
+}
+
+fn index(i: usize) -> Cell<'static> {
+    U64(i as u64)
+}
+
+fn value(v: Value) -> [Cell<'static>; 7] {
+    match v {
+        Value::Bool(x) => [Text("bool"), Null, Null, Null, Bool(x), Null, Null],
+        Value::Int(x) => [Text("int"), I64(x), Null, Null, Null, Null, Null],
+        Value::Real(x) => [Text("real"), Null, Null, F64(x), Null, Null, Null],
+        Value::Ratio { numerator, denominator } => [
+            Text("ratio"),
+            I64(numerator),
+            I64(denominator),
+            Null,
+            Null,
+            Null,
+            Null,
+        ],
+        Value::Shares { asset, units } => [
+            Text("shares"),
+            I64(units),
+            Null,
+            Null,
+            Null,
+            Null,
+            id(asset),
+        ],
+        Value::LotSize { asset, units } => [
+            Text("lot_size"),
+            I64(units),
+            Null,
+            Null,
+            Null,
+            Null,
+            id(asset),
+        ],
+        Value::Price { asset, unit, minor } => [
+            Text("price"),
+            I64(minor),
+            Null,
+            Null,
+            Null,
+            id(unit),
+            id(asset),
+        ],
+        Value::Money { unit, minor } => [Text("money"), I64(minor), Null, Null, Null, id(unit), Null],
+        Value::Account(i) => [Text("account"), I64(i.into()), Null, Null, Null, Null, Null],
+    }
+}
+
+pub fn capture(out: &impl Sink) -> Commit {
+    Commit::new(out.selected(Table::Deliveries as usize) || out.selected(Table::Payloads as usize))
+}
+
+pub fn committed(out: &mut impl Sink, run: &Run<'_>, commit: &Commit) -> io::Result<()> {
+    for d in commit.deliveries() {
+        row!(
+            out,
+            Deliveries,
+            U64(d.id),
+            U64(run.sequence()),
+            U64(d.at.tick),
+            id(d.at.batch),
+            U64(d.occurred),
+            U64(d.occurrence),
+            U64(d.revision),
+            id(d.route),
+            d.precedence.map_or(Null, id)
+        );
+
+        if out.selected(Table::Payloads as usize) {
+            for (i, v) in d.fields.iter().enumerate() {
+                typed!(out, Payloads, v, U64(d.id), index(i));
+            }
+        }
+    }
+
+    for (i, r) in commit.records().iter().enumerate() {
+        macro_rules! fact {
+            ($table:ident,$($x:expr),+ $(,)?) => {
+                row!(out,$table,U64(r.sequence),index(i),U64(r.at.tick),id(r.at.batch),U64(r.delivery),id(r.route),$($x),+)
+            };
+        }
+
+        match r.outcome {
+            Outcome::Delivery => {}
+            Outcome::Payment { from, to, amount, accepted } => fact!(
+                Payments,
+                id(from),
+                id(to),
+                id(run.plan().accounts[from as usize].unit),
+                I64(amount),
+                Bool(accepted)
+            ),
+            Outcome::Queued(d) => fact!(Connections, Text("queued"), U64(d), Null),
+            Outcome::Cancelled(d) => fact!(Connections, Text("cancelled"), U64(d), Null),
+            Outcome::Routed { link, delivery } => fact!(Connections, Text("routed"), U64(delivery), U64(link)),
+            Outcome::Write(s, v) => typed!(
+                out,
+                Changes,
+                v,
+                U64(r.sequence),
+                index(i),
+                U64(r.at.tick),
+                id(r.at.batch),
+                U64(r.delivery),
+                id(r.route),
+                id(s)
+            ),
+            Outcome::Record(v) | Outcome::Published(_, v) => {
+                let key = if let Outcome::Published(k, _) = r.outcome {
+                    id(k)
+                } else {
+                    Null
+                };
+
+                typed!(
+                    out,
+                    Observations,
+                    v,
+                    U64(r.sequence),
+                    index(i),
+                    U64(r.at.tick),
+                    id(r.at.batch),
+                    U64(r.delivery),
+                    id(r.route),
+                    key
+                );
+            }
+            Outcome::Crossing(p) => fact!(Flows, id(p), Text("crossing"), Null),
+            Outcome::Rate(p, v) => fact!(Flows, id(p), Text("rate"), F64(v)),
+            Outcome::Intensity(p, v) => fact!(Flows, id(p), Text("intensity"), F64(v)),
+            Outcome::Jump(p, v) => fact!(Flows, id(p), Text("jump"), F64(v)),
+            Outcome::Market(k) => {
+                let event = commit.event(k).ok_or(io::ErrorKind::InvalidData)?;
+                let site = id(event.site);
+
+                match event.decision {
+                    Decision::Supply { position, delta, accepted } => {
+                        fact!(Transfers, site, Null, id(position), I64(delta), Bool(accepted))
+                    }
+                    Decision::Move { from, to, quantity, accepted } => {
+                        fact!(Transfers, site, id(from), id(to), I64(quantity), Bool(accepted))
+                    }
+                    Decision::Mark { instrument, price } => fact!(Marks, site, id(instrument), I64(price)),
+                    Decision::Contract { claim, operation, accepted, balance } => {
+                        let (op, points) = match operation {
+                            Service::Interest { basis_points } => ("interest", id(basis_points)),
+                            Service::Repay => ("repay", Null),
+                            Service::Default => ("default", Null),
+                            Service::Recover => ("recover", Null),
+                            Service::WriteOff => ("write_off", Null),
+                        };
+
+                        fact!(Contracts, site, id(claim), Text(op), points, Bool(accepted), I64(balance));
+                    }
+                    Decision::Conversion { quote, amount, received } => {
+                        fact!(Conversions, site, id(quote), I64(amount), received.map_or(Null, I64))
+                    }
+                    Decision::Order { ticket, quantity, limit, amend, refusal } => {
+                        let reason = refusal.map_or(Null, |f| {
+                            Text(match f {
+                                Refusal::Session => "session",
+                                Refusal::Tick => "tick",
+                                Refusal::Lot => "lot",
+                                Refusal::Status => "status",
+                                Refusal::Inventory => "inventory",
+                                Refusal::Collateral => "collateral",
+                            })
+                        });
+
+                        fact!(
+                            Orders,
+                            site,
+                            id(ticket),
+                            Text(if amend {
+                                "amend"
+                            } else {
+                                "submit"
+                            }),
+                            I64(quantity),
+                            I64(limit),
+                            Bool(refusal.is_none()),
+                            reason
+                        );
+                    }
+                    Decision::Withdrawal { ticket, accepted } => {
+                        fact!(Orders, site, id(ticket), Text("withdraw"), Null, Null, Bool(accepted), Null)
+                    }
+                    Decision::SelfTradePrevented { ticket } => fact!(
+                        Orders,
+                        site,
+                        id(ticket),
+                        Text("prevent_self_trade"),
+                        Null,
+                        Null,
+                        Bool(false),
+                        Null
+                    ),
+                    Decision::Fill(k) => fact!(Settlements, site, index(k), Text("fill")),
+                    Decision::Deferred(k) => fact!(Settlements, site, index(k), Text("deferred")),
+                    Decision::Settled(k) => fact!(Settlements, site, index(k), Text("settled")),
+                    Decision::Shortfall { venue, account, missing } => {
+                        fact!(Shortfalls, site, id(venue), id(account), I64(missing))
+                    }
+                    Decision::Solution { problem, ref values, visited, fallback } => {
+                        for (j, &v) in commit
+                            .solution(values.clone())
+                            .ok_or(io::ErrorKind::InvalidData)?
+                            .iter()
+                            .enumerate()
+                        {
+                            fact!(Solutions, site, id(problem), index(j), I64(v), U64(visited), Bool(fallback));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(())
+}

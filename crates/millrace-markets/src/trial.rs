@@ -82,6 +82,10 @@ pub struct Trial {
 }
 
 impl Trial {
+    pub fn solution_values(&self) -> &[i64] {
+        &self.solutions
+    }
+
     pub fn reset(&mut self, old: &State) {
         self.books.clear();
         self.solutions.clear();

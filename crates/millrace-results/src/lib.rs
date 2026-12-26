@@ -1,6 +1,13 @@
 //! Typed result contract. No renderer, engine handles or file formats.
 mod batch;
 
+/// A schema-indexed consumer. Borrowed rows never outlive a call.
+pub trait Sink {
+    fn selected(&self, table: usize) -> bool;
+
+    fn push(&mut self, table: usize, row: &[Cell<'_>]) -> std::io::Result<()>;
+}
+
 pub use batch::{Batch, Column, Values};
 use serde::Serialize;
 

@@ -10,7 +10,7 @@ composition. The [M7 review](reviews/m7.md) covers interconnected
 economies and resolution changes. The [M8 review](reviews/m8.md) covers
 discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. The [M10 review](reviews/m10.md) and [follow-up](#m10-review-follow-up) cover the simulation host and clients.
 
-**Next is [M10.5a2.2](design/datasets.md).**
+**Next is [M10.5a2.3](design/datasets.md).**
 The UX1.5 evaluation prompted a [review of sustained simulation](reviews/sustained.md).
 Resume UX1.6 after both M10.5 workloads pass.
 Use the [coverage matrix](design/frontend-coverage.md) and
@@ -88,6 +88,11 @@ typed column buffers, projection with dependency closure and independent
 writers. Finish committed simulation streams (.2), publication and Python
 interoperability (.3), other analytical commands (.4) and review (.5)
 before starting populations.
+
+**M10.5a2.2 complete.** The runtime exposes one accepted transition at a
+time through `Run::step_into`. The Rust façade maps envelopes, postings,
+state, observations, continuous and market decisions and closing cuts to
+typed relations independently of history retention.
 
 **M10.5a3.** Add `pop`, stable member keys, shared layouts, keyed
 creation and family routing. Compare zero, one and 100,000 members with

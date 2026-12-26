@@ -70,6 +70,7 @@ pub struct Settlement {
 }
 
 pub struct Simulation {
+    pub account_paths: Vec<String>,
     pub endpoints: Map<String, std::sync::Arc<millrace_model_ir::economy::EndpointIr>>,
     pub plan: DynamicPlan,
     pub units: Vec<String>,
@@ -398,6 +399,7 @@ impl Workspace {
             programs,
             kernels,
             endpoints: projection.endpoints,
+            account_paths: projection.account_paths,
         })
     }
 }

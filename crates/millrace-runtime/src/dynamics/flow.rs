@@ -368,6 +368,22 @@ impl Run<'_> {
         Ok(())
     }
 
+    pub(super) fn capture_crossings(&self, out: &mut super::Commit) {
+        let first = self.data.next - self.solver.hits.len() as u64;
+
+        for (index, &i) in self.solver.hits.iter().enumerate() {
+            let g = self.data.flows[i].guard.unwrap();
+
+            out.records.push(Record {
+                at: Time::new(self.data.tick, g.batch),
+                sequence: self.data.sequence,
+                route: g.route,
+                delivery: first + index as u64,
+                outcome: Outcome::Crossing(i as u32),
+            });
+        }
+    }
+
     fn publish_hits(&mut self) {
         for &i in &self.solver.hits {
             let flow = &mut self.data.flows[i];
