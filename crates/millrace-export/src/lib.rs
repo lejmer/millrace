@@ -73,6 +73,16 @@ impl Stream {
     }
 }
 
+impl millrace_results::Sink for Dataset {
+    fn selected(&self, table: usize) -> bool {
+        self.selected(table)
+    }
+
+    fn push(&mut self, table: usize, row: &[Cell<'_>]) -> io::Result<()> {
+        self.push(table, row)
+    }
+}
+
 impl Dataset {
     pub fn open(schemas: Vec<Schema>, selection: &Selection, factory: &dyn Factory) -> io::Result<Self> {
         let projected = selection.resolve(&schemas)?;

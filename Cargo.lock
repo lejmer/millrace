@@ -488,6 +488,7 @@ dependencies = [
  "millrace-numerics",
  "millrace-optimizer",
  "millrace-protocol",
+ "millrace-results",
  "millrace-runtime",
  "millrace-stochastic",
  "millrace-storage",

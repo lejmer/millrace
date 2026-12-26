@@ -1,0 +1,222 @@
+use super::*;
+use crate::market::{Phase, Side, Status};
+
+pub fn snapshot(
+    out: &mut impl Sink,
+    run: &Run<'_>,
+    units: &[String],
+    scales: &[Option<u8>],
+    account_paths: &[String],
+) -> io::Result<()> {
+    let p = run.plan();
+
+    for (i, name) in p.actors.iter().enumerate() {
+        row!(out, Actors, index(i), U64(p.actor_ids[i].0), Text(name));
+    }
+
+    for (i, name) in units.iter().enumerate() {
+        row!(
+            out,
+            Units,
+            index(i),
+            Text(name),
+            scales.get(i).copied().flatten().map_or(Null, |x| U64(x.into()))
+        );
+    }
+
+    for (i, a) in p.accounts.iter().enumerate() {
+        row!(
+            out,
+            Accounts,
+            index(i),
+            id(a.owner),
+            id(a.unit),
+            I64(a.opening),
+            account_paths.get(i).map_or(Null, |s| Text(s))
+        );
+
+        row!(
+            out,
+            Balances,
+            index(i),
+            I64(run.balances()[i]),
+            run.available(i as u32).map_or(Null, I64)
+        );
+    }
+
+    for (i, r) in p.routes.iter().enumerate() {
+        row!(
+            out,
+            Routes,
+            index(i),
+            U64(p.route_ids[i].0),
+            Text(&r.name),
+            id(r.source),
+            id(r.recipient),
+            Text(&r.event)
+        );
+    }
+
+    for (i, s) in p.state.iter().enumerate() {
+        typed!(out, States, s.initial, index(i), id(s.owner), Text(&s.name));
+        typed!(out, FinalState, run.state()[i], index(i));
+    }
+
+    for (i, s) in p.processes.iter().enumerate() {
+        row!(
+            out,
+            Processes,
+            index(i),
+            U64(s.key),
+            id(s.owner),
+            F64(s.initial),
+            run.process(i as u32).map_or(Null, F64)
+        );
+    }
+
+    let resources = run.resources();
+
+    for (i, s) in p.market.instruments.iter().enumerate() {
+        row!(
+            out,
+            Instruments,
+            index(i),
+            id(s.asset),
+            id(s.issuer),
+            id(s.unit),
+            I64(s.increment),
+            I64(s.multiplier),
+            I64(s.mark),
+            I64(resources.marks[i]),
+            I64(resources.supply[i])
+        );
+    }
+
+    for (i, s) in p.market.positions.iter().enumerate() {
+        row!(
+            out,
+            Positions,
+            index(i),
+            id(s.instrument),
+            id(s.account),
+            I64(s.opening),
+            I64(resources.positions[i].units),
+            I64(resources.positions[i].offered)
+        );
+    }
+
+    for (i, s) in p.market.venues.iter().enumerate() {
+        row!(
+            out,
+            Venues,
+            index(i),
+            id(s.operator),
+            id(s.instrument),
+            I64(s.lot),
+            I64(s.tick),
+            id(s.fee_account),
+            I64(s.fee_per_lot),
+            I64(s.collateral_per_lot),
+            U64(s.settlement_delay),
+            U64(s.disclosure_delay)
+        );
+    }
+
+    for (i, t) in p.market.tickets.iter().enumerate() {
+        let o = run.market().book.orders[i];
+
+        let status = match o.status {
+            Status::Unused => "unused",
+            Status::Open => "open",
+            Status::Cancelled => "cancelled",
+            Status::Filled => "filled",
+        };
+
+        row!(
+            out,
+            Tickets,
+            index(i),
+            U64(t.key),
+            id(t.venue),
+            id(t.position),
+            Text(match t.side {
+                Side::Buy => "buy",
+                Side::Sell => "sell",
+            }),
+            I64(o.remaining),
+            I64(o.price),
+            Text(status),
+            U64(o.priority)
+        );
+    }
+
+    for (i, q) in p.market.quotes.iter().enumerate() {
+        row!(
+            out,
+            Quotes,
+            index(i),
+            id(q.dealer),
+            id(q.base_account),
+            id(q.terms_account),
+            id(q.base),
+            id(q.terms),
+            I64(q.numerator),
+            I64(q.denominator),
+            I64(q.increment),
+            U64(q.from),
+            U64(q.until)
+        );
+    }
+
+    for (i, c) in p.claims.iter().enumerate() {
+        let debt = resources.debts[i];
+
+        let phase = match debt.phase {
+            Phase::Undrawn => "undrawn",
+            Phase::Active => "active",
+            Phase::Defaulted => "defaulted",
+            Phase::Closed => "closed",
+            Phase::WrittenOff => "written_off",
+        };
+
+        row!(
+            out,
+            Claims,
+            index(i),
+            U64(c.key),
+            id(c.from),
+            id(c.to),
+            I64(c.amount),
+            Bool(c.loan),
+            Bool(run.posted()[i]),
+            I64(debt.balance),
+            Text(phase)
+        );
+    }
+
+    if out.selected(Table::Trades as usize) {
+        for (i, t) in run.market().trades.iter().enumerate() {
+            row!(
+                out,
+                Trades,
+                index(i),
+                id(t.venue),
+                id(t.buy),
+                id(t.sell),
+                I64(t.quantity),
+                I64(t.price),
+                I64(t.amount),
+                I64(t.fee),
+                I64(t.collateral),
+                U64(t.filled.tick),
+                id(t.filled.batch),
+                U64(t.due.tick),
+                id(t.due.batch),
+                t.settled.map_or(Null, |v| U64(v.tick)),
+                t.settled.map_or(Null, |v| id(v.batch))
+            );
+        }
+    }
+
+    Ok(())
+}

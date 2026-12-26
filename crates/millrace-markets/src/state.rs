@@ -32,7 +32,7 @@ pub enum Refusal {
     Collateral,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Decision {
     Supply {
         position: u32,
@@ -90,7 +90,7 @@ pub enum Decision {
     },
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Event {
     pub at: Time,
     pub delivery: u64,

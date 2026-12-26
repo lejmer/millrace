@@ -1,6 +1,10 @@
 //! Moving-clock execution. The queue, continuous prefix and discrete
 //! effects all publish only after validation of their respective transition.
 mod batch;
+mod committed;
+
+pub use committed::Commit;
+
 mod checkpoint;
 mod decode;
 mod flow;
@@ -311,6 +315,28 @@ impl<'a> Run<'a> {
         kernels: &mut impl Kernels,
         accept: impl FnOnce(Progress, usize) -> Result<(), Fault>,
     ) -> Result<Progress, Failure> {
+        self.step_inner(horizon, kernels, accept, None)
+    }
+
+    /// The output belongs to the caller. A failed trial leaves it empty.
+    pub fn step_into(
+        &mut self,
+        horizon: u64,
+        kernels: &mut impl Kernels,
+        out: &mut Commit,
+    ) -> Result<Progress, Failure> {
+        out.clear();
+
+        self.step_inner(horizon, kernels, |_, _| Ok(()), Some(out))
+    }
+
+    fn step_inner(
+        &mut self,
+        horizon: u64,
+        kernels: &mut impl Kernels,
+        accept: impl FnOnce(Progress, usize) -> Result<(), Fault>,
+        out: Option<&mut Commit>,
+    ) -> Result<Progress, Failure> {
         if horizon < self.data.tick || horizon > 1 << 62 {
             return Err(self.failure(Fault::Late));
         }
@@ -355,6 +381,10 @@ impl<'a> Run<'a> {
                 return Err(failure);
             }
 
+            if let Some(out) = out {
+                self.batch.capture(&self.data, &self.due, out);
+            }
+
             self.batch.commit(self.plan, &mut self.data, &mut self.queue, &mut self.due);
 
             return Ok(progress);
@@ -366,8 +396,15 @@ impl<'a> Run<'a> {
 
         let end = next.map_or(horizon, |at| horizon.min(at.tick));
 
-        self.advance_prefix(end, |progress| accept(progress, 0))
-            .map_err(|fault| self.failure(fault))
+        let progress = self
+            .advance_prefix(end, |progress| accept(progress, 0))
+            .map_err(|fault| self.failure(fault))?;
+
+        if let Some(out) = out {
+            self.capture_crossings(out);
+        }
+
+        Ok(progress)
     }
 
     fn failure(&self, fault: Fault) -> Failure {

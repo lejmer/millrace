@@ -494,6 +494,20 @@ impl Batch {
             .saturating_add(records.saturating_mul(size_of::<Record>()))
     }
 
+    // Called only after settlement, postconditions and admission succeeded.
+    pub(super) fn capture(&self, data: &Snapshot, due: &[Delivery], out: &mut super::Commit) {
+        out.records.extend_from_slice(&self.records);
+
+        if out.envelopes {
+            out.deliveries.extend(self.visible.iter().map(|&i| due[i].clone()));
+        }
+
+        out.event_base = data.market.events.len();
+        out.events.extend_from_slice(&self.market.events);
+        out.solution_base = data.market.solutions.len();
+        out.solutions.extend_from_slice(self.market.solution_values());
+    }
+
     pub fn commit(&mut self, plan: &DynamicPlan, data: &mut Snapshot, queue: &mut Queue, due: &mut Vec<Delivery>) {
         data.last = Some(due[0].at);
         data.sequence += 1;
