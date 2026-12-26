@@ -1,4 +1,4 @@
-use millrace_syntax::{Kind, SyntaxTree};
+use millrace_syntax::{Kind, SyntaxTree, TokenKind};
 
 /// Reindent complete lines. Preserve token separation inside lines, comment
 /// payloads, relative continuation indentation and the original newline style.
@@ -19,21 +19,26 @@ pub fn format_tree(tree: &SyntaxTree) -> String {
         let mut preserve = false;
 
         while let Some(t) = tokens.next_if(|t| t.range().start < end) {
-            let text = t.text();
+            let kind = t.token_kind();
 
-            first.get_or_insert(text);
+            // The braces in a guarded contract belong to a continuation
+            // of the signature. Closing them still leaves the body to come.
+            let guard = matches!(kind, Some(TokenKind::LeftBrace | TokenKind::RightBrace))
+                && t.parent().is_some_and(|node| node.kind() == Kind::Guard);
+
+            first.get_or_insert((kind, guard));
 
             if matches!(t.kind(), Kind::Missing | Kind::Invalid) {
                 preserve = true
             }
 
             if t.kind() != Kind::Comment {
-                last = Some(text)
+                last = Some((kind, guard))
             }
 
-            match text {
-                "{" => depth += 1,
-                "}" => depth = depth.saturating_sub(1),
+            match kind {
+                Some(TokenKind::LeftBrace) => depth += 1,
+                Some(TokenKind::RightBrace) => depth = depth.saturating_sub(1),
                 _ => {}
             }
         }
@@ -44,8 +49,11 @@ pub fn format_tree(tree: &SyntaxTree) -> String {
             let body = line.trim_start_matches([' ', '\t']);
 
             if !matches!(body, "" | "\n" | "\r\n") {
-                let extra = continuation && !matches!(first, Some("{" | "}"));
-                let level = indent.saturating_sub(usize::from(first == Some("}"))) + usize::from(extra);
+                let level = match first {
+                    Some((Some(TokenKind::RightBrace), guard)) => indent.saturating_sub(1) + usize::from(guard),
+                    Some((Some(TokenKind::LeftBrace), guard)) => indent + usize::from(guard),
+                    _ => indent + usize::from(continuation),
+                };
 
                 for _ in 0..level {
                     out.push_str("    ")
@@ -55,8 +63,12 @@ pub fn format_tree(tree: &SyntaxTree) -> String {
             out.push_str(body)
         }
 
-        if let Some(t) = last {
-            continuation = !matches!(t, "{" | "}" | ";")
+        if let Some((kind, guard)) = last {
+            continuation = match kind {
+                Some(TokenKind::Semicolon) => false,
+                Some(TokenKind::LeftBrace | TokenKind::RightBrace) => guard,
+                _ => true,
+            };
         }
 
         offset = end;
@@ -70,6 +82,42 @@ mod tests {
     use super::format_tree;
     use millrace_parser::parse;
     use millrace_source::{SourceRevision, SourceSnapshot};
+
+    #[test]
+    fn contracts_align_with_the_definition() {
+        let expected = "module m;
+type Probability
+    requires(value >= 0, value <= 1)
+    = rational;
+qty Count
+    static requires(value > 0)
+    = int;
+model M
+{
+    in x: int;
+    out checked: int
+        requires(x >= 0)
+        when(x > 0)
+        {
+            requires(x >= 1)
+            ensures(result > 0)
+        }
+        = x;
+    out raw: int
+        when(true) { ensures(result == x) }
+        = x;
+}";
+
+        let flat = expected.lines().map(str::trim_start).collect::<Vec<_>>().join("\n");
+
+        for source in [flat.as_str(), expected] {
+            let doc = SourceSnapshot::new(SourceRevision { file: 0, revision: 0 }, "m", source).unwrap();
+            let parsed = parse(doc, &|| false).unwrap();
+
+            assert!(!parsed.diagnostics.has_errors());
+            assert_eq!(format_tree(&parsed.tree), expected);
+        }
+    }
 
     #[test]
     fn stable() {

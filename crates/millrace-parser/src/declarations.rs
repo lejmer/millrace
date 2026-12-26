@@ -68,24 +68,23 @@ impl Parser<'_> {
                 self.expect(TokenKind::Semicolon)
             }
             K::Alias | K::Quantity => {
+                if kind == K::Quantity {
+                    self.contracts(true);
+                }
+
                 self.expect(TokenKind::Assign);
                 self.ty();
-
-                if kind == K::Quantity {
-                    self.contracts(true)
-                }
 
                 self.expect(TokenKind::Semicolon)
             }
             K::Nominal => {
+                self.contracts(true);
+
                 if self.eat(TokenKind::Assign) {
                     self.ty();
-                    self.contracts(true);
 
                     self.expect(TokenKind::Semicolon)
                 } else {
-                    self.contracts(true);
-
                     self.fields()
                 }
             }
@@ -343,12 +342,12 @@ impl Parser<'_> {
                 self.expect(TokenKind::Colon);
                 self.ty();
 
-                if matches!(kind, K::ParameterPort | K::Output) && self.eat(TokenKind::Assign) {
-                    self.expr()
+                if kind == K::Output {
+                    self.contracts(false);
                 }
 
-                if kind == K::Output {
-                    self.contracts(false)
+                if matches!(kind, K::ParameterPort | K::Output) && self.eat(TokenKind::Assign) {
+                    self.expr()
                 }
 
                 if kind == K::Observation && self.eat(TokenKind::From) {

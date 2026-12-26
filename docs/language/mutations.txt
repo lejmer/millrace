@@ -40,7 +40,7 @@ innovation stdlib/std/random.mr 57 u ;
 innovations stdlib/std/random.mr 55 uses ;
 instance docs/language/examples/algorithms.mr 231 : ;
 intervention docs/language/examples/rebalancing.mr 513 intervene ;
-invariants docs/language/examples/declarations.mr 22 requires ;
+invariants docs/language/examples/declarations.mr 20 requires ;
 local docs/language/examples/algebra.mr 128 coefficients ;
 loop docs/language/examples/algorithms.mr 113 for ;
 measure docs/language/examples/declarations.mr 88 unit ;

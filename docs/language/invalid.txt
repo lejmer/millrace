@@ -35,7 +35,12 @@ module bad; alias = A;
 module bad; type Pair<T> { a: T; b: T }
 module bad; type Empty {}
 module bad; opaque type Id = int;
-module bad; type P = rational requires();
+module bad; type P requires() = rational;
+module bad; type P = rational requires(value > 0);
+module bad; qty Q = int static requires(value > 0);
+module bad; model M { out x: int = 1 requires(true); }
+module bad; model M { out x: int = 1 ensures(result > 0); }
+module bad; model M { out x: int = 1 when(true) { requires(true) }; }
 module bad; dim Energy = real;
 module bad; unit MWh;
 module bad; qty Energy = real[MWh /];

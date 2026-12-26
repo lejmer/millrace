@@ -109,9 +109,12 @@ a conflict. Preserve a diagnostic link to the declaration and to each use.
 
 ## F4. Contract subjects and placement
 
-The signature identifies the entity. Only obligations appear between
-that signature and its body or terminator. All bindings, interventions,
-filters, expectations and evidence requests belong to the body.
+The signature identifies the entity. Write all obligations together after
+the signature, before the `=` that introduces a definition or representation,
+the opening brace of a body, or the terminating `;` of a declaration
+without a body. For functions with innovation bindings, F6 places
+`uses` between the signature and the obligations. Study bindings,
+interventions, filters, expectations and evidence requests belong to the body.
 A declaration's obligations are inherited by each use in its scope.
 
 | Subject | Preconditions | Postconditions and `result` |

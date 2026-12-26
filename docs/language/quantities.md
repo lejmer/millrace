@@ -44,7 +44,8 @@ Generic arguments obey T4. A quantity name is transparent for arithmetic.
 A `type` wrapper adds nominal identity when the same representation
 serves distinct roles.
 
-A `qty` may constrain values at its declared boundaries using T2. Check
+A `qty` may constrain values at its declared boundaries using T2. Write
+the invariant before `=`, as in `qty Count requires(value > 0) = int;`. Check
 the condition whenever a value enters that named type, including a port,
 field, annotated local, explicit constructor, component, parameter or
 return. An alias retains the condition. A quantity constructor takes one

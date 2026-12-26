@@ -61,9 +61,29 @@ value and the violated rule explains why it is invalid.
 
 ### Reading a declaration
 
-Read from the signature through any obligations to the opening brace,
-expression body or terminator. For example, an experiment that requires
-an open venue can draw its inputs from a scenario declared elsewhere.
+Read from the signature through any obligations to the definition, body
+or terminator. For a multiline declaration, align the leading `=` with the
+contract clauses. This keeps the obligations in the same place whether
+the reader is looking at a type, a quantity, a function or an output.
+
+```text
+qty Count
+    requires(value > 0)
+    = int;
+
+model Inventory
+{
+    in stock: int;
+
+    out available: int
+        requires(stock >= 0)
+        ensures(result >= 0)
+        = stock;
+}
+```
+
+An experiment that requires an open venue can draw its inputs from a
+scenario declared elsewhere.
 
 ```text
 expt OpenVenue
@@ -160,8 +180,9 @@ defines repeated routes, collisions and cycles.
 ```text
 alias Return = rational;
 
-type Probability = rational
-    requires(value >= 0, value <= 1);
+type Probability
+    requires(value >= 0, value <= 1)
+    = rational;
 
 type Interval<T>
     requires(lower <= upper)

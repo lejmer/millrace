@@ -10,13 +10,15 @@ export qty Money<C: Currency, D: numeric = rational> = D[C];
 export qty Shares<A: Instrument, D: numeric = int> = D[A];
 export qty Lots<A: Instrument, D: numeric = int> = D[Lot<A>];
 
-export qty Price<C: Currency, A: Instrument, D: numeric = rational> =
-    D[C / A] requires(value > 0);
+export qty Price<C: Currency, A: Instrument, D: numeric = rational>
+    requires(value > 0)
+    = D[C / A];
 
-export qty SharesPerLot<A: Instrument> =
-    int[A / Lot<A>] requires(value > 0);
+export qty SharesPerLot<A: Instrument>
+    requires(value > 0)
+    = int[A / Lot<A>];
 
-export qty CostPerLot<C: Currency, A: Instrument, D: numeric = rational> =
-    D[C / Lot<A>];
+export qty CostPerLot<C: Currency, A: Instrument, D: numeric = rational>
+    = D[C / Lot<A>];
 
 export opaque type Account<C: Currency>;

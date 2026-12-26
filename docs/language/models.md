@@ -21,6 +21,10 @@ for a selection of named results or a delivery to a mechanism.
 | `out x: T = e;` | A distinct published result use. Check e against T and attach the output's own obligations. |
 | `out x: T;` | Expose the local `def x` of exactly T. This pair shares a spelling but retains distinct definition and output IDs. Reject a missing definition, another provider or a second exposure. |
 
+Place an output's contracts after its declared type. In the first form
+they precede `= e`. In the second they precede `;`. In either form,
+`result` in an `ensures` clause denotes this output's value.
+
 Inside the instance the shared spelling denotes the definition. Outside
 it denotes the contracted result. A reference to a long-form output,
 including an internal reference, selects that result with its obligations.
