@@ -52,6 +52,7 @@ impl View<'_> {
         headers.push(L::Effect);
 
         let headers: Vec<_> = headers.iter().map(|&l| self.label(l)).collect();
+        let mut pages = table::Pages::new(self.layout, &headers).with_descriptions();
         let mut rows = Vec::with_capacity(PAGE);
 
         if self.verbose {
@@ -59,7 +60,7 @@ impl View<'_> {
                 rows.push(self.row(record));
 
                 if rows.len() == PAGE {
-                    self.page(out, &headers, &mut rows)?;
+                    self.page(out, &mut pages, &mut rows)?;
                 }
             }
         } else {
@@ -97,20 +98,20 @@ impl View<'_> {
         }
 
         if !rows.is_empty() {
-            self.page(out, &headers, &mut rows)?;
+            self.page(out, &mut pages, &mut rows)?;
         }
 
         Ok(())
     }
 
-    fn page(&self, out: &mut impl Write, headers: &[String], rows: &mut Vec<Vec<String>>) -> io::Result<()> {
+    fn page(&self, out: &mut impl Write, pages: &mut table::Pages<'_>, rows: &mut Vec<Vec<String>>) -> io::Result<()> {
         let names = self.layout.names(rows.iter().map(|row| row[0].clone()), 4);
 
         for (row, name) in rows.iter_mut().zip(names.labels) {
             row[0] = name;
         }
 
-        table::descriptions(out, self.layout, headers, rows)?;
+        pages.write(out, rows)?;
         rows.clear();
 
         Ok(())

@@ -59,9 +59,44 @@ pub fn write(out: &mut impl Write, layout: Layout, headers: &[String], rows: &[V
     render(out, layout, headers, rows, false)
 }
 
-/// Activity descriptions read from the left. Keep numerical columns aligned.
-pub fn descriptions(out: &mut impl Write, layout: Layout, headers: &[String], rows: &[Vec<String>]) -> io::Result<()> {
-    render(out, layout, headers, rows, true)
+/// Consecutive tables under one heading. Only a subsequent page needs a gap.
+pub struct Pages<'a> {
+    layout: Layout,
+    headers: &'a [String],
+    descriptions: bool,
+    started: bool,
+}
+
+impl<'a> Pages<'a> {
+    pub fn new(layout: Layout, headers: &'a [String]) -> Self {
+        Self {
+            layout,
+            headers,
+            descriptions: false,
+            started: false,
+        }
+    }
+
+    /// Activity descriptions read from the left. Keep numerical columns aligned.
+    pub fn with_descriptions(mut self) -> Self {
+        self.descriptions = true;
+
+        self
+    }
+
+    pub fn write(&mut self, out: &mut impl Write, rows: &[Vec<String>]) -> io::Result<()> {
+        if rows.is_empty() {
+            return Ok(());
+        }
+
+        if self.started {
+            writeln!(out)?;
+        }
+
+        self.started = true;
+
+        render(out, self.layout, self.headers, rows, self.descriptions)
+    }
 }
 
 fn render(
