@@ -5,7 +5,7 @@ use super::{
 
 use std::sync::Arc;
 
-type Input = (Arc<str>, T, bool);
+pub(super) type Input = (Arc<str>, T, bool);
 
 /// Pairs in written order, pointing to their formal slot.
 pub(super) fn order<'a>(list: Node<'a>, labels: &[(&str, bool)]) -> Checked<Vec<(usize, Node<'a>)>> {
@@ -119,7 +119,7 @@ impl<'a> Builder<'_, 'a> {
                             None
                         };
 
-                        self.infer(&s, node, call, expected)?
+                        self.infer(&s, node, call, expected, false)?
                     } else {
                         vec![]
                     };
@@ -221,11 +221,37 @@ impl<'a> Builder<'_, 'a> {
     }
 
     fn arguments(&mut self, list: Node<'a>, inputs: &[Input], decl: Option<Instance<'a>>) -> Checked<Box<[Slot]>> {
+        self.bind_arguments(list, inputs, decl, &[])
+    }
+
+    pub(super) fn bind_arguments(
+        &mut self,
+        list: Node<'a>,
+        inputs: &[Input],
+        decl: Option<Instance<'a>>,
+        provided: &[(usize, Slot)],
+    ) -> Checked<Box<[Slot]>> {
         let labels = inputs.iter().map(|(key, _, pos)| (&**key, *pos)).collect::<Vec<_>>();
         let mut slots = vec![None; inputs.len()];
 
-        for (i, e) in order(list, &labels)? {
-            slots[i] = Some(self.expect(e, &inputs[i].1)?)
+        for &(i, value) in provided {
+            slots[i] = Some(value);
+        }
+
+        if provided.is_empty() {
+            for (i, e) in order(list, &labels)? {
+                slots[i] = Some(self.expect(e, &inputs[i].1)?);
+            }
+        } else {
+            // Positional arguments address the signature after removing innovations.
+            let visible: Vec<_> = (0..inputs.len()).filter(|&i| slots[i].is_none()).collect();
+            let reduced = visible.iter().map(|&i| labels[i]).collect::<Vec<_>>();
+
+            for (j, e) in order(list, &reduced)? {
+                let i = visible[j];
+
+                slots[i] = Some(self.expect(e, &inputs[i].1)?);
+            }
         }
 
         if slots.iter().any(Option::is_none) {
@@ -327,6 +353,8 @@ impl<'a> Builder<'_, 'a> {
             "real_part" => (B::RealPart, "z", ""),
             "imag_part" => (B::ImagPart, "z", ""),
             "sqrt" => (B::Sqrt, "x", ""),
+            "ln" => (B::Ln, "x", ""),
+            "cos" => (B::Cos, "x", ""),
             "exp" => (B::Exp, "x", ""),
             "rows" => (B::Rows, "A", ""),
             "cols" => (B::Cols, "A", ""),
@@ -359,7 +387,7 @@ impl<'a> Builder<'_, 'a> {
                     D::Rational
                 },
             )),
-            B::Sqrt | B::Exp => Some(T::number(D::Real)),
+            B::Sqrt | B::Exp | B::Ln | B::Cos => Some(T::number(D::Real)),
             B::Max | B::Min => ordered.iter().find_map(|(_, e)| self.static_type(*e)).or_else(|| want.cloned()),
             _ => None,
         };

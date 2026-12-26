@@ -2,7 +2,7 @@
 //! frame. The first member supplies the template's ordinary fixed values.
 use super::super::{Number, Projection};
 use super::*;
-use millrace_model_ir::economy::{CreationLaw, SampleIr};
+use millrace_model_ir::economy::{CreationLaw, SampleIr, SampleTransform};
 use millrace_stochastic::{Address, Stream};
 use millrace_symbols::dynamics::{MemberDomain, Realisation};
 use sha2::{Digest, Sha256};
@@ -26,13 +26,13 @@ enum Transform {
 }
 
 impl Transform {
-    fn checked(sample: &SampleIr, args: &[Data]) -> Result<Self, Issue> {
+    fn checked(law: CreationLaw, sample: &SampleIr, args: &[Data]) -> Result<Self, Issue> {
         use Data::Num;
         use Number::{Int, Real};
 
         let probability = |p: &f64| (0.0..=1.0).contains(p);
 
-        match (sample.law, args) {
+        match (law, args) {
             (CreationLaw::Bernoulli, [Num(Real(p))]) if probability(p) => Ok(Self::Bernoulli(*p)),
             (CreationLaw::Pick, [low, high, Num(Real(p))]) if probability(p) => {
                 Ok(Self::Pick(low.clone(), high.clone(), *p))
@@ -60,8 +60,12 @@ impl Transform {
 }
 
 fn arguments(setup: &mut Initializer<'_>, sample: &SampleIr) -> Result<Option<Transform>, Issue> {
-    match setup.vm.activate_into(&sample.arguments, &setup.ports, &mut setup.results) {
-        Ok(()) => Transform::checked(sample, &setup.results).map(Some),
+    let SampleTransform::Builtin { law, arguments } = &sample.transform else {
+        return Ok(None);
+    };
+
+    match setup.vm.activate_into(arguments, &setup.ports, &mut setup.results) {
+        Ok(()) => Transform::checked(*law, sample, &setup.results).map(Some),
         Err(e) if matches!(e.cause, millrace_vm::procedure::Cause::MissingPort(_)) => Ok(None),
         Err(e) => Err(procedure::failure(e, sample.site)),
     }
@@ -75,6 +79,7 @@ struct Draw<'a> {
     port: usize,
     sample: &'a SampleIr,
     stream: Stream,
+    components: Box<[Stream]>,
     fixed: Option<Transform>,
     broadcast: Option<Data>,
 }
@@ -90,6 +95,23 @@ impl Draw<'_> {
         } else {
             key
         };
+
+        if let SampleTransform::Function { entry, inputs } = &self.sample.transform {
+            for (input, stream) in inputs.iter().zip(&self.components) {
+                let value = stream
+                    .primitive(key, input.primitive)
+                    .map_err(|_| Issue::new(input.site, E::Domain))?;
+
+                setup.ports[input.port] = Some(millrace_vm::dynamics::internal(value));
+            }
+
+            setup
+                .vm
+                .activate_into(&[*entry], &setup.ports, &mut setup.results)
+                .map_err(|e| procedure::failure(e, self.sample.site))?;
+
+            return setup.results.pop().ok_or_else(|| Issue::new(self.sample.site, E::Missing));
+        }
 
         if let Some(law) = &self.fixed {
             return law.draw(self.stream, key, self.sample.site);
@@ -184,7 +206,28 @@ pub(in crate::dynamics) fn materialize(
                 None
             };
 
+            let components = match &sample.transform {
+                SampleTransform::Function { inputs, .. } => inputs
+                    .iter()
+                    .map(|input| {
+                        let component = Sha256::new()
+                            .chain_update(key.to_le_bytes())
+                            .chain_update(input.name.as_bytes())
+                            .finalize();
+
+                        Stream::creation(
+                            root,
+                            scope,
+                            u64::from_le_bytes(component[..8].try_into().unwrap()),
+                            sample.shared.is_some(),
+                        )
+                    })
+                    .collect(),
+                _ => Box::default(),
+            };
+
             samples.push(Draw {
+                components,
                 port: config.ports[&sample.name].0,
                 sample,
                 stream,

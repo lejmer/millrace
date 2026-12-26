@@ -9,7 +9,7 @@ extensions below. The examples select the proposed library versions.
 ## 1. Vocabulary and compatibility
 
 Replace the productions named `declaration`, `actor-type`, `actor-item`,
-`template`, `event`, `scenario`, `background`,
+`template`, `coupling`, `event`, `scenario`, `background`,
 `mechanism`, `mechanism-item`, `body`, `action`, `duration` and `request` in the published syntax with
 their overlay definitions. Add the other productions. Keep the lexical
 grammar and the reserved set unchanged.
@@ -173,7 +173,9 @@ A guard is Boolean. Type check both active and dormant code. A false
 guard makes no proposal and demands no protected read or sample inside
 it. Two true sibling guards both apply. Use ordinary pure `func` with
 either body form for ordered algorithms, loops and temporary mutation.
-A function cannot send, sample, transfer or schedule.
+A function cannot send, sample, transfer or schedule. A [uses clause](../../language/functions.md#f6-innovation-bindings)
+describes which formal inputs the enclosing sample site supplies. The
+function body sees only its argument values.
 
 For each due activation freeze the existing M6 entry snapshot, including
 newly visible observations. Evaluate demanded proposals, settle jointly,

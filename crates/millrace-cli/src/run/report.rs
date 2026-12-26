@@ -139,7 +139,7 @@ impl<'a> Report<'a> {
             )?;
         }
 
-        for (id, file) in self.w.files().filter(|(id, _)| *id != u32::MAX) {
+        for (id, file) in self.w.authored_files() {
             let module = index.module_for(id).expect("indexed file");
 
             let (mut models, mut functions, mut studies) = (0usize, 0usize, 0usize);

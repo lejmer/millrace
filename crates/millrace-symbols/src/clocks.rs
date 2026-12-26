@@ -37,6 +37,7 @@ pub struct Adapter {
 #[derive(Debug, Clone, Copy)]
 pub enum Primitive {
     Open,
+    Interval(f64, f64),
     Integer(i64, i64),
 }
 

@@ -1,8 +1,8 @@
 use super::*;
-use crate::routine::args;
+use crate::routine::{args, sampling};
 use millrace_model_ir::{
     dynamics::ProcessLaw,
-    economy::{CreationLaw, SampleIr},
+    economy::{CreationLaw, SampleIr, SampleTransform},
 };
 
 impl<'a> Body<'a, '_> {
@@ -15,26 +15,32 @@ impl<'a> Body<'a, '_> {
         h: &mut HandlerIr,
         guard: Option<usize>,
     ) {
-        let port = self.ir.ports.len();
+        let SampleIr { name, shared, transform, .. } = sample;
+        let key = name.clone();
 
-        self.ir.ports.push(ty.clone());
+        let (entry, kind) = match transform {
+            SampleTransform::Function { entry, inputs } => (entry, DemandKind::Sampler { name, shared, inputs }),
+            SampleTransform::Builtin { law, arguments } => {
+                let port = self.ir.ports.len();
 
-        let mut b = Builder::definition(self.world, self.scope, members, "<mark>");
-        let v = b.emit(site, ty.clone(), Op::Port(port));
+                self.ir.ports.push(ty.clone());
 
-        b.f.result = ty.clone();
-        b.push(site, Action::Return(v));
+                let mut b = Builder::definition(self.world, self.scope, members, "<mark>");
+                let v = b.emit(site, ty.clone(), Op::Port(port));
 
-        let id = self.ir.entries.len();
+                b.f.result = ty.clone();
+                b.push(site, Action::Return(v));
 
-        self.ir.entries.push(b.f);
-        members.insert(sample.name.clone(), (id, ty));
+                let entry = self.ir.entries.len();
 
-        h.entries.push(HandlerDemandIr {
-            entry: id,
-            guard,
-            kind: DemandKind::Mark { port, sample },
-        });
+                self.ir.entries.push(b.f);
+
+                (entry, DemandKind::Mark { port, name, shared, law, arguments })
+            }
+        };
+
+        members.insert(key, (entry, ty));
+        h.entries.push(HandlerDemandIr { entry, guard, kind });
     }
 
     pub(super) fn sample(
@@ -45,9 +51,16 @@ impl<'a> Body<'a, '_> {
         h: &mut HandlerIr,
         guard: Option<usize>,
     ) -> Checked<()> {
-        let (law, shared, params) = super::super::super::creation::sample_signature(n, ty.clone(), &mut self.groups)?;
+        let sample = sampling::Site {
+            world: self.world,
+            scope: self.scope,
+            members,
+            ir: self.ir,
+            groups: &mut self.groups,
+        }
+        .bind(n, &ty)?;
 
-        if shared.is_some()
+        if sample.shared.is_some()
             && h.minute.is_none()
             && !matches!(
                 h.clock,
@@ -56,19 +69,6 @@ impl<'a> Body<'a, '_> {
         {
             return Err(issue(n, E::Inaccessible));
         }
-
-        let arguments = params
-            .into_iter()
-            .map(|(arg, t)| self.expression(arg, Some(&t), members))
-            .collect::<Checked<_>>()?;
-
-        let sample = SampleIr {
-            name: name(n)?.into(),
-            shared,
-            law,
-            arguments,
-            site: n.significant_span(),
-        };
 
         self.mark(n, ty, sample, members, h, guard);
 
@@ -108,17 +108,17 @@ impl<'a> Body<'a, '_> {
                     let p = supplied.remove("high_probability").ok_or_else(|| issue(n, E::Missing))?;
                     let probability = self.expression(p, Some(&T::number(millrace_symbols::Domain::Real)), members)?;
 
-                    if let Some(key) = &shared
-                        && self.groups.insert(key.clone(), false) == Some(true)
-                    {
-                        return Err(issue(n, E::InvalidCall));
+                    if let Some(key) = &shared {
+                        sampling::couple(&mut self.groups, key, vec![(String::new(), false)], n)?;
                     }
 
                     let mark = SampleIr {
                         name: format!("{}.high", name(handler)?),
                         shared: shared.clone(),
-                        law: CreationLaw::Bernoulli,
-                        arguments: vec![probability],
+                        transform: SampleTransform::Builtin {
+                            law: CreationLaw::Bernoulli,
+                            arguments: vec![probability],
+                        },
                         site: p.significant_span(),
                     };
 

@@ -142,6 +142,7 @@ lexicon! {
     "count" => Count,
     "sample" => Sample,
     "every" => Every,
+    "uses" => Uses,
     "after" => After,
     "process" => Process,
     "nanoseconds" => Nanoseconds,

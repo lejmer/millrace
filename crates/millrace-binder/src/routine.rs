@@ -5,6 +5,7 @@ mod call;
 mod expression;
 mod inference;
 pub(crate) mod model;
+mod sampling;
 
 pub use model::activation::{bind_activation, endpoints};
 pub use model::creation::{bind_actor, bind_population};
@@ -70,6 +71,7 @@ struct World<'a> {
     current: Option<usize>,
     parents: Vec<Option<std::num::NonZeroUsize>>,
     types: Types<'a>,
+    samplers: Map<usize, Vec<sampling::Binding>>,
     entries: Vec<Instance<'a>>,
     intern: Map<(Symbol, Vec<T>), usize>,
 }
@@ -81,6 +83,7 @@ impl<'a> World<'a> {
             current: None,
             parents: vec![],
             types: Types::new(index),
+            samplers: Map::new(),
             entries: vec![],
             intern: Map::new(),
         }
@@ -139,6 +142,11 @@ impl<'a> World<'a> {
             named |= !pos;
 
             inputs.push((name(p)?.into(), self.types.resolve(m, type_node(p)?, &env)?, pos))
+        }
+
+        if let Some(clause) = n.child(K::Uses) {
+            self.samplers
+                .insert(self.entries.len(), sampling::bindings(n, clause, &inputs)?);
         }
 
         let signature = T::Callable(inputs.into(), result.into());

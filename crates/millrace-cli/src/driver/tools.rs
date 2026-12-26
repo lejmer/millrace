@@ -46,7 +46,7 @@ pub(super) fn execute(
                 let mut completed = 0;
 
                 let reports = super::diagnostics(w, |id| {
-                    if id != u32::MAX {
+                    if !w.is_embedded(id) {
                         completed += 1;
                         progress.update(&mut out, Count::Files { completed, total })?;
                     }

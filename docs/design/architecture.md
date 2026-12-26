@@ -1042,6 +1042,16 @@ is prohibited. If ownership needs to change, revise this contract and the
 under `tools/`. Keep them outside the product dependency graph. No package
 under `crates/` may depend on them.
 
+For [function sampling](../language/functions.md#f6-innovation-bindings),
+the binder checks the ordinary call and connects formal inputs to named
+innovations in model IR. The frontend resolves component keys once per
+plan. Creation uses the stochastic crate directly. Occurrence demands
+carry typed draw ports in execution IR and obtain their addressed values
+through the runtime input view. The VM runs the same pure routine for
+sampled and explicit calls. It owns neither a generator nor a catalogue
+of source functions. The embedded [std.random module](../language/examples/random.mr)
+uses the same declarations, contracts and calls as user code.
+
 ### Implemented components
 
 | Crate | Responsibility |

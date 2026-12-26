@@ -270,7 +270,7 @@ enum Target<'a, 's> {
 
 fn bind_inner<'a>(index: &'a Index, id: Symbol, n: Node<'a>, mut target: Target<'_, 'a>) -> Checked<BoundModel> {
     let demands = match &target {
-        Target::Creation(d) => d.expressions.len(),
+        Target::Creation(d) => d.expressions.len() + d.sample_entries,
         _ => 0,
     };
 
@@ -304,7 +304,9 @@ fn bind_inner<'a>(index: &'a Index, id: Symbol, n: Node<'a>, mut target: Target<
             + guards.len()
             + 2
             + extra
-            + dynamic.as_ref().map_or(0, |_| activation::Binding::extra_entries(n)),
+            + dynamic
+                .as_ref()
+                .map_or(0, |_| activation::Binding::extra_entries(index, &scope.symbol.module, n)),
     );
 
     let keys = initializers(&mut world, &scope, &order, &mut ir, &mut members)?;
@@ -497,7 +499,7 @@ fn bind_inner<'a>(index: &'a Index, id: Symbol, n: Node<'a>, mut target: Target<
 }
 
 impl<'w, 'a> Builder<'w, 'a> {
-    fn definition(
+    pub(super) fn definition(
         world: &'w mut World<'a>,
         scope: &Instance<'a>,
         members: &'w millrace_symbols::MemberScope,

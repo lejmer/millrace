@@ -170,15 +170,16 @@ pub(crate) fn apply(
             }),
             _ => return Err(Fault::Domain),
         }),
-        B::Sqrt | B::Exp => {
+        B::Sqrt | B::Exp | B::Ln | B::Cos => {
             let N::Real(x) = number(a)? else {
                 return Err(Fault::Domain);
             };
 
-            let y = if op == B::Exp {
-                x.exp()
-            } else {
-                x.sqrt()
+            let y = match op {
+                B::Exp => x.exp(),
+                B::Ln => x.ln(),
+                B::Cos => x.cos(),
+                _ => x.sqrt(),
             };
 
             if !y.is_finite() {

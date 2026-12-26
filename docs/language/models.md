@@ -359,9 +359,11 @@ authority through the family or by receiving a handle.
 ### Creation samples
 
 A `sample` inside an actor binds a typed value once at creation. Its
-arguments are named, required exactly once and may depend on other
-creation values including samples. Reject cycles. Declaration order
-does not determine evaluation order. The initial catalogue contains
+arguments may depend on other creation values including samples. Reject
+cycles. Declaration order does not determine evaluation order. Resolve
+a visible function by [F6](functions.md#f6-innovation-bindings) first.
+Only when the name is unresolved use the following built-in laws, whose
+arguments must each be supplied once by name.
 
 | Law | Result and rule |
 | --- | --- |
@@ -392,6 +394,12 @@ Shared scope and site are H(qualified actor type, "") and H("group",
 group name), with occurrence zero. Purpose is zero. Use the existing
 open primitive for U and domain 5 for inclusive integers. Changing
 the realisation requires selecting the economy again.
+
+For an F6 function replace the site key for each innovation by the
+first eight SHA-256 bytes of the little-endian eight-byte site key
+followed by the UTF-8 parameter name, read little-endian. Keep the scope,
+namespace, purpose and occurrence. Share inputs by component as in F6.
+Apply each function with its own arguments before admitting the member.
 
 ### Routing and evidence
 
@@ -505,7 +513,9 @@ execution must reproduce the same ordered envelopes, values and decisions.
 Use the pinned M9 stream in namespaces 5 and 6 for independent and shared
 marks, respectively. Scope is the physical recipient identity or zero for
 a shared mark. The key is the low little-endian 64 bits of SHA-256 over
-the UTF-8 sample or group name. The purpose is zero. Use namespaces 7 and
+the UTF-8 sample or group name. For an F6 function use H(sample or group
+name, innovation parameter name) from M9 for each component instead.
+The purpose is zero. Use namespaces 7 and
 8 for independent and shared thresholds, with scope zero, the physical
 route identity or the same hash of the qualified group, and the process
 ordinal. The occurrence key for a clock is domain 8 of the runtime

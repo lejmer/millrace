@@ -74,19 +74,29 @@ pub struct DynamicPlanTables {
 
 /// Indices address earlier Boolean results of the same activation.
 /// A skipped nested predicate is false. Other skipped values are absent.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Demand {
     pub entry: usize,
     pub guard: Option<usize>,
     pub shape: OutputShape,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub enum OutputShape {
     Scalar,
     Predicate,
     Event(usize),
     Mark(Mark),
+    /// The pure result stays in the activation cache. It need not fit a wire scalar.
+    Sampler(Box<[DrawPort]>),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct DrawPort {
+    pub port: usize,
+    pub site: u64,
+    pub shared: bool,
+    pub primitive: millrace_symbols::clocks::Primitive,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -99,10 +109,11 @@ pub struct Mark {
 }
 
 impl OutputShape {
-    pub fn width(self) -> usize {
+    pub fn width(&self) -> usize {
         match self {
             Self::Scalar | Self::Predicate | Self::Mark(_) => 1,
-            Self::Event(n) => n,
+            Self::Event(n) => *n,
+            Self::Sampler(_) => 0,
         }
     }
 }

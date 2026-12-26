@@ -37,7 +37,7 @@ both when scope changes. Retain the prototype results as regression controls.
 | [M9](roadmap.md#m9-optimisation-parallelism-and-native-execution) | M4–M7 | Exit demonstration complete | Preserve economics across optimised plans, parallel workers, native kernels and distributed execution |
 | [M10](roadmap.md#m10-simulation-host-tooling-and-visual-authoring) | M7, M8 | Exit demonstration complete | Author and control the same studies through the CLI, host, non-Rust clients and visual editor |
 | [UX1.1–5](roadmap.md#ux1-toolchain-experience-and-output) | M8, M9, M10 | Evaluated | Study, compiler commands and simulation reports |
-| [M10.5](roadmap.md#m105-sustained-economic-simulation) | UX1.5 | M10.5a–b and datasets complete, M10.5c next | Run and explain a ten-year economy and a heterogeneous stock market |
+| [M10.5](roadmap.md#m105-sustained-economic-simulation) | UX1.5 | M10.5a–b3 and datasets complete, M10.5c next | Run and explain a ten-year economy and a heterogeneous stock market |
 | [UX1.6–9](roadmap.md#ux1-toolchain-experience-and-output) | M10.5 | Planned | Evaluate research, comparisons, navigation and editor workflows |
 | [M11](roadmap.md#m11-integrated-release) | M8, M9, M10, M10.5, UX1 | Planned | Install, exchange, migrate and reproduce complete research programs across supported environments |
 
@@ -62,7 +62,8 @@ for syntax checks. The draft programs use proposed library providers
 and grammar. They are separate from runnable examples and normative
 Edition 1. M10.5a1 starts the singleton representation, M10.5a2 closes
 the feedback loop and M10.5a3 generalises to populations. M10.5b1–b2
-add recurrence, conditional event clocks and marks.
+add recurrence, conditional event clocks and marks. M10.5b3 lets ordinary
+functions define transforms of named random inputs.
 
 **M10.5a1 complete.** The [singleton profile](language/models.md#m7-singleton-actors)
 and [payroll job](../examples/dynamics/owners.json) project named owner,
@@ -122,6 +123,14 @@ and publishes clocks with the batch. [Replay and scaling](benchmarks/clocks.md)
 cover simultaneous events, gaps and folds, exact ties, zero rates,
 changes to posted wealth, checkpoint continuation and a scalar control
 through 100,000 actors. Try the [trader example](../examples/README.md#simulate-order-arrivals).
+
+**M10.5b3 complete.** [Function sampling](language/functions.md#f6-innovation-bindings)
+binds named primitive inputs at actor creation and in handlers. The
+[runnable example](../examples/README.md#sample-a-custom-order-size) combines
+three source library functions with a user-defined block function. The
+[release probe](benchmarks/sampling.md) checks scalar and grouped paths,
+recovery and allocation behaviour. General variable-length draw streams
+remain outside this fixed-input feature.
 
 **M10.5c.** Separate live obligations, restart state and durable evidence.
 Repeat the [settlement probe](benchmarks/circulation.md), interrupt the

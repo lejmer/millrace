@@ -29,7 +29,7 @@ def compose(checker):
     changes = list(rules(HERE / "syntax.ebnf"))
     checker.require(len(dict(changes)) == len(changes), "Duplicate draft rule")
     checker.require(base.keys() & dict(changes).keys() == {
-        "body", "action", "declaration", "event", "actor-type", "actor-item", "template", "scenario", "background", "duration", "mechanism", "mechanism-item", "request"
+        "body", "action", "declaration", "event", "actor-type", "actor-item", "template", "coupling", "scenario", "background", "duration", "mechanism", "mechanism-item", "request"
     }, "Unexpected replacement")
     base.update(changes)
 
