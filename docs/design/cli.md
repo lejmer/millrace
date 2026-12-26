@@ -194,6 +194,10 @@ Leave one blank line between the main report heading and its body.
 Keep a multiline heading together. When a section contains several
 tables, leave one blank line between tables. The first table follows
 the section title directly and the last adds no trailing blank line.
+Separate informational hints from surrounding content with one blank
+line on each side. Reuse section spacing and omit the final gap when
+a hint ends the report. Show one preview hint per field group, after
+the values and their types.
 
 Use a labelled horizontal rule between sections of a human terminal
 transcript. Leave one blank line above and below each rule, counting any

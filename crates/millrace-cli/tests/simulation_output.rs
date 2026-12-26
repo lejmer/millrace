@@ -50,6 +50,14 @@ fn lines(bytes: &[u8]) -> Vec<Value> {
 }
 
 #[test]
+fn selected_activity_hint_has_one_blank_line_on_each_side() {
+    let report = human(FUNDING, &["--width=100", "--color=never"]);
+
+    assert!(report.contains("  Activity\n\n    Selected activity · use -v for the full trace\n\n    Route "));
+    assert!(!human(FUNDING, &["-v"]).contains("Selected activity"));
+}
+
+#[test]
 fn report_separates_the_title_and_consecutive_trace_tables() {
     let report = human(FUNDING, &["-v", "--width=100", "--color=never"]);
 

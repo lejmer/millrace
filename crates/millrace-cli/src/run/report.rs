@@ -32,6 +32,7 @@ pub struct Report<'a> {
     pub(super) locale: Locale,
     pub(super) quiet: bool,
     pub(super) verbose: bool,
+    pub(super) after_preview: bool,
     pub(super) stream: Option<Stream>,
 }
 
@@ -47,6 +48,7 @@ impl<'a> Report<'a> {
             locale: renderer.locale,
             quiet: settings.quiet,
             verbose: settings.verbose > 0,
+            after_preview: false,
             stream: (settings.format != OutputFormat::Human)
                 .then(|| Stream::new(settings.format == OutputFormat::Jsonl)),
         }

@@ -235,7 +235,7 @@ impl Report<'_> {
         }
 
         if !self.verbose {
-            writeln!(out, "    {}", paint.symbol(self.locale.label(L::Details)))?;
+            self.layout.hint(out, 4, self.locale.label(L::Details))?;
         }
 
         Ok(())

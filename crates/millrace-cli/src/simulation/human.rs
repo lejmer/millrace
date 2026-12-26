@@ -163,7 +163,7 @@ impl View<'_> {
     }
 
     fn more(&self, out: &mut impl Write) -> io::Result<()> {
-        writeln!(out, "    {}", self.layout.paint.symbol(self.label(L::More)))
+        self.layout.hint(out, 4, self.label(L::More))
     }
 
     fn trades(&self, out: &mut impl Write) -> io::Result<()> {
