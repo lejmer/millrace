@@ -1,8 +1,8 @@
 use super::{L, Locale, Result, View, Write};
-use crate::run::display;
+use crate::{presentation::style::Palette, run::display};
 use millrace::{Cell, DerivationRule as Rule, OperandIr, Relation, study::Derivation};
 
-pub(super) fn write(out: &mut impl Write, v: &View<'_>, d: &Derivation, locale: Locale) -> Result<()> {
+pub(super) fn write(paint: Palette, out: &mut impl Write, v: &View<'_>, d: &Derivation, locale: Locale) -> Result<()> {
     if let millrace::study::Request::Derive(variable) = v.study.request
         && std::iter::once(variable)
             .chain(d.parameter)
@@ -19,19 +19,30 @@ pub(super) fn write(out: &mut impl Write, v: &View<'_>, d: &Derivation, locale: 
         match step.rule {
             Rule::Equivalent(j) => pending.push((j, prefix)),
             Rule::Select { guard, when_true, when_false } => {
-                let name = guard_text(v, guard);
+                let name = guard_text(paint, v, guard);
 
                 pending.push((
                     when_false,
-                    format!("{prefix}{} !{} {} ", locale.label(L::If), name, locale.label(L::Then)),
+                    format!(
+                        "{prefix}{} {}{} {} ",
+                        paint.symbol(locale.label(L::If)),
+                        paint.symbol("!"),
+                        name,
+                        paint.symbol(locale.label(L::Then))
+                    ),
                 ));
 
                 pending.push((
                     when_true,
-                    format!("{prefix}{} {} {} ", locale.label(L::If), name, locale.label(L::Then)),
+                    format!(
+                        "{prefix}{} {} {} ",
+                        paint.symbol(locale.label(L::If)),
+                        name,
+                        paint.symbol(locale.label(L::Then))
+                    ),
                 ));
             }
-            Rule::Known(v) => writeln!(out, "{prefix}{v}")?,
+            Rule::Known(v) => writeln!(out, "{prefix}{}", paint.value(v))?,
             Rule::Input => {
                 let OperandIr::Input(id) = step.operand else {
                     unreachable!()
@@ -44,22 +55,34 @@ pub(super) fn write(out: &mut impl Write, v: &View<'_>, d: &Derivation, locale: 
                     Relation::Greater => ">",
                 };
 
-                write!(out, "{prefix}{} {cmp} ", v.port(id))?;
+                write!(out, "{prefix}{} {} ", paint.name(v.port(id)), paint.symbol(cmp))?;
 
                 let b = step.bound;
 
                 if let Some(p) = d.parameter.filter(|_| b.coefficient.numerator() != 0) {
                     if b.offset.numerator() != 0 {
-                        write!(out, "{} + ", display(Cell::Ratio(b.offset)))?
+                        write!(out, "{} {} ", paint.value(display(Cell::Ratio(b.offset))), paint.symbol("+"))?
                     }
 
                     if b.coefficient.numerator() == 1 {
-                        writeln!(out, "{} / {}", v.port(p), b.coefficient.denominator())?
+                        writeln!(
+                            out,
+                            "{} {} {}",
+                            paint.name(v.port(p)),
+                            paint.symbol("/"),
+                            paint.value(b.coefficient.denominator())
+                        )?
                     } else {
-                        writeln!(out, "{} * {}", v.port(p), display(Cell::Ratio(b.coefficient)))?
+                        writeln!(
+                            out,
+                            "{} {} {}",
+                            paint.name(v.port(p)),
+                            paint.symbol("*"),
+                            paint.value(display(Cell::Ratio(b.coefficient)))
+                        )?
                     }
                 } else {
-                    writeln!(out, "{}", display(Cell::Ratio(b.offset)))?
+                    writeln!(out, "{}", paint.value(display(Cell::Ratio(b.offset))))?
                 }
             }
             Rule::Both(a, b) | Rule::Either(a, b) => {
@@ -69,7 +92,7 @@ pub(super) fn write(out: &mut impl Write, v: &View<'_>, d: &Derivation, locale: 
                     locale.label(L::And)
                 };
 
-                pending.push((b, format!("{prefix}{op} ")));
+                pending.push((b, format!("{prefix}{} ", paint.symbol(op))));
                 pending.push((a, prefix));
             }
             Rule::Open(_) => writeln!(out, "{prefix}{}", locale.label(L::Guard))?,
@@ -79,8 +102,8 @@ pub(super) fn write(out: &mut impl Write, v: &View<'_>, d: &Derivation, locale: 
     Ok(())
 }
 
-fn guard_text(v: &View<'_>, guard: OperandIr) -> String {
-    let name = operand(v, guard);
+fn guard_text(paint: Palette, v: &View<'_>, guard: OperandIr) -> String {
+    let name = operand(paint, v, guard);
 
     if name.contains(' ') {
         format!("({name})")
@@ -89,33 +112,37 @@ fn guard_text(v: &View<'_>, guard: OperandIr) -> String {
     }
 }
 
-fn operand(v: &View<'_>, arg: OperandIr) -> String {
+fn operand(paint: Palette, v: &View<'_>, arg: OperandIr) -> String {
     match arg {
         OperandIr::Input(id) => {
-            if let Some(value) = v.literal(id)
-                && let Ok(cell) = millrace::study::cell(value, v.study.site)
+            if let Some(literal) = v.literal(id)
+                && let Ok(cell) = millrace::study::cell(literal, v.study.site)
             {
-                display(cell)
+                paint.value(display(cell)).to_string()
             } else {
                 v.model
                     .ports
                     .iter()
                     .find(|(_, x)| x.0 == id)
-                    .map(|(key, _)| key.clone())
+                    .map(|(key, _)| paint.name(key).to_string())
                     .unwrap_or_else(|| format!("#{}", id.0))
             }
         }
-        OperandIr::Expression(id) => v.expression(id).map(super::inline).unwrap_or_else(|| format!("#{}", id.0)),
+        OperandIr::Expression(id) => v
+            .expression_site(id)
+            .map(|site| super::source::snippet(paint, v, site).text)
+            .unwrap_or_else(|| format!("#{}", id.0)),
     }
 }
 
 /// Use source spans where available. Step numbers are local to the proof.
-pub(super) fn steps(out: &mut impl Write, v: &View<'_>, d: &Derivation, locale: Locale) -> Result<()> {
+pub(super) fn steps(paint: Palette, out: &mut impl Write, v: &View<'_>, d: &Derivation, locale: Locale) -> Result<()> {
     writeln!(
         out,
-        "\n  {}  {}  ·  {}",
-        locale.label(L::Steps),
-        d.steps.len(),
+        "\n  {}  {}  {}  {}",
+        paint.header(locale.label(L::Steps)),
+        paint.value(d.steps.len()),
+        paint.symbol("·"),
         locale.label(L::Storage)
     )?;
 
@@ -127,32 +154,47 @@ pub(super) fn steps(out: &mut impl Write, v: &View<'_>, d: &Derivation, locale: 
             Relation::Greater => ">",
         };
 
-        let x = operand(v, s.operand);
+        let x = operand(paint, v, s.operand);
         let b = s.bound;
-        let mut rhs = display(Cell::Ratio(b.offset));
+        let mut rhs = paint.value(display(Cell::Ratio(b.offset))).to_string();
 
         if let Some(id) = d.parameter.filter(|_| b.coefficient.numerator() != 0) {
-            rhs.push_str(&format!(" + {} × {}", v.port(id), display(Cell::Ratio(b.coefficient))));
+            rhs.push_str(&format!(
+                " {} {} {} {}",
+                paint.symbol("+"),
+                paint.name(v.port(id)),
+                paint.symbol("×"),
+                paint.value(display(Cell::Ratio(b.coefficient)))
+            ));
         }
 
         let rule = match s.rule {
-            Rule::Equivalent(j) => format!("→ [{j}]"),
+            Rule::Equivalent(j) => format!("{} [{j}]", paint.symbol("→")),
             Rule::Select { guard, when_true, when_false } => {
-                let name = guard_text(v, guard);
+                let name = guard_text(paint, v, guard);
 
-                format!("{} {} → [{when_true}] / [{when_false}]", locale.label(L::If), name)
+                format!(
+                    "{} {} {} [{when_true}] {} [{when_false}]",
+                    locale.label(L::If),
+                    name,
+                    paint.symbol("→"),
+                    paint.symbol("/")
+                )
             }
             Rule::Both(a, b) => format!("[{a}] {} [{b}]", locale.label(L::And)),
             Rule::Either(a, b) => format!("[{a}] {} [{b}]", locale.label(L::Or)),
-            Rule::Input => locale.label(L::Solution),
-            Rule::Known(value) => value.to_string(),
+            Rule::Input => paint.header(locale.label(L::Solution)).to_string(),
+            Rule::Known(known) => paint.value(known).to_string(),
             Rule::Open(_) => locale.label(L::Open),
         };
 
+        let relation = paint.symbol(relation);
+        let dot = paint.symbol("·");
+
         if x.contains(' ') {
-            writeln!(out, "    [{i}]  ({x}) {relation} {rhs}  ·  {rule}")?;
+            writeln!(out, "    [{i}]  ({x}) {relation} {rhs}  {dot}  {rule}")?;
         } else {
-            writeln!(out, "    [{i}]  {x} {relation} {rhs}  ·  {rule}")?;
+            writeln!(out, "    [{i}]  {x} {relation} {rhs}  {dot}  {rule}")?;
         }
     }
 

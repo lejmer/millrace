@@ -205,6 +205,9 @@ pub struct Presentation {
     /// Include fixed inputs. Repeat for phase timings.
     #[arg(short,long,action=clap::ArgAction::Count)]
     pub verbose: u8,
+    /// Keep full identifiers even in narrow reports.
+    #[arg(long)]
+    pub full_names: bool,
     /// Layout width in terminal columns.
     #[arg(long,value_parser=clap::value_parser!(u16).range(24..))]
     pub width: Option<u16>,

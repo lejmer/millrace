@@ -11,6 +11,10 @@ use unicode_width::UnicodeWidthStr;
 pub use millrace_protocol::workflow::{Count, Phase, VERSION};
 use millrace_protocol::workflow::{Event, Frame};
 
+pub mod layout;
+pub mod style;
+pub mod table;
+
 const REFRESH: Duration = Duration::from_millis(100);
 const DELAY: Duration = Duration::from_millis(250);
 
@@ -24,6 +28,7 @@ pub fn layout_width(width: Option<u16>) -> usize {
 /// Section boundaries belong to the terminal, keeping redirected results clean.
 pub fn divider(colour: Colour, width: usize, title: &str, leading_blank: bool) -> io::Result<()> {
     let mut err = anstream::AutoStream::new(io::stderr().lock(), choice(colour));
+    let paint = style::Palette(err.current_choice() != anstream::ColorChoice::Never);
     let tail = width.min(80).saturating_sub(title.width() + 4);
 
     if leading_blank {
@@ -32,8 +37,10 @@ pub fn divider(colour: Colour, width: usize, title: &str, leading_blank: bool) -
 
     writeln!(
         err,
-        "\x1b[2m──\x1b[0m \x1b[1m{title}\x1b[0m \x1b[2m{}\x1b[0m\n",
-        "─".repeat(tail)
+        "{} {} {}\n",
+        paint.symbol("──"),
+        paint.header(title),
+        paint.symbol("─".repeat(tail))
     )
 }
 
@@ -316,6 +323,7 @@ mod tests {
             quiet: false,
             verbose: 0,
             width: None,
+            full_names: false,
         };
 
         let mut monitor = Monitor::new(&options, Locale::default(), Colour::Never, Format::Json);

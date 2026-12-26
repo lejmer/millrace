@@ -635,6 +635,7 @@ dependencies = [
  "millrace-source",
  "millrace-stochastic",
  "millrace-symbols",
+ "millrace-syntax",
  "serde",
  "serde_json",
  "sha2",

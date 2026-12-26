@@ -18,7 +18,7 @@ fn main() -> ExitCode {
 
     let result = if let Some(presentation) = args.command.presentation() {
         let mode = if presentation.format == command::OutputFormat::Human {
-            presentation::choice(args.color)
+            renderer.stdout_colour
         } else {
             anstream::ColorChoice::AlwaysAnsi
         };

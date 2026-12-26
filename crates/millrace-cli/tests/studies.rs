@@ -75,7 +75,7 @@ fn intervention_and_falsification() {
 
     assert!(
         s.contains("Counterexample")
-            && s.contains("fund.return_a  0.005")
+            && s.contains("fund.return_a    0.005")
             && s.contains("2 shares < 2 shares  →  false")
     );
 

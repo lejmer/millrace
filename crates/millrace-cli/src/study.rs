@@ -14,7 +14,6 @@ use millrace::{
 };
 use millrace_diagnostics::Issue;
 use millrace_frontend::Workspace;
-use millrace_messages::Locale;
 use millrace_model_ir::study::Form;
 use millrace_source::SourceSpan;
 use millrace_symbols::Type;
@@ -33,10 +32,14 @@ pub struct View<'a> {
 
 impl<'a> View<'a> {
     fn expression(&self, id: millrace::ExpressionId) -> Option<&'a str> {
+        self.expression_site(id).map(|site| self.text(site).trim())
+    }
+
+    fn expression_site(&self, id: millrace::ExpressionId) -> Option<SourceSpan> {
         let origin = *self.model.origins.get(&id)?;
         let parsed = self.w.parse(origin.source().file, &|| false).ok()??;
 
-        Some(self.text(parsed.tree.expression_span(origin).unwrap_or(origin)).trim())
+        Some(parsed.tree.expression_span(origin).unwrap_or(origin))
     }
 
     fn text(&self, site: SourceSpan) -> &'a str {
@@ -134,9 +137,13 @@ pub enum Output {
 }
 
 impl Output {
-    pub fn new(settings: &Presentation, locale: Locale, assumptions: bool, explain: bool) -> Self {
+    pub fn new(settings: &Presentation, renderer: &crate::report::Renderer, assumptions: bool, explain: bool) -> Self {
         match settings.format {
-            OutputFormat::Human => Self::Human(human::Human::new(settings, locale, assumptions, explain)),
+            OutputFormat::Human => {
+                let paint = crate::presentation::style::Palette(renderer.stdout_colour != anstream::ColorChoice::Never);
+
+                Self::Human(human::Human::new(settings, renderer.locale, paint, assumptions, explain))
+            }
             format => Self::Machine(machine::Machine::new(format == OutputFormat::Jsonl)),
         }
     }
