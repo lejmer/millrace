@@ -1,4 +1,4 @@
-# Proposed language rules for sustained simulation
+# M10.5 language rules for sustained simulation
 
 [Design](README.md) · [EBNF overlay](syntax.ebnf) · [IR](ir.md) · [Library contracts](library.md)
 
@@ -17,8 +17,8 @@ grammar and the reserved set unchanged.
 | --- | --- |
 | `actor Client { ... }` | Reusable owner definition |
 | `actor desk: Institution;` | One owner with a stable identity |
-| `population clients: Client count n;` | A family of distinct owners of one type |
-| `resource cash: Account<SEK> = account(opening = 50);` | Typed request for an owned resource at creation |
+| `pop clients: Client count n;` | A family of distinct owners of one type |
+| `res cash: Account<SEK> = account(opening = 50);` | Typed request for an owned resource at creation |
 | `role maker: Dealer(position = book);` | Install a mechanism under this owner's authority |
 | `link public: venue.book.tape -> clients.trade.tape delay 100 microseconds;` | Named, directed, typed connection |
 | `start firm.pay.turn = Turn(...);` | Authorised initial delivery |

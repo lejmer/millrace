@@ -13,7 +13,7 @@ actor-item     = port
                | definition
                | premise
                | sample
-               | "resource" identifier ":" type "=" expression ";"
+               | "res" identifier ":" type "=" expression ";"
                | "role" identifier ":" template ";"
                ;
 
@@ -25,7 +25,7 @@ background     = import
                | premise
                | definition
                | "actor" identifier ":" template ";"
-               | "population" identifier ":" template "count" expression ";"
+               | "pop" identifier ":" template "count" expression ";"
                | "link" identifier ":" path "->" path [ "delay" duration ] ";"
                | "start" path "=" expression ";"
                ;

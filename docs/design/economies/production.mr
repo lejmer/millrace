@@ -107,7 +107,7 @@ mechanism Treasury
 
 actor Household
 {
-    resource cash: Account<SEK> = account(opening = 0);
+    res cash: Account<SEK> = account(opening = 0);
     role decide: Consumer(wallet = cash, price = 1);
 }
 
@@ -116,8 +116,8 @@ actor Bakery
     param worker: Account<SEK>;
     param treasury: Account<SEK>;
 
-    resource cash: Account<SEK> = account(opening = 0);
-    resource goods: Inventory<Bread> = inventory_in(opening = 0);
+    res cash: Account<SEK> = account(opening = 0);
+    res goods: Inventory<Bread> = inventory_in(opening = 0);
 
     role plan: Manager(wallet = cash, worker = worker, treasury = treasury, stock = goods);
     role factory: Workshop<SEK, Bread>(wallet = cash, stock = goods);
@@ -127,14 +127,14 @@ actor Bakery
 actor Bank
 {
     param ceiling: Money<SEK>;
-    resource cash: Account<SEK> = account(opening = 30);
+    res cash: Account<SEK> = account(opening = 30);
     role loans: CreditDesk<SEK>(wallet = cash, ceiling = ceiling);
 }
 
 actor Government
 {
     param recipient: Account<SEK>;
-    resource cash: Account<SEK> = account(opening = 1);
+    res cash: Account<SEK> = account(opening = 1);
     role tax: Treasury(wallet = cash, recipient = recipient);
 }
 

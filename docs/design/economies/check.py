@@ -64,6 +64,7 @@ def main():
 
     for unit in (
         "model M { in actor: int; out process: int = actor; }",
+        "model M { in pop: int; out res: int = pop; }",
         "event Quote<T> { price: T; } mechanism Feed<T> { out event ticks: Quote<T>; }",
         "actor A { sample x: real = UniformOpen(0, 1) shared region; }",
         "mechanism M { on e: T { send x = e; } at 16:00 { next value = 2; } }",
@@ -71,7 +72,9 @@ def main():
         checker.require(checker.accepts("module m; " + unit)[0], unit)
 
     for unit in (
-        "scenario S { population traders: Trader; }",
+        "scenario S { pop traders: Trader; }",
+        "scenario S { population traders: Trader count 10; }",
+        "actor A { resource cash: Account<SEK> = account(opening = 50); }",
         "scenario S { link x: a.bid -> b.inbox delay 1; }",
         "actor A { sample x: real = UniformOpen(0, 1); }",
         "mechanism M { process p: Intensity(rate = r); }",
