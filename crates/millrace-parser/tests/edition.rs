@@ -201,5 +201,5 @@ fn every_syntax_production_recovers_after_a_rejected_edit() {
         assert_eq!(restored.tree.blocks(), valid.tree.blocks(), "{row}");
     }
 
-    assert_eq!(covered.len(), 87);
+    assert_eq!(covered.len(), 88);
 }

@@ -11,4 +11,5 @@ workspace = true
 [dependencies]
 serde = { workspace = true, features = ["rc"] }
 millrace-core.workspace = true
+millrace-rational.workspace = true
 smallvec = { version = "1.15", features = ["serde"] }

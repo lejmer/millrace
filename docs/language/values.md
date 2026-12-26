@@ -154,7 +154,7 @@ V4. A1–A5 define the array built-ins and their labels. S9 defines
 | `to_real(x)` | Integer or rational to correctly rounded binary64 of the same unit, where permitted by V1. |
 | `cartesian(x, y)` | Two rational or two real scalars to the corresponding complex domain. |
 | `real_part(z)`, `imag_part(z)` | Component of a complex value in its declared domain. |
-| `sqrt(x)` | Nonnegative real-domain scalar with even unit powers. Correctly rounded square root with halved powers. |
+| `sqrt(x)` | Nonnegative real-domain scalar. Correctly rounded square root with each unit power multiplied by `1/2` under Q1. |
 | `exp(x)` | Dimensionless real exponential, correctly rounded to binary64. |
 | `ln(x)` | Natural logarithm of a strictly positive dimensionless real. Return a dimensionless real. |
 | `cos(x)` | Cosine of a dimensionless real in radians. Return a dimensionless real. |

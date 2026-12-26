@@ -84,4 +84,5 @@ type-arg docs/language/examples/algebra.mr 19 real ;
 type-args docs/language/examples/algebra.mr 18 < ;
 unary docs/language/examples/algebra.mr 90 design ;
 unit-factor docs/language/examples/declarations.mr 113 MWh ;
+unit-power docs/language/examples/declarations.mr 123 2 ;
 unit-product docs/language/examples/declarations.mr 111 C ;

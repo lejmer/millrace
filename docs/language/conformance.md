@@ -20,7 +20,7 @@ referenced chapters for interacting rules, including S4–S5 on outcomes.
 | `program`, `path`, `module-import`, `selection`, `import`, `declaration`, `constant` | [L2–L5](source.md#l2-modules-and-external-names), V1, R1 |
 | `alias`, `nominal`, `opaque`, `invariants` | [L2](source.md#l2-modules-and-external-names), [T1–T3](types.md), Q2 |
 | `generics`, `generic`, `type-args`, `type-arg` | [T4](types.md#t4-generics), A1 |
-| `dimension`, `measure`, `quantity`, `unit-product`, `unit-factor` | [Q1–Q4](quantities.md) |
+| `dimension`, `measure`, `quantity`, `unit-product`, `unit-factor`, `unit-power` | [Q1–Q4](quantities.md) |
 | `axis` | [A1–A2](arrays.md) |
 | `type`, `signature-list`, `signature-item` | [V1](values.md#v1-type-formation), F1 |
 | `innovations`, `innovation` | [F6](functions.md#f6-innovation-bindings) |
@@ -165,6 +165,12 @@ base raised to a runtime exponent, adding a foot to a metre, or treating
 the conversion ratio as a dimensionless scalar. A unit expression
 `Metre / Foot * Foot` normalises to `Metre`. A currency per squared
 distance converts the currency scale exactly once.
+
+In [diffusion](examples/diffusion.mr), require `dw` to have unit
+`Year ^ (1 / 2)` and magnitude 0.75. Its product with `sigma` is
+dimensionless. Reject `sigma * dt` as a replacement for that product.
+Accept `Year ^ (2 / 4)` for the increment. Reject zero denominators,
+decimal powers and a negative sign on the denominator.
 
 ## Operators and shapes
 

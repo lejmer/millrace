@@ -12,10 +12,15 @@ or wrong-kind dimensions, recursive definitions and an unspecialised
 unit in a product.
 
 A scalar quantity has a domain and a finite map U from unit identities
-to nonzero integer powers. `D[U]` spells this type with an ordered
+to nonzero reduced rational powers. `D[U]` spells this type with an ordered
 scalar domain D. The empty map is dimensionless. `D[1]` equals D.
-Use integer exponent arithmetic without wraparound. Reject an exponent
-or intermediate normalised power outside signed 64-bit range.
+Write a signed integer or a parenthesised fraction with the sign on
+the numerator, as in `Year ^ (-1 / 2)`. Require a strictly positive
+denominator. Components of the written power and each reduced result
+must fit signed 64-bit integers. Reduce exactly before range checking
+arithmetic results. Zero reduces to 0/1. Reject overflow and division by
+zero. Decimal exponents and general expressions are invalid here.
+`A ^ 2 / B` still means `(A ^ 2) / B`.
 
 | Unit expression | Normal form |
 | --- | --- |
@@ -23,7 +28,7 @@ or intermediate normalised power outside signed 64-bit range.
 | `1` | Empty map |
 | `U * V` | Add corresponding exponents |
 | `U / V` | Subtract V's exponents from U's |
-| `U ^ n` | Multiply each exponent by the signed integer n |
+| `U ^ n` | Multiply each exponent by the exact power n |
 | `(U)` | Normalise the enclosed expression |
 
 Drop zero entries after each step. Powers bind first. Products and
@@ -70,6 +75,13 @@ A literal checked against unit map U is multiplied **once** by
 ```
 
 using exact arithmetic before V4 range checking or binary64 conversion.
+Sum the scale contributions as exact powers in canonical unit order.
+A nonzero literal requires a representable integer aggregate scale.
+For example, the square root of a unit at scale 2 has scale 1. Two
+factors at scale 1 raised to half powers together also have scale 1.
+A single half power at scale 1 would require multiplying by the
+irrational square root of ten. Reject a nonzero literal there, but
+allow zero and results computed from typed values.
 Negative exponents give reciprocal factors. Reject an inexact integer
 conversion. A zero magnitude remains zero even with a large scale.
 External numeric bindings are in storage units. Arithmetic, projection,
@@ -81,8 +93,9 @@ Addition, subtraction, equality, ordering and extrema require matching
 maps and the scalar rules of V3. Multiplication adds maps. Division
 subtracts them. The domain is determined independently by V3. A power
 of a dimensioned base requires a compile-time integer exponent and
-multiplies the map by that exponent. A square root requires even powers
-and halves every exponent. The same algebra applies to array components.
+multiplies the map by that exponent. A square root halves every exponent
+exactly, including odd or fractional powers. The same algebra applies
+to array components.
 No automatic rounding, lot conversion or conversion between named units
 is permitted. A typed conversion factor must supply the required ratio.
 

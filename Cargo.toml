@@ -32,6 +32,7 @@ members = [
     "crates/millrace-model-ir",
     "crates/millrace-native",
     "crates/millrace-numerics",
+    "crates/millrace-rational",
     "crates/millrace-optimizer",
     "crates/millrace-parser",
     "crates/millrace-protocol",
@@ -98,6 +99,7 @@ millrace-messages = { path = "crates/millrace-messages" }
 millrace-model = { path = "crates/millrace-model" }
 millrace-model-ir = { path = "crates/millrace-model-ir" }
 millrace-native = { path = "crates/millrace-native" }
+millrace-rational = { path = "crates/millrace-rational" }
 millrace-numerics = { path = "crates/millrace-numerics" }
 millrace-optimizer = { path = "crates/millrace-optimizer" }
 millrace-parser = { path = "crates/millrace-parser" }

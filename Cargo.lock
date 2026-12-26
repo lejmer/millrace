@@ -1166,8 +1166,8 @@ dependencies = [
 name = "millrace-numerics"
 version = "0.1.0"
 dependencies = [
+ "millrace-rational",
  "millrace-symbols",
- "num-bigint",
  "num-rational",
  "num-traits",
  "serde",
@@ -1215,6 +1215,16 @@ dependencies = [
  "millrace-symbols",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "millrace-rational"
+version = "0.1.0"
+dependencies = [
+ "num-bigint",
+ "num-rational",
+ "num-traits",
+ "serde",
 ]
 
 [[package]]
@@ -1300,6 +1310,7 @@ name = "millrace-symbols"
 version = "0.1.0"
 dependencies = [
  "millrace-core",
+ "millrace-rational",
  "serde",
  "smallvec",
 ]

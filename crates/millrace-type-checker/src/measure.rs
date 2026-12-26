@@ -58,7 +58,7 @@ pub fn scalar_result(op: &str, a: &Type, b: &Type) -> Option<Type> {
             } else {
                 d
             },
-            u.product(v, -1)?,
+            u.quotient(v, 1)?,
         ),
         "^" if v.0.is_empty() && u.0.is_empty() => (d, Measure::default()),
         _ => return None,
@@ -76,17 +76,35 @@ pub fn infer_unit(
 ) -> Option<millrace_symbols::Basis> {
     let &power = formal.0.get(unknown)?;
 
-    if !matches!(power, -1 | 1) {
-        return None;
+    // Subtract only known factors. This avoids allocating a residual map
+    // and never negates the unknown exponent, which can be i64::MIN.
+    let mut candidate = None;
+
+    for (basis, &expected) in formal.0.iter() {
+        if basis == unknown {
+            continue;
+        }
+
+        let found = actual.0.get(basis).copied().unwrap_or_else(|| 0.into());
+
+        if found != expected {
+            if candidate.is_some() || found.checked_sub(expected).ok()? != power {
+                return None;
+            }
+
+            candidate = Some(basis);
+        }
     }
 
-    let residual = actual.product(formal, -1)?;
+    for (basis, &found) in actual.0.iter() {
+        if !formal.0.contains_key(basis) {
+            if candidate.is_some() || found != power {
+                return None;
+            }
 
-    if residual.0.len() != 2 {
-        return None;
+            candidate = Some(basis);
+        }
     }
 
-    let (basis, &exponent) = residual.0.iter().find(|(b, _)| *b != unknown)?;
-
-    (basis.dimension == unknown.dimension && exponent == power).then(|| basis.clone())
+    candidate.filter(|b| b.dimension == unknown.dimension).cloned()
 }

@@ -1,7 +1,7 @@
 //! Public values are independent of VM layout, array strides and Rust Debug.
 use millrace::{Data, Rational};
 use millrace_numerics::{Array, Number, Shape};
-use millrace_symbols::{Axis, Domain, Type};
+use millrace_symbols::{Axis, Domain, Type, UnitPower};
 use serde::{Serialize, Serializer, ser::SerializeMap};
 use serde_json::{Value, json};
 
@@ -9,6 +9,13 @@ fn axis(a: &Axis) -> Value {
     match a {
         Axis::Labels(labels) => Value::Array(labels.iter().map(|b| json!(&*b.identity)).collect()),
         _ => json!(a.size()),
+    }
+}
+
+fn exponent(p: UnitPower) -> Value {
+    match p.as_integer() {
+        Some(n) => json!(n),
+        None => json!({"numerator":p.numerator(), "denominator":p.denominator()}),
     }
 }
 
@@ -29,12 +36,12 @@ pub fn ty(t: &Type) -> Value {
                 .iter()
                 .map(|(b, p)| {
                     json!({
-                        "unit":&*b.identity,"dimension":&*b.dimension,"power":p,"scale":b.scale
+                        "unit":&*b.identity,"dimension":&*b.dimension,"power":exponent(*p),"scale":b.scale
                     })
                 })
                 .collect();
 
-            json!({"domain":domain,"basis":basis,"scale":measure.scale()})
+            json!({"domain":domain,"basis":basis,"scale":measure.scale_power().map(exponent)})
         }
         Type::Vector(t, n, row) => json!({"domain":"vector","element":ty(t),"axis":axis(n),"row":row}),
         Type::Matrix(t, m, n) => json!({"domain":"matrix","element":ty(t),"rows":axis(m),"columns":axis(n)}),

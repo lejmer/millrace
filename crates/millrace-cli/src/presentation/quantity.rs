@@ -84,24 +84,24 @@ pub(crate) fn unit(locale: Locale, measure: &Measure, one: bool) -> String {
     const SHARES: &str = "std.finance.Instrument";
     const LOTS: &str = "std.finance.LotCount";
 
-    let mut factors = measure.0.iter();
+    let mut factors = measure.0.iter().map(|(basis, p)| (basis, p.as_integer()));
 
     match (factors.next(), factors.next()) {
-        (Some((basis, 1)), None) if &*basis.dimension == SHARES => {
+        (Some((basis, Some(1))), None) if &*basis.dimension == SHARES => {
             return locale.label(if one {
                 Label::Share
             } else {
                 Label::Shares
             });
         }
-        (Some((basis, 1)), None) if &*basis.dimension == LOTS => {
+        (Some((basis, Some(1))), None) if &*basis.dimension == LOTS => {
             return locale.label(if one {
                 Label::Lot
             } else {
                 Label::Lots
             });
         }
-        (Some((a, 1)), Some((b, -1))) | (Some((b, -1)), Some((a, 1)))
+        (Some((a, Some(1))), Some((b, Some(-1)))) | (Some((b, Some(-1))), Some((a, Some(1))))
             if measure.0.len() == 2 && &*a.dimension == SHARES && &*b.dimension == LOTS =>
         {
             return locale.label(if one {
@@ -123,13 +123,17 @@ pub(crate) fn unit(locale: Locale, measure: &Measure, one: bool) -> String {
             basis.identity.rsplit('.').next().unwrap()
         };
 
-        let part = if power.unsigned_abs() == 1 {
+        let magnitude = power.numerator().unsigned_abs();
+
+        let part = if power.denominator() != 1 {
+            format!("{name}^({magnitude}/{})", power.denominator())
+        } else if magnitude == 1 {
             name.to_string()
         } else {
-            format!("{name}^{}", power.unsigned_abs())
+            format!("{name}^{magnitude}")
         };
 
-        if *power > 0 {
+        if power.numerator() > 0 {
             top.push(part)
         } else {
             bottom.push(part)
@@ -164,7 +168,12 @@ pub(crate) fn number(n: i128, d: i128, ty: Option<&Type>, locale: Locale) -> Str
     };
 
     let Some(scale) = m.scale() else {
-        return format!("{} {}", decimal(n, d, 0), locale.label(Label::Storage));
+        return format!(
+            "{} {} ({})",
+            decimal(n, d, 0),
+            locale.label(Label::Storage),
+            unit(locale, m, false)
+        );
     };
 
     let value = decimal(n, d, scale);
