@@ -187,7 +187,7 @@ impl<'a> Run<'a> {
     }
 
     pub fn pending(&self) -> usize {
-        self.queue.pending().count()
+        self.queue.pending().len()
     }
 
     pub fn plan(&self) -> &DynamicPlan {

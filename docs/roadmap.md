@@ -4,7 +4,7 @@
 [Language design](design/syntax.md) · [Framework axioms](design/axioms.md) ·
 [Performance](design/performance.md)
 
-**Next work — M10.1.** M1–M9 have exit demonstrations.
+**Next work — UX1.1.** M1–M10 have exit demonstrations.
 [Edition 1](language/README.md) defines the language target. Use the
 [milestone register](implementation.md#milestones) and reviews for the
 implemented scope, reproduction commands and outstanding limits.
@@ -196,6 +196,9 @@ a working native alternative. It does not prescribe every possible target.
 [Release measurements](benchmarks/m9.md) · [Exit commands](implementation.md#m9-implementation-log)
 
 ## M10. Simulation host, tooling and visual authoring
+
+[Implementation](implementation.md#m10-implementation-log) · [Host protocol](design/host.md) ·
+[Architecture review](reviews/m10.md) · [Measurements](benchmarks/m10.md)
 
 **Exit demonstration.** A non-Rust client can inspect, control and explain a
 headless run, disconnect, resume and edit the model through the same public

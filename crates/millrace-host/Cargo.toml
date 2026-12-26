@@ -1,0 +1,29 @@
+[package]
+name = "millrace-host"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+getrandom = "0.4"
+millrace = { path = "../millrace" }
+millrace-diagnostics.workspace = true
+millrace-frontend.workspace = true
+millrace-messages.workspace = true
+millrace-protocol.workspace = true
+millrace-source.workspace = true
+millrace-vm.workspace = true
+serde_json = { version = "1", features = ["arbitrary_precision"] }
+sha2.workspace = true
+
+[dev-dependencies]
+tempfile = "3.27"
+stats_alloc = "0.1.10"
+
+[[bench]]
+name = "observation"
+harness = false

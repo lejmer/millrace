@@ -23,6 +23,7 @@ members = [
     "crates/millrace-expression-evaluator",
     "crates/millrace-expression-ir",
     "crates/millrace-frontend",
+    "crates/millrace-host",
     "crates/millrace-hypotheses",
     "crates/millrace-lowering",
     "crates/millrace-lsp",
@@ -82,6 +83,7 @@ millrace-experiments = { path = "crates/millrace-experiments" }
 millrace-expression-evaluator = { path = "crates/millrace-expression-evaluator" }
 millrace-expression-ir = { path = "crates/millrace-expression-ir" }
 millrace-frontend = { path = "crates/millrace-frontend" }
+millrace-host = { path = "crates/millrace-host" }
 millrace-hypotheses = { path = "crates/millrace-hypotheses" }
 millrace-lowering = { path = "crates/millrace-lowering" }
 millrace-messages = { path = "crates/millrace-messages" }

@@ -116,6 +116,29 @@ try:
         send("textDocument/completion", dict(**local_doc, position=position), 21)
         labels = {item["label"] for item in receive()["result"]}
         assert labels & {"acc", "part", "i"} == expected, labels
+    send("millrace/openHost", {}, 30)
+    hello = receive()["result"]
+    auth = {k: hello[k] for k in ("v", "session", "key")}
+
+    def host(op, **args):
+        send("millrace/host", dict(**auth, command=dict(op=op, **args)), 31)
+        return receive()["result"]["ok"]
+
+    text = Path("docs/language/examples/rebalancing.mr").read_text(encoding="utf-8")
+    host("build", base=0, files=[dict(uri="file:///fund.mr", text=text)])
+    assert host("study", revision=1, name="LotSizeEffect", steps=128)["cases"]
+    guard = next(e for e in host("inspect", revision=1)["elements"]
+                 if e["id"].endswith("/definition/buy_lots"))
+    updated = guard["text"].replace("if venue_open", "if !venue_open")
+    host("edit", base=1, element=guard["id"], text=updated)
+    for rev, declaration in [(2, updated), (1, guard["text"])]:
+        historical = host("source", revision=rev, file=0)["text"]
+        assert declaration in historical
+        line = guard["site"]["range"]["start"]["line"]
+        character = historical.splitlines()[line].index("whole_lots")
+        found = host("locate", revision=rev, file=0, line=line, character=character)
+        assert found["use"]["version"] == found["definition"]["version"] == rev
+        assert found["definition"]["range"]["start"]["line"] == line - 1
     send("shutdown", {}, 6)
     assert receive()["result"] is None
     send("exit", {})

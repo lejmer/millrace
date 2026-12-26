@@ -1,0 +1,112 @@
+//! Revision-local navigation. Use binding links, never textual name searches.
+use crate::Workspace;
+use millrace_source::{Encoding::Utf16, Position, SourceSpan};
+use millrace_syntax::{Kind as K, SyntaxNode};
+
+pub struct Element {
+    pub id: String,
+    pub parent: String,
+    pub name: String,
+    pub role: &'static str,
+    pub span: SourceSpan,
+    pub label: SourceSpan,
+    pub ty: Option<SourceSpan>,
+    pub dependencies: Vec<SourceSpan>,
+}
+
+fn role(kind: K) -> Option<&'static str> {
+    Some(match kind {
+        K::Model => "model",
+        K::Mechanism => "mechanism",
+        K::Event => "event",
+        K::Alias => "alias",
+        K::Nominal => "type",
+        K::Opaque => "opaque",
+        K::Dimension => "dimension",
+        K::Quantity => "quantity",
+        K::Axis => "axis",
+        K::Unit => "unit",
+        K::Scenario => "scenario",
+        K::Experiment => "experiment",
+        K::Query => "query",
+        K::Hypothesis => "hypothesis",
+        K::Input => "input",
+        K::ParameterPort => "parameter",
+        K::Observation => "observation",
+        K::Output => "output",
+        K::Definition => "definition",
+        K::Premise => "premise",
+        K::State => "state",
+        K::Trigger => "trigger",
+        K::Driver => "driver",
+        K::Instance => "instance",
+        K::Field => "field",
+        K::Function => "function",
+        K::Predicate => "predicate",
+        K::Constant => "constant",
+        _ => return None,
+    })
+}
+
+impl Workspace {
+    pub fn locate(&self, file: u32, position: Position) -> Option<(SourceSpan, SourceSpan)> {
+        let source = self.source(file)?;
+        let at = source.offset(position, Utf16)?;
+        let parsed = self.parse(file, &|| false).ok()??;
+        let site = parsed.tree.token_at(at)?.span();
+        let target = self.index(&|| false).ok()?.definition(site)?;
+
+        Some((site, target))
+    }
+
+    pub fn elements(&self) -> Vec<Element> {
+        let index = self.index(&|| false).unwrap();
+
+        let element = |parent: &str, node: SyntaxNode<'_>| {
+            let name = node.name()?;
+            let kind = role(node.kind())?;
+            let id = format!("{parent}/{kind}/{}", name.text());
+
+            // Containers do not own the references of nested declarations.
+            let dependencies = node
+                .parts()
+                .filter(|n| role(n.kind()).is_none())
+                .flat_map(|n| n.significant())
+                .filter_map(|t| index.definition(t.span()))
+                .filter(|s| *s != name.span())
+                .collect();
+
+            Some(Element {
+                id,
+                parent: parent.into(),
+                name: name.text().into(),
+                role: kind,
+                label: name.span(),
+                span: node.significant_span(),
+                ty: node.child(K::Type).map(|t| t.significant_span()),
+                dependencies,
+            })
+        };
+
+        let mut elements = vec![];
+
+        for (file, _) in self.files().filter(|(i, _)| *i != u32::MAX) {
+            let Some(module) = index.module_for(file) else {
+                continue;
+            };
+
+            let Some(tree) = index.tree(module) else {
+                continue;
+            };
+
+            for node in tree.roots().flat_map(|root| root.parts()) {
+                if let Some(container) = element(module, node) {
+                    elements.extend(node.parts().filter_map(|n| element(&container.id, n)));
+                    elements.push(container);
+                }
+            }
+        }
+
+        elements
+    }
+}

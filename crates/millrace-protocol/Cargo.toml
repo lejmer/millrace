@@ -9,6 +9,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+serde.workspace = true
+serde_json = { version = "1", features = ["raw_value"] }
 millrace-assumption-ir.workspace = true
 millrace-backend.workspace = true
 millrace-core.workspace = true

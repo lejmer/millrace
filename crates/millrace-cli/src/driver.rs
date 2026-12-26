@@ -44,6 +44,10 @@ pub fn execute(w: &mut Workspace, command: Command, out: &mut impl Write) -> Res
     let mut reports = vec![];
 
     match command {
+        Command::Host { store, audit_bytes, lag } => {
+            millrace_host::serve(store.as_deref(), audit_bytes, lag, std::io::stdin().lock(), &mut *out)?
+        }
+        cmd @ Command::Compare { .. } => compare::execute(cmd, out)?,
         cmd @ Command::Research { .. } => research::execute(w, cmd, out)?,
         cmd @ Command::Simulate { .. } => simulation::execute(w, cmd, out)?,
         cmd @ Command::Study { .. } => reports.extend(supports::execute(w, cmd, out)?),
@@ -216,6 +220,7 @@ fn entry(w: &Workspace) -> String {
     index.module_for(0).expect("entry module indexed").to_owned()
 }
 
+mod compare;
 mod research;
 mod simulation;
 mod supports;

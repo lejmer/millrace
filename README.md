@@ -150,6 +150,24 @@ uneven workloads, resident workers and durable publication. The
 [release measurements](docs/benchmarks/m9.md) and [review follow-up](docs/benchmarks/m9-followup.md)
 compare throughput, memory use and transfer size.
 
+## Inspect a run and edit the model
+
+Build the release CLI as above. With Python 3 and Tk, launch the
+[study editor](clients/python/studio.py) from the workspace root.
+
+```sh
+python clients/python/studio.py
+```
+
+Choose **Run & compare**, select record 8 and click **Explain selected
+record**. Change the `buy_lots` definition to use `if !venue_open`, apply
+the edit and run again. Record 7 shows where the proposed purchase
+changes. Playback speed affects the display only.
+
+The [host guide](docs/design/host.md) covers the Python and Rust clients,
+`millrace host`, `millrace compare`, participant permissions, persistent
+recovery and the editor protocol.
+
 ## Documentation
 
 - [Language guide](docs/design/syntax.md) and [example programs](docs/language/examples)

@@ -1,6 +1,7 @@
 //! Versioned projections of committed decisions. No transport or VM dependency.
 mod comparison;
 mod decision;
+pub mod host;
 mod json;
 mod projection;
 mod research;

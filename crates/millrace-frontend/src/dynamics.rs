@@ -180,6 +180,19 @@ pub fn diagnostic(site: SourceSpan, f: millrace::dynamics::Failure, running: boo
 }
 
 impl Workspace {
+    /// Reconstruct the authored layout only for a debugger requesting a call.
+    pub fn activation_ports(
+        &self,
+        module: &str,
+        declaration: &str,
+    ) -> Option<Vec<millrace_model_ir::dynamics::BoundaryIr>> {
+        let index = self.index(&|| false).ok()?;
+        let id = index.resolve(module, declaration)?;
+        let node = index.node(&id)?;
+
+        Some(bind_activation(&index, id, node).ok()?.boundaries)
+    }
+
     pub fn simulation(&self, module: &str, mut job: Job, site: SourceSpan) -> Result<Simulation, Issue> {
         let index = self.index(&|| false).unwrap();
         let err = |f| Issue::new(site, E::Dynamics(f, false));

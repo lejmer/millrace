@@ -35,7 +35,7 @@ impl Queue {
         Ok(this)
     }
 
-    pub fn pending(&self) -> impl Iterator<Item = &Delivery> {
+    pub fn pending(&self) -> impl ExactSizeIterator<Item = &Delivery> {
         self.events.values()
     }
 

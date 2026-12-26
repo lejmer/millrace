@@ -963,6 +963,14 @@ independently of Rust object layout. JSON or Protocol Buffers for control,
 Arrow IPC for bulk data and Parquet for historical results are candidates.
 No encoding or transport is mandated by this contract.
 
+[Host v1](host.md) implements a private command pipe and an embedded
+editor endpoint. The host checks grants, pins immutable revisions and
+records accepted changes. It delegates every economic transition to the
+runtime. A worker per active revision shares prepared VM code and
+scratch across serial commands. Viewers request snapshots or pages of
+already committed history. The [review](../reviews/m10.md) defines the
+trust and resource boundaries for this implementation.
+
 ### Inspecting a committed decision
 
 [Result v1](results.md) borrows the latest committed columns and the
@@ -1058,14 +1066,15 @@ under `crates/` may depend on them.
 | `millrace-stochastic` | [Addressed realisations, path refinement, law and integration compatibility and custom process contracts](dynamics.md) |
 | `millrace-expression-evaluator` | Pure, demand-driven evaluation of a plan for one set of bindings, including realised dependencies |
 | `millrace-experiments` | Single-decision design checks, dependency and cancellation warnings, paired runs, recorded trials and proof applicability. Streaming stochastic comparisons with paired and independent interventions. Resolution comparisons, distribution bounds and first trace differences. Bounded multi-arm plan sharing, sampled divergences, vintage joins and holdout scoring for independent decisions or blocks. |
-| `millrace-protocol` | Versioned result views, decision explanations, reusable comparison scratch, session-bound research envelopes and versioned JSON export. Future observations and commands. |
+| `millrace-protocol` | Versioned result views, decision explanations, reusable comparison scratch, session-bound research envelopes and versioned JSON export. Host v1 frames, typed commands and Rust client. |
+| `millrace-host` | External sessions, authority, transport and control through the versioned protocol |
 | `millrace` | Public Rust API, assembly, examples and integration tests |
 | `millrace-base` | Read-only cancellation and persistent paged directories. No economic IDs, filesystem or language dependencies. |
 | `millrace-messages` | [Fluent catalogues](diagnostics.md), locale selection and typed rendering for Rust, CLI and editor clients. Client adapters own layout and protocol fields. |
 | `millrace-syntax` | Lossless immutable green nodes and tokens, trivia, recovery structures and lazy typed red views |
 | `millrace-parser` | On-demand lexer, cursor, recursive descent, recovery and incremental reparsing |
 | `millrace-frontend` | Text query storage, parser and binder orchestration, source projection, study generation and formatting shared by CLI and editor. Research manifest binding and generated-source replay |
-| `millrace-lsp` | Language Server Protocol adapter, document revisions, editor requests, cancellation and publication of current results |
+| `millrace-lsp` | Language Server Protocol adapter, document revisions, editor requests, cancellation and publication of current results. Embedded host for pinned studies and historical navigation |
 | `millrace-binder` | Collect source declarations, resolve names and imports into the scope tables owned by `millrace-symbols` and lower to semantic IR. Keep syntax ordinals and occurrence mappings here. |
 | `millrace-optimizer` | Plan-bound affine proposals, bounded exact simplification, demand liveness, common work, origin maps and dependency-checked reuse of constant facts across revisions. Semantic validation independently derives the relation against the original selection. |
 | `millrace-cli` | Clap command schema, input and output adapters, codespan-reporting and JSON Lines diagnostics. Select and prepare models through the public Rust API |
@@ -1095,7 +1104,6 @@ consumer or dependency constraint before splitting another crate.
 | Crate | Responsibility |
 | --- | --- |
 | `millrace-codegen` | Code generation work demonstrated to be common to backends |
-| `millrace-host` | External sessions, authority, transport and control through the versioned protocol |
 
 ### Edition 1 types and linear algebra
 

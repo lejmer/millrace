@@ -34,6 +34,28 @@ pub enum Colour {
 
 #[derive(Subcommand)]
 pub enum Command {
+    /// Serve one private Host v1 JSON Lines pipe. Keep the bootstrap response secret.
+    Host {
+        /// Exclusive replay journal for durable sessions.
+        #[arg(long)]
+        store: Option<PathBuf>,
+        #[arg(long,default_value_t=64<<20)]
+        audit_bytes: usize,
+        /// Maximum unconsumed evidence records per reader before resync.
+        #[arg(long, default_value_t = 256)]
+        lag: usize,
+    },
+    /// Compare a named study in two standalone modules through Host v1.
+    Compare {
+        left: PathBuf,
+        right: PathBuf,
+        name: String,
+        #[arg(long, default_value = "1024")]
+        steps: std::num::NonZeroUsize,
+        /// Publish the versioned report exclusively instead of writing to stdout.
+        #[arg(long)]
+        export: Option<PathBuf>,
+    },
     /// Discover a threshold, replay its hypotheses and evaluate a pinned vintage.
     Research {
         #[command(flatten)]

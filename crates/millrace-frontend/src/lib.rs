@@ -15,6 +15,7 @@ pub use procedure::{CheckedModule, Evaluation, Procedures, warnings};
 pub use snapshot::BoundStudy;
 
 mod generate;
+pub mod navigation;
 
 pub use generate::{Generated, Origin};
 
