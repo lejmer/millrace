@@ -8,7 +8,7 @@ of that assumption.
 
 ## Reproduce the study
 
-Run the [CLI example](../../README.md#discover-and-test-a-prediction).
+Run the [credit desk example](../../examples/README.md#discover-and-test-a-prediction).
 Keep the original module, the [JSON job](../../examples/research/credit.json),
 the returned report and the exact Millrace revision together. The emitted
 file reproduces the model claims. Replaying the empirical comparison also
