@@ -38,6 +38,8 @@ members = [
     "crates/millrace-runtime",
     "crates/millrace-source",
     "crates/millrace-stochastic",
+    "crates/millrace-results",
+    "crates/millrace-export",
     "crates/millrace-storage",
     "crates/millrace-symbolic-analysis",
     "crates/millrace-symbols",
@@ -58,6 +60,7 @@ rust-version = "1.100"
 publish = false
 
 [workspace.dependencies]
+millrace-results = { path = "crates/millrace-results" }
 millrace-stochastic = { path = "crates/millrace-stochastic" }
 serde = { version = "1", features = ["derive"] }
 bincode = "1.3"

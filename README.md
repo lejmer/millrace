@@ -164,6 +164,8 @@ the check one batch later brings the shortfall back to zero. See
 [dynamic runs](docs/design/dynamics.md) for checkpoints, stochastic
 processes and the distinction between posting and disclosure.
 
+See the [dataset contract and implementation status](docs/design/datasets.md) for tabular results.
+
 ### Follow ten years of wages and spending
 
 A [firm and household](docs/language/examples/turns.mr) pay each other

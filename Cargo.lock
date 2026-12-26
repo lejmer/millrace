@@ -731,6 +731,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "millrace-export"
+version = "0.1.0"
+dependencies = [
+ "millrace-results",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "millrace-expression-evaluator"
 version = "0.1.0"
 dependencies = [
@@ -969,6 +978,13 @@ dependencies = [
  "millrace-symbols",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "millrace-results"
+version = "0.1.0"
+dependencies = [
+ "serde",
 ]
 
 [[package]]
