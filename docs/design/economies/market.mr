@@ -104,23 +104,23 @@ actor Client
     sample risk: rational = Pick(low = 0.01, high = 0.03, probability = 0.4) independent;
     sample capital: Money<SEK> = Pick(low = 5_000, high = 25_000, probability = 0.2) independent;
 
-    resource cash: Account<SEK> = account(opening = capital);
-    resource shares: Holding = position_in(cash, opening = 50);
+    res cash: Account<SEK> = account(opening = capital);
+    res shares: Holding = position_in(cash, opening = 50);
     role trade: Investor(position = shares, risk = risk, activity = activity);
 }
 
 actor LiquidityProvider
 {
-    resource cash: Account<SEK> = account(opening = 5_000_000);
-    resource book: Holding = position_in(cash, opening = 10_000);
+    res cash: Account<SEK> = account(opening = 5_000_000);
+    res book: Holding = position_in(cash, opening = 10_000);
 
     role maker: Dealer(position = book, desired_holding = 10_000);
 }
 
 actor Institution
 {
-    resource cash: Account<SEK> = account(opening = 100_000);
-    resource fund: Holding = position_in(cash, opening = 0);
+    res cash: Account<SEK> = account(opening = 100_000);
+    res fund: Holding = position_in(cash, opening = 0);
 
     role manager: Rebalance(position = fund, desired_holding = 500);
     role tactical: Investor(position = fund, risk = 0.01, activity = 0.1);
@@ -133,7 +133,7 @@ actor Exchange
 
 scenario StockMarket
 {
-    population clients: Client count 100_000;
+    pop clients: Client count 100_000;
     actor desk: LiquidityProvider;
     actor pool: Institution;
     actor exchange: Exchange;

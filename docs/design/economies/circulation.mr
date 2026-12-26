@@ -38,7 +38,7 @@ actor Participant
     param regular: Money<SEK>;
     param reduced: Money<SEK> = 1;
 
-    resource cash: Account<SEK> = account(opening = opening);
+    res cash: Account<SEK> = account(opening = opening);
     role pay: Payer(wallet = cash, regular = regular, reduced = reduced);
 }
 

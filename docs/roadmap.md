@@ -4,8 +4,8 @@
 [Language design](design/syntax.md) · [Framework axioms](design/axioms.md) ·
 [Performance](design/performance.md)
 
-**Next work — review the [M10.5 design](design/economies/README.md)
-before M10.5a1.** M1–M10 have exit demonstrations. UX1.5 exposed
+**Next work — [M10.5a1](design/economies/README.md#implementation-sequence).**
+M1–M10 have exit demonstrations. UX1.5 exposed
 an [integration gap](reviews/sustained.md). Complete sustained economic
 simulation before continuing with UX1.6.
 [Edition 1](language/README.md) defines the language target. Use the
@@ -217,7 +217,7 @@ contracts. A run with no client produces the same economic history.
 ## M10.5. Sustained economic simulation
 
 [Gap analysis](reviews/sustained.md) · [Executable controls](benchmarks/circulation.md) ·
-[Language and IR proposal](design/economies/README.md) ·
+[Accepted language and IR design](design/economies/README.md) ·
 [Implementation status](implementation.md#m105-sustained-economic-simulation)
 
 **Exit demonstration 1 — production and credit.** From a clean checkout, a researcher writes,
@@ -251,7 +251,7 @@ distributional evidence separate from exact replay.
 
 | Step | Deliverable | Acceptance |
 | --- | --- | --- |
-| Design before M10.5a | [Proposed syntax, semantics, service contracts and IR](design/economies/README.md) with three draft programs. | Check the EBNF overlay, review both workloads and validate the hand calculations before promoting syntax. |
+| Design before M10.5a | [Accepted syntax, semantics, service contracts and IR](design/economies/README.md) with three draft programs. | Check the EBNF overlay, review both workloads and validate the hand calculations before promoting syntax. |
 | M10.5a | Named, typed composition of participants, accounts, connections and policies. Specify the source and configuration boundary, semantics and EBNF. Lower to the shared plan and retain use sites. | Reproduce both [cash paths](benchmarks/circulation.md) and the refusal case without authored slot indices. Remap declarations and reject inaccessible reads, invalid grants, wrong recipients and units. |
 | M10.5b | Elapsed and civil recurrence, causal responses, feedback and integration with process crossings. Keep the runtime in charge of time. | Run with a bounded regular schedule, leap days, clock gaps and folds, cancellation, simultaneous events and zero-delay cycles. Compare explicit short calendars. Restore with an occurrence pending. |
 | M10.5c | Separate working state, restart state and durable evidence. Preserve references to archived trades and complete replay inputs. | At fixed outstanding exposure, measure growth with completed trades, including the [market control](benchmarks/circulation.md). Compare full and bounded evidence, fail an archive write and recover without losing or duplicating a transaction. |

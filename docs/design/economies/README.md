@@ -1,7 +1,7 @@
 # M10.5 design · Writing an economy
 
-**Proposal for review before M10.5a.** These programs use proposed
-syntax and library interfaces. They are grammar-checked design examples.
+**Design accepted for M10.5.** The examples use `pop` for populations
+and `res` for owned resources. They are grammar-checked design examples.
 The current compiler cannot execute them. The [Edition 1 specification](../../language/README.md)
 and [runnable cash control](../../../examples/dynamics/circulation.mr) remain
 unchanged.

@@ -180,9 +180,9 @@ The second run ends with SEK 9 at the firm, SEK 1 at the household and
 one wage pending. The [paired experiment](docs/benchmarks/circulation.md)
 shows how changing household spending can lower the firm's next wage.
 The [review](docs/reviews/sustained.md) identifies the remaining gaps.
-The [proposed language and IR design](docs/design/economies/README.md)
+The [M10.5 language and IR design](docs/design/economies/README.md)
 includes draft programs for a production economy and stock market.
-Those drafts require language extensions and are currently for review.
+Those drafts require language extensions planned for M10.5.
 
 For large simulations, see the [dynamic plan guide](docs/design/hardening.md)
 for stable keys, settlement after grant expiry, bounded observation
