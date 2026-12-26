@@ -14,6 +14,7 @@ use std::thread;
 type Job = Box<dyn FnOnce() -> io::Result<()> + Send>;
 
 pub struct Server {
+    host: Option<millrace_host::Host>,
     workspace: Workspace,
     ids: BTreeMap<String, u32>,
     next: u32,
@@ -37,6 +38,7 @@ impl Default for Server {
         });
 
         Self {
+            host: None,
             workspace: Workspace::standard(),
             ids: BTreeMap::new(),
             next: 0,
@@ -206,6 +208,19 @@ impl Server {
         }
 
         match method {
+            "millrace/openHost" if !id.is_null() && self.host.is_none() => {
+                let (host, hello) = millrace_host::Host::open(None, 64 << 20, 256)?;
+
+                self.host = Some(host);
+                answer(id, hello)?;
+            }
+            "millrace/host" if !id.is_null() => {
+                if let Some(host) = &mut self.host {
+                    answer(id, host.request(&serde_json::to_vec(p)?))?;
+                } else {
+                    error(id, -32600, "Host is closed")?;
+                }
+            }
             "initialize" => {
                 self.locale = Locale::select(p["locale"].as_str().unwrap_or(""));
 
@@ -215,6 +230,7 @@ impl Server {
                         "capabilities": {
                             "textDocumentSync": { "openClose": true, "change": 2 },
                             "positionEncoding": "utf-16",
+                            "experimental":{"millraceHost":1},
                             "definitionProvider": true,
                             "completionProvider": {},
                             "documentSymbolProvider": true,

@@ -1,6 +1,6 @@
 # Millrace implementation plan
 
-**Active phase — full implementation.** M1–M9 exit demonstrations pass.
+**Active phase — full implementation.** M1–M10 exit demonstrations pass.
 The [M4 review](reviews/m4.md) records the verified compiler scope,
 limitations and owners. [Edition 1](language/README.md) remains the
 normative language target. The [M5 review](reviews/m5.md) covers dynamic
@@ -8,7 +8,7 @@ runs. The [M6 review](reviews/m6.md) covers markets, contracts and
 accounting. The [M6.5 review](reviews/m65.md) closes the work before
 composition. The [M7 review](reviews/m7.md) covers interconnected
 economies and resolution changes. The [M8 review](reviews/m8.md) covers
-discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. M10 is next.
+discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. The [M10 review](reviews/m10.md) assesses the simulation host and clients. UX1 is next.
 Use the [coverage matrix](design/frontend-coverage.md) and
 [frontend plan](design/frontend.md) to compare concrete layouts, work
 and memory costs before choosing implementations.
@@ -31,13 +31,40 @@ both when scope changes. Retain the prototype results as regression controls.
 | [M7](roadmap.md#m7-interconnected-economies-and-resolution) | M6.5 | Exit demonstration complete | Compose an evolving economy, substitute mechanisms and migrate live state |
 | [M8](roadmap.md#m8-research-inference-and-hypothesis-discovery) | M4–M7 | Exit demonstration complete | Generate, derive, falsify and empirically test claims with inspectable evidence |
 | [M9](roadmap.md#m9-optimisation-parallelism-and-native-execution) | M4–M7 | Exit demonstration complete | Preserve economics across optimised plans, parallel workers, native kernels and distributed execution |
-| [M10](roadmap.md#m10-simulation-host-tooling-and-visual-authoring) | M7, M8 | Planned | Author and control the same studies through the CLI, host, non-Rust clients and visual editor |
+| [M10](roadmap.md#m10-simulation-host-tooling-and-visual-authoring) | M7, M8 | Exit demonstration complete | Author and control the same studies through the CLI, host, non-Rust clients and visual editor |
 | [UX1](roadmap.md#ux1-toolchain-experience-and-output) | M8, M9, M10 | Planned | Iterate on the toolchain experience and output across clients |
 | [M11](roadmap.md#m11-integrated-release) | M8, M9, M10, UX1 | Planned | Install, exchange, migrate and reproduce complete research programs across supported environments |
 
 These are delivery dependencies. Work on independent foundations can
 start earlier. In particular P01–P09 apply throughout, and M4 establishes
 the portable optimisation boundary before scaling it in M9.
+
+### M10 implementation log
+
+The [host guide](design/host.md), [review](reviews/m10.md) and
+[release controls](benchmarks/m10.md) cover the private simulation host.
+No Edition 1 syntax or economic semantics changed.
+
+| Step | Evidence |
+| --- | --- |
+| M10.1 | Owner, scoped research and participant grants. Reject session swaps, omitted scope, stale edits, cross-run access and revoked cursors. Replay the fund order against the original inputs and named premises. |
+| M10.2 | Snapshot, successor, gap, resync, pause, two step units, cooperative resume, checkpoint branches and scheduled topology edits. Restart with pending work. Compare all 40 fund records, market events and final evidence to the direct CLI. Refuse exhausted audit, damaged journals and a concurrent writer. |
+| M10.3 | Separate Rust and Python clients, CLI comparison and export. Exercise all four diagnostic outcomes. Resolve use and definition in both historical and edited LSP snapshots. |
+| M10.4 | Round-trip Rust ScenarioIr, source and generated studies. Regroup the visual graph, change the venue guard, verify the first divergent proposal at index 7 and inspect the original order at index 8. Rebuild and evaluate a discovered credit hypothesis. |
+
+Run from the root with Python 3 and Tk. The two graphical checks use
+withdrawn windows. The host benchmark compares all final image digests.
+
+```sh
+cargo test --locked --workspace
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo build --locked --release -p millrace-cli -p millrace-lsp
+python -B clients/python/acceptance.py
+python -B clients/python/studio.py --smoke
+python -B clients/python/studio.py --source examples/research/credit.mr --research examples/research/credit.json --smoke
+python -B crates/millrace-lsp/tests/editor.py
+cargo bench --locked -p millrace-host --bench observation
+```
 
 ### M9 implementation log
 

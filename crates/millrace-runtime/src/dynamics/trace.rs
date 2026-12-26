@@ -94,10 +94,21 @@ impl<'a> Trace<'a> {
     }
 
     pub fn iter(self) -> impl ExactSizeIterator<Item = Record> + 'a {
-        let mut i = 0;
+        self.from_index(0)
+    }
 
-        self.0.outcomes.iter().enumerate().map(move |(j, &outcome)| {
-            if self.0.spans[i].end == j {
+    /// Seek directly to a page of evidence, even late in a long run.
+    pub fn from_index(self, offset: usize) -> impl ExactSizeIterator<Item = Record> + 'a {
+        let offset = offset.min(self.len());
+
+        let mut i = if offset == 0 {
+            0
+        } else {
+            self.0.spans.partition_point(|s| s.end <= offset)
+        };
+
+        self.0.outcomes[offset..].iter().enumerate().map(move |(j, &outcome)| {
+            if self.0.spans[i].end == offset + j {
                 i += 1
             }
 

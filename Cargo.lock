@@ -596,9 +596,11 @@ dependencies = [
  "millrace",
  "millrace-diagnostics",
  "millrace-frontend",
+ "millrace-host",
  "millrace-messages",
  "millrace-model-ir",
  "millrace-numerics",
+ "millrace-protocol",
  "millrace-runtime",
  "millrace-source",
  "millrace-stochastic",
@@ -748,6 +750,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "millrace-host"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.4.4",
+ "millrace",
+ "millrace-diagnostics",
+ "millrace-frontend",
+ "millrace-messages",
+ "millrace-protocol",
+ "millrace-source",
+ "millrace-vm",
+ "serde_json",
+ "sha2",
+ "stats_alloc",
+ "tempfile",
+]
+
+[[package]]
 name = "millrace-hypotheses"
 version = "0.1.0"
 dependencies = [
@@ -789,6 +809,7 @@ dependencies = [
  "millrace-compilation",
  "millrace-diagnostics",
  "millrace-frontend",
+ "millrace-host",
  "millrace-messages",
  "millrace-source",
  "millrace-syntax",
@@ -910,6 +931,8 @@ dependencies = [
  "millrace-runtime",
  "millrace-symbolic-analysis",
  "millrace-symbols",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
