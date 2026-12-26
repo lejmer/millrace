@@ -12,7 +12,6 @@ use std::io::Write;
 
 pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, renderer: &Renderer) -> Result<()> {
     let Command::Simulate {
-        dataset,
         input,
         manifest,
         through,
@@ -25,6 +24,7 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
         unreachable!()
     };
 
+    let dataset = &presentation.dataset;
     let mut progress = Monitor::new(&presentation, renderer.locale, renderer.color, renderer.format);
     let manifest = manifest.unwrap_or_else(|| input.file.with_extension("json"));
     let name = manifest.to_string_lossy();

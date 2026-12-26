@@ -118,7 +118,7 @@ impl Report<'_> {
             .filter_map(|n| Some((n.name()?.text(), n)))
             .collect();
 
-        if inspect || !self.quiet || self.stream.is_some() {
+        if inspect || !self.quiet || self.stream.is_some() || self.tables.is_some() {
             let mut ports = [vec![], vec![], vec![]];
 
             for (name, (id, ty)) in &model.ports {
@@ -184,6 +184,24 @@ impl Report<'_> {
         let Some(first) = fields.first() else {
             return Ok(());
         };
+
+        if let Some(tables) = &mut self.tables {
+            for field in fields {
+                let role = match field.role {
+                    Role::Input => "input",
+                    Role::Parameter => "parameter",
+                    Role::Observation => "observation",
+                    Role::Output => "output",
+                    Role::Result => "result",
+                };
+
+                tables.field(role, field.name, field.site, field.ty, field.defaulted, field.value)?;
+            }
+
+            if self.quiet && !inspect && self.stream.is_none() && !matches!(first.role, Role::Output | Role::Result) {
+                return Ok(());
+            }
+        }
 
         if let Some(stream) = &mut self.stream {
             for field in fields {

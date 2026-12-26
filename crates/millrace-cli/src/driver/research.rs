@@ -21,9 +21,11 @@ fn executable_digest() -> io::Result<String> {
 }
 
 pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write) -> Result<()> {
-    let Command::Research { input, manifest, emit, assumptions } = cmd else {
+    let Command::Research { dataset, input, manifest, emit, assumptions } = cmd else {
         unreachable!()
     };
+
+    let manifest = manifest.unwrap_or_else(|| input.file.with_extension("json"));
 
     load(w, paths(input))?;
 
@@ -36,6 +38,10 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write) -> 
         let catalog = w.research_catalogue(&entry(w), job, site)?;
         let rows: Vec<_> = catalog.search(context, &query).collect();
 
+        if dataset.destination.is_some() {
+            crate::dataset::research::catalogue(&dataset, w, &bytes, &query, &rows)?;
+        }
+
         serde_json::to_writer(&mut *out, &rows).map_err(io::Error::other)?;
         writeln!(out)?;
 
@@ -45,6 +51,10 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write) -> 
     let report = w.research(&entry(w), job, &backend(), site)?;
 
     let executable_sha256 = executable_digest()?;
+
+    if dataset.destination.is_some() {
+        crate::dataset::research::save(&dataset, w, &bytes, &executable_sha256, &report)?;
+    }
 
     if let (Some(path), Some(source)) = (emit, report.source.as_ref()) {
         publish(&path, |f| f.write_all(source.as_bytes())).map_err(Problem::file(&path))?;

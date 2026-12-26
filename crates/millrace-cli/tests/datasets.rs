@@ -68,3 +68,101 @@ fn failed_pause_leaves_no_dataset() {
     assert!(!result.status.success());
     assert!(!dest.exists() && !checkpoint.exists());
 }
+
+const FUND: &str = "docs/language/examples/rebalancing.mr";
+const CREDIT: &str = "examples/research/credit.mr";
+
+fn export(dir: &Path, args: &[&str], success: bool) -> Value {
+    let output = Command::new(env!("CARGO_BIN_EXE_millrace"))
+        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
+        .args(args)
+        .arg("-o")
+        .arg(dir)
+        .output()
+        .unwrap();
+
+    assert_eq!(
+        output.status.success(),
+        success,
+        "{:?} {}",
+        args,
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let manifest: Value = serde_json::from_slice(&fs::read(dir.join("manifest.json")).unwrap()).unwrap();
+
+    assert_eq!(manifest["command"], args[0]);
+    assert_eq!(manifest["format"], "parquet");
+
+    manifest
+}
+
+fn rows(m: &Value, name: &str) -> u64 {
+    m["tables"].as_array().unwrap().iter().find(|t| t["name"] == name).unwrap()["rows"]
+        .as_u64()
+        .unwrap()
+}
+
+#[test]
+fn analytical_commands_share_defaults_and_preserve_selection() {
+    let tmp = tempfile::tempdir().unwrap();
+    let save = |name: &str, args: &[&str]| export(&tmp.path().join(name), args, true);
+    let r = save("run", &["run", CREDIT, "Credit", "funds=5", "reserve=1", "-q"]);
+
+    assert_eq!(rows(&r, "bindings"), 3);
+    assert_eq!(rows(&r, "values"), 3);
+
+    let i = save("inspect", &["inspect", FUND, "RebalancingFund", "--out", "buy_shares"]);
+
+    assert_eq!(rows(&i, "roots"), 1);
+    assert!(rows(&i, "operands") > 1);
+
+    let e = save("eval", &["eval", "docs/language/examples/algebra.mr", "estimate"]);
+
+    assert_eq!(rows(&e, "solves"), 1);
+    assert_eq!(rows(&e, "values"), 3);
+    assert_eq!(rows(&e, "residuals"), 1);
+
+    let cases = save("cases", &["study", FUND, "LotSizeEffect"]);
+
+    assert!(rows(&cases, "bindings") > rows(&cases, "cases"));
+
+    let proofs = save("proofs", &["study", FUND, "SufficientConditions"]);
+
+    assert_eq!(rows(&proofs, "supports"), 2);
+    assert_eq!(rows(&proofs, "removals"), 5);
+    assert!(rows(&proofs, "witnesses") > 5);
+    assert!(rows(&save("steps", &["study", FUND, "FirstBuyLot"]), "derivation") > 0);
+
+    let research = save("research", &["research", CREDIT]);
+
+    assert!(rows(&research, "candidates") > 0);
+    assert!(rows(&research, "holdout") > 0);
+    assert!(rows(&save("rules", &["research", CREDIT, "--assumptions"]), "assumptions") > 0);
+
+    let other = tmp.path().join("other.mr");
+
+    fs::write(
+        &other,
+        include_str!("../../../docs/language/examples/rebalancing.mr").replace("100_000", "50_000"),
+    )
+    .unwrap();
+
+    let comparison = save("compare", &["compare", FUND, other.to_str().unwrap(), "LotSizeEffect"]);
+
+    assert!(rows(&comparison, "differences") > 0);
+}
+
+#[test]
+fn failed_checks_preserve_the_exit_code_and_diagnostics() {
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("broken.mr");
+
+    fs::write(&src, "module broken; model Bad { in x: ; }").unwrap();
+
+    let m = export(&tmp.path().join("diagnostics"), &["check", src.to_str().unwrap()], false);
+
+    assert_eq!(m["status"], "failed");
+    assert_eq!(rows(&m, "files"), 1);
+    assert!(rows(&m, "diagnostics") > 0);
+}

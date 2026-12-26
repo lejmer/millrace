@@ -15,6 +15,11 @@ impl Report<'_> {
         evidence: bool,
         outputs: usize,
     ) -> Result<Vec<Issue>> {
+        if let Some(mut tables) = self.tables.take() {
+            tables.solves(solves)?;
+            tables.finish(self.options)?;
+        }
+
         let warnings: Vec<_> = millrace_frontend::warnings(solves).collect();
 
         if let Some(mut stream) = self.stream.take() {

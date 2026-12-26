@@ -27,6 +27,8 @@ impl std::fmt::Display for Location<'_> {
 }
 
 pub struct Report<'a> {
+    pub(super) options: &'a crate::dataset::Options,
+    pub(super) tables: Option<Box<super::tables::Tables>>,
     pub(super) w: &'a Workspace,
     pub(super) layout: Layout,
     pub(super) locale: Locale,
@@ -37,9 +39,11 @@ pub struct Report<'a> {
 }
 
 impl<'a> Report<'a> {
-    pub fn new(w: &'a Workspace, settings: &Presentation, renderer: &Renderer) -> Self {
+    pub fn new(w: &'a Workspace, settings: &'a Presentation, renderer: &Renderer) -> Self {
         Self {
             w,
+            options: &settings.dataset,
+            tables: None,
             layout: Layout {
                 width: layout_width(settings.width),
                 full_names: settings.full_names,
@@ -66,7 +70,20 @@ impl<'a> Report<'a> {
         self.layout.fields(out, self.locale, rows)
     }
 
-    pub(super) fn begin(&self, out: &mut impl Write, command: &str, title: L, target: Target<'_>) -> io::Result<()> {
+    pub(super) fn begin(
+        &mut self,
+        out: &mut impl Write,
+        command: &'static str,
+        title: L,
+        target: Target<'_>,
+    ) -> crate::driver::Result<()> {
+        self.tables = super::tables::Tables::open(self.options, self.w, command, target)?;
+        self.begin_report(out, command, title, target)?;
+
+        Ok(())
+    }
+
+    fn begin_report(&self, out: &mut impl Write, command: &str, title: L, target: Target<'_>) -> io::Result<()> {
         let source = self.location(target.site);
 
         if let Some(stream) = &self.stream {

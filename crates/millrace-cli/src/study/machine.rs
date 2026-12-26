@@ -32,7 +32,7 @@ fn producer(p: &Producer) -> Value {
     }
 }
 
-fn metadata(v: &View<'_>, finding: &Finding) -> Value {
+pub(super) fn metadata(v: &View<'_>, finding: &Finding) -> Value {
     let s = v.study;
 
     let kind = match s.form {
