@@ -5,7 +5,7 @@ mod threshold;
 use crate::{Backend, BoundModel, Cell, InputId, ModelProgram, Rational as Q, RootId, validate_outputs};
 use millrace_diagnostics::{DiagnosticCode as Code, Issue, IssueKind as E};
 use millrace_experiments::cases::Cases;
-pub use millrace_experiments::cases::{Case, Inputs, Trial};
+pub use millrace_experiments::cases::{Case, Inputs, Trial, cell};
 use millrace_hypotheses::supports::{Partition, Proof, Search};
 pub use millrace_model_ir::study::{Producer, Read, Request, Study, Test};
 use std::collections::{BTreeMap, BTreeSet};
@@ -207,7 +207,7 @@ pub fn run_cancellable(
     budget: Budget,
     token: &dyn millrace_base::Cancellation,
 ) -> Result<Report, Issue> {
-    execute(model, study, backend, budget, token, false)
+    execute(model, study, backend, budget, token, false, |_| {})
 }
 
 /// For support queries return a frontier instead of materialising the
@@ -220,7 +220,31 @@ pub fn prepare_streaming(
     budget: Budget,
     token: &dyn millrace_base::Cancellation,
 ) -> Result<Report, Issue> {
-    execute(model, study, backend, budget, token, true)
+    prepare_observed(model, study, backend, budget, token, |_| {})
+}
+
+/// Milestones are emitted outside kernels. A count covers attempted
+/// cases, including exclusions. Interval partitions have no known total.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Progress {
+    Evaluating,
+    Deriving,
+    Cases {
+        completed: usize,
+        total: Option<usize>,
+    },
+}
+
+/// The observer cannot affect the budget, case order or completeness.
+pub fn prepare_observed(
+    model: &BoundModel,
+    study: &Study,
+    backend: &dyn Backend,
+    budget: Budget,
+    token: &dyn millrace_base::Cancellation,
+    observe: impl FnMut(Progress),
+) -> Result<Report, Issue> {
+    execute(model, study, backend, budget, token, true, observe)
 }
 
 fn execute(
@@ -230,6 +254,7 @@ fn execute(
     budget: Budget,
     token: &dyn millrace_base::Cancellation,
     stream: bool,
+    mut observe: impl FnMut(Progress),
 ) -> Result<Report, Issue> {
     let cases = Cases::build(study, budget.cases)?;
     let compact = stream && study.request == Request::Supports;
@@ -287,6 +312,8 @@ fn execute(
             return open(report);
         }
 
+        observe(Progress::Deriving);
+
         let proof = threshold::derive(model, study, &cases.fixed, variable, budget.steps)?;
 
         if !proof.complete() {
@@ -305,6 +332,10 @@ fn execute(
     let mut workers = run.workers(study.guards.len());
     let mut labels = Partition::new(study.candidates.len());
     let mut exhaustive = true;
+
+    observe(Progress::Evaluating);
+
+    let mut attempted = 0usize;
 
     for i in 0..cases.count {
         let mut point = cases.point(i);
@@ -349,6 +380,15 @@ fn execute(
         };
 
         'point: for &q in points {
+            if attempted != 0 && attempted.is_multiple_of(256) {
+                observe(Progress::Cases {
+                    completed: attempted,
+                    total: cases.interval.is_none().then_some(cases.count),
+                });
+            }
+
+            attempted += 1;
+
             if token.cancelled() || report.cases.len() + ordinals.len() + report.excluded >= budget.cases {
                 return open(report);
             }

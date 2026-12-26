@@ -462,7 +462,16 @@ impl<'a> Expanded<'a> {
             producers.entry(id).or_insert((Producer::Fixed(*v), model.port_sites[&id]));
         }
 
+        use millrace_model_ir::study::Form;
+
         Ok(Study {
+            form: match form {
+                K::Experiment => Form::Experiment,
+                K::Hypothesis => Form::Hypothesis,
+                K::Query => Form::Query,
+                _ => unreachable!("expanded study"),
+            },
+            declaration: root.significant_span(),
             site: root.name().unwrap().span(),
             model: self.model,
             instance: self.instance,

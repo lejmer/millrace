@@ -32,13 +32,31 @@ target/release/millrace study docs/language/examples/rebalancing.mr LotSizeEffec
 ```
 
 ```text
-fund.adjustment_b  4800 -> 4800  delta = 0
-fund.buy_lots  1 -> 0  delta = -1
-fund.buy_shares  1 -> 0  delta = -1
+  Experiment    LotSizeEffect
+                research.rebalancing
+
+  Scenario      ReferenceFund
+  Model         RebalancingFund (fund)
+
+  Intervention
+    fund.lot_size  1 share/lot → 2 shares/lot
+
+  Conditions
+    fund.return_a  0.004
+    fund.venue_open  true
+
+  Results
+    Output              Baseline  Treatment    Change
+    ─────────────────────────────────────────────────
+    fund.adjustment_b  48.00 SEK  48.00 SEK         —
+    fund.buy_lots          1 lot     0 lots    -1 lot
+    fund.buy_shares      1 share   0 shares  -1 share
+
+  Cases  1  ·  Warnings  1
 ```
 
 When asset A gains 0.4%, the fund wants to buy SEK 48 worth of asset B.
-The CLI displays this amount in öre (`4800`). At SEK 25 per share, the
+The dash marks an unchanged amount. At SEK 25 per share, the
 fund can buy one share. A two-share lot costs SEK 50, so the fund buys
 nothing under the second rule.
 
@@ -52,9 +70,15 @@ Now ask Millrace to look for a counterexample.
 target/release/millrace study docs/language/examples/rebalancing.mr LargerLotsReduceDemand
 ```
 
-Millrace finds one at `return_a=1/200`. When asset A gains 0.5%, the fund
+Millrace finds one at `return_a = 0.005`. When asset A gains 0.5%, the fund
 wants to spend SEK 60 on B. It buys two shares either way, in two lots
 of one share or one lot of two.
+
+Use `--explain` to follow a derivation and `--assumptions` to see the
+model's declared premises. For scripts, choose `--format json` for one
+document or `--format jsonl` for a stream of events. Both preserve exact
+storage values, including the 4800 öre behind 48.00 SEK. See the
+[study output guide](docs/design/cli.md) for progress and exit behaviour.
 
 ## Discover and test a prediction
 

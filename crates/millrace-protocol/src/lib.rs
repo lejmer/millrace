@@ -5,6 +5,8 @@ pub mod host;
 mod json;
 mod projection;
 mod research;
+pub mod study;
+pub mod workflow;
 
 pub use research::{
     Audience, RESEARCH_VERSION, ResearchCapture, ResearchEnvelope, ResearchPair, ResearchRecord, ResearchScope,

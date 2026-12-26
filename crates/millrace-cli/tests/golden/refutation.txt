@@ -1,0 +1,25 @@
+  Hypothesis    LargerLotsReduceDemand
+                research.rebalancing
+
+  Scenario      ReferenceFund
+  Model         RebalancingFund (fund)
+  Given         baseline.fund.buy_shares > 0
+  Expect        treatment.fund.buy_shares < baseline.fund.buy_shares
+
+  Counterexample found
+
+  Intervention
+    fund.lot_size  1 share/lot → 2 shares/lot
+
+  Conditions
+    fund.venue_open  true
+    fund.return_a  0.005
+
+  Observed      2 shares < 2 shares  →  false
+
+  Results
+    Output           Baseline  Treatment  Change
+    ────────────────────────────────────────────
+    fund.buy_shares  2 shares   2 shares       —
+
+  Refuted  ·  Excluded  1

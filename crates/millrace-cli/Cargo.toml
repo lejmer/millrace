@@ -9,6 +9,10 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+anstream = "1"
+indicatif = {version = "0.18", default-features = false}
+terminal_size = "0.4"
+unicode-width = "0.2"
 millrace-host.workspace = true
 millrace-protocol.workspace = true
 sha2.workspace = true

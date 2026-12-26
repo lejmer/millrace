@@ -1,0 +1,169 @@
+# Command-line output
+
+UX1.1–UX1.3 establish the conventions with `millrace study FILE NAME`.
+Other commands keep their previous interfaces during this evaluation.
+
+## Try the same question four ways
+
+Use the [fund example](../language/examples/rebalancing.mr) from the
+repository root after building `millrace-cli`. Each command exercises a
+different task. Try to answer the question before expanding the evidence.
+
+| Name | Question | What to look for |
+| --- | --- | --- |
+| `LotSizeEffect` | What changed when lot size doubled? | The budget remains 48.00 SEK. The executed purchase drops from one share to zero. The warning identifies the unchanged dependency. |
+| `LargerLotsReduceDemand` | Why does the hypothesis fail? | At a return of 0.005 both arms buy two shares. The report evaluates the strict comparison and counts excluded cases separately. |
+| `FirstBuyLot` | Which threshold matters? | The venue must be open. Use `--explain` to trace the inequality or `--steps 2` to leave the proof open. |
+| `SufficientConditions` | Is the list of minimal supports complete? | Use a one-branch slice and a fresh checkpoint, then resume. Inspect witnesses with `--explain`. |
+
+```sh
+millrace study docs/language/examples/rebalancing.mr LotSizeEffect
+millrace study docs/language/examples/rebalancing.mr LargerLotsReduceDemand --width 42
+millrace study docs/language/examples/rebalancing.mr FirstBuyLot --assumptions --explain
+millrace study docs/language/examples/rebalancing.mr SufficientConditions --branches 1 --save target/frontier
+millrace study docs/language/examples/rebalancing.mr SufficientConditions --resume target/frontier --explain
+```
+
+A checkpoint is trusted local state tied to the same sources and study.
+Choose a new path for each save. A resumed slice emits only new proofs.
+Keep results from preceding slices if the complete set matters.
+
+## Human reports
+
+The heading identifies the declaration, module, scenario and model.
+Put conditions beside the question. Show changes beside both absolute
+values. Use the original names so readers can find them in the source.
+The footer distinguishes the finding from command completion.
+
+- A dash in the change column means unchanged for a measured pair.
+  Positive and negative numbers describe direction. Neither implies value
+  to a participant. A missing measurement has no numerical delta.
+- Quantities use the declared decimal scale. For example, 4800 storage
+  units at scale 2 display as 48.00 SEK. The finance vocabulary shortens
+  instrument and lot counts to shares and lots. Keep exact fractions when
+  a decimal would require rounding. Steps use labelled storage units.
+- Use blue for identity, cyan for activity, magenta for findings, amber
+  for empty or unresolved work, green for command completion and red for
+  command failure. Always keep a textual distinction. `--color auto` is
+  the default. Use `never` for plain output or `always` to force colour.
+- `--width N` sets the layout budget in terminal columns (minimum 24).
+  The default uses terminal detection with a 100-column fallback.
+  Narrow tables stack labelled values. Long identifiers, paths and
+  equations may wrap. Keep them intact.
+- `--locale en` and `--locale sv` select translated labels and diagnostics.
+  Without a flag, consult LC_ALL, LC_MESSAGES and LANG in order. Preserve
+  source text, identifiers, decimal points and machine field names.
+
+| Option | Effect |
+| --- | --- |
+| Default | Give the question, intervention, direct conditions and result. Preview the first 16 recorded cases and report the full retained count. |
+| `-q`, `--quiet` | Suppress progress and background. Keep findings, counterexample evidence and diagnostics. |
+| `-v`, `--verbose` | Include inherited fixed inputs, all retained cases and the binding phase. Mutually exclusive with quiet. |
+| `-vv` | Also show wall time for each visible human phase, including output done before the next phase. |
+| `--assumptions` | List declared model premises with category, revision, source and origin when present. Declaration alone establishes neither activity nor necessity. |
+| `--explain` | Include fixed inputs, removal witness bindings and numbered derivation steps where applicable. A study can request removal evidence itself. |
+
+## Channels and lifecycle
+
+| Format | stdout | stderr |
+| --- | --- | --- |
+| `--format human` | Localised report | Progress on an interactive terminal and diagnostics |
+| `--format json` | One result document | Diagnostics and explicitly requested progress |
+| `--format jsonl` | One versioned event per line, including lifecycle and progress | Diagnostics |
+
+Progress uses Cargo-style persistent phase lines. Only announce work the
+command enters. After 250 ms, counts can update at most ten times per
+second at 256-case or 256-branch boundaries. Display one temporary line on
+interactive terminals and clear it before emitting proofs, changing phase
+or finishing. Suppress fabricated percentages. A short job can finish with
+no intermediate counts. Time comes from a monotonic clock and has no
+economic meaning.
+
+`--progress auto` enables human progress for terminal stderr outside
+`TERM=dumb` with human diagnostics. JSON Lines includes progress even in a
+pipe. `--progress never` or quiet removes phase and count events, keeping
+the JSON Lines lifecycle. `--progress always` enables progress in logs.
+Plain or redirected progress uses separate lines.
+`--diagnostic-format json` independently selects JSON Lines diagnostics on
+stderr. With explicit progress on stderr the workflow frames there also
+use JSON and can be distinguished by `event`. For scripts that expect
+only diagnostic objects on stderr, use JSON Lines results or disable progress.
+
+Exit 0 means the command ran successfully. A refutation, empty eligible
+set, open obligation or incomplete search can all be valid results.
+Inspect the finding. Exit 1 indicates an execution, input or output error.
+Argument errors use Clap's exit 2 before the workflow starts. Consume both
+channels concurrently. A failed or interrupted process can leave incomplete
+output. Discard it on failure, a missing terminal frame or a parse error.
+A diagnostic can follow the final progress line. Check process status too.
+
+## Study v1 for scripts and GUI clients
+
+```sh
+millrace study docs/language/examples/rebalancing.mr LotSizeEffect --format json --diagnostic-format json
+millrace study docs/language/examples/rebalancing.mr FirstBuyLot --format jsonl
+```
+
+The document has `v: 1`, `command: "study"`, `metadata`, ordered `items`
+and `summary`. JSON Lines emits the same data incrementally. Every line
+has `v: 1` and an `event`. Accept additional fields within v1. Reject
+incompatible versions. Treat unknown findings as unclassified.
+
+| Event | Additional fields | When |
+| --- | --- | --- |
+| `started` | `command`, `name` | First |
+| `phase` | `phase`, `subject` | Compiling, binding, preparing, running, deriving, restoring, searching or saving, in lower case |
+| `progress` | `phase`, `unit` and counts | `cases` carries completed attempts and nullable total, `branches` carries cumulative visits as `visited` and new `supports` |
+| `study` | `metadata` | Once after successful preparation |
+| `result` | `item` | Once per retained case, step or emitted support |
+| `summary` | `summary` | Once on successful completion |
+| `finished` | `success`, `elapsed_ns` | Last, including handled errors when the channel remains writable |
+
+For example, the following is one result frame from a study recording
+`m.y` for a single integer input `m.x`.
+
+```json
+{"v":1,"event":"result","item":{"kind":"case","index":0,"baseline":{"inputs":{"x":{"int":1}},"outputs":{"y":{"int":1}}},"treatment":null}}
+```
+
+### Data fields
+
+- Metadata gives `module`, `name`, declaration `kind`, `request`,
+  `capability`, `source` (path and half-open UTF-8 byte range), `scenario`
+  inclusions, `model`, `instance`, `given`, `target`, `records`, `variable`,
+  `parameter`, `premises`, `candidates`, `resumed` and `limits` (steps,
+  branches, cases). Inputs and outputs are keyed by port name with local
+  ID and type. Input producers can be absent, fixed, baseline/treatment,
+  a set, or an interval with lo, hi and upper-end inclusivity.
+- Scalars have exactly one of `int`, `bool` or `ratio` (numerator and
+  denominator). Use a lossless integer parser for 64-bit components.
+  Numeric types give the domain, basis factors (unit, dimension, power,
+  scale) and aggregate scale. Multiply the storage value by 10 raised
+  to the negative aggregate scale to obtain the displayed quantity.
+  A null scale is unavailable. Use original storage values for comparisons.
+- Cases have a zero-based index, baseline and optional treatment. Each arm
+  gives named inputs and evaluated outputs. Steps have a zero-based index
+  and a step with operand, relation, offset and coefficient pairs, rule
+  and available literal or source. The root is step zero. References
+  within a rule identify substeps. A support carries a consistency row,
+  removals as candidate-index and row pairs, and witnesses with row and
+  input bindings. Indices are local to this study.
+- Summary `finding` is one of `records`, `refuted`, `entailed`, `derived`,
+  `supports`, `partial`, `empty` or `open`. `cases` counts retained cases
+  (one counterexample on refutation, zero for compact support search).
+  `excluded` counts skipped cases, `supports` counts proofs this invocation,
+  `branches` is cumulative or null, `checkpoint` is a saved path or null
+  and `diagnostics` lists codes. Inspect the declared capability before
+  generalising a finding beyond its domain.
+
+Machine results include all retained evidence regardless of preview,
+locale, colour or width. The CLI writes one observation at a time after
+preparation. Ordinary studies still retain the engine's case report.
+Support proofs stream as the search advances. Single-document output
+with `--save` stages to temporary storage to handle publication failure.
+See the [cost measurements](../benchmarks/ux1.md).
+
+This interface is for one command with local access to the supplied
+sources. Results can contain private paths, source, inputs and witnesses.
+Keep credentials and privileged sessions on the existing Host v1 channel.
+The host's authentication, replay and framing remain separate.

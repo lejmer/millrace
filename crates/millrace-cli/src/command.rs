@@ -12,20 +12,20 @@ pub struct Cli {
     /// Control terminal colours.
     #[arg(long, global=true, value_enum,default_value_t=Colour::Auto)]
     pub color: Colour,
-    /// Diagnostic language, e.g. en or sv. Defaults to the process locale.
+    /// Report and diagnostic language, e.g. en or sv. Defaults to the process locale.
     #[arg(long, global = true, value_name = "TAG")]
     pub locale: Option<String>,
     #[command(subcommand)]
     pub command: Command,
 }
 
-#[derive(Clone, Copy, ValueEnum)]
+#[derive(Clone, Copy, ValueEnum, PartialEq, Eq)]
 pub enum Format {
     Human,
     Json,
 }
 
-#[derive(Clone, Copy, ValueEnum)]
+#[derive(Clone, Copy, ValueEnum, PartialEq, Eq)]
 pub enum Colour {
     Auto,
     Always,
@@ -93,7 +93,16 @@ pub enum Command {
     /// Run a named experiment, query or hypothesis.
     Study {
         #[command(flatten)]
+        presentation: Presentation,
+        /// Include the declared model premises and their origins.
+        #[arg(long)]
+        assumptions: bool,
+        /// Include additional witnesses and derivation details.
+        #[arg(long)]
+        explain: bool,
+        #[command(flatten)]
         input: Input,
+        /// Study declaration in the entry module.
         name: String,
         /// Maximum derivation steps. Exhaustion leaves a proof open.
         #[arg(long, default_value = "1024")]
@@ -157,6 +166,39 @@ pub enum Command {
         #[arg(long)]
         evidence: bool,
     },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum OutputFormat {
+    Human,
+    Json,
+    Jsonl,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ProgressMode {
+    Auto,
+    Always,
+    Never,
+}
+
+#[derive(Args)]
+pub struct Presentation {
+    /// Human report, one JSON document or a stream of JSON Lines events.
+    #[arg(long,value_enum,default_value_t=OutputFormat::Human)]
+    pub format: OutputFormat,
+    /// Progress on stderr, or in-band for JSON Lines.
+    #[arg(long,value_enum,default_value_t=ProgressMode::Auto)]
+    pub progress: ProgressMode,
+    /// Omit progress and background context. Diagnostics remain visible.
+    #[arg(short, long, conflicts_with = "verbose")]
+    pub quiet: bool,
+    /// Include fixed inputs. Repeat for phase timings.
+    #[arg(short,long,action=clap::ArgAction::Count)]
+    pub verbose: u8,
+    /// Layout width in terminal columns.
+    #[arg(long,value_parser=clap::value_parser!(u16).range(24..))]
+    pub width: Option<u16>,
 }
 
 #[derive(Args)]

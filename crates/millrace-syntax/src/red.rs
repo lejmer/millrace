@@ -51,6 +51,44 @@ impl SyntaxTree {
         self.roots().flat_map(|n| n.tokens())
     }
 
+    /// A diagnostic can highlight only the operator of a left fold.
+    /// Recover the exact prefix ending at this operator's right operand
+    /// on demand, without storing a second origin table on every model.
+    pub fn expression_span(&self, origin: SourceSpan) -> Option<SourceSpan> {
+        if self.source.revision() != origin.source() {
+            return None;
+        }
+
+        let Some(token) = self.token_at(origin.range().start) else {
+            return Some(origin);
+        };
+
+        if token.span() != origin {
+            return Some(origin);
+        }
+
+        let Some(parent) = token.parent() else {
+            return Some(origin);
+        };
+
+        if !matches!(
+            parent.kind(),
+            Kind::Sum | Kind::Product | Kind::Compare | Kind::And | Kind::Or | Kind::Power
+        ) {
+            return Some(origin);
+        }
+
+        let mut rest = Children {
+            node: parent,
+            next: token.entry().after,
+            end: parent.entry().after,
+        };
+
+        let rhs = rest.find(|n| !n.kind().trivia())?;
+
+        self.source.span(parent.range().start..rhs.range().end)
+    }
+
     pub fn token_at(&self, offset: usize) -> Option<SyntaxNode<'_>> {
         let i = self
             .blocks

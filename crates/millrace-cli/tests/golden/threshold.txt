@@ -1,0 +1,13 @@
+  Query         FirstBuyLot
+                research.rebalancing
+
+  Scenario      ReferenceFund
+  Model         RebalancingFund (fund)
+  Target        fund.buy_lots >= 1
+  Derive        fund.return_a
+
+  Conditional on successful evaluation and active contracts
+
+  Solution
+    if venue_open then return_a >= lot_size / 480
+    if !venue_open then false

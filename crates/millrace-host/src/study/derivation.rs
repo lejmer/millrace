@@ -1,39 +1,14 @@
-use millrace::{DerivationRule as Rule, DerivationStep, OpenReason, OperandIr, Rational, Relation};
+use millrace::{BoundModel, study::Derivation};
+use millrace_protocol::{host::PAGE, study::step};
 use serde_json::{Value, json};
 
-fn operand(o: OperandIr) -> Value {
-    match o {
-        OperandIr::Input(id) => json!({"input":id.0}),
-        OperandIr::Expression(id) => json!({"expression":id.0}),
-    }
-}
+pub fn page(d: &Derivation, m: &BoundModel, offset: usize) -> Value {
+    let steps: Vec<_> = d.steps.iter().skip(offset).take(PAGE).map(step).collect();
 
-fn ratio(q: Rational) -> Value {
-    json!([q.numerator(), q.denominator()])
-}
+    let inputs: std::collections::BTreeMap<_, _> = m.ports.iter().map(|(name, (id, _))| (name, id.0)).collect();
 
-pub fn step(s: &DerivationStep) -> Value {
-    let rule = match s.rule {
-        Rule::Known(value) => json!({"known":value}),
-        Rule::Input => json!("input"),
-        Rule::Equivalent(i) => json!({"equivalent":i}),
-        Rule::Either(i, j) => json!({"either":[i,j]}),
-        Rule::Both(i, j) => json!({"both":[i,j]}),
-        Rule::Select { guard, when_true, when_false } => {
-            json!({"guard":operand(guard),"then":when_true,"else":when_false})
-        }
-        Rule::Open(why) => json!({"open":match why{
-        OpenReason::Arithmetic(_)=>"arithmetic",OpenReason::UnknownSign=>"sign",OpenReason::NonAffine=>"non_affine",
-        OpenReason::SymbolicRounding=>"rounding",OpenReason::Unsupported=>"unsupported",OpenReason::StepLimit=>"limit",
-        }}),
-    };
-
-    let relation = match s.relation {
-        Relation::AtLeast => ">=",
-        Relation::AtMost => "<=",
-        Relation::Less => "<",
-        Relation::Greater => ">",
-    };
-
-    json!({"operand":operand(s.operand),"relation":relation,"offset":ratio(s.bound.offset),"coefficient":ratio(s.bound.coefficient),"rule":rule})
+    json!({
+        "variable": d.variable.0, "parameter": d.parameter.map(|id|id.0), "inputs": inputs,
+        "count": d.steps.len(), "steps": steps, "complete": d.complete()
+    })
 }

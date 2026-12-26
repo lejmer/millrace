@@ -1,0 +1,8 @@
+
+  Conditional on successful evaluation and active contracts
+
+    {fund.VenueAvailable, PositiveShock, SingleShareLot}
+
+    {fund.VenueAvailable, StrongShock}
+
+  2 minimal supports

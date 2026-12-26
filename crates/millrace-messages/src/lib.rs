@@ -2,6 +2,10 @@
 mod catalogue;
 mod compile;
 mod execution;
+mod presentation;
+
+pub use presentation::Label;
+
 mod issue;
 
 pub use catalogue::Locale;

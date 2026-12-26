@@ -958,6 +958,12 @@ Both routes must use the same validated operations and economic rules.
   Bound per-client queues independently of mandatory audit storage.
   Disconnecting a viewer cannot change the run.
 
+The [CLI presentation contract](cli.md) defines one-shot command output.
+Study execution reports semantic phases and counts. The driver applies
+budgets and owns checkpoints. Human and machine renderers consume the same
+borrowed observations. The private Host v1 protocol retains its independent
+framing, sessions and permission checks.
+
 Define schema versions, compatibility and unsupported-feature diagnostics
 independently of Rust object layout. JSON or Protocol Buffers for control,
 Arrow IPC for bulk data and Parquet for historical results are candidates.
@@ -1070,7 +1076,7 @@ under `crates/` may depend on them.
 | `millrace-stochastic` | [Addressed realisations, path refinement, law and integration compatibility and custom process contracts](dynamics.md) |
 | `millrace-expression-evaluator` | Pure, demand-driven evaluation of a plan for one set of bindings, including realised dependencies |
 | `millrace-experiments` | Single-decision design checks, dependency and cancellation warnings, paired runs, recorded trials and proof applicability. Streaming stochastic comparisons with paired and independent interventions. Resolution comparisons, distribution bounds and first trace differences. Bounded multi-arm plan sharing, sampled divergences, vintage joins and holdout scoring for independent decisions or blocks. |
-| `millrace-protocol` | Versioned result views, decision explanations, reusable comparison scratch, session-bound research envelopes and versioned JSON export. Host v1 frames, typed commands and Rust client. |
+| `millrace-protocol` | Versioned result views, decision explanations, reusable comparison scratch, session-bound research envelopes and versioned JSON export. Host v1 frames, typed commands and Rust client. Shared study scalar and proof encodings and one-shot workflow frames. |
 | `millrace-host` | Session authority, byte admission, command transport, recovery and replay through the versioned protocol |
 | `millrace` | Public Rust API, assembly, examples and integration tests |
 | `millrace-base` | Read-only cancellation and persistent paged directories. No economic IDs, filesystem or language dependencies. |
@@ -1081,7 +1087,7 @@ under `crates/` may depend on them.
 | `millrace-lsp` | Language Server Protocol adapter, document revisions, editor requests, cancellation and publication of current results. Embedded host for pinned studies and historical navigation |
 | `millrace-binder` | Collect source declarations, resolve names and imports into the scope tables owned by `millrace-symbols` and lower to semantic IR. Keep syntax ordinals and occurrence mappings here. |
 | `millrace-optimizer` | Plan-bound affine proposals, bounded exact simplification, demand liveness, common work, origin maps and dependency-checked reuse of constant facts across revisions. Semantic validation independently derives the relation against the original selection. |
-| `millrace-cli` | Clap command schema, input and output adapters, codespan-reporting and JSON Lines diagnostics. Select and prepare models through the public Rust API |
+| `millrace-cli` | Clap command schema, input and output adapters, codespan-reporting and JSON Lines diagnostics. Select and prepare models through the public Rust API. Own terminal progress, human reports and one-shot result streams. |
 
 The [dynamic execution path](dynamics.md) keeps declarations in Model IR,
 reads and proposals in Expression IR, and units and law descriptors in
