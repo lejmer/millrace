@@ -90,7 +90,7 @@ impl Report<'_> {
         } else if !self.quiet && !solves.is_empty() {
             writeln!(out)?;
             self.fields(out, &[(L::Solves, solves.len().to_string())])?;
-            writeln!(out, "    {}", self.layout.paint.symbol(self.locale.label(L::Evidence)))?;
+            self.layout.hint(out, 4, self.locale.label(L::Evidence))?;
         }
 
         Ok(warnings)

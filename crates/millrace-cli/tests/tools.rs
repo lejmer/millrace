@@ -184,6 +184,7 @@ fn declarations_defaults_and_plan_references() {
     }
 
     assert!(!model.contains("adjustment_b"));
+    assert!(model.ends_with("\n\n    Show plan details with -v\n"));
 
     let verbose = human(&["inspect", FUND, "RebalancingFund", "--out=buy_shares", "-v"]);
 
@@ -226,7 +227,7 @@ fn exact_results_and_evidence_point_at_distinct_sources() {
     assert_eq!(solve["rank"], 1);
     assert_eq!(solve["residual_squared"], json!(["1/5"]));
     assert_eq!(solve["certificate"]["kind"], "algebraic");
-    assert!(human(&args).contains("--evidence"));
+    assert!(human(&args).ends_with("\n\n    Show solve details with --evidence\n"));
 
     let sv = human(&["eval", ALGEBRA, "estimate", "--locale=sv", "--evidence"]);
 
@@ -258,8 +259,36 @@ fn structured_values_follow_logical_strides_and_ignore_preview_limits() {
     assert_eq!(matrix["columns"], 2);
     assert_eq!(matrix["values"].as_array().unwrap().len(), 18);
     assert_eq!(matrix["values"][1], json!({"ratio":[10,1]}));
-    assert!(human(&args).contains("Preview"));
+
+    let report = human(&args);
+
+    assert!(report.contains("\n\n    Preview · use -v for all values\n\n  Outputs"));
+    assert!(report.ends_with("\n\n    Preview · use -v for all values\n"));
     assert!(human(&[&args[..], &["-v"]].concat()).contains("[9, 18]"));
+}
+
+#[test]
+fn quiet_inspection_keeps_one_preview_hint_below_the_whole_group() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("preview.mr");
+    let values = "[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]";
+
+    let source = format!(
+        "module test;
+         model M {{
+             param a: vector<int,17> = {values};
+             param b: vector<int,17> = {values};
+             out c: vector<int,17> = a;
+         }}"
+    );
+
+    std::fs::write(&path, source).unwrap();
+
+    let report = human(&["inspect", path.to_str().unwrap(), "M", "-q"]);
+
+    assert_eq!(report.matches("Preview").count(), 1);
+    assert!(report.contains("\nparam b:"));
+    assert!(report.ends_with("\n\n    Preview · use -v for all values\n\nout c: vector<int,17>\n"));
 }
 
 #[test]

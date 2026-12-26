@@ -206,22 +206,32 @@ impl Report<'_> {
             return Ok(());
         }
 
-        let compact = self.quiet;
-
-        if !compact {
+        if !self.quiet {
             self.section(out, first.role.heading())?;
+        } else if self.after_preview {
+            // Quiet inspection has no section headings to supply the gap.
+            writeln!(out)?;
         }
 
         let layout = self.layout;
         let names = layout.names(fields.iter().map(|f| f.name.to_owned()), 4);
 
+        let mut previewed = false;
+
         for (i, field) in fields.iter().enumerate() {
-            self.field(out, field, inspect, &names, i)?;
+            previewed |= self.field(out, field, inspect, &names, i)?;
         }
+
+        if previewed {
+            layout.hint(out, 4, self.locale.label(L::Preview))?;
+        }
+
+        self.after_preview = previewed;
 
         Ok(())
     }
 
+    /// Write the complete field and report whether its value was abbreviated.
     fn field(
         &self,
         out: &mut impl Write,
@@ -229,7 +239,7 @@ impl Report<'_> {
         inspect: bool,
         names: &crate::presentation::layout::Names,
         i: usize,
-    ) -> io::Result<()> {
+    ) -> io::Result<bool> {
         let layout = self.layout;
         let paint = layout.paint;
         let compact = self.quiet;
@@ -294,10 +304,6 @@ impl Report<'_> {
                 write!(out, "{}", paint.value(self.suffix(f.ty)))?;
             } else {
                 write!(out, "{}", paint.value(value))?;
-
-                if preview {
-                    write!(out, "\n      {}", paint.symbol(self.locale.label(L::Preview)))?;
-                }
             }
         }
 
@@ -340,7 +346,9 @@ impl Report<'_> {
             }
         }
 
-        writeln!(out)
+        writeln!(out)?;
+
+        Ok(preview && !self.verbose)
     }
 
     fn value(&self, value: &Data, t: &Type) -> (String, bool) {

@@ -25,9 +25,7 @@ impl View<'_> {
         let trace = self.report.run.trace();
 
         if !self.plan().trace {
-            writeln!(out, "\n  {}", self.layout.paint.symbol(self.label(L::NoTrace)))?;
-
-            return Ok(());
+            return self.layout.hint(out, 2, self.label(L::NoTrace));
         }
 
         if trace.is_empty() {
@@ -91,7 +89,8 @@ impl View<'_> {
             }
 
             if selected.len() < trace.len() {
-                writeln!(out, "    {}", self.layout.paint.symbol(self.label(L::PreviewTrace)))?;
+                self.layout.hint(out, 4, self.label(L::PreviewTrace))?;
+                writeln!(out)?;
             }
 
             rows.extend(selected.into_iter().map(|r| self.row(r)));

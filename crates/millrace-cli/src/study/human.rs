@@ -328,7 +328,7 @@ impl Human {
                 if i < 16 || self.verbose {
                     self.case(out, v, i, c)?;
                 } else if i == 16 && self.experiment {
-                    writeln!(out, "  {}", self.label(L::More))?;
+                    self.layout.hint(out, 2, self.label(L::More))?;
                 }
             }
             Item::Proof(proof, witnesses) => {
@@ -419,7 +419,7 @@ impl Human {
         }
 
         if v.capability == Capability::CounterexampleOnly && s.finding == Outcome::Open {
-            writeln!(out, "  {}", self.label(L::Sampled))?;
+            writeln!(out, "\n  {}", self.label(L::Sampled))?;
         }
 
         if let Some(path) = &s.checkpoint {

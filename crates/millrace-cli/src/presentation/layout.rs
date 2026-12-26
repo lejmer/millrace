@@ -15,6 +15,12 @@ pub struct Layout {
 }
 
 impl Layout {
+    /// The next section supplies its own gap. Add one after the hint only
+    /// when continuing directly with content in the same section.
+    pub fn hint(self, out: &mut impl Write, indent: usize, text: impl Display) -> io::Result<()> {
+        writeln!(out, "\n{:indent$}{}", "", self.paint.symbol(text))
+    }
+
     /// Localised field names are explanatory text. Keep them intact at
     /// narrow widths, stacking values when they cannot fit alongside.
     pub fn fields(
