@@ -9,21 +9,21 @@
       1 aktie/post → 2 aktier/post
 
   Villkor
-    fund.return_a  0.004
+    fund.return_a    0.004
     fund.venue_open  true
 
   Resultat
     fund.adjustment_b
-      Baslinje  48.00 SEK
+      Baslinje    48.00 SEK
       Behandling  48.00 SEK
-      Ändring  —
+      Ändring     —
     fund.buy_lots
-      Baslinje  1 post
+      Baslinje    1 post
       Behandling  0 poster
-      Ändring  -1 post
+      Ändring     -1 post
     fund.buy_shares
-      Baslinje  1 aktie
+      Baslinje    1 aktie
       Behandling  0 aktier
-      Ändring  -1 aktie
+      Ändring     -1 aktie
 
   Fall  1  ·  Varningar  1

@@ -155,7 +155,7 @@ fn run(
         resumed: resume.is_some(),
     };
 
-    let mut output = Output::new(&presentation, renderer.locale, assumptions, explain);
+    let mut output = Output::new(&presentation, renderer, assumptions, explain);
     let mut summary = Summary::new(&report);
 
     output.begin(out, &view, &report)?;

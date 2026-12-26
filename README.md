@@ -39,18 +39,18 @@ target/release/millrace study docs/language/examples/rebalancing.mr LotSizeEffec
   Model         RebalancingFund (fund)
 
   Intervention
-    fund.lot_size  1 share/lot → 2 shares/lot
+    fund.lot_size    1 share/lot → 2 shares/lot
 
   Conditions
-    fund.return_a  0.004
+    fund.return_a    0.004
     fund.venue_open  true
 
   Results
     Output              Baseline  Treatment    Change
     ─────────────────────────────────────────────────
     fund.adjustment_b  48.00 SEK  48.00 SEK         —
-    fund.buy_lots          1 lot     0 lots    -1 lot
-    fund.buy_shares      1 share   0 shares  -1 share
+    fund.buy_lots       1 lot      0 lots    -1 lot
+    fund.buy_shares     1 share    0 shares  -1 share
 
   Cases  1  ·  Warnings  1
 ```
@@ -74,6 +74,7 @@ Millrace finds one at `return_a = 0.005`. When asset A gains 0.5%, the fund
 wants to spend SEK 60 on B. It buys two shares either way, in two lots
 of one share or one lot of two.
 
+Use `--full-names` to expand shortened input and output labels.
 Use `--explain` to follow a derivation and `--assumptions` to see the
 model's declared premises. For scripts, choose `--format json` for one
 document or `--format jsonl` for a stream of events. Both preserve exact

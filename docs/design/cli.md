@@ -42,14 +42,26 @@ The footer distinguishes the finding from command completion.
   units at scale 2 display as 48.00 SEK. The finance vocabulary shortens
   instrument and lot counts to shares and lots. Keep exact fractions when
   a decimal would require rounding. Steps use labelled storage units.
-- Use blue for identity, cyan for activity, magenta for findings, amber
-  for empty or unresolved work, green for command completion and red for
-  command failure. Always keep a textual distinction. `--color auto` is
-  the default. Use `never` for plain output or `always` to force colour.
+- Use bold bright blue for headings and column labels, cyan for names
+  and magenta for values with their units. Arrows, comparison operators,
+  unchanged markers and rules use the terminal's dim neutral colour.
+  Apply the same roles to lists, tables, stacked results and explanations.
+  Progress retains bold cyan activity, green completion and red failure.
+  Keep incomplete findings amber. Always keep a textual distinction.
+  `--color auto` is the default. Use `never` for plain output or `always`
+  to force colour.
 - `--width N` sets the layout budget in terminal columns (minimum 24).
-  The default uses terminal detection with a 100-column fallback.
-  Narrow tables stack labelled values. Long identifiers, paths and
-  equations may wrap. Keep them intact.
+  The default uses terminal detection with a 100-column fallback. Measure
+  plain text before adding styling. Align adjacent intervention and
+  condition values with two spaces after the widest label. Align numeric
+  table entries at the decimal point, including implied points on integers.
+  Narrow tables stack labelled values.
+- Input and output name columns use up to half the available width.
+  Preserve the outer scope and complete trailing components where possible,
+  otherwise replace the middle of a long identifier with `…`. If different
+  names in a column would look identical, retain both in full. Use
+  `--full-names` to disable shortening. Full identifiers can wrap. Keep
+  quantities, paths, source expressions and machine identifiers intact.
 - `--locale en` and `--locale sv` select translated labels and diagnostics.
   Without a flag, consult LC_ALL, LC_MESSAGES and LANG in order. Preserve
   source text, identifiers, decimal points and machine field names.

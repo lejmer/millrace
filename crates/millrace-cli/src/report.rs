@@ -76,6 +76,7 @@ pub struct Renderer {
     pub locale: Locale,
     pub format: Format,
     pub color: Colour,
+    pub stdout_colour: anstream::ColorChoice,
     colour: ColorChoice,
     section_width: Option<usize>,
 }
@@ -111,6 +112,10 @@ impl Renderer {
             locale: Locale::select(&tag),
             format: cli.diagnostic_format,
             color: cli.color,
+            stdout_colour: match cli.color {
+                Colour::Auto => anstream::AutoStream::choice(&io::stdout()),
+                mode => crate::presentation::choice(mode),
+            },
             colour,
         }
     }

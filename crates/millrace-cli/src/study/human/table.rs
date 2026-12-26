@@ -1,52 +1,78 @@
-use std::io::{self, Write};
-use unicode_width::UnicodeWidthStr;
+//! Project a single case into report rows.
+use super::{Case, Cell, Human, L, Result, View, Write, delta, display};
+use crate::presentation::table;
 
-pub(super) fn write(out: &mut impl Write, width: usize, headers: &[String], rows: &[Vec<String>]) -> io::Result<()> {
-    let mut widths: Vec<_> = headers.iter().map(|s| s.width()).collect();
+impl Human {
+    pub(super) fn results(&self, out: &mut impl Write, v: &View<'_>, c: &Case) -> Result<()> {
+        let paired = c.treatment.is_some();
+        let mut rows = Vec::new();
 
-    for row in rows {
-        for (size, cell) in widths.iter_mut().zip(row) {
-            *size = (*size).max(cell.width());
-        }
-    }
+        let mut append = |name: String, a: Cell, b: Option<Cell>, ty| {
+            let mut row = vec![name, display(a, ty, self.locale)];
 
-    let columns = widths.iter().sum::<usize>() + 2 * (headers.len() - 1);
+            if let Some(b) = b {
+                row.push(display(b, ty, self.locale));
+                row.push(delta(a, b, ty, self.locale));
+            }
 
-    if columns + 4 > width {
-        for row in rows {
-            writeln!(out, "    {}", row[0])?;
+            rows.push(row);
+        };
 
-            for (key, value) in headers.iter().zip(row).skip(1) {
-                if key.width() + value.width() + 8 > width {
-                    writeln!(out, "      {key}\n        {value}")?;
-                } else {
-                    writeln!(out, "      {key}  {value}")?;
+        if self.experiment {
+            for (i, (_, read, site)) in v.study.records.iter().enumerate() {
+                let a = c.baseline.read(*read, *site)?;
+                let b = c.treatment.as_ref().map(|t| t.read(*read, *site)).transpose()?;
+
+                append(self.outputs.labels[i].clone(), a, b, v.ty(*read));
+            }
+        } else {
+            for (key, (id, ty)) in &v.model.outputs {
+                if let Some(a) = c.baseline.outputs.get(id) {
+                    append(
+                        format!("{}.{key}", v.study.instance),
+                        *a,
+                        c.treatment.as_ref().and_then(|t| t.outputs.get(id)).copied(),
+                        Some(ty),
+                    );
                 }
             }
         }
 
-        return Ok(());
-    }
+        if !self.experiment {
+            let names = self.layout.names(rows.iter_mut().map(|row| std::mem::take(&mut row[0])), 4);
 
-    for (index, row) in std::iter::once(headers).chain(rows.iter().map(Vec::as_slice)).enumerate() {
-        write!(out, "    ")?;
-
-        for (i, (cell, size)) in row.iter().zip(&widths).enumerate() {
-            let pad = size - cell.width();
-
-            if i == 0 {
-                write!(out, "{cell}{:pad$}", "")?;
-            } else {
-                write!(out, "  {:pad$}{cell}", "")?;
+            for (row, key) in rows.iter_mut().zip(names.labels) {
+                row[0] = key;
             }
         }
 
-        writeln!(out)?;
-
-        if index == 0 {
-            writeln!(out, "    \x1b[2m{}\x1b[0m", "─".repeat(columns))?;
+        if self.refuted {
+            writeln!(out)?;
+            self.observed(out, v, c)?;
         }
-    }
 
-    Ok(())
+        if rows.is_empty() {
+            return Ok(());
+        }
+
+        if self.cases <= 1 {
+            self.section(out, L::Results)?;
+        }
+
+        let headers = if paired {
+            vec![L::Output, L::Baseline, L::Treatment, L::Change]
+        } else {
+            vec![L::Output, L::Value]
+        };
+
+        let headers: Vec<_> = headers.into_iter().map(|l| self.label(l)).collect();
+
+        for row in &mut rows {
+            row.resize(headers.len(), "—".into());
+        }
+
+        table::write(out, self.layout, &headers, &rows)?;
+
+        Ok(())
+    }
 }

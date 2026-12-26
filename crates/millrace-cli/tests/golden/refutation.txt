@@ -9,11 +9,11 @@
   Counterexample found
 
   Intervention
-    fund.lot_size  1 share/lot → 2 shares/lot
+    fund.lot_size    1 share/lot → 2 shares/lot
 
   Conditions
     fund.venue_open  true
-    fund.return_a  0.005
+    fund.return_a    0.005
 
   Observed      2 shares < 2 shares  →  false
 

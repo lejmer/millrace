@@ -357,3 +357,99 @@ fn preview_cap_does_not_change_machine_results() {
     assert_eq!(result["items"].as_array().unwrap().len(), 300);
     assert_eq!(result["items"][299]["baseline"]["outputs"]["y"]["int"], 300);
 }
+
+#[test]
+fn lists_and_tables_preserve_colour_roles_and_plain_column_positions() {
+    for width in ["90", "42"] {
+        let coloured = success("LotSizeEffect", &["--color", "always", "--width", width]);
+        let text = String::from_utf8(coloured.stdout).unwrap();
+
+        for (role, token) in [
+            ("1;94", "Conditions"),
+            ("1;94", "Baseline"),
+            ("36", "fund.return_a"),
+            ("36", "fund.adjustment_b"),
+            ("35", "true"),
+            ("35", "48.00 SEK"),
+            ("35", "-1 lot"),
+            ("2", "→"),
+            ("2", "—"),
+        ] {
+            assert!(text.contains(&format!("\x1b[{role}m{token}\x1b[0m")), "{text:?}");
+        }
+
+        let mut plain = Vec::<u8>::new();
+
+        {
+            use std::io::Write;
+
+            let mut writer = anstream::AutoStream::new(&mut plain, anstream::ColorChoice::Never);
+
+            writer.write_all(text.as_bytes()).unwrap();
+            writer.flush().unwrap();
+        }
+
+        let expected = success("LotSizeEffect", &["--color", "never", "--width", width]);
+
+        assert_eq!(plain, expected.stdout);
+    }
+
+    let report = success("LotSizeEffect", &["--color", "never", "--width", "90"]);
+    let text = String::from_utf8(report.stdout).unwrap();
+    let column = |needle: &str| text.lines().find_map(|s| s.find(needle)).unwrap();
+
+    assert_eq!(column("1 share/lot"), column("0.004"));
+    assert_eq!(column("0.004"), column("true"));
+    assert_eq!(column(".00 SEK"), column("1 lot ") + 1);
+}
+
+#[test]
+fn abbreviated_labels_are_unique_and_reversible() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("many.mr");
+
+    std::fs::write(
+        &path,
+        r#"module many;
+model M {
+    in return_of_portfolio_alpha_at_the_cutoff: int;
+    in return_of_portfolio_beta_at_the_cutoff: int;
+    out total_portfolio_at_cutoff: int =
+        return_of_portfolio_alpha_at_the_cutoff + return_of_portfolio_beta_at_the_cutoff;
+}
+expt Run {
+    model m: M;
+    bind m.return_of_portfolio_alpha_at_the_cutoff=66;
+    bind m.return_of_portfolio_beta_at_the_cutoff=77;
+    record m.total_portfolio_at_cutoff;
+}"#,
+    )
+    .unwrap();
+
+    let render = |extra: &[&str]| {
+        let mut args = vec!["--width", "42", "--color", "never"];
+
+        args.extend_from_slice(extra);
+
+        let output = run(&path, "Run", &args);
+
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+
+        String::from_utf8(output.stdout).unwrap()
+    };
+
+    let report = render(&[]);
+
+    assert!(report.contains("m.total_p…at_cutoff") && report.contains("143"));
+    assert!(report.contains("alpha_at_the_cutoff") && report.contains("beta_at_the_cutoff"));
+
+    let full = render(&["--full-names"]);
+
+    assert!(!full.contains('…') && full.contains("m.total_portfolio_at_cutoff"));
+
+    for format in ["json", "jsonl"] {
+        let machine = render(&["--format", format]);
+
+        assert!(!machine.contains('…') && machine.contains("total_portfolio_at_cutoff"));
+    }
+}
