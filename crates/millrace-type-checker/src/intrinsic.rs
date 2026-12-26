@@ -205,7 +205,7 @@ pub fn result_type(op: B, args: &[&T], constant: Option<i64>) -> Option<T> {
         {
             a.clone()
         }
-        B::Floor | B::ToReal | B::Widen | B::Sqrt | B::Exp => {
+        B::Floor | B::ToReal | B::Widen | B::Sqrt | B::Exp | B::Ln | B::Cos => {
             let T::Number(d, u) = a else {
                 return None;
             };
@@ -214,7 +214,7 @@ pub fn result_type(op: B, args: &[&T], constant: Option<i64>) -> Option<T> {
                 B::Floor if matches!(d, D::Int | D::Rational | D::Real) => T::Number(D::Int, u.clone()),
                 B::ToReal if matches!(d, D::Int | D::Rational) => T::Number(D::Real, u.clone()),
                 B::Widen if *d == D::Int => T::Number(D::Rational, u.clone()),
-                B::Exp if *d == D::Real && u.0.is_empty() => a.clone(),
+                B::Exp | B::Ln | B::Cos if *d == D::Real && u.0.is_empty() => a.clone(),
                 B::Sqrt if *d == D::Real && u.0.values().all(|v| v % 2 == 0) => T::Number(
                     D::Real,
                     Measure(std::sync::Arc::new(u.0.iter().map(|(k, v)| (k.clone(), v / 2)).collect())),

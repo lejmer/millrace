@@ -69,7 +69,17 @@ impl<'a> Machines<'a> {
             for d in &k.demands {
                 let width = d.shape.width();
 
-                if width == 0
+                let invalid = match &d.shape {
+                    OutputShape::Sampler(ports) => {
+                        ports.is_empty()
+                            || programs
+                                .get(k.program)
+                                .is_none_or(|p| ports.iter().any(|draw| draw.port >= p.ports.len()))
+                    }
+                    _ => width == 0,
+                };
+
+                if invalid
                     || width > k.outputs.len() - slot
                     || d.guard.is_some_and(|j| j >= slot || k.outputs[j] != Kind::Bool)
                     || matches!(d.shape, OutputShape::Predicate) && k.outputs[slot] != Kind::Bool
@@ -164,6 +174,21 @@ impl Machines<'_> {
                         results.resize(end, skipped);
                         continue;
                     }
+                }
+
+                if let OutputShape::Sampler(ports) = &d.shape {
+                    for draw in ports {
+                        let value = (inputs.draw)(draw.site, draw.shared, draw.primitive)?;
+
+                        if marks.len() <= draw.port {
+                            marks.resize(draw.port + 1, None);
+                        }
+
+                        marks[draw.port] = Some(internal(value));
+                    }
+
+                    demand(d.entry, marks)?;
+                    continue;
                 }
 
                 if let OutputShape::Mark(mark) = d.shape {

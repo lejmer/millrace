@@ -7,7 +7,12 @@ import re
 
 HERE = Path(__file__).resolve().parent
 LEXICAL = {"identifier", "decimal", "integer", "string", "clock"}
-CONTEXTUAL = {"link", "start", "send", "actor", "role", "res", "initial", "institutional", "behavioural", "observation"}
+CONTEXTUAL = {
+    "link", "start", "send", "actor", "role", "res", "initial", "institutional",
+    "behavioural", "observation", "command", "pop", "count", "sample", "uses",
+    "every", "after", "process", "nanoseconds", "microseconds", "milliseconds",
+    "independent", "shared",
+}
 META = re.compile(r'\s*("(?:\\.|[^"\\])*"|\? \[[^\n]*?\] \?|[a-z][a-z-]*|[=;|(){}\[\]])')
 
 

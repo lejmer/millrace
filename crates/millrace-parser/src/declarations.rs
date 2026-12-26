@@ -98,6 +98,23 @@ impl Parser<'_> {
                     self.expect(TokenKind::Arrow);
                     self.ty();
 
+                    if self.at(TokenKind::Uses) {
+                        self.start(K::Uses);
+                        self.bump();
+                        self.expect(TokenKind::LeftParen);
+
+                        self.list(TokenKind::RightParen, false, |p| {
+                            p.start(K::Innovation);
+                            p.id();
+                            p.expect(TokenKind::Assign);
+                            p.path();
+                            p.arguments();
+                            p.end();
+                        });
+
+                        self.end();
+                    }
+
                     self.contracts(false)
                 }
 

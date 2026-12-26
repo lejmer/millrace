@@ -60,7 +60,7 @@ impl<'a> Initializer<'a> {
             ir,
             vm,
             entries,
-            ports: vec![None; ir.ports.len()],
+            ports: vec![None; ir.computation.routines.ports.len()],
             results,
         })
     }

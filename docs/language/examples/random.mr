@@ -1,0 +1,23 @@
+module std.random;
+
+export pred probability(pos p: real)
+    = p >= 0.0 && p <= 1.0;
+
+export pred open_unit(pos u: real)
+    = u > 0.0 && u < 1.0;
+
+export func Bernoulli(p: real, u: real) -> bool
+    uses(u = UniformOpen(0.0, 1.0))
+    requires(probability(p), open_unit(u))
+    = u < p;
+
+export func Pareto(scale: real, shape: real, u: real) -> real
+    uses(u = UniformOpen(0.0, 1.0))
+    requires(scale > 0.0, shape > 0.0, open_unit(u))
+    ensures(result >= scale)
+    = scale / u ^ (1.0 / shape);
+
+export func Normal(mean: real, deviation: real, u: real, v: real) -> real
+    uses(u = UniformOpen(0.0, 1.0), v = UniformOpen(0.0, 1.0))
+    requires(deviation > 0.0, open_unit(u), open_unit(v))
+    = mean + deviation * sqrt(-2.0 * ln(u)) * cos(2.0 * pi * v);

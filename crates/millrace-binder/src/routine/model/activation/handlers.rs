@@ -16,13 +16,13 @@ mod clocks;
 
 impl Binding {
     // Callable specializations follow the complete set of local entries.
-    pub(crate) fn extra_entries(n: Node<'_>) -> usize {
+    pub(crate) fn extra_entries(index: &crate::Index, module: &str, n: Node<'_>) -> usize {
         n.descendants()
             .map(|d| match d.kind() {
                 K::Next | K::Posting | K::State | K::When => 1,
                 K::Driver => 2,
                 K::Definition if d.parent().is_some_and(|p| p.kind() == K::Effects) => 1,
-                K::Sample => 1 + d.child(K::Arguments).map_or(0, |a| crate::routine::args(a).count()),
+                K::Sample => crate::routine::sampling::entries(index, module, d, true),
                 K::Process => {
                     d.child(K::Arguments).map_or(0, |a| crate::routine::args(a).count())
                         + usize::from(
@@ -221,7 +221,7 @@ impl Binding {
 }
 
 struct Body<'a, 'b> {
-    groups: Map<String, bool>,
+    groups: crate::routine::sampling::Groups,
     binding: &'b Binding,
     world: &'b mut World<'a>,
     scope: &'b Instance<'a>,

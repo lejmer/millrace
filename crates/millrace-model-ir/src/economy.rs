@@ -29,12 +29,31 @@ pub struct CreationIr {
 pub struct SampleIr {
     pub name: String,
     pub shared: Option<String>,
-    pub law: CreationLaw,
-    pub arguments: Vec<usize>,
+    pub transform: SampleTransform,
     pub site: SourceSpan,
 }
 
 pub use millrace_symbols::clocks::CreationLaw;
+
+pub enum SampleTransform {
+    Builtin {
+        law: CreationLaw,
+        arguments: Vec<usize>,
+    },
+    /// A pure routine with explicit input ports supplied by the runtime.
+    Function {
+        entry: usize,
+        inputs: Box<[Innovation]>,
+    },
+}
+
+#[derive(Clone, Debug)]
+pub struct Innovation {
+    pub name: String,
+    pub port: usize,
+    pub primitive: millrace_symbols::clocks::Primitive,
+    pub site: SourceSpan,
+}
 
 pub struct ActorIr {
     pub samples: Vec<SampleIr>,

@@ -5,6 +5,7 @@ conforming implementation must preserve. The [delivery plan](../roadmap.md)
 tracks implementation separately. A source file has extension `.mr`. A
 compilation selects an edition, a dependency manifest and a set of roots.
 The [fund program](examples/rebalancing.mr) imports [std.finance](examples/finance.mr).
+The [trader program](examples/samplers.mr) imports [std.random](examples/random.mr).
 The [linear algebra program](examples/algebra.mr) exercises the operator
 and solver rules. The EBNF and normative library interface in this
 revision supersede earlier drafts of Edition 1.
@@ -18,7 +19,7 @@ revision supersede earlier drafts of Edition 1.
 | [Values and evaluation](values.md) | Type formation, literal inference, numerical failures, powers, precedence and built-ins |
 | [Native arrays](arrays.md) | Vectors, matrices, labelled axes, transposition, indexing and contraction |
 | [Linear systems](solve.md) | `A \ B`, rank, singular systems, least squares, minimum norm and numerical acceptance |
-| [Functions and contracts](functions.md) | Calls, algorithms, predicates, premises, activation, proof and failure |
+| [Functions and contracts](functions.md) | Calls, algorithms, predicates, premises, activation, proof, failure and innovation bindings |
 | [Models and time](models.md) | Ports, results, composition, state, events, drivers and commits |
 | [Studies and evidence](studies.md) | Scenarios, experiments, quantification, interventions, derivations, supports and hypotheses |
 | [Conformance cases and production index](conformance.md) | Required decisions, counterexamples and replay checks |

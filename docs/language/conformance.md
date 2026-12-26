@@ -23,6 +23,7 @@ referenced chapters for interacting rules, including S4–S5 on outcomes.
 | `dimension`, `measure`, `quantity`, `unit-product`, `unit-factor` | [Q1–Q4](quantities.md) |
 | `axis` | [A1–A2](arrays.md) |
 | `type`, `signature-list`, `signature-item` | [V1](values.md#v1-type-formation), F1 |
+| `innovations`, `innovation` | [F6](functions.md#f6-innovation-bindings) |
 | `parameters`, `parameter`, `function`, `predicate`, `arguments`, `argument` | [F1](functions.md#f1-signatures-and-calls) |
 | `contracts`, `obligation`, `guarded`, `premise`, `metadata`, `category` | [F3–F5](functions.md#f3-premise-declarations) |
 | `model`, `member`, `port`, `definition`, `output`, `instance` | [M1–M2](models.md#m1-model-interfaces) |
@@ -30,6 +31,7 @@ referenced chapters for interacting rules, including S4–S5 on outcomes.
 | `expression`, `disjunction`, `conjunction`, `comparison`, `sum`, `product`, `unary`, `power`, `postfix`, `primary`, `expressions` | [V2–V6](values.md#v2-literals-and-inference), L3, F1, F4, R4, [A1–A5](arrays.md), [S6–S9](solve.md) |
 | `scenario`, `background`, `binding`, `study`, `study-item`, `domain`, `intervention`, `arm`, `request` | [R1–R7](studies.md#r1-background-and-binding) |
 | `body`, `action` | [M8](models.md#m8-handlers-and-links) |
+| `coupling` | [M9–M10](models.md#creation-samples) |
 | `actor-type`, `actor-item`, `template` | [M7](models.md#m7-singleton-actors) |
 | `event`, `field`, `state`, `driver`, `duration`, `mechanism`, `mechanism-item`, `effect`, `posting` | [M1–M6](models.md#m1-model-interfaces) |
 

@@ -62,3 +62,15 @@ pub fn validate(s: &ScenarioIr, f: &FamiliesIr) -> Result<(), Fault> {
 
     Ok(())
 }
+
+/// Admit only distributions whose extreme draws stay inside the open interval.
+pub fn open_interval(low: f64, high: f64) -> Option<millrace_symbols::clocks::Primitive> {
+    use millrace_symbols::clocks::Primitive;
+    millrace_stochastic::validate_uniform(low, high).ok()?;
+
+    Some(if low == 0. && high == 1. {
+        Primitive::Open
+    } else {
+        Primitive::Interval(low, high)
+    })
+}

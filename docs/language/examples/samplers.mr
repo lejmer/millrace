@@ -1,0 +1,44 @@
+module samplers;
+
+using std.random;
+
+func order_size(large: bool, roll: int) -> int
+    uses(roll = UniformInt(low = 1, high = 100))
+    requires(roll >= 1 && roll <= 100)
+    ensures(result > 0)
+{
+    if large
+    {
+        return 20;
+    }
+
+    return if roll <= 70 then 1 else 5;
+}
+
+mechanism Trading
+{
+    param appetite: real;
+    state lots: int = 0;
+    state news: real = 0.0;
+
+    every 1 seconds after 0 seconds
+    {
+        sample shock: real = Normal(mean = 0.0, deviation = 1.0) shared market;
+        sample large: bool = Bernoulli(p = if shock > 0.0 then 0.2 else 0.05) independent;
+        sample size: int = order_size(large = large) independent;
+
+        next lots = if appetite > 2.0 then 2 * size else size;
+        next news = shock;
+    }
+}
+
+actor Trader
+{
+    sample risk: real = Pareto(scale = 1.0, shape = 2.0) independent;
+    role trading: Trading(appetite = risk);
+}
+
+scenario Session
+{
+    pop traders: Trader count 4;
+}

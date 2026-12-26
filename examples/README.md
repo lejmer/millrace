@@ -122,6 +122,24 @@ Try `--through 60000` for one minute and choose another output directory.
 Use `-v` for the committed trace. See the [clock rules](../docs/language/models.md#m10-occurrence-clocks)
 for fixed opportunities, civil dates and shared shocks.
 
+### Sample a custom order size
+
+[Four traders](../docs/language/examples/samplers.mr) draw a Pareto risk
+appetite once. Every second they see a common Normal shock. Each trader
+makes an independent Bernoulli decision conditional on that shock and
+calls a custom order-size function. Its `uses` clause supplies an integer
+roll. To test it directly, call `order_size(large = false, roll = 75)`
+and expect five lots before the appetite adjustment.
+
+```sh
+target/release/millrace simulate docs/language/examples/samplers.mr --manifest examples/dynamics/arrivals.json --through 5000 -o samplers
+```
+
+This reuses the order-arrival example's grid and seed. Compare the four
+`news` values at the same tick in `state_changes.parquet`. They agree
+even when the traders choose different sizes. See the [library source](../docs/language/examples/random.mr)
+and [sampling rules](../docs/language/functions.md#f6-innovation-bindings).
+
 ### Follow the fund's order
 
 Run the [fund model](../docs/language/examples/rebalancing.mr) with a

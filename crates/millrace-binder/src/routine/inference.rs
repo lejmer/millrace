@@ -192,6 +192,7 @@ impl<'a> Builder<'_, 'a> {
         decl: Node<'a>,
         args: Option<Node<'a>>,
         want: Option<&T>,
+        sampled: bool,
     ) -> Checked<Vec<T>> {
         let mut evidence = Inference {
             decl,
@@ -204,7 +205,19 @@ impl<'a> Builder<'_, 'a> {
 
         if callable {
             for p in params(decl) {
-                inputs.push((name(p)?, marker(p, Token::Pos), type_node(p)?));
+                let key = name(p)?;
+
+                if sampled
+                    && decl.child(K::Uses).is_some_and(|clause| {
+                        clause.parts().any(|binding| {
+                            binding.kind() == K::Innovation && binding.name().is_some_and(|id| id.text() == key)
+                        })
+                    })
+                {
+                    continue;
+                }
+
+                inputs.push((key, marker(p, Token::Pos), type_node(p)?));
             }
         } else if let Some(t) = decl.child(K::Type) {
             inputs.push(("value", true, t));

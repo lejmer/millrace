@@ -233,3 +233,24 @@ impl Stream {
         .exponential(ordinal)
     }
 }
+
+impl Stream {
+    /// One addressed primitive. Callers validate fixed bounds at binding.
+    pub fn primitive(
+        self,
+        occurrence: u64,
+        primitive: millrace_symbols::clocks::Primitive,
+    ) -> Result<millrace_symbols::dynamics::Value, RandomError> {
+        use millrace_symbols::{clocks::Primitive, dynamics::Value};
+
+        let address = Address { occurrence, purpose: 0 };
+
+        match primitive {
+            Primitive::Open => Ok(Value::Real(self.open(address))),
+            Primitive::Interval(low, high) => {
+                interpolate(low, high, self.generator(3, address).gen_range(1..DEN)).map(Value::Real)
+            }
+            Primitive::Integer(a, b) => self.inclusive(occurrence, a, b).map(Value::Int),
+        }
+    }
+}

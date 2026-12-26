@@ -1,0 +1,249 @@
+use millrace::dynamics::{Run, Value};
+use millrace_diagnostics::Issue;
+use millrace_frontend::{
+    Workspace,
+    dynamics::{Job, Simulation},
+};
+use millrace_source::{SourceRevision, SourceSnapshot};
+
+const SOURCE: &str = include_str!("../../../docs/language/examples/samplers.mr");
+const JOB: &str = include_str!("../../../examples/dynamics/arrivals.json");
+
+fn workspace(text: &str) -> Workspace {
+    Workspace::standard()
+        .update(SourceSnapshot::new(SourceRevision { file: 1, revision: 0 }, "samplers.mr", text).unwrap())
+        .unwrap()
+}
+
+fn compile(text: &str) -> Result<Simulation, Issue> {
+    let w = workspace(text);
+    let site = w.source(1).unwrap().span(0..6).unwrap();
+    let job: Job = serde_json::from_str(JOB).unwrap();
+
+    w.simulation("samplers", job, site)
+}
+
+#[test]
+fn standard_library() {
+    let w = workspace(SOURCE);
+
+    for (id, s) in w.files() {
+        let bag = w.diagnostics(id, &|| false).unwrap();
+
+        assert!(!bag.has_errors(), "{} {bag:?}", s.origin());
+    }
+
+    let sim = compile(SOURCE).unwrap();
+    let mut run = Run::new(&sim.plan).unwrap();
+
+    run.advance(5000, &mut sim.prepare().unwrap()).unwrap();
+    assert!(matches!(run.state()[0], Value::Int(1 | 2 | 5 | 10 | 20 | 40)));
+}
+
+fn evaluate(body: &str) -> Result<String, millrace_diagnostics::IssueKind> {
+    workspace(&format!("module direct; using std.random; {body}"))
+        .evaluate("direct", "answer")
+        .map(|d| d.to_string())
+        .map_err(|e| e.kind)
+}
+
+#[test]
+fn explicit_calls_do_not_consume_randomness() {
+    assert_eq!(evaluate("const answer: bool = Bernoulli(p = 0.75, u = 0.42);").unwrap(), "true");
+
+    assert_eq!(
+        evaluate("const answer: bool = Bernoulli(p = 0.75, u = 0.75);").unwrap(),
+        "false"
+    );
+
+    assert_eq!(
+        evaluate("const answer: real = Pareto(scale = 2.0, shape = 2.0, u = 0.25);")
+            .unwrap()
+            .parse::<f64>()
+            .unwrap(),
+        4.
+    );
+
+    let normal = evaluate("const answer: real = Normal(mean = 2.0, deviation = 3.0, u = 0.5, v = 0.5);").unwrap();
+
+    assert!((normal.parse::<f64>().unwrap() - (2. - 3. * (2. * 2f64.ln()).sqrt())).abs() < 1e-13);
+
+    for args in ["p = 0.5", "p = -0.5, u = 0.5", "p = 0.5, u = 1.0"] {
+        assert!(evaluate(&format!("const answer: bool = Bernoulli({args});")).is_err());
+    }
+}
+
+#[test]
+fn reject_invalid_declarations_even_without_sampling() {
+    for clause in [
+        "v = UniformOpen(0, 1)",
+        "u = UniformOpen(0,1), u = UniformOpen(0,1)",
+        "u = UniformInt(1,2)",
+        "u = UniformOpen(1.0,1.0)",
+        "u = UniformOpen(0, p)",
+        "u = f(p = 0.5)",
+        "u = Unknown()",
+        "",
+    ] {
+        let w = workspace(&format!(
+            "module test; func f(p: real, u: real) -> real uses({clause}) = u * p;"
+        ));
+
+        assert!(w.diagnostics(1, &|| false).unwrap().has_errors(), "{clause}");
+    }
+
+    let w = workspace("module test; func f(u: real = 0.5) -> real uses(u = UniformOpen(0,1)) = u;");
+
+    assert!(w.diagnostics(1, &|| false).unwrap().has_errors());
+}
+
+#[test]
+fn reject_invalid_sample_sites() {
+    for src in [
+        SOURCE.replace("order_size(large = large)", "order_size(large = large, roll = 2)"),
+        SOURCE.replace("order_size(large = large)", "order_size()"),
+        SOURCE.replace("order_size(large = large)", "order_size(large = 1)"),
+        SOURCE.replace("sample size: int", "sample size: real"),
+        SOURCE.replace("uses(roll = UniformInt(low = 1, high = 100))", ""),
+        SOURCE.replace("Pareto(scale = 1.0, shape = 2.0)", "Pareto(scale = 1.0, shape = 2.0, u = 0.5)"),
+        SOURCE.replace(
+            "order_size(large = large) independent",
+            "order_size(large = large) shared market",
+        ),
+        SOURCE.replace("large = large)", "large = size > 1)"),
+    ] {
+        assert!(compile(&src).is_err(), "{src}");
+    }
+}
+
+#[test]
+fn named_components_coupling_and_replay() {
+    let original = include_str!("../../../docs/language/examples/random.mr");
+
+    let swapped = original.replace(
+        "u = UniformOpen(0.0, 1.0), v = UniformOpen(0.0, 1.0)",
+        "v = UniformOpen(0.0, 1.0), u = UniformOpen(0.0, 1.0)",
+    );
+
+    let with = |lib: &str| {
+        let text = SOURCE.replace("using std.random;", &lib.replace("module std.random;", ""));
+
+        compile(&text).unwrap()
+    };
+
+    let a = with(original);
+    let b = with(&swapped);
+    let mut left = Run::new(&a.plan).unwrap();
+    let mut right = Run::new(&b.plan).unwrap();
+    let mut vm = a.prepare().unwrap();
+    let mut other = b.prepare().unwrap();
+
+    left.advance(1000, &mut vm).unwrap();
+
+    let mut restored = Run::restore(&a.plan, &left.checkpoint().unwrap()).unwrap();
+    let mut seen_different = false;
+
+    for tick in (2000..=20000).step_by(1000) {
+        left.advance(tick, &mut vm).unwrap();
+        right.advance(tick, &mut other).unwrap();
+        restored.advance(tick, &mut vm).unwrap();
+        assert_eq!(left.state(), right.state());
+        assert_eq!(left.state(), restored.state());
+        assert!(left.state()[4..].iter().all(|v| *v == left.state()[4]));
+        seen_different |= left.state()[..4].iter().any(|v| *v != left.state()[0]);
+    }
+
+    assert!(seen_different);
+    assert_eq!(left.checkpoint().unwrap(), restored.checkpoint().unwrap());
+}
+
+#[test]
+fn contracts_abort_atomically_and_guards_suppress_the_call() {
+    let bad = SOURCE.replace("deviation = 1.0", "deviation = -1.0");
+    let sim = compile(&bad).unwrap();
+    let mut run = Run::new(&sim.plan).unwrap();
+    let before = run.checkpoint().unwrap();
+
+    assert!(run.advance(0, &mut sim.prepare().unwrap()).is_err());
+    assert_eq!(before, run.checkpoint().unwrap());
+
+    let guarded = bad
+        .replace("sample shock:", "when (false) { sample shock:")
+        .replace("next news = shock;", "next news = shock; }");
+
+    let sim = compile(&guarded).unwrap();
+    let mut run = Run::new(&sim.plan).unwrap();
+
+    run.advance(0, &mut sim.prepare().unwrap()).unwrap();
+    assert!(run.state().iter().all(|v| matches!(v, Value::Int(0) | Value::Real(0.))));
+    assert!(compile(&SOURCE.replace("shape = 2.0", "shape = -1.0")).is_err());
+}
+
+#[test]
+fn positional_arguments_and_defaults_ignore_supplied_innovations() {
+    let src = SOURCE
+        .replace("large: bool, roll: int", "pos roll: int, pos large: bool, extra: int = 0")
+        .replace("order_size(large = large)", "order_size(large)")
+        .replace("return 20;", "return 20 + extra;");
+
+    let sim = compile(&src).unwrap();
+
+    Run::new(&sim.plan).unwrap().advance(0, &mut sim.prepare().unwrap()).unwrap();
+}
+
+#[test]
+fn shared_creation_drives_generic_and_mixed_component_functions() {
+    let source = r#"
+        module samplers;
+
+        func choose<T>(pos u: real, pos a: T, pos b: T, i: int) -> T
+            uses(i = UniformInt(-5, 5), u = UniformOpen(lower = -1.0, upper = 1.0))
+            requires(u > -1.0 && u < 1.0, i >= -5 && i <= 5)
+            = if u < 0.0 && i < 0 then a else b;
+
+        mechanism Trading {
+            param value: int;
+            state lots: int = 0;
+            every 1 seconds after 0 seconds {
+                next lots = value;
+            }
+        }
+
+        actor Trader {
+            sample a: int = choose(1, 2) shared market;
+            sample b: int = choose(2, 1) shared market;
+            role trading: Trading(value = a + b);
+        }
+
+        scenario Session { pop traders: Trader count 32; }
+    "#;
+
+    let sim = compile(source).unwrap();
+    let mut run = Run::new(&sim.plan).unwrap();
+
+    run.advance(0, &mut sim.prepare().unwrap()).unwrap();
+    assert_eq!(run.state(), &[Value::Int(3); 32]);
+}
+
+#[test]
+fn normal_components_give_the_expected_scale_and_location() {
+    let sim = compile(&SOURCE.replace("shared market", "independent").replace("count 4", "count 10000")).unwrap();
+    let mut run = Run::new(&sim.plan).unwrap();
+
+    run.advance(0, &mut sim.prepare().unwrap()).unwrap();
+
+    let mut sum = 0.;
+    let mut squares = 0.;
+
+    for value in &run.state()[10000..] {
+        let Value::Real(x) = value else {
+            panic!()
+        };
+
+        sum += x;
+        squares += x * x;
+    }
+
+    assert!(sum.abs() < 500.);
+    assert!((squares - 10000.).abs() < 750.);
+}

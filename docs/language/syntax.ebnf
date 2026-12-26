@@ -70,11 +70,15 @@ signature-item = [ "pos" ] identifier ":" type ;
 parameters     = "(" [ parameter { "," parameter } [ "," ] ] ")" ;
 parameter      = signature-item [ "=" expression ] ;
 
-function       = "func" identifier [ generics ] parameters "->" type contracts
+function       = "func" identifier [ generics ] parameters "->" type
+                 [ innovations ] contracts
                  ( "=" expression ";"
                  | block
                  )
                ;
+
+innovations    = "uses" "(" innovation { "," innovation } [ "," ] ")" ;
+innovation     = identifier "=" path arguments ;
 
 predicate      = "pred" identifier [ generics ] parameters
                  "=" expression ";"

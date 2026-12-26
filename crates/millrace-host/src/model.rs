@@ -275,8 +275,7 @@ impl Revision {
         let nodes = self.elements();
 
         let files: Vec<_> = w
-            .files()
-            .filter(|(i, _)| *i != u32::MAX)
+            .authored_files()
             .map(|(i, s)| json!({"file":i,"uri":s.origin(),"version":s.revision().revision}))
             .collect();
 

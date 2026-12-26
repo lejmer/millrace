@@ -41,6 +41,8 @@ pub enum Kind {
     Owner,
     Population,
     Sample,
+    Uses,
+    Innovation,
     EventOutput,
     Mechanism,
     Scenario,

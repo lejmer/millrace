@@ -100,7 +100,7 @@ impl Workspace {
 
         let mut elements = vec![];
 
-        for (file, _) in self.files().filter(|(i, _)| *i != u32::MAX) {
+        for (file, _) in self.authored_files() {
             let Some(module) = index.module_for(file) else {
                 continue;
             };

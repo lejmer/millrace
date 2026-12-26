@@ -156,10 +156,13 @@ V4. A1–A5 define the array built-ins and their labels. S9 defines
 | `real_part(z)`, `imag_part(z)` | Component of a complex value in its declared domain. |
 | `sqrt(x)` | Nonnegative real-domain scalar with even unit powers. Correctly rounded square root with halved powers. |
 | `exp(x)` | Dimensionless real exponential, correctly rounded to binary64. |
+| `ln(x)` | Natural logarithm of a strictly positive dimensionless real. Return a dimensionless real. |
+| `cos(x)` | Cosine of a dimensionless real in radians. Return a dimensionless real. |
 
 The constant `pi` is the nearest-even binary64 value of π. Resolve
-these signatures after argument binding. `sqrt` and `exp` expect real
-literals. A typed argument to `sqrt` may carry units as above.
+these signatures after argument binding. `sqrt`, `exp`, `ln` and `cos` expect
+real literals. Use the pinned numerical profile for `ln` and `cos`.
+Reject domain errors and nonfinite results. A typed argument to `sqrt` may carry units as above.
 For `cartesian` use the expected complex component domain when available,
 otherwise the domain of a typed component. Two literal components default
 to `rational`. A scalar literal checked as a complex value is invalid.

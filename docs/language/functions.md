@@ -169,3 +169,61 @@ by one admissible witness. A dynamic precondition failure blocks the
 dependent work. A dynamic postcondition failure discards the provisional
 result and prevents dependent publication. A failed check is a diagnostic,
 even inside a study searching for counterexamples.
+
+## F6. Innovation bindings
+
+A `func` may specify how a `sample` site supplies some of its parameters.
+Place one nonempty `uses` clause after the result type and before contracts.
+
+```mr
+module trials;
+
+func trial(p: real, u: real) -> bool
+    uses(u = UniformOpen(0.0, 1.0))
+    requires(p >= 0.0 && p <= 1.0, u > 0.0 && u < 1.0)
+    = u < p;
+```
+
+An ordinary call such as `trial(p = 0.75, u = 0.42)` evaluates to true.
+It consumes no randomness. The clause leaves the callable type, purity,
+contracts and ordinary argument rules unchanged. A predicate can check
+the support of a value. A predicate cannot select a probability law.
+
+1. Bind each left side to a distinct formal parameter without a default.
+   Check declarations even without a sample site. Check type-dependent
+   constraints at instantiation. The right side must be a primitive below.
+   Accept positional or named bounds in F1 order, exactly once each.
+   Require numeric literals with an optional leading minus. Reject
+   nonfinite values, invalid bounds and incompatible types. No references,
+   recursive samplers or dependence on the order of bindings are allowed.
+2. In `sample success: bool = trial(p = 0.75) independent;`, resolve the
+   path by the usual module and visibility rules. A resolved symbol must
+   name a function with a clause. Never retry a failed call as a built-in.
+   Remove generated parameters before matching positional and named
+   arguments and inferring generics. Require the instantiated result to
+   match the declared sample type. Reject explicit overrides of generated
+   inputs. Evaluate defaults in the complete parameter environment per F1.
+3. At each active site supply one primitive value per named component
+   using [M9 and M10](models.md#creation-samples). Evaluate the ordinary
+   function once under F1–F5 and reuse its result. A failure prevents
+   creation or vetoes the batch. Never retry with new draws. A guard
+   that suppresses a site also suppresses its contracts and body.
+4. Sharing couples the underlying stream for like-named components.
+   Within a coupling group require the same set of component names and
+   primitive kinds. Bounds and deterministic transformations can differ.
+   Anonymous built-in draws occupy a separate layout. Reordering bindings
+   leaves draws unchanged. Renaming a component changes its address.
+
+| Primitive | Formal type and distribution |
+| --- | --- |
+| `UniformOpen(lower, upper)` | Dimensionless `real`. Use the open uniform grid and endpoint checks in [Models](models.md). |
+| `UniformInt(low, high)` | Dimensionless `int`. Require integer bounds with low ≤ high. Draw uniformly over the inclusive interval without modulo bias. |
+
+The normative [std.random source](examples/random.mr) supplies
+`probability`, `open_unit`, `Bernoulli`, `Pareto` and `Normal`. Importing
+`Bernoulli` selects its parameter `p` and named innovation `u`. The built-in
+form uses `probability` and an anonymous draw. These have different
+replay addresses. The source functions define finite-precision transforms
+of the open grid. No continuous law has infinite support on this grid.
+A sampler requiring a variable number of fresh draws, such as a general
+rejection loop, cannot be expressed by this clause.

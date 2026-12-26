@@ -90,6 +90,7 @@ pub enum TokenKind {
     Count,
     Sample,
     Every,
+    Uses,
     After,
     Process,
     Nanoseconds,
@@ -173,6 +174,7 @@ impl TokenKind {
             | Self::Count
             | Self::Sample
             | Self::Every
+            | Self::Uses
             | Self::After
             | Self::Process
             | Self::Nanoseconds
@@ -243,6 +245,7 @@ impl TokenKind {
                 | Self::Count
                 | Self::Sample
                 | Self::Every
+                | Self::Uses
                 | Self::After
                 | Self::Process
                 | Self::Nanoseconds

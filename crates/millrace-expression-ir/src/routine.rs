@@ -41,6 +41,8 @@ pub enum Builtin {
     ImagPart,
     Sqrt,
     Exp,
+    Ln,
+    Cos,
     Length,
     Rows,
     Cols,
@@ -60,8 +62,8 @@ pub enum Builtin {
 impl Builtin {
     pub fn arity(self) -> usize {
         use Builtin::{
-            Adjoint, Cols, Conj, Exp, Floor, ImagPart, Inverse, Length, Neg, Not, Rank, RealPart, Rows, Sqrt, ToReal,
-            Transpose, Widen,
+            Adjoint, Cols, Conj, Cos, Exp, Floor, ImagPart, Inverse, Length, Ln, Neg, Not, Rank, RealPart, Rows, Sqrt,
+            ToReal, Transpose, Widen,
         };
 
         if matches!(
@@ -74,6 +76,8 @@ impl Builtin {
                 | ImagPart
                 | Sqrt
                 | Exp
+                | Ln
+                | Cos
                 | Length
                 | Rows
                 | Cols

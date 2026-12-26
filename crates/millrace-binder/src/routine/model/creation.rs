@@ -4,9 +4,10 @@ use super::{
     Action, Builder, Checked, E, Index, Instance, K, Map, Node, Routines, Symbol, T, Target, World, bind_inner, expr,
     issue, name, type_node,
 };
+use crate::routine::sampling;
 use crate::{Types, index::path, routine::args};
 use millrace_model_ir::economy::{ActorIr, Argument, CreationIr, OwnerIr, PopulationIr, ResourceIr, RoleIr};
-use millrace_model_ir::economy::{CreationLaw, LinkIr, SampleIr, StartIr};
+use millrace_model_ir::economy::{LinkIr, SampleIr, StartIr};
 use millrace_symbols::{Domain, Measure, MemberScope};
 
 #[derive(Default)]
@@ -14,6 +15,8 @@ pub(super) struct Demands<'a> {
     pub(super) expressions: Vec<(Node<'a>, T)>,
     pub(super) defaults: Map<String, usize>,
     entries: Vec<usize>,
+    pub(super) sample_entries: usize,
+    samples: Vec<SampleIr>,
 }
 
 impl<'a> Demands<'a> {
@@ -42,17 +45,26 @@ impl<'a> Demands<'a> {
             ir.entries.push(b.f);
         }
 
+        let mut groups = Map::new();
+
+        for member in scope.source.parts().filter(|n| n.kind() == K::Sample) {
+            let ty = world.types.resolve(&scope.symbol.module, type_node(member)?, &scope.env)?;
+            let sample = sampling::Site { world, scope, members, ir, groups: &mut groups }.bind(member, &ty)?;
+
+            self.samples.push(sample);
+        }
+
         Ok(())
     }
 
-    fn finish(mut self, index: &'a Index, id: Symbol, n: Node<'a>) -> Checked<CreationIr> {
-        let model = bind_inner(index, id, n, Target::Creation(&mut self))?;
+    fn finish(&mut self, index: &'a Index, id: Symbol, n: Node<'a>) -> Checked<CreationIr> {
+        let model = bind_inner(index, id, n, Target::Creation(self))?;
 
         Ok(CreationIr {
             computation: model.computation.unwrap(),
             ports: model.ports.into_iter().map(|(k, (i, t))| (k, (i.0 as usize, t))).collect(),
-            demands: self.entries,
-            defaults: self.defaults,
+            demands: std::mem::take(&mut self.entries),
+            defaults: std::mem::take(&mut self.defaults),
         })
     }
 }
@@ -239,40 +251,16 @@ pub fn bind_actor<'a>(index: &'a Index, id: Symbol, d: Node<'a>) -> Checked<Acto
         );
     }
 
-    let fixed = demands.expressions.len();
-    let mut samples = Vec::new();
-    let mut groups = Map::new();
+    demands.sample_entries = d
+        .parts()
+        .filter(|m| m.kind() == K::Sample)
+        .map(|m| sampling::entries(index, &id.module, m, false))
+        .sum();
 
-    for member in d.parts().filter(|m| m.kind() == K::Sample) {
-        let ty = types.resolve(&id.module, type_node(member)?, &Map::new())?;
-
-        let (kind, shared, args) = sample_signature(member, ty, &mut groups)?;
-
-        let arguments = args
-            .into_iter()
-            .map(|(arg, t)| Ok(demands.push(expr(arg)?, t)))
-            .collect::<Checked<_>>()?;
-
-        samples.push(SampleIr {
-            name: name(member)?.into(),
-            shared,
-            law: kind,
-            arguments,
-            site: member.significant_span(),
-        });
-    }
-
-    let mut creation = demands.finish(index, id, d)?;
+    let creation = demands.finish(index, id, d)?;
+    let mut samples = demands.samples;
 
     samples.sort_by_key(|s| creation.ports[&s.name].0);
-
-    for s in &mut samples {
-        for i in &mut s.arguments {
-            *i = creation.demands[*i];
-        }
-    }
-
-    creation.demands.truncate(fixed);
 
     Ok(ActorIr {
         creation,
@@ -432,60 +420,4 @@ pub fn bind_population<'a>(index: &'a Index, id: Symbol, d: Node<'a>) -> Checked
         creation: demands.finish(index, id, d)?,
         owners,
     })
-}
-
-type SampleSignature<'a> = (CreationLaw, Option<String>, Vec<(Node<'a>, T)>);
-
-pub(super) fn sample_signature<'a>(
-    member: Node<'a>,
-    ty: T,
-    groups: &mut Map<String, bool>,
-) -> Checked<SampleSignature<'a>> {
-    let mut paths = member.parts().filter(|p| p.kind() == K::Path).map(path);
-    let law = paths.next().ok_or_else(|| issue(member, E::Missing))?;
-    let shared = paths.next();
-
-    let int = T::Number(Domain::Int, Measure::default());
-    let real = T::Number(Domain::Real, Measure::default());
-
-    let (kind, signature) = match law.as_str() {
-        "Bernoulli" if ty == T::Bool => (CreationLaw::Bernoulli, vec![("probability", real)]),
-        "UniformInt" if ty == int => (CreationLaw::UniformInt, vec![("low", int.clone()), ("high", int)]),
-        "Pick" if matches!(ty, T::Number(..) | T::Bool) => (
-            CreationLaw::Pick,
-            vec![("low", ty.clone()), ("high", ty), ("probability", real)],
-        ),
-        "Pick" | "Bernoulli" | "UniformInt" => return Err(issue(member, E::TypeMismatch)),
-        _ => return Err(issue(member, E::Unknown)),
-    };
-
-    if let Some(key) = &shared {
-        let integer = kind == CreationLaw::UniformInt;
-
-        if key.contains('.') || groups.insert(key.clone(), integer).is_some_and(|prev| prev != integer) {
-            return Err(issue(member, E::InvalidCall));
-        }
-    }
-
-    let mut supplied = Map::new();
-
-    for arg in args(member.child(K::Arguments).ok_or_else(|| issue(member, E::Missing))?) {
-        if supplied.insert(name(arg)?, arg).is_some() {
-            return Err(issue(arg, E::Duplicate));
-        }
-    }
-
-    let mut arguments = Vec::new();
-
-    for (k, t) in signature {
-        let arg = supplied.remove(k).ok_or_else(|| issue(member, E::Missing))?;
-
-        arguments.push((arg, t));
-    }
-
-    if !supplied.is_empty() {
-        return Err(issue(member, E::Unknown));
-    }
-
-    Ok((kind, shared, arguments))
 }
