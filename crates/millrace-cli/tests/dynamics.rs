@@ -330,3 +330,69 @@ fn source_kernel_result_crosses_a_checked_network_port_and_replays() {
             .success()
     );
 }
+
+#[test]
+fn external_settlement_evidence_preserves_the_fund_report_and_late_notices() {
+    let source = include_str!("../../../docs/language/examples/rebalancing.mr");
+    let mut manifest: Value = serde_json::from_str(include_str!("../../../examples/markets/fund.json")).unwrap();
+
+    manifest["scenario"]["retention"] = json!({"Required":{"archive":[],"trace":false}});
+
+    let job = manifest.to_string();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("history");
+    let archive = root.to_str().unwrap();
+    let image = dir.path().join("paid.mrc");
+    let save = image.to_str().unwrap();
+
+    let args = [
+        "--through",
+        "12",
+        "--trade-archive",
+        archive,
+        "--pause-after",
+        "7",
+        "0",
+        "--save",
+        save,
+    ];
+
+    let mid = successful(run(source, &job, &args));
+
+    assert_eq!(mid["market"]["trades"][0]["settled"]["tick"], 7);
+
+    let initial = root.join("start.mrc");
+
+    let from_start = successful(run(
+        source,
+        &job,
+        &[
+            "--through",
+            "12",
+            "--resume",
+            initial.to_str().unwrap(),
+            "--trade-archive",
+            archive,
+        ],
+    ));
+
+    failure(run(source, &job, &["--through", "12", "--resume", save]), "MR-D002");
+
+    let resumed = run(
+        source,
+        &job,
+        &[
+            "--through",
+            "12",
+            "--resume",
+            save,
+            "--trade-archive",
+            archive,
+        ],
+    );
+
+    let full = run(source, &job, &["--through", "12"]);
+
+    assert_eq!(successful(resumed), from_start);
+    assert_eq!(from_start, successful(full));
+}

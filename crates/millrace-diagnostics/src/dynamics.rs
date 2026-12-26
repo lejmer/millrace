@@ -18,6 +18,8 @@ pub enum Fault {
     Ordering,
     Numerical,
     Checkpoint,
+    TradeArchive,
+    ArchiveRetention,
     Revision,
     Late,
     Cancellation,

@@ -1,5 +1,9 @@
 //! Moving-clock execution. The queue, continuous prefix and discrete
 //! effects all publish only after validation of their respective transition.
+mod archive;
+
+pub use archive::{SettledTrades, Trades};
+
 mod batch;
 mod clocks;
 
@@ -120,6 +124,7 @@ pub struct Run<'a> {
     clocks: Option<Box<clocks::Book<'a>>>,
     queue: Queue,
     data: Snapshot,
+    archive: Option<Box<archive::Archive>>,
     batch: Batch,
     solver: Solver<'a>,
     due: Vec<Delivery>,
@@ -165,6 +170,7 @@ impl<'a> Run<'a> {
             plan,
             clocks: clocks::Book::new(plan, renewals, None)?,
             queue: Queue::from_events(plan.events.iter().cloned())?,
+            archive: None,
             data: Snapshot {
                 clocks: vec![],
                 network: network::Network::new(plan),
@@ -407,7 +413,7 @@ impl<'a> Run<'a> {
 
             self.batch.current = None;
 
-            let attempt = (|| {
+            let attempt: Result<(), Fault> = (|| {
                 if let Some(book) = &mut self.clocks {
                     self.data.next = book.stage(self.plan, &self.data, at, &mut self.due)?;
                 }
@@ -418,7 +424,13 @@ impl<'a> Run<'a> {
                     book.refresh(self.plan, &self.data, &self.batch, kernels)?;
                 }
 
-                accept(progress, self.batch.history_cost(self.plan))
+                accept(progress, self.batch.history_cost(self.plan))?;
+
+                if let Some(archive) = &mut self.archive {
+                    archive.stage(self.batch.market.settlements(&self.data.market, at))?;
+                }
+
+                Ok(())
             })();
 
             if let Err(fault) = attempt {

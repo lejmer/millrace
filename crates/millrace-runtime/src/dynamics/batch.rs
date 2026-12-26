@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 pub(super) struct Batch {
     dispatch: super::network::Dispatch,
     pub(super) ledger: Transaction,
-    market: millrace_markets::Trial,
+    pub(super) market: millrace_markets::Trial,
     pub(super) writes: HashMap<u32, Value>,
     changes: HashMap<u32, (f64, bool)>,
     cancelled: HashSet<u64>,

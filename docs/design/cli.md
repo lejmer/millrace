@@ -97,6 +97,12 @@ all pages, including queue links, sequence numbers and numerical evidence.
 retention, use the final state and trades. Missing evidence cannot be
 reconstructed by increasing verbosity.
 
+With trace disabled, `--trade-archive DIR` moves settled trades to
+[external storage](trade-archive.md). Start with a new directory and use
+the same one on resume. The CLI writes `DIR/start.mrc` before stepping.
+Use `--save` for a later cut. The JSON summary and the exported trades
+table retain every trade in the original order. See the [fund example](../../examples/README.md#archive-settled-trades).
+
 ### Verify checkpoint replay
 
 From PowerShell in the repository root, pause at tick 5 after batch 0.

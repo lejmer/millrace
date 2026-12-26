@@ -36,7 +36,7 @@ For a smaller example of unit checking, [evaluate a diffusion term](examples/REA
 
 ## Documentation
 
-- [Worked examples](examples/README.md) for studies, simulations, data export, and the editor
+- [Worked examples](examples/README.md) for studies, simulations, [settlement archives](examples/README.md#archive-settled-trades), data export, and the editor
 - [Language guide](docs/design/syntax.md), [sample programs](docs/language/examples), and [Edition 1 specification](docs/language/README.md)
 - [Standard library](stdlib/README.md) and [build instructions](docs/xtask.md#build-and-check-the-standard-library)
 - [Command-line guide](docs/design/cli.md) and [language server](docs/design/frontend.md#implemented-interfaces)

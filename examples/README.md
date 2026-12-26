@@ -181,6 +181,28 @@ The [market guide](../docs/design/markets.md) walks through the JSON,
 the immediate-settlement control and the Rust auction with a joint price
 and quantity. See the [measurements](../docs/benchmarks/m6.md) for costs.
 
+### Archive settled trades
+
+Use a fresh directory for trade evidence. The following PowerShell
+example changes only the fund job's history selection. Run both commands
+with the same compiled model and manifest.
+
+```powershell
+$job = 'target/fund-archive.json'
+python -c "import json; j=json.load(open('examples/markets/fund.json')); j['scenario']['retention']={'Required':{'archive':[], 'trace':False}}; print(json.dumps(j))" | Set-Content -Encoding ascii $job
+$dir = Join-Path 'target' ("trades-" + [guid]::NewGuid())
+$cut = "$dir.mrc"
+$mr = 'target/release/millrace.exe'
+$run = @('simulate', 'docs/language/examples/rebalancing.mr', '--manifest', $job, '--through', '12', '--trade-archive', $dir)
+& $mr @run --pause-after 5 0 --save $cut
+& $mr @run --resume $cut -o "$dir-results"
+```
+
+At tick 5 the checkpoint owns the unpaid trade. Settlement at tick 7
+moves its record to the archive. The Parquet trades table still contains
+trade #0 with both times. Keep the input files, checkpoint and archive
+together. See [recovery and storage costs](../docs/design/trade-archive.md).
+
 ### Check a funding deadline
 
 A lender sends an offer when its capacity reaches SEK 40. Can the fund

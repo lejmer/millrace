@@ -70,6 +70,9 @@ idle. The expiry heap is rebuilt from committed history at restore.
 
 Turning tracing off discards the diagnostic trace and market decisions
 except for current solutions. Trades and obligations remain durable.
+By default the checkpoint contains all trades. With the optional
+[trade archive](trade-archive.md) the checkpoint contains outstanding
+trades and verified references to settled history.
 Custom evolution laws that declare arbitrary history still retain it.
 A selected archive and a burst of messages inside a live window can
 grow with workload. The retention policy is pinned to each checkpoint.

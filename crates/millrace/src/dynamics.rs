@@ -7,7 +7,9 @@ pub use millrace_experiments::dynamics::{Comparison, Estimate, Intervention, com
 pub use millrace_expression_ir::dynamics::{ActionIr, CallIr, EffectIr, Posting, ReadIr};
 pub use millrace_model_ir::dynamics::{CalendarIr, Date, Resolution, Retention, RouteIr, ScenarioIr};
 pub use millrace_model_ir::economy::FamiliesIr;
-pub use millrace_runtime::dynamics::{Commit, Evidence, Outcome, Progress, Record, RenewalLaw, Run, Trace};
+pub use millrace_runtime::dynamics::{
+    Commit, Evidence, Outcome, Progress, Record, RenewalLaw, Run, SettledTrades, Trace, Trades,
+};
 pub use millrace_stochastic::{
     Address, CustomLaw, HistoryPoint, Increment, Interpretation, Path, RandomError, Stream, Trial, sample,
 };

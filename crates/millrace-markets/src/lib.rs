@@ -6,5 +6,5 @@ mod state;
 mod trial;
 
 pub use book::{Order, Status};
-pub use state::{Decision, Event, Refusal, State, Trade};
+pub use state::{Decision, Event, Outstanding, Refusal, State, Trade};
 pub use trial::{Command, Notice, Trial};

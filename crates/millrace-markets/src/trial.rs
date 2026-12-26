@@ -102,6 +102,22 @@ impl Trial {
         self.book.reset(&old.book);
     }
 
+    /// Settlement order within a venue is fill order. A deferred clearing
+    /// leaves its whole prefix live and emits no archive rows.
+    pub fn settlements<'a>(&'a self, old: &'a State, at: Time) -> impl Iterator<Item = (usize, Trade)> + 'a {
+        self.events.iter().filter_map(move |e| {
+            let Decision::Settled(id) = e.decision else {
+                return None;
+            };
+
+            let mut trade = *old.resident(id).expect("validated settlement");
+
+            trade.settled = Some(at);
+
+            Some((id, trade))
+        })
+    }
+
     pub fn commit(&mut self, s: &mut State, at: Time, trace: bool) {
         self.book.commit(&mut s.book);
 
@@ -110,16 +126,11 @@ impl Trial {
         }
 
         for (&venue, &end) in &self.cleared {
-            for &id in &s.by_venue[venue][s.cursor[venue]..end] {
-                s.trades[id].settled = Some(at)
-            }
-
-            s.cursor[venue] = end;
+            s.settle(venue, end, at);
         }
 
         for trade in self.fills.drain(..) {
-            s.by_venue[trade.venue as usize].push(s.trades.len());
-            s.trades.push(trade);
+            s.fill(trade);
         }
 
         let base = s.solutions.len();
@@ -556,7 +567,11 @@ impl Trial {
                 settled: None,
             };
 
-            let id = old.trades.len() + self.fills.len();
+            let id = old
+                .trade_count()
+                .checked_add(self.fills.len())
+                .filter(|&id| id < i64::MAX as usize)
+                .ok_or(Fault::Exhausted)?;
 
             self.fills.push(trade);
             self.record(at, c, Decision::Fill(id));

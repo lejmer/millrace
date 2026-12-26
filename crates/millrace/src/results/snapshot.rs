@@ -203,7 +203,9 @@ pub fn snapshot(
     }
 
     if out.selected(Table::Trades as usize) {
-        for (i, t) in run.market().trades.iter().enumerate() {
+        for (i, trade) in run.trades()?.enumerate() {
+            let t = trade?;
+
             row!(
                 out,
                 Trades,

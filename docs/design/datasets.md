@@ -96,6 +96,9 @@ transition. Envelope payloads are copied only for selected deliveries.
 Ordinary execution skips the capture. The run's own retention policy
 and ledger lifetimes still apply. The snapshot includes all trades
 through the cut, including earlier unsettled trades after a restore.
+With a [trade archive](trade-archive.md) the same snapshot writer merges
+settled and open rows by original trade ID. Selecting only event tables
+skips the history scan. A failed archive read aborts publication.
 
 ## Writing a dataset
 

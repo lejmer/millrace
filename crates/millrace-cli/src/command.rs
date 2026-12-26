@@ -94,6 +94,9 @@ pub enum Command {
         pause_after: Vec<u64>,
         #[arg(long)]
         resume: Option<PathBuf>,
+        /// Store settled trades in a new directory (reuse it with --resume). Requires trace=false.
+        #[arg(long, value_name = "DIR")]
+        trade_archive: Option<PathBuf>,
         /// Write a new checkpoint exclusively.
         #[arg(long)]
         save: Option<PathBuf>,

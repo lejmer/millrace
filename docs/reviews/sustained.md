@@ -92,6 +92,10 @@ in the source design review. No new syntax is implied by this review.
 
 ### 3. Completed history can dominate the live economy · M10.5c
 
+**Closed for settled trades.** [Archive design](../design/trade-archive.md) and
+[measurements](../benchmarks/trade-archive.md). The finding below records
+the original full-retention baseline.
+
 [Required retention](../design/hardening.md) successfully avoids keeping
 unused inbox history. The [market trial](../../crates/millrace-markets/src/trial.rs)
 advances settlement cursors and keeps past trades in the market state.

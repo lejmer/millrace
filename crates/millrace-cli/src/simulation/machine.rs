@@ -110,10 +110,26 @@ struct Item<'a> {
 #[derive(Serialize)]
 struct Market<'a> {
     orders: Orders<'a>,
-    trades: &'a [market::Trade],
+    trades: Trades<'a>,
     solutions: &'a [i64],
     // Without a trace only the latest joint solution per problem survives.
     current_solutions: &'a [market::Event],
+}
+
+struct Trades<'a>(&'a Run<'a>);
+
+impl Serialize for Trades<'_> {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::{Error, SerializeSeq};
+
+        let mut rows = s.serialize_seq(Some(self.0.market().trade_count()))?;
+
+        for trade in self.0.trades().map_err(S::Error::custom)? {
+            rows.serialize_element(&trade.map_err(S::Error::custom)?)?;
+        }
+
+        rows.end()
+    }
 }
 
 struct Orders<'a>(&'a [market::Order]);
@@ -226,7 +242,7 @@ pub(super) fn write(out: &mut impl Write, report: &Report<'_>, lines: bool) -> i
             state: run.state(),
             market: Market {
                 orders: Orders(&market.book.orders),
-                trades: &market.trades,
+                trades: Trades(run),
                 solutions: &market.solutions,
                 current_solutions: if plan.trace {
                     &[]
