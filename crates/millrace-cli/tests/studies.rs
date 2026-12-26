@@ -1,3 +1,6 @@
+#[path = "../../../tools/test-support/conformance.rs"]
+mod conformance;
+
 use std::process::Command;
 
 const FUND: &str = include_str!("../../../docs/language/examples/rebalancing.mr");
@@ -77,12 +80,9 @@ fn intervention_and_falsification() {
 
 #[test]
 fn closed_venue() {
-    let roles = include_str!("../../../docs/language/conformance.md")
-        .split("```mr\n")
-        .filter_map(|s| s.split_once("```"))
-        .map(|x| x.0)
-        .find(|s| s.starts_with("module controls.roles;"))
-        .unwrap();
+    let (_, roles) = conformance::controls(conformance::DOCUMENT)
+        .find(|(name, _)| *name == "roles")
+        .expect("missing controls.roles in conformance.md");
 
     assert!(study(roles, "Filter").contains("No eligible cases"));
     assert!(study(roles, "Support").contains("0 minimal supports"));
