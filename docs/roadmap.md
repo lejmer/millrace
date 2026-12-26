@@ -4,7 +4,7 @@
 [Language design](design/syntax.md) · [Framework axioms](design/axioms.md) ·
 [Performance](design/performance.md)
 
-**Next work — M9.1.** M1–M8 have exit demonstrations.
+**Next work — M10.1.** M1–M9 have exit demonstrations.
 [Edition 1](language/README.md) defines the language target. Use the
 [milestone register](implementation.md#milestones) and reviews for the
 implemented scope, reproduction commands and outstanding limits.
@@ -191,6 +191,9 @@ workers. Publish preparation costs, throughput, memory and replay evidence.
 Target-specific implementations such as LLVM, Cranelift, GPU or WebAssembly
 are choices to evaluate under the backend contract. The milestone requires
 a working native alternative. It does not prescribe every possible target.
+
+[Implemented scope](design/scaling.md) · [Review](reviews/m9.md) ·
+[Release measurements](benchmarks/m9.md) · [Exit commands](implementation.md#m9-implementation-log)
 
 ## M10. Simulation host, tooling and visual authoring
 

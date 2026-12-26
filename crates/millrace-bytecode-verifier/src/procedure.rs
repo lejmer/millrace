@@ -10,6 +10,10 @@ impl<'a> Verified<'a> {
 }
 
 pub fn verify_procedures(code: Code<'_>) -> Option<Verified<'_>> {
+    verify_with_invariants(code, true)
+}
+
+pub fn verify_with_invariants(mut code: Code<'_>, optimize: bool) -> Option<Verified<'_>> {
     if code.plan.routines.len() != code.routines.len() {
         return None;
     }
@@ -52,6 +56,16 @@ pub fn verify_procedures(code: Code<'_>) -> Option<Verified<'_>> {
 
         if !loops.is_empty() {
             return None;
+        }
+    }
+
+    if optimize {
+        for (f, ops) in code.plan.routines.iter().zip(&mut code.routines) {
+            millrace_control_flow::loops::invariants(f, |pc| {
+                if let I::Eval(i) = ops[pc] {
+                    ops[pc] = I::Invariant(i)
+                }
+            });
         }
     }
 

@@ -70,7 +70,10 @@ fn a_late_bad_row_preserves_the_publication_and_corrected_retry_commits_once() {
         3
     );
 
-    for backend in backends() {
+    for backend in backends()
+        .into_iter()
+        .chain([&super::kernels::mandate::BACKEND as &dyn millrace::Backend])
+    {
         let prepared = PreparedModel::prepare(&plan, backend, target(2)).unwrap();
 
         let (mut p, _) = fixture(6);

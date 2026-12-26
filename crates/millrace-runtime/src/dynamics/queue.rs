@@ -11,14 +11,18 @@ pub(super) struct Queue {
 }
 
 impl Queue {
+    pub(super) fn with_capacity(size: usize) -> Self {
+        Self {
+            order: BinaryHeap::with_capacity(size),
+            events: HashMap::with_capacity(size),
+        }
+    }
+
     pub fn from_events(events: impl IntoIterator<Item = Delivery>) -> Result<Self, Fault> {
         let events = events.into_iter();
         let size = events.size_hint().0;
 
-        let mut this = Self {
-            order: BinaryHeap::with_capacity(size),
-            events: HashMap::with_capacity(size),
-        };
+        let mut this = Self::with_capacity(size);
 
         for e in events {
             this.order.push(Reverse((e.at, e.id)));

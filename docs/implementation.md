@@ -1,6 +1,6 @@
 # Millrace implementation plan
 
-**Active phase — full implementation.** M1–M8 exit demonstrations pass.
+**Active phase — full implementation.** M1–M9 exit demonstrations pass.
 The [M4 review](reviews/m4.md) records the verified compiler scope,
 limitations and owners. [Edition 1](language/README.md) remains the
 normative language target. The [M5 review](reviews/m5.md) covers dynamic
@@ -8,7 +8,7 @@ runs. The [M6 review](reviews/m6.md) covers markets, contracts and
 accounting. The [M6.5 review](reviews/m65.md) closes the work before
 composition. The [M7 review](reviews/m7.md) covers interconnected
 economies and resolution changes. The [M8 review](reviews/m8.md) covers
-discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. M9 is next.
+discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 review](reviews/m9.md) records execution and replay limits. M10 is next.
 Use the [coverage matrix](design/frontend-coverage.md) and
 [frontend plan](design/frontend.md) to compare concrete layouts, work
 and memory costs before choosing implementations.
@@ -30,7 +30,7 @@ both when scope changes. Retain the prototype results as regression controls.
 | [M6.5](#m65-implementation-log) | M6 | Complete | Preserve causes, obligations, dimensional checks and replay under changes in layout, observation and integration |
 | [M7](roadmap.md#m7-interconnected-economies-and-resolution) | M6.5 | Exit demonstration complete | Compose an evolving economy, substitute mechanisms and migrate live state |
 | [M8](roadmap.md#m8-research-inference-and-hypothesis-discovery) | M4–M7 | Exit demonstration complete | Generate, derive, falsify and empirically test claims with inspectable evidence |
-| [M9](roadmap.md#m9-optimisation-parallelism-and-native-execution) | M4–M7 | Planned | Preserve economics across optimised plans, parallel workers, native kernels and distributed execution |
+| [M9](roadmap.md#m9-optimisation-parallelism-and-native-execution) | M4–M7 | Exit demonstration complete | Preserve economics across optimised plans, parallel workers, native kernels and distributed execution |
 | [M10](roadmap.md#m10-simulation-host-tooling-and-visual-authoring) | M7, M8 | Planned | Author and control the same studies through the CLI, host, non-Rust clients and visual editor |
 | [UX1](roadmap.md#ux1-toolchain-experience-and-output) | M8, M9, M10 | Planned | Iterate on the toolchain experience and output across clients |
 | [M11](roadmap.md#m11-integrated-release) | M8, M9, M10, UX1 | Planned | Install, exchange, migrate and reproduce complete research programs across supported environments |
@@ -38,6 +38,36 @@ both when scope changes. Retain the prototype results as regression controls.
 These are delivery dependencies. Work on independent foundations can
 start earlier. In particular P01–P09 apply throughout, and M4 establishes
 the portable optimisation boundary before scaling it in M9.
+
+### M9 implementation log
+
+The [execution guide](design/scaling.md), [review](reviews/m9.md)
+and [release probes](benchmarks/m9.md) cover the four slices. No
+language change is required. The VM remains the default.
+
+| Step | Shipped boundary | Exit check |
+| --- | --- | --- |
+| M9.1 | Budgeted rewrites with origin maps, guarded exact folding, scalar and vector decisions, register liveness, fusion and first-demand loop invariants | Compare every pass with independent results, including faults and empty loops. |
+| M9.2 | Reusable pool, bounded partition views, serial publication and lower checkpoint allocation traffic | Match one million rows, reverse dispatch and sparse retries. |
+| M9.3 | Statically linked Rust generation for exact scalar plans | Run the same fund and mandate, reject a mismatched body and restore a VM checkpoint with native code. |
+| M9.4 | Trusted partition requests, causal barriers, exchange edits and consistent recovery | Lose a worker, inject a late dependency, cancel, retry and restore the same settlement. |
+
+```sh
+cargo xtask fmt
+cargo xtask fmt --check
+cargo test --locked --workspace
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --release -p millrace --test reference --test bytecode -- --ignored --test-threads=1
+cargo test --locked --release -p millrace-runtime --lib -- --ignored --test-threads=1
+cargo build --locked --release -p millrace-lsp -p millrace-cli
+python -B crates/millrace-lsp/tests/editor.py
+python -B docs/language/check.py
+python -B docs/language/check_solutions.py
+python -B docs/language/mutations.py
+cargo run --locked --release -p millrace --example scaling
+cargo run --locked --release -p millrace --example distributed
+cargo bench --locked -p millrace --bench scaling --bench allocations --bench dynamics
+```
 
 ### M8 review follow-up
 
@@ -154,8 +184,8 @@ Reproduce performance with `cargo bench --locked -p millrace --bench market --be
 The bounded solver handles integral linear grids. Market mechanisms
 are configured in typed simulation manifests. Use versioned account
 grants and regenerate M5 checkpoints. M7 owns coordinated liquidity
-policies and live migration. M9 owns the measured inline payload and
-decoder memory costs.
+policies and live migration. M6.5 narrowed common payloads and bounded retention.
+[M9](benchmarks/m9.md#history-and-recovery) measures decoder memory costs.
 
 ### M5 implementation log
 

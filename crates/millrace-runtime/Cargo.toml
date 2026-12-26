@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+rayon = "1.12"
 millrace-markets.workspace = true
 serde.workspace = true
 bincode.workspace = true

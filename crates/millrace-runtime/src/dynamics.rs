@@ -2,6 +2,7 @@
 //! effects all publish only after validation of their respective transition.
 mod batch;
 mod checkpoint;
+mod decode;
 mod flow;
 mod history;
 mod network;
@@ -96,6 +97,7 @@ struct Snapshot {
     resources: millrace_accounting::market::Resources,
     cash: Vec<i64>,
     posted: Vec<bool>,
+    #[serde(deserialize_with = "decode::history")]
     history: Vec<history::Inbox>,
     #[serde(skip)]
     expirations: history::Expirations,

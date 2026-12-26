@@ -1,7 +1,7 @@
 //! Independent checks for hypotheses suggested by a specialised plan.
 use crate::{AffineBound, BindingSource, InputId, ModelIr, ScalarValue, validate_outputs};
 pub use millrace_optimizer::{
-    AffineProposal, Observation, VerifiedRewrite, fuse_repeated_steps, propose_affine, verify_rewrite,
+    AffineProposal, Observation, VerifiedRewrite, fuse_repeated_steps, passes, propose_affine, verify_rewrite,
 };
 use std::collections::BTreeMap;
 

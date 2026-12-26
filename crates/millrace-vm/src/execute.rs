@@ -1,5 +1,5 @@
 use millrace_backend::{BatchInputs, EvalError};
-use millrace_bytecode::{BytecodeConstants, BytecodeInstruction as Op};
+use millrace_bytecode::{BytecodeConstants, BytecodeInstruction as Op, BytecodeOperand, BytecodeShape};
 use millrace_numerics::{ArithmeticError, Rational};
 
 use crate::Worker;
@@ -69,27 +69,58 @@ impl Worker<'_> {
                         },
                     ))
                 }
-                _ => match self.registers.apply(op, layout, pool, active) {
-                    Ok(()) => {
-                        pc += 1;
-                        continue;
-                    }
-                    Err((lane, reason)) => {
-                        let source = program.sources()[pc];
-                        let row = batch.selection.row(lane).expect("validated lane");
-                        let plan = program.plan();
+                _ => {
+                    let result = if let Op::DivideRational(div) = op
+                        && div.destination.shape == BytecodeShape::Vector
+                        && let Some(Op::FloorRational { destination, value: BytecodeOperand::Register(src) }) =
+                            program.instructions().get(pc + 1)
+                        && *src == div.destination
+                    {
+                        // Adjacent verified operations share a mask. Materialize
+                        // both results so later demands of the ratio stay valid.
+                        let rats = &mut self.registers.rationals;
+                        let ints = &mut self.registers.integers;
+                        let a = rats.resolve(div.left, layout, &pool.rationals);
+                        let b = rats.resolve(div.right, layout, &pool.rationals);
 
-                        Some((
-                            lane,
-                            EvalError::Arithmetic {
-                                instance: batch.instances[row],
-                                root: plan.outputs()[source.demand.0 as usize].root,
-                                expression: plan.steps()[source.step.index()].source,
-                                reason,
-                            },
-                        ))
+                        active
+                            .try_each(|i| {
+                                let q = rats.at(a, i).checked_div(rats.at(b, i))?;
+
+                                rats.put(src.index as usize, i, q);
+                                ints.put(destination.index as usize, i, q.floor());
+
+                                Ok(())
+                            })
+                            .map(|()| pc += 1)
+                    } else {
+                        self.registers.apply(op, layout, pool, active)
+                    };
+
+                    // On failure pc still identifies the division. Normal prefix
+                    // recovery can repeat the total floor on earlier lanes.
+                    match result {
+                        Ok(()) => {
+                            pc += 1;
+                            continue;
+                        }
+                        Err((lane, reason)) => {
+                            let source = program.sources()[pc];
+                            let row = batch.selection.row(lane).expect("validated lane");
+                            let plan = program.plan();
+
+                            Some((
+                                lane,
+                                EvalError::Arithmetic {
+                                    instance: batch.instances[row],
+                                    root: plan.outputs()[source.demand.0 as usize].root,
+                                    expression: plan.steps()[source.step.index()].source,
+                                    reason,
+                                },
+                            ))
+                        }
                     }
-                },
+                }
             };
 
             // Only an earlier lane can outrank this fault. Finish that prefix.

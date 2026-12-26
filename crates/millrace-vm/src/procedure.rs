@@ -1,3 +1,6 @@
+#[cfg(test)]
+mod invariants;
+
 use crate::intrinsic::{apply, int, item, length, number};
 use millrace_bytecode::procedure::Instruction as I;
 use millrace_bytecode_emitter::procedure::emit_procedures;
@@ -511,7 +514,8 @@ impl<'p> Machine<'p> {
                         self.loops.pop();
                     }
                 }
-                I::Eval(i) => {
+                I::Invariant(i) if reg[i as usize].is_some() => continue,
+                I::Invariant(i) | I::Eval(i) => {
                     let dst = f.base + i as usize;
 
                     let Step::Set(_, op) = step else {

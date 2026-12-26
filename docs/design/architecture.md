@@ -356,7 +356,7 @@ receives authority over the whole simulation.
 | --- | --- |
 | Middle end | Semantic validation, execution lowering, portable plan analysis, required checks and target-independent optimisation |
 | Bytecode backend | Emission, verification, register assignment, masks and VM evaluation |
-| Native backend (planned) | Translation to a target IR, target optimisation, machine code and loading or linking a callable kernel |
+| Native backend | Translation to a target IR, target optimisation, machine code and loading or linking a callable kernel |
 | Economic runtime | Activation, clock, information, draws, arbitration, validation, atomic publication, rollback and replay |
 
 For an LLVM implementation, LLVM IR and the JIT or object generation and
@@ -640,12 +640,13 @@ A vector instruction need not be a hardware SIMD instruction.
 Measure throughput and intermediate memory traffic before selecting widths
 or adding specialised kernels.
 
-### Future native backend
+### Linked native backend
 
 A native implementation lowers the same typed operations directly. It
 provides the same preparation, evaluation, scratch and failure semantics.
-It may use a JIT or ahead-of-time compilation. The choice of code generator
-is open. The VM must remain available as a reference and portable backend.
+[M9](scaling.md) uses ahead-of-time Rust generation for exact scalar
+plans. The VM remains the default. The native adapter checks its linked
+body and the live plan before creating any workers.
 
 A backend change must leave model definitions, scheduling, economic state
 ownership, client schemas and checkpoint meaning intact. Rebuild private
@@ -1027,7 +1028,7 @@ under `crates/` may depend on them.
 | `millrace-dependency-analysis` | Reachable output and predicate dependencies, first uses, topological order and cycle detection |
 | `millrace-assumption-resolver` | Pinned binding and constraint resolution and guard applicability for one snapshot. Indexed interval validation, effective selection by both clocks and scope, and evidence dependency closure |
 | `millrace-assumption-solver` | Independent requirement proofs, contradictions, known faults and deferred checks. Joint bounds on shared operands and ordered pairs. Budgeted finite quantification, definedness and packed truth partitions. |
-| `millrace-type-checker` | Operator signatures, predicate and guard types, units, access, observation, schedule and ledger validation, stable key validation, joint equation dimensions, network wiring, multiplicity, conversions and certified selections |
+| `millrace-type-checker` | Scalar plan signatures, operator signatures, predicate and guard types, units, access, observation, schedule and ledger validation, stable key validation, joint equation dimensions, network wiring, multiplicity, conversions and certified selections |
 | `millrace-value-analysis` | Conservative value facts and access to their operands and premises |
 | `millrace-symbolic-analysis` | Guarded threshold derivation, arithmetic bounds and open predicates over validated semantic selections. Checked rational rewrites and one-sided sensitivities. |
 | `millrace-hypotheses` | Complete threshold partitions, premise status, dense subset classification, resumable minimal support search and deletion witnesses. Wide support search and proof replay. Budgeted threshold discovery, typed multiaxis cuts, ranking and local search cursors. |
@@ -1035,6 +1036,8 @@ under `crates/` may depend on them.
 | `millrace-lowering` | Execution lowering of a validated semantic selection, including observation and guard slots, history dependencies, linked process components, hierarchy intervals and population response indexes |
 | `millrace-compilation` | Compilation entry points and pass orchestration, scenario and migration fingerprints, typed memoisation and cancellation |
 | `millrace-numerics` | Checked integer, rational, real and complex arithmetic, typed strided arrays, contractions and reusable linear factors with rank and residual certificates. Exact bounded joint search and admissibility tests. Quadrature, constrained estimation, minimisation and Monte Carlo statistics. |
+| `millrace-control-flow` | Procedure write analysis and proofs of demand-preserving loop invariants |
+| `millrace-native` | Bounded Rust source generation, linked scalar kernel validation, binding and private output staging |
 | `millrace-backend` | Preparation and worker contracts, typed borrowed batch views, scratch requirements and kernel errors |
 | `millrace-bytecode` | Typed instructions, physical register layouts, immutable program tables and source maps |
 | `millrace-bytecode-emitter` | Guarded scheduling, typed instruction selection, liveness and physical register allocation |
@@ -1043,7 +1046,7 @@ under `crates/` may depend on them.
 | `millrace-storage` | Typed population columns, instance IDs, block views, result buffers and private copies for live branches. Per-run relationship indexes, activity intervals, membership and touched slots. |
 | `millrace-accounting` | Opening balance binding, ledger state and committed copies, settlement rules, loan servicing, custody, supply, collateral, reciprocal obligations, dated conversions, checked postings and reconciliation |
 | `millrace-markets` | [Venue rules](markets.md), indexed order books, price-time matching, auction allocation, trade obligations and due clearing sets. Proposes entries and notifications to the runtime. |
-| `millrace-runtime` | Per-run workers, observation gathering, activation, atomic publication, discrete time, external calendars, conditional notices, guard evaluation and draw requests, fixed and moving calendars, cancellation, synchronized component advances, history expiry, checkpoints, live branches, exact recovery, privileged trace and recipient inbox comparisons. [Network](network.md) dispatch, committed edits, stock-flow reconstruction and migration. |
+| `millrace-runtime` | [Compute budgets, partition barriers and recovery](scaling.md), per-run workers, observation gathering, activation, atomic publication, discrete time, external calendars, conditional notices, guard evaluation and draw requests, fixed and moving calendars, cancellation, synchronized component advances, history expiry, checkpoints, live branches, exact recovery, privileged trace and recipient inbox comparisons. [Network](network.md) dispatch, committed edits, stock-flow reconstruction and migration. |
 | `millrace-stochastic` | [Addressed realisations, path refinement, law and integration compatibility and custom process contracts](dynamics.md) |
 | `millrace-expression-evaluator` | Pure, demand-driven evaluation of a plan for one set of bindings, including realised dependencies |
 | `millrace-experiments` | Single-decision design checks, dependency and cancellation warnings, paired runs, recorded trials and proof applicability. Streaming stochastic comparisons with paired and independent interventions. Resolution comparisons, distribution bounds and first trace differences. Bounded multi-arm plan sharing, sampled divergences, vintage joins and holdout scoring for independent decisions or blocks. |
@@ -1056,7 +1059,7 @@ under `crates/` may depend on them.
 | `millrace-frontend` | Text query storage, parser and binder orchestration, source projection, study generation and formatting shared by CLI and editor. Research manifest binding and generated-source replay |
 | `millrace-lsp` | Language Server Protocol adapter, document revisions, editor requests, cancellation and publication of current results |
 | `millrace-binder` | Collect source declarations, resolve names and imports into the scope tables owned by `millrace-symbols` and lower to semantic IR. Keep syntax ordinals and occurrence mappings here. |
-| `millrace-optimizer` | Plan-bound affine proposals from observations and verified sharing of identical pure steps. Semantic validation independently derives the relation against the original selection. |
+| `millrace-optimizer` | Plan-bound affine proposals, bounded exact simplification, demand liveness, common work, origin maps and revision reuse. Semantic validation independently derives the relation against the original selection. |
 | `millrace-cli` | Clap command schema, input and output adapters, codespan-reporting and JSON Lines diagnostics. Select and prepare models through the public Rust API |
 
 The [dynamic execution path](dynamics.md) keeps declarations in Model IR,
@@ -1083,8 +1086,6 @@ consumer or dependency constraint before splitting another crate.
 
 | Crate | Responsibility |
 | --- | --- |
-| `millrace-control-flow` | Reachability, control dependencies and path conditions |
-| `millrace-native` | Native adapter and target-specific compilation behind the backend contract |
 | `millrace-codegen` | Code generation work demonstrated to be common to backends |
 | `millrace-host` | External sessions, authority, transport and control through the versioned protocol |
 

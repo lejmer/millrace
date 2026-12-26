@@ -256,8 +256,9 @@ kernel and overflow path, tracks source map allocations and compares
 borrowed trials and sparse support search with their owned and dense
 controls.
 Apply the [cost contracts](storage.md) to compare shared and private
-costs across revisions. Parallel replay and viewer workloads remain
-design targets.
+costs across revisions. The [M9 controls](../benchmarks/m9.md) cover bounded
+plan transformations, the native adapter, worker counts, history restore
+and distributed replay. Viewer workloads remain a design target.
 
 | Probe | Hold fixed | Vary | Inspect |
 | --- | --- | --- | --- |

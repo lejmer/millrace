@@ -202,63 +202,89 @@ impl<'model> Simulation<'model> {
         .commit())
     }
 
-    fn evaluate(&mut self, selection: Selection<'_>) -> Result<u64, ActivationError> {
-        let count = selection.lane_count();
+    /// Small calls reuse the existing serial worker. Additional scratch lives
+    /// only for this team's lifetime and cannot outlive the prepared program.
+    pub fn parallel<'a>(
+        &'a mut self,
+        pool: &'a crate::parallel::Compute,
+        extra_bytes: usize,
+    ) -> crate::parallel::Team<'a, 'model> {
+        let layout = self.program.scratch_layout();
+        let width = layout.max_lanes.get();
+        let blocks = self.committed.buffers[0].capacity().div_ceil(width);
+        let outputs = self.plan.outputs().len();
+        let per_worker = layout.bytes.saturating_add(crate::parallel::per_worker(outputs));
+        let count = pool.workers().min(blocks).min(extra_bytes / per_worker);
+
+        let workers = if count < 2 {
+            Vec::new()
+        } else {
+            (0..count).map(|_| self.program.create_worker()).collect()
+        };
+
+        let views = (0..crate::parallel::buffers(workers.len()))
+            .map(|_| Vec::with_capacity(outputs))
+            .collect();
+
+        crate::parallel::Team { run: self, pool, width, workers, views }
+    }
+
+    pub(super) fn stage_parallel(
+        &mut self,
+        selection: Selection<'_>,
+        evaluate: impl FnOnce(BatchInputs<'_>, millrace_backend::BatchOutputs<'_, '_>) -> Result<(), EvalError>,
+    ) -> Result<&CommittedBatch, ActivationError> {
+        if self.plan.check().is_some() {
+            return Err(ActivationError::InvalidTrigger);
+        }
+
+        let sequence = self.next_sequence(selection)?;
         let staged = &mut self.committed.buffers[self.committed.published ^ 1];
-        let capacity = staged.capacity();
+
+        self.population
+            .with_inputs(|instances, columns| {
+                staged.with_block(0..selection.lane_count(), |outputs| {
+                    evaluate(BatchInputs { instances, columns, selection }, outputs)
+                })
+            })
+            .map_err(ActivationError::Evaluation)?;
+
+        Ok(StagedActivation {
+            population: &self.population,
+            committed: &mut self.committed,
+            selection,
+            sequence,
+        }
+        .commit())
+    }
+
+    fn next_sequence(&self, selection: Selection<'_>) -> Result<u64, ActivationError> {
+        let count = selection.lane_count();
+        let capacity = self.committed.buffers[0].capacity();
 
         if count > capacity {
             return Err(ActivationError::TooManyLanes { requested: count, capacity });
         }
 
-        let sequence = self
-            .committed
-            .sequence
-            .checked_add(1)
-            .ok_or(ActivationError::SequenceExhausted)?;
+        self.committed.sequence.checked_add(1).ok_or(ActivationError::SequenceExhausted)
+    }
 
+    fn evaluate(&mut self, selection: Selection<'_>) -> Result<u64, ActivationError> {
+        let sequence = self.next_sequence(selection)?;
+        let count = selection.lane_count();
+        let staged = &mut self.committed.buffers[self.committed.published ^ 1];
         let width = self.program.scratch_layout().max_lanes.get();
-        let worker = &mut self.worker;
+        let worker = &mut *self.worker;
 
         self.population
             .with_inputs(|instances, columns| {
+                let batch = BatchInputs { instances, columns, selection };
+
                 for offset in (0..count).step_by(width) {
                     let end = offset + width.min(count - offset);
 
-                    let block = match selection {
-                        Selection::Dense { start, .. } => Selection::Dense {
-                            start: start.checked_add(offset).ok_or(EvalError::InvalidRow { lane: offset })?,
-                            count: end - offset,
-                        },
-                        Selection::Sparse(rows) => Selection::Sparse(&rows[offset..end]),
-                    };
-
                     staged.with_block(offset..end, |outputs| {
-                        let batch = BatchInputs { instances, columns, selection: block };
-
-                        worker.evaluate(batch, outputs).map_err(|error| match error {
-                            EvalError::InvalidRow { lane } => EvalError::InvalidRow { lane: offset + lane },
-                            other => other,
-                        })?;
-
-                        // A backend cannot authorise an invalid evidence read.
-                        // Check after evaluation to preserve error precedence.
-                        let rows = instances.len();
-
-                        let invalid = match block {
-                            Selection::Dense { start, count } => {
-                                let valid = rows.saturating_sub(start);
-
-                                (valid < count).then_some(valid)
-                            }
-                            Selection::Sparse(indices) => indices.iter().position(|&i| i >= rows),
-                        };
-
-                        if let Some(i) = invalid {
-                            return Err(EvalError::InvalidRow { lane: offset + i });
-                        }
-
-                        Ok::<_, EvalError>(())
+                        crate::parallel::evaluate_block(worker, batch, outputs, offset, end - offset)
                     })?;
                 }
 

@@ -26,6 +26,7 @@ millrace-expression-ir.workspace = true
 millrace-hypotheses.workspace = true
 millrace-model.workspace = true
 millrace-model-ir.workspace = true
+millrace-native.workspace = true
 millrace-numerics.workspace = true
 millrace-protocol.workspace = true
 millrace-runtime.workspace = true
@@ -118,6 +119,11 @@ harness = false
 
 [[bench]]
 name = "network"
+harness = false
+
+[[bench]]
+name = "scaling"
+path = "tests/reference/throughput.rs"
 harness = false
 
 [[bench]]
