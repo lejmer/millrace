@@ -19,6 +19,8 @@ actor-item     = port
 
 template       = path [ type-args ] [ arguments ] ;
 
+scenario       = "scenario" identifier contracts "{" { background } "}" ;
+
 background     = import
                | instance
                | binding

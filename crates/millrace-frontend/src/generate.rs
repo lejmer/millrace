@@ -29,6 +29,56 @@ impl Workspace {
             return Err(invalid());
         }
 
+        let (generated, next) = self.emit_module(module, site)?;
+
+        let other = next
+            .study(module, name, &|| false)
+            .unwrap()
+            .ok_or_else(invalid)?
+            .map_err(|_| invalid())?;
+
+        if other.study.request != bound.study.request
+            || other.study.model != bound.study.model
+            || other.model().definitions != bound.model().definitions
+            || other.model().ir.expressions != bound.model().ir.expressions
+        {
+            return Err(invalid());
+        }
+
+        Ok(generated)
+    }
+
+    /// Retain the module's declarations and imports, excluding unrelated
+    /// studies. Re-bind the result against the same dependency snapshots.
+    pub fn emit_economy(&self, module: &str, name: &str) -> Result<Generated, Issue> {
+        let index = self.index(&|| false).unwrap();
+        let tree = index.tree(module).expect("indexed module");
+        let header = tree.roots().next().unwrap();
+        let invalid = || Issue::source(header.span(), IssueKind::InvalidCall, name);
+
+        let id = index
+            .resolve(module, name)
+            .filter(|id| id.module.as_ref() == module)
+            .ok_or_else(invalid)?;
+
+        let site = index.node(&id).ok_or_else(invalid)?.significant_span();
+        let original = self.economy(module, name, &|| false).unwrap().ok_or_else(invalid)?;
+
+        original.as_ref().as_ref().map_err(Clone::clone)?;
+
+        let (generated, next) = self.emit_module(module, site)?;
+
+        let result = next.economy(module, name, &|| false).unwrap().ok_or_else(invalid)?;
+
+        result.as_ref().as_ref().map_err(Clone::clone)?;
+
+        Ok(generated)
+    }
+
+    fn emit_module(&self, module: &str, site: SourceSpan) -> Result<(Generated, Self), Issue> {
+        let index = self.index(&|| false).unwrap();
+        let tree = index.tree(module).expect("indexed module");
+        let invalid = || Issue::new(site, IssueKind::InvalidCall);
         let mut text = String::new();
         let mut origins = vec![];
 
@@ -68,20 +118,6 @@ impl Workspace {
             return Err(invalid());
         }
 
-        let other = next
-            .study(module, name, &|| false)
-            .unwrap()
-            .ok_or_else(invalid)?
-            .map_err(|_| invalid())?;
-
-        if other.study.request != bound.study.request
-            || other.study.model != bound.study.model
-            || other.model().definitions != bound.model().definitions
-            || other.model().ir.expressions != bound.model().ir.expressions
-        {
-            return Err(invalid());
-        }
-
-        Ok(Generated { text, origins })
+        Ok((Generated { text, origins }, next))
     }
 }

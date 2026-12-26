@@ -8,6 +8,23 @@ public Rust ABI. Extend the existing two lowerings. Keep one scheduler,
 one economic transaction and the VM default. Neither the parser nor
 the backend decides which order receives a fill.
 
+## Implemented in M10.5a1
+
+[Creation and ownership IR](../../../crates/millrace-model-ir/src/economy.rs)
+stores one creation graph per actor definition and a separate graph
+for scenario arguments. Symbols identify reusable definitions. Each
+installation retains its own source site. The checked singleton query
+materializes fixed values and local resource references in `EconomyIr`.
+The [run selection](../../../crates/millrace-frontend/src/dynamics/selection.rs)
+matches named grants, validates arguments and projects the original
+scalar scenario. Endpoint schemas are shared by installations. Inspect
+them through `Simulation::endpoints`. State labels include the role.
+Generated names and configuration maps stay outside the event loop.
+
+This layout intentionally pays per explicit singleton. The a3 population
+representation must share layouts and store member values in bulk.
+The remaining tables describe the design target.
+
 ## Where the representations change
 
 | Boundary | Today | Proposed change |

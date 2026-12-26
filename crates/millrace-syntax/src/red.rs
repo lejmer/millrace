@@ -178,6 +178,10 @@ impl<'a> SyntaxNode<'a> {
                 .find(|n| n.kind() == Kind::Identifier);
         }
 
+        if matches!(self.kind(), Kind::Actor | Kind::Resource | Kind::Role | Kind::Owner) {
+            return self.parts().nth(1).filter(|n| n.kind() == Kind::Identifier);
+        }
+
         self.child(Kind::Identifier)
     }
 

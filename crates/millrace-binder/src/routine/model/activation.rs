@@ -24,6 +24,8 @@ pub fn bind_activation<'a>(index: &'a Index, id: Symbol, n: Node<'a>) -> Checked
         return Err(issue(n, E::TypeMismatch));
     }
 
+    let endpoints = endpoints(index, &id.module, n)?;
+
     let mut binding = Binding {
         guards: 0..0,
         ports: vec![],
@@ -43,6 +45,7 @@ pub fn bind_activation<'a>(index: &'a Index, id: Symbol, n: Node<'a>) -> Checked
         .collect();
 
     Ok(ActivationIr {
+        endpoints,
         guards: binding.guards,
         initial: binding.initial,
         defaults: binding.defaults,
@@ -51,6 +54,56 @@ pub fn bind_activation<'a>(index: &'a Index, id: Symbol, n: Node<'a>) -> Checked
         handlers: binding.handlers,
         outputs,
     })
+}
+
+fn endpoints(
+    index: &Index,
+    module: &str,
+    n: Node<'_>,
+) -> Checked<Map<String, std::sync::Arc<millrace_model_ir::economy::EndpointIr>>> {
+    use millrace_model_ir::economy::EndpointIr;
+
+    let mut types = crate::Types::new(index);
+    let mut endpoints = Map::new();
+
+    for port in n.parts().filter(|m| matches!(m.kind(), K::Trigger | K::EventOutput)) {
+        let target = port.child(K::Type).unwrap_or(port);
+        let reference = target.child(K::Path).ok_or_else(|| issue(target, E::TypeMismatch))?;
+
+        let event = index
+            .resolve(module, &path(reference))
+            .ok_or_else(|| issue(reference, E::Unknown))?;
+
+        let decl = index
+            .node(&event)
+            .filter(|n| n.kind() == K::Event)
+            .ok_or_else(|| issue(reference, E::TypeMismatch))?;
+
+        if target.parts().count() != 1 && target.kind() == K::Type {
+            return Err(issue(target, E::TypeMismatch));
+        }
+
+        let mut fields = Vec::new();
+
+        for field in decl.parts().filter(|m| m.kind() == K::Field) {
+            let ty = types.resolve(&event.module, super::type_node(field)?, &Map::new())?;
+
+            fields.push((name(field)?.to_string(), ty));
+        }
+
+        let endpoint = EndpointIr {
+            event,
+            fields,
+            outgoing: port.kind() == K::EventOutput,
+            site: port.significant_span(),
+        };
+
+        if endpoints.insert(name(port)?.into(), std::sync::Arc::new(endpoint)).is_some() {
+            return Err(issue(port, E::Duplicate));
+        }
+    }
+
+    Ok(endpoints)
 }
 
 fn effect(n: Node<'_>) -> bool {

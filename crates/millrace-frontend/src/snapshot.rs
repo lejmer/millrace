@@ -12,6 +12,8 @@ pub struct Workspace {
     files: Directory<Arc<Document>>,
     index: Arc<Query<millrace_binder::Index>>,
     pub(crate) procedures: Cache<String, crate::Procedures>,
+    pub(crate) actors: Cache<millrace_symbols::Symbol, crate::dynamics::economy::ActorResult>,
+    pub(crate) economies: Cache<millrace_symbols::Symbol, crate::dynamics::economy::EconomyResult>,
     studies: Cache<millrace_symbols::Symbol, StudyResult>,
     reports: Cache<u32, DiagnosticBag>,
 }
@@ -57,6 +59,8 @@ impl Workspace {
 
         next.index = Arc::default();
         next.procedures = Arc::default();
+        next.actors = Arc::default();
+        next.economies = Arc::default();
         next.studies = Arc::default();
         next.reports = Arc::default();
 
@@ -78,6 +82,8 @@ impl Workspace {
 
         next.index = Arc::default();
         next.procedures = Arc::default();
+        next.actors = Arc::default();
+        next.economies = Arc::default();
         next.studies = Arc::default();
         next.reports = Arc::default();
         next.files.remove(id);
@@ -264,24 +270,42 @@ impl Workspace {
 
             let backend = millrace::BytecodeBackend { instruction_limit: 1_000_000 };
 
-            for d in parsed
-                .tree
-                .roots()
-                .flat_map(|r| r.parts())
-                .filter(|n| matches!(n.kind(), K::Model | K::Mechanism | K::Query | K::Experiment | K::Hypothesis))
-            {
+            for d in parsed.tree.roots().flat_map(|r| r.parts()).filter(|n| {
+                matches!(
+                    n.kind(),
+                    K::Actor | K::Scenario | K::Model | K::Mechanism | K::Query | K::Experiment | K::Hypothesis
+                )
+            }) {
                 c.check()?;
 
                 let Some(id) = d.name() else {
                     continue;
                 };
 
-                let result = if d.kind() == K::Mechanism
+                let result = if d.kind() == K::Actor {
+                    self.actor(&index, index.resolve(module, id.text()).unwrap(), c)?
+                        .as_ref()
+                        .as_ref()
+                        .map(|_| vec![])
+                        .map_err(Clone::clone)
+                } else if d.kind() == K::Scenario {
+                    if d.child(K::Owner).is_none() {
+                        continue;
+                    }
+
+                    self.economy(module, id.text(), c)?
+                        .unwrap()
+                        .as_ref()
+                        .as_ref()
+                        .map(|_| vec![])
+                        .map_err(Clone::clone)
+                } else if d.kind() == K::Mechanism
                     || d.kind() == K::Model
                         && d.parts().any(|p| {
                             matches!(p.kind(), K::State | K::Driver)
                                 || p.kind() == K::Observation && p.child(K::Path).is_some()
-                        }) {
+                        })
+                {
                     crate::dynamics::check(&index, module, d).map(|_| vec![])
                 } else if d.kind() == K::Model {
                     let Some(result) = self.model(module, id.text(), c)? else {

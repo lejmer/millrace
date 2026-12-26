@@ -19,6 +19,7 @@ declaration    = [ "export" ]
                  | model
                  | event
                  | mechanism
+                 | actor-type
                  | scenario
                  | study
                  )
@@ -179,7 +180,21 @@ expressions    = expression { "," expression } [ "," ] ;
 arguments      = "(" [ argument { "," argument } [ "," ] ] ")" ;
 argument       = [ identifier "=" ] expression ;
 
-scenario       = "scenario" identifier contracts "{" { background } "}" ;
+actor-type     = "actor" identifier contracts "{" { actor-item } "}" ;
+
+actor-item     = "in" identifier ":" type ";"
+               | "param" identifier ":" type [ "=" expression ] ";"
+               | constant
+               | definition
+               | "res" identifier ":" type "=" expression ";"
+               | "role" identifier ":" template ";"
+               ;
+
+template       = path [ arguments ] ;
+
+scenario       = "scenario" identifier contracts
+                 "{" { background | "actor" identifier ":" template ";" } "}"
+               ;
 
 background     = import
                | instance
@@ -234,6 +249,7 @@ mechanism      = "mechanism" identifier contracts "{" { mechanism-item } "}" ;
 
 mechanism-item = member
                | "on" identifier ":" path ";"
+               | "out" "event" identifier ":" type ";"
                | effect
                | "at" clock "{" effect { effect } "}"
                ;

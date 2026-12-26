@@ -2,9 +2,10 @@
 
 **Design accepted for M10.5.** The examples use `pop` for populations
 and `res` for owned resources. They are grammar-checked design examples.
-The current compiler cannot execute them. The [Edition 1 specification](../../language/README.md)
-and [runnable cash control](../../../examples/dynamics/circulation.mr) remain
-unchanged.
+M10.5a1 implements the [singleton subset](../../language/models.md#m7-singleton-actors)
+in the [runnable payroll example](../../language/examples/owners.mr).
+Full drafts still need later slices. The [original cash control](../../../examples/dynamics/circulation.mr)
+remains runnable.
 
 [Language rules](semantics.md) · [EBNF changes](syntax.ebnf) ·
 [Semantic and execution IR](ir.md) · [Library contracts and hand calculations](library.md) ·
@@ -71,7 +72,7 @@ and diagnostic locations through every transformation.
 
 | Slice | Implement | Acceptance and counterexample |
 | --- | --- | --- |
-| M10.5a1 | Actor, resource and role declarations, named singleton bindings, endpoint identity and nominal payloads. Validate pinned providers. | Project one firm and one household into the existing economic model from text and Rust. Reorder definitions. Deny a same-currency payment from another owner's account. |
+| M10.5a1 ✓ | Actor, resource and role declarations, named singleton bindings, endpoint identity and nominal payloads. Validate pinned providers. | Project one firm and one household into the existing economic model from text and Rust. Reorder definitions. Deny a same-currency payment from another owner's account. |
 | M10.5a2 | Multiple handlers, guards, named sends, links and initial deliveries. Reuse the current queue and ledger. | Reproduce all 7,300 payments per arm, refusal and restart using named source. Test zero-delay causality, wrong destinations, duplicate proposals and rollback. Validate daily samples against the control externally until M10.5e. |
 | M10.5a3 | Population domains, keyed initialization, coupling, family routing and shared role layouts. | Compare zero, one and 100,000 members against scalar controls. Repacking or adding an unrelated member preserves existing draws. Reject a duplicated command or ambiguous join. |
 | M10.5b1 | Periodic and civil cursors, subsecond delays, process occurrences and scoped mark samples. | First reproduce a fixed list of opportunities. Check a clock fold, a zero rate, an exact grid tie, restored pending work and same-tick bursts. |

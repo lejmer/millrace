@@ -1,6 +1,7 @@
 //! Model members are memoised zero-argument routines in the activation.
 //! Ordinary functions only see the arguments explicitly passed to them.
 pub(crate) mod activation;
+pub(crate) mod creation;
 
 use super::{
     Action, Builder, Checked, E, Index, Instance, K, LocalScope, Map, Node, Op, Routine, Routines, Symbol, T, V, World,
@@ -16,7 +17,7 @@ use std::collections::BTreeSet;
 
 impl Builder<'_, '_> {
     pub(super) fn member(&self, key: &str) -> Option<&(usize, T)> {
-        if !matches!(self.inst.source.kind(), K::Model | K::Mechanism) {
+        if !matches!(self.inst.source.kind(), K::Model | K::Mechanism | K::Actor) {
             return None;
         }
 
@@ -255,15 +256,21 @@ pub(crate) fn bind<'a>(index: &'a Index, id: Symbol, n: Node<'a>, evaluate: Eval
     bind_inner(index, id, n, Target::Pure(evaluate))
 }
 
-enum Target<'a> {
+enum Target<'a, 's> {
+    Creation(&'a mut creation::Demands<'s>),
     Pure(EvaluateGroup),
     Dynamic(&'a mut activation::Binding),
 }
 
-fn bind_inner<'a>(index: &'a Index, id: Symbol, n: Node<'a>, mut target: Target<'_>) -> Checked<BoundModel> {
+fn bind_inner<'a>(index: &'a Index, id: Symbol, n: Node<'a>, mut target: Target<'_, 'a>) -> Checked<BoundModel> {
+    let demands = match &target {
+        Target::Creation(d) => d.expressions.len(),
+        _ => 0,
+    };
+
     let mut dynamic = match &mut target {
         Target::Dynamic(b) => Some(b),
-        Target::Pure(_) => None,
+        Target::Pure(_) | Target::Creation(_) => None,
     };
 
     let mut model = BoundModel::default();
@@ -286,7 +293,7 @@ fn bind_inner<'a>(index: &'a Index, id: Symbol, n: Node<'a>, mut target: Target<
 
     let mut world = World::new(
         index,
-        order.len() + guards.len() + 2 + extra + dynamic.as_ref().map_or(0, |_| activation::extra_entries(n)),
+        demands + order.len() + guards.len() + 2 + extra + dynamic.as_ref().map_or(0, |_| activation::extra_entries(n)),
     );
 
     let keys = initializers(&mut world, &scope, &order, &mut ir, &mut members)?;
@@ -433,6 +440,11 @@ fn bind_inner<'a>(index: &'a Index, id: Symbol, n: Node<'a>, mut target: Target<
 
     if let Some(binding) = &mut dynamic {
         binding.effects(&mut world, &scope, &members, &mut ir)?;
+    }
+
+    if let Target::Creation(d) = &mut target {
+        d.bind(&mut world, &scope, &members, &mut ir)?;
+        d.defaults = keys.iter().enumerate().map(|(i, k)| (k.to_string(), i)).collect();
     }
 
     data.routines = finish_world(world, ir)?;

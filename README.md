@@ -180,6 +180,17 @@ The second run ends with SEK 9 at the firm, SEK 1 at the household and
 one wage pending. The [paired experiment](docs/benchmarks/circulation.md)
 shows how changing household spending can lower the firm's next wage.
 The [review](docs/reviews/sustained.md) identifies the remaining gaps.
+To declare the owners, accounts and mechanism roles in source, run
+[payroll](docs/language/examples/owners.mr) with two named external deliveries.
+
+```sh
+target/release/millrace simulate docs/language/examples/owners.mr --manifest examples/dynamics/owners.json --through 43200 -v
+```
+
+The firm pays 3 SEK. The family has less than its regular spending
+amount of 4 SEK, so it pays 1 SEK back. Check the [singleton rules](docs/language/models.md#m7-singleton-actors)
+for grant validation and the boundary between source and run configuration.
+
 The [M10.5 language and IR design](docs/design/economies/README.md)
 includes draft programs for a production economy and stock market.
 Those drafts require language extensions planned for M10.5.

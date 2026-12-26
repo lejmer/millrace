@@ -543,6 +543,10 @@ impl Index {
                             | K::State
                             | K::Driver
                             | K::Constant
+                            | K::Resource
+                            | K::Owner
+                            | K::Role
+                            | K::EventOutput
                             | K::Trigger
                     ) {
                         continue;

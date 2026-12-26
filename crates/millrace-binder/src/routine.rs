@@ -7,6 +7,7 @@ mod inference;
 pub(crate) mod model;
 
 pub use model::activation::bind_activation;
+pub use model::creation::{bind_actor, bind_population};
 
 use crate::index::issue;
 use crate::{Index, Types};

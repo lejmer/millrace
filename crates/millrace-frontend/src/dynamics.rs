@@ -8,7 +8,11 @@ use millrace_binder::{Index, routine::bind_activation};
 use millrace_compilation::procedure::ProcedurePlan;
 use millrace_diagnostics::{Issue, IssueKind as E};
 
+pub mod economy;
 mod observation;
+pub mod selection;
+
+use selection::{Projection, Selection};
 
 use millrace_execution_ir::dynamics::RoutineKernelPlan;
 use millrace_expression_ir::routine::Data;
@@ -27,6 +31,8 @@ use std::collections::{BTreeMap as Map, BTreeSet};
 #[derive(Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct Job {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub economy: Option<Selection>,
     pub scenario: ScenarioIr,
     #[serde(default)]
     pub units: Vec<String>,
@@ -63,6 +69,7 @@ pub struct Settlement {
 }
 
 pub struct Simulation {
+    pub endpoints: Map<String, std::sync::Arc<millrace_model_ir::economy::EndpointIr>>,
     pub plan: DynamicPlan,
     pub units: Vec<String>,
     programs: Vec<ProcedurePlan>,
@@ -223,6 +230,50 @@ impl Workspace {
 
     pub fn simulation(&self, module: &str, mut job: Job, site: SourceSpan) -> Result<Simulation, Issue> {
         let index = self.index(&|| false).unwrap();
+
+        let projection = if let Some(selection) = job.economy.take() {
+            let economy = self
+                .economy(module, &selection.scenario, &|| false)
+                .unwrap()
+                .ok_or_else(|| Issue::new(site, E::Unknown))?;
+
+            Projection::resolve(
+                &index,
+                &mut job,
+                economy.as_ref().as_ref().map_err(Clone::clone)?,
+                selection,
+                site,
+            )?
+        } else {
+            Projection::default()
+        };
+
+        self.compile_job(module, job, site, projection)
+    }
+
+    /// Build the same selection from resolved Rust authoring data.
+    pub fn simulate_economy(
+        &self,
+        economy: &millrace_model_ir::economy::EconomyIr,
+        scenario: ScenarioIr,
+        selection: Selection,
+        site: SourceSpan,
+    ) -> Result<Simulation, Issue> {
+        let index = self.index(&|| false).unwrap();
+        let mut job = Job { scenario, ..Job::default() };
+        let projection = Projection::resolve(&index, &mut job, economy, selection, site)?;
+
+        self.compile_job("", job, site, projection)
+    }
+
+    fn compile_job(
+        &self,
+        module: &str,
+        mut job: Job,
+        site: SourceSpan,
+        mut projection: Projection,
+    ) -> Result<Simulation, Issue> {
+        let index = self.index(&|| false).unwrap();
         let err = |f| Issue::new(site, E::Dynamics(f, false));
         let mut programs = vec![];
         let mut kernels = vec![];
@@ -239,6 +290,13 @@ impl Workspace {
             digest.update(s.text().as_bytes());
         }
 
+        for (id, role) in &projection.roles {
+            for part in [id.module.as_ref(), id.name.as_ref(), role.as_str()] {
+                digest.update((part.len() as u64).to_le_bytes());
+                digest.update(part.as_bytes());
+            }
+        }
+
         digest.update(bincode::serialize(&(&job.units, &job.bindings)).map_err(|_| err(Fault::Revision))?);
         job.scenario.kernel_revision = digest.finalize().into();
 
@@ -250,13 +308,16 @@ impl Workspace {
         let mut published = Map::new();
         let mut cache = Map::new();
 
-        for binding in &mut job.bindings {
-            if !owners.insert(binding.actor) {
+        for (i, binding) in job.bindings.iter_mut().enumerate() {
+            let installation = projection.roles.get(i);
+
+            if installation.is_none() && !owners.insert(binding.actor) {
                 return Err(err(Fault::Duplicate));
             }
 
-            let id = index
-                .resolve(module, &binding.declaration)
+            let id = installation
+                .map(|(id, _)| id.clone())
+                .or_else(|| index.resolve(module, &binding.declaration))
                 .ok_or_else(|| Issue::source(site, E::Unknown, &*binding.declaration))?;
 
             let n = index.node(&id).ok_or_else(|| err(Fault::Missing))?;
@@ -281,7 +342,12 @@ impl Workspace {
             let key = id.clone();
 
             if let std::collections::btree_map::Entry::Vacant(slot) = cache.entry(id.clone()) {
-                let a = bind_activation(&index, id, n)?;
+                let a = if let Some(a) = projection.definitions.remove(&id) {
+                    a
+                } else {
+                    bind_activation(&index, id, n)?
+                };
+
                 let plan = procedure::compile(&a.computation.routines, n.significant_span())?;
 
                 slot.insert((programs.len(), a));
@@ -298,6 +364,7 @@ impl Workspace {
                 links: &mut links,
                 published: &mut published,
                 kernels: &mut kernels,
+                role: installation.map(|(_, key)| key.as_str()),
                 program: *program,
             };
 
@@ -315,11 +382,18 @@ impl Workspace {
 
         let plan = compile_scenario(job.scenario).map_err(|f| diagnostic(site, f, false))?;
 
-        Ok(Simulation { plan, units: job.units, programs, kernels })
+        Ok(Simulation {
+            plan,
+            units: job.units,
+            programs,
+            kernels,
+            endpoints: projection.endpoints,
+        })
     }
 }
 
 struct Layout<'a> {
+    role: Option<&'a str>,
     scenario: &'a mut ScenarioIr,
     units: &'a [String],
     links: &'a mut Vec<ObservationLink>,
@@ -396,7 +470,7 @@ impl Layout<'_> {
 
                     s.state.push(State {
                         owner: b.actor,
-                        name: p.name.clone(),
+                        name: self.role.map_or_else(|| p.name.clone(), |role| format!("{role}.{}", p.name)),
                         initial: external(init.values[p.first].as_ref().ok_or(Fault::Missing)?, fields[0])?,
                     });
 
@@ -423,7 +497,17 @@ impl Layout<'_> {
                 }
                 Role::Input => b.inputs.remove(&p.name).ok_or(Fault::Missing)?,
                 Role::Parameter => {
-                    let v = external(init.values[p.first].as_ref().ok_or(Fault::Missing)?, fields[0])?;
+                    let v = if let Some(Value::Account(slot)) = b.parameters.get(&p.name) {
+                        let value = Value::Account(*slot);
+
+                        if value.kind(&s.accounts) != Some(fields[0]) {
+                            return Err(Fault::Type);
+                        }
+
+                        value
+                    } else {
+                        external(init.values[p.first].as_ref().ok_or(Fault::Missing)?, fields[0])?
+                    };
 
                     if b.parameters.get(&p.name).is_some_and(|p| match (*p, v) {
                         (

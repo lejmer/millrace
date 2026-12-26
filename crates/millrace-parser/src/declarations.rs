@@ -18,6 +18,7 @@ impl Parser<'_> {
             TokenKind::Pred => K::Predicate,
             TokenKind::Model => K::Model,
             TokenKind::Event => K::Event,
+            TokenKind::Actor => K::Actor,
             TokenKind::Mechanism => K::Mechanism,
             TokenKind::Scenario => K::Scenario,
             TokenKind::Expt => K::Experiment,
@@ -154,7 +155,8 @@ impl Parser<'_> {
 
     fn item(&mut self, parent: K) {
         let model = matches!(parent, K::Model | K::Mechanism);
-        let study = !model && parent != K::Scenario;
+        let actor = parent == K::Actor;
+        let study = !model && !actor && parent != K::Scenario;
 
         let kind = match self.token() {
             TokenKind::Premise
@@ -163,17 +165,23 @@ impl Parser<'_> {
             | TokenKind::Observation
             | TokenKind::Behavioural
             | TokenKind::Institutional
-            | TokenKind::At => {
+            | TokenKind::At
+                if !actor =>
+            {
                 self.premise();
                 return;
             }
             TokenKind::Def => K::Definition,
-            TokenKind::Model => K::Instance,
-            TokenKind::In if model => K::Input,
-            TokenKind::Param if model => K::ParameterPort,
+            TokenKind::Model if !actor => K::Instance,
+            TokenKind::Actor if parent == K::Scenario => K::Owner,
+            TokenKind::Role if actor => K::Role,
+            TokenKind::Res if actor => K::Resource,
+            TokenKind::Out if parent == K::Mechanism && self.next_is(TokenKind::Event) => K::EventOutput,
+            TokenKind::In if model || actor => K::Input,
+            TokenKind::Param if model || actor => K::ParameterPort,
             TokenKind::Obs if model => K::Observation,
             TokenKind::Out if model => K::Output,
-            TokenKind::Const if model => K::Constant,
+            TokenKind::Const if model || actor => K::Constant,
             TokenKind::State if model => K::State,
             TokenKind::Driver if model => K::Driver,
             TokenKind::On if parent == K::Mechanism => K::Trigger,
@@ -182,8 +190,8 @@ impl Parser<'_> {
                 self.effect();
                 return;
             }
-            TokenKind::Using if !model => K::Import,
-            TokenKind::Bind if !model => K::Binding,
+            TokenKind::Using if !model && !actor => K::Import,
+            TokenKind::Bind if !model && !actor => K::Binding,
             TokenKind::Domain if study => K::Domain,
             TokenKind::Intervene if study => K::Intervention,
             TokenKind::Given if study => K::Given,
@@ -211,6 +219,22 @@ impl Parser<'_> {
                 self.expect(TokenKind::Assign);
 
                 self.expr()
+            }
+            K::Owner | K::Role => {
+                self.id();
+                self.expect(TokenKind::Colon);
+                self.path();
+
+                if self.at(TokenKind::LeftParen) {
+                    self.arguments()
+                }
+            }
+            K::EventOutput => {
+                self.expect(TokenKind::Event);
+                self.id();
+                self.expect(TokenKind::Colon);
+
+                self.ty()
             }
             K::Instance | K::Trigger | K::Driver => {
                 self.id();
@@ -248,7 +272,7 @@ impl Parser<'_> {
                     }
                 }
             }
-            K::Constant | K::State => {
+            K::Constant | K::State | K::Resource => {
                 self.id();
 
                 self.constant_tail()
@@ -323,7 +347,7 @@ impl Parser<'_> {
             _ => unreachable!(),
         }
 
-        if !matches!(kind, K::State | K::Constant | K::Schedule | K::Intervention) {
+        if !matches!(kind, K::State | K::Constant | K::Resource | K::Schedule | K::Intervention) {
             self.expect(TokenKind::Semicolon)
         }
 
