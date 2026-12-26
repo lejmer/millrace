@@ -1,0 +1,165 @@
+module market;
+
+using std.finance;
+using std.exchange;
+using std.stochastic;
+
+unit SEK: Currency(2);
+unit ABC: Instrument;
+
+alias StockPrice = Price<SEK, ABC>;
+alias Stock = Shares<ABC>;
+alias Holding = Position<SEK, ABC>;
+alias Instruction = Order<SEK, ABC>;
+alias Sale = Trade<SEK, ABC>;
+
+mechanism Investor
+    requires(activity >= 0.0, risk >= 0, risk <= 1)
+{
+    in position: Holding;
+    param risk: rational;
+    param activity: real;
+    obs tape: Sale;
+    out event orders: Instruction;
+
+    state pace: real = 0.0;
+    at 09:00 { next pace = 1.8; }
+    at 10:00 { next pace = 0.7; }
+    at 15:30 { next pace = 1.5; }
+    at 16:00 { next pace = 0.0; }
+
+    def mark: StockPrice = last_price(tape, fallback = 100);
+    def wealth = equity(position, mark);
+    def capacity: real = if wealth >= 20_000 then 1.0 else 0.5;
+    def rate = per_second(activity * pace * capacity * to_real(risk));
+
+    process opportunities: Intensity(rate = rate) independent;
+
+    on arrival from opportunities
+    {
+        sample buy: bool = Bernoulli(probability = 0.5) independent;
+        sample parts: int = UniformInt(low = 1, high = 4) independent;
+
+        def budget = max(0, wealth) * risk * parts / 4;
+        def limit = bounded_shift(mark, ticks = if buy then 2 else -2);
+        def desired = floor(budget / limit);
+        def size = min(desired, capacity_at(position, buy = buy, limit = limit));
+
+        when (size > 0)
+        {
+            send orders = ioc(position, buy = buy, quantity = size, limit = limit);
+        }
+    }
+
+    out net: Money<SEK> = wealth;
+}
+
+mechanism Dealer
+{
+    in position: Holding;
+    param desired_holding: Stock;
+    obs tape: Sale;
+    out event orders: Instruction;
+
+    def mark: StockPrice = last_price(tape, fallback = 100);
+    def excess = inventory(position) - desired_holding;
+    def skew = if excess > 0 then -1 else if excess < 0 then 1 else 0;
+
+    every 60 seconds after 0 seconds
+    {
+        send orders = replace_pair(
+            position,
+            bid = bounded_shift(mark, ticks = skew - 2),
+            ask = bounded_shift(mark, ticks = skew + 2),
+            depth = 100,
+        );
+    }
+
+    out held: Stock = inventory(position);
+}
+
+mechanism Rebalance
+{
+    in position: Holding;
+    param desired_holding: Stock;
+    obs tape: Sale;
+    out event orders: Instruction;
+
+    at 15:55
+    {
+        def gap = desired_holding - inventory(position);
+        def mark: StockPrice = last_price(tape, fallback = 100);
+
+        when (gap > 0)
+        {
+            send orders = ioc(position, buy = true, quantity = gap, limit = bounded_shift(mark, ticks = 3));
+        }
+    }
+}
+
+actor Client
+    requires(activity >= 0.0)
+{
+    param activity: real;
+    sample risk: rational = Pick(low = 0.01, high = 0.03, probability = 0.4) independent;
+    sample capital: Money<SEK> = Pick(low = 5_000, high = 25_000, probability = 0.2) independent;
+
+    resource cash: Account<SEK> = account(opening = capital);
+    resource shares: Holding = position_in(cash, opening = 50);
+    role trade: Investor(position = shares, risk = risk, activity = activity);
+}
+
+actor LiquidityProvider
+{
+    resource cash: Account<SEK> = account(opening = 5_000_000);
+    resource book: Holding = position_in(cash, opening = 10_000);
+
+    role maker: Dealer(position = book, desired_holding = 10_000);
+}
+
+actor Institution
+{
+    resource cash: Account<SEK> = account(opening = 100_000);
+    resource fund: Holding = position_in(cash, opening = 0);
+
+    role manager: Rebalance(position = fund, desired_holding = 500);
+    role tactical: Investor(position = fund, risk = 0.01, activity = 0.1);
+}
+
+actor Exchange
+{
+    role venue: OrderBook<SEK, ABC>(tick = 0.01, lot = 1);
+}
+
+scenario StockMarket
+{
+    population clients: Client count 100_000;
+    actor desk: LiquidityProvider;
+    actor pool: Institution;
+    actor exchange: Exchange;
+
+    link retail: clients.trade.orders -> exchange.venue.orders delay 200 microseconds;
+    link quotes: desk.maker.orders -> exchange.venue.orders delay 10 microseconds;
+    link fund: pool.manager.orders -> exchange.venue.orders delay 500 microseconds;
+    link active: pool.tactical.orders -> exchange.venue.orders delay 200 microseconds;
+
+    link prints: exchange.venue.tape -> clients.trade.tape delay 1000 microseconds;
+    link pricing: exchange.venue.tape -> desk.maker.tape delay 50 microseconds;
+    link reference: exchange.venue.tape -> pool.manager.tape delay 500 microseconds;
+    link news: exchange.venue.tape -> pool.tactical.tape delay 200 microseconds;
+}
+
+expt Participation
+{
+    using StockMarket;
+
+    intervene clients.activity
+    {
+        baseline = 0.01;
+        treatment = 0.02;
+    }
+
+    record exchange.venue.volume every 5 minutes;
+    record desk.maker.held every 5 minutes;
+    explain difference;
+}
