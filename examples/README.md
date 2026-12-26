@@ -1,0 +1,292 @@
+# Millrace examples
+
+[Build the CLI](../README.md#try-the-text-compiler) once. Run the commands
+below from the repository root. Choose a new path each time you save a
+file or export a dataset.
+
+| Task | Examples |
+| --- | --- |
+| Test a model | [Compare lot sizes](#compare-lot-sizes), [find a counterexample](#find-a-counterexample), [test a prediction](#discover-and-test-a-prediction) |
+| Simulate a market | [Follow an order](#follow-the-funds-order), [check a funding deadline](#check-a-funding-deadline), [trace a credit shock](#trace-a-credit-shock) |
+| Model households and firms | [Run payroll](#run-payroll), [track wages and spending](#follow-ten-years-of-wages-and-spending), [schedule a shift](#schedule-a-shift) |
+| Work with results | [Read a report](#read-a-study-report), [save tables](#save-analytical-tables), [edit a model](#inspect-a-run-and-edit-the-model), [compare execution paths](#compare-execution-paths) |
+
+## Studies and predictions
+
+### Compare lot sizes
+
+The [rebalancing model](../docs/language/examples/rebalancing.mr) rounds
+the fund's purchase down to whole lots and skips the order if the market
+is closed.
+
+```text
+def lot_cost = price_b * lot_size;
+def whole_lots = floor(purchase / lot_cost);
+def buy_lots = if venue_open then whole_lots else 0;
+def buy_shares = buy_lots * lot_size;
+```
+
+Run the experiment with one and two shares per lot.
+
+```sh
+target/release/millrace study docs/language/examples/rebalancing.mr LotSizeEffect
+```
+
+```text
+  Experiment    LotSizeEffect
+                research.rebalancing
+
+  Scenario      ReferenceFund
+  Model         RebalancingFund (fund)
+
+  Intervention
+    fund.lot_size    1 share/lot → 2 shares/lot
+
+  Conditions
+    fund.return_a    0.004
+    fund.venue_open  true
+
+  Results
+    Output              Baseline  Treatment    Change
+    ─────────────────────────────────────────────────
+    fund.adjustment_b  48.00 SEK  48.00 SEK         —
+    fund.buy_lots       1 lot      0 lots    -1 lot
+    fund.buy_shares     1 share    0 shares  -1 share
+
+  Cases  1  ·  Warnings  1
+```
+
+When asset A gains 0.4%, the fund wants to buy SEK 48 worth of asset B.
+The dash marks an unchanged amount. At SEK 25 per share, the
+fund can buy one share. A two-share lot costs SEK 50, so the fund buys
+nothing under the second rule.
+
+The warning `MR-W001` is expected. The fund calculates its desired
+purchase (`adjustment_b`) independently of lot size. Only the order
+changes when the fund rounds down to whole lots.
+
+### Find a counterexample
+
+Does doubling the lot size always reduce the number of shares the fund
+buys? Ask Millrace to search for a return on asset A that disproves
+that claim.
+
+```sh
+target/release/millrace study docs/language/examples/rebalancing.mr LargerLotsReduceDemand
+```
+
+Millrace finds a counterexample at `return_a = 0.005`. When asset A
+gains 0.5%, the fund wants to spend SEK 60 on B. It buys two shares
+either way, in two lots of one share or one lot of two.
+
+### Discover and test a prediction
+
+When will the [credit desk](research/credit.mr) lend? The
+[research manifest](research/credit.json) supplies its reserve
+rule and a synthetic dataset. First inspect the assumptions. Then generate
+a module and test the cases on either side of the lending threshold.
+
+```sh
+target/release/millrace research examples/research/credit.mr --manifest examples/research/credit.json --assumptions
+target/release/millrace research examples/research/credit.mr --manifest examples/research/credit.json --emit target/prediction.mr
+target/release/millrace study target/prediction.mr AboveCut
+target/release/millrace study target/prediction.mr BelowCut
+```
+
+Both studies establish the threshold `funds >= 3` over the five model
+cases. One of the twelve held-out observations contradicts the prediction.
+Always predicting the most common training outcome gives five errors.
+After accounting for the number of predictions tested, the difference
+is too small to establish an improvement.
+The [research guide](../docs/design/research.md) explains how to replay the
+failure, change the information cutoff and interpret the JSON evidence.
+
+See [grouped holdouts](../docs/design/research.md#dependence-within-independent-groups)
+for observations that depend on others in the same group.
+
+## Markets and credit
+
+### Follow the fund's order
+
+Run the [fund model](../docs/language/examples/rebalancing.mr) with a
+0.5% return on A and a one-share lot. The fund bids for two shares at
+SEK 25 each. The seller already has an order on the market at SEK 24,
+so the trade executes at that price.
+
+```sh
+target/release/millrace simulate docs/language/examples/rebalancing.mr --manifest examples/markets/fund.json --through 12
+cargo run --locked --release -p millrace --example markets
+```
+
+In the CLI report, **Input #6** places the order. The seller needs a
+loan before **Generated #2** settles trade #0. Use `-v` to follow the
+queue links. The [simulation guide](../docs/design/cli.md#simulation-reports)
+shows how to pause with the loan outstanding and verify replay.
+Scripts should select `--format json` or `--format jsonl` and read the
+[versioned result](../docs/design/cli.md#simulation-data).
+
+The [market guide](../docs/design/markets.md) walks through the JSON,
+the immediate-settlement control and the Rust auction with a joint price
+and quantity. See the [measurements](../docs/benchmarks/m6.md) for costs.
+
+### Check a funding deadline
+
+A lender sends an offer when its capacity reaches SEK 40. Can the fund
+draw the loan before the 16:00 check? Run the [text model](dynamics/funding.mr)
+and compare three timing rules in Rust.
+
+```sh
+target/release/millrace simulate examples/dynamics/funding.mr --manifest examples/dynamics/funding.json --through 57720
+cargo run --locked --release -p millrace --example dynamics
+```
+
+With a one-minute delay the shortfall is zero. A two-minute delay leaves
+a SEK 40 shortfall even though the loan posts in the same batch. Moving
+the check one batch later brings the shortfall back to zero. See
+[dynamic runs](../docs/design/dynamics.md) for checkpoints, stochastic
+processes and the distinction between posting and disclosure.
+
+### Trace a credit shock
+
+```sh
+cargo run --locked --release -p millrace --example economy
+```
+
+A bank withdraws a 400-unit credit line. The fund buys two goods instead
+of six. Follow production, imports, trade, settlement and consumption in
+the [worked example](../docs/design/network.md). Compare two replacements
+for the fund's demand rule and see why a compatible model can still fail
+an intervention test. See the [network measurements](../docs/benchmarks/m7.md)
+for the costs of rewiring and aggregation.
+
+## Households and firms
+
+### Run payroll
+
+To declare the owners, accounts and mechanism roles in source, run
+[payroll](../docs/language/examples/owners.mr) with two named external deliveries.
+
+```sh
+target/release/millrace simulate docs/language/examples/owners.mr --manifest examples/dynamics/owners.json --through 43200 -v
+```
+
+The firm pays SEK 3. The family cannot cover its usual SEK 4 purchase,
+so it pays SEK 1 back. Check the [singleton rules](../docs/language/models.md#m7-singleton-actors)
+for grant validation and the boundary between source and run configuration.
+
+### Follow ten years of wages and spending
+
+A [firm and household](../docs/language/examples/turns.mr) pay each other
+every twelve hours. One `start` triggers the first wage. Each handler
+chooses an amount from its own balance and sends the next turn along
+a named link. The [manifest](dynamics/turns.json) pins account
+grants and run settings. Run three days with all details, then 3,650
+days with a preview.
+
+```sh
+target/release/millrace simulate docs/language/examples/turns.mr --manifest examples/dynamics/turns.json --through 259199 -v
+target/release/millrace simulate docs/language/examples/turns.mr --manifest examples/dynamics/turns.json --through 315359999
+```
+
+The second run ends with SEK 9 at the firm, SEK 1 at the household and
+one wage pending. The [paired experiment](../docs/benchmarks/circulation.md)
+shows how changing household spending can lower the firm's next wage.
+The [release comparison](../docs/benchmarks/turns.md) checks both policies
+against the original [numeric control](dynamics/circulation.mr).
+
+### Schedule a shift
+
+A factory announces one shift to twelve workers. Each worker receives
+a private assignment, tracks hours and reports back to the office.
+The [source](../docs/language/examples/population.mr) uses a shared demand
+draw and independent overtime. Change `count 12` to scale the workforce.
+
+```sh
+target/release/millrace simulate docs/language/examples/population.mr --manifest examples/dynamics/population.json --through 0 -o shifts
+```
+
+The report shows names such as `workers[3].clock.worked`. Join
+`shifts/actors.parquet` to `states.parquet` by `actor_id`, then to
+`final_state.parquet` by `state_id`. See [population rules](../docs/language/models.md#m9-fixed-populations)
+and the [100,000-member comparison](../docs/benchmarks/population.md).
+
+The [M10.5 language and IR design](../docs/design/economies/README.md)
+includes draft programs for a production economy and stock market.
+Those drafts require language extensions planned for M10.5.
+
+For large simulations, see the [dynamic plan guide](../docs/design/hardening.md)
+for stable keys, settlement after grant expiry, bounded observation
+windows, equation units and independent process steps. Regenerate older
+checkpoints with the updated manifests. See the [measurements](../docs/benchmarks/m65.md)
+for the costs of full history and selected observation.
+
+## Results and tools
+
+### Read a study report
+
+Use `--full-names` to expand shortened input and output labels.
+Use `--explain` to follow a derivation and `--assumptions` to see the
+model's declared premises. For scripts, choose `--format json` for one
+document or `--format jsonl` for a stream of events. Both preserve exact
+storage values, including the 4800 öre behind 48.00 SEK. See the
+[CLI output guide](../docs/design/cli.md) for progress and exit behaviour.
+
+The same report and machine formats are available for `check`, `run`,
+`eval` and `inspect`. Try the [four compiler examples](../docs/design/cli.md#compiler-commands)
+to check a module, run the fund, investigate a rank warning and inspect
+the plan for one output.
+
+For long support queries, use `study --branches` to limit the number of
+branches to visit. Save the search with `--save` and continue it in another
+process with `--resume`. See [how to restart a support search](../docs/design/research.md#streaming-and-restarting-a-support-search).
+
+### Save analytical tables
+
+Choose a new directory with `-o` for Parquet tables and a manifest.
+The same option works for `check`, `run`, `eval`, `inspect`, `study`,
+`research`, `compare` and `simulate`.
+
+```sh
+target/release/millrace simulate examples/dynamics/circulation.mr --through 259199 -o results
+target/release/millrace research examples/research/credit.mr -o discovery
+```
+
+Open `results/payments.parquet` directly in Python or DuckDB. Add
+`--output-format csv` for CSV. The [dataset guide](../docs/design/datasets.md)
+explains projection, units, checksums and checkpoint continuation.
+
+### Inspect a run and edit the model
+
+With Python 3 and Tk, launch the
+[study editor](../clients/python/studio.py) from the workspace root.
+
+```sh
+python clients/python/studio.py
+```
+
+Choose **Run & compare**, select record 8 and click **Explain selected
+record**. Change the `buy_lots` definition to use `if !venue_open`, apply
+the edit and run again. Record 7 shows where the proposed purchase
+changes. Playback speed affects the display only.
+
+The [host guide](../docs/design/host.md) covers the Python and Rust clients,
+`millrace host`, `millrace compare`, participant permissions, persistent
+recovery, retry IDs, run release and the editor protocol. The
+[host measurements](../docs/benchmarks/m10-followup.md) cover observation,
+participant lookup and explanation latency.
+
+### Compare execution paths
+
+```sh
+cargo run --locked --release -p millrace --example scaling
+cargo run --locked --release -p millrace --example distributed
+```
+
+The first example compares the fund decisions across the portable VM,
+linked Rust kernels, optimised plans and parallel workers. The second
+starts separate worker processes, checkpoints two stochastic replicas
+and checks their settlement against serial execution. See the
+[execution guide](../docs/design/scaling.md) for shared memory limits,
+uneven workloads, resident workers and durable publication. The
+[release measurements](../docs/benchmarks/m9.md) and [review follow-up](../docs/benchmarks/m9-followup.md)
+compare throughput, memory use and transfer size.
