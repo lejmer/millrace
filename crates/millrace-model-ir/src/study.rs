@@ -78,8 +78,18 @@ pub struct Obligation {
     pub mandatory: bool,
 }
 
+/// A proof request may belong to either a query or a hypothesis.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Form {
+    Experiment,
+    Query,
+    Hypothesis,
+}
+
 #[derive(Debug)]
 pub struct Study {
+    pub form: Form,
+    pub declaration: SourceSpan,
     pub site: SourceSpan,
     pub instance: String,
     pub model: Symbol,

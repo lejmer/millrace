@@ -8,7 +8,7 @@ runs. The [M6 review](reviews/m6.md) covers markets, contracts and
 accounting. The [M6.5 review](reviews/m65.md) closes the work before
 composition. The [M7 review](reviews/m7.md) covers interconnected
 economies and resolution changes. The [M8 review](reviews/m8.md) covers
-discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. The [M10 review](reviews/m10.md) and [follow-up](#m10-review-follow-up) cover the simulation host and clients. UX1 is next.
+discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. The [M10 review](reviews/m10.md) and [follow-up](#m10-review-follow-up) cover the simulation host and clients. UX1.1–UX1.3 are ready for [study evaluation](#ux11ux13-study-presentation).
 Use the [coverage matrix](design/frontend-coverage.md) and
 [frontend plan](design/frontend.md) to compare concrete layouts, work
 and memory costs before choosing implementations.
@@ -32,12 +32,30 @@ both when scope changes. Retain the prototype results as regression controls.
 | [M8](roadmap.md#m8-research-inference-and-hypothesis-discovery) | M4–M7 | Exit demonstration complete | Generate, derive, falsify and empirically test claims with inspectable evidence |
 | [M9](roadmap.md#m9-optimisation-parallelism-and-native-execution) | M4–M7 | Exit demonstration complete | Preserve economics across optimised plans, parallel workers, native kernels and distributed execution |
 | [M10](roadmap.md#m10-simulation-host-tooling-and-visual-authoring) | M7, M8 | Exit demonstration complete | Author and control the same studies through the CLI, host, non-Rust clients and visual editor |
-| [UX1](roadmap.md#ux1-toolchain-experience-and-output) | M8, M9, M10 | Planned | Iterate on the toolchain experience and output across clients |
+| [UX1](roadmap.md#ux1-toolchain-experience-and-output) | M8, M9, M10 | UX1.1–UX1.3 implemented | Evaluate `study` before applying the conventions to other commands and clients |
 | [M11](roadmap.md#m11-integrated-release) | M8, M9, M10, UX1 | Planned | Install, exchange, migrate and reproduce complete research programs across supported environments |
 
 These are delivery dependencies. Work on independent foundations can
 start earlier. In particular P01–P09 apply throughout, and M4 establishes
 the portable optimisation boundary before scaling it in M9.
+
+### UX1.1–UX1.3 study presentation
+
+- **UX1.1** defines the [CLI contract and evaluation tasks](design/cli.md).
+- **UX1.2** adds shared command options, versioned workflow events, terminal
+  progress and English and Swedish labels. The engine reports work at
+  execution boundaries and never formats output.
+- **UX1.3** implements human, JSON and JSON Lines views of `study`.
+  Experiments show interventions, hypotheses can show a counterexample
+  and queries expose conditional solutions or minimal supports. The
+  driver owns search budgets and checkpoint publication. The renderer
+  borrows a case, derivation or proof at a time.
+
+Run `cargo test --locked -p millrace-cli` for the
+[golden reports](../crates/millrace-cli/tests/golden), stream equivalence,
+diagnostics, explanation and resume cases. See the [release measurements](benchmarks/ux1.md).
+Pause here to evaluate the fund examples before UX1.4. Human task timings,
+accessibility review and adoption by other commands remain open.
 
 ### M10 review follow-up
 

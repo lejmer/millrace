@@ -40,7 +40,12 @@ impl Problem {
 
 pub type Result<T> = std::result::Result<T, Problem>;
 
-pub fn execute(w: &mut Workspace, command: Command, out: &mut impl Write) -> Result<DiagnosticBag> {
+pub fn execute(
+    w: &mut Workspace,
+    command: Command,
+    out: &mut impl Write,
+    renderer: &crate::report::Renderer,
+) -> Result<DiagnosticBag> {
     let mut reports = vec![];
 
     match command {
@@ -55,7 +60,7 @@ pub fn execute(w: &mut Workspace, command: Command, out: &mut impl Write) -> Res
         cmd @ Command::Compare { .. } => compare::execute(cmd, out)?,
         cmd @ Command::Research { .. } => research::execute(w, cmd, out)?,
         cmd @ Command::Simulate { .. } => simulation::execute(w, cmd, out)?,
-        cmd @ Command::Study { .. } => reports.extend(supports::execute(w, cmd, out)?),
+        cmd @ Command::Study { .. } => reports.extend(supports::execute(w, cmd, out, renderer)?),
         Command::Eval { input, name, evidence } => {
             load(w, paths(input))?;
 

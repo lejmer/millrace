@@ -213,15 +213,21 @@ contracts. A run with no client produces the same economic history.
 
 ## UX1. Toolchain experience and output
 
-Start after M8–M10. Keep the language and engine milestones focused on
-correct execution and evidence. Reserve time here for several iterations
-on the complete workflow before release.
+Use one command at a time to establish the common conventions. The first
+evaluation point is [study](design/cli.md) after UX1.3. Keep the existing
+interfaces of other commands until their respective reviews.
 
 | Step | Deliverable | Acceptance |
 | --- | --- | --- |
-| UX1.1 | Observe first use and expert use of authoring, checking, running, explaining, resuming and comparing studies. | Record concrete confusion, time to answers and mistakes on the funding, market and economy cases. |
-| UX1.2 | Iterate on terminology, defaults, navigation, diagnostics, tables, traces and display of units, time, identity and uncertainty across clients. | A reader can distinguish a generated delivery from an input, follow a fill to settlement, explain the first difference and identify the limits of a statistical claim without decoding Rust debug values. |
-| UX1.3 | Test revised workflows, accessibility, localization and large-output costs. Keep machine-readable output versioned and privileged details scoped. | Repeat the tasks, document remaining friction and verify stable scripts, replay, permissions and bounded rendering under slow consumers. |
+| UX1.1 | Define the CLI output contract and the tasks to evaluate. | Specify channels, progress, layout, colour, verbosity, precision, machine versions and failure behaviour. |
+| UX1.2 | Implement shared presentation and progress infrastructure. | Real work drives localised phase lines and throttled counts. Structured diagnostics, terminal settings and result streams coexist. |
+| UX1.3 | Apply it to `study` and pause for evaluation. | Exercise an intervention, refutation, derivation and resumed support search. Check narrow terminals, scripts, large domains and incomplete results. |
+| UX1.4 | Apply the reviewed conventions to `check`, `run`, `eval` and `inspect`. | Relate an error or numerical result to source, units and solve evidence. |
+| UX1.5 | Explain simulation activity, time and identity. | Distinguish generated deliveries from inputs, follow a fill to settlement and verify checkpoint replay. |
+| UX1.6 | Present research and comparisons. | Find the first difference and identify assumptions and limits of a statistical claim. |
+| UX1.7 | Review remaining commands, help and navigation. | Preserve source, package and private protocol streams. Find the next action without decoding Rust debug values. |
+| UX1.8 | Align editor and CLI workflows. | Follow a question from authoring to execution, explanation and comparison in both clients with the same authority and evidence. |
+| UX1.9 | Repeat first-use and expert tasks, iterate and review the architecture. | Record confusion, time to answers and mistakes on funding, market and economy cases. Check accessibility, localisation, versioned scripts, permissions, replay and bounded rendering under slow consumers. |
 
 ## M11. Integrated release
 

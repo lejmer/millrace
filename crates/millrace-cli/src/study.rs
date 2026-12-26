@@ -1,194 +1,164 @@
-//! Human-readable presentation of public study evidence.
-use crate::{driver::Result, run::display};
-use millrace::{
-    BoundModel, Cell, DerivationRule as Rule, InputId, OperandIr, Relation,
-    study::{Finding, Inputs, Report, Study},
+//! Borrowed observations shared by all study output formats.
+mod human;
+mod machine;
+mod quantity;
+
+use crate::{
+    command::{OutputFormat, Presentation},
+    driver::Result,
 };
+use millrace::{
+    BoundModel, InputId,
+    inference::Proof,
+    study::{Budget, Capability, Case, Derivation, Finding, Read, Report, Request, Study, Witnesses},
+};
+use millrace_diagnostics::Issue;
+use millrace_frontend::Workspace;
+use millrace_messages::Locale;
+use millrace_model_ir::study::Form;
+use millrace_source::SourceSpan;
+use millrace_symbols::Type;
 use std::io::Write;
 
-fn port(model: &BoundModel, i: InputId) -> &str {
-    model.ports.iter().find(|(_, v)| v.0 == i).map_or("?", |(k, _)| k)
+pub struct View<'a> {
+    pub w: &'a Workspace,
+    pub module: &'a str,
+    pub name: &'a str,
+    pub model: &'a BoundModel,
+    pub study: &'a Study,
+    pub capability: Capability,
+    pub budget: Budget,
+    pub resumed: bool,
 }
 
-fn bindings(m: &BoundModel, inputs: &Inputs) -> String {
-    m.ports
-        .iter()
-        .filter_map(|(name, (i, _))| inputs.get(i).map(|v| format!("{name}={}", display(*v))))
-        .collect::<Vec<_>>()
-        .join(" ")
+impl<'a> View<'a> {
+    fn expression(&self, id: millrace::ExpressionId) -> Option<&'a str> {
+        let origin = *self.model.origins.get(&id)?;
+        let parsed = self.w.parse(origin.source().file, &|| false).ok()??;
+
+        Some(self.text(parsed.tree.expression_span(origin).unwrap_or(origin)).trim())
+    }
+
+    fn text(&self, site: SourceSpan) -> &'a str {
+        &self.w.source(site.source().file).expect("bound source").text()[site.range()]
+    }
+
+    // A derivation can also reference synthetic fixed inputs. They
+    // have no user-facing port and must be resolved from the IR.
+    fn literal(&self, id: InputId) -> Option<millrace_symbols::ScalarValue> {
+        use millrace::{BindingSource, InputIr};
+
+        if let Some(InputIr::Direct(binding)) = self.model.ir.inputs.get(&id)
+            && let BindingSource::Fixed(value) = binding.source
+        {
+            return Some(value);
+        }
+
+        None
+    }
+
+    fn port(&self, id: InputId) -> &'a str {
+        self.model
+            .ports
+            .iter()
+            .find_map(|(name, (input, _))| (*input == id).then_some(name.as_str()))
+            .expect("declared study port")
+    }
+
+    fn ty(&self, read: Read) -> Option<&'a Type> {
+        match read {
+            Read::Port(i) => Some(&self.model.ports[self.port(i)].1),
+            Read::Output(i) => self.model.outputs.values().find(|(id, _)| *id == i).map(|(_, ty)| ty),
+            Read::Fixed(_) => None,
+        }
+    }
 }
 
-fn values(m: &BoundModel, trial: &millrace::study::Trial) -> String {
-    m.outputs
-        .iter()
-        .filter_map(|(name, (i, _))| trial.outputs.get(i).map(|v| format!("{name}={}", display(*v))))
-        .collect::<Vec<_>>()
-        .join(" ")
+pub enum Item<'a> {
+    Case(usize, &'a Case),
+    Proof(&'a Proof, &'a Witnesses),
+    Derivation(&'a Derivation),
 }
 
-pub fn print(out: &mut impl Write, m: &BoundModel, s: &Study, r: &mut Report, budget: usize) -> Result<()> {
-    match &mut r.finding {
-        Finding::Empty => writeln!(out, "No eligible cases")?,
-        Finding::Open => writeln!(out, "Open obligation")?,
-        Finding::Entailed => writeln!(out, "Entailed over {} eligible cases", r.cases.len())?,
-        Finding::Refuted => {
-            writeln!(out, "Counterexample")?;
+#[derive(Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Outcome {
+    Empty,
+    Open,
+    Records,
+    Entailed,
+    Refuted,
+    Derived,
+    Partial,
+    Supports,
+}
 
-            let c = &r.cases[0];
+#[derive(serde::Serialize)]
+pub struct Summary {
+    pub finding: Outcome,
+    pub cases: usize,
+    pub excluded: usize,
+    pub supports: usize,
+    pub branches: Option<usize>,
+    pub checkpoint: Option<String>,
+}
 
-            for (arm, t) in [
-                ("baseline", Some(&c.baseline)),
-                ("treatment", c.treatment.as_ref()),
-            ] {
-                if let Some(t) = t {
-                    writeln!(out, "{arm}  {}  {}", bindings(m, &t.inputs), values(m, t))?
-                }
-            }
+impl Summary {
+    pub fn new(report: &Report) -> Self {
+        let finding = match &report.finding {
+            Finding::Empty => Outcome::Empty,
+            Finding::Records => Outcome::Records,
+            Finding::Entailed => Outcome::Entailed,
+            Finding::Refuted => Outcome::Refuted,
+            Finding::Open => Outcome::Open,
+            Finding::Derived(d) if d.complete() => Outcome::Derived,
+            Finding::Derived(_) => Outcome::Open,
+            Finding::Frontier(_) => Outcome::Partial,
+            Finding::Supports(_) | Finding::PartialSupports(..) => unreachable!("streaming study"),
+        };
+
+        Self {
+            finding,
+            cases: report.cases.len(),
+            excluded: report.excluded,
+            supports: 0,
+            branches: None,
+            checkpoint: None,
         }
-        Finding::Records => {
-            for (i, c) in r.cases.iter().enumerate() {
-                if r.cases.len() > 1 {
-                    writeln!(out, "Case {i}  {}", bindings(m, &c.baseline.inputs))?
-                }
+    }
+}
 
-                for (name, read, site) in &s.records {
-                    let a = c.baseline.read(*read, *site)?;
+pub enum Output {
+    Human(human::Human),
+    Machine(machine::Machine),
+}
 
-                    if let Some(t) = &c.treatment {
-                        let b = t.read(*read, *site)?;
-
-                        let delta = match (a, b) {
-                            (Cell::Int(x), Cell::Int(y)) => Some((i128::from(y) - i128::from(x)).to_string()),
-                            (Cell::Ratio(x), Cell::Ratio(y)) => y.checked_sub(x).ok().map(|q| display(Cell::Ratio(q))),
-                            _ => None,
-                        };
-
-                        write!(out, "{name}  {} -> {}", display(a), display(b))?;
-
-                        if let Some(d) = delta {
-                            write!(out, "  delta = {d}")?
-                        }
-
-                        writeln!(out)?
-                    } else {
-                        writeln!(out, "{name} = {}", display(a))?
-                    }
-                }
-            }
-        }
-        Finding::Frontier(frontier) => {
-            let mut count = 0;
-
-            frontier.search.try_advance(budget, &|| false, |proof| -> Result<()> {
-                write!(out, "{{")?;
-
-                for (pos, &(i, _)) in proof.removals.iter().enumerate() {
-                    if pos != 0 {
-                        write!(out, ", ")?;
-                    }
-
-                    write!(out, "{}", s.candidates[i].name)?;
-                }
-
-                writeln!(out, "}}")?;
-
-                if s.explain {
-                    for (i, j) in proof.removals {
-                        let inputs = frontier
-                            .witnesses
-                            .inputs(j)
-                            .expect("search witness must identify an eligible case");
-
-                        writeln!(out, "  remove {}  {}", s.candidates[i].name, bindings(m, &inputs))?;
-                    }
-                }
-
-                count += 1;
-
-                Ok(())
-            })?;
-
-            if !frontier.search.complete() {
-                writeln!(out, "Incomplete search")?;
-                use millrace_diagnostics::{DiagnosticCode, Issue, IssueKind};
-
-                r.diagnostics
-                    .push(Issue::new(s.site, IssueKind::Existing(DiagnosticCode::OpenSupportSearch)));
-            }
-
-            writeln!(out, "On successful evaluation, {count} minimal supports")?;
-        }
-        Finding::Supports(_) | Finding::PartialSupports(..) => unreachable!("CLI prepares streaming support queries"),
-        Finding::Derived(d) => {
-            writeln!(out, "Conditional on successful evaluation and active contracts")?;
-
-            if !d.complete() {
-                writeln!(out, "Open obligation after {} steps", d.steps.len())?;
-
-                return Ok(());
-            }
-
-            let mut pending = vec![(0, String::new())];
-
-            while let Some((i, prefix)) = pending.pop() {
-                let step = d.steps[i];
-
-                match step.rule {
-                    Rule::Equivalent(j) => pending.push((j, prefix)),
-                    Rule::Select { guard: OperandIr::Input(g), when_true, when_false } => {
-                        pending.push((when_false, format!("{prefix}if !{} then ", port(m, g))));
-                        pending.push((when_true, format!("{prefix}if {} then ", port(m, g))));
-                    }
-                    Rule::Known(v) => writeln!(out, "{prefix}{v}")?,
-                    Rule::Input => {
-                        let OperandIr::Input(id) = step.operand else {
-                            unreachable!()
-                        };
-
-                        let cmp = match step.relation {
-                            Relation::AtLeast => ">=",
-                            Relation::AtMost => "<=",
-                            Relation::Less => "<",
-                            Relation::Greater => ">",
-                        };
-
-                        write!(out, "{prefix}{} {cmp} ", port(m, id))?;
-
-                        let b = step.bound;
-
-                        if let Some(p) = d.parameter.filter(|_| b.coefficient.numerator() != 0) {
-                            if b.offset.numerator() != 0 {
-                                write!(out, "{} + ", display(Cell::Ratio(b.offset)))?
-                            }
-
-                            if b.coefficient.numerator() == 1 {
-                                writeln!(out, "{} / {}", port(m, p), b.coefficient.denominator())?
-                            } else {
-                                writeln!(out, "{} * {}", port(m, p), display(Cell::Ratio(b.coefficient)))?
-                            }
-                        } else {
-                            writeln!(out, "{}", display(Cell::Ratio(b.offset)))?
-                        }
-                    }
-                    Rule::Both(a, b) | Rule::Either(a, b) => {
-                        let op = if matches!(step.rule, Rule::Either(..)) {
-                            "or"
-                        } else {
-                            "and"
-                        };
-
-                        pending.push((b, format!("{prefix}{op} ")));
-                        pending.push((a, prefix));
-                    }
-                    _ => writeln!(out, "{prefix}unresolved guard")?,
-                }
-            }
+impl Output {
+    pub fn new(settings: &Presentation, locale: Locale, assumptions: bool, explain: bool) -> Self {
+        match settings.format {
+            OutputFormat::Human => Self::Human(human::Human::new(settings, locale, assumptions, explain)),
+            format => Self::Machine(machine::Machine::new(format == OutputFormat::Jsonl)),
         }
     }
 
-    if r.excluded != 0 {
-        writeln!(out, "Excluded cases = {}", r.excluded)?
+    pub fn begin(&mut self, out: &mut impl Write, v: &View<'_>, report: &Report) -> Result<()> {
+        match self {
+            Self::Human(h) => h.begin(out, v, &report.finding, report.cases.len()),
+            Self::Machine(m) => m.begin(out, v, &report.finding),
+        }
     }
 
-    Ok(())
+    pub fn item(&mut self, out: &mut impl Write, v: &View<'_>, item: Item<'_>) -> Result<()> {
+        match self {
+            Self::Human(h) => h.item(out, v, item),
+            Self::Machine(m) => m.item(out, v, item),
+        }
+    }
+
+    pub fn finish(self, out: &mut impl Write, v: &View<'_>, summary: &Summary, diagnostics: &[Issue]) -> Result<()> {
+        match self {
+            Self::Human(h) => h.finish(out, v, summary, diagnostics),
+            Self::Machine(m) => m.finish(out, summary, diagnostics),
+        }
+    }
 }

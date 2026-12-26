@@ -12,6 +12,7 @@ fn invoke(text: &str, name: &str, steps: usize) -> (bool, String, String) {
     std::fs::write(&path, text).unwrap();
 
     let result = Command::new(env!("CARGO_BIN_EXE_millrace"))
+        .env("LC_ALL", "en")
         .arg("study")
         .arg(path)
         .arg(name)
@@ -63,11 +64,20 @@ fn threshold_and_minimality() {
 fn intervention_and_falsification() {
     let (ok, out, err) = invoke(FUND, "LotSizeEffect", 128);
 
-    assert!(ok && out.contains("4800 -> 4800") && out.matches("1 -> 0").count() == 2 && err.contains("MR-W001"));
+    assert!(
+        ok && out.matches("48.00 SEK").count() == 2
+            && out.contains("-1 share")
+            && out.contains("-1 lot")
+            && err.contains("MR-W001")
+    );
 
     let s = study(FUND, "LargerLotsReduceDemand");
 
-    assert!(s.contains("Counterexample") && s.contains("return_a=1/200") && s.matches("buy_shares=2").count() == 2);
+    assert!(
+        s.contains("Counterexample")
+            && s.contains("fund.return_a  0.005")
+            && s.contains("2 shares < 2 shares  →  false")
+    );
 
     let non_exhaustive = FUND.replace(" < baseline.fund.buy_shares", " <= baseline.fund.buy_shares");
 
@@ -157,7 +167,10 @@ fn contracts_precede_publication() {
 
     let (ok, out, err) = invoke(cancel, "Change", 128);
 
-    assert!(ok && out.contains("0 -> 0") && err.contains("MR-W002"), "{out} {err}");
+    assert!(
+        ok && out.contains("a.y") && out.contains("—") && err.contains("MR-W002"),
+        "{out} {err}"
+    );
 }
 
 #[test]

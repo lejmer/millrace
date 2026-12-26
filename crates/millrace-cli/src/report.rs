@@ -72,8 +72,9 @@ impl<'a> Files<'a> for Sources<'_> {
 }
 
 pub struct Renderer {
-    locale: Locale,
-    format: Format,
+    pub locale: Locale,
+    pub format: Format,
+    pub color: Colour,
     colour: ColorChoice,
 }
 
@@ -100,6 +101,7 @@ impl Renderer {
         Self {
             locale: Locale::select(&tag),
             format: cli.diagnostic_format,
+            color: cli.color,
             colour,
         }
     }

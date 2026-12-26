@@ -1,0 +1,21 @@
+  Experiment    LotSizeEffect
+                research.rebalancing
+
+  Scenario      ReferenceFund
+  Model         RebalancingFund (fund)
+
+  Intervention
+    fund.lot_size  1 share/lot → 2 shares/lot
+
+  Conditions
+    fund.return_a  0.004
+    fund.venue_open  true
+
+  Results
+    Output              Baseline  Treatment    Change
+    ─────────────────────────────────────────────────
+    fund.adjustment_b  48.00 SEK  48.00 SEK         —
+    fund.buy_lots          1 lot     0 lots    -1 lot
+    fund.buy_shares      1 share   0 shares  -1 share
+
+  Cases  1  ·  Warnings  1

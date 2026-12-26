@@ -5,21 +5,13 @@ use crate::{
     model::{Revision, diagnostic, location},
 };
 use millrace::{
-    BytecodeBackend, Cell,
+    BytecodeBackend,
     study::{self, Budget, Finding},
 };
-use millrace_protocol::host::PAGE;
+use millrace_protocol::{host::PAGE, study::value};
 use serde_json::{Value, json};
 
 const VM: BytecodeBackend = BytecodeBackend { instruction_limit: 1_000_000 };
-
-fn value(c: Cell) -> Value {
-    match c {
-        Cell::Int(n) => json!({"int":n}),
-        Cell::Bool(b) => json!({"bool":b}),
-        Cell::Ratio(r) => json!({"ratio":[r.numerator(),r.denominator()]}),
-    }
-}
 
 pub struct ResultSet {
     pub revision: u32,
@@ -100,15 +92,7 @@ impl Revision {
             Finding::Refuted => "refuted",
             Finding::Open => "open",
             Finding::Derived(d) => {
-                let steps: Vec<_> = d.steps.iter().skip(offset).take(PAGE).map(derivation::step).collect();
-
-                let inputs: std::collections::BTreeMap<_, _> =
-                    m.ports.iter().map(|(name, (id, _))| (name, id.0)).collect();
-
-                evidence = json!({
-                    "variable": d.variable.0, "parameter": d.parameter.map(|id|id.0), "inputs": inputs,
-                    "count": d.steps.len(), "steps": steps, "complete": d.complete()
-                });
+                evidence = derivation::page(d, m, offset);
 
                 "derived"
             }
