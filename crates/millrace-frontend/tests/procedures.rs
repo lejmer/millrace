@@ -1,3 +1,6 @@
+#[path = "../../../tools/test-support/conformance.rs"]
+mod conformance;
+
 use millrace_diagnostics::IssueKind;
 use millrace_expression_ir::routine::Data;
 use millrace_frontend::Workspace;
@@ -168,19 +171,24 @@ fn resource_failure_does_not_poison_next_call() {
 }
 
 #[test]
+fn control_fences_preserve_source_line_endings() {
+    for newline in ["\n", "\r\n"] {
+        let source = format!("module controls.example;{newline}");
+        let document = format!("```mr{newline}{source}```{newline}");
+
+        assert!(conformance::controls(&document).eq([("example", source.as_str())]));
+    }
+}
+
+#[test]
 fn conformance_modules_keep_imported_obligations() {
-    let cases = include_str!("../../../docs/language/conformance.md");
     let declarations = include_str!("../../../docs/language/examples/declarations.mr");
     let portfolio = include_str!("../../../docs/language/examples/portfolio.mr");
+    let mut controls = conformance::controls(conformance::DOCUMENT).peekable();
 
-    for block in cases.split("```mr\n").skip(1) {
-        let program = block.split_once("```").unwrap().0;
-        let first = program.lines().next().unwrap();
+    assert!(controls.peek().is_some(), "no control modules found in conformance.md");
 
-        let Some(module) = first.strip_prefix("module controls.").and_then(|s| s.strip_suffix(';')) else {
-            continue;
-        };
-
+    for (module, program) in controls {
         let w = files(&[program, declarations, portfolio]);
         let reports = w.diagnostics(1, &|| false).unwrap();
         let invalid = matches!(module, "units" | "cycle" | "calls" | "invariants" | "forgery" | "contracts");
