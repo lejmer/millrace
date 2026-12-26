@@ -85,7 +85,7 @@ try:
     assert not receive()["params"]["diagnostics"]
     lib = "file:///limits.mr"
     client = "file:///client.mr"
-    provider = "module limits; export type P = rational requires(value <= 1);"
+    provider = "module limits; export type P requires(value <= 1) = rational;"
     consumer = "module client; using limits; const p: P = P(0.75);"
     for path, text in [(lib, provider), (client, consumer)]:
         send("textDocument/didOpen", dict(textDocument=dict(uri=path, version=1, text=text)))

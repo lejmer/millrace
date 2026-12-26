@@ -99,7 +99,7 @@ fn labels_and_invariants() {
     );
 
     assert_eq!(
-        value("type Weight = rational requires(value > 0); const answer: rational = Weight(0.75).value;").unwrap(),
+        value("type Weight requires(value > 0) = rational; const answer: rational = Weight(0.75).value;").unwrap(),
         "3/4"
     )
 }
@@ -309,7 +309,7 @@ fn quantity_boundaries() {
         "alias Other=Positive; const answer:Other=0;",
     ] {
         assert_eq!(
-            value(&format!("qty Positive=int requires(value>0); {s}")),
+            value(&format!("qty Positive requires(value > 0) = int; {s}")),
             Err(IssueKind::Contract),
             "{s}"
         );

@@ -2,8 +2,9 @@ module research.declarations;
 
 export using std.finance.{Currency, Money};
 
-export type Probability = rational
-    requires(value >= 0, value <= 1);
+export type Probability
+    requires(value >= 0, value <= 1)
+    = rational;
 
 export type Interval<T>
     requires(lower <= upper)

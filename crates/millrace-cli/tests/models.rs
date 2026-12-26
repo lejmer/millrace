@@ -47,7 +47,7 @@ fn subtraction() {
 
 #[test]
 fn guards_and_faults() {
-    let s = "module ex; model Example { param enabled: bool = false; def shared = if enabled then 1 / 0 else 4 / 2; out one: rational = shared; out two: rational = shared ensures(result < 1); }";
+    let s = "module ex; model Example { param enabled: bool = false; def shared = if enabled then 1 / 0 else 4 / 2; out one: rational = shared; out two: rational ensures(result < 1) = shared; }";
 
     assert_eq!(run(s, "Example", &["--out=one"]).unwrap().trim(), "one = 2");
     assert!(run(s, "Example", &["--out=two"]).unwrap_err().contains("MR-C005"));
@@ -152,7 +152,7 @@ fn command_errors_and_renderers() {
 
 #[test]
 fn locale_changes_only_the_diagnostic_text() {
-    let source = "module m; model M { in x:int; out v:int=x requires(x>1,x<2); }";
+    let source = "module m; model M { in x:int; out v:int requires(x>1,x<2) = x; }";
 
     let report = |language| {
         let stderr = run(source, "M", &["x=0", "--locale", language, "--diagnostic-format=json"]).unwrap_err();
@@ -268,7 +268,7 @@ fn shared_model_evidence_and_static_proofs() {
 
 #[test]
 fn independent_obligations() {
-    let s = "module m; model M {in x:int;in y:int;out v:int=x requires(x>1,x<2);out raw:int=x;}";
+    let s = "module m; model M {in x:int;in y:int;out v:int requires(x>1,x<2) = x;out raw:int=x;}";
     let selected = ["x=0", "y=0", "--out=v"];
 
     for condition in ["x>1,x<2", "x>=2,x<=1", "x==2,x<2", "x>y,y>=x"] {

@@ -283,10 +283,16 @@ model M {
     in enabled: bool;
     premise Positive = x > 0;
     out raw: int = x;
-    out guarded: int = x when(enabled) { requires(Positive) };
-    out strict: int = x static requires(Positive);
+    out guarded: int
+        when(enabled) { requires(Positive) }
+        = x;
+    out strict: int
+        static requires(Positive)
+        = x;
     out reciprocal: rational = if enabled then 1 / x else 0;
-    out checked: int = x ensures(result >= 0);
+    out checked: int
+        ensures(result >= 0)
+        = x;
 }
 ```
 

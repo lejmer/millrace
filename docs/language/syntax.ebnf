@@ -27,9 +27,9 @@ declaration    = [ "export" ]
 
 alias          = "alias" identifier [ generics ] "=" type ";" ;
 
-nominal        = "type" identifier [ generics ]
-                 ( "=" type invariants ";"
-                 | invariants "{" field { field } "}"
+nominal        = "type" identifier [ generics ] invariants
+                 ( "=" type ";"
+                 | "{" field { field } "}"
                  )
                ;
 
@@ -40,7 +40,7 @@ dimension      = "dim" identifier ";" ;
 measure        = "unit" identifier [ generics ] ":" path
                  [ "(" integer ")" ] ";"
                ;
-quantity       = "qty" identifier [ generics ] "=" type invariants ";" ;
+quantity       = "qty" identifier [ generics ] invariants "=" type ";" ;
 axis           = "axis" identifier "=" "{" type { "," type } [ "," ] "}" ";" ;
 
 generics       = "<" generic { "," generic } [ "," ] ">" ;
@@ -107,7 +107,7 @@ port           = "in" identifier ":" type ";"
                ;
 
 definition     = "def" identifier [ ":" type ] "=" expression ";" ;
-output         = "out" identifier ":" type [ "=" expression ] contracts ";" ;
+output         = "out" identifier ":" type contracts [ "=" expression ] ";" ;
 instance       = "model" identifier ":" path ";" ;
 
 premise        = { metadata } [ category ]

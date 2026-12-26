@@ -39,9 +39,11 @@ changes neither shared values nor previous snapshots.
 
 ## T2. Invariants and construction
 
-A distinct type places `requires` after its representation. A record
-places it before the field block. A `qty` uses the representation form
-under Q2. Each clause contains one or more Boolean conditions. Multiple
+Place invariants immediately after the name and any generic parameters.
+For a distinct type or a `qty` (Q2), write them before `= representation`.
+For a record, write them before the field block. Resolve the representation
+or field types before checking the invariants, regardless of textual order.
+Each clause contains one or more Boolean conditions. Multiple
 conditions are conjunctive. `static requires` demands proof at compilation.
 No result, postcondition, activation state or implicit receiver is in
 scope. In a representation clause `value` denotes the underlying value.
