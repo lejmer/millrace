@@ -50,6 +50,27 @@ fn lines(bytes: &[u8]) -> Vec<Value> {
 }
 
 #[test]
+fn report_separates_the_title_and_consecutive_trace_tables() {
+    let report = human(FUNDING, &["-v", "--width=100", "--color=never"]);
+
+    assert!(report.starts_with("Simulation  funding  ·  Completed\n\n    Manifest"));
+
+    let (_, activity) = report.split_once("  Committed trace\n").unwrap();
+
+    let (trace, balances) = activity.split_once("\n\n  Account balances\n").unwrap();
+
+    let (first, last) = trace.split_once("\n\n").unwrap();
+
+    for (table, records) in [(first, 16), (last, 3)] {
+        assert!(table.starts_with("    Route "));
+        assert_eq!(table.lines().count(), records + 2);
+        assert!(!table.ends_with('\n'));
+    }
+
+    assert!(balances.starts_with("    Account "));
+}
+
+#[test]
 fn report_explains_delivery_origin_time_and_money() {
     let text = human(FUND, &["--width=90", "--color=never"]);
 

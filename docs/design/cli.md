@@ -190,6 +190,11 @@ The footer distinguishes the finding from command completion.
 | `--format json` | One result document | Diagnostics and explicitly requested progress |
 | `--format jsonl` | One versioned event per line, including lifecycle and progress | Diagnostics |
 
+Leave one blank line between the main report heading and its body.
+Keep a multiline heading together. When a section contains several
+tables, leave one blank line between tables. The first table follows
+the section title directly and the last adds no trailing blank line.
+
 Use a labelled horizontal rule between sections of a human terminal
 transcript. Leave one blank line above and below each rule, counting any
 blank line already supplied by the diagnostic renderer. The rule fits the

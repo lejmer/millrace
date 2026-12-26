@@ -109,6 +109,8 @@ impl<'a> Report<'a> {
                 return Ok(());
             }
 
+            writeln!(out)?;
+
             self.fields(
                 out,
                 &[

@@ -106,6 +106,8 @@ impl View<'_> {
             paint.value(self.label(status))
         )?;
 
+        writeln!(out)?;
+
         let mut rows = vec![];
 
         if !self.quiet {
@@ -236,6 +238,7 @@ impl View<'_> {
         self.section(out, L::Balances)?;
 
         let headers = [L::Account, L::Opening, L::Posted, L::Available].map(|k| self.label(k));
+        let mut pages = table::Pages::new(self.layout, &headers);
 
         for (page, chunk) in accounts.chunks(PAGE).enumerate() {
             if !self.verbose && page > 0 {
@@ -261,7 +264,7 @@ impl View<'_> {
                 row[0] = name;
             }
 
-            table::write(out, self.layout, &headers, &rows)?;
+            pages.write(out, &rows)?;
         }
 
         Ok(())
@@ -280,6 +283,7 @@ impl View<'_> {
         self.section(out, L::Claims)?;
 
         let headers = [L::Claim, L::Debtor, L::Creditor, L::Status, L::Balance].map(|k| self.label(k));
+        let mut pages = table::Pages::new(self.layout, &headers);
 
         for (page, chunk) in plan.claims.chunks(PAGE).enumerate() {
             if !self.verbose && page > 0 {
@@ -325,7 +329,7 @@ impl View<'_> {
                 ]);
             }
 
-            table::write(out, self.layout, &headers, &rows)?;
+            pages.write(out, &rows)?;
         }
 
         Ok(())

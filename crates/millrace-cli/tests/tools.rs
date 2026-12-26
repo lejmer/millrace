@@ -41,6 +41,12 @@ fn document(args: &[&str]) -> Value {
 }
 
 #[test]
+fn check_separates_the_heading_only_when_details_follow() {
+    assert!(human(&["check", FUND]).starts_with("Checked\n\n    Files"));
+    assert_eq!(human(&["check", FUND, "-q"]), "Checked\n");
+}
+
+#[test]
 fn same_observations_in_documents_and_live_events() {
     for args in [
         &["check", FUND, ALGEBRA][..],
