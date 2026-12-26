@@ -1,0 +1,69 @@
+module circulation;
+
+using std.finance;
+
+unit SEK: Currency(2);
+
+event Turn
+{
+    payer: Account<SEK>;
+    payee: Account<SEK>;
+}
+
+mechanism Payer
+    requires(regular > 0, reduced > 0)
+{
+    in wallet: Account<SEK>;
+    param regular: Money<SEK>;
+    param reduced: Money<SEK>;
+
+    state attempts: int = 0;
+    out event handoff: Turn;
+    out balance: Money<SEK> = posted(wallet);
+
+    on turn: Turn
+        requires(turn.payer == wallet)
+    {
+        def amount = if balance >= regular then regular else reduced;
+
+        next attempts = attempts + 1;
+        transfer(from = turn.payer, to = turn.payee, amount = amount);
+        send handoff = Turn(payer = turn.payee, payee = turn.payer);
+    }
+}
+
+actor Participant
+{
+    param opening: Money<SEK>;
+    param regular: Money<SEK>;
+    param reduced: Money<SEK> = 1;
+
+    resource cash: Account<SEK> = account(opening = opening);
+    role pay: Payer(wallet = cash, regular = regular, reduced = reduced);
+}
+
+scenario Circulation
+{
+    actor firm: Participant(opening = 10, regular = 3);
+    actor family: Participant(opening = 0);
+
+    link spending: firm.pay.handoff -> family.pay.turn delay 12 hours;
+    link wage: family.pay.handoff -> firm.pay.turn delay 12 hours;
+
+    start firm.pay.turn = Turn(payer = firm.cash, payee = family.cash);
+}
+
+expt SpendingThreshold
+{
+    using Circulation;
+
+    intervene family.regular
+    {
+        baseline = 4;
+        treatment = 10;
+    }
+
+    record firm.pay.balance every 24 hours;
+    record family.pay.balance every 24 hours;
+    explain difference;
+}

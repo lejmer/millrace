@@ -1,0 +1,78 @@
+declaration    = [ "export" ]
+                 ( alias | nominal | opaque | dimension | measure | quantity
+                 | axis | constant | function | predicate | model | event
+                 | mechanism | actor-type | scenario | study )
+               ;
+
+event          = "event" identifier [ generics ] "{" field { field } "}" ;
+
+actor-type     = "actor" identifier [ generics ] contracts "{" { actor-item } "}" ;
+
+actor-item     = port
+               | constant
+               | definition
+               | premise
+               | sample
+               | "resource" identifier ":" type "=" expression ";"
+               | "role" identifier ":" template ";"
+               ;
+
+template       = path [ type-args ] [ arguments ] ;
+
+background     = import
+               | instance
+               | binding
+               | premise
+               | definition
+               | "actor" identifier ":" template ";"
+               | "population" identifier ":" template "count" expression ";"
+               | "link" identifier ":" path "->" path [ "delay" duration ] ";"
+               | "start" path "=" expression ";"
+               ;
+
+duration       = integer
+                 ( "nanoseconds" | "microseconds" | "milliseconds"
+                 | "seconds" | "minutes" | "hours" )
+               ;
+
+mechanism      = "mechanism" identifier [ generics ] contracts
+                 "{" { mechanism-item } "}"
+               ;
+
+mechanism-item = member
+               | "on" identifier ":" path ";"
+               | effect
+               | "out" "event" identifier ":" type ";"
+               | process
+               | handler
+               ;
+
+process        = "process" identifier ":" law coupling ";" ;
+sample         = "sample" identifier ":" type "=" law coupling ";" ;
+law            = path [ "::" type-args ] arguments ;
+coupling       = "independent" | "shared" path ;
+
+handler        = trigger contracts body ;
+trigger        = "on" identifier ":" type
+               | "on" identifier "from" path
+               | "at" clock
+               | "every" duration [ "after" duration ]
+               ;
+
+body           = "{" action { action } "}" ;
+action         = definition
+               | sample
+               | effect
+               | "send" identifier "=" expression ";"
+               | "when" "(" expression ")" body
+               ;
+
+request        = "record" path [ "every" duration ] ";"
+               | "derive" path ";"
+               | "prove" ";"
+               | "find" ( "minimal" "supports" | "counterexample" ) ";"
+               | "explain" ( "difference"
+                           | "derivation"
+                           | "counterexamples"
+                           ) ";"
+               ;

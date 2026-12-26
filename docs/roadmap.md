@@ -4,7 +4,8 @@
 [Language design](design/syntax.md) · [Framework axioms](design/axioms.md) ·
 [Performance](design/performance.md)
 
-**Next work — M10.5a.** M1–M10 have exit demonstrations. UX1.5 exposed
+**Next work — review the [M10.5 design](design/economies/README.md)
+before M10.5a1.** M1–M10 have exit demonstrations. UX1.5 exposed
 an [integration gap](reviews/sustained.md). Complete sustained economic
 simulation before continuing with UX1.6.
 [Edition 1](language/README.md) defines the language target. Use the
@@ -216,9 +217,10 @@ contracts. A run with no client produces the same economic history.
 ## M10.5. Sustained economic simulation
 
 [Gap analysis](reviews/sustained.md) · [Executable controls](benchmarks/circulation.md) ·
+[Language and IR proposal](design/economies/README.md) ·
 [Implementation status](implementation.md#m105-sustained-economic-simulation)
 
-**Exit demonstration.** From a clean checkout, a researcher writes,
+**Exit demonstration 1 — production and credit.** From a clean checkout, a researcher writes,
 checks and runs a multi-sector economy through the public text frontend.
 Vary the horizon from one day to ten years without editing a list of
 events. A pinned run configuration supplies identities, grants, calendars,
@@ -235,18 +237,32 @@ including a shared jump shock, have explicit boundaries. Price,
 employment, output, arrears and defaults are measured outcomes.
 Do not require a cycle, a crisis or a particular sign of response.
 
+**Exit demonstration 2 — stock market.** Use the same language, IR and
+runtime for a full trading day with 100,000 heterogeneous clients,
+scheduled institutional rebalancing, tactical and inventory-sensitive
+roles, shared resources and a matching venue. Compare small hand controls
+with the [market program](design/economies/market.mr). Vary population
+and activity independently. Order timing and marks must be able to
+depend on intraday clocks, individual equity, risk and visible history.
+Distinguish opportunities, submissions, refusals, fills, settlement
+and publication. Compare a timing or participation intervention with
+shared innovations, including a no-order outcome. Keep numerical and
+distributional evidence separate from exact replay.
+
 | Step | Deliverable | Acceptance |
 | --- | --- | --- |
+| Design before M10.5a | [Proposed syntax, semantics, service contracts and IR](design/economies/README.md) with three draft programs. | Check the EBNF overlay, review both workloads and validate the hand calculations before promoting syntax. |
 | M10.5a | Named, typed composition of participants, accounts, connections and policies. Specify the source and configuration boundary, semantics and EBNF. Lower to the shared plan and retain use sites. | Reproduce both [cash paths](benchmarks/circulation.md) and the refusal case without authored slot indices. Remap declarations and reject inaccessible reads, invalid grants, wrong recipients and units. |
 | M10.5b | Elapsed and civil recurrence, causal responses, feedback and integration with process crossings. Keep the runtime in charge of time. | Run with a bounded regular schedule, leap days, clock gaps and folds, cancellation, simultaneous events and zero-delay cycles. Compare explicit short calendars. Restore with an occurrence pending. |
 | M10.5c | Separate working state, restart state and durable evidence. Preserve references to archived trades and complete replay inputs. | At fixed outstanding exposure, measure growth with completed trades, including the [market control](benchmarks/circulation.md). Compare full and bounded evidence, fail an archive write and recover without losing or duplicating a transaction. |
 | M10.5d | Repeatable credit, contract and participant lifetimes. Complete both sides of production, exchange, public flows and debt service. | Reconcile every commit and independently close daily stocks and flows by unit. Exercise scarcity, default, recovery, new lending and exit while an obligation is pending. Vary turnover separately from live population. |
 | M10.5e | Typed, permission-aware series, distributions and interval aggregates in the CLI and host. Bind assumptions, revisions and observations to the run. | Reproduce period results from full records. Test missing and revised observations, unchanged numerical boundaries, bounded consumers, replay and denied access. Export a period series without materialising a complete trace. |
-| M10.5f | Deliver the written reference economy, controlled interventions and a replaceable subsystem. Connect the path to a falsifiable research question. | Run deterministic controls and paired stochastic replications. Trace credit tightening and settlement delay separately through actors and aggregates. Compare a detailed and approximate sector under both interventions. Publish uncertainty, no-effect cases, a counterexample and limits of inference. |
+| M10.5f | Deliver both written economies, controlled interventions and a replaceable subsystem. Connect the paths to falsifiable research questions. | Run deterministic controls and paired stochastic replications. Trace credit tightening and settlement delay separately through actors and aggregates. Compare a detailed and approximate sector under both interventions. Publish uncertainty, no-effect cases, a counterexample and limits of inference. |
 | M10.5g | Independent architecture review and fixes before UX1.6. | Repeat the exit from source and a mid-obligation checkpoint. Reconcile accounts, reproduce the first divergence, verify scoped replay and close all findings under AR01–AR09, A01–A14 and P01–P09. |
 
 **Cost and correctness gates apply from the first step.** Compare 1, 10
-and 100 years of the fixed-size control and a ten-year integrated run.
+and 100 years of the fixed-size control, a ten-year production run and
+the trading-day workload.
 Vary active population, active fraction, outstanding contracts, history
 and output rate independently. With fixed live state, bounded lookback
 and compact evidence, resident storage and restart cost must not scale

@@ -179,8 +179,10 @@ target/release/millrace simulate examples/dynamics/circulation.mr --manifest exa
 The second run ends with SEK 9 at the firm, SEK 1 at the household and
 one wage pending. The [paired experiment](docs/benchmarks/circulation.md)
 shows how changing household spending can lower the firm's next wage.
-See the [review](docs/reviews/sustained.md) for what remains before a
-multi-sector economy can be authored end to end in Millrace.
+The [review](docs/reviews/sustained.md) identifies the remaining gaps.
+The [proposed language and IR design](docs/design/economies/README.md)
+includes draft programs for a production economy and stock market.
+Those drafts require language extensions and are currently for review.
 
 For large simulations, see the [dynamic plan guide](docs/design/hardening.md)
 for stable keys, settlement after grant expiry, bounded observation

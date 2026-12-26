@@ -1098,6 +1098,12 @@ inspect the scheduler. The runtime alone freezes due work, requests noise,
 coordinates trials and publishes the accounting transaction. M2 remains
 the independent fixed-calendar control.
 
+The [M10.5 economy proposal](economies/ir.md) maps actor definitions,
+owner sets, typed links, clock dependencies and observation requests
+to these existing boundaries. It separates reusable semantic definitions,
+immutable execution tables and mutable run columns. The proposed tables
+are design targets. The current dynamic representation remains in use.
+
 ### Planned components
 
 Add each crate with its first implementation. The direct binding design

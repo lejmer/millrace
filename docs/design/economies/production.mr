@@ -1,0 +1,182 @@
+module production;
+
+using std.finance;
+using std.goods;
+using std.credit;
+using std.stochastic;
+
+unit SEK: Currency(2);
+unit Bread: Instrument;
+
+event Conditions
+{
+    stress: bool;
+}
+
+mechanism Weather
+{
+    out event bulletin: Conditions;
+    process changes: CompoundPoisson(rate = per_second(0.000001), high_probability = 0.2) independent;
+
+    on shock from changes
+    {
+        send bulletin = Conditions(stress = shock.high);
+    }
+}
+
+mechanism Consumer
+{
+    in wallet: Account<SEK>;
+    obs weather: Conditions;
+    out event orders: Purchase<SEK, Bread>;
+    param price: Price<SEK, Bread>;
+
+    at 12:00
+    {
+        def demand: Shares<Bread> = if weather.stress then 2 else 4;
+        def quantity = min(demand, floor(available(wallet) / price));
+
+        when (quantity > 0)
+        {
+            send orders = purchase(wallet, quantity = quantity, limit = price);
+        }
+    }
+
+    out balance: Money<SEK> = posted(wallet);
+}
+
+mechanism Manager
+{
+    in wallet: Account<SEK>;
+    in worker: Account<SEK>;
+    in treasury: Account<SEK>;
+    in stock: Inventory<Bread>;
+    obs weather: Conditions;
+    out event credit: CreditRequest<SEK>;
+    out event work: Shift<SEK, Bread>;
+
+    at 07:00
+    {
+        when (available(wallet) < 3)
+        {
+            send credit = borrow(wallet, amount = 3);
+        }
+    }
+
+    at 08:00
+    {
+        def output: Shares<Bread> = if weather.stress then 2 else 4;
+        when (inventory(stock) < 6 && available(wallet) >= 3)
+        {
+            send work = hire(worker, wage = 3, product = output);
+        }
+    }
+
+    at 15:00
+    {
+        when (available(wallet) >= 1)
+        {
+            transfer(from = wallet, to = treasury, amount = 1);
+        }
+    }
+
+    at 17:00
+    {
+        send credit = repay_available(wallet, reserve = 1);
+    }
+
+    out balance: Money<SEK> = posted(wallet);
+    out supply: Shares<Bread> = inventory(stock);
+}
+
+mechanism Treasury
+{
+    in wallet: Account<SEK>;
+    in recipient: Account<SEK>;
+
+    at 09:00
+    {
+        when (available(wallet) >= 1)
+        {
+            transfer(from = wallet, to = recipient, amount = 1);
+        }
+    }
+
+    out balance: Money<SEK> = posted(wallet);
+}
+
+actor Household
+{
+    resource cash: Account<SEK> = account(opening = 0);
+    role decide: Consumer(wallet = cash, price = 1);
+}
+
+actor Bakery
+{
+    param worker: Account<SEK>;
+    param treasury: Account<SEK>;
+
+    resource cash: Account<SEK> = account(opening = 0);
+    resource goods: Inventory<Bread> = inventory_in(opening = 0);
+
+    role plan: Manager(wallet = cash, worker = worker, treasury = treasury, stock = goods);
+    role factory: Workshop<SEK, Bread>(wallet = cash, stock = goods);
+    role shop: Counter<SEK, Bread>(wallet = cash, stock = goods, price = 1);
+}
+
+actor Bank
+{
+    param ceiling: Money<SEK>;
+    resource cash: Account<SEK> = account(opening = 30);
+    role loans: CreditDesk<SEK>(wallet = cash, ceiling = ceiling);
+}
+
+actor Government
+{
+    param recipient: Account<SEK>;
+    resource cash: Account<SEK> = account(opening = 1);
+    role tax: Treasury(wallet = cash, recipient = recipient);
+}
+
+actor Station
+{
+    role forecast: Weather;
+}
+
+scenario Town
+{
+    actor family: Household;
+    actor government: Government(recipient = family.cash);
+    actor firm: Bakery(worker = family.cash, treasury = government.cash);
+    actor lender: Bank;
+    actor station: Station;
+
+    link payroll: firm.plan.work -> firm.factory.shifts;
+    link shopping: family.decide.orders -> firm.shop.orders delay 10 seconds;
+    link funding: firm.plan.credit -> lender.loans.requests delay 5 minutes;
+
+    link forecast: station.forecast.bulletin -> firm.plan.weather;
+    link radio: station.forecast.bulletin -> family.decide.weather delay 30 minutes;
+
+    start firm.plan.weather = Conditions(stress = false);
+    start family.decide.weather = Conditions(stress = false);
+}
+
+expt Liquidity
+{
+    using Town;
+
+    intervene lender.ceiling
+    {
+        baseline = 9;
+        treatment = 2;
+    }
+
+    record firm.plan.balance every 24 hours;
+    record firm.plan.supply every 24 hours;
+    record family.decide.balance every 24 hours;
+    record government.tax.balance every 24 hours;
+    record lender.loans.outstanding every 24 hours;
+    record firm.shop.sold every 24 hours;
+    explain difference;
+}
