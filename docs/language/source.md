@@ -108,7 +108,7 @@ It never imports a module.
 
 Collect names before resolving uses in a declarative scope. Headers see
 the members of their own body, including imported scenario instances.
-A `func` or `pred` header sees its parameters, module and imports. Procedure
+A `func` or `predicate` header sees its parameters, module and imports. Procedure
 locals follow [F2](functions.md#f2-procedural-bodies). Other bodies cannot
 see them. Type positions require a type.
 [Generic slots](types.md#t4-generics) determine the required kind of each

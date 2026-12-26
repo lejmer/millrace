@@ -4,7 +4,8 @@
 
 ## F1. Signatures and calls
 
-`func` declares a pure function. Resolve generic parameters by [T4](types.md#t4-generics). `pred` declares a pure Boolean function
+`func` declares a pure function. Resolve generic parameters by
+[T4](types.md#t4-generics). `predicate` declares a pure Boolean function
 with an expression body. A predicate call has no enforcement effect by
 itself. Expression and block bodies have identical call, contract and
 failure behaviour. Check the expression or each return against the

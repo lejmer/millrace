@@ -1,9 +1,9 @@
 module std.random;
 
-export pred probability(pos p: real)
+export predicate probability(pos p: real)
     = p >= 0.0 && p <= 1.0;
 
-export pred open_unit(pos u: real)
+export predicate open_unit(pos u: real)
     = u > 0.0 && u < 1.0;
 
 export func Bernoulli(p: real, u: real) -> bool

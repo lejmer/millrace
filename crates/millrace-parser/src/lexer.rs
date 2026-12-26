@@ -78,7 +78,7 @@ lexicon! {
     "axis" => Axis,
     "const" => Const,
     "func" => Func,
-    "pred" => Pred,
+    "predicate" => Predicate,
     "pos" => Pos,
     "requires" => Requires,
     "static" => Static,

@@ -2,7 +2,7 @@ module examples.algorithms;
 
 export const LIMIT: int = 12;
 
-pred bounded(pos x: int, maximum: int = LIMIT) =
+predicate bounded(pos x: int, maximum: int = LIMIT) =
     x >= 0 && x <= maximum;
 
 func square(pos x: int) -> int

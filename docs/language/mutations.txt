@@ -61,7 +61,7 @@ port docs/language/examples/algorithms.mr 164 limit ;
 postfix docs/language/examples/algebra.mr 130 design ;
 posting docs/language/examples/events.mr 53 from ;
 power docs/language/examples/algebra.mr 92 observations ;
-predicate docs/language/examples/algorithms.mr 13 pred ;
+predicate docs/language/examples/algorithms.mr 13 predicate ;
 premise docs/language/examples/algorithms.mr 170 @ ;
 primary docs/language/examples/algebra.mr 132 observations ;
 product docs/language/examples/algebra.mr 44 weights ;

@@ -6,7 +6,7 @@ unit SEK: Currency(2);
 unit EquityA: Instrument;
 unit EquityB: Instrument;
 
-pred valid_return(pos r: rational) = r > -1;
+predicate valid_return(pos r: rational) = r > -1;
 
 model RebalancingFund
     requires(PositiveWealth, NoLeverage, ValidReturn)
