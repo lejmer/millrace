@@ -62,6 +62,98 @@ fn golden_human_reports() {
     }
 }
 
+// Capture both handles in the same file to test the order seen by a reader.
+fn transcript(name: &str, args: &[&str], success: bool) -> String {
+    use std::io::{Read, Seek};
+
+    let mut log = tempfile::tempfile().unwrap();
+
+    let status = Command::new(env!("CARGO_BIN_EXE_millrace"))
+        .env("LC_ALL", "en")
+        .args([
+            "study",
+            FUND,
+            name,
+            "--progress",
+            "always",
+            "--color",
+            "never",
+            "--width",
+            "42",
+        ])
+        .args(args)
+        .stdout(log.try_clone().unwrap())
+        .stderr(log.try_clone().unwrap())
+        .status()
+        .unwrap();
+
+    let mut text = String::new();
+
+    log.rewind().unwrap();
+    log.read_to_string(&mut text).unwrap();
+    assert_eq!(status.success(), success, "{text}");
+
+    text
+}
+
+#[test]
+fn terminal_sections_follow_completion() {
+    let report = transcript("LotSizeEffect", &["-vv"], true);
+
+    let order = [
+        "Running",
+        "Finished",
+        "── Report ─",
+        "Experiment",
+        "Cases  1",
+        "── Warnings ─",
+        "warning[MR-W001]",
+    ]
+    .map(|s| report.find(s).unwrap());
+
+    assert!(order.windows(2).all(|a| a[0] < a[1]), "{report}");
+
+    for rule in report.lines().filter(|s| s.starts_with("── ")) {
+        assert_eq!(rule.chars().count(), 42);
+    }
+
+    let failed = transcript("Missing", &[], false);
+
+    assert!(!failed.contains("── Report"));
+    assert!(failed.find("Failed").unwrap() < failed.find("── Errors ─").unwrap());
+    assert!(failed.find("── Errors ─").unwrap() < failed.find("error[").unwrap());
+
+    let notes = transcript("FirstBuyLot", &["--steps", "2"], true);
+
+    assert!(notes.find("── Notes ─").unwrap() < notes.find("note[MR-O001]").unwrap());
+
+    let sv = transcript("LotSizeEffect", &["--locale", "sv"], true);
+
+    assert!(sv.contains("── Rapport ─") && sv.contains("── Varningar ─"));
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("checkpoint");
+    let search = transcript("SufficientConditions", &["--save", path.to_str().unwrap()], true);
+
+    let order = [
+        "Searching",
+        "Saving",
+        "Finished",
+        "── Report ─",
+        "Query",
+        "minimal supports",
+    ]
+    .map(|s| search.find(s).unwrap());
+
+    assert!(order.windows(2).all(|a| a[0] < a[1]), "{search}");
+
+    let conflict = transcript("SufficientConditions", &["--save", path.to_str().unwrap()], false);
+
+    assert!(
+        conflict.contains("── Errors ─") && !conflict.contains("── Report") && !conflict.contains("minimal supports")
+    );
+}
+
 #[test]
 fn progress_and_diagnostics_are_independent() {
     let result = success("LotSizeEffect", &["--progress", "always", "--color", "never", "-vv"]);
@@ -82,6 +174,21 @@ fn progress_and_diagnostics_are_independent() {
     assert!(actions.windows(2).all(|a| a[0] < a[1]));
     assert!(!result.stdout.contains(&27));
     assert!(!String::from_utf8(result.stdout).unwrap().contains("Compiling"));
+
+    let document = success(
+        "LotSizeEffect",
+        &[
+            "--progress",
+            "always",
+            "--format",
+            "json",
+            "--diagnostic-format",
+            "json",
+        ],
+    );
+
+    assert_eq!(serde_json::from_slice::<Value>(&document.stdout).unwrap()["v"], 1);
+    assert_eq!(lines(&document.stderr).last().unwrap()["code"], "MR-W001");
 
     let quiet = success("LotSizeEffect", &["--progress", "always", "-q", "--diagnostic-format", "json"]);
     let diag = lines(&quiet.stderr);
@@ -234,6 +341,11 @@ fn preview_cap_does_not_change_machine_results() {
     let full = String::from_utf8(full.stdout).unwrap();
 
     assert!(full.contains("Case 300") && full.contains("→ m.y  300") && full.matches("Results").count() == 1);
+
+    let delayed = run(&file, "Run", &["--verbose", "--progress", "always", "--color", "never"]);
+
+    assert!(delayed.status.success());
+    assert_eq!(delayed.stdout, full.as_bytes());
 
     let doc = run(&file, "Run", &["--format", "json"]);
     let result: Value = serde_json::from_slice(&doc.stdout).unwrap();

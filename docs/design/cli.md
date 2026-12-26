@@ -71,6 +71,22 @@ The footer distinguishes the finding from command completion.
 | `--format json` | One result document | Diagnostics and explicitly requested progress |
 | `--format jsonl` | One versioned event per line, including lifecycle and progress | Diagnostics |
 
+Use a labelled horizontal rule between sections of a human terminal
+transcript. The rule fits the layout width up to 80 columns. Every command
+with progress follows the same order.
+
+1. Show work as it happens, ending with `Finished` and elapsed time on
+   success or `Failed` on error.
+2. On success, separate the **Report** from visible progress. On failure,
+   skip the report.
+3. Give **Warnings**, **Errors** and **Notes** their own rules as severity
+   changes. Preserve diagnostic order and omit empty sections.
+
+The rules travel on stderr. Redirecting stdout preserves the report alone.
+Use `--progress always` to reproduce the terminal layout in a combined log.
+Machine frames have no visual separators. The JSON Lines `finished` event
+still comes last.
+
 Progress uses Cargo-style persistent phase lines. Only announce work the
 command enters. After 250 ms, counts can update at most ten times per
 second at 256-case or 256-branch boundaries. Display one temporary line on
@@ -159,7 +175,13 @@ For example, the following is one result frame from a study recording
 Machine results include all retained evidence regardless of preview,
 locale, colour or width. The CLI writes one observation at a time after
 preparation. Ordinary studies still retain the engine's case report.
-Support proofs stream as the search advances. Single-document output
+Support proofs stream as the search advances. When progress shares a
+display with a human report, the CLI holds up to 64 KiB of formatted
+report data in memory and spills larger reports to a temporary file.
+This keeps progress live through search and checkpoint publication.
+The terminal completion time excludes delivery of that staged report.
+A write failure during delivery still gives a failing exit status.
+Single-document output
 with `--save` stages to temporary storage to handle publication failure.
 See the [cost measurements](../benchmarks/ux1.md).
 
