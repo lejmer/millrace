@@ -4,7 +4,9 @@
 [Language design](design/syntax.md) · [Framework axioms](design/axioms.md) ·
 [Performance](design/performance.md)
 
-**Next work — UX1.1.** M1–M10 have exit demonstrations.
+**Next work — M10.5a.** M1–M10 have exit demonstrations. UX1.5 exposed
+an [integration gap](reviews/sustained.md). Complete sustained economic
+simulation before continuing with UX1.6.
 [Edition 1](language/README.md) defines the language target. Use the
 [milestone register](implementation.md#milestones) and reviews for the
 implemented scope, reproduction commands and outstanding limits.
@@ -211,6 +213,51 @@ contracts. A run with no client produces the same economic history.
 | M10.3 | CLI and external client libraries for building, running, inspecting, comparing and exporting studies. Provide Python integration and extend the M4 language server with host-backed study inspection and navigation across historical revisions. | Run a study from another process, inspect all diagnostic outcomes, edit one declaration and resolve the new and historical use sites. No parser or UI dependency enters a numerical kernel. |
 | M10.4 | Visual authoring, graph inspection, timeline playback, result comparison and debugging through the host. Connect edits and generated hypotheses to the same semantic representation. | Round-trip Rust, text, generated and visual definitions. Regroup a graph, edit the venue guard, replay a divergence, and recover the same model identities and authorised evidence. Vary playback speed without changing simulated time or economic outcomes. |
 
+## M10.5. Sustained economic simulation
+
+[Gap analysis](reviews/sustained.md) · [Executable controls](benchmarks/circulation.md) ·
+[Implementation status](implementation.md#m105-sustained-economic-simulation)
+
+**Exit demonstration.** From a clean checkout, a researcher writes,
+checks and runs a multi-sector economy through the public text frontend.
+Vary the horizon from one day to ten years without editing a list of
+events. A pinned run configuration supplies identities, grants, calendars,
+data, numerical policies and randomness. Source and typed libraries
+express the economic decisions and connections. No hand-coded IR,
+numeric route wiring or external loop is required of the researcher.
+
+Households supply labour, receive wages, spend and save. Firms hire,
+produce, manage inventory and seek funding. Lenders originate and
+service debt. Venues match orders and settle them with a delay.
+A public sector collects taxes and pays transfers under declared rules.
+Decisions use information available to each actor. External drivers,
+including a shared jump shock, have explicit boundaries. Price,
+employment, output, arrears and defaults are measured outcomes.
+Do not require a cycle, a crisis or a particular sign of response.
+
+| Step | Deliverable | Acceptance |
+| --- | --- | --- |
+| M10.5a | Named, typed composition of participants, accounts, connections and policies. Specify the source and configuration boundary, semantics and EBNF. Lower to the shared plan and retain use sites. | Reproduce both [cash paths](benchmarks/circulation.md) and the refusal case without authored slot indices. Remap declarations and reject inaccessible reads, invalid grants, wrong recipients and units. |
+| M10.5b | Elapsed and civil recurrence, causal responses, feedback and integration with process crossings. Keep the runtime in charge of time. | Run with a bounded regular schedule, leap days, clock gaps and folds, cancellation, simultaneous events and zero-delay cycles. Compare explicit short calendars. Restore with an occurrence pending. |
+| M10.5c | Separate working state, restart state and durable evidence. Preserve references to archived trades and complete replay inputs. | At fixed outstanding exposure, measure growth with completed trades, including the [market control](benchmarks/circulation.md). Compare full and bounded evidence, fail an archive write and recover without losing or duplicating a transaction. |
+| M10.5d | Repeatable credit, contract and participant lifetimes. Complete both sides of production, exchange, public flows and debt service. | Reconcile every commit and independently close daily stocks and flows by unit. Exercise scarcity, default, recovery, new lending and exit while an obligation is pending. Vary turnover separately from live population. |
+| M10.5e | Typed, permission-aware series, distributions and interval aggregates in the CLI and host. Bind assumptions, revisions and observations to the run. | Reproduce period results from full records. Test missing and revised observations, unchanged numerical boundaries, bounded consumers, replay and denied access. Export a period series without materialising a complete trace. |
+| M10.5f | Deliver the written reference economy, controlled interventions and a replaceable subsystem. Connect the path to a falsifiable research question. | Run deterministic controls and paired stochastic replications. Trace credit tightening and settlement delay separately through actors and aggregates. Compare a detailed and approximate sector under both interventions. Publish uncertainty, no-effect cases, a counterexample and limits of inference. |
+| M10.5g | Independent architecture review and fixes before UX1.6. | Repeat the exit from source and a mid-obligation checkpoint. Reconcile accounts, reproduce the first divergence, verify scoped replay and close all findings under AR01–AR09, A01–A14 and P01–P09. |
+
+**Cost and correctness gates apply from the first step.** Compare 1, 10
+and 100 years of the fixed-size control and a ten-year integrated run.
+Vary active population, active fraction, outstanding contracts, history
+and output rate independently. With fixed live state, bounded lookback
+and compact evidence, resident storage and restart cost must not scale
+with completed periods. Account separately for declared historical
+dependencies, pinned input data and external archives. Verify sparse
+work against active events, avoid kernel work on idle ticks and measure
+simultaneous bursts. Record cold and reused compilation, allocations,
+VM and runtime memory, throughput, checkpoint size, restore latency and
+teardown under [P09](design/performance.md#p09-require-evidence-for-performance-sensitive-changes).
+Keep numerical tolerances, obligations and economic inputs matched.
+
 ## UX1. Toolchain experience and output
 
 Use one command at a time to establish the common conventions. The first
@@ -224,7 +271,7 @@ interfaces of other commands until their respective reviews.
 | UX1.3 | Apply it to `study` and pause for evaluation. | Exercise an intervention, refutation, derivation and resumed support search. Check narrow terminals, scripts, large domains and incomplete results. |
 | UX1.4 | Apply the reviewed conventions to `check`, `run`, `eval` and `inspect`. | Relate an error or numerical result to source, units and solve evidence. |
 | UX1.5 | Explain simulation activity, time and identity. | Distinguish generated deliveries from inputs, follow a fill to settlement and verify checkpoint replay. |
-| UX1.6 | Present research and comparisons. | Find the first difference and identify assumptions and limits of a statistical claim. |
+| UX1.6 | Present research and comparisons after M10.5. | On the sustained economy, distinguish the intervention, first changed decision and aggregate response. Identify assumptions and limits of a statistical claim. |
 | UX1.7 | Review remaining commands, help and navigation. | Preserve source, package and private protocol streams. Find the next action without decoding Rust debug values. |
 | UX1.8 | Align editor and CLI workflows. | Follow a question from authoring to execution, explanation and comparison in both clients with the same authority and evidence. |
 | UX1.9 | Repeat first-use and expert tasks, iterate and review the architecture. | Record confusion, time to answers and mistakes on funding, market and economy cases. Check accessibility, localisation, versioned scripts, permissions, replay and bounded rendering under slow consumers. |
