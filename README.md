@@ -164,6 +164,24 @@ the check one batch later brings the shortfall back to zero. See
 [dynamic runs](docs/design/dynamics.md) for checkpoints, stochastic
 processes and the distinction between posting and disclosure.
 
+### Follow ten years of wages and spending
+
+One initial delivery starts a [firm and household](examples/dynamics/circulation.mr)
+paying each other every twelve hours. Each decides how much to pay from
+its own balance. The [job](examples/dynamics/circulation.json) connects
+the turns. Run three days with all details, then 3,650 days with a preview.
+
+```sh
+target/release/millrace simulate examples/dynamics/circulation.mr --manifest examples/dynamics/circulation.json --through 259199 -v
+target/release/millrace simulate examples/dynamics/circulation.mr --manifest examples/dynamics/circulation.json --through 315359999
+```
+
+The second run ends with SEK 9 at the firm, SEK 1 at the household and
+one wage pending. The [paired experiment](docs/benchmarks/circulation.md)
+shows how changing household spending can lower the firm's next wage.
+See the [review](docs/reviews/sustained.md) for what remains before a
+multi-sector economy can be authored end to end in Millrace.
+
 For large simulations, see the [dynamic plan guide](docs/design/hardening.md)
 for stable keys, settlement after grant expiry, bounded observation
 windows, equation units and independent process steps. Regenerate older

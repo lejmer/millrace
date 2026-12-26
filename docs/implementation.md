@@ -8,7 +8,11 @@ runs. The [M6 review](reviews/m6.md) covers markets, contracts and
 accounting. The [M6.5 review](reviews/m65.md) closes the work before
 composition. The [M7 review](reviews/m7.md) covers interconnected
 economies and resolution changes. The [M8 review](reviews/m8.md) covers
-discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. The [M10 review](reviews/m10.md) and [follow-up](#m10-review-follow-up) cover the simulation host and clients. UX1.5 is ready for [simulation evaluation](#ux15-simulation-reports).
+discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. The [M10 review](reviews/m10.md) and [follow-up](#m10-review-follow-up) cover the simulation host and clients.
+
+**Next is [M10.5a](#m105-sustained-economic-simulation).** The UX1.5
+evaluation prompted a [review of sustained simulation](reviews/sustained.md).
+Resume UX1.6 after M10.5.
 Use the [coverage matrix](design/frontend-coverage.md) and
 [frontend plan](design/frontend.md) to compare concrete layouts, work
 and memory costs before choosing implementations.
@@ -32,19 +36,39 @@ both when scope changes. Retain the prototype results as regression controls.
 | [M8](roadmap.md#m8-research-inference-and-hypothesis-discovery) | M4–M7 | Exit demonstration complete | Generate, derive, falsify and empirically test claims with inspectable evidence |
 | [M9](roadmap.md#m9-optimisation-parallelism-and-native-execution) | M4–M7 | Exit demonstration complete | Preserve economics across optimised plans, parallel workers, native kernels and distributed execution |
 | [M10](roadmap.md#m10-simulation-host-tooling-and-visual-authoring) | M7, M8 | Exit demonstration complete | Author and control the same studies through the CLI, host, non-Rust clients and visual editor |
-| [UX1](roadmap.md#ux1-toolchain-experience-and-output) | M8, M9, M10 | UX1.1–UX1.5 implemented | Evaluate `simulate` before research and comparisons |
-| [M11](roadmap.md#m11-integrated-release) | M8, M9, M10, UX1 | Planned | Install, exchange, migrate and reproduce complete research programs across supported environments |
+| [UX1.1–5](roadmap.md#ux1-toolchain-experience-and-output) | M8, M9, M10 | Evaluated | Study, compiler commands and simulation reports |
+| [M10.5](roadmap.md#m105-sustained-economic-simulation) | UX1.5 | Controls verified, M10.5a next | Run and explain a written multi-sector economy over ten years |
+| [UX1.6–9](roadmap.md#ux1-toolchain-experience-and-output) | M10.5 | Planned | Evaluate research, comparisons, navigation and editor workflows |
+| [M11](roadmap.md#m11-integrated-release) | M8, M9, M10, M10.5, UX1 | Planned | Install, exchange, migrate and reproduce complete research programs across supported environments |
 
 These are delivery dependencies. Work on independent foundations can
 start earlier. In particular P01–P09 apply throughout, and M4 establishes
 the portable optimisation boundary before scaling it in M9.
+
+### M10.5 sustained economic simulation
+
+The [review](reviews/sustained.md) ranks six gaps and maps each to
+[delivery and acceptance checks](roadmap.md#m105-sustained-economic-simulation).
+The [baseline](benchmarks/circulation.md) exercises the existing engine
+at `8e933e4`. Reproduce it from the root with a release CLI and
+`python -B docs/benchmarks/circulation.py`. The two-actor and market
+controls establish a starting point. The integrated economy is outstanding.
+
+**M10.5a starts with the cash control.** Express the two instances,
+account ownership, policy parameters, initial trigger, delayed hand-off
+and reversed payload by name. Identify source spans and stable identities
+before assigning slots. Use the existing job as an independent control.
+Compare semantic payments, committed state and pending work across
+frontends. Compare checkpoint bytes only within the same pinned plan.
+Publish the language rules, grammar, emission, diagnostics and negative
+cases alongside the implementation. Keep the original job runnable.
 
 ### UX1.5 simulation reports
 
 Follow the [fund and funding examples](design/cli.md#simulation-reports).
 Check that a reader can identify who owes whom, follow a fill through
 settlement, distinguish input, calendar and generated deliveries and
-replay an exact batch checkpoint. Evaluate this before UX1.6.
+replay an exact batch checkpoint. The evaluation led to M10.5.
 
 - Time and identity come from the committed runtime and the shared
   delivery ID ranges. The driver reports progress at transition boundaries.

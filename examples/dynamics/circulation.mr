@@ -1,0 +1,26 @@
+module circulation;
+
+using std.finance;
+
+unit SEK: Currency(2);
+
+event Turn
+{
+    payer: Account<SEK>;
+    payee: Account<SEK>;
+}
+
+mechanism Payer
+{
+    on turn: Turn;
+    in cash: Money<SEK>;
+    param regular: Money<SEK>;
+    param reduced: Money<SEK>;
+
+    // The next turn is independent of payment acceptance.
+    state attempts: int = 0;
+    next attempts = attempts + 1;
+
+    def amount = if cash >= regular then regular else reduced;
+    transfer(from = turn.payer, to = turn.payee, amount = amount);
+}

@@ -1,0 +1,103 @@
+{
+  "units": ["circulation.SEK"],
+  "bindings": [
+    {
+      "actor": 0,
+      "declaration": "Payer",
+      "route": 0,
+      "inputs": {"cash": {"Balance": 0}},
+      "parameters": {
+        "regular": {"Money": {"unit": 0, "minor": 300}},
+        "reduced": {"Money": {"unit": 0, "minor": 100}}
+      }
+    },
+    {
+      "actor": 1,
+      "declaration": "Payer",
+      "route": 1,
+      "inputs": {"cash": {"Balance": 1}},
+      "parameters": {
+        "regular": {"Money": {"unit": 0, "minor": 400}},
+        "reduced": {"Money": {"unit": 0, "minor": 100}}
+      }
+    }
+  ],
+  "scenario": {
+    "revision": 1,
+    "ticks_per_second": 1,
+    "start": 0,
+    "batch_limit": 16,
+    "work_limit": 2000000,
+    "actors": ["Firm", "Household"],
+    "accounts": [
+      {"owner": 0, "unit": 0, "opening": 1000},
+      {"owner": 1, "unit": 0, "opening": 0}
+    ],
+    "market": {
+      "provider": {
+        "name": "std.finance.Account",
+        "version": 1,
+        "scope": 1,
+        "issues": [
+          {
+            "serial": 0,
+            "scope": 1,
+            "owner": 0,
+            "unit": 0,
+            "from": 0,
+            "until": 4000000000
+          },
+          {
+            "serial": 1,
+            "scope": 1,
+            "owner": 1,
+            "unit": 0,
+            "from": 0,
+            "until": 4000000000
+          }
+        ]
+      }
+    },
+    "routes": [
+      {
+        "name": "Wage",
+        "event": "circulation.Turn",
+        "source": 1,
+        "recipient": 0,
+        "fields": [{"Account": 0}, {"Account": 0}],
+        "actions": [
+          {
+            "effect": {
+              "Send": {"route": 1, "delay": 43200, "fields": [{"Field": 1}, {"Field": 0}]}
+            }
+          }
+        ]
+      },
+      {
+        "name": "Spending",
+        "event": "circulation.Turn",
+        "source": 0,
+        "recipient": 1,
+        "fields": [{"Account": 0}, {"Account": 0}],
+        "actions": [
+          {
+            "effect": {
+              "Send": {"route": 0, "delay": 43200, "fields": [{"Field": 1}, {"Field": 0}]}
+            }
+          }
+        ]
+      }
+    ],
+    "events": [
+      {
+        "id": 1,
+        "occurrence": 1,
+        "revision": 0,
+        "route": 0,
+        "occurred": 0,
+        "at": {"tick": 0},
+        "fields": [{"Account": 0}, {"Account": 1}]
+      }
+    ]
+  }
+}
