@@ -75,11 +75,14 @@ pub enum Command {
     /// Simulate a pinned scenario. Use -v for the full retained trace.
     Simulate {
         #[command(flatten)]
+        dataset: crate::dataset::Options,
+        #[command(flatten)]
         presentation: Presentation,
         #[command(flatten)]
         input: Input,
+        /// Defaults to the input file with its extension changed to .json.
         #[arg(long)]
-        manifest: PathBuf,
+        manifest: Option<PathBuf>,
         /// Inclusive economic tick.
         #[arg(long)]
         through: u64,

@@ -40,6 +40,8 @@ members = [
     "crates/millrace-stochastic",
     "crates/millrace-results",
     "crates/millrace-export",
+    "crates/millrace-export-csv",
+    "crates/millrace-export-parquet",
     "crates/millrace-storage",
     "crates/millrace-symbolic-analysis",
     "crates/millrace-symbols",
@@ -60,6 +62,9 @@ rust-version = "1.100"
 publish = false
 
 [workspace.dependencies]
+millrace-export = { path = "crates/millrace-export" }
+millrace-export-parquet = { path = "crates/millrace-export-parquet" }
+millrace-export-csv = { path = "crates/millrace-export-csv" }
 millrace-results = { path = "crates/millrace-results" }
 millrace-stochastic = { path = "crates/millrace-stochastic" }
 serde = { version = "1", features = ["derive"] }

@@ -9,7 +9,7 @@ verbosity nor locale changes data selection. No implicit file creation.
 
 1. **M10.5a2.1 shipped.** Schema, selection and writer interface.
 2. **M10.5a2.2 shipped.** Project committed simulation facts independently of trace retention.
-3. **M10.5a2.3** Publish Parquet by default or CSV on request. Check independent Python readers.
+3. **M10.5a2.3 shipped.** Publish Parquet by default or CSV on request. Check independent Python readers.
 4. **M10.5a2.4** Project the other analytical commands through the same contract.
 5. **M10.5a2.5** Measure, exercise failure recovery and review the architecture.
 
@@ -76,3 +76,52 @@ transition. Envelope payloads are copied only for selected deliveries.
 Ordinary execution skips the capture. The run's own retention policy
 and ledger lifetimes still apply. The snapshot includes all trades
 through the cut, including earlier unsettled trades after a restore.
+
+## Writing a dataset
+
+Build with `cargo build --locked --release -p millrace-cli`. Use a new
+directory for each export. A simulation without `--manifest` opens the
+JSON file beside its input with the same stem. Supply the inclusive
+horizon explicitly. The source and grants can live separately.
+
+```sh
+millrace simulate examples/dynamics/circulation.mr --through 259199 -o results
+millrace simulate docs/language/examples/turns.mr --manifest examples/dynamics/turns.json --through 315359999 -o ten-years
+millrace simulate examples/dynamics/funding.mr --through 57720 -o funding --output-format csv
+```
+
+`-o` is short for `--output`. Use `--tables payments,final_balances` for
+a subset or `--columns payments.amount_minor,payments.accepted` to narrow
+a particular table. Other selected tables keep their columns. Use
+`--batch-rows` to override the default. With a dataset, the human simulation
+report skips the activity preview. Use `-v` for the retained trace.
+The manifest controls retention independently. To bound retained trace
+memory, use required retention with an empty archive and trace disabled.
+
+Parquet uses Snappy, UINT_64 annotations and one row group per batch.
+CSV uses a UTF-8 header, comma delimiter, standard quoting, decimal
+integers, round-trippable floating point and lowercase booleans. Null
+is `\N`. Remove one leading backslash from a string starting with two
+after checking for null. Use the manifest types to avoid inferring IDs
+as floating point. See the [Python check](../benchmarks/datasets.py).
+For example, with DuckDB installed, run the following in Python.
+
+```python
+import duckdb
+
+payments = duckdb.read_parquet("results/payments.parquet")
+print(payments.aggregate("from_account, sum(amount_minor)", "from_account"))
+```
+
+The writer stages files beside the target, syncs them, reserves the
+directory exclusively and publishes the manifest last. Ignore directories
+without that marker. A crash can leave staging files or an incomplete
+directory. Start a fresh output in that case. Existing paths are never
+overwritten. A checkpoint and a dataset are independent publications.
+A failure to publish either returns an error.
+
+A paused segment includes the stopping batch. A resumed segment starts
+strictly after its checkpoint sequence. Check the plan digest and match
+`checkpoint_sha256` to `resumed_from_sha256` before concatenating event
+tables. Use only the latest closing snapshots and one set of definitions.
+JSON retains its existing complete retained-prefix semantics.

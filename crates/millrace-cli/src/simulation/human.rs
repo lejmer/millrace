@@ -54,7 +54,7 @@ pub(super) fn write(
     view.header(out)?;
     view.trades(out)?;
 
-    if !settings.quiet {
+    if !settings.quiet && (report.dataset.is_none() || view.verbose) {
         view.activity(out)?;
     }
 
@@ -145,6 +145,10 @@ impl View<'_> {
 
         if !self.quiet && self.plan().trace {
             rows.push((L::Records, run.trace().len().to_string()));
+        }
+
+        if let Some(path) = r.dataset {
+            rows.push((L::Dataset, clean(&path.to_string_lossy())));
         }
 
         if let Some(path) = r.saved {

@@ -1,0 +1,15 @@
+[package]
+name = "millrace-export-parquet"
+description = "Parquet encoding with Snappy compression and exact logical types"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+millrace-export.workspace = true
+millrace-results.workspace = true
+parquet = { version = "57.3.3", default-features = false, features = ["snap"] }

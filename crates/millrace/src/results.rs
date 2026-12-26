@@ -7,7 +7,7 @@ use crate::{
 };
 use millrace_results::{Cell, Cell::*, Sink};
 use schema::Table;
-pub use schema::schemas;
+pub use schema::{defaults, schemas};
 use std::io;
 
 macro_rules! row {

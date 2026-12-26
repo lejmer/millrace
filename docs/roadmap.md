@@ -4,7 +4,7 @@
 [Language design](design/syntax.md) · [Framework axioms](design/axioms.md) ·
 [Performance](design/performance.md)
 
-**Next work — [M10.5a2.3](design/datasets.md).**
+**Next work — [M10.5a2.4](design/datasets.md).**
 M1–M10 have exit demonstrations. UX1.5 exposed
 an [integration gap](reviews/sustained.md). Complete sustained economic
 simulation before continuing with UX1.6.

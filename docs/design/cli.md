@@ -45,6 +45,8 @@ stderr. The JSON formats always include complete values and solve records.
 
 ## Simulation reports
 
+Use [dataset output](datasets.md#writing-a-dataset) for committed tables independently of the report.
+
 Build `millrace-cli` as above. Try the fund first, then the funding deadline.
 
 ```sh

@@ -30,7 +30,7 @@ impl From<io::Error> for Problem {
 }
 
 impl Problem {
-    fn file(path: &Path) -> impl FnOnce(io::Error) -> Self + '_ {
+    pub(crate) fn file(path: &Path) -> impl FnOnce(io::Error) -> Self + '_ {
         move |error| Self::Io { path: path.to_owned(), error }
     }
 }
