@@ -6,6 +6,26 @@ macro_rules! catalog {
         pub(super) enum Table { $($tag,)+ }
 
         pub fn schemas()->Vec<Schema>{ vec![$($table,)+] }
+
+        pub fn defaults(plan:&crate::dynamics::DynamicPlan)->Vec<String>{
+            let market=&plan.market;
+            [$(Table::$tag,)+].into_iter().zip(schemas()).filter_map(|(tag,s)|{
+                let active=match tag {
+                    Table::Changes|Table::States|Table::FinalState=>!plan.state.is_empty(),
+                    Table::Processes|Table::Flows=>!plan.processes.is_empty(),
+                    Table::Claims|Table::Contracts=>!plan.claims.is_empty(),
+                    Table::Instruments|Table::Marks=>!market.instruments.is_empty(),
+                    Table::Transfers|Table::Positions=>!market.positions.is_empty(),
+                    Table::Quotes|Table::Conversions=>!market.quotes.is_empty(),
+                    Table::Venues|Table::Shortfalls=>!market.venues.is_empty(),
+                    Table::Trades|Table::Settlements|Table::Orders|Table::Tickets=>!market.tickets.is_empty(),
+                    Table::Solutions=>!market.problems.is_empty(),
+                    Table::Balances|Table::Payments|Table::Accounts=>!plan.accounts.is_empty(),
+                    _=>true,
+                };
+                active.then(||s.name.to_owned())
+            }).collect()
+        }
     };
 }
 

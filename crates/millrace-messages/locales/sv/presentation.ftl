@@ -136,6 +136,7 @@ ui-posted = Bokfört
 ui-available = Tillgängligt
 ui-state = Tillstånd
 ui-processes = Processer
+ui-dataset = Datamängd
 ui-manifest = Manifest
 ui-seed = Slumptalsfrö
 ui-replicate = Replikat

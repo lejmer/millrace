@@ -1,5 +1,8 @@
 //! Project selected result columns once, then stream bounded batches.
+mod publication;
 mod selection;
+
+pub use publication::{Encoding, Output, Publication};
 
 use millrace_results::{Batch, Cell, Schema};
 pub use selection::Selection;

@@ -136,6 +136,7 @@ ui-posted = Posted
 ui-available = Available
 ui-state = State
 ui-processes = Processes
+ui-dataset = Dataset
 ui-manifest = Manifest
 ui-seed = Seed
 ui-replicate = Replicate

@@ -166,6 +166,16 @@ processes and the distinction between posting and disclosure.
 
 See the [dataset contract and implementation status](docs/design/datasets.md) for tabular results.
 
+### Save analytical tables
+
+```sh
+target/release/millrace simulate examples/dynamics/circulation.mr --through 259199 -o results
+```
+
+Open `results/payments.parquet` directly in Python or DuckDB. Add
+`--output-format csv` for CSV. The [dataset guide](docs/design/datasets.md)
+explains projection, units, checksums and checkpoint continuation.
+
 ### Follow ten years of wages and spending
 
 A [firm and household](docs/language/examples/turns.mr) pay each other

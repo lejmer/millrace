@@ -12,6 +12,7 @@ use std::io::Write;
 
 pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, renderer: &Renderer) -> Result<()> {
     let Command::Simulate {
+        dataset,
         input,
         manifest,
         through,
@@ -25,6 +26,7 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
     };
 
     let mut progress = Monitor::new(&presentation, renderer.locale, renderer.color, renderer.format);
+    let manifest = manifest.unwrap_or_else(|| input.file.with_extension("json"));
     let name = manifest.to_string_lossy();
 
     progress.start(out, "simulate", &name)?;
@@ -38,8 +40,12 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
 
         progress.phase(&mut out, Phase::Binding, &module)?;
 
+        let job_hash;
+
         let job: Job = {
             let bytes = std::fs::read(&manifest).map_err(Problem::file(&manifest))?;
+
+            job_hash = dataset.destination.as_ref().map(|_| crate::dataset::digest(&bytes));
 
             serde_json::from_slice(&bytes).map_err(|e| Problem::file(&manifest)(e.into()))?
         };
@@ -50,14 +56,37 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
         let error = |f| diagnostic(site, f, true);
         let mut machines = sim.prepare().map_err(|f| error(f.into()))?;
 
+        let mut output = if dataset.destination.is_some() {
+            dataset.open(millrace::results::schemas(), millrace::results::defaults(&sim.plan))?
+        } else {
+            None
+        };
+
+        let mut batch = output.as_ref().map(|o| millrace::results::capture(&o.data));
+        let mut restored_hash = None;
+
         let mut run = if let Some(path) = &resume {
             progress.phase(&mut out, Phase::Restoring, &path.to_string_lossy())?;
 
-            Run::restore(&sim.plan, &std::fs::read(path).map_err(Problem::file(path))?)
+            let bytes = std::fs::read(path).map_err(Problem::file(path))?;
+
+            if output.is_some() {
+                restored_hash = Some(crate::dataset::digest(&bytes));
+            }
+
+            Run::restore(&sim.plan, &bytes)
+        } else if let Some(c) = &mut batch {
+            Run::new_with_commit(&sim.plan, c)
         } else {
             Run::new(&sim.plan)
         }
         .map_err(error)?;
+
+        let after_sequence = resume.as_ref().map(|_| run.sequence());
+
+        if let (Some(o), Some(c)) = (&mut output, &batch) {
+            millrace::results::committed(&mut o.data, &run, c)?;
+        }
 
         let restored = resume
             .as_deref()
@@ -89,9 +118,16 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
         let mut complete = false;
 
         for i in 1..=sim.plan.work_limit {
-            let step = run
-                .step(through, &mut machines)
-                .map_err(|f| diagnostic(machines.site.unwrap_or(site), f, true))?;
+            let step = if let Some(c) = &mut batch {
+                run.step_into(through, &mut machines, c)
+            } else {
+                run.step(through, &mut machines)
+            }
+            .map_err(|f| diagnostic(machines.site.unwrap_or(site), f, true))?;
+
+            if let (Some(o), Some(c)) = (&mut output, &batch) {
+                millrace::results::committed(&mut o.data, &run, c)?;
+            }
 
             match (step, target) {
                 (Progress::Batch(at), Some(stop)) if at > stop => return Err(interrupted(Fault::Missing, &run).into()),
@@ -117,17 +153,51 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
             return Err(interrupted(Fault::Exhausted, &run).into());
         }
 
+        let mut saved_hash = None;
+
         if let Some(path) = &save {
             progress.phase(&mut out, Phase::Saving, &path.to_string_lossy())?;
 
             let bytes = run.checkpoint().map_err(|f| error(f.into()))?;
+
+            if output.is_some() {
+                saved_hash = Some(crate::dataset::digest(&bytes));
+            }
 
             publish(path, |file| file.write_all(&bytes)).map_err(Problem::file(path))?;
         }
 
         let scales = w.unit_scales(&sim.units);
 
+        if let Some(mut o) = output {
+            millrace::results::snapshot(&mut o.data, &run, &sim.units, &scales, &sim.account_paths)?;
+
+            let plan = &sim.plan;
+
+            let metadata = serde_json::json!({
+                "module":module,"sources":crate::dataset::sources(w),"manifest_sha256":job_hash,
+                "plan_sha256":format!("{:x}",sha2::digest::Output::<sha2::Sha256>::from(plan.digest)),
+                "start":plan.start,"through":through,"ticks_per_second":plan.hz,
+                "after_sequence":after_sequence,"end_sequence":run.sequence(),"end_tick":run.tick(),
+                "last_batch":run.last_batch(),"pending":run.pending(),"trace_retained":plan.trace,
+                "realisation":run.realisation(),"evidence":run.evidence(),
+                "resumed_from_sha256":restored_hash,"checkpoint_sha256":saved_hash,
+            });
+
+            dataset.finish(
+                o,
+                "simulate",
+                if target.is_some() {
+                    "paused"
+                } else {
+                    "completed"
+                },
+                metadata,
+            )?;
+        }
+
         Report {
+            dataset: dataset.destination.as_deref(),
             module: &module,
             manifest: &manifest,
             through,

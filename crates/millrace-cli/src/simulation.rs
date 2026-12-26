@@ -14,6 +14,7 @@ use std::{
 
 pub struct Report<'a> {
     pub module: &'a str,
+    pub dataset: Option<&'a Path>,
     pub manifest: &'a Path,
     pub through: u64,
     pub paused: bool,

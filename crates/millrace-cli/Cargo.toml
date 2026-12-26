@@ -9,6 +9,10 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+millrace-results.workspace = true
+millrace-export.workspace = true
+millrace-export-parquet.workspace = true
+millrace-export-csv.workspace = true
 anstream = "1"
 indicatif = {version = "0.18", default-features = false}
 terminal_size = "0.4"

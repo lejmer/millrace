@@ -1071,6 +1071,8 @@ under `crates/` may depend on them.
 | `millrace-vm` | Verified batch kernels and typed procedure images, worker storage, bounded calls, loops, constant evaluation and solve evidence |
 | `millrace-results` | Typed result schemas and reusable column batches. |
 | `millrace-export` | Dataset projection, selection, writer contracts and publication. |
+| `millrace-export-csv` | CSV encoding of typed result batches. |
+| `millrace-export-parquet` | Parquet encoding with Snappy compression and exact logical types. |
 | `millrace-storage` | Typed population columns, instance IDs, block views, result buffers and private copies for live branches. Per-run relationship indexes, activity intervals, membership and touched slots. |
 | `millrace-accounting` | Opening balance binding, ledger state and committed copies, settlement rules, loan servicing, custody, supply, collateral, reciprocal obligations, dated conversions, checked postings and reconciliation |
 | `millrace-markets` | [Venue rules](markets.md), indexed order books, price-time matching, auction allocation, trade obligations and due clearing sets. Proposes entries and notifications to the runtime. |

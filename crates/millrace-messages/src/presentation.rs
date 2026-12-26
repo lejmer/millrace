@@ -152,6 +152,7 @@ labels! {
     Available => UiAvailable,
     State => UiState,
     Processes => UiProcesses,
+    Dataset => UiDataset,
     Manifest => UiManifest,
     Seed => UiSeed,
     Replicate => UiReplicate,
