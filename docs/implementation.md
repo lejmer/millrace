@@ -8,7 +8,7 @@ runs. The [M6 review](reviews/m6.md) covers markets, contracts and
 accounting. The [M6.5 review](reviews/m65.md) closes the work before
 composition. The [M7 review](reviews/m7.md) covers interconnected
 economies and resolution changes. The [M8 review](reviews/m8.md) covers
-discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 review](reviews/m9.md) records execution and replay limits. M10 is next.
+discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. M10 is next.
 Use the [coverage matrix](design/frontend-coverage.md) and
 [frontend plan](design/frontend.md) to compare concrete layouts, work
 and memory costs before choosing implementations.
@@ -68,6 +68,16 @@ cargo run --locked --release -p millrace --example scaling
 cargo run --locked --release -p millrace --example distributed
 cargo bench --locked -p millrace --bench scaling --bench allocations --bench dynamics
 ```
+
+### M9 review follow-up
+
+The [assessment](reviews/m9.md#follow-up-before-m10) and
+[release controls](benchmarks/m9-followup.md) cover invalidation of
+local constant facts, shared team reservations, scheduling skewed work,
+wide output views, worker image reuse and publication after storage
+acknowledgement. Repeat the M9 commands above. M10 owns the host store,
+authorisation and client projection boundary. Keep privileged worker
+messages separate from viewer data.
 
 ### M8 review follow-up
 

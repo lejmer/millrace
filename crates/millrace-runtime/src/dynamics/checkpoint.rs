@@ -22,6 +22,11 @@ pub(super) fn trim_log<T>(log: &mut Vec<T>) {
 }
 
 impl<'a> Run<'a> {
+    /// Content identity of an image produced or validated by this module.
+    pub(crate) fn checkpoint_id(image: &[u8]) -> &[u8] {
+        &image[image.len() - 32..]
+    }
+
     pub fn checkpoint(&self) -> Result<Vec<u8>, Fault> {
         self.checkpoint_bounded(usize::MAX)
     }

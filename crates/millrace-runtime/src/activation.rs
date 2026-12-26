@@ -209,24 +209,30 @@ impl<'model> Simulation<'model> {
         pool: &'a crate::parallel::Compute,
         extra_bytes: usize,
     ) -> crate::parallel::Team<'a, 'model> {
+        self.partitioned(pool, extra_bytes, pool.workers())
+    }
+
+    /// For uneven guard costs, offer more independent chunks than pool
+    /// threads. Each additional chunk must fit both scratch budgets.
+    pub fn partitioned<'a>(
+        &'a mut self,
+        pool: &'a crate::parallel::Compute,
+        extra_bytes: usize,
+        max_partitions: usize,
+    ) -> crate::parallel::Team<'a, 'model> {
         let layout = self.program.scratch_layout();
         let width = layout.max_lanes.get();
         let blocks = self.committed.buffers[0].capacity().div_ceil(width);
         let outputs = self.plan.outputs().len();
         let per_worker = layout.bytes.saturating_add(crate::parallel::per_worker(outputs));
-        let count = pool.workers().min(blocks).min(extra_bytes / per_worker);
-
-        let workers = if count < 2 {
-            Vec::new()
-        } else {
-            (0..count).map(|_| self.program.create_worker()).collect()
-        };
+        let reservation = pool.reserve(max_partitions.min(blocks), per_worker, extra_bytes);
+        let workers: Vec<_> = (0..reservation.slots).map(|_| self.program.create_worker()).collect();
 
         let views = (0..crate::parallel::buffers(workers.len()))
             .map(|_| Vec::with_capacity(outputs))
             .collect();
 
-        crate::parallel::Team { run: self, pool, width, workers, views }
+        crate::parallel::Team { run: self, reservation, width, workers, views }
     }
 
     pub(super) fn stage_parallel(

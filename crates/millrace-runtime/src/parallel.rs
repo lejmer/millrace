@@ -5,6 +5,7 @@ use millrace_backend::{BatchInputs, BatchOutputs, Destination, EvalError, Kernel
 use rayon::prelude::*;
 
 use std::num::NonZeroUsize;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Order {
@@ -14,13 +15,54 @@ pub enum Order {
 
 pub struct Compute {
     pool: rayon::ThreadPool,
+    scratch_limit: usize,
+    reserved: AtomicUsize,
 }
 
 impl Compute {
     pub fn new(workers: NonZeroUsize) -> Result<Self, rayon::ThreadPoolBuildError> {
+        Self::with_scratch_limit(workers, usize::MAX)
+    }
+
+    /// Cap the combined additional kernel payload and partition views of
+    /// live teams. A simulation's base storage is accounted separately.
+    pub fn with_scratch_limit(workers: NonZeroUsize, bytes: usize) -> Result<Self, rayon::ThreadPoolBuildError> {
         let pool = rayon::ThreadPoolBuilder::new().num_threads(workers.get()).build()?;
 
-        Ok(Self { pool })
+        Ok(Self {
+            pool,
+            scratch_limit: bytes,
+            reserved: AtomicUsize::new(0),
+        })
+    }
+
+    pub fn reserved_bytes(&self) -> usize {
+        self.reserved.load(Ordering::Relaxed)
+    }
+
+    pub(super) fn reserve(&self, desired: usize, per_slot: usize, limit: usize) -> Reservation<'_> {
+        // Only the counter is shared. Rayon and exclusive run borrows
+        // synchronise the payload itself. Never block a nested pool job.
+        let mut used = self.reserved_bytes();
+
+        loop {
+            let available = (self.scratch_limit - used).min(limit);
+            let slots = desired.min(available / per_slot);
+
+            if slots < 2 || self.workers() == 1 {
+                return Reservation { pool: self, slots: 0, bytes: 0 };
+            }
+
+            let bytes = slots * per_slot;
+
+            match self
+                .reserved
+                .compare_exchange_weak(used, used + bytes, Ordering::Relaxed, Ordering::Relaxed)
+            {
+                Ok(_) => return Reservation { pool: self, slots, bytes },
+                Err(actual) => used = actual,
+            }
+        }
     }
 
     pub fn workers(&self) -> usize {
@@ -35,15 +77,39 @@ impl Compute {
     }
 }
 
+pub(super) struct Reservation<'a> {
+    pool: &'a Compute,
+    pub(super) slots: usize,
+    bytes: usize,
+}
+
+impl Drop for Reservation<'_> {
+    fn drop(&mut self) {
+        if self.bytes != 0 {
+            self.pool.reserved.fetch_sub(self.bytes, Ordering::Relaxed);
+        }
+    }
+}
+
 pub struct Team<'a, 'p> {
-    pub(super) pool: &'a Compute,
     pub(super) run: &'a mut Simulation<'p>,
     pub(super) workers: Vec<Box<dyn KernelWorker + 'p>>,
     pub(super) width: usize,
     pub(super) views: Vec<Spare>,
+    // Drop the permit after all charged storage.
+    pub(super) reservation: Reservation<'a>,
 }
 
 impl Team<'_, '_> {
+    pub fn reserved_bytes(&self) -> usize {
+        self.reservation.bytes
+    }
+
+    /// Number of independently schedulable partitions, or one for serial.
+    pub fn partitions(&self) -> usize {
+        self.workers.len().max(1)
+    }
+
     pub fn latest(&self) -> Option<&CommittedBatch> {
         self.run.latest()
     }
@@ -56,7 +122,7 @@ impl Team<'_, '_> {
         let workers = &mut self.workers;
         let views = &mut self.views;
         let width = self.width;
-        let pool = &self.pool;
+        let pool = self.reservation.pool;
 
         self.run.stage_parallel(selection, |batch, out| {
             let blocks = selection.lane_count().div_ceil(width);

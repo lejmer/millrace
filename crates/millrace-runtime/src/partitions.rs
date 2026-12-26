@@ -1,15 +1,20 @@
 //! Conservative barrier execution for independent studies and systems.
 //! Plans stay resident at both ends. Only causal cuts and typed edits cross
 //! the transport. Messages are for trusted workers on the same replay target.
+mod delta;
 mod wire;
+mod worker;
 
-use crate::dynamics::{Progress, Run};
-use millrace_backend::dynamics::Kernels;
+pub use worker::{Resident, execute};
+
+use crate::dynamics::Run;
+use delta::Delta;
 use millrace_diagnostics::dynamics::{Failure, Fault};
 use millrace_execution_ir::dynamics::DynamicPlan;
 use millrace_symbols::{dynamics::Realisation, network::Change};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use wire::{Request, Response};
 
@@ -32,11 +37,16 @@ pub enum Receipt {
 }
 
 #[derive(Serialize, Deserialize)]
-struct Cut {
+struct Cut<I = Vec<Vec<u8>>, E = BTreeSet<Dependency>> {
     tick: u64,
     epoch: u64,
-    images: Vec<Vec<u8>>,
-    edges: BTreeSet<Dependency>,
+    images: I,
+    edges: E,
+}
+
+enum Payload<'a> {
+    Full(&'a [u8]),
+    Patch(&'a Delta<'a>),
 }
 
 #[derive(Default)]
@@ -181,6 +191,16 @@ impl<'p> Coordinator<'p> {
     /// Resubmission after loss fences off the previous worker. An input
     /// change requires beginning another epoch, even at the same horizon.
     pub fn dispatch(&mut self, index: usize, changes: &[Change]) -> Result<Vec<u8>, Fault> {
+        self.request(index, changes, false)
+    }
+
+    /// The addressed Resident must still hold the previous accepted image.
+    /// On a miss, retry with dispatch and the same edits.
+    pub fn dispatch_cached(&mut self, index: usize, changes: &[Change]) -> Result<Vec<u8>, Fault> {
+        self.request(index, changes, true)
+    }
+
+    fn request(&mut self, index: usize, changes: &[Change], cached: bool) -> Result<Vec<u8>, Fault> {
         let round = self.round.as_mut().ok_or(Fault::Cancellation)?;
         let slot = round.slots.get_mut(index).ok_or(Fault::Missing)?;
 
@@ -198,15 +218,23 @@ impl<'p> Coordinator<'p> {
             return Err(Fault::Conflict);
         }
 
+        let image = &self.cut.images[index];
+
+        let (magic, image) = if cached {
+            (wire::REFERENCE, Run::checkpoint_id(image))
+        } else {
+            (wire::JOB, image.as_slice())
+        };
+
         let bytes = wire::encode(
-            wire::JOB,
+            magic,
             &Request {
                 index,
                 epoch: self.cut.epoch,
                 horizon: round.horizon,
                 attempt: slot.attempt + 1,
-                image: &self.cut.images[index],
-                changes: changes.to_vec(),
+                image,
+                changes,
             },
             self.limits.message_bytes,
         )?;
@@ -219,35 +247,59 @@ impl<'p> Coordinator<'p> {
     }
 
     pub fn receive(&mut self, bytes: &[u8]) -> Result<Receipt, Failure> {
-        let result: Response<'_> = wire::decode(wire::REPLY, bytes, self.limits.message_bytes)?;
+        if bytes.starts_with(wire::PATCH) {
+            let packet: Response<Delta<'_>> = wire::decode(wire::PATCH, bytes, self.limits.message_bytes)?;
 
+            self.accept(packet.index, packet.request, Payload::Patch(&packet.image))
+        } else {
+            let packet: Response<&[u8]> = wire::decode(wire::REPLY, bytes, self.limits.message_bytes)?;
+
+            self.accept(packet.index, packet.request, Payload::Full(packet.image))
+        }
+    }
+
+    fn accept(&mut self, index: usize, request: [u8; 32], payload: Payload<'_>) -> Result<Receipt, Failure> {
         let Some(round) = &mut self.round else {
             return Ok(Receipt::Stale);
         };
 
-        let slot = round.slots.get_mut(result.index).ok_or(Fault::Missing)?;
+        let slot = round.slots.get_mut(index).ok_or(Fault::Missing)?;
 
-        if slot.request != Some(result.request) {
+        if slot.request != Some(request) {
             return Ok(Receipt::Stale);
         }
 
-        if let Some(old) = &slot.result {
-            if old != result.image {
-                return Err(Fault::Conflict.into());
-            }
+        // Fence stale attempts and compare duplicates in place. Even a
+        // repeated multi-megabyte patch needs no third image allocation.
+        let base = &self.cut.images[index];
 
-            return Ok(Receipt::Duplicate);
+        if let Some(old) = &slot.result {
+            let same = match payload {
+                Payload::Full(bytes) => old == bytes,
+                Payload::Patch(delta) => delta.matches(base, old),
+            };
+
+            return if same {
+                Ok(Receipt::Duplicate)
+            } else {
+                Err(Fault::Conflict.into())
+            };
         }
+
+        let image = match payload {
+            Payload::Full(bytes) => Cow::Borrowed(bytes),
+            Payload::Patch(delta) => Cow::Owned(delta.expand(base, self.limits.cut_bytes - round.bytes)?),
+        };
 
         let total = round
             .bytes
-            .checked_add(result.image.len())
+            .checked_add(image.len())
             .filter(|&n| n <= self.limits.cut_bytes)
             .ok_or(Fault::Exhausted)?;
 
-        let (plan, driver) = self.studies[result.index];
+        let (plan, driver) = self.studies[index];
 
-        let mut restored = Run::restore(plan, result.image)?;
+        let mut restored = Run::restore(plan, &image)?;
 
         if restored.realisation() != driver {
             return Err(Fault::Revision.into());
@@ -257,7 +309,7 @@ impl<'p> Coordinator<'p> {
             return Err(Fault::InvalidTime.into());
         }
 
-        slot.result = Some(result.image.to_vec());
+        slot.result = Some(image.into_owned());
         round.bytes = total;
 
         Ok(Receipt::Accepted)
@@ -266,6 +318,48 @@ impl<'p> Coordinator<'p> {
     /// The dependency owner certifies that all inbound influences through
     /// this tick are known. Withhold the cut if any predecessor lags.
     pub fn publish(&mut self, safe_through: u64) -> Result<(), Fault> {
+        self.ready(safe_through)?;
+        self.commit();
+
+        Ok(())
+    }
+
+    /// Supply the exact candidate checkpoint to a trusted durable store.
+    /// On error the same round is still ready for retry. The store must
+    /// replace its cut atomically and acknowledge only after durability.
+    pub fn publish_with(
+        &mut self,
+        safe_through: u64,
+        persist: impl FnOnce(&[u8]) -> Result<(), Fault>,
+    ) -> Result<(), Fault> {
+        let round = self.ready(safe_through)?;
+
+        // Serialize the same field order and sequences as Cut. Borrow all
+        // image payloads, avoiding an extra copy of the largest data.
+        let images: Vec<_> = round.slots.iter().map(|s| s.result.as_deref().unwrap()).collect();
+
+        let edges: Vec<_> = self
+            .cut
+            .edges
+            .range(Dependency { tick: round.horizon, producer: 0, consumer: 0 }..)
+            .collect();
+
+        let candidate = Cut {
+            tick: round.horizon,
+            epoch: self.cut.epoch,
+            images,
+            edges,
+        };
+
+        let bytes = wire::encode(wire::CUT, &candidate, wire::capacity(self.limits))?;
+
+        persist(&bytes)?;
+        self.commit();
+
+        Ok(())
+    }
+
+    fn ready(&self, safe_through: u64) -> Result<&Round, Fault> {
         let round = self.round.as_ref().ok_or(Fault::Cancellation)?;
 
         if round.horizon > safe_through {
@@ -276,6 +370,10 @@ impl<'p> Coordinator<'p> {
             return Err(Fault::Unresolved);
         }
 
+        Ok(round)
+    }
+
+    fn commit(&mut self) {
         let round = self.round.take().unwrap();
 
         for (dst, s) in self.cut.images.iter_mut().zip(round.slots) {
@@ -287,8 +385,6 @@ impl<'p> Coordinator<'p> {
         while self.cut.edges.first().is_some_and(|e| e.tick < round.horizon) {
             self.cut.edges.pop_first();
         }
-
-        Ok(())
     }
 
     /// Save a consistent cut even during speculation. Recovery discards
@@ -340,67 +436,4 @@ impl<'p> Coordinator<'p> {
             round: None,
         })
     }
-}
-
-/// A worker process may keep its own compatible prepared kernels. Driver
-/// addresses, work limits and publication remain with the runtime.
-pub fn execute(
-    plan: &DynamicPlan,
-    kernels: &mut impl Kernels,
-    limits: Limits,
-    bytes: &[u8],
-    cancelled: impl Fn() -> bool,
-) -> Result<Vec<u8>, Failure> {
-    let request: Request<'_> = wire::decode(wire::JOB, bytes, limits.message_bytes)?;
-
-    if request.index >= limits.partitions || request.attempt > limits.attempts || request.image.len() > limits.cut_bytes
-    {
-        return Err(Fault::Exhausted.into());
-    }
-
-    if cancelled() {
-        return Err(Fault::Cancellation.into());
-    }
-
-    let mut r = Run::restore(plan, request.image)?;
-
-    if request.horizon <= r.tick() {
-        return Err(Fault::Late.into());
-    }
-
-    if !request.changes.is_empty() {
-        r.edit(r.sequence(), &request.changes)?;
-    }
-
-    for _ in 0..limits.steps.min(plan.work_limit) {
-        if cancelled() {
-            return Err(Fault::Cancellation.into());
-        }
-
-        let progress = r.try_step(request.horizon, kernels, |_| {
-            if cancelled() {
-                Err(Fault::Cancellation)
-            } else {
-                Ok(())
-            }
-        })?;
-
-        if progress == Progress::Complete {
-            break;
-        }
-    }
-
-    if !r.complete_through(request.horizon) {
-        return Err(Fault::Exhausted.into());
-    }
-
-    let image = r.checkpoint_bounded(limits.cut_bytes.min(limits.message_bytes))?;
-
-    let result = Response {
-        request: Sha256::digest(bytes).into(),
-        index: request.index,
-        image: &image,
-    };
-
-    Ok(wire::encode(wire::REPLY, &result, limits.message_bytes)?)
 }

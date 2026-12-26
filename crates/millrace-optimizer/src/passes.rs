@@ -59,28 +59,75 @@ impl Revision<'_> {
     }
 }
 
-/// A single pinned revision. Equal plans may reuse it even after unrelated
-/// source edits. A miss drops the previous entry before allocating a new one.
+/// One pinned revision plus local facts indexed by original step. Reuse
+/// requires identical definitions and unchanged transitive dependencies.
 #[derive(Default)]
-pub struct Cache<'a>(Option<(Through, Revision<'a>)>);
+pub struct Cache<'a> {
+    current: Option<(Through, Revision<'a>)>,
+    facts: Facts,
+}
+
+#[derive(Default)]
+struct Facts {
+    constants: Vec<Option<V>>,
+    reused: usize,
+}
 
 impl<'a> Cache<'a> {
+    /// Number of constant analyses skipped on the last successful lookup.
+    pub fn reused_steps(&self) -> usize {
+        self.facts.reused
+    }
+
+    pub fn retained_bytes(&self) -> usize {
+        self.facts.constants.capacity() * size_of::<Option<V>>()
+            + self.current.as_ref().map_or(0, |(_, rev)| rev.retained_bytes())
+    }
+
     pub fn get(&mut self, plan: &'a ExecutionPlan, through: Through, entries: usize) -> Option<&Revision<'a>> {
         if !fits(plan, entries) {
             return None;
         }
 
-        if !self
-            .0
+        if self
+            .current
             .as_ref()
             .is_some_and(|(level, r)| *level == through && (std::ptr::eq(plan, r.original) || plan == r.original))
         {
-            self.0 = None;
-            self.0 = Some((through, optimize(plan, through, entries)?));
+            self.facts.reused = plan.steps().len();
+        } else {
+            // Release the old executable before rebuilding. Facts only describe
+            // the original DAG and are independent of pass level and liveness.
+            let previous = self.current.take().map(|(_, r)| r.original);
+
+            self.facts.reused = 0;
+
+            let rev = rewrite(plan, through, previous, &mut self.facts)?;
+
+            self.current = Some((through, rev));
         }
 
-        self.0.as_ref().map(|(_, r)| r)
+        self.current.as_ref().map(|(_, r)| r)
     }
+}
+
+fn unchanged(old: &ExecutionPlan, new: &ExecutionPlan, clean: &[bool], step: PlanStep) -> bool {
+    if old.steps().get(clean.len()) != Some(&step) {
+        return false;
+    }
+
+    let mut same = true;
+
+    map(step.operation, |arg| {
+        same &= match arg {
+            Arg::Input(i) => old.inputs()[i.index()] == new.inputs()[i.index()],
+            Arg::Result(i) => clean[i.index()],
+        };
+
+        arg
+    });
+
+    same
 }
 
 fn fits(p: &ExecutionPlan, entries: usize) -> bool {
@@ -165,17 +212,36 @@ pub fn optimize(original: &ExecutionPlan, level: Through, entries: usize) -> Opt
         return None;
     }
 
+    rewrite(original, level, None, &mut Facts::default())
+}
+
+fn rewrite<'a>(
+    original: &'a ExecutionPlan,
+    level: Through,
+    previous: Option<&ExecutionPlan>,
+    facts: &mut Facts,
+) -> Option<Revision<'a>> {
     millrace_type_checker::check_scalar_steps(original).ok()?;
 
     let n = original.steps().len();
     let mut ids = Vec::with_capacity(n);
     let mut steps = Vec::<PlanStep>::with_capacity(n);
-    let mut constants = Vec::with_capacity(n);
+
+    let Facts { constants, reused } = facts;
+
+    constants.resize(n, None);
+    constants.shrink_to_fit();
+
+    let mut clean = if previous.is_some() {
+        Vec::with_capacity(n)
+    } else {
+        Vec::new()
+    };
+
+    let mut uniform = Vec::with_capacity(n);
     let mut table = HashMap::new();
 
-    for &step in original.steps() {
-        let mut operation = map(step.operation, |a| remap(a, &ids));
-
+    for (i, &step) in original.steps().iter().enumerate() {
         let read = |a| match a {
             Arg::Input(i) => {
                 let binding = original.inputs()[i.index()].binding;
@@ -191,14 +257,32 @@ pub fn optimize(original: &ExecutionPlan, level: Through, entries: usize) -> Opt
             Arg::Result(i) => constants[i.index()],
         };
 
-        if let Some(Arg::Result(id)) = identity(operation, read, level)
+        // Only earlier slots can be read. Overwrite this slot in place
+        // after checking the original operands, before any interning.
+        if let Some(old) = previous {
+            clean.push(unchanged(old, original, &clean, step));
+        }
+
+        let alias = identity(step.operation, read, level);
+
+        let fixed = if clean.get(i) == Some(&true) {
+            *reused += 1;
+
+            constants[i]
+        } else {
+            value(step.operation, read).and_then(|v| normalise(v, step.ty).ok())
+        };
+
+        constants[i] = fixed;
+
+        if let Some(Arg::Result(id)) = alias.map(|a| remap(a, &ids))
             && steps[id.index()].ty == step.ty
         {
             ids.push(id);
             continue;
         }
 
-        let fixed = value(operation, read).and_then(|v| normalise(v, step.ty).ok());
+        let mut operation = map(step.operation, |a| remap(a, &ids));
 
         if let ValueType::Quantity(q) = step.ty
             && let Some(v) = fixed
@@ -234,7 +318,7 @@ pub fn optimize(original: &ExecutionPlan, level: Through, entries: usize) -> Opt
         }
 
         ids.push(id);
-        constants.push(fixed);
+        uniform.push(fixed.is_some());
         steps.push(PlanStep { operation, ..step });
     }
 
@@ -278,7 +362,7 @@ pub fn optimize(original: &ExecutionPlan, level: Through, entries: usize) -> Opt
     }
 
     let mut compact = vec![Id(0); steps.len()];
-    let mut uniform = Vec::new();
+    let mut retained = 0;
     let mut pos = 0;
 
     steps.retain_mut(|step| {
@@ -290,12 +374,15 @@ pub fn optimize(original: &ExecutionPlan, level: Through, entries: usize) -> Opt
             return false;
         }
 
-        compact[i] = Id(uniform.len());
+        compact[i] = Id(retained);
         step.operation = map(step.operation, |a| remap(a, &compact));
-        uniform.push(constants[i].is_some());
+        uniform[retained] = uniform[i];
+        retained += 1;
 
         true
     });
+
+    uniform.truncate(retained);
 
     for out in &mut outputs {
         out.step = compact[out.step.index()]

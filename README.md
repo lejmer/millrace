@@ -145,8 +145,10 @@ The first example compares the fund decisions across the portable VM,
 linked Rust kernels, optimised plans and parallel workers. The second
 starts separate worker processes, checkpoints two stochastic replicas
 and checks their settlement against serial execution. See the
-[execution guide](docs/design/scaling.md) for the trust and replay
-requirements and the [release measurements](docs/benchmarks/m9.md).
+[execution guide](docs/design/scaling.md) for shared memory limits,
+uneven workloads, resident workers and durable publication. The
+[release measurements](docs/benchmarks/m9.md) and [review follow-up](docs/benchmarks/m9-followup.md)
+compare throughput, memory use and transfer size.
 
 ## Documentation
 

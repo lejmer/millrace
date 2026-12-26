@@ -4,24 +4,26 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 pub(super) const JOB: &[u8; 8] = b"MRJOB001";
+pub(super) const REFERENCE: &[u8; 8] = b"MRREF001";
+pub(super) const PATCH: &[u8; 8] = b"MRDIF001";
 pub(super) const REPLY: &[u8; 8] = b"MRACK001";
 pub(super) const CUT: &[u8; 8] = b"MRCUT001";
 
 #[derive(Serialize, Deserialize)]
-pub(super) struct Request<'a> {
+pub(super) struct Request<'a, T = Vec<Change>> {
     pub index: usize,
     pub epoch: u64,
     pub horizon: u64,
     pub attempt: u32,
     pub image: &'a [u8],
-    pub changes: Vec<Change>,
+    pub changes: T,
 }
 
 #[derive(Serialize, Deserialize)]
-pub(super) struct Response<'a> {
+pub(super) struct Response<T> {
     pub index: usize,
     pub request: [u8; 32],
-    pub image: &'a [u8],
+    pub image: T,
 }
 
 pub(super) fn capacity(limits: Limits) -> usize {
