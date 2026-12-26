@@ -70,6 +70,8 @@ pub struct Score {
     pub family: usize,
     pub gain: f64,
     pub radius: Option<f64>,
+    pub effective_sample_size: Option<f64>,
+    pub independent_blocks: Option<Vec<u64>>,
     pub split: u64,
     pub as_of: u64,
     pub missing: Missing,
@@ -141,6 +143,34 @@ impl Dataset {
     /// before the split. Deltas are bounded in [-1,1]. Assume independent
     /// holdout decisions. Repeated looks must count in the declared family.
     pub fn evaluate(&self, rule: Threshold, domain: &[i64], family: usize, alpha: f64) -> Result<Score, Failure> {
+        self.evaluate_with_blocks(rule, domain, family, alpha, None)
+    }
+
+    /// The caller predeclares independent groups by their first decision.
+    /// Dependence within each group may be arbitrary. Do not select block
+    /// boundaries using the losses. Require a complete holdout in this mode.
+    pub fn evaluate_with_blocks(
+        &self,
+        rule: Threshold,
+        domain: &[i64],
+        family: usize,
+        alpha: f64,
+        blocks: Option<&[u64]>,
+    ) -> Result<Score, Failure> {
+        if let Some(starts) = blocks {
+            let first = self.decisions.partition_point(|&t| t < self.split);
+
+            if self.independent_holdout
+                || self.missing != Missing::Reject
+                || starts.is_empty()
+                || starts.first() != self.decisions.get(first)
+                || starts.windows(2).any(|p| p[0] >= p[1])
+                || starts.iter().any(|t| self.decisions.binary_search(t).is_err())
+            {
+                return Err(Failure::Dependence);
+            }
+        }
+
         if self.adapter != 1
             || self.split >= self.as_of
             || self.horizon == 0
@@ -240,7 +270,29 @@ impl Dataset {
         let null_misses = holdout.iter().filter(|j| j.observed != null_prediction).count();
         let n = holdout.len() as f64;
         let gain = (null_misses as f64 - misses as f64) / n;
-        let radius = (2. * ((family as f64).ln() - alpha.ln()) / n).sqrt();
+
+        // Each block contributes a bounded sum in [-size, size].
+        // Retain the per-decision estimand even with unequal group sizes.
+        let effective_sample_size = if let Some(starts) = blocks {
+            let mut begin = 0;
+            let mut squares = 0.;
+
+            for end in starts
+                .iter()
+                .skip(1)
+                .map(|t| holdout.partition_point(|j| j.decision < *t))
+                .chain([holdout.len()])
+            {
+                squares += ((end - begin) as f64).powi(2);
+                begin = end;
+            }
+
+            Some(n * n / squares)
+        } else {
+            self.independent_holdout.then_some(n)
+        };
+
+        let radius = effective_sample_size.map(|size| (2. * ((family as f64).ln() - alpha.ln()) / size).sqrt());
 
         Ok(Score {
             training: train.len(),
@@ -252,12 +304,14 @@ impl Dataset {
             null_misses,
             family,
             gain,
-            radius: self.independent_holdout.then_some(radius),
+            radius,
+            effective_sample_size,
+            independent_blocks: blocks.map(<[u64]>::to_vec),
             split: self.split,
             as_of: self.as_of,
             missing: self.missing,
             adapter: self.adapter,
-            beats_null: self.independent_holdout && gain > radius,
+            beats_null: radius.is_some_and(|r| gain > r),
             refuted: misses > 0,
         })
     }

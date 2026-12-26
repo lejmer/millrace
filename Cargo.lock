@@ -603,6 +603,7 @@ dependencies = [
  "millrace-symbols",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
 ]
 
@@ -664,6 +665,7 @@ dependencies = [
 name = "millrace-experiments"
 version = "0.1.0"
 dependencies = [
+ "bincode",
  "millrace-backend",
  "millrace-compilation",
  "millrace-core",
@@ -730,6 +732,7 @@ dependencies = [
  "millrace-type-checker",
  "millrace-vm",
  "serde",
+ "serde_json",
  "sha2",
  "stats_alloc",
 ]
@@ -738,6 +741,7 @@ dependencies = [
 name = "millrace-hypotheses"
 version = "0.1.0"
 dependencies = [
+ "bincode",
  "millrace-assumption-ir",
  "millrace-assumption-solver",
  "millrace-base",
@@ -750,6 +754,7 @@ dependencies = [
  "millrace-symbols",
  "millrace-type-checker",
  "serde",
+ "sha2",
 ]
 
 [[package]]

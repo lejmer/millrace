@@ -32,6 +32,8 @@ pub struct Job {
     pub alpha: f64,
     pub proxy: Option<Proxy>,
     pub dataset: Option<Dataset>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub independent_blocks: Option<Vec<u64>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -56,6 +58,8 @@ pub enum Status {
 
 #[derive(Debug, Serialize)]
 pub struct Report {
+    pub output_dependencies: Dependencies,
+    pub contract_dependencies: Dependencies,
     pub method: &'static str,
     pub fingerprint: String,
     pub engine: &'static str,
@@ -173,13 +177,57 @@ fn catalogue(w: &Workspace, m: &BoundModel, job: &mut Job, site: SourceSpan) -> 
     Register::build(entries).map_err(|e| Issue::source(site, E::Ambiguous, format!("{e:?}")))
 }
 
+/// Structural dependencies over the validated graph. Sharing a predicate
+/// does not by itself establish that its truth is necessary.
+#[derive(Debug, Default, Serialize)]
+pub struct Dependencies {
+    pub inputs: Vec<String>,
+    pub shared_predicates: Vec<String>,
+}
+
+fn dependencies(m: &BoundModel, roots: &[millrace::RootId], site: SourceSpan) -> Result<Dependencies, Issue> {
+    use millrace::OperandIr;
+
+    if roots.is_empty() {
+        return Ok(Dependencies::default());
+    }
+
+    let selection = validate_outputs(&m.ir, roots).map_err(|_| Issue::new(site, E::TypeMismatch))?;
+    let graph = selection.dependencies();
+
+    let inputs = m
+        .ports
+        .iter()
+        .filter(|(_, (id, _))| graph.input_index(*id).is_some())
+        .map(|(name, _)| name.clone())
+        .collect();
+
+    let shared_predicates = m
+        .premises
+        .iter()
+        .filter(|(_, p)| match p.test {
+            OperandIr::Expression(id) => graph.expression_index(id).is_some(),
+            OperandIr::Input(id) => graph.input_index(id).is_some(),
+        })
+        .map(|(name, _)| name.clone())
+        .collect();
+
+    Ok(Dependencies { inputs, shared_predicates })
+}
+
+struct Observations {
+    output: Dependencies,
+    contracts: Dependencies,
+    points: Vec<(i64, bool)>,
+}
+
 fn points(
     m: &BoundModel,
     job: &Job,
     registry: &Register,
     site: SourceSpan,
     backend: &dyn Backend,
-) -> Result<Vec<(i64, bool)>, Issue> {
+) -> Result<Observations, Issue> {
     let invalid = || Issue::new(site, E::TypeMismatch);
 
     let (port, ty) = m.ports.get(&job.input).ok_or_else(invalid)?;
@@ -192,16 +240,25 @@ fn points(
         return Err(Issue::new(site, E::Unsupported));
     }
 
-    let selection = validate_outputs(&m.ir, &[*root]).map_err(|_| invalid())?;
+    let output = dependencies(m, &[*root], site)?;
 
-    if selection.dependencies().input_index(*port).is_none() {
+    let checked: Vec<_> = m
+        .contracts
+        .iter()
+        .filter(|c| c.output.is_none_or(|o| o == *root))
+        .map(|c| c.test)
+        .collect();
+
+    let contracts = dependencies(m, &checked, site)?;
+
+    if output.inputs.binary_search(&job.input).is_err() {
         return Err(Issue::new(site, E::InvalidCall));
     }
 
     let mut fixed = BTreeMap::new();
 
     for (name, (id, ty)) in &m.ports {
-        if id == port {
+        if id == port || (output.inputs.binary_search(name).is_err() && contracts.inputs.binary_search(name).is_err()) {
             continue;
         }
 
@@ -233,7 +290,7 @@ fn points(
         values.push((x, v));
     }
 
-    Ok(values)
+    Ok(Observations { output, contracts, points: values })
 }
 
 impl Workspace {
@@ -253,7 +310,26 @@ impl Workspace {
         let model = self.model(module, &job.model, &|| false).unwrap().ok_or_else(bad)?;
         let m = model.as_ref().as_ref().map_err(Clone::clone)?;
 
-        catalogue(self, m, &mut job, site)
+        let registry = catalogue(self, m, &mut job, site)?;
+
+        // Reverse links are only needed when browsing the full catalogue.
+        let ports: BTreeMap<_, _> = m.ports.iter().map(|(name, (id, _))| (*id, name)).collect();
+        let mut reads = BTreeMap::<String, Vec<String>>::new();
+
+        for (name, &root) in &m.premise_roots {
+            let selected = validate_outputs(&m.ir, &[root]).map_err(|_| Issue::new(site, E::TypeMismatch))?;
+
+            for used in selected.dependencies().first_input_uses() {
+                if let Some(&port) = ports.get(&used.id) {
+                    reads
+                        .entry(port.clone())
+                        .or_default()
+                        .push(format!("code.{}.{name}", job.model));
+                }
+            }
+        }
+
+        Ok(registry.with_reads(reads))
     }
 
     pub fn research(
@@ -292,7 +368,7 @@ impl Workspace {
 
         let registry = catalogue(self, m, &mut job, site)?;
         let values = points(m, &job, &registry, site, backend)?;
-        let mut search = Discovery::new(values, job.domain.len() * 2 + job.hints.len()).map_err(|_| bad())?;
+        let mut search = Discovery::new(values.points, job.domain.len() * 2 + job.hints.len()).map_err(|_| bad())?;
 
         for &hint in job.hints.iter().take(job.budget) {
             search.hint(hint).map_err(|_| bad())?;
@@ -314,6 +390,21 @@ impl Workspace {
 
         let family = job.prior_trials.checked_add(ranked.len()).ok_or_else(bad)?;
 
+        let targets = [&values.output, &values.contracts].into_iter().flat_map(|d| {
+            d.inputs
+                .iter()
+                .filter(|n| **n != job.input)
+                .cloned()
+                .chain(d.shared_predicates.iter().map(|name| format!("code.{}.{name}", job.model)))
+        });
+
+        let assumptions = registry
+            .evidence(targets, job.context)
+            .map_err(|_| Issue::new(site, E::Missing))?
+            .into_iter()
+            .cloned()
+            .collect();
+
         let mut report = Report {
             method: "finite-int-threshold-v1",
             fingerprint: format!("{:x}", hash.finalize()),
@@ -322,9 +413,15 @@ impl Workspace {
             prior_trials: job.prior_trials,
             method_version: job.version,
             claim_scope: "mechanism_prediction_only",
-            score_method: "majority_train_paired_hoeffding_family_v1",
+            score_method: if job.independent_blocks.is_some() {
+                "majority_train_block_hoeffding_family_v1"
+            } else {
+                "majority_train_paired_hoeffding_family_v1"
+            },
             context: job.context,
-            assumptions: registry.search(job.context, "").cloned().collect(),
+            assumptions,
+            output_dependencies: values.output,
+            contract_dependencies: values.contracts,
             module: module.to_owned(),
             model: job.model.clone(),
             input: job.input.clone(),
@@ -375,7 +472,13 @@ impl Workspace {
             {
                 report.status = Status::RejectedData(Failure::Schema);
             } else {
-                report.status = match data.evaluate(rule, &job.domain, family, job.alpha) {
+                report.status = match data.evaluate_with_blocks(
+                    rule,
+                    &job.domain,
+                    family,
+                    job.alpha,
+                    job.independent_blocks.as_deref(),
+                ) {
                     Ok(score) => Status::Evaluated(score),
                     Err(e) => Status::RejectedData(e),
                 };

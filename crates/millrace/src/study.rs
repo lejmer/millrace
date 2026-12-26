@@ -20,6 +20,32 @@ pub enum Finding {
     Derived(Derivation),
     Supports(Vec<Proof>),
     PartialSupports(Vec<Proof>, Box<Search>),
+    Frontier(Box<SupportStudy>),
+}
+
+/// A prepared partition with compact witness locations. Case outputs
+/// are discarded immediately. Reconstruct only inputs requested for display.
+pub struct SupportStudy {
+    pub search: Search,
+    pub witnesses: Witnesses,
+}
+
+pub struct Witnesses {
+    cases: Cases,
+    ordinals: Vec<usize>,
+    axis: Vec<Q>,
+}
+
+impl Witnesses {
+    pub fn inputs(&self, row: usize) -> Option<Inputs> {
+        let mut inputs = self.cases.point(*self.ordinals.get(row)?);
+
+        if let Some(axis) = self.cases.interval {
+            inputs.insert(axis.id, Cell::Ratio(self.axis[row]));
+        }
+
+        Some(inputs)
+    }
 }
 
 /// Defines the strongest result the selected procedure may establish.
@@ -181,7 +207,34 @@ pub fn run_cancellable(
     budget: Budget,
     token: &dyn millrace_base::Cancellation,
 ) -> Result<Report, Issue> {
+    execute(model, study, backend, budget, token, false)
+}
+
+/// For support queries return a frontier instead of materialising the
+/// answers. The caller budgets branch visits when advancing the search.
+/// All other requests have the same semantics as `run_cancellable`.
+pub fn prepare_streaming(
+    model: &BoundModel,
+    study: &Study,
+    backend: &dyn Backend,
+    budget: Budget,
+    token: &dyn millrace_base::Cancellation,
+) -> Result<Report, Issue> {
+    execute(model, study, backend, budget, token, true)
+}
+
+fn execute(
+    model: &BoundModel,
+    study: &Study,
+    backend: &dyn Backend,
+    budget: Budget,
+    token: &dyn millrace_base::Cancellation,
+    stream: bool,
+) -> Result<Report, Issue> {
     let cases = Cases::build(study, budget.cases)?;
+    let compact = stream && study.request == Request::Supports;
+    let mut ordinals = vec![];
+    let mut axis_values = vec![];
 
     let capability = match study.request {
         Request::Derive(_) => Capability::GuardedThreshold,
@@ -205,9 +258,14 @@ pub fn run_cancellable(
     let open = |mut report: Report| {
         report.finding = Finding::Open;
 
-        report
-            .diagnostics
-            .push(Issue::new(study.site, E::Existing(Code::OpenThreshold)));
+        report.diagnostics.push(Issue::new(
+            study.site,
+            E::Existing(if study.request == Request::Supports {
+                Code::OpenSupportSearch
+            } else {
+                Code::OpenThreshold
+            }),
+        ));
 
         Ok(report)
     };
@@ -291,7 +349,7 @@ pub fn run_cancellable(
         };
 
         'point: for &q in points {
-            if token.cancelled() || report.cases.len() + report.excluded >= budget.cases {
+            if token.cancelled() || report.cases.len() + ordinals.len() + report.excluded >= budget.cases {
                 return open(report);
             }
 
@@ -335,12 +393,33 @@ pub fn run_cancellable(
                 labels.push(yes, |i| case.test(study.candidates[i].predicate))?;
             }
 
-            report.cases.push(case)
+            if compact {
+                ordinals.push(i);
+
+                if cases.interval.is_some() {
+                    axis_values.push(q);
+                }
+            } else {
+                report.cases.push(case)
+            }
         }
     }
 
+    drop(workers);
+    drop(run);
+    drop(stages);
+
     if !exhaustive {
         return open(report);
+    }
+
+    if !ordinals.is_empty() {
+        report.finding = Finding::Frontier(Box::new(SupportStudy {
+            search: Search::new(labels),
+            witnesses: Witnesses { cases, ordinals, axis: axis_values },
+        }));
+
+        return Ok(report);
     }
 
     if report.cases.is_empty() {
@@ -360,7 +439,7 @@ pub fn run_cancellable(
             } else {
                 report
                     .diagnostics
-                    .push(Issue::new(study.site, E::Existing(Code::OpenThreshold)));
+                    .push(Issue::new(study.site, E::Existing(Code::OpenSupportSearch)));
 
                 Finding::PartialSupports(proofs, Box::new(search))
             }

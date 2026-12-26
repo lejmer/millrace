@@ -10,6 +10,7 @@ workspace = true
 
 [dependencies]
 serde.workspace = true
+bincode.workspace = true
 millrace-stochastic.workspace = true
 millrace-backend.workspace = true
 millrace-compilation.workspace = true

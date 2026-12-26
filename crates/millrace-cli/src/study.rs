@@ -2,7 +2,7 @@
 use crate::{driver::Result, run::display};
 use millrace::{
     BoundModel, Cell, DerivationRule as Rule, InputId, OperandIr, Relation,
-    study::{Finding, Report, Study, Trial},
+    study::{Finding, Inputs, Report, Study},
 };
 use std::io::Write;
 
@@ -10,15 +10,15 @@ fn port(model: &BoundModel, i: InputId) -> &str {
     model.ports.iter().find(|(_, v)| v.0 == i).map_or("?", |(k, _)| k)
 }
 
-fn bindings(m: &BoundModel, trial: &Trial) -> String {
+fn bindings(m: &BoundModel, inputs: &Inputs) -> String {
     m.ports
         .iter()
-        .filter_map(|(name, (i, _))| trial.inputs.get(i).map(|v| format!("{name}={}", display(*v))))
+        .filter_map(|(name, (i, _))| inputs.get(i).map(|v| format!("{name}={}", display(*v))))
         .collect::<Vec<_>>()
         .join(" ")
 }
 
-fn values(m: &BoundModel, trial: &Trial) -> String {
+fn values(m: &BoundModel, trial: &millrace::study::Trial) -> String {
     m.outputs
         .iter()
         .filter_map(|(name, (i, _))| trial.outputs.get(i).map(|v| format!("{name}={}", display(*v))))
@@ -26,8 +26,8 @@ fn values(m: &BoundModel, trial: &Trial) -> String {
         .join(" ")
 }
 
-pub fn print(out: &mut impl Write, m: &BoundModel, s: &Study, r: &Report) -> Result<()> {
-    match &r.finding {
+pub fn print(out: &mut impl Write, m: &BoundModel, s: &Study, r: &mut Report, budget: usize) -> Result<()> {
+    match &mut r.finding {
         Finding::Empty => writeln!(out, "No eligible cases")?,
         Finding::Open => writeln!(out, "Open obligation")?,
         Finding::Entailed => writeln!(out, "Entailed over {} eligible cases", r.cases.len())?,
@@ -41,14 +41,14 @@ pub fn print(out: &mut impl Write, m: &BoundModel, s: &Study, r: &Report) -> Res
                 ("treatment", c.treatment.as_ref()),
             ] {
                 if let Some(t) = t {
-                    writeln!(out, "{arm}  {}  {}", bindings(m, t), values(m, t))?
+                    writeln!(out, "{arm}  {}  {}", bindings(m, &t.inputs), values(m, t))?
                 }
             }
         }
         Finding::Records => {
             for (i, c) in r.cases.iter().enumerate() {
                 if r.cases.len() > 1 {
-                    writeln!(out, "Case {i}  {}", bindings(m, &c.baseline))?
+                    writeln!(out, "Case {i}  {}", bindings(m, &c.baseline.inputs))?
                 }
 
                 for (name, read, site) in &s.records {
@@ -76,37 +76,49 @@ pub fn print(out: &mut impl Write, m: &BoundModel, s: &Study, r: &Report) -> Res
                 }
             }
         }
-        Finding::Supports(proofs) | Finding::PartialSupports(proofs, _) => {
-            if matches!(r.finding, Finding::PartialSupports(..)) {
-                writeln!(out, "Incomplete search")?;
-            }
+        Finding::Frontier(frontier) => {
+            let mut count = 0;
 
-            writeln!(out, "On successful evaluation, {} minimal supports", proofs.len())?;
+            frontier.search.try_advance(budget, &|| false, |proof| -> Result<()> {
+                write!(out, "{{")?;
 
-            for proof in proofs {
-                let names = s
-                    .candidates
-                    .iter()
-                    .enumerate()
-                    .filter(|(i, _)| proof.removals.binary_search_by_key(i, |v| v.0).is_ok())
-                    .map(|(_, c)| c.name.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ");
+                for (pos, &(i, _)) in proof.removals.iter().enumerate() {
+                    if pos != 0 {
+                        write!(out, ", ")?;
+                    }
 
-                writeln!(out, "{{{names}}}")?;
+                    write!(out, "{}", s.candidates[i].name)?;
+                }
+
+                writeln!(out, "}}")?;
 
                 if s.explain {
-                    for (i, j) in &proof.removals {
-                        writeln!(
-                            out,
-                            "  remove {}  {}",
-                            s.candidates[*i].name,
-                            bindings(m, &r.cases[*j].baseline)
-                        )?
+                    for (i, j) in proof.removals {
+                        let inputs = frontier
+                            .witnesses
+                            .inputs(j)
+                            .expect("search witness must identify an eligible case");
+
+                        writeln!(out, "  remove {}  {}", s.candidates[i].name, bindings(m, &inputs))?;
                     }
                 }
+
+                count += 1;
+
+                Ok(())
+            })?;
+
+            if !frontier.search.complete() {
+                writeln!(out, "Incomplete search")?;
+                use millrace_diagnostics::{DiagnosticCode, Issue, IssueKind};
+
+                r.diagnostics
+                    .push(Issue::new(s.site, IssueKind::Existing(DiagnosticCode::OpenSupportSearch)));
             }
+
+            writeln!(out, "On successful evaluation, {count} minimal supports")?;
         }
+        Finding::Supports(_) | Finding::PartialSupports(..) => unreachable!("CLI prepares streaming support queries"),
         Finding::Derived(d) => {
             writeln!(out, "Conditional on successful evaluation and active contracts")?;
 

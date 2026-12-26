@@ -77,6 +77,11 @@ establish an improvement under the declared search correction.
 The [research guide](docs/design/research.md) explains how to replay the
 failure, change the information cutoff and interpret the JSON evidence.
 
+For long support queries, `study --branches` bounds visits and
+`--save` and `--resume` carry the frontier across processes. See
+[streaming a support search](docs/design/research.md#streaming-and-restarting-a-support-search)
+and [grouped holdouts](docs/design/research.md#dependence-within-independent-groups).
+
 ## Follow the fund's order
 
 Run the same model with a 0.5% shock, a one-share lot and a resting

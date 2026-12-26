@@ -10,12 +10,12 @@ pub use millrace_model_ir::interventions::{Arm, Edit, Target};
 use millrace_runtime::dynamics::Run;
 use millrace_stochastic::CustomLaw;
 use millrace_symbols::dynamics::Payload;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 struct Path {
     initial: Arc<DynamicPlan>,
-    switches: Vec<(u64, DynamicPlan)>,
+    switches: Vec<(u64, Arc<DynamicPlan>)>,
 }
 
 pub struct Prepared {
@@ -23,6 +23,7 @@ pub struct Prepared {
     variants: Vec<(Arm, Path)>,
     ticks: Vec<u64>,
     measures: Vec<Measure>,
+    distinct_plans: usize,
 }
 
 fn exists(s: &ScenarioIr, t: Target) -> bool {
@@ -34,24 +35,82 @@ fn exists(s: &ScenarioIr, t: Target) -> bool {
     }
 }
 
-fn prepare_arm(mut s: ScenarioIr, arm: &Arm, ticks: &[u64], baseline: &Arc<DynamicPlan>) -> Result<Path, Failure> {
+// A pool lives for one compilation of one scenario. The key contains
+// exactly the edits currently in force, independent of arm name or tick.
+// Retain full bytes for equality, then drop keys before evaluation.
+struct Pool<'a> {
+    base: &'a ScenarioIr,
+    entries: BTreeMap<Vec<u8>, Arc<DynamicPlan>>,
+    limit: usize,
+}
+
+impl Pool<'_> {
+    fn plan(
+        &mut self,
+        group: Option<u64>,
+        fixed: &BTreeMap<Target, &Edit>,
+        responses: &BTreeMap<u32, &millrace_expression_ir::network::Response>,
+    ) -> Result<Arc<DynamicPlan>, Failure> {
+        let key = bincode::serialize(&(group, fixed, responses)).map_err(|_| Fault::Revision)?;
+
+        if let Some(plan) = self.entries.get(&key) {
+            return Ok(Arc::clone(plan));
+        }
+
+        if self.entries.len() >= self.limit {
+            return Err(Fault::Exhausted.into());
+        }
+
+        let mut s = self.base.clone();
+
+        if let Some(group) = group {
+            s.realisation.group = group;
+        }
+
+        for &edit in fixed.values() {
+            match *edit {
+                Edit::Deadline { event, occurred, at } => {
+                    let e = s.events.iter_mut().find(|e| e.id == event).unwrap();
+
+                    e.at = at;
+                    e.occurred = occurred;
+                }
+                Edit::Input { event, value } => {
+                    s.events.iter_mut().find(|e| e.id == event).unwrap().fields = Payload::Scalar(value)
+                }
+                Edit::Fee { venue, per_lot } => s.market.venues[venue as usize].fee_per_lot = per_lot,
+                Edit::Respond { .. } => unreachable!(),
+            }
+        }
+
+        for (&i, &response) in responses {
+            s.network.as_mut().unwrap().responses[i as usize] = response.clone();
+        }
+
+        let plan = Arc::new(compile_scenario(s)?);
+
+        self.entries.insert(key, Arc::clone(&plan));
+
+        Ok(plan)
+    }
+}
+
+fn prepare_arm(pool: &mut Pool<'_>, arm: &Arm, ticks: &[u64]) -> Result<Path, Failure> {
+    let s = pool.base;
     let held: BTreeSet<_> = arm.holds.iter().copied().collect();
 
-    if held.len() != arm.holds.len() || held.iter().any(|&t| !exists(&s, t)) {
+    if held.len() != arm.holds.len() || held.iter().any(|&t| !exists(s, t)) {
         return Err(Fault::Conflict.into());
     }
 
-    if let Some(group) = arm.independent_group {
-        s.realisation.group = group;
-    }
-
+    let mut fixed = BTreeMap::new();
     let mut changes = BTreeSet::new();
     let mut policies = vec![];
 
     for edit in &arm.edits {
         let t = edit.target();
 
-        if held.contains(&t) || !exists(&s, t) {
+        if held.contains(&t) || !exists(s, t) {
             return Err(Fault::Conflict.into());
         }
 
@@ -59,24 +118,14 @@ fn prepare_arm(mut s: ScenarioIr, arm: &Arm, ticks: &[u64], baseline: &Arc<Dynam
             return Err(Fault::Duplicate.into());
         }
 
-        match *edit {
-            Edit::Deadline { event, occurred, at } => {
-                let e = s.events.iter_mut().find(|e| e.id == event).unwrap();
+        if let Edit::Respond { after, policy, response } = edit {
+            if ticks.binary_search(after).is_err() || Some(after) == ticks.last() {
+                return Err(Fault::InvalidTime.into());
+            }
 
-                e.at = at;
-                e.occurred = occurred;
-            }
-            Edit::Input { event, value } => {
-                s.events.iter_mut().find(|e| e.id == event).unwrap().fields = Payload::Scalar(value)
-            }
-            Edit::Fee { venue, per_lot } => s.market.venues[venue as usize].fee_per_lot = per_lot,
-            Edit::Respond { after, policy, ref response } => {
-                if ticks.binary_search(&after).is_err() || Some(&after) == ticks.last() {
-                    return Err(Fault::InvalidTime.into());
-                }
-
-                policies.push((after, policy, response));
-            }
+            policies.push((*after, *policy, response));
+        } else {
+            fixed.insert(t, edit);
         }
     }
 
@@ -96,24 +145,17 @@ fn prepare_arm(mut s: ScenarioIr, arm: &Arm, ticks: &[u64], baseline: &Arc<Dynam
 
     let mut switches = vec![];
 
-    let unchanged = arm.independent_group.is_none() && arm.edits.len() == policies.len();
-
-    let initial = if unchanged {
-        Arc::clone(baseline)
-    } else if policies.is_empty() {
-        return Ok(Path { initial: Arc::new(compile_scenario(s)?), switches });
-    } else {
-        Arc::new(compile_scenario(s.clone())?)
-    };
+    let mut responses = BTreeMap::new();
+    let initial = pool.plan(arm.independent_group, &fixed, &responses)?;
 
     for group in policies.chunk_by(|x, y| x.0 == y.0) {
-        for &(_, i, r) in group {
-            s.network.as_mut().unwrap().responses[i as usize] = r.clone();
+        for &(_, i, response) in group {
+            responses.insert(i, response);
         }
 
-        let next = compile_scenario(s.clone())?;
+        let next = pool.plan(arm.independent_group, &fixed, &responses)?;
 
-        if next.digest == switches.last().map_or(initial.digest, |p: &(u64, DynamicPlan)| p.1.digest) {
+        if next.digest == switches.last().map_or(initial.digest, |p: &(u64, Arc<DynamicPlan>)| p.1.digest) {
             return Err(Fault::Revision.into());
         }
 
@@ -123,9 +165,19 @@ fn prepare_arm(mut s: ScenarioIr, arm: &Arm, ticks: &[u64], baseline: &Arc<Dynam
     Ok(Path { initial, switches })
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MeasureDifference {
+    pub tick: u64,
+    pub index: usize,
+    pub baseline: i128,
+    pub treatment: i128,
+}
+
 pub struct Comparison<'a> {
     pub declaration: &'a Arm,
     pub first: Option<Divergence>,
+    pub traced: bool,
+    pub first_measure: Option<MeasureDifference>,
     pub reused_through: Option<u64>,
     pub baseline: &'a [i128],
     pub treatment: &'a [i128],
@@ -135,6 +187,28 @@ pub struct Comparison<'a> {
 
 impl Prepared {
     pub fn compile(s: ScenarioIr, arms: Vec<Arm>, ticks: Vec<u64>, measures: Vec<Measure>) -> Result<Self, Failure> {
+        let result = Self::compile_bounded(s, arms, ticks, measures, usize::MAX)?;
+
+        if !result.baseline.initial.trace {
+            return Err(Fault::Access.into());
+        }
+
+        Ok(result)
+    }
+
+    pub fn distinct_plans(&self) -> usize {
+        self.distinct_plans
+    }
+
+    /// The budget includes the baseline and every distinct policy configuration.
+    /// Without tracing only sampled differences are available.
+    pub fn compile_bounded(
+        s: ScenarioIr,
+        arms: Vec<Arm>,
+        ticks: Vec<u64>,
+        measures: Vec<Measure>,
+        limit: usize,
+    ) -> Result<Self, Failure> {
         if ticks.is_empty()
             || ticks[0] < s.start
             || ticks.windows(2).any(|p| p[0] >= p[1])
@@ -147,7 +221,8 @@ impl Prepared {
             return Err(Fault::Missing.into());
         }
 
-        let initial = Arc::new(compile_scenario(s.clone())?);
+        let mut pool = Pool { base: &s, entries: BTreeMap::new(), limit };
+        let initial = pool.plan(None, &BTreeMap::new(), &BTreeMap::new())?;
         let mut variants = Vec::with_capacity(arms.len());
         let mut names = BTreeSet::new();
         let mut groups = BTreeSet::from([s.realisation.group]);
@@ -160,16 +235,17 @@ impl Prepared {
                 return Err(Fault::Duplicate.into());
             }
 
-            let path = prepare_arm(s.clone(), &arm, &ticks, &initial)?;
+            let path = prepare_arm(&mut pool, &arm, &ticks)?;
 
             variants.push((arm, path));
         }
 
-        if !initial.trace || measures.iter().any(|m| m.kind(&initial).is_none()) {
+        if measures.iter().any(|m| m.kind(&initial).is_none()) {
             return Err(Fault::Access.into());
         }
 
         Ok(Self {
+            distinct_plans: pool.entries.len(),
             baseline: Path { initial, switches: vec![] },
             variants,
             ticks,
@@ -264,7 +340,22 @@ impl Prepared {
                 } else {
                     cut
                 },
-                first: first_difference(&base, &run)?,
+                traced: self.baseline.initial.trace,
+                first: if self.baseline.initial.trace {
+                    first_difference(&base, &run)?
+                } else {
+                    None
+                },
+                first_measure: baseline
+                    .iter()
+                    .zip(&treatment)
+                    .position(|(a, b)| a != b)
+                    .map(|pos| MeasureDifference {
+                        tick: self.ticks[pos / self.measures.len()],
+                        index: pos % self.measures.len(),
+                        baseline: baseline[pos],
+                        treatment: treatment[pos],
+                    }),
                 baseline: &baseline,
                 treatment: &treatment,
                 baseline_run: &base,

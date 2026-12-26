@@ -1,6 +1,24 @@
 use super::{Command, Problem, Result, Workspace, backend, entry, load, paths, publish};
 use millrace_frontend::research::Job;
+use serde::Serialize;
+use sha2::{Digest, Sha256};
 use std::io::{self, Write};
+
+#[derive(Serialize)]
+struct Evidence {
+    executable_sha256: String,
+    #[serde(flatten)]
+    report: millrace_frontend::research::Report,
+}
+
+fn executable_digest() -> io::Result<String> {
+    let mut executable = std::fs::File::open(std::env::current_exe()?)?;
+    let mut digest = Sha256::new();
+
+    io::copy(&mut executable, &mut digest)?;
+
+    Ok(format!("{:x}", digest.finalize()))
+}
 
 pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write) -> Result<()> {
     let Command::Research { input, manifest, emit, assumptions } = cmd else {
@@ -26,11 +44,13 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write) -> 
 
     let report = w.research(&entry(w), job, &backend(), site)?;
 
+    let executable_sha256 = executable_digest()?;
+
     if let (Some(path), Some(source)) = (emit, report.source.as_ref()) {
         publish(&path, |f| f.write_all(source.as_bytes())).map_err(Problem::file(&path))?;
     }
 
-    serde_json::to_writer(&mut *out, &report).map_err(io::Error::other)?;
+    serde_json::to_writer(&mut *out, &Evidence { report, executable_sha256 }).map_err(io::Error::other)?;
     writeln!(out)?;
 
     Ok(())

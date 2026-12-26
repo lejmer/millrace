@@ -11,6 +11,8 @@ workspace = true
 [dependencies]
 millrace-assumption-solver.workspace = true
 serde.workspace = true
+sha2.workspace = true
+bincode.workspace = true
 millrace-base.workspace = true
 millrace-assumption-ir.workspace = true
 millrace-core.workspace = true

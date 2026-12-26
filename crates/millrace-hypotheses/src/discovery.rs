@@ -1,5 +1,7 @@
 //! Discrete threshold mechanisms from a selected input/output edge.
 //! Plan hints change exploration order only. Re-evaluate the exact partition.
+mod checkpoint;
+
 use millrace_base::Cancellation;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;

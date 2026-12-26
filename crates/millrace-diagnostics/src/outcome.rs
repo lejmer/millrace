@@ -24,6 +24,8 @@ pub enum DiagnosticCode {
     NoDependencyPath,
     CancelledDependency,
     OpenThreshold,
+    OpenSupportSearch,
+    InvalidSupportCursor,
 }
 
 impl DiagnosticCode {
@@ -45,6 +47,8 @@ impl DiagnosticCode {
             Self::NoDependencyPath => "MR-W001",
             Self::CancelledDependency => "MR-W002",
             Self::OpenThreshold => "MR-O001",
+            Self::OpenSupportSearch => "MR-O002",
+            Self::InvalidSupportCursor => "MR-C009",
         }
     }
 
@@ -62,7 +66,8 @@ impl DiagnosticCode {
                 DiagnosticOutcome::RuntimeError
             }
             Self::NoDependencyPath | Self::CancelledDependency => DiagnosticOutcome::Warning,
-            Self::OpenThreshold => DiagnosticOutcome::OpenObligation,
+            Self::OpenThreshold | Self::OpenSupportSearch => DiagnosticOutcome::OpenObligation,
+            Self::InvalidSupportCursor => DiagnosticOutcome::CompileTimeError,
         }
     }
 }

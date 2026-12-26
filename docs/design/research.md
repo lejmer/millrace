@@ -51,7 +51,17 @@ fails with both origins. Rebuild the index on a new revision and retain
 old source snapshots for historical code.
 
 Use `--assumptions desk.reserve` for a substring search. The Rust API
-also exposes consumers of a declared dependency. Descriptions, evidence,
+also exposes consumers of a declared dependency. The full catalogue
+links input targets to code premises from their validated expressions.
+A consumer lookup resolves both endpoints for the supplied context.
+The run report separates structural reads for `output_dependencies`
+and `contract_dependencies`. Its `assumptions` retain their selected
+bindings, shared predicates and transitive declared dependencies.
+A superseded or invisible required ID blocks the job. A dormant input
+can remain unbound. Sharing an operand is weaker than proving a premise
+necessary. Use the support search for the latter.
+
+Descriptions, evidence,
 calibration references and alternatives document a choice. They cannot
 establish its truth. This local API trusts the job author to supply the
 observer, historical data and permissions. Do not serve raw jobs or
@@ -85,6 +95,58 @@ the partition. An interval sampled only for counterexamples stays open
 if none is found. A proved partition or exact finite enumeration has a
 different capability. No finite proof implies a result off its domain.
 
+### Streaming and restarting a support search
+
+```sh
+target/release/millrace study docs/language/examples/rebalancing.mr SufficientConditions --branches 1 --save target/lot.cursor
+target/release/millrace study docs/language/examples/rebalancing.mr SufficientConditions --resume target/lot.cursor
+```
+
+Use a fresh save path. The CLI writes proofs as they are found and
+reports the count **for the current slice** at the end. Retain the output
+of each successful slice. The cursor does not include earlier answers.
+A saved frontier binds to the study name, ordered source bytes and
+ordered truth partition. The next process rebuilds the partition and
+checks the cursor before emitting any proof. Changing even a comment
+requires a fresh search. Save and resume apply to support queries only. An unfinished slice
+reports `MR-O002`. A stale or damaged cursor reports `MR-C009`.
+
+`study::prepare_streaming` returns a `Frontier` for eligible support
+queries. Keep the case axes and row ordinals, plus one rational coordinate
+per row for interval partitions. Reconstruct witness inputs on demand.
+`try_advance` stops at a failed sink write and retries the same proof
+on the next call. The sink owns atomic publication of each proof.
+`study::run` remains available for callers that require full case records.
+
+Use `Search::checkpoint` or `Discovery::checkpoint` between slices.
+Pass the same caller revision and immutable inputs to `restore`. Pin
+the study, ordered candidate identities and semantic revision in this
+key. Support restoration reconstructs masks from the active stack.
+Discovery restoration rebuilds scores from the supplied model points
+and interleaved hints. Cursors are local, versioned data for trusted
+writers only. A matching checksum detects corruption but cannot
+authenticate who supplied the file.
+
+### Several varying inputs
+
+The Rust [grid API](../../crates/millrace-hypotheses/src/grid.rs)
+constructs both directions of every nontrivial cut on each integer
+axis. Each axis names a port, its compiler type and sorted distinct
+storage-unit values. Singleton levels hold an input fixed. `Grid::new`
+bounds both row count and total predicate evaluations before materialising
+the partition. `discover_grid` checks type compatibility, prepares the
+Boolean output once and evaluates the Cartesian product through the VM.
+Cancellation during construction returns no partial partition.
+The resulting `Search` has its own branch budget.
+
+For funds and reserve both in {1, 2, 3}, `funds > reserve` has three
+deletion-minimal sufficient conjunctions. The strongest, `funds >= 3`
+with `reserve < 2`, still needs both conditions. Deleting a condition
+differs from weakening it. The [test](../../crates/millrace-frontend/tests/feedback.rs)
+replays each proof, checks coverage at all nine points and rejects a
+mismatched currency dimension. These are simulation findings. The
+written empirical adapter still requires a single observable predictor.
+
 ## Sensitivity and interventions
 
 `sensitivity::differentiate` takes a validated selection, root, varying
@@ -114,8 +176,19 @@ drivers retain the realisation. Independent groups must be distinct.
 Policy-only arms sharing the initial plan reuse one checkpoint at the
 earliest switch. Other arms run from their own initial state.
 
-The callback borrows both complete traced runs, the declaration, first
-trace difference and tick-major measure arrays. Copy only evidence that
+Within one preparation, identical effective edit sets reuse the same
+compiled plan. The cache key includes the random group, fixed edits and
+current response bodies. Switch times and arm names stay on the path.
+`Prepared::compile_bounded` caps the number of distinct configurations
+including the baseline. Exceeding the cap fails before evaluation.
+`distinct_plans` reports the actual count.
+
+The callback borrows both runs, the declaration and tick-major measure
+arrays. `first_measure` identifies the earliest different selected value
+by tick and measure index. `compile` requires trace retention. With
+`compile_bounded` and tracing disabled, `traced` is false and `first`
+is unavailable. Equal samples say nothing about intermediate events.
+Copy only evidence that
 must outlive the callback. In the [deadline test](../../crates/millrace/tests/research/arms.rs),
 moving the bid earlier leaves six units at tick six with fixed policy,
 three with adaptation. Final cash is four and 307 respectively. A
@@ -146,7 +219,7 @@ slices. Each hint and each direction at a domain cut costs one budget
 step, including duplicates. A separate cap bounds unique retained proposals.
 Rank by error count, then cut and direction. Keep the first mismatch.
 Only complete exploration can select an exact nonconstant rule.
-The CLI restarts a job. Rust callers can keep the live search cursor.
+The research CLI restarts a job. Rust callers can persist the discovery cursor.
 
 The frontend appends a proxy model, bound scenario and two hypotheses,
 reparses and rebinds them, and checks the proxy against the selected
@@ -155,7 +228,10 @@ model. A conflicting generated name or replay failure blocks publication.
 `--emit` requires a fresh destination. `Incomplete`, `NoMatch` and
 `SimulationOnly` distinguish unfinished search, no eligible rule and
 absence of an observable test. The fingerprint covers the typed job and
-the ordered source IDs and texts. It is an input identifier, not a build ID.
+the ordered source IDs and texts. The CLI also streams its executable
+through SHA-256 once per research run and reports `executable_sha256`.
+Retain that binary or its reproducible build recipe. The digest identifies
+the artifact and gives no guarantee of equivalent platform behaviour.
 
 Adapter 1 expects a named population, vintage, predictor, outcome,
 integer unit, decision ticks, positive horizon, split and evaluation
@@ -180,3 +256,21 @@ independence. The family must cover all prior looks and be fixed without
 using holdout outcomes. Adaptive reuse needs fresh validation data.
 Exclusion can change the population. No result here establishes causal
 identification or tradability.
+
+### Dependence within independent groups
+
+When decisions within an independently sampled group may be dependent,
+set `dataset.independent_holdout` to false, use `missing: "Reject"`
+and provide `independent_blocks` on the job. Each entry is the first
+decision tick of a consecutive group. In the credit example `[10, 22]`
+declares two groups of six. Starts must increase, include the first
+holdout decision and refer to actual decisions. Keep nonoverlapping
+horizons. Specify boundaries before looking at outcomes. Grouping by
+time cannot establish that the groups are independent.
+
+Let group sizes be `m_i`. The paired loss sum for group i lies in
+`[-m_i, m_i]`. Applying Hoeffding to independent sums replaces n in
+the radius with `effective_sample_size = n² / sum(m_i²)`. The point
+estimate remains per decision. Six observations in each of two groups
+give an effective size of two. Unequal sizes can reduce it further.
+Use descriptive scores only when cross-group independence is uncertain.

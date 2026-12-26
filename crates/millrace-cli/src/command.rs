@@ -73,6 +73,15 @@ pub enum Command {
         /// Maximum derivation steps. Exhaustion leaves a proof open.
         #[arg(long, default_value = "1024")]
         steps: std::num::NonZeroUsize,
+        /// Branch visits per slice of a minimal support search.
+        #[arg(long)]
+        branches: Option<std::num::NonZeroUsize>,
+        /// Resume a trusted support frontier from the same sources.
+        #[arg(long)]
+        resume: Option<PathBuf>,
+        /// Save the support frontier to a new file.
+        #[arg(long)]
+        save: Option<PathBuf>,
     },
     /// Evaluate a constant or zero-argument function in storage units.
     Eval {

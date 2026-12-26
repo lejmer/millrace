@@ -1,4 +1,5 @@
 //! Complete finite partitions of guarded threshold questions.
+mod cursor;
 mod partition;
 mod predicate;
 mod search;
@@ -13,3 +14,5 @@ pub use sparse::{MinimalSearch, SupportBranch};
 pub mod supports;
 
 pub mod discovery;
+
+pub mod grid;

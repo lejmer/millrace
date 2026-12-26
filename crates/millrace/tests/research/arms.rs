@@ -148,3 +148,58 @@ fn shared_prefix_replays_once_and_late_switch_cannot_rewrite_an_order() {
 
     assert!(matches!(observed.as_slice(), [1..=2, 6]));
 }
+
+#[test]
+fn identical_policies_share_plans_and_sampled_comparisons_need_no_trace() {
+    let mut s = economy::economy(400, economy::detailed());
+
+    s.retention = millrace::dynamics::Retention::Required { archive: vec![], trace: false };
+
+    let arms = [4, 7].map(|after| Arm {
+        name: after.to_string(),
+        edits: vec![Edit::Respond { after, policy: 2, response: economy::stochastic() }],
+        holds: vec![],
+        coupled: vec![],
+        independent_group: None,
+    });
+
+    let compile = |limit| {
+        Prepared::compile_bounded(
+            s.clone(),
+            arms.clone().into(),
+            vec![4, 7, 9, 11],
+            vec![Measure::SettledVolume(0)],
+            limit,
+        )
+    };
+
+    assert_eq!(compile(1).err().unwrap().fault, Fault::Exhausted);
+
+    let p = compile(2).unwrap();
+
+    assert_eq!(p.distinct_plans(), 2);
+
+    let mut count = 0;
+
+    p.evaluate(
+        &[],
+        |_| (),
+        |c| {
+            assert!(!c.traced && c.first.is_none());
+
+            if count == 0 {
+                let d = c.first_measure.unwrap();
+
+                assert_eq!((d.index, d.tick, d.baseline), (0, 9, 6));
+                assert_eq!(d.treatment, c.treatment[2]);
+            } else {
+                assert!(c.first_measure.is_none());
+            }
+
+            count += 1;
+        },
+    )
+    .unwrap();
+
+    assert_eq!(count, 2);
+}
