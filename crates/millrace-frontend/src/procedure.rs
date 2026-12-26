@@ -20,6 +20,8 @@ pub struct CheckedModule {
 }
 
 pub struct Evaluation {
+    /// Type of the selected root, including its declared measure and shape.
+    pub ty: millrace_symbols::Type,
     pub value: Data,
     pub solves: Vec<(SourceSpan, Solution)>,
 }
@@ -71,7 +73,11 @@ fn run(ir: &Routines, site: SourceSpan) -> Result<Evaluation, Issue> {
     let mut vm = Machine::prepare(&plan, Limits::default()).ok_or_else(|| Issue::new(site, E::ResourceLimit))?;
     let value = vm.evaluate(plan.roots[0].1, &[]).map_err(|e| failure(e, site))?;
 
-    Ok(Evaluation { value, solves: vm.evidence })
+    Ok(Evaluation {
+        ty: plan.routines[plan.roots[0].1].result.clone(),
+        value,
+        solves: vm.evidence,
+    })
 }
 
 fn check(index: &Index, module: &str) -> Procedures {

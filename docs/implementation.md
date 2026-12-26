@@ -8,7 +8,7 @@ runs. The [M6 review](reviews/m6.md) covers markets, contracts and
 accounting. The [M6.5 review](reviews/m65.md) closes the work before
 composition. The [M7 review](reviews/m7.md) covers interconnected
 economies and resolution changes. The [M8 review](reviews/m8.md) covers
-discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. The [M10 review](reviews/m10.md) and [follow-up](#m10-review-follow-up) cover the simulation host and clients. UX1.1–UX1.3 are ready for [study evaluation](#ux11ux13-study-presentation).
+discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. The [M10 review](reviews/m10.md) and [follow-up](#m10-review-follow-up) cover the simulation host and clients. UX1.4 is ready for [compiler command evaluation](#ux14-compiler-commands).
 Use the [coverage matrix](design/frontend-coverage.md) and
 [frontend plan](design/frontend.md) to compare concrete layouts, work
 and memory costs before choosing implementations.
@@ -32,12 +32,31 @@ both when scope changes. Retain the prototype results as regression controls.
 | [M8](roadmap.md#m8-research-inference-and-hypothesis-discovery) | M4–M7 | Exit demonstration complete | Generate, derive, falsify and empirically test claims with inspectable evidence |
 | [M9](roadmap.md#m9-optimisation-parallelism-and-native-execution) | M4–M7 | Exit demonstration complete | Preserve economics across optimised plans, parallel workers, native kernels and distributed execution |
 | [M10](roadmap.md#m10-simulation-host-tooling-and-visual-authoring) | M7, M8 | Exit demonstration complete | Author and control the same studies through the CLI, host, non-Rust clients and visual editor |
-| [UX1](roadmap.md#ux1-toolchain-experience-and-output) | M8, M9, M10 | UX1.1–UX1.3 implemented | Evaluate `study` before applying the conventions to other commands and clients |
+| [UX1](roadmap.md#ux1-toolchain-experience-and-output) | M8, M9, M10 | UX1.1–UX1.4 implemented | Evaluate `check`, `run`, `eval` and `inspect` before simulation |
 | [M11](roadmap.md#m11-integrated-release) | M8, M9, M10, UX1 | Planned | Install, exchange, migrate and reproduce complete research programs across supported environments |
 
 These are delivery dependencies. Work on independent foundations can
 start earlier. In particular P01–P09 apply throughout, and M4 establishes
 the portable optimisation boundary before scaling it in M9.
+
+### UX1.4 compiler commands
+
+Evaluate the [four examples](design/cli.md#compiler-commands) separately
+before UX1.5. Check whether each report answers its question, whether a
+warning leads to the right source and whether the units make sense.
+
+- `check` lists the supplied modules and counts their declarations.
+- `run` shows supplied and defaulted inputs and the selected results.
+- `eval` identifies the declaration and displays its value. Both commands
+  expose exact solve evidence and keep rank warnings visible.
+- `inspect` describes the declared interface and selected execution plan
+  without running the model. Verbose mode expands the plan.
+
+These commands share progress, layout, exact quantity rendering and the
+machine envelope with `study`. Array elements stream in logical order.
+The [process tests](../crates/millrace-cli/tests/tools.rs) exercise
+machine equivalence, source locations, failure and terminal ordering.
+See the [release measurements](benchmarks/ux1.md#ux14-compiler-commands).
 
 ### UX1.1–UX1.3 study presentation
 
@@ -54,8 +73,7 @@ the portable optimisation boundary before scaling it in M9.
 Run `cargo test --locked -p millrace-cli` for the
 [golden reports](../crates/millrace-cli/tests/golden), stream equivalence,
 diagnostics, explanation and resume cases. See the [release measurements](benchmarks/ux1.md).
-Pause here to evaluate the fund examples before UX1.4. Human task timings,
-accessibility review and adoption by other commands remain open.
+Human task timings and accessibility review remain open.
 
 ### M10 review follow-up
 

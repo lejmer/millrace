@@ -117,8 +117,10 @@ pub enum Command {
         #[arg(long)]
         save: Option<PathBuf>,
     },
-    /// Evaluate a constant or zero-argument function in storage units.
+    /// Evaluate a constant or zero-argument function.
     Eval {
+        #[command(flatten)]
+        presentation: Presentation,
         #[command(flatten)]
         input: Input,
         name: String,
@@ -128,6 +130,8 @@ pub enum Command {
     },
     /// Resolve imports, validate functions and check model outputs.
     Check {
+        #[command(flatten)]
+        presentation: Presentation,
         #[arg(required = true, value_name = "FILE")]
         files: Vec<PathBuf>,
     },
@@ -155,9 +159,16 @@ pub enum Command {
         package: PathBuf,
     },
     /// Inspect the interface and portable execution plan.
-    Inspect(Selection),
+    Inspect {
+        #[command(flatten)]
+        presentation: Presentation,
+        #[command(flatten)]
+        selection: Selection,
+    },
     /// Run a model. Use storage units, fractions or JSON arrays. Complex values are [real,imag].
     Run {
+        #[command(flatten)]
+        presentation: Presentation,
         #[command(flatten)]
         selection: Selection,
         #[arg(value_name = "NAME=VALUE")]
@@ -171,7 +182,11 @@ pub enum Command {
 impl Command {
     pub fn presentation(&self) -> Option<&Presentation> {
         match self {
-            Self::Study { presentation, .. } => Some(presentation),
+            Self::Study { presentation, .. }
+            | Self::Check { presentation, .. }
+            | Self::Run { presentation, .. }
+            | Self::Eval { presentation, .. }
+            | Self::Inspect { presentation, .. } => Some(presentation),
             _ => None,
         }
     }
@@ -202,7 +217,7 @@ pub struct Presentation {
     /// Omit progress and background context. Diagnostics remain visible.
     #[arg(short, long, conflicts_with = "verbose")]
     pub quiet: bool,
-    /// Include fixed inputs. Repeat for phase timings.
+    /// Show additional detail. Repeat for phase timings.
     #[arg(short,long,action=clap::ArgAction::Count)]
     pub verbose: u8,
     /// Keep full identifiers even in narrow reports.

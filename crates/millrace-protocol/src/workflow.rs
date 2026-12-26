@@ -8,6 +8,9 @@ pub const VERSION: u32 = 1;
 #[serde(rename_all = "snake_case")]
 pub enum Phase {
     Compiling,
+    Checking,
+    Evaluating,
+    Inspecting,
     Binding,
     Preparing,
     Running,
@@ -20,6 +23,10 @@ pub enum Phase {
 #[derive(Clone, Copy, Serialize)]
 #[serde(tag = "unit", rename_all = "snake_case")]
 pub enum Count {
+    Files {
+        completed: usize,
+        total: usize,
+    },
     Cases {
         completed: usize,
         total: Option<usize>,

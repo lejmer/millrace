@@ -74,3 +74,54 @@ compiler, VM and rendering time or count allocator calls and bytes.
 Seven repetitions expose variation without estimating tail percentiles.
 No claim about engine throughput, terminal repaint cost, slow pipes or
 other platforms follows from these numbers.
+
+## UX1.4 compiler commands
+
+Compare `afe63a3d` with UX1.4 on the Windows machine and release
+toolchain above. Use the [four example commands](../design/cli.md#compiler-commands)
+with stdout directed to a file and stderr drained concurrently. For each
+workload start one CLI process at a time, warm each version once, then
+alternate order over seven measured repetitions. Use the default VM with
+no simulation, stochastic history, checkpoint or concurrent client.
+Times include process startup, compilation, execution, formatting and
+writes. Report median milliseconds (range), median peak process working
+set from GetProcessMemoryInfo in MiB and stdout bytes.
+
+| Command | Before ms | UX1.4 ms | MiB before / after | Bytes before / after |
+| --- | --- | --- | --- | --- |
+| check | 21.04 (19.17–22.64) | 19.38 (17.17–26.49) | 7.99 / 8.25 | 65 / 296 |
+| run | 17.31 (16.31–21.47) | 17.73 (15.70–25.81) | 7.23 / 7.84 | 48 / 427 |
+| eval | 18.56 (15.96–20.33) | 17.76 (17.04–22.30) | 7.34 / 7.66 | 80 / 399 |
+| inspect | 18.51 (16.63–22.57) | 18.73 (16.47–19.91) | 6.86 / 7.56 | 2388 / 499 |
+
+The default reports use 0.26–0.70 MiB more peak working set in these
+examples. Time ranges overlap. The new interface summary moves the
+graph listing to `inspect -v`. The fund fixture checks the same three
+outputs in storage units. The solve retains both exact coefficients
+and its squared residual. Warnings remain on stderr.
+
+For a size sweep write the following to `target/ux4-many.mr`.
+
+```text
+module many; model M {in x:vector<int,?>; out y:vector<int,?> = x;}
+```
+
+Run `millrace run target/ux4-many.mr M x=ARRAY` with a compact JSON array
+of integers from zero through N−1. Include UX1.4 `--format=json` as a
+third mode in the alternating sequence. Verify all N entries of the
+old output and both structured fields, plus the preview boundary.
+
+| N | Before ms | UX1.4 ms | UX1.4 JSON ms | MiB before / after / JSON | Bytes before / after / JSON |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 16.88 (16.54–22.91) | 17.62 (16.80–20.78) | 17.35 (15.53–20.40) | 6.90 / 7.50 / 7.25 | 8 / 83 / 820 |
+| 1024 | 16.43 (15.66–18.07) | 18.73 (16.57–20.45) | 16.07 (15.40–20.18) | 6.90 / 7.53 / 7.29 | 5039 / 211 / 25210 |
+| 4096 | 20.34 (19.20–24.10) | 20.27 (18.72–24.91) | 21.85 (19.10–25.86) | 6.98 / 7.60 / 7.35 | 23471 / 211 / 105082 |
+
+Input decoding and VM storage still scale with N. The report borrows
+values, indexes port declarations once and keeps layout metadata per
+field. Human previews read a bounded prefix. JSON and verbose array
+rendering visit all elements without building a second array. JSON
+includes both the bound input and output. Plan details visit each
+step only on demand. The renderer retains no state across invocations.
+The measurements do not isolate compilation, VM or formatting costs,
+allocator counts, tail latency, interactive rendering or slow readers.
