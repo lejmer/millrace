@@ -289,7 +289,7 @@ ungrouped effects. Scheduled activations keep their separate scope.
   Reject duplicate `next` targets within one body. If active proposals
   conflict across bodies or deliveries, fail the batch even for equal
   values. No source ordering resolves the conflict.
-- `send port = e;` requires an `out event` of the exact nominal type
+- `send port = e;` requires an `out event` or `out command` of the exact nominal type
   of e. Evaluate e once per active site. Each named link carries one
   immutable delivery. A used output must be connected in a closed
   scenario, including a use under a guard. A declaration alone can
@@ -315,3 +315,100 @@ ungrouped effects. Scheduled activations keep their separate scope.
   bytes of the UTF-8 destination path read little-endian. Reordering
   declarations preserves the ID. A handle conveyed by any delivery
   grants no new rights.
+
+## M9. Fixed populations
+
+`pop workers: Worker(limit = 4) count 12;` declares a family of distinct
+owners. Use a dimensionless, nonnegative, run-fixed integer for the count.
+It must fit u32. The current engine admits at most 1,000,000 population
+members in a selection. Zero still checks the template, known law domains
+and links. It creates no grants, state, draws or deliveries. Named actor
+arguments broadcast. Each member has private role state and resources.
+The [shift example](examples/population.mr) and [manifest](../../examples/dynamics/population.json)
+exercise three forms of routing in one tick.
+
+### Identity and selection
+
+Within a family the default keys are the integers from zero up to the
+count, excluding the count. Alternatively supply a roster in the job,
+for example `"rosters": {"workers": [101, 73]}` inside `economy` for two
+workers. Require exactly one distinct unsigned 64-bit key per member.
+Reject unknown families. Canonicalize in ascending order. Keys define
+identity across matching scenarios. Numeric execution slots are local
+to a plan. The initial generation is fixed for the entire run.
+
+The owner, inbox, grant and start identities for a member derive from
+the corresponding singleton identity and member key. Hash the bytes
+of `millrace.member.v1`, one tag byte (0 owner, 1 inbox, 2 grant, 3 start),
+then two little-endian u64 words for the singleton ID and key. Read the
+first eight SHA-256 digest bytes as little-endian u64. For starts retain
+the low 62 bits. A family link uses its participating member key, even
+for fan-in. Reject collisions in each identity space.
+
+A provider issues one grant per member from one pinned resource path
+and serial. Use `opening` for an exact uniform opening. For a family the
+provider may instead specify `max_opening`, a per-member ceiling in minor
+units. Reject any negative opening or amount above that ceiling. Reject
+both fields together, missing authority and unused issuance requests.
+A zero-sized family requires no grant. No member obtains another's
+authority through the family or by receiving a handle.
+
+### Creation samples
+
+A `sample` inside an actor binds a typed value once at creation. Its
+arguments are named, required exactly once and may depend on other
+creation values including samples. Reject cycles. Declaration order
+does not determine evaluation order. The initial catalogue contains
+
+| Law | Result and rule |
+| --- | --- |
+| `Bernoulli(probability = p)` | Boolean true when U < p |
+| `Pick(low = a, high = b, probability = p)` | Boolean or numeric alternatives of the declared type. Return b when U < p and a otherwise |
+| `UniformInt(low = a, high = b)` | Dimensionless int, uniform over the inclusive interval. Require a ≤ b and use unbiased integer sampling |
+
+For the first two laws p is a finite real in [0, 1] and U is an open
+unit draw. Validate fixed arguments during scenario analysis. Check
+dependent arguments before publishing the run. A failed initialization
+creates no partial economy.
+
+Use `independent` for a separate innovation at each named site and
+member. Use `shared demand` to share a primitive in this creation cohort
+across instances of the same actor template. Bernoulli and Pick may
+share U. UniformInt requires a separate group and uses the same addressed
+integer stream with each site's bounds. Applying different transforms
+can give different results for the same shared innovation. An actor
+sample can feed a role parameter or a resource opening. Per-occurrence
+sampling is outside this creation rule.
+
+Use the pinned stochastic stream with namespace 3 for independent and
+4 for shared creation. Define H(a,b) as the first eight SHA-256 bytes
+of UTF-8 a, one zero byte and UTF-8 b, read little-endian. Independent
+scope and site are H(qualified actor type, owner name) and H("site",
+sample name), with member key as occurrence (zero for a singleton).
+Shared scope and site are H(qualified actor type, "") and H("group",
+group name), with occurrence zero. Purpose is zero. Use the existing
+open primitive for U and domain 5 for inclusive integers. Changing
+the realisation requires selecting the economy again.
+
+### Routing and evidence
+
+- A scalar information output broadcasts to each member. A family
+  output can target a scalar handler, delivering one independent message
+  per actual send. Each same-family link pairs equal keys. Reject a link
+  between distinct families even if the counts and keys match. A passive
+  observation cannot resolve simultaneous senders, so family fan-in
+  requires a handler.
+- `out command assign: Shift;` restricts each send to one handler.
+  Reject broadcast, observation targets, multiple links and multiple
+  send sites for that command in one handler, including guarded sites.
+  Ordinary `out event` retains information fan-out. Neither form changes
+  a ledger permission. Apply M6 conflict and rollback rules to the full batch.
+- A family `start` targets every member once. An external delivery to a
+  family must specify one `member` key, while a scalar delivery omits it.
+  Resource fields may refer to a singleton or the receiving member's
+  own family. Reject ambiguous family handles and unknown keys.
+- Numeric history selection in the job addresses a route template and
+  retains each member's deliveries separately. Public run queries use
+  physical slots. Export joins use the [actor key and identity](../design/datasets.md).
+  The pinned digest includes canonical domains, initial columns and
+  targeted ingress. Reordering an imported roster permits exact restore.

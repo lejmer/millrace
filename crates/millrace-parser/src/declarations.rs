@@ -176,9 +176,15 @@ impl Parser<'_> {
             TokenKind::Link if parent == K::Scenario => K::Link,
             TokenKind::Start if parent == K::Scenario => K::Start,
             TokenKind::Actor if parent == K::Scenario => K::Owner,
+            TokenKind::Pop if parent == K::Scenario => K::Population,
+            TokenKind::Sample if actor => K::Sample,
             TokenKind::Role if actor => K::Role,
             TokenKind::Res if actor => K::Resource,
-            TokenKind::Out if parent == K::Mechanism && self.next_is(TokenKind::Event) => K::EventOutput,
+            TokenKind::Out
+                if parent == K::Mechanism && (self.next_is(TokenKind::Event) || self.next_is(TokenKind::Command)) =>
+            {
+                K::EventOutput
+            }
             TokenKind::In if model || actor => K::Input,
             TokenKind::Param if model || actor => K::ParameterPort,
             TokenKind::Obs if model => K::Observation,
@@ -239,7 +245,21 @@ impl Parser<'_> {
 
                 self.expr()
             }
-            K::Owner | K::Role => {
+            K::Sample => {
+                self.id();
+                self.expect(TokenKind::Colon);
+                self.ty();
+                self.expect(TokenKind::Assign);
+                self.path();
+                self.arguments();
+
+                if self.eat(TokenKind::Shared) {
+                    self.path()
+                } else {
+                    self.expect(TokenKind::Independent)
+                }
+            }
+            K::Owner | K::Population | K::Role => {
                 self.id();
                 self.expect(TokenKind::Colon);
                 self.path();
@@ -247,9 +267,15 @@ impl Parser<'_> {
                 if self.at(TokenKind::LeftParen) {
                     self.arguments()
                 }
+
+                if kind == K::Population {
+                    self.expect(TokenKind::Count);
+
+                    self.expr()
+                }
             }
             K::EventOutput => {
-                self.expect(TokenKind::Event);
+                self.bump();
                 self.id();
                 self.expect(TokenKind::Colon);
 

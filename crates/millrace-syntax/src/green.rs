@@ -39,6 +39,8 @@ pub enum Kind {
     Resource,
     Role,
     Owner,
+    Population,
+    Sample,
     EventOutput,
     Mechanism,
     Scenario,

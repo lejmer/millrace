@@ -365,3 +365,29 @@ impl DeliveryOrigin {
         }
     }
 }
+
+/// A dense default domain costs one count. Imported keys are canonicalised
+/// once at selection, and never identify members by their storage position.
+#[derive(Clone, Debug, Serialize)]
+pub struct MemberDomain {
+    pub count: u32,
+    pub keys: Vec<u64>,
+}
+
+impl MemberDomain {
+    pub fn key(&self, lane: u32) -> u64 {
+        if self.keys.is_empty() {
+            lane.into()
+        } else {
+            self.keys[lane as usize]
+        }
+    }
+
+    pub fn lane(&self, key: u64) -> Option<u32> {
+        if self.keys.is_empty() {
+            return (key < self.count as u64).then_some(key as u32);
+        }
+
+        self.keys.binary_search(&key).ok().map(|i| i as u32)
+    }
+}

@@ -37,8 +37,8 @@ macro_rules! fact {
 }
 
 catalog! {
-    Actors => table!("actors", "Owner identities", [actor_id], [], actor_id: U64, identity: U64, name:
-        Utf8);
+    Actors => table!("actors", "Owner identities and optional population keys", [actor_id], [],
+        actor_id: U64, identity: U64, name: Utf8, member_key: U64 true);
     Units => table!("units", "Storage units and decimal scales", [unit_id], [], unit_id: U64, name: Utf8,
         scale: U64 true);
     Accounts => table!("accounts", "Account ownership and opening cash", [account_id], ["actors", "units"],

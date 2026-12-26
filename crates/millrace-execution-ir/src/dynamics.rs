@@ -21,6 +21,11 @@ pub struct DispatchPlan {
 pub struct DynamicPlan(DynamicPlanTables);
 
 impl DynamicPlan {
+    #[doc(hidden)]
+    pub fn into_tables(self) -> DynamicPlanTables {
+        self.0
+    }
+
     /// Compiler boundary. Call only with validated, lowered tables.
     #[doc(hidden)]
     pub fn from_lowered(tables: DynamicPlanTables) -> Self {
@@ -38,6 +43,7 @@ impl std::ops::Deref for DynamicPlan {
 
 #[derive(Debug)]
 pub struct DynamicPlanTables {
+    pub families: Option<Box<crate::families::FamilyPlan>>,
     pub network: Option<Box<crate::network::NetworkPlan>>,
     pub trace: bool,
     pub actor_ids: Box<[millrace_core::InstanceId]>,

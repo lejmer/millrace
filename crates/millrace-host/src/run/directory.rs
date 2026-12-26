@@ -47,11 +47,11 @@ pub struct Directory {
 
 impl Directory {
     pub fn new(plan: &DynamicPlan) -> Self {
-        let n = plan.actors.len();
+        let n = plan.actor_ids.len();
 
         Self {
             accounts: Index::new(n, plan.accounts.iter().map(|a| a.owner)),
-            routes: Index::new(n, plan.routes.iter().map(|r| r.recipient)),
+            routes: Index::new(n, (0..plan.route_ids.len() as u32).map(|id| plan.route(id).recipient)),
         }
     }
 

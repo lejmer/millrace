@@ -188,13 +188,16 @@ actor-item     = "in" identifier ":" type ";"
                | definition
                | "res" identifier ":" type "=" expression ";"
                | "role" identifier ":" template ";"
+               | "sample" identifier ":" type "=" path arguments coupling ";"
                ;
 
+coupling       = "independent" | "shared" identifier ;
 template       = path [ arguments ] ;
 
 scenario       = "scenario" identifier contracts
                  "{" { background
                      | "actor" identifier ":" template ";"
+                     | "pop" identifier ":" template "count" expression ";"
                      | "link" identifier ":" path "->" path [ "delay" duration ] ";"
                      | "start" path "=" expression ";"
                      } "}"
@@ -253,7 +256,7 @@ mechanism      = "mechanism" identifier contracts "{" { mechanism-item } "}" ;
 
 mechanism-item = member
                | "on" identifier ":" path ( ";" | contracts body )
-               | "out" "event" identifier ":" type ";"
+               | "out" ( "event" | "command" ) identifier ":" type ";"
                | effect
                | "at" clock "{" effect { effect } "}"
                ;

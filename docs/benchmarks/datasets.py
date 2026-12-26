@@ -117,7 +117,9 @@ def verify_commands(work):
     extremes = [-(2**63), 2**63 - 1, -1, 0, 2]
     job["rules"][0].update(statement=special, alternatives=extremes, end=2**64 - 1)
     edge.write_text(json.dumps(job), encoding="utf-8")
+    population = "docs/language/examples/population.mr"
     commands = [
+        ["simulate", population, "--manifest", "examples/dynamics/population.json", "--through", "0"],
         ["simulate", "examples/dynamics/funding.mr", "--through", "57720"],
         ["simulate", fund, "--manifest", "examples/markets/fund.json", "--through", "12"],
         ["research", credit, "--manifest", edge, "--assumptions"],
@@ -142,6 +144,15 @@ def verify_commands(work):
 
         tables = export("default")
         assert tables == export("csv", "--output-format=csv", "--batch-rows=2", "--locale=sv")
+        if population in args:
+            members = {actor: key for actor, _, name, key in tables["actors"] if name == "workers"}
+            assert sorted(members.values()) == list(range(12))
+            assert len(tables["deliveries"]) == 37
+            final = {row[0]: row[2] for row in tables["final_state"]}
+            cells = {(members[actor], name): final[slot] for slot, actor, name, *_ in tables["states"]}
+            for key in members.values():
+                assert cells[key, "clock.worked"] == cells[key, "schedule.planned"]
+            assert len(set(cells.values())) > 1
         if args[0] == "eval":
             assert [r[5:7] for r in tables["values"][1:]] == [(7, 10), (7, 10)]
         if edge in args:

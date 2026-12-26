@@ -81,7 +81,7 @@ fn ordered<'a>(n: Node<'a>, dynamic: bool) -> Checked<Vec<(&'a str, Definition<'
 
     for d in n.parts() {
         match d.kind() {
-            K::Input | K::Observation | K::ParameterPort | K::Premise | K::Definition | K::Constant => {
+            K::Input | K::Observation | K::ParameterPort | K::Sample | K::Premise | K::Definition | K::Constant => {
                 defs.insert(name(d)?, Definition { decl: d, value: d });
             }
             K::Output => outputs.push(d),
@@ -335,8 +335,8 @@ fn bind_inner<'a>(index: &'a Index, id: Symbol, n: Node<'a>, mut target: Target<
             )
         {
             binding.port(&mut b, decl, ty, &mut ir)?;
-        } else if matches!(decl.kind(), K::Input | K::Observation | K::ParameterPort) {
-            if decl.child(K::Path).is_some() {
+        } else if matches!(decl.kind(), K::Input | K::Observation | K::ParameterPort | K::Sample) {
+            if decl.kind() != K::Sample && decl.child(K::Path).is_some() {
                 return Err(issue(decl, E::Inaccessible));
             }
 

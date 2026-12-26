@@ -3,7 +3,14 @@ use millrace_execution_ir::dynamics::DynamicPlan;
 use millrace_model_ir::dynamics::ScenarioIr;
 use sha2::{Digest, Sha256};
 
-pub fn compile_scenario(mut scenario: ScenarioIr) -> Result<DynamicPlan, Failure> {
+use millrace_lowering::families;
+use millrace_model_ir::economy::FamiliesIr;
+
+pub fn compile_scenario(scenario: ScenarioIr) -> Result<DynamicPlan, Failure> {
+    compile_families(scenario, FamiliesIr::default())
+}
+
+pub fn compile_families(mut scenario: ScenarioIr, families: FamiliesIr) -> Result<DynamicPlan, Failure> {
     for p in &mut scenario.processes {
         p.jumps.sort_unstable_by_key(|bin| bin.key);
     }
@@ -45,6 +52,24 @@ pub fn compile_scenario(mut scenario: ScenarioIr) -> Result<DynamicPlan, Failure
         scenario.network.as_mut().unwrap().responses = responses;
     }
 
+    let specialize = families.sampled || !families.domains.is_empty();
+
+    if !specialize
+        && (!families.ingress.is_empty()
+            || !families.parameters.is_empty()
+            || !families.columns.is_empty()
+            || !families.states.is_empty()
+            || !families.openings.is_empty())
+    {
+        return Err(Fault::Incompatible.into());
+    }
+
+    if specialize {
+        millrace_type_checker::dynamics::families::validate(&scenario, &families)?;
+        economic.update(b"millrace.families.v1");
+        bincode::serialize_into(&mut economic, &families).map_err(|_| Fault::Revision)?;
+    }
+
     let class: [u8; 32] = economic.finalize().into();
 
     for (p, (max_step, tolerance)) in scenario.processes.iter_mut().zip(controls) {
@@ -52,12 +77,18 @@ pub fn compile_scenario(mut scenario: ScenarioIr) -> Result<DynamicPlan, Failure
         p.tolerance = tolerance;
     }
 
-    let checked = millrace_type_checker::dynamics::validate_scenario(scenario)?;
+    let checked = millrace_type_checker::dynamics::validate_members(scenario, &families.ingress)?;
 
-    Ok(millrace_lowering::dynamics::lower_to_dynamic_plan(
+    let plan = millrace_lowering::dynamics::lower_to_dynamic_plan(
         checked,
         solver.chain_update(class).finalize().into(),
         class,
         interface,
-    ))
+    );
+
+    if specialize {
+        Ok(families::expand(plan, families)?)
+    } else {
+        Ok(plan)
+    }
 }

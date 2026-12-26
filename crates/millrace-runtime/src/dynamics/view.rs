@@ -19,11 +19,20 @@ pub(super) struct View<'a> {
 
 impl View<'_> {
     fn deliveries(&self, route: u32) -> impl DoubleEndedIterator<Item = &Delivery> {
+        let route = self
+            .plan
+            .families
+            .as_ref()
+            .map_or(route, |f| f.routes.slot(route, self.plan.route(self.event.route).lane));
+
         let start = self.visible.partition_point(|&i| self.due[i].route < route);
         let end = self.visible.partition_point(|&i| self.due[i].route <= route);
         let now = self.event.at.tick;
-        let ttl = self.plan.routes[route as usize].validity;
-        let history = &self.data.history[route as usize];
+        let ttl = self.plan.route(route).validity;
+
+        static EMPTY: std::collections::VecDeque<Delivery> = std::collections::VecDeque::new();
+
+        let history = self.plan.history_slot(route).map_or(&EMPTY, |i| &self.data.history[i]);
         let first = history.partition_point(|e| ttl.is_some_and(|n| now - e.at.tick >= n));
 
         history
@@ -33,6 +42,20 @@ impl View<'_> {
 
     pub fn read(&self, x: ReadIr, results: &[Option<Value>]) -> Result<Value, Fault> {
         let e = self.event;
+
+        let x = if let Some(f) = &self.plan.families {
+            let lane = self.plan.route(e.route).lane;
+
+            match x {
+                ReadIr::State(i) => ReadIr::State(f.states.slot(i, lane)),
+                ReadIr::Balance(i) => ReadIr::Balance(f.accounts.slot(i, lane)),
+                ReadIr::Available(i) => ReadIr::Available(f.accounts.slot(i, lane)),
+                ReadIr::Literal(Value::Account(i)) => ReadIr::Literal(Value::Account(f.accounts.slot(i, lane))),
+                x => x,
+            }
+        } else {
+            x
+        };
 
         let r = &self.data.resources;
         let live = |i| self.plan.market.live(i, e.at.tick).then_some(()).ok_or(Fault::Provider);
@@ -158,7 +181,15 @@ impl View<'_> {
     }
 
     pub fn input(&self, i: usize) -> Result<Value, Fault> {
-        let call = self.plan.routes[self.event.route as usize].call.as_ref().ok_or(Fault::Kernel)?;
+        let route = self.plan.route(self.event.route);
+        let call = route.call.as_ref().ok_or(Fault::Kernel)?;
+
+        if let Some(f) = &self.plan.families
+            && let Some(&column) = f.parameters.get(&(call.kernel, i))
+        {
+            return Ok(f.columns[column][route.lane as usize]);
+        }
+
         let x = call.inputs.get(i).ok_or(Fault::Kernel)?.1.ok_or(Fault::Missing)?;
 
         self.read(x, &[])

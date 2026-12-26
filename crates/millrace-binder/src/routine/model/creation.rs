@@ -6,7 +6,7 @@ use super::{
 };
 use crate::{Types, index::path, routine::args};
 use millrace_model_ir::economy::{ActorIr, Argument, CreationIr, OwnerIr, PopulationIr, ResourceIr, RoleIr};
-use millrace_model_ir::economy::{LinkIr, StartIr};
+use millrace_model_ir::economy::{CreationLaw, LinkIr, SampleIr, StartIr};
 use millrace_symbols::{Domain, Measure, MemberScope};
 
 #[derive(Default)]
@@ -239,8 +239,81 @@ pub fn bind_actor<'a>(index: &'a Index, id: Symbol, d: Node<'a>) -> Checked<Acto
         );
     }
 
+    let fixed = demands.expressions.len();
+    let mut samples = Vec::new();
+    let mut groups = Map::new();
+
+    for member in d.parts().filter(|m| m.kind() == K::Sample) {
+        let mut paths = member.parts().filter(|p| p.kind() == K::Path).map(path);
+        let law = paths.next().ok_or_else(|| issue(member, E::Missing))?;
+        let shared = paths.next();
+        let ty = types.resolve(&id.module, type_node(member)?, &Map::new())?;
+        let int = T::Number(Domain::Int, Measure::default());
+        let real = T::Number(Domain::Real, Measure::default());
+
+        let (kind, signature) = match law.as_str() {
+            "Bernoulli" if ty == T::Bool => (CreationLaw::Bernoulli, vec![("probability", real)]),
+            "UniformInt" if ty == int => (CreationLaw::UniformInt, vec![("low", int.clone()), ("high", int)]),
+            "Pick" if matches!(ty, T::Number(..) | T::Bool) => (
+                CreationLaw::Pick,
+                vec![("low", ty.clone()), ("high", ty), ("probability", real)],
+            ),
+            "Pick" | "Bernoulli" | "UniformInt" => return Err(issue(member, E::TypeMismatch)),
+            _ => return Err(issue(member, E::Unknown)),
+        };
+
+        if let Some(key) = &shared {
+            let integer = kind == CreationLaw::UniformInt;
+
+            if key.contains('.') || groups.insert(key.clone(), integer).is_some_and(|prev| prev != integer) {
+                return Err(issue(member, E::InvalidCall));
+            }
+        }
+
+        let mut supplied = Map::new();
+
+        for arg in args(member.child(K::Arguments).ok_or_else(|| issue(member, E::Missing))?) {
+            if supplied.insert(name(arg)?, expr(arg)?).is_some() {
+                return Err(issue(arg, E::Duplicate));
+            }
+        }
+
+        let mut arguments = Vec::new();
+
+        for (k, t) in signature {
+            let arg = supplied.remove(k).ok_or_else(|| issue(member, E::Missing))?;
+
+            arguments.push(demands.push(arg, t));
+        }
+
+        if !supplied.is_empty() {
+            return Err(issue(member, E::Unknown));
+        }
+
+        samples.push(SampleIr {
+            name: name(member)?.into(),
+            shared,
+            law: kind,
+            arguments,
+            site: member.significant_span(),
+        });
+    }
+
+    let mut creation = demands.finish(index, id, d)?;
+
+    samples.sort_by_key(|s| creation.ports[&s.name].0);
+
+    for s in &mut samples {
+        for i in &mut s.arguments {
+            *i = creation.demands[*i];
+        }
+    }
+
+    creation.demands.truncate(fixed);
+
     Ok(ActorIr {
-        creation: demands.finish(index, id, d)?,
+        creation,
+        samples,
         resources,
         roles,
         site: d.significant_span(),
@@ -367,7 +440,7 @@ pub fn bind_population<'a>(index: &'a Index, id: Symbol, d: Node<'a>) -> Checked
             continue;
         }
 
-        if member.kind() != K::Owner {
+        if !matches!(member.kind(), K::Owner | K::Population) {
             return Err(issue(member, E::Unsupported));
         }
 
@@ -378,6 +451,11 @@ pub fn bind_population<'a>(index: &'a Index, id: Symbol, d: Node<'a>) -> Checked
         owners.insert(
             name(member)?.into(),
             OwnerIr {
+                count: if member.kind() == K::Population {
+                    Some(demands.push(expr(member)?, T::Number(Domain::Int, Measure::default())))
+                } else {
+                    None
+                },
                 definition,
                 arguments,
                 site: member.significant_span(),

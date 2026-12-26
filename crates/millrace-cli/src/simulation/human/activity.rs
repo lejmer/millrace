@@ -117,8 +117,8 @@ impl View<'_> {
     }
 
     fn row(&self, r: Record) -> Vec<String> {
-        let route = &self.plan().routes[r.route as usize];
-        let mut row = vec![clean(&route.name), time(r.at), self.delivery(r.delivery)];
+        let route = self.plan().route_name(r.route);
+        let mut row = vec![clean(&route), time(r.at), self.delivery(r.delivery)];
 
         if self.verbose {
             row.push(r.sequence.to_string());
@@ -130,7 +130,7 @@ impl View<'_> {
             Outcome::Queued(id) => format!("{} → {}", self.label(L::Queued), self.delivery(id)),
             Outcome::Cancelled(id) => format!("{} {}", self.label(L::Cancelled), self.delivery(id)),
             Outcome::Write(i, value) => {
-                format!("{} → {}", clean(&self.plan().state[i as usize].name), self.value(value))
+                format!("{} → {}", clean(&self.plan().state_info(i).1.name), self.value(value))
             }
             Outcome::Record(value) => format!("{} {}", self.label(L::Recorded), self.value(value)),
             Outcome::Published(i, value) => format!("{} #{i}  {}", self.label(L::Published), self.value(value)),

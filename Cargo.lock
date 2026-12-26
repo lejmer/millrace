@@ -1070,12 +1070,14 @@ version = "0.1.0"
 dependencies = [
  "millrace-assumption-ir",
  "millrace-core",
+ "millrace-diagnostics",
  "millrace-execution-ir",
  "millrace-expression-ir",
  "millrace-model-ir",
  "millrace-source",
  "millrace-symbols",
  "millrace-type-checker",
+ "sha2",
 ]
 
 [[package]]

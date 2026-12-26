@@ -32,18 +32,19 @@ impl Live<'_> {
             let routes: Vec<_> = incoming
                 .iter()
                 .map(|&i| {
-                    let r = &plan.routes[i as usize];
+                    let r = plan.route(i);
 
                     json!({
                         "route":i,"name":r.name,"fields":r.fields,
-                        "archived":plan.history_needs[i as usize].archive,
+                        "archived":plan.history_needs[r.template as usize].archive,
                         "messages":self.run.inbox(actor,i).ok().map(|q|q.len())
                     })
                 })
                 .collect();
 
             return json!({
-                "tick": self.run.tick(), "actor":actor, "name":plan.actors[actor as usize],
+                "tick": self.run.tick(), "actor":actor, "name":plan.actor_name(actor),
+                "member_key":plan.actor_info(actor).1.map(|key|key.to_string()),
                 "accounts": accounts, "routes": routes
             });
         }
@@ -64,13 +65,13 @@ impl Live<'_> {
     }
 
     pub fn inbox(&self, actor: Option<u32>, route: u32, offset: usize) -> Reply {
-        let Some(port) = self.run.plan().routes.get(route as usize) else {
+        if self.run.plan().route_ids.get(route as usize).is_none() {
             return Err(fail("denied"));
         };
 
         let queue = self
             .run
-            .inbox(actor.unwrap_or(port.recipient), route)
+            .inbox(actor.unwrap_or_else(|| self.run.plan().route(route).recipient), route)
             .map_err(|_| fail("denied"))?;
 
         if offset > queue.len() {

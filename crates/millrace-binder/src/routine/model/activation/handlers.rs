@@ -346,6 +346,14 @@ impl<'a> Body<'a, '_> {
                         .filter(|p| p.outgoing)
                         .ok_or_else(|| issue(d, E::Inaccessible))?;
 
+                    if endpoint.command
+                        && h.effects
+                            .iter()
+                            .any(|(_, effect)| matches!(effect,ProposalIr::Send{port,..} if port==key))
+                    {
+                        return Err(issue(d, E::Duplicate).with_related(endpoint.site));
+                    }
+
                     let ty = T::Nominal(endpoint.event.qualified().into(), Default::default());
                     let event = self.expression(d, Some(&ty), members)?;
                     let value = select(h, event, guard);

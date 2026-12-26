@@ -546,6 +546,8 @@ impl Index {
                             | K::Resource
                             | K::Link
                             | K::Owner
+                            | K::Population
+                            | K::Sample
                             | K::Role
                             | K::EventOutput
                             | K::Trigger

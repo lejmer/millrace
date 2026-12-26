@@ -289,7 +289,7 @@ impl Workspace {
                         .map(|_| vec![])
                         .map_err(Clone::clone)
                 } else if d.kind() == K::Scenario {
-                    if d.child(K::Owner).is_none() {
+                    if d.child(K::Owner).is_none() && d.child(K::Population).is_none() {
                         continue;
                     }
 

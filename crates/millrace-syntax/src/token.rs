@@ -85,6 +85,12 @@ pub enum TokenKind {
     Start,
     Send,
     Actor,
+    Command,
+    Pop,
+    Count,
+    Sample,
+    Independent,
+    Shared,
     Res,
     Role,
     Mechanism,
@@ -156,6 +162,12 @@ impl TokenKind {
             | Self::Start
             | Self::Send
             | Self::Actor
+            | Self::Command
+            | Self::Pop
+            | Self::Count
+            | Self::Sample
+            | Self::Independent
+            | Self::Shared
             | Self::Res
             | Self::Role
             | Self::Initial
@@ -214,6 +226,12 @@ impl TokenKind {
                 | Self::Start
                 | Self::Send
                 | Self::Actor
+                | Self::Command
+                | Self::Pop
+                | Self::Count
+                | Self::Sample
+                | Self::Independent
+                | Self::Shared
                 | Self::Res
                 | Self::Role
                 | Self::Initial

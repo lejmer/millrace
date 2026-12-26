@@ -83,7 +83,7 @@ impl View<'_> {
     }
 
     fn actor(&self, id: u32) -> String {
-        clean(&self.plan().actors[id as usize])
+        clean(&self.plan().actor_name(id))
     }
 
     fn header(&self, out: &mut impl Write) -> io::Result<()> {
@@ -344,7 +344,7 @@ impl View<'_> {
         let plan = self.plan();
 
         for (title, count) in [
-            (L::State, plan.state.len()),
+            (L::State, plan.state_len()),
             (L::Processes, plan.processes.len()),
         ] {
             if count == 0 {
@@ -363,7 +363,11 @@ impl View<'_> {
 
                 let names = self.layout.names(
                     range.clone().map(|i| match title {
-                        L::State => format!("{}.{}", self.actor(plan.state[i].owner), clean(&plan.state[i].name)),
+                        L::State => {
+                            let (owner, s, _) = plan.state_info(i as u32);
+
+                            format!("{}.{}", self.actor(owner), clean(&s.name))
+                        }
                         _ => format!("{} #{}", self.actor(plan.processes[i].owner), plan.processes[i].key),
                     }),
                     4,

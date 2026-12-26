@@ -20,6 +20,9 @@ verbosity nor locale changes data selection. No implicit file creation.
 A dataset is an immutable directory. Readers require `manifest.json`.
 It carries the format version, Millrace version, language edition,
 command, completion status, provenance metadata and table inventory.
+Before the first release, evolve schemas in place and keep version 1.
+The manifest describes the actual columns in each export.
+
 Every table entry supplies its own schema version, description, total
 row count, ordered columns, key and required tables. Single-file tables
 carry `file`, `bytes` and `sha256` directly. Larger tables carry an
@@ -70,7 +73,13 @@ The proposed sampled series in M10.5e are separate from recorded events.
 The [catalogue](../../crates/millrace/src/results/schema.rs) defines keys
 and dependencies. Account paths identify named resources when available.
 Use `actors.actor_id`, `routes.route_id` and `accounts.account_id` within
-one pinned plan. An effect key is the committed sequence and its zero-based
+one pinned plan. The `actors` table includes nullable
+`member_key` (unsigned 64-bit). For a population, `name` names the family
+and `member_key` identifies its member. A scalar has a null key.
+Join `states` and `accounts` to `actors` by `actor_id`. Resource paths
+and route names describe templates and may repeat. Join `routes` to
+the source and recipient actor IDs to disambiguate them.
+An effect key is the committed sequence and its zero-based
 ordinal in that transition. The same delivery can have several effects.
 Join a delivery's `occurred_tick` to its availability `tick` and `batch`
 without assuming immediate observation. Payload indexes are zero-based.
