@@ -1,0 +1,13 @@
+[package]
+name = "millrace-results"
+description = "Typed result schemas and reusable column batches"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
