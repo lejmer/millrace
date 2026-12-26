@@ -1,4 +1,6 @@
 //! An immutable source snapshot and its optionally bound simulation.
+mod identity;
+
 use crate::{Reply, fail};
 use millrace_diagnostics::{DiagnosticOutcome, Issue};
 use millrace_frontend::{
@@ -33,6 +35,7 @@ impl Manifest {
 }
 
 pub struct Revision {
+    identities: std::collections::BTreeMap<String, String>,
     pub workspace: Workspace,
     pub module: String,
     pub simulation: Option<Arc<Simulation>>,
@@ -137,6 +140,7 @@ impl Revision {
         };
 
         Ok(Self {
+            identities: Default::default(),
             workspace,
             module,
             simulation,
@@ -165,7 +169,9 @@ impl Revision {
             .map_err(|_| fail("source"))?;
 
         let w = self.workspace.update(source).map_err(|_| fail("source"))?;
-        let next = Self::compile(w, self.manifest.clone())?;
+        let mut next = Self::compile(w, self.manifest.clone())?;
+
+        next.inherit(self, &Default::default())?;
 
         if !next.workspace.elements().iter().any(|e| e.id == id) {
             return Err(fail("identity"));
@@ -201,6 +207,7 @@ impl Revision {
                 let dependencies: Vec<_> = e.dependencies.iter().filter_map(|s| keys.get(s)).collect();
 
                 json!({
+                    "identity":self.identities.get(&e.id).unwrap_or(&e.id),
                     "id": e.id, "parent": e.parent, "name": e.name, "role": e.role,
                     "site": location(w,e.span), "type": e.ty.map(text), "text": text(e.span),
                     "dependencies": dependencies

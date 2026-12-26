@@ -1,32 +1,43 @@
-use super::Live;
+use super::{Live, Table, directory::Directory};
 use crate::{Reply, fail};
 use millrace::dynamics::{Outcome, Record};
 use millrace_protocol::host::PAGE;
 use serde_json::{Value, json};
 
+impl Table<'_> {
+    pub fn snapshot(&self, run: u64, actor: Option<u32>) -> Reply {
+        let live = self.get(run)?;
+        let scope = actor.map(|a| (a, self.directory.get_or_init(|| Directory::new(live.run.plan()))));
+
+        Ok(live.snapshot(scope))
+    }
+}
+
 impl Live<'_> {
-    pub fn snapshot(&self, actor: Option<u32>) -> Value {
-        if let Some(actor) = actor {
+    fn snapshot(&self, scope: Option<(u32, &Directory)>) -> Value {
+        if let Some((actor, directory)) = scope {
+            let (owned, incoming) = directory.slots(actor);
+
             let plan = self.run.plan();
 
-            let accounts: Vec<_> = plan
-                .accounts
+            let accounts: Vec<_> = owned
                 .iter()
-                .enumerate()
-                .filter(|(_, a)| a.owner == actor)
-                .map(|(i, a)| json!({"account":i,"unit":a.unit,"balance":self.run.balances()[i]}))
+                .map(|&i| {
+                    let a = &plan.accounts[i as usize];
+
+                    json!({"account":i,"unit":a.unit,"balance":self.run.balances()[i as usize]})
+                })
                 .collect();
 
-            let routes: Vec<_> = plan
-                .routes
+            let routes: Vec<_> = incoming
                 .iter()
-                .enumerate()
-                .filter(|(_, r)| r.recipient == actor)
-                .map(|(i, r)| {
+                .map(|&i| {
+                    let r = &plan.routes[i as usize];
+
                     json!({
-                        "route": i, "name": r.name, "fields": r.fields,
-                        "archived": plan.history_needs[i].archive,
-                        "messages": self.run.inbox(actor, i as u32).ok().map(|q|q.len())
+                        "route":i,"name":r.name,"fields":r.fields,
+                        "archived":plan.history_needs[i as usize].archive,
+                        "messages":self.run.inbox(actor,i).ok().map(|q|q.len())
                     })
                 })
                 .collect();
@@ -50,28 +61,6 @@ impl Live<'_> {
         value["evidence"] = json!(self.run.evidence());
 
         value
-    }
-
-    pub fn columns(&self, version: u64, offset: usize) -> Reply {
-        self.check(version)?;
-
-        let balances = self.run.balances();
-        let cells = self.run.state();
-
-        if offset > balances.len().max(cells.len()) {
-            return Err(fail("range"));
-        }
-
-        let end = offset.saturating_add(PAGE);
-        let accounts = &self.run.plan().accounts[offset.min(balances.len())..end.min(balances.len())];
-
-        Ok(json!({
-            "version": version, "offset": offset, "balance_count": balances.len(), "state_count": cells.len(),
-            "units": accounts.iter().map(|a|a.unit).collect::<Vec<_>>(),
-            "owners": accounts.iter().map(|a|a.owner).collect::<Vec<_>>(),
-            "balances": &balances[offset.min(balances.len())..end.min(balances.len())],
-            "state": &cells[offset.min(cells.len())..end.min(cells.len())]
-        }))
     }
 
     pub fn inbox(&self, actor: Option<u32>, route: u32, offset: usize) -> Reply {
@@ -107,16 +96,6 @@ impl Live<'_> {
         value
     }
 
-    pub fn page(&self, offset: usize) -> Reply<Vec<Value>> {
-        let trace = self.run.trace();
-
-        if offset > trace.len() {
-            return Err(fail("range"));
-        }
-
-        Ok(trace.from_index(offset).take(PAGE).map(|r| self.record(r)).collect())
-    }
-
     // Keep ordinary records typed. Only market records have separate payloads.
     pub fn evidence_page(&self, start: usize) -> Vec<(Record, Option<Value>)> {
         self.run
@@ -136,10 +115,24 @@ impl Live<'_> {
     }
 
     pub fn summary(&self) -> Value {
+        let balances = self.run.balances();
+        let cells = self.run.state();
+        let changes = self.run.changes();
+        let trades = &self.run.market().trades;
+
+        // Full equality includes all tails, even when previews match.
+        use sha2::{Digest, Sha256};
+
+        let mut digest = Sha256::new();
+
+        serde_json::to_writer(&mut digest, &(balances, cells, changes, trades)).expect("serializable state");
+
         json!({
-            "tick": self.run.tick(), "sequence": self.run.sequence(), "balances": self.run.balances(),
-            "state": self.run.state(), "evidence": self.run.evidence(), "pending": self.run.pending(),
-            "changes": self.run.changes(), "trades": self.run.market().trades
+            "tick":self.run.tick(),"sequence":self.run.sequence(),"evidence":self.run.evidence(),
+            "pending":self.run.pending(),"digest":format!("{:x}",digest.finalize()),
+            "balance_count":balances.len(),"state_count":cells.len(),"change_count":changes.len(),"trade_count":trades.len(),
+            "balances":&balances[..balances.len().min(PAGE)],"state":&cells[..cells.len().min(PAGE)],
+            "changes":&changes[..changes.len().min(PAGE)],"trades":&trades[..trades.len().min(PAGE)]
         })
     }
 }

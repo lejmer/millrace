@@ -968,7 +968,11 @@ editor endpoint. The host checks grants, pins immutable revisions and
 records accepted changes. It delegates every economic transition to the
 runtime. A worker per active revision shares prepared VM code and
 scratch across serial commands. Viewers request snapshots or pages of
-already committed history. The [review](../reviews/m10.md) defines the
+already committed history. The host owns byte admission, read cancellation,
+retry identities and recovery. The runtime prices staged history before
+commit and validates economic images. It has no client or journal format
+dependency. The last run release frees the revision executor while
+saved branches retain their source and command ancestry. The [review](../reviews/m10.md) defines the
 trust and resource boundaries for this implementation.
 
 ### Inspecting a committed decision
@@ -1067,7 +1071,7 @@ under `crates/` may depend on them.
 | `millrace-expression-evaluator` | Pure, demand-driven evaluation of a plan for one set of bindings, including realised dependencies |
 | `millrace-experiments` | Single-decision design checks, dependency and cancellation warnings, paired runs, recorded trials and proof applicability. Streaming stochastic comparisons with paired and independent interventions. Resolution comparisons, distribution bounds and first trace differences. Bounded multi-arm plan sharing, sampled divergences, vintage joins and holdout scoring for independent decisions or blocks. |
 | `millrace-protocol` | Versioned result views, decision explanations, reusable comparison scratch, session-bound research envelopes and versioned JSON export. Host v1 frames, typed commands and Rust client. |
-| `millrace-host` | External sessions, authority, transport and control through the versioned protocol |
+| `millrace-host` | Session authority, byte admission, command transport, recovery and replay through the versioned protocol |
 | `millrace` | Public Rust API, assembly, examples and integration tests |
 | `millrace-base` | Read-only cancellation and persistent paged directories. No economic IDs, filesystem or language dependencies. |
 | `millrace-messages` | [Fluent catalogues](diagnostics.md), locale selection and typed rendering for Rust, CLI and editor clients. Client adapters own layout and protocol fields. |

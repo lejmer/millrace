@@ -49,6 +49,10 @@ impl Sessions {
         Ok(json!({"v":VERSION,"session":session,"key":key,"target":grant,"actor":actor}))
     }
 
+    pub fn retire(&mut self, target: Target) {
+        self.active.retain(|_, session| session.grant != Some(target));
+    }
+
     pub fn revoke(&mut self, id: u64) -> Reply {
         if id == 1 || self.active.remove(&id).is_none() {
             return Err(fail("denied"));

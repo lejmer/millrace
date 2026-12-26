@@ -1,6 +1,7 @@
 //! Serial command authority for a private pipe or an in-process editor.
 mod audit;
 mod book;
+mod budget;
 mod model;
 mod run;
 mod sessions;
@@ -9,6 +10,8 @@ mod transport;
 
 use audit::Audit;
 use book::Book;
+use millrace_base::Cancellation;
+use millrace_compilation::CancellationToken;
 use millrace_protocol::host::{Command, FRAME, PAGE, Request, Target, VERSION};
 use serde_json::{Value, json};
 use sessions::{Cursor, Session, Sessions, secret};
@@ -33,17 +36,24 @@ pub struct Host {
 impl Host {
     /// Only the owner of the private transport receives the bootstrap grant.
     pub fn open(path: Option<&Path>, audit_bytes: usize, lag: usize) -> io::Result<(Self, Value)> {
+        Self::with_budget(path, audit_bytes, lag, budget::DEFAULT)
+    }
+
+    pub fn with_budget(
+        path: Option<&Path>,
+        audit_bytes: usize,
+        lag: usize,
+        memory: usize,
+    ) -> io::Result<(Self, Value)> {
         if !(1..=PAGE).contains(&lag) {
             return Err(io::ErrorKind::InvalidInput.into());
         }
 
         let mut book = Book::default();
 
-        let audit = Audit::open(path, audit_bytes, |bytes| {
-            let c = serde_json::from_slice(bytes).map_err(|_| fail("journal"))?;
+        book.budget.limit = memory;
 
-            book.apply(c)
-        })?;
+        let audit = Audit::open(path, audit_bytes, &mut book)?;
 
         let mut sessions = Sessions::default();
         let hello = sessions.issue(None, None).map_err(|_| io::ErrorKind::Other)?;
@@ -52,12 +62,38 @@ impl Host {
     }
 
     pub fn request(&mut self, frame: &[u8]) -> Value {
+        self.cancellable(frame, CancellationToken::default())
+    }
+
+    pub fn cancellable(&mut self, frame: &[u8], token: CancellationToken) -> Value {
+        self.handle(frame, &mut None, token)
+    }
+
+    /// The private pipe can encode borrowed pages directly into a reusable buffer.
+    pub fn encode(&mut self, frame: &[u8], out: &mut Vec<u8>) {
+        self.encode_with_token(frame, out, CancellationToken::default())
+    }
+
+    fn encode_with_token(&mut self, frame: &[u8], out: &mut Vec<u8>, token: CancellationToken) {
+        out.clear();
+
+        let mut wire = Some(std::mem::take(out));
+        let reply = self.handle(frame, &mut wire, token);
+
+        *out = wire.unwrap_or_default();
+
+        if out.is_empty() {
+            serde_json::to_writer(out, &reply).expect("JSON reply");
+        }
+    }
+
+    fn handle(&mut self, frame: &[u8], wire: &mut Option<Vec<u8>>, token: CancellationToken) -> Value {
         let result = if frame.len() > FRAME {
             Err(fail("frame"))
         } else {
             serde_json::from_slice(frame)
                 .map_err(|_| fail("request"))
-                .and_then(|r| self.dispatch(r))
+                .and_then(|r| self.dispatch(r, wire, token))
         };
 
         match result {
@@ -72,7 +108,7 @@ impl Host {
         }
     }
 
-    fn dispatch(&mut self, request: Request<'_>) -> Reply {
+    fn dispatch(&mut self, request: Request<'_>, wire: &mut Option<Vec<u8>>, token: CancellationToken) -> Reply {
         use Command::*;
 
         if request.v != VERSION {
@@ -84,30 +120,78 @@ impl Host {
         }
 
         let session = self.sessions.authenticate(request.session, &request.key)?;
+
+        if request.session == 1
+            && request.command.get().len() > 4096
+            && !request.retry.as_ref().is_some_and(|id| self.audit.known(id))
+        {
+            self.book.budget.check(request.command.get().len().saturating_mul(12))?;
+        }
+
         let cmd: Command = serde_json::from_str(request.command.get()).map_err(|_| fail("command"))?;
 
         session.authorize(&cmd)?;
 
         if cmd.audited() {
-            let bytes = serde_json::to_vec(&cmd).map_err(|_| fail("encode"))?;
+            let bytes = audit::encode(request.retry.as_deref(), &cmd)?;
+
+            if let Some(key) = request.retry.as_deref()
+                && let Some(answer) = self.audit.retry(key, &bytes)?
+            {
+                return Ok(answer);
+            }
 
             self.audit.reserve(&bytes)?;
+            self.latest = None;
 
-            let answer = self.book.apply(cmd)?;
+            let checkpoint = matches!(cmd, Checkpoint { .. });
 
-            self.audit.commit(bytes, &answer)?;
+            let retiring = match &cmd {
+                Release { target, .. } => Some(*target),
+                _ => None,
+            };
+
+            let answer = self.book.apply(cmd, &bytes, book::Recovery::Execute)?;
+
+            if let Some(target) = retiring {
+                self.sessions.retire(target);
+            }
+
+            let image = if checkpoint {
+                self.book.anchor()
+            } else {
+                &[]
+            };
+
+            self.audit.commit(bytes, request.retry, &answer, self.book.growth, image)?;
 
             return Ok(answer);
         }
+
+        if request.retry.is_some() {
+            return Err(fail("retry"));
+        }
+
+        if !matches!(cmd, Study { .. }) {
+            self.latest = None;
+        }
+
+        if token.cancelled() {
+            return Err(fail("cancelled"));
+        }
+
+        self.book.budget.read(&cmd)?;
 
         match cmd {
             List => {
                 let mut result = self.book.list();
 
                 result["audit"] = json!(self.audit.len());
+                result["memory"] = json!({"reserved":self.book.budget.used,"limit":self.book.budget.limit});
 
                 Ok(result)
             }
+            RecoveryStats => Ok(json!({"covered":self.audit.recovered})),
             Grant { target, actor } => {
                 self.book.worker(target)?;
 
@@ -131,7 +215,8 @@ impl Host {
                     .as_ref()
                     .is_none_or(|hit| hit.revision != revision || hit.name != name || hit.steps != steps)
                 {
-                    self.latest = Some(model.evaluate(revision, name, steps)?);
+                    self.latest = None;
+                    self.latest = Some(model.evaluate(revision, name, steps, &token)?);
                 }
 
                 Ok(model.study_page(self.latest.as_ref().unwrap(), offset))
@@ -142,15 +227,15 @@ impl Host {
 
                 self.latest = None;
 
-                let a = x.evaluate(left, name.clone(), steps)?;
-                let b = y.evaluate(right, name, steps)?;
+                let a = x.evaluate(left, name.clone(), steps, &token)?;
+                let b = y.evaluate(right, name, steps, &token)?;
 
-                Ok(study::compare(x, &a, y, &b))
+                study::compare(x, &a, y, &b, &token)
             }
             Generate { revision, name } => self.book.model(revision)?.generate(&name),
             Research { revision, job } => self.book.model(revision)?.research(job),
-            Snapshot { target } => observe(&self.book, self.lag, session, target, None),
-            Changes { target, cursor } => observe(&self.book, self.lag, session, target, Some(cursor)),
+            Snapshot { target } => observe(&self.book, self.lag, session, target, None, wire),
+            Changes { target, cursor } => observe(&self.book, self.lag, session, target, Some(cursor), wire),
             Inbox { target, route, offset } => {
                 let actor = session.actor;
 
@@ -158,19 +243,21 @@ impl Host {
                     .worker(target)?
                     .ask(move |t| t.get(target.run)?.inbox(actor, route, offset))
             }
-            Columns { target, version, offset } => self
-                .book
-                .worker(target)?
-                .ask(move |t| t.get(target.run)?.columns(version, offset)),
-            Trace { target, offset } => {
-                let mut page = json!({"offset":offset});
+            Columns { target, version, offset } => {
+                let buffer = wire.take();
 
-                page["records"] = Value::Array(self.book.page(target, offset)?);
+                let (value, encoded) = self
+                    .book
+                    .worker(target)?
+                    .ask(move |t| t.get(target.run)?.columns(version, offset, buffer))?;
 
-                Ok(page)
+                *wire = encoded;
+
+                Ok(value)
             }
-            Explain { target, index } => self.book.explain(target, index),
-            Compare { left, right } => self.book.compare(left, right),
+            Trace { target, offset } => self.book.page(target, offset, None, wire),
+            Explain { target, index } => self.book.explain(target, index, token),
+            Compare { left, right } => self.book.compare(left, right, &token),
             Audit { offset } => self.audit.read(offset),
             _ => Err(fail("command")),
         }
@@ -179,7 +266,14 @@ impl Host {
 
 // Pull from retained committed evidence only. No queue operation or JSON
 // conversion runs during simulation, even with multiple stalled readers.
-fn observe(book: &Book, lag: usize, session: &mut Session, target: Target, previous: Option<String>) -> Reply {
+fn observe(
+    book: &Book,
+    lag: usize,
+    session: &mut Session,
+    target: Target,
+    previous: Option<String>,
+    wire: &mut Option<Vec<u8>>,
+) -> Reply {
     let actor = session.actor;
 
     let old = if let Some(token) = &previous {
@@ -195,7 +289,7 @@ fn observe(book: &Book, lag: usize, session: &mut Session, target: Target, previ
     };
 
     let worker = book.worker(target)?;
-    let state = worker.ask(move |t| Ok(t.get(target.run)?.snapshot(actor)))?;
+    let state = worker.ask(move |t| t.snapshot(target.run, actor))?;
     let projection = audit::fingerprint(&state);
 
     let offset = if actor.is_some() {
@@ -209,7 +303,7 @@ fn observe(book: &Book, lag: usize, session: &mut Session, target: Target, previ
         state["records"].as_u64().unwrap() as usize
     };
 
-    let mut records = vec![];
+    let mut start = None;
     let mut position = 0;
     let mut idle = false;
 
@@ -219,7 +313,7 @@ fn observe(book: &Book, lag: usize, session: &mut Session, target: Target, previ
         }
 
         if actor.is_none() && offset != old.offset {
-            records = book.page(target, old.offset)?;
+            start = Some(old.offset);
         }
 
         idle = old.projection == projection;
@@ -230,7 +324,13 @@ fn observe(book: &Book, lag: usize, session: &mut Session, target: Target, previ
     let mut value = json!({"target":target,"previous":previous,"cursor":token,"position":position,"idle":idle});
 
     value["state"] = state;
-    value["records"] = Value::Array(records);
+
+    if let Some(i) = start {
+        value = book.page(target, i, Some(value), wire)?;
+    } else {
+        value["records"] = Value::Array(Vec::new());
+    }
+
     session.cursor = Some(Cursor { target, token, position, offset, projection });
 
     Ok(value)

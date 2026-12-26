@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+import secrets
 import subprocess
 import threading
 
@@ -16,11 +17,15 @@ class HostError(Exception):
 class Connection:
     """One trusted private transport. Each request and reply is indivisible."""
 
-    def __init__(self, executable="millrace", *, store=None, lag=256):
+    def __init__(self, executable="millrace", *, store=None, lag=256, memory_bytes=None):
         args = [executable, "host", "--lag", str(lag)]
         if store is not None:
             args.extend(["--store", store])
+        if memory_bytes is not None:
+            args.extend(["--memory-bytes", str(memory_bytes)])
         self.lock = threading.Lock()
+        self.writer = threading.Lock()
+        self.active = None
         self.process = subprocess.Popen(args, stdin=-1, stdout=-1)
         try:
             self.owner = Session(self, self._read())
@@ -37,14 +42,31 @@ class Connection:
             raise ConnectionError("Incompatible host protocol")
         return reply
 
+    def cancel(self, session):
+        # The pipe reader consumes this notification without a second reply.
+        with self.writer:
+            if self.active and self.active[0] == session:
+                self.process.stdin.write(json.dumps({"cancel": self.active[1]}).encode() + b"\n")
+                self.process.stdin.flush()
+
     def request(self, frame):
+        interruptible = frame["command"]["op"] in {"explain", "study", "compare", "compare_studies", "inspect"}
+        if interruptible:
+            frame["cancel_key"] = secrets.token_hex(32)
         data = json.dumps(frame, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode()
         if len(data) >= 8 << 20:
             raise ValueError("Host frame exceeds 8 MiB")
         with self.lock:
-            self.process.stdin.write(data + b"\n")
-            self.process.stdin.flush()
-            reply = self._read()
+            with self.writer:
+                self.process.stdin.write(data + b"\n")
+                self.process.stdin.flush()
+                if interruptible:
+                    self.active = (frame["session"], frame["cancel_key"])
+            try:
+                reply = self._read()
+            finally:
+                with self.writer:
+                    self.active = None
         if "error" in reply:
             raise HostError(reply["error"])
         return reply["ok"]
@@ -69,8 +91,14 @@ class Session:
         self._auth = {k: grant[k] for k in ("v", "session", "key")}
         self.id = grant["session"]
 
-    def call(self, op, **args):
-        return self._transport.request(dict(self._auth, command=dict(op=op, **args)))
+    def cancel(self):
+        self._transport.cancel(self.id)
+
+    def call(self, op, *, retry=None, **args):
+        frame = dict(self._auth, command=dict(op=op, **args))
+        if retry is not None:
+            frame["retry"] = retry
+        return self._transport.request(frame)
 
     def grant(self, target, *, actor):
         return Session(self._transport, self.call("grant", target=target, actor=actor))
@@ -78,6 +106,10 @@ class Session:
     def build(self, files, manifest=None, base=0):
         documents = [dict(uri=str(uri), text=text) for uri, text in files.items()]
         return self.call("build", files=documents, manifest=manifest, base=base)
+
+    def refactor(self, base, files, moves, manifest=None):
+        documents = [dict(uri=str(uri), text=text) for uri, text in files.items()]
+        return self.call("refactor", base=base, files=documents, moves=moves, manifest=manifest)
 
     def inspect(self, revision):
         return self.call("inspect", revision=revision)
@@ -135,6 +167,9 @@ class Run:
         while self.status["running"] is not None:
             self.control("continue", quantum=quantum)
         return self.status
+
+    def release(self):
+        return self._command("release", version=self.status["version"])
 
     def checkpoint(self):
         return self._command("checkpoint", version=self.status["version"])

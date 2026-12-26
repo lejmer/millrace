@@ -44,9 +44,14 @@ pub fn execute(w: &mut Workspace, command: Command, out: &mut impl Write) -> Res
     let mut reports = vec![];
 
     match command {
-        Command::Host { store, audit_bytes, lag } => {
-            millrace_host::serve(store.as_deref(), audit_bytes, lag, std::io::stdin().lock(), &mut *out)?
-        }
+        Command::Host { store, audit_bytes, memory_bytes, lag } => millrace_host::serve(
+            store.as_deref(),
+            audit_bytes,
+            memory_bytes,
+            lag,
+            std::io::BufReader::new(std::io::stdin()),
+            &mut *out,
+        )?,
         cmd @ Command::Compare { .. } => compare::execute(cmd, out)?,
         cmd @ Command::Research { .. } => research::execute(w, cmd, out)?,
         cmd @ Command::Simulate { .. } => simulation::execute(w, cmd, out)?,

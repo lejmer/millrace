@@ -35,14 +35,14 @@ fn run(n: u64, mode: &str) -> Value {
 
     measure(n, "build", || client.send(command).unwrap());
 
-    let mut ask = |c| client.send(c).unwrap();
-    let target = ask(json!({"op":"start","revision":1}))["target"].take();
+    let mut buffer = Vec::new();
+    let target = client.send(json!({"op":"start","revision":1})).unwrap()["target"].take();
     let snapshot = json!({"op":"snapshot","target":target});
 
     let mut cursor = if mode == "alone" {
         Value::Null
     } else {
-        ask(snapshot.clone())["cursor"].take()
+        client.send(snapshot.clone()).unwrap()["cursor"].take()
     };
 
     let version = measure(n, mode, || {
@@ -56,23 +56,37 @@ fn run(n: u64, mode: &str) -> Value {
                 json!({"kind":"continue","quantum":128})
             };
 
-            let status = ask(json!({"op":"control","target":target,"version":version,"action":action}));
+            let status = client
+                .send(json!({"op":"control","target":target,"version":version,"action":action}))
+                .unwrap();
 
             assert!(status["diagnostics"].is_null());
             version += 1;
 
-            if mode == "live" {
-                let mut update = ask(json!({"op":"changes","target":target,"cursor":cursor}));
+            if mode == "direct" || mode == "live" {
+                let command = json!({"op":"changes","target":target,"cursor":cursor});
 
-                seen += update["records"].as_array().unwrap().len();
-                cursor = update["cursor"].take();
-                std::hint::black_box(serde_json::to_vec(&update).unwrap());
+                if mode == "direct" {
+                    client.wire(command, &mut buffer);
+                } else {
+                    let reply = client.send(command).unwrap();
+
+                    buffer.clear();
+                    buffer.extend_from_slice(br#"{"v":1,"ok":"#);
+                    serde_json::to_writer(&mut buffer, &reply).unwrap();
+                    buffer.push(b'}');
+                }
+
+                let page: Response = serde_json::from_slice(&buffer).unwrap();
+
+                seen += page.ok.records.len();
+                cursor = Value::String(page.ok.cursor);
             }
 
             if status["running"].is_null() {
                 assert_eq!(status["records"], n * 2);
 
-                if mode == "live" {
+                if mode == "live" || mode == "direct" {
                     assert_eq!(seen, n as usize * 2);
                 }
 
@@ -100,11 +114,51 @@ fn run(n: u64, mode: &str) -> Value {
         .unwrap()
 }
 
+#[derive(serde::Deserialize)]
+struct Response<'a> {
+    #[serde(borrow)]
+    ok: Page<'a>,
+}
+
+#[derive(serde::Deserialize)]
+struct Page<'a> {
+    cursor: String,
+    #[serde(borrow)]
+    records: Vec<&'a serde_json::value::RawValue>,
+}
+
+fn sparse(n: u64) {
+    let mut c = Client::open();
+
+    c.send(support::population(n)).unwrap();
+
+    let target = c.send(json!({"op":"start","revision":1})).unwrap()["target"].take();
+    let grant = c.send(json!({"op":"grant","actor":n-1,"target":target})).unwrap();
+
+    c.as_reader(grant);
+
+    let mut poll = || {
+        let answer = c.send(json!({"op":"snapshot","target":target})).unwrap();
+
+        assert_eq!(answer["state"]["accounts"][0]["balance"], n - 1);
+    };
+
+    measure(n, "index", &mut poll);
+
+    measure(n, "poll", || {
+        for _ in 0..512 {
+            poll();
+        }
+    });
+}
+
 fn main() {
     for n in [1024, 8192, 32768] {
+        sparse(n);
+
         let expected = run(n, "alone");
 
-        for mode in ["stalled", "live"] {
+        for mode in ["stalled", "live", "direct"] {
             assert_eq!(expected, run(n, mode));
         }
     }

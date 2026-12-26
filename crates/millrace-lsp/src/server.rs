@@ -14,7 +14,7 @@ use std::thread;
 type Job = Box<dyn FnOnce() -> io::Result<()> + Send>;
 
 pub struct Server {
-    host: Option<millrace_host::Host>,
+    host: Option<std::sync::Arc<std::sync::Mutex<millrace_host::Host>>>,
     workspace: Workspace,
     ids: BTreeMap<String, u32>,
     next: u32,
@@ -211,12 +211,35 @@ impl Server {
             "millrace/openHost" if !id.is_null() && self.host.is_none() => {
                 let (host, hello) = millrace_host::Host::open(None, 64 << 20, 256)?;
 
-                self.host = Some(host);
+                self.host = Some(std::sync::Arc::new(std::sync::Mutex::new(host)));
                 answer(id, hello)?;
             }
             "millrace/host" if !id.is_null() => {
-                if let Some(host) = &mut self.host {
-                    answer(id, host.request(&serde_json::to_vec(p)?))?;
+                if let Some(host) = self.host.clone() {
+                    let token = CancellationToken::default();
+                    let owner = std::sync::Arc::new(());
+
+                    self.pending
+                        .insert(id.to_string(), (token.clone(), std::sync::Arc::downgrade(&owner)));
+
+                    let frame = serde_json::to_vec(p)?;
+                    let request_id = id.clone();
+
+                    let task: Job = Box::new(move || {
+                        let _owner = owner;
+                        let mut host = host.lock().map_err(|_| io::ErrorKind::BrokenPipe)?;
+                        let response = host.cancellable(&frame, token);
+
+                        if response["error"]["code"] == "cancelled" {
+                            error(&request_id, -32800, "Cancelled")
+                        } else {
+                            answer(&request_id, response)
+                        }
+                    });
+
+                    if self.queue.as_ref().unwrap().try_send(task).is_err() {
+                        error(id, -32000, "Host queue full")?;
+                    }
                 } else {
                     error(id, -32600, "Host is closed")?;
                 }

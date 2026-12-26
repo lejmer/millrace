@@ -20,6 +20,19 @@ impl Client {
         Self { host, envelope }
     }
 
+    pub fn wire(&mut self, command: Value, out: &mut Vec<u8>) {
+        self.envelope["command"] = command;
+        self.host.encode(&serde_json::to_vec(&self.envelope).unwrap(), out);
+    }
+
+    pub fn as_reader(&mut self, mut grant: Value) {
+        let auth = grant.as_object_mut().unwrap();
+
+        auth.remove("actor");
+        auth.remove("target");
+        self.envelope = grant;
+    }
+
     pub fn send(&mut self, command: Value) -> Result<Value, Value> {
         self.envelope["command"] = command;
 
@@ -71,4 +84,20 @@ pub fn build(n: u64) -> Value {
     };
 
     json!({"op":"build","base":0,"files":[{"uri":"bench.mr","text":"module bench;"}],"manifest":job})
+}
+
+pub fn population(n: u64) -> Value {
+    let mut command = build(1);
+    let s = &mut command["manifest"]["scenario"];
+
+    s["actors"] = json!((0..n).map(|i| format!("actor{i}")).collect::<Vec<_>>());
+    s["accounts"] = json!((0..n).map(|i| json!({"unit":0,"owner":i,"opening":i})).collect::<Vec<_>>());
+
+    let issues = (0..n)
+        .map(|i| json!({"serial":i,"owner":i,"scope":1,"unit":0,"from":0,"until":10}))
+        .collect::<Vec<_>>();
+
+    s["market"]["provider"] = json!({"name":"std.finance.Account","scope":1,"version":1,"issues":issues});
+
+    command
 }

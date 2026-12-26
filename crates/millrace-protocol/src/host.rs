@@ -14,6 +14,8 @@ pub const PAGE: usize = 256;
 pub struct Request<'a> {
     pub v: u32,
     pub session: u64,
+    pub retry: Option<String>,
+    pub cancel_key: Option<String>,
     pub key: String,
     #[serde(borrow)]
     pub command: &'a serde_json::value::RawValue,
@@ -44,6 +46,7 @@ pub enum Step {
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
     List,
+    RecoveryStats,
     Grant {
         target: Target,
         // A missing actor must never silently widen a request to research access.
@@ -57,6 +60,12 @@ pub enum Command {
         base: u32,
         files: Vec<Document>,
         manifest: Option<Value>,
+    },
+    Refactor {
+        base: u32,
+        files: Vec<Document>,
+        manifest: Option<Value>,
+        moves: std::collections::BTreeMap<String, String>,
     },
     Edit {
         base: u32,
@@ -134,6 +143,10 @@ pub enum Command {
         version: u64,
         action: Action,
     },
+    Release {
+        target: Target,
+        version: u64,
+    },
     Checkpoint {
         target: Target,
         version: u64,
@@ -173,9 +186,11 @@ impl Command {
         matches!(
             self,
             Self::Build { .. }
+                | Self::Refactor { .. }
                 | Self::Edit { .. }
                 | Self::Start { .. }
                 | Self::Control { .. }
+                | Self::Release { .. }
                 | Self::Checkpoint { .. }
                 | Self::Branch { .. }
         )

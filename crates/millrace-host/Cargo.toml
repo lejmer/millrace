@@ -9,6 +9,9 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+serde.workspace = true
+millrace-base.workspace = true
+millrace-compilation.workspace = true
 getrandom = "0.4"
 millrace = { path = "../millrace" }
 millrace-diagnostics.workspace = true

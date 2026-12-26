@@ -31,6 +31,19 @@ impl<'a> Run<'a> {
         self.checkpoint_bounded(usize::MAX)
     }
 
+    /// Bound both the output image and the temporary pending-order index.
+    /// The caller reserves space before construction of either buffer.
+    pub fn checkpoint_with_budget(&self, image_limit: usize, available: usize) -> Result<Vec<u8>, Fault> {
+        let scratch = self.pending().saturating_mul(size_of::<&Delivery>());
+        let limit = available.checked_sub(scratch).ok_or(Fault::Exhausted)?;
+
+        if limit < 72 || image_limit < 72 {
+            return Err(Fault::Exhausted);
+        }
+
+        self.checkpoint_bounded(limit.min(image_limit))
+    }
+
     pub(crate) fn checkpoint_bounded(&self, limit: usize) -> Result<Vec<u8>, Fault> {
         let mut pending: Vec<_> = self.queue.pending().collect();
 

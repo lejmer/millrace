@@ -41,6 +41,9 @@ pub enum Command {
         store: Option<PathBuf>,
         #[arg(long,default_value_t=64<<20)]
         audit_bytes: usize,
+        /// Aggregate host admission budget in bytes.
+        #[arg(long, default_value_t=1<<30)]
+        memory_bytes: usize,
         /// Maximum unconsumed evidence records per reader before resync.
         #[arg(long, default_value_t = 256)]
         lag: usize,

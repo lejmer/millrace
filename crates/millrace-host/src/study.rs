@@ -30,7 +30,13 @@ pub struct ResultSet {
 }
 
 impl Revision {
-    pub fn evaluate(&self, revision: u32, name: String, steps: usize) -> Reply<ResultSet> {
+    pub fn evaluate(
+        &self,
+        revision: u32,
+        name: String,
+        steps: usize,
+        token: &dyn millrace_base::Cancellation,
+    ) -> Reply<ResultSet> {
         if steps > 1_000_000 {
             return Err(fail("limit"));
         }
@@ -39,13 +45,19 @@ impl Revision {
         let error = |d| json!({"code":"study","diagnostics":[diagnostic(w,&d)]});
 
         let bound = w
-            .study(&self.module, &name, &|| false)
-            .unwrap()
+            .study(&self.module, &name, token)
+            .map_err(|_| fail("cancelled"))?
             .ok_or_else(|| fail("study"))?
             .map_err(error)?;
 
         let m = bound.model();
-        let report = study::run(m, &bound.study, &VM, Budget { steps, ..Default::default() }).map_err(error)?;
+        let result = study::run_cancellable(m, &bound.study, &VM, Budget { steps, ..Default::default() }, token);
+
+        if token.cancelled() {
+            return Err(fail("cancelled"));
+        }
+
+        let report = result.map_err(error)?;
 
         Ok(ResultSet { revision, name, steps, bound, report })
     }
@@ -163,12 +175,22 @@ impl Revision {
 
 /// Compare scientific results independently of file names and source positions.
 /// Keep each typed report once. Only materialise the current pair of pages.
-pub fn compare(left: &Revision, a: &ResultSet, right: &Revision, b: &ResultSet) -> Value {
+pub fn compare(
+    left: &Revision,
+    a: &ResultSet,
+    right: &Revision,
+    b: &ResultSet,
+    token: &dyn millrace_base::Cancellation,
+) -> Reply {
     let mut offset = 0;
     let mut first = Value::Null;
     let mut equal_evidence = true;
 
     loop {
+        if token.cancelled() {
+            return Err(fail("cancelled"));
+        }
+
         let x = left.study_page(a, offset);
         let y = right.study_page(b, offset);
 
@@ -193,11 +215,11 @@ pub fn compare(left: &Revision, a: &ResultSet, right: &Revision, b: &ResultSet) 
         offset += PAGE;
 
         if offset as u64 >= last(&x).max(last(&y)) {
-            return json!({
+            return Ok(json!({
                 "left": x["finding"], "right": y["finding"], "first": first,
                 "left_diagnostics": x["diagnostics"], "right_diagnostics": y["diagnostics"],
                 "same_evidence": equal_evidence, "same_exclusions": x["excluded"]==y["excluded"]
-            });
+            }));
         }
     }
 }
