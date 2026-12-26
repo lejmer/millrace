@@ -15,6 +15,25 @@ pub struct Layout {
 }
 
 impl Layout {
+    /// Localised field names are explanatory text. Keep them intact at
+    /// narrow widths, stacking values when they cannot fit alongside.
+    pub fn fields(
+        self,
+        out: &mut impl Write,
+        locale: millrace_messages::Locale,
+        rows: &[(millrace_messages::Label, String)],
+    ) -> io::Result<()> {
+        let layout = Self { full_names: true, ..self };
+        let names = layout.names(rows.iter().map(|(key, _)| locale.label(*key)), 4);
+
+        for (i, (_, value)) in rows.iter().enumerate() {
+            write!(out, "    ")?;
+            names.field(out, layout, 4, i, value.width(), layout.paint.value(value))?;
+        }
+
+        Ok(())
+    }
+
     /// Resolve labels together so shortening can never hide a distinction.
     pub fn names(self, labels: impl IntoIterator<Item = String>, indent: usize) -> Names {
         let mut labels: Vec<_> = labels.into_iter().collect();

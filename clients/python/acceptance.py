@@ -71,11 +71,13 @@ def permissions(owner, run, branch):
 
 
 def compare_headless(run):
-    result = subprocess.check_output([HOST, "simulate", SOURCE, "--manifest", FUND, "--through", "12"])
-    direct = json.loads(result)
+    result = subprocess.check_output([HOST, "simulate", "--format=json", SOURCE, "--manifest", FUND, "--through", "12"])
+    report = json.loads(result)
+    assert report["v"] == 1 and report["command"] == "simulate"
+    direct = report["summary"]
     records = list(run.records())
-    assert [r["market"] for r in records if "market" in r] == direct["market"]["events"]
-    assert [{k: v for k, v in r.items() if k != "market"} for r in records] == direct["trace"]
+    assert [r["market"] for r in records if "market" in r] == [item["market"] for item in report["items"] if "market" in item]
+    assert [{k: v for k, v in r.items() if k != "market"} for r in records] == [item["record"] for item in report["items"]]
     state = run.session.watch(run.target)["state"]
     assert [b for page in run.columns() for b in page["balances"]] == direct["balances"]
     for field in ("balances", "state", "pending", "tick", "evidence"):

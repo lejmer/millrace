@@ -125,3 +125,79 @@ includes both the bound input and output. Plan details visit each
 step only on demand. The renderer retains no state across invocations.
 The measurements do not isolate compilation, VM or formatting costs,
 allocator counts, tail latency, interactive rendering or slow readers.
+
+## UX1.5 simulation output
+
+Compare `34af4946` with UX1.5 on the same Windows x64 machine and Rust
+1.100.1 MSVC. Use `cargo build --locked --release -p millrace-cli`.
+Run one process at a time with the default VM. Use the
+[fund command](../design/cli.md#simulation-reports) and a delivery sweep.
+The baseline is the old default JSON dump. The other modes use
+`--format human`, `--format json` and `--format jsonl` respectively.
+Redirect stdout to a file and drain stderr. Warm each mode once, then
+reverse mode order on alternate rounds across seven timed repetitions.
+
+For the sweep, write `module many;` to `target/ux5-many.mr` and this
+manifest to `target/ux5-many.json`. Replace the one event with N events,
+numbered 1 through N. Give each event its own number for id, occurrence,
+occurred and tick, and set work_limit to 2N. Run
+`millrace simulate target/ux5-many.mr --manifest target/ux5-many.json --through N`.
+Each tick takes one clock advance and one batch. There are no random
+drivers. Retain the full trace in every mode.
+
+```json
+{
+  "scenario": {
+    "revision": 1, "ticks_per_second": 1, "start": 0, "batch_limit": 32, "work_limit": 2,
+    "actors": ["Sensor"],
+    "routes": [{"name": "Observe", "source": 0, "recipient": 0, "event": "Reading", "fields": []}],
+    "events": [{"id": 1, "occurrence": 1, "revision": 0, "route": 0, "occurred": 1, "at": {"tick": 1}}]
+  }
+}
+```
+
+Record end-to-end wall time in milliseconds, median peak working set in
+MiB and warm-up stdout bytes. JSON Lines timing fields vary in length.
+
+| Workload | Format | Median ms | Range ms | Peak MiB | Bytes |
+| --- | --- | ---: | ---: | ---: | ---: |
+| fund | old | 16.21 | 14.41–18.87 | 8.12 | 5903 |
+| fund | human | 16.86 | 14.76–18.37 | 8.70 | 2564 |
+| fund | json | 16.00 | 15.34–18.62 | 8.21 | 11179 |
+| fund | jsonl | 16.68 | 14.60–18.17 | 8.23 | 12871 |
+| 1 | old | 16.06 | 13.49–18.12 | 6.97 | 687 |
+| 1 | human | 15.80 | 13.90–18.01 | 7.49 | 455 |
+| 1 | json | 16.51 | 12.60–21.32 | 7.07 | 1056 |
+| 1 | jsonl | 16.67 | 14.20–18.92 | 7.09 | 1455 |
+| 1024 | old | 17.38 | 15.80–18.77 | 7.05 | 94091 |
+| 1024 | human | 16.57 | 15.21–19.65 | 7.52 | 1240 |
+| 1024 | json | 16.91 | 15.16–17.93 | 7.11 | 160802 |
+| 1024 | jsonl | 16.98 | 15.47–18.55 | 7.10 | 193938 |
+| 32768 | old | 54.26 | 49.48–64.00 | 25.50 | 3151335 |
+| 32768 | human | 38.20 | 35.14–46.99 | 22.52 | 1243 |
+| 32768 | json | 51.61 | 46.99–79.70 | 22.13 | 5390435 |
+| 32768 | jsonl | 57.25 | 52.43–75.94 | 22.14 | 6439380 |
+
+Human preview examines at most 256 records and seeks directly into the
+packed log for the suffix. Verbose mode holds at most 16 activity rows at
+a time. Machine output serializes borrowed state and each retained record
+in order. JSON Lines shares the output buffer across retained records and
+flushes live workflow events. Additional delivery identity fields increase
+the wire size. Metadata and final state scale with the model and committed
+trades. The input byte buffer is released after decoding. The engine
+still retains the configured history and queue. Checkpoint construction
+also requires an image and a pending-order index.
+
+The comparison checked every retained record, market event, trade, public
+order field, solution, balance, state value, resource, posted flag,
+process value, manifest, clock, pending count, realisation and numerical
+counter against the old executable. JSON Lines and JSON observations and
+summaries agreed. Old and new checkpoint bytes were identical at fund
+ticks 2, 5 and 7, funding tick 57540 and network tick 57300, all after
+batch 0. Resuming each old image with the new executable reproduced the
+uninterrupted JSON bytes.
+
+The human preview does less output work at large N. These measurements
+include startup, loading, compilation, execution and file I/O. They cannot
+separate steady-state kernel cost, allocation calls, terminal refresh
+or slow-reader backpressure. Seven samples cannot establish tail latency.

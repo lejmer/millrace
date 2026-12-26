@@ -2,7 +2,7 @@
 use millrace_diagnostics::dynamics::{Failure, Fault};
 use millrace_expression_ir::dynamics::{EffectIr, Posting, ReadIr};
 use millrace_model_ir::dynamics::{Resolution, RouteIr, ScenarioIr};
-use millrace_symbols::dynamics::{Coupling, Delivery, Kind, Law, Time};
+use millrace_symbols::dynamics::{Coupling, Delivery, DeliveryOrigin, Kind, Law, Time};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub struct ValidatedScenario(ScenarioIr, Vec<millrace_core::InstanceId>, Vec<millrace_core::InboxId>);
@@ -253,7 +253,7 @@ fn check_route(s: &ScenarioIr, r: &RouteIr) -> Result<(), Fault> {
 }
 
 fn calendar(s: &mut ScenarioIr) -> Result<(), Fault> {
-    let mut id = 1u64 << 62;
+    let mut id = DeliveryOrigin::CALENDAR_START;
 
     for c in &s.calendars {
         let route = get(&s.routes, c.route)?;
@@ -284,6 +284,8 @@ fn calendar(s: &mut ScenarioIr) -> Result<(), Fault> {
             let tick = second.checked_mul(s.ticks_per_second.into()).ok_or(Fault::InvalidTime)?;
 
             if tick >= s.start {
+                require(id < DeliveryOrigin::GENERATED_START, Fault::Exhausted)?;
+
                 s.events.push(Delivery {
                     id,
                     occurrence: date.midnight,
@@ -397,7 +399,7 @@ pub fn validate_scenario(mut s: ScenarioIr) -> Result<ValidatedScenario, Failure
         check_route(&s, r).map_err(|fault| Failure { route: Some(i as u32), ..fault.into() })?;
     }
 
-    require(s.events.iter().all(|e| e.id < 1 << 62), Fault::Duplicate)?;
+    require(s.events.iter().all(|e| e.id < DeliveryOrigin::CALENDAR_START), Fault::Duplicate)?;
 
     if let millrace_model_ir::dynamics::Retention::Required { archive, .. } = &s.retention {
         let mut seen = BTreeSet::new();

@@ -61,15 +61,7 @@ impl<'a> Report<'a> {
     }
 
     pub(super) fn fields(&self, out: &mut impl Write, rows: &[(L, String)]) -> io::Result<()> {
-        let layout = Layout { full_names: true, ..self.layout };
-        let names = layout.names(rows.iter().map(|(key, _)| self.locale.label(*key)), 4);
-
-        for (i, (_, value)) in rows.iter().enumerate() {
-            write!(out, "    ")?;
-            names.field(out, self.layout, 4, i, value.width(), self.layout.paint.value(value))?;
-        }
-
-        Ok(())
+        self.layout.fields(out, self.locale, rows)
     }
 
     pub(super) fn begin(&self, out: &mut impl Write, command: &str, title: L, target: Target<'_>) -> io::Result<()> {

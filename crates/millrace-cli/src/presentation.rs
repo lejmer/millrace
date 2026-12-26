@@ -219,6 +219,11 @@ impl Monitor {
 
         if self.destination == Destination::Terminal {
             let text = match count {
+                Count::Simulation { tick, through, transitions } => format!(
+                    "{}  {tick} / {through}  ·  {}  {transitions}",
+                    self.locale.label(Label::Tick),
+                    self.locale.label(Label::Transitions)
+                ),
                 Count::Files { completed, total } => {
                     format!("{}  {completed} / {total}", self.locale.label(Label::Files))
                 }

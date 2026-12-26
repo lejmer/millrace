@@ -12,6 +12,10 @@ impl Display for Cell<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.0 == "—" {
             self.1.symbol(self.0).fmt(f)
+        } else if let Some((a, b)) = self.0.split_once(" @ ") {
+            write!(f, "{} {} {}", self.1.value(a), self.1.symbol("@"), self.1.value(b))
+        } else if let Some((a, b)) = self.0.split_once(" / ") {
+            write!(f, "{} {} {}", self.1.value(a), self.1.symbol("/"), self.1.value(b))
         } else if let Some((a, b)) = self.0.split_once(" → ") {
             self.1.change(a, b).fmt(f)
         } else {
@@ -52,6 +56,21 @@ impl Column {
 }
 
 pub fn write(out: &mut impl Write, layout: Layout, headers: &[String], rows: &[Vec<String>]) -> io::Result<()> {
+    render(out, layout, headers, rows, false)
+}
+
+/// Activity descriptions read from the left. Keep numerical columns aligned.
+pub fn descriptions(out: &mut impl Write, layout: Layout, headers: &[String], rows: &[Vec<String>]) -> io::Result<()> {
+    render(out, layout, headers, rows, true)
+}
+
+fn render(
+    out: &mut impl Write,
+    layout: Layout,
+    headers: &[String],
+    rows: &[Vec<String>],
+    descriptions: bool,
+) -> io::Result<()> {
     let mut columns: Vec<_> = headers
         .iter()
         .map(|s| Column { width: s.width(), before: 0, after: 0 })
@@ -97,6 +116,12 @@ pub fn write(out: &mut impl Write, layout: Layout, headers: &[String], rows: &[V
                 }
 
                 write!(out, "{:pad$}", "")?;
+            } else if descriptions && i + 1 == row.len() {
+                if index == 0 {
+                    write!(out, "  {}", layout.paint.header(cell))?;
+                } else {
+                    write!(out, "  {}", Cell(cell, layout.paint))?;
+                }
             } else if index == 0 {
                 write!(out, "  {:pad$}{}", "", layout.paint.header(cell))?;
             } else {

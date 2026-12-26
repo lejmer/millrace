@@ -13,7 +13,7 @@ fn run(source: &str, job: &str, args: &[&str]) -> Output {
     std::fs::write(&manifest, job).unwrap();
 
     Command::new(env!("CARGO_BIN_EXE_millrace"))
-        .arg("simulate")
+        .args(["simulate", "--format=json"])
         .arg(file)
         .arg("--manifest")
         .arg(manifest)
@@ -25,7 +25,21 @@ fn run(source: &str, job: &str, args: &[&str]) -> Output {
 fn successful(output: Output) -> Value {
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
 
-    serde_json::from_slice(&output.stdout).unwrap()
+    let mut doc: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let mut snapshot = doc["summary"].take();
+
+    snapshot["manifest"] = doc["metadata"]["manifest"].take();
+
+    snapshot["trace"] = Value::Array(
+        doc["items"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .map(|i| i["record"].take())
+            .collect(),
+    );
+
+    snapshot
 }
 
 fn failure(output: Output, code: &str) {

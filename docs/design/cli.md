@@ -1,7 +1,8 @@
 # Command-line output
 
 UX1.1–UX1.3 establish the conventions with `millrace study FILE NAME`.
-UX1.4 applies them to `check`, `run`, `eval` and `inspect`.
+UX1.4 applies them to `check`, `run`, `eval` and `inspect`. UX1.5 adds
+`simulate`.
 
 ## Compiler commands
 
@@ -41,6 +42,73 @@ show their shape and a preview. Use `-v` for full values, source detail
 and linear solve evidence, or `--evidence` for solve detail alone.
 Quiet output keeps results and explicit evidence. Diagnostics stay on
 stderr. The JSON formats always include complete values and solve records.
+
+## Simulation reports
+
+Build `millrace-cli` as above. Try the fund first, then the funding deadline.
+
+```sh
+millrace simulate docs/language/examples/rebalancing.mr --manifest examples/markets/fund.json --through 12
+millrace simulate examples/dynamics/funding.mr --manifest examples/dynamics/funding.json --through 57720 -v
+```
+
+The **tick** is the economic clock. A batch groups simultaneous activity
+at that tick. A zero-delay consequence can arrive at a later batch of
+the same tick. The last batch can precede the final clock. The fund
+finishes at tick 12, having processed its last delivery at tick 10.
+Sequence numbers in the verbose trace order committed transitions.
+Several records can share a sequence. Preserve their order.
+
+| Human identity | Origin | Exact delivery ID |
+| --- | --- | --- |
+| Input #n | Authored manifest event | n |
+| Calendar #n | Expanded calendar entry | 2^62 + n |
+| Generated #n | Runtime scheduling, routing or a crossing | 2^63 + n |
+
+The number is an offset in its own range. Use the prefix too.
+A trade number indexes the trades of this run and stays the same across
+deliveries. A loan or claim number is its manifest key. Account numbers
+are positions in the account table.
+
+In the fund example, **Input #6** places the buy order. **Trade #0**
+fills at tick 2, batch 0. Fill notices arrive at batch 1. The buyer has
+2.00 SEK locked. The seller's first payment fails, then a loan provides
+the missing cash. **Generated #2** settles trade #0 at tick 7, batch 0.
+The venue receives 0.10 SEK. The seller repays the loan at tick 10.
+See the [market guide](markets.md) for the immediate-settlement control.
+
+The activity preview considers the first and last 128 retained records.
+It shows up to eight early and eight late effects, skipping delivery and
+queue bookkeeping. If there are no such effects it shows the first
+deliveries. The other sections show up to 16 entries each. `-v` expands
+all pages, including queue links, sequence numbers and numerical evidence.
+`-q` suppresses activity and progress. When the manifest disables trace
+retention, use the final state and trades. Missing evidence cannot be
+reconstructed by increasing verbosity.
+
+### Verify checkpoint replay
+
+From PowerShell in the repository root, pause at tick 5 after batch 0.
+The loan is active and the trade is unsettled. Keep the requested horizon
+unchanged. Checkpoints require a fresh filename and trusted input.
+
+```powershell
+$mr = '.\target\release\millrace.exe'
+$run = @('simulate', 'docs/language/examples/rebalancing.mr', '--manifest', 'examples/markets/fund.json', '--through', '12')
+$checkpoint = Join-Path 'target' ("loan-" + [guid]::NewGuid() + ".mrc")
+& $mr @run --pause-after 5 0 --save $checkpoint
+if ($LASTEXITCODE) { throw 'Pause failed' }
+$full = & $mr @run --format json
+if ($LASTEXITCODE) { throw 'Run failed' }
+$resumed = & $mr @run --resume $checkpoint --format json
+if ($LASTEXITCODE) { throw 'Resume failed' }
+$full -ceq $resumed
+```
+
+Expect `True`. The process tests also compare the bytes directly.
+An arbitrary shorter `--through` can add a numerical integration
+boundary, changing work counters and sequence numbers. See the
+[dynamic run guide](dynamics.md) for the distinction.
 
 ## Try the same question four ways
 
@@ -142,7 +210,7 @@ still comes last.
 
 Progress uses Cargo-style persistent phase lines. Only announce work the
 command enters. After 250 ms, counts can update at most ten times per
-second at file, 256-case or 256-branch boundaries. Display one temporary line on
+second at file, 256-case, 256-branch or 256-transition boundaries. Display one temporary line on
 interactive terminals and clear it before emitting proofs, changing phase
 or finishing. Suppress fabricated percentages. A short job can finish with
 no intermediate counts. Time comes from a monotonic clock and has no
@@ -182,7 +250,7 @@ incompatible versions. Treat unknown findings as unclassified.
 | --- | --- | --- |
 | `started` | `command`, `name` | First |
 | `phase` | `phase`, `subject` | Compiling, binding, checking, inspecting, evaluating, preparing, running, deriving, restoring, searching or saving, in lower case |
-| `progress` | `phase`, `unit` and counts | `files` carries completed and total files, `cases` carries completed attempts and nullable total, `branches` carries cumulative visits as `visited` and new `supports` |
+| `progress` | `phase`, `unit` and counts | `simulation` gives tick, through and transitions, `files` carries completed and total files, `cases` carries completed attempts and nullable total, `branches` carries cumulative visits as `visited` and new `supports` |
 | Command name | `metadata` | Once before the first result |
 | `result` | `item` | Once per observation, in document order |
 | `summary` | `summary` | Once on successful completion |
@@ -221,6 +289,40 @@ For example, the following is one result frame from a study recording
   `publish` links for scalar plans, or `routine` items with instruction
   counts for procedure plans. Step and routine IDs are local to the plan.
   The summary names the plan and gives its size.
+
+### Simulation data
+
+**Migration from the unversioned simulation dump.** Select `--format json`
+for automation. Read `metadata.manifest` for the pinned digest, take
+`items[].record` in order for the former trace and find the final state
+in `summary`. Each market record now carries its matching `item.market`.
+Private book heap positions, cursors and lookup tables are omitted.
+`--format jsonl` gives the same observations and summary plus workflow
+events. The Python host acceptance check compares these records against
+the privileged host view.
+
+- Metadata includes module, start, inclusive horizon, ticks per second,
+  trace retention, actors, routes, accounts, claims, state declarations,
+  instruments, positions, tickets, units and scales. A missing scale
+  preserves storage units. Prices and balances remain exact integers.
+- Each item includes the original runtime record, delivery `identity` and
+  optional `related` identity for queued, routed or cancelled deliveries.
+  Use `identity.id` (decimal string) when joining in JavaScript. The
+  numeric ID and other integer fields require lossless 64-bit parsing.
+  `origin` is `input`, `calendar` or `generated`. `number` is the offset.
+  Market decisions identify orders, fills, deferrals and settlements.
+- Summary gives tick, last batch, pause status, pending delivery count,
+  retained record count, balances, state, posted flags, resources, market,
+  realisation, process values and solver evidence. Market data includes
+  public order fields, trades and solution values. Without trace retention
+  the latest retained solution events appear under `current_solutions`.
+- Progress counts completed steps during this invocation. Result records
+  cover the complete retained history, including a restored prefix.
+  Publication follows successful execution and any requested checkpoint
+  save. JSON Lines buffers the retained records in bounded writes. Progress
+  and completion frames flush immediately. Metadata and summary can still
+  be large for a large economy. Paths, wall times and resume details stay
+  outside the reproducible document.
 
 ### Study data
 

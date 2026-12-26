@@ -56,7 +56,7 @@ pub fn execute(
         )?,
         cmd @ Command::Compare { .. } => compare::execute(cmd, out)?,
         cmd @ Command::Research { .. } => research::execute(w, cmd, out)?,
-        cmd @ Command::Simulate { .. } => simulation::execute(w, cmd, out)?,
+        cmd @ Command::Simulate { .. } => simulation::execute(w, cmd, out, renderer)?,
         cmd @ Command::Study { .. } => reports.extend(supports::execute(w, cmd, out, renderer)?),
         cmd @ (Command::Check { .. } | Command::Run { .. } | Command::Eval { .. } | Command::Inspect { .. }) => {
             reports.extend(tools::execute(w, cmd, out, renderer)?)
