@@ -46,29 +46,7 @@ pub fn execute(w: &mut Workspace, command: Command, out: &mut impl Write) -> Res
     match command {
         cmd @ Command::Research { .. } => research::execute(w, cmd, out)?,
         cmd @ Command::Simulate { .. } => simulation::execute(w, cmd, out)?,
-        Command::Study { input, name, steps } => {
-            load(w, paths(input))?;
-
-            let module = entry(w);
-
-            let bound = w.study(&module, &name, &|| false).unwrap().ok_or_else(|| {
-                Issue::source(
-                    w.parse(0, &|| false).unwrap().unwrap().tree.roots().next().unwrap().span(),
-                    IssueKind::Unknown,
-                    name,
-                )
-            })??;
-
-            let report = millrace::study::run(
-                bound.model(),
-                &bound.study,
-                &backend(),
-                millrace::study::Budget { steps: steps.get(), ..Default::default() },
-            )?;
-
-            crate::study::print(out, bound.model(), &bound.study, &report)?;
-            reports.extend(report.diagnostics);
-        }
+        cmd @ Command::Study { .. } => reports.extend(supports::execute(w, cmd, out)?),
         Command::Eval { input, name, evidence } => {
             load(w, paths(input))?;
 
@@ -240,3 +218,4 @@ fn entry(w: &Workspace) -> String {
 
 mod research;
 mod simulation;
+mod supports;

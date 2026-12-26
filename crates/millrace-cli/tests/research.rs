@@ -66,6 +66,9 @@ fn generation_and_replay_bind_source_catalogue_proxy_and_vintage() {
 
     assert_eq!(report["source"], std::fs::read_to_string(target).unwrap());
     assert_eq!(report["selected"]["cut"], 3);
+    assert_eq!(report["output_dependencies"]["inputs"], json!(["funds", "reserve"]));
+    assert_eq!(report["contract_dependencies"]["shared_predicates"], json!(["ValidReserve"]));
+    assert_eq!(report["executable_sha256"].as_str().unwrap().len(), 64);
     assert_eq!(report["assumptions"][0]["revision"], 2);
     assert_eq!(report["assumptions"][1]["revision"], 1);
     assert_eq!(report["family"], 12);
@@ -150,4 +153,73 @@ fn written_supports_cross_the_original_word_limit() {
     let text = execute(&["study", file.to_str().unwrap(), "Wide"]);
 
     assert!(text.contains("70 minimal supports") && text.contains("{P69}"), "{text}");
+}
+
+#[test]
+fn unused_ports_and_predicates_are_not_required_evidence() {
+    let src = SOURCE.replace(
+        "param reserve: int;",
+        "param reserve: int; in dormant: int; premise Idle = dormant > 0;",
+    );
+
+    let report = run(&src, &serde_json::from_str(JOB).unwrap());
+
+    assert_eq!(report["assumptions"].as_array().unwrap().len(), 2);
+    assert_eq!(report["selected"]["cut"], 3);
+}
+
+#[test]
+fn blocked_holdout_requires_a_single_sampling_design() {
+    let mut job: Value = serde_json::from_str(JOB).unwrap();
+
+    job["independent_blocks"] = json!([10, 22]);
+    assert_eq!(run(SOURCE, &job)["status"]["RejectedData"], "Dependence");
+    job["dataset"]["independent_holdout"] = json!(false);
+
+    let report = run(SOURCE, &job);
+    let result = &report["status"]["Evaluated"];
+
+    assert_eq!(result["effective_sample_size"], 2.0);
+    assert_eq!(result["misses"], 1);
+    assert_eq!(result["independent_blocks"], json!([10, 22]));
+}
+
+#[test]
+fn written_supports_resume_across_processes_only_on_matching_sources() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("source.mr");
+    let checkpoint = dir.path().join("supports.cursor");
+    let src = include_str!("../../../docs/language/examples/rebalancing.mr");
+
+    std::fs::write(&file, src).unwrap();
+
+    let source = file.to_str().unwrap();
+    let saved = checkpoint.to_str().unwrap();
+
+    let first = Command::new(env!("CARGO_BIN_EXE_millrace"))
+        .args([
+            "study",
+            source,
+            "SufficientConditions",
+            "--branches",
+            "1",
+            "--save",
+            saved,
+        ])
+        .output()
+        .unwrap();
+
+    assert!(first.status.success());
+    assert!(String::from_utf8_lossy(&first.stdout).contains("Incomplete search"));
+    assert!(String::from_utf8_lossy(&first.stderr).contains("MR-O002"));
+
+    let more = ["study", source, "SufficientConditions", "--resume", saved];
+
+    assert_eq!(execute(&more), execute(&["study", source, "SufficientConditions"]));
+    std::fs::write(&file, format!("{src}\n")).unwrap();
+
+    let stale = Command::new(env!("CARGO_BIN_EXE_millrace")).args(more).output().unwrap();
+
+    assert!(!stale.status.success() && stale.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&stale.stderr).contains("MR-C009"));
 }

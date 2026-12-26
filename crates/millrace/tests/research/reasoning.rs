@@ -23,6 +23,10 @@ fn compare_every_small_truth_table_to_brute_force() {
 
         while !search.complete() {
             search.advance(1, &|| false, |p| answers.push(p));
+
+            let checkpoint = search.checkpoint([7; 32]);
+
+            search = Search::restore(search.into_table(), [7; 32], &checkpoint).unwrap();
         }
 
         let mut actual = BTreeSet::new();
@@ -152,7 +156,14 @@ fn vintage_visibility_priority_and_conflicting_origins() {
         Err(Conflict::Overlap(..))
     ));
 
-    let registry = Register::build(vec![corrected, first, second]).unwrap();
+    let downstream = Rule {
+        id: "sizing".into(),
+        target: "sizing".into(),
+        dependencies: vec!["exchange".into()],
+        ..first.clone()
+    };
+
+    let registry = Register::build(vec![corrected, first, second, downstream]).unwrap();
 
     let c = Context {
         observer: 3,
@@ -161,6 +172,15 @@ fn vintage_visibility_priority_and_conflicting_origins() {
         known: 12,
         entity: 4,
     };
+
+    let effective = registry.evidence(["sizing".to_owned()], c).unwrap();
+
+    assert_eq!(
+        effective.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+        ["exchange", "sizing"]
+    );
+
+    assert_eq!(registry.consumers("exchange", c).count(), 1);
 
     let value = |c| registry.resolve("lot", c).unwrap().value.clone();
 
@@ -175,6 +195,8 @@ fn vintage_visibility_priority_and_conflicting_origins() {
         Context { entity: 0, ..c },
     ] {
         assert_eq!(value(ctx), Content::Integer(1));
+        assert_eq!(registry.consumers("exchange", ctx).count(), 0);
+        assert!(registry.evidence(["sizing".to_owned()], ctx).is_err());
         assert_eq!(registry.search(ctx, "exchange").count(), 0);
     }
 }
@@ -238,4 +260,125 @@ fn exact_slopes_keep_both_edges_of_a_shared_value() {
         uniform_indicator(Q::new(1, 2).unwrap(), Q::new(1, 4).unwrap()),
         Ok((Some(0.into()), 1.into()))
     );
+}
+
+#[test]
+fn historical_sweep_agrees_with_pairwise_scope_and_time_checks() {
+    let first = Rule {
+        id: "default".into(),
+        revision: 1,
+        target: "lot".into(),
+        category: "rule".into(),
+        statement: "lot".into(),
+        unit: "shares".into(),
+        rationale: "venue".into(),
+        origin: "source".into(),
+        value: Content::Integer(1),
+        start: 0,
+        end: 100,
+        available: 0,
+        entity: None,
+        information: None,
+        private_to: None,
+        priority: 0,
+        overrides: vec![],
+        alternatives: vec![1, 2, 3],
+        calibration: None,
+        evidence: vec![],
+        dependencies: vec![],
+    };
+
+    let selectors = [None, Some(0), Some(1)];
+
+    let rules: Vec<_> = (0..27)
+        .map(|i| Rule {
+            entity: selectors[i % 3],
+            information: selectors[i / 3 % 3],
+            private_to: selectors[i / 9],
+            ..first.clone()
+        })
+        .collect();
+
+    let agrees = |x: Option<u64>, y: Option<u64>| x.is_none() || y.is_none() || x == y;
+
+    for a in &rules {
+        for b in &rules {
+            let compatible = agrees(a.entity, b.entity)
+                && agrees(a.information, b.information)
+                && agrees(a.private_to, b.private_to);
+
+            for start in [99, 100] {
+                let other = Rule { id: "other".into(), start, end: 200, ..b.clone() };
+                let result = Register::build(vec![a.clone(), other]);
+
+                assert_eq!(matches!(result, Err(Conflict::Overlap(..))), compatible && start < 100);
+            }
+        }
+    }
+
+    let changed = Rule {
+        revision: 2,
+        start: 10,
+        end: 15,
+        available: 4,
+        ..first.clone()
+    };
+
+    let other = Rule {
+        id: "strong".into(),
+        priority: 1,
+        overrides: vec![(first.id.clone(), 1)],
+        start: 5,
+        end: 12,
+        ..first.clone()
+    };
+
+    assert!(matches!(
+        Register::build(vec![first.clone(), changed.clone(), other]),
+        Err(Conflict::Overlap(..))
+    ));
+
+    let history = Register::build(vec![changed, first]).unwrap();
+
+    for (effective, known, expected) in [(12, 3, 1), (12, 4, 2), (15, 5, 1)] {
+        let c = Context {
+            effective,
+            known,
+            entity: 0,
+            information: 0,
+            observer: 0,
+        };
+
+        assert_eq!(history.resolve("lot", c).unwrap().revision, expected);
+    }
+}
+
+#[test]
+fn restore_rejects_stale_partitions_and_retries_failed_writes() {
+    let table = |positive| {
+        let mut p = Partition::new(1);
+
+        p.push(true, |_| Ok::<_, ()>(true)).unwrap();
+        p.push(positive, |_| Ok::<_, ()>(false)).unwrap();
+
+        p
+    };
+
+    let mut s = Search::new(table(false));
+
+    s.advance(1, &|| false, |_| panic!());
+    assert_eq!(s.try_advance(1, &|| false, |_| Err("closed")), Err("closed"));
+
+    let mut bytes = s.checkpoint([0; 32]);
+
+    assert!(Search::restore(table(true), [0; 32], &bytes).is_none());
+    assert!(Search::restore(table(false), [1; 32], &bytes).is_none());
+
+    let mut s = Search::restore(table(false), [0; 32], &bytes).unwrap();
+    let mut saved = None;
+
+    s.advance(1, &|| false, |p| saved = Some(p));
+    assert!(saved.unwrap().verify(s.table()) && s.complete());
+    bytes[0] ^= 1;
+    assert!(Search::restore(table(false), [0; 32], &bytes).is_none());
 }

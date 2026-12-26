@@ -1,6 +1,6 @@
 //! One necessary support containing every candidate and one empirical threshold.
 use millrace::inference::{
-    Partition, Search,
+    Content, Context, Partition, Register, Rule, Search,
     discovery::{Discovery, Threshold},
     empirical::{Dataset, Missing, Observation},
 };
@@ -148,11 +148,158 @@ fn discovery(n: u32) {
     assert_eq!(stats.bytes_allocated, stats.bytes_deallocated);
 }
 
+fn history(n: u32) {
+    let first = Rule {
+        id: "default".into(),
+        revision: 1,
+        target: "lot".into(),
+        category: "rule".into(),
+        statement: "lot".into(),
+        unit: "shares".into(),
+        rationale: "venue".into(),
+        origin: "source".into(),
+        value: Content::Integer(1),
+        start: 0,
+        end: 100,
+        available: 0,
+        entity: None,
+        information: None,
+        private_to: None,
+        priority: 0,
+        overrides: vec![],
+        alternatives: vec![1, 2, 3],
+        calibration: None,
+        evidence: vec![],
+        dependencies: vec![],
+    };
+
+    let rows = (0..n)
+        .map(|i| Rule {
+            revision: u64::from(i),
+            available: u64::from(i),
+            ..first.clone()
+        })
+        .collect();
+
+    let register = measure("history", n, || Register::build(rows).unwrap());
+
+    measure("lookups", n, || {
+        for i in 0..1024 {
+            let known = (i * 37) % u64::from(n);
+
+            let ctx = Context {
+                entity: 0,
+                information: 0,
+                observer: 0,
+                known,
+                effective: 1,
+            };
+
+            assert_eq!(register.resolve("lot", black_box(ctx)).unwrap().revision, known);
+        }
+    });
+}
+
+#[allow(dead_code)]
+#[path = "../examples/economy/scenario.rs"]
+mod economy;
+
+fn plans(n: u32) {
+    use millrace::inference::interventions::{Arm, Edit, Prepared};
+    use millrace::network::Measure;
+
+    let s = economy::economy(400, economy::detailed());
+
+    let arms = (0..n)
+        .map(|i| Arm {
+            name: i.to_string(),
+            edits: vec![Edit::Respond {
+                after: 4,
+                policy: 2,
+                response: economy::stochastic(),
+            }],
+            holds: vec![],
+            coupled: vec![],
+            independent_group: None,
+        })
+        .collect();
+
+    let prepared = measure("arms", n, || {
+        Prepared::compile(s, arms, vec![4, 7, 11], vec![Measure::SettledVolume(0)]).unwrap()
+    });
+
+    assert_eq!(prepared.distinct_plans(), 2);
+
+    let mut count = 0;
+
+    measure("compare", n, || {
+        prepared
+            .evaluate(
+                &[],
+                |_| (),
+                |c| {
+                    assert_eq!(c.baseline[2], 6);
+                    assert!(matches!(c.treatment[2], 1..=2));
+                    count += 1;
+                },
+            )
+            .unwrap()
+    });
+
+    assert_eq!(count, n);
+}
+
+fn surface(n: u32) {
+    use millrace::inference::{Axis, Grid, Type};
+
+    let all = Region::new(ALLOCATOR);
+
+    let grid = Grid::new(
+        (0..2)
+            .map(|id| Axis {
+                input: millrace::InputId(id),
+                ty: Type::number(millrace_symbols::Domain::Int),
+                levels: (0..i64::from(n)).collect(),
+            })
+            .collect(),
+        65536,
+        1 << 27,
+    )
+    .unwrap();
+
+    let mut search = measure("surface", n, || grid.search(|x| Ok::<_, ()>(x[0] > x[1])).unwrap());
+
+    search.advance(1, &|| false, |_| panic!());
+
+    let bytes = measure("save", n, || search.checkpoint([9; 32]));
+    let table = search.into_table();
+    let restored = measure("restore", n, || Search::restore(table, [9; 32], &bytes).unwrap());
+
+    assert_eq!(restored.visited, 1);
+    drop((restored, bytes, grid));
+
+    let stats = all.change();
+
+    assert_eq!(stats.bytes_allocated, stats.bytes_deallocated);
+}
+
 fn main() {
     println!("phase,n,ns,allocations,reallocations,requested,net");
 
+    for n in [1, 8, 32, 128] {
+        plans(n);
+    }
+
+    for n in [16, 256, 2048, 8192] {
+        history(n);
+    }
+
     for n in [8, 32, 128, 512] {
         proof(n)
+    }
+
+    for n in [8, 32, 128] {
+        surface(n);
     }
 
     for n in [32, 256, 4096, 65536] {

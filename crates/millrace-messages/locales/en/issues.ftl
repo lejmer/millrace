@@ -53,3 +53,6 @@ with-detail = { $title } · { $detail }
 rank-evidence = { $rows } × { $columns }, rank { $rank }
 expected-token = Expected { $token }
 unexpected-token = Unexpected { $token }
+
+open-support-search = The search for minimal supports is incomplete
+invalid-support-cursor = The saved search is damaged or belongs to a different study or source revision

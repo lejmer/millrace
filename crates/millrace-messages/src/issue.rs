@@ -122,5 +122,7 @@ fn existing(code: DiagnosticCode) -> Message<'static> {
         DiagnosticCode::NoDependencyPath => Message::NoDependencyPath,
         DiagnosticCode::CancelledDependency => Message::CancelledDependency,
         DiagnosticCode::OpenThreshold => Message::OpenThreshold,
+        DiagnosticCode::OpenSupportSearch => Message::OpenSupportSearch,
+        DiagnosticCode::InvalidSupportCursor => Message::InvalidSupportCursor,
     }
 }

@@ -159,7 +159,7 @@ inventories, payments and aggregate outcomes.
 ## M8. Research, inference and hypothesis discovery
 
 [Implemented scope](design/research.md) · [Review](reviews/m8.md) ·
-[Release measurements](benchmarks/m8.md)
+[Release measurements](benchmarks/m8.md) · [Review follow-up](implementation.md#m8-review-follow-up)
 
 **Exit demonstration.** Generate a testable claim from a mechanism,
 explain its assumptions, seek a counterexample, and evaluate an observable

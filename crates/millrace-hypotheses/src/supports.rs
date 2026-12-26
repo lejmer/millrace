@@ -1,5 +1,7 @@
 //! Enumerate minimal hitting sets of violated predicates in the negative rows.
 //! Excluding earlier siblings partitions extensions without a global seen set.
+mod checkpoint;
+
 pub use millrace_assumption_solver::finite::Partition;
 use millrace_base::Cancellation;
 
@@ -33,6 +35,7 @@ impl Proof {
     }
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Frame {
     counter: usize,
     next: usize,
@@ -69,6 +72,10 @@ impl Search {
             inconsistent: 0,
             redundant: 0,
         }
+    }
+
+    pub fn into_table(self) -> Partition {
+        self.table
     }
 
     pub fn table(&self) -> &Partition {
@@ -119,9 +126,25 @@ impl Search {
     }
 
     pub fn advance(&mut self, budget: usize, token: &dyn Cancellation, mut emit: impl FnMut(Proof)) {
+        let result: Result<(), std::convert::Infallible> = self.try_advance(budget, token, |proof| {
+            emit(proof);
+
+            Ok(())
+        });
+
+        let Ok(()) = result;
+    }
+
+    /// A rejected certificate is retried on the next call.
+    pub fn try_advance<E>(
+        &mut self,
+        budget: usize,
+        token: &dyn Cancellation,
+        mut emit: impl FnMut(Proof) -> Result<(), E>,
+    ) -> Result<(), E> {
         for _ in 0..budget {
             if self.complete || token.cancelled() {
-                return;
+                return Ok(());
             }
 
             let t = &self.table;
@@ -134,7 +157,7 @@ impl Search {
 
             for i in 0..t.rows() {
                 if i % 256 == 0 && token.cancelled() {
-                    return;
+                    return Ok(());
                 }
 
                 // Only zero and one missing bit can supply a witness.
@@ -190,11 +213,18 @@ impl Search {
                 let mut removals: Vec<_> = self.path.iter().copied().map(|j| (j, self.deletions[j].unwrap())).collect();
 
                 removals.sort_unstable();
-                emit(Proof { consistency, removals });
+
+                if let Err(err) = emit(Proof { consistency, removals }) {
+                    self.visited -= 1;
+
+                    return Err(err);
+                }
             }
 
             self.leave();
             self.descend();
         }
+
+        Ok(())
     }
 }

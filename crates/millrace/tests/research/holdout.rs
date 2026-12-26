@@ -126,3 +126,52 @@ fn overlapping_holdout_windows_and_cross_split_training_are_rejected() {
     d.decisions.remove(1);
     assert_eq!(evaluate(&d).unwrap_err(), Failure::Dependence);
 }
+
+#[test]
+fn independent_blocks_preserve_loss_and_charge_within_block_dependence() {
+    let mut d = data();
+    let independent = d.evaluate(RULE, &[0, 1], 1, 0.05).unwrap();
+    let score = |d: &Dataset, starts: &[u64]| d.evaluate_with_blocks(RULE, &[0, 1], 1, 0.05, Some(starts));
+
+    assert_eq!(score(&d, &[9, 57]).unwrap_err(), Failure::Dependence);
+    d.independent_holdout = false;
+
+    let paired = score(&d, &[9, 57]).unwrap();
+
+    assert_eq!(paired.gain, independent.gain);
+    assert_eq!(paired.effective_sample_size, Some(2.));
+    assert_eq!(paired.radius.unwrap(), 4. * independent.radius.unwrap());
+    assert!(independent.beats_null && !paired.beats_null);
+
+    let skewed = score(&d, &[9, 12]).unwrap();
+
+    assert_eq!(skewed.effective_sample_size, Some(1024. / 962.));
+    assert_eq!(score(&d, &d.decisions[2..]).unwrap().radius, independent.radius);
+
+    for starts in [vec![], vec![12], vec![9, 9], vec![9, 11], vec![9, 105]] {
+        assert_eq!(score(&d, &starts).unwrap_err(), Failure::Dependence);
+    }
+}
+
+#[test]
+fn discovery_cursor_restores_interleaved_hints_and_attempt_order() {
+    let points = vec![(0, false), (1, true), (2, true)];
+    let mut d = Discovery::new(points.clone(), 8).unwrap();
+
+    d.hint(RULE).unwrap();
+    d.advance(3, &|| false).unwrap();
+    d.hint(Threshold { high: false, cut: 5 }).unwrap();
+    d.hint(RULE).unwrap();
+
+    let mut bytes = d.checkpoint([9; 32]);
+    let mut restored = Discovery::restore(points.clone(), 8, [9; 32], &bytes).unwrap();
+
+    assert_eq!(restored.attempts(), d.attempts());
+    assert_eq!(restored.duplicates(), d.duplicates());
+    d.advance(10, &|| false).unwrap();
+    restored.advance(10, &|| false).unwrap();
+    assert_eq!(restored.ranked(), d.ranked());
+    assert!(Discovery::restore(points.clone(), 8, [7; 32], &bytes).is_none());
+    bytes[0] ^= 1;
+    assert!(Discovery::restore(points, 8, [9; 32], &bytes).is_none());
+}

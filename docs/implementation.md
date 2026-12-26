@@ -8,7 +8,7 @@ runs. The [M6 review](reviews/m6.md) covers markets, contracts and
 accounting. The [M6.5 review](reviews/m65.md) closes the work before
 composition. The [M7 review](reviews/m7.md) covers interconnected
 economies and resolution changes. The [M8 review](reviews/m8.md) covers
-discovery, inference and testing. M9 is next.
+discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. M9 is next.
 Use the [coverage matrix](design/frontend-coverage.md) and
 [frontend plan](design/frontend.md) to compare concrete layouts, work
 and memory costs before choosing implementations.
@@ -38,6 +38,20 @@ both when scope changes. Retain the prototype results as regression controls.
 These are delivery dependencies. Work on independent foundations can
 start earlier. In particular P01–P09 apply throughout, and M4 establishes
 the portable optimisation boundary before scaling it in M9.
+
+### M8 review follow-up
+
+The [assessment](reviews/m8.md#follow-up-before-m9) and
+[measurements](benchmarks/m8-followup.md) record changes to historical
+lookup, dependency evidence, typed grid discovery, search retention,
+intervention plans and inference. Reproduce the [two-process search](design/research.md#streaming-and-restarting-a-support-search)
+and run the following controls.
+
+```sh
+cargo test --locked -p millrace -p millrace-cli --test research
+cargo test --locked -p millrace-frontend --test feedback
+cargo bench --locked -p millrace --bench research
+```
 
 ### M8 implementation log
 

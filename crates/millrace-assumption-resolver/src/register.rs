@@ -1,4 +1,6 @@
 //! Build once per immutable input revision. No clone of strings on lookup.
+mod history;
+
 use millrace_assumption_ir::register::{Content, Context, Rule};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -14,28 +16,17 @@ pub enum Conflict {
 #[derive(Debug)]
 pub struct Register {
     entries: Box<[Rule]>,
-    by_target: BTreeMap<String, Vec<usize>>,
+    by_target: BTreeMap<String, history::Target>,
     consumers: BTreeMap<String, Vec<usize>>,
-}
-
-fn compatible<T: Eq>(a: Option<T>, b: Option<T>) -> bool {
-    a.is_none() || b.is_none() || a == b
-}
-
-fn applies(r: &Rule, c: Context) -> bool {
-    r.available <= c.known
-        && r.start <= c.effective
-        && c.effective < r.end
-        && r.entity.is_none_or(|v| v == c.entity)
-        && r.information.is_none_or(|v| v == c.information)
-        && r.private_to.is_none_or(|v| v == c.observer)
+    reads: BTreeMap<String, Vec<String>>,
 }
 
 impl Register {
     pub fn build(mut entries: Vec<Rule>) -> Result<Self, Conflict> {
         entries.sort_unstable_by(|a, b| (&a.id, a.revision).cmp(&(&b.id, b.revision)));
 
-        let mut by_target: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+        let mut by_target: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+        let mut overrides = BTreeSet::new();
         let mut consumers: BTreeMap<String, Vec<usize>> = BTreeMap::new();
         let ids: BTreeSet<_> = entries.iter().map(|r| r.id.as_str()).collect();
 
@@ -76,7 +67,13 @@ impl Register {
             for (id, revision) in &r.overrides {
                 let found = entries.binary_search_by(|q| (&q.id, q.revision).cmp(&(id, *revision)));
 
-                if !found.is_ok_and(|j| entries[j].target == r.target && entries[j].priority < r.priority) {
+                let Ok(j) = found else {
+                    return Err(Conflict::Dependency(id.clone()));
+                };
+
+                overrides.insert((i, j));
+
+                if entries[j].target != r.target || entries[j].priority >= r.priority {
                     return Err(Conflict::Dependency(id.clone()));
                 }
             }
@@ -89,90 +86,26 @@ impl Register {
                 consumers.entry(key.clone()).or_default().push(i);
             }
 
-            by_target.entry(r.target.clone()).or_default().push(i);
+            by_target.entry(&r.target).or_default().push(i);
         }
 
-        // Sweep by effective interval. Revisions of the same stable ID
-        // supersede earlier vintages only on their declared intervals.
-        for group in by_target.values_mut() {
-            group.sort_unstable_by_key(|&i| (entries[i].entity, entries[i].start, i));
+        let mut targets = BTreeMap::new();
 
-            let global = &group[..group.partition_point(|&i| entries[i].entity.is_none())];
-            let mut last = None;
-
-            let mut active: Vec<usize> = vec![];
-            let first = &entries[group[0]];
-
-            for &i in group.iter() {
-                let r = &entries[i];
-
-                if r.unit != first.unit {
-                    return Err(Conflict::Unit(first.origin.clone(), r.origin.clone()));
-                }
-
-                if last != r.entity {
-                    active.clear();
-                    last = r.entity;
-                }
-
-                active.retain(|&j| entries[j].end > r.start);
-
-                let defaults = if r.entity.is_some() {
-                    global
-                } else {
-                    &[]
-                };
-
-                for &j in active.iter().chain(defaults.iter().take_while(|&&j| entries[j].start < r.end)) {
-                    if entries[j].end <= r.start {
-                        continue;
-                    }
-
-                    let a = &entries[j];
-
-                    let (high, low) = if a.priority > r.priority {
-                        (a, r)
-                    } else {
-                        (r, a)
-                    };
-
-                    let explicit = high.priority > low.priority
-                        && high.overrides.iter().any(|(id, rev)| id == &low.id && *rev == low.revision);
-
-                    if !explicit
-                        && a.id != r.id
-                        && compatible(a.entity, r.entity)
-                        && compatible(a.information, r.information)
-                        && compatible(a.private_to, r.private_to)
-                    {
-                        return Err(Conflict::Overlap(a.origin.clone(), r.origin.clone()));
-                    }
-                }
-
-                active.push(i);
-            }
+        for (name, mut group) in by_target {
+            history::validate(&entries, &mut group, &overrides)?;
+            targets.insert(name.to_owned(), history::Target::build(&entries, group));
         }
 
-        Ok(Self { entries: entries.into(), by_target, consumers })
+        Ok(Self {
+            entries: entries.into(),
+            by_target: targets,
+            consumers,
+            reads: BTreeMap::new(),
+        })
     }
 
     pub fn resolve(&self, target: &str, c: Context) -> Option<&Rule> {
-        let group = self.by_target.get(target)?;
-
-        // The global bucket and this entity are the only possible matches.
-        let local = group.partition_point(|&i| self.entries[i].entity < Some(c.entity));
-
-        let end = group
-            .partition_point(|&i| (self.entries[i].entity, self.entries[i].start) <= (Some(c.entity), c.effective));
-
-        let global = group.partition_point(|&i| (self.entries[i].entity, self.entries[i].start) <= (None, c.effective));
-
-        group[..global]
-            .iter()
-            .chain(&group[local..end])
-            .map(|&i| &self.entries[i])
-            .filter(|r| applies(r, c))
-            .max_by_key(|r| (r.priority, r.revision))
+        self.by_target.get(target)?.resolve(&self.entries, c)
     }
 
     pub fn search<'a>(&'a self, c: Context, query: &'a str) -> impl Iterator<Item = &'a Rule> {
@@ -192,12 +125,70 @@ impl Register {
         })
     }
 
+    /// Attach structural reads by target. Select the active producer
+    /// and consumer for each query, including after a priority override.
+    pub fn with_reads(mut self, reads: BTreeMap<String, Vec<String>>) -> Self {
+        self.reads = reads;
+
+        self
+    }
+
+    fn effective(&self, id: &str, c: Context) -> Option<&Rule> {
+        let index = self.entries.partition_point(|r| r.id.as_str() < id);
+        let entry = self.entries.get(index)?;
+
+        if entry.id != id {
+            return None;
+        }
+
+        self.resolve(&entry.target, c).filter(|r| r.id == id)
+    }
+
+    /// Follow explicit evidence dependencies through their effective
+    /// revisions. Never substitute a different ID for a pinned dependency.
+    pub fn evidence(&self, targets: impl IntoIterator<Item = String>, c: Context) -> Result<Vec<&Rule>, Conflict> {
+        let mut selected = BTreeMap::new();
+        let mut pending = Vec::new();
+
+        for name in targets {
+            pending.push(self.resolve(&name, c).ok_or(Conflict::Dependency(name))?);
+        }
+
+        while let Some(r) = pending.pop() {
+            if selected.insert(&r.target, r).is_some() {
+                continue;
+            }
+
+            for id in &r.dependencies {
+                pending.push(self.effective(id, c).ok_or_else(|| Conflict::Dependency(id.clone()))?);
+            }
+        }
+
+        Ok(selected.into_values().collect())
+    }
+
     pub fn consumers<'a>(&'a self, id: &str, c: Context) -> impl Iterator<Item = &'a Rule> {
-        self.consumers
+        let active = self.effective(id, c);
+
+        let named = self
+            .consumers
             .get(id)
+            .filter(|_| active.is_some())
             .into_iter()
             .flatten()
             .map(|&i| &self.entries[i])
-            .filter(move |r| self.resolve(&r.target, c).is_some_and(|x| std::ptr::eq(x, *r)))
+            .filter(move |r| self.resolve(&r.target, c).is_some_and(|x| std::ptr::eq(x, *r)));
+
+        let structural = active
+            .and_then(|r| self.reads.get(&r.target).map(|reads| (r, reads)))
+            .into_iter()
+            .flat_map(move |(source, reads)| {
+                reads
+                    .iter()
+                    .filter_map(move |target| self.resolve(target, c))
+                    .filter(move |r| !r.dependencies.contains(&source.id))
+            });
+
+        named.chain(structural)
     }
 }

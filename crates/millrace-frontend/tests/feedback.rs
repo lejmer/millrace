@@ -164,3 +164,106 @@ fn venue_edit_preserves_adjustment_and_matches_cold() {
     assert_eq!(adjustment(m), adjustment(n));
     assert_ne!(m.ir.expressions, n.ir.expressions);
 }
+
+#[test]
+fn discovery_checks_typed_cross_axis_supports_at_every_grid_point() {
+    use millrace::inference::{Axis, Grid, discover_grid};
+
+    let w = workspace(include_str!("../../../examples/research/credit.mr"));
+    let model = w.model("research.credit", "Credit", &|| false).unwrap().unwrap();
+    let m = model.as_ref().as_ref().unwrap();
+
+    let (funds, ty) = &m.ports["funds"];
+
+    let axes = vec![
+        Axis {
+            input: *funds,
+            ty: ty.clone(),
+            levels: vec![1, 2, 3],
+        },
+        Axis {
+            input: m.ports["reserve"].0,
+            ty: ty.clone(),
+            levels: vec![1, 2, 3],
+        },
+    ];
+
+    let run = |grid: &Grid, cancel: bool| {
+        discover_grid(
+            m,
+            m.outputs["lend"].0,
+            grid,
+            &BytecodeBackend { instruction_limit: 1000 },
+            m.port_sites[funds],
+            &|| cancel,
+        )
+    };
+
+    assert!(Grid::new(axes.clone(), 8, 72).is_none());
+    assert!(Grid::new(axes.clone(), 9, 71).is_none());
+
+    let grid = Grid::new(axes.clone(), 9, 72).unwrap();
+
+    assert!(run(&grid, true).unwrap().is_none());
+
+    let mut search = run(&grid, false).unwrap().unwrap();
+    let mut proofs = vec![];
+
+    search.advance(100, &|| false, |p| proofs.push(p));
+    assert!(search.complete());
+
+    // Deletion minimality includes the stricter (funds >= 3, reserve < 2):
+    // weakening one cut differs from deleting that cut altogether.
+    assert_eq!(proofs.len(), 3);
+
+    for proof in &proofs {
+        assert!(proof.verify(search.table()));
+        assert_eq!(proof.removals.len(), 2);
+    }
+
+    for i in 0..9 {
+        let mut point = [0; 2];
+
+        grid.point(i, &mut point);
+
+        let covered = proofs.iter().any(|p| {
+            p.removals.iter().all(|&(j, _)| {
+                let cut = grid.cuts()[j];
+
+                cut.threshold.predict(point[cut.axis])
+            })
+        });
+
+        assert_eq!(covered, point[0] > point[1]);
+    }
+
+    let mut wrong = axes;
+
+    let unit = millrace_symbols::Measure::basis(millrace_symbols::Basis {
+        identity: "other.EUR".into(),
+        dimension: "Currency".into(),
+        scale: 2,
+    });
+
+    wrong[0].ty = millrace_symbols::Type::Number(millrace_symbols::Domain::Int, unit);
+    assert!(run(&Grid::new(wrong, 9, 72).unwrap(), false).is_err());
+}
+
+#[test]
+fn historical_consumers_follow_the_effective_binding() {
+    let w = workspace(include_str!("../../../examples/research/credit.mr"));
+
+    let job: millrace_frontend::research::Job =
+        serde_json::from_str(include_str!("../../../examples/research/credit.json")).unwrap();
+
+    let ctx = job.context;
+    let site = w.source(1).unwrap().span(0..0).unwrap();
+    let catalog = w.research_catalogue("research.credit", job, site).unwrap();
+
+    for known in [0, 110] {
+        let c = millrace::inference::Context { known, ..ctx };
+        let names = catalog.consumers("desk.reserve", c).map(|r| r.id.as_str()).collect::<Vec<_>>();
+
+        assert_eq!(names, ["code.Credit.ValidReserve"]);
+    }
+}
