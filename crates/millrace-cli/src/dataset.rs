@@ -19,7 +19,7 @@ enum Format {
     Csv,
 }
 
-#[derive(Args, Default)]
+#[derive(Args)]
 pub struct Options {
     /// Write analytical tables to a new directory.
     #[arg(long = "output", short = 'o', value_name = "DIR")]
@@ -34,8 +34,20 @@ pub struct Options {
     #[arg(long, value_delimiter = ',', requires = "destination")]
     columns: Vec<String>,
     /// Maximum rows per batch or Parquet row group.
-    #[arg(long,default_value_t=8192,requires="destination",value_parser=clap::value_parser!(u32).range(1..=1048576))]
+    #[arg(long,default_value_t=Selection::default().rows as u32,requires="destination",value_parser=clap::value_parser!(u32).range(1..=1048576))]
     batch_rows: u32,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            destination: None,
+            output_format: Format::default(),
+            tables: vec![],
+            columns: vec![],
+            batch_rows: Selection::default().rows as u32,
+        }
+    }
 }
 
 impl Options {
@@ -44,13 +56,13 @@ impl Options {
             return Ok(None);
         };
 
-        let encoding: &dyn Encoding = match self.output_format {
-            Format::Csv => &millrace_export_csv::Csv,
-            Format::Parquet => &millrace_export_parquet::Parquet,
+        let encoding: Box<dyn Encoding> = match self.output_format {
+            Format::Csv => Box::new(millrace_export_csv::Csv),
+            Format::Parquet => Box::new(millrace_export_parquet::Parquet),
         };
 
         let selection = Selection {
-            tables: if self.tables.is_empty() && self.columns.is_empty() {
+            tables: if self.tables.is_empty() {
                 defaults
             } else {
                 self.tables.clone()

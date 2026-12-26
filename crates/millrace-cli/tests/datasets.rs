@@ -166,3 +166,36 @@ fn failed_checks_preserve_the_exit_code_and_diagnostics() {
     assert_eq!(rows(&m, "files"), 1);
     assert!(rows(&m, "diagnostics") > 0);
 }
+
+#[test]
+fn study_segments_link_the_frontier_and_count_only_new_proofs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cursor = tmp.path().join("cursor");
+    let path = cursor.to_str().unwrap();
+
+    let first = export(
+        &tmp.path().join("first"),
+        &[
+            "study",
+            FUND,
+            "SufficientConditions",
+            "--branches",
+            "1",
+            "--save",
+            path,
+        ],
+        true,
+    );
+
+    let next = export(
+        &tmp.path().join("next"),
+        &["study", FUND, "SufficientConditions", "--resume", path],
+        true,
+    );
+
+    assert_eq!(first["status"], "partial");
+    assert_eq!(next["status"], "completed");
+    assert_eq!(rows(&first, "supports") + rows(&next, "supports"), 2);
+    assert!(first["metadata"]["checkpoint_sha256"].is_string());
+    assert_eq!(first["metadata"]["checkpoint_sha256"], next["metadata"]["resumed_from_sha256"]);
+}

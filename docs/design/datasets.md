@@ -11,15 +11,22 @@ verbosity nor locale changes data selection. No implicit file creation.
 2. **M10.5a2.2 shipped.** Project committed simulation facts independently of trace retention.
 3. **M10.5a2.3 shipped.** Publish Parquet by default or CSV on request. Check independent Python readers.
 4. **M10.5a2.4 shipped.** Project the other analytical commands through the same contract.
-5. **M10.5a2.5** Measure, exercise failure recovery and review the architecture.
+5. **M10.5a2.5 shipped.** Measure, exercise failure recovery and review the architecture.
+
+[Architectural review and performance evidence](../reviews/datasets.md)
 
 ## Contract
 
 A dataset is an immutable directory. Readers require `manifest.json`.
 It carries the format version, Millrace version, language edition,
 command, completion status, provenance metadata and table inventory.
-Every table entry supplies its own schema version, description, file,
-byte count, SHA-256, row count, ordered columns, key and required tables.
+Every table entry supplies its own schema version, description, total
+row count, ordered columns, key and required tables. Single-file tables
+carry `file`, `bytes` and `sha256` directly. Larger tables carry an
+ordered `parts` array instead. Each part supplies those three fields
+and its own `rows`. Read all parts in manifest order. The first file
+always has the table name. Subsequent files add a numeric suffix before
+the extension. Use the inventory even if only one file is expected.
 Names are lowercase ASCII identifiers. Keys are local to the dataset.
 When combining runs keep their identities separate. Use semantic names
 to align definitions between changed plans. A row is one fact at the
@@ -44,8 +51,12 @@ Flush at 8,192 rows or approximately 2 MiB of logical cells per active
 table, whichever comes first. A large individual row may cross that
 threshold. Writers consume borrowed dense values and validity levels
 synchronously. Backpressure blocks the producer. A failed write poisons
-the dataset. Empty tables still have a schema. A new format implements
-`Factory` and `Writer` and supplies file receipts at finalization.
+the dataset. Empty tables still have a schema. A new file format implements
+`Encoding` and `Writer`. The directory factory opens one writer per
+part and computes its receipt. A custom destination can implement
+`Factory` directly. A writer may cap batches per file. Once the cap is
+reached the next nonempty batch starts a new part. Empty selections
+never create a trailing part.
 
 The runtime owns ordering and atomic economic publication. A writer
 must never change a decision, draw, clock or visibility boundary.
@@ -98,7 +109,11 @@ report skips the activity preview. Use `-v` for the retained trace.
 The manifest controls retention independently. To bound retained trace
 memory, use required retention with an empty archive and trace disabled.
 
-Parquet uses Snappy, UINT_64 annotations and one row group per batch.
+Parquet uses Snappy, UINT_64 annotations, delta binary packing for integer
+columns and dictionaries for text. Each batch becomes one row group.
+Rotate at 256 row groups per file to bound live footer metadata.
+At the default row limit a part holds up to 2,097,152 rows. CSV uses one
+file per table.
 CSV uses a UTF-8 header, comma delimiter, standard quoting, decimal
 integers, round-trippable floating point and lowercase booleans. Null
 is `\N`. Remove one leading backslash from a string starting with two
@@ -107,10 +122,17 @@ as floating point. See the [Python check](../benchmarks/datasets.py).
 For example, with DuckDB installed, run the following in Python.
 
 ```python
+import json
+from pathlib import Path
 import duckdb
 
-payments = duckdb.read_parquet("results/payments.parquet")
-print(payments.aggregate("from_account, sum(amount_minor)", "from_account"))
+root = Path("results")
+manifest = json.loads((root / "manifest.json").read_bytes())
+assert manifest["status"] == "completed" and manifest["format"] == "parquet"
+table = next(t for t in manifest["tables"] if t["name"] == "payments")
+files = [str(root / p["file"]) for p in table.get("parts", [table])]
+payments = duckdb.read_parquet(files)
+print(payments.filter("accepted").aggregate("from_account, sum(amount_minor)", "from_account"))
 ```
 
 The writer stages files beside the target, syncs them, reserves the
@@ -123,7 +145,8 @@ A failure to publish either returns an error.
 A paused segment includes the stopping batch. A resumed segment starts
 strictly after its checkpoint sequence. Check the plan digest and match
 `checkpoint_sha256` to `resumed_from_sha256` before concatenating event
-tables. Use only the latest closing snapshots and one set of definitions.
+tables. A support search also records the saved and restored cursor hashes.
+Use only the latest closing snapshots and one set of definitions.
 JSON retains its existing complete retained-prefix semantics.
 
 ## Analytical commands
