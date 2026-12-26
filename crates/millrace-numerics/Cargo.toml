@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+serde.workspace = true
 num-bigint = "0.4.8"
 num-traits = "0.2"
 millrace-symbols.workspace = true

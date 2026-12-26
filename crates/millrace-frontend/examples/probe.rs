@@ -242,7 +242,7 @@ fn main() {
             SourceSnapshot::new(
                 SourceRevision { file: 1, revision: 0 },
                 "finance",
-                include_str!("../../../docs/language/examples/finance.mr"),
+                include_str!("../../../stdlib/std/finance.mr"),
             )
             .unwrap(),
         )

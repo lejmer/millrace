@@ -777,6 +777,7 @@ version = "0.1.0"
 name = "millrace-binder"
 version = "0.1.0"
 dependencies = [
+ "bincode",
  "millrace-base",
  "millrace-core",
  "millrace-diagnostics",
@@ -1169,6 +1170,7 @@ dependencies = [
  "num-bigint",
  "num-rational",
  "num-traits",
+ "serde",
  "stats_alloc",
 ]
 
@@ -1248,6 +1250,9 @@ dependencies = [
 [[package]]
 name = "millrace-source"
 version = "0.1.0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "millrace-stochastic"
@@ -1304,6 +1309,7 @@ name = "millrace-syntax"
 version = "0.1.0"
 dependencies = [
  "millrace-source",
+ "serde",
 ]
 
 [[package]]

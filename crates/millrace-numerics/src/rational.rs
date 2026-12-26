@@ -8,10 +8,25 @@ pub enum ArithmeticError {
 }
 
 /// Coprime components with a strictly positive denominator. Zero is 0/1.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Eq, PartialEq)]
+#[serde(into = "(i64, i64)", try_from = "(i64, i64)")]
 pub struct Rational {
     numerator: i64,
     denominator: i64,
+}
+
+impl From<Rational> for (i64, i64) {
+    fn from(value: Rational) -> Self {
+        (value.numerator, value.denominator)
+    }
+}
+
+impl TryFrom<(i64, i64)> for Rational {
+    type Error = &'static str;
+
+    fn try_from((numerator, denominator): (i64, i64)) -> Result<Self, Self::Error> {
+        Self::new(numerator, denominator).map_err(|_| "invalid rational denominator")
+    }
 }
 
 impl From<i64> for Rational {

@@ -132,6 +132,12 @@ three source library functions with a user-defined block function. The
 recovery and allocation behaviour. General variable-length draw streams
 remain outside this fixed-input feature.
 
+**Standard library build.** [Library sources](../stdlib/README.md) now
+live under `stdlib/std`. Cargo precompiles syntax and eligible typed
+routines when building the frontend. [The repository task](xtask.md#build-and-check-the-standard-library)
+checks all modules with CLI progress. [Release measurements](benchmarks/stdlib.md)
+compare checking fresh workspaces before and after this change.
+
 **M10.5c.** Separate live obligations, restart state and durable evidence.
 Repeat the [settlement probe](benchmarks/circulation.md), interrupt the
 archive writer and recover without losing or duplicating a transaction.

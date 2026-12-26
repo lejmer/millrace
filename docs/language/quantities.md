@@ -1,6 +1,6 @@
 # Dimensions, units and quantities
 
-[Edition 1](README.md) · [Types](types.md) · [Standard finance module](examples/finance.mr)
+[Edition 1](README.md) · [Types](types.md) · [Standard finance module](../../stdlib/std/finance.mr)
 
 ## Q1. Dimensions and normal forms
 
@@ -87,7 +87,7 @@ is permitted. A typed conversion factor must supply the required ratio.
 
 ## Q4. Standard economic vocabulary
 
-The [std.finance interface](examples/finance.mr) is normative library
+The [std.finance interface](../../stdlib/std/finance.mr) is normative library
 source. Import it explicitly. It supplies `Currency`, `Instrument` and
 `LotCount` dimensions, an instrument-specific `Lot` unit family, numeric
 quantities and the opaque account interface. The manifest pins this

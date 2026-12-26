@@ -2,7 +2,7 @@ use crate::Kind;
 
 /// Exact lexical kind. Contextual premise modifiers remain usable as names.
 /// The grammar singles out the literal one in unit products.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Eq, PartialEq, Hash)]
 #[repr(u8)]
 pub enum TokenKind {
     Space,

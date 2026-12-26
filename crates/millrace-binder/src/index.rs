@@ -59,6 +59,7 @@ fn locals<'a>(
 
 #[derive(Default, Debug)]
 pub struct Index {
+    pub(crate) library: Map<String, &'static crate::routine::CompiledModule>,
     pub modules: ModuleScopes,
     reverse: Map<String, Vec<String>>,
     declarations: Map<String, Map<Arc<str>, usize>>,

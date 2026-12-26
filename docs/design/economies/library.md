@@ -1,6 +1,6 @@
 # Proposed contracts used by the examples
 
-[Source rules](semantics.md) · [Lowering](ir.md) · [Current finance module](../../language/examples/finance.mr)
+[Source rules](semantics.md) · [Lowering](ir.md) · [Current finance module](../../../stdlib/std/finance.mr)
 
 These are proposed standard-library interfaces and reproducible example
 profiles. They are part of the design, not available imports in today's

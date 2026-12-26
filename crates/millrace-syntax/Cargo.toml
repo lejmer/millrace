@@ -9,4 +9,5 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+serde = { workspace = true, features = ["rc"] }
 millrace-source.workspace = true

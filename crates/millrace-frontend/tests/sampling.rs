@@ -118,7 +118,7 @@ fn reject_invalid_sample_sites() {
 
 #[test]
 fn named_components_coupling_and_replay() {
-    let original = include_str!("../../../docs/language/examples/random.mr");
+    let original = include_str!("../../../stdlib/std/random.mr");
 
     let swapped = original.replace(
         "u = UniformOpen(0.0, 1.0), v = UniformOpen(0.0, 1.0)",

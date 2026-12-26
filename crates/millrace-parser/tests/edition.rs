@@ -19,7 +19,9 @@ fn read(s: &str) -> Parsed {
 fn edition_one() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/language");
 
-    for e in std::fs::read_dir(dir.join("examples")).unwrap() {
+    let sources = [dir.join("examples"), dir.join("../../stdlib/std")];
+
+    for e in sources.into_iter().flat_map(|p| std::fs::read_dir(p).unwrap()) {
         let path = e.unwrap().path();
 
         if path.extension().is_none_or(|e| e != "mr") {
@@ -155,7 +157,7 @@ fn precise_kinds_survive_green_storage() {
 fn every_syntax_production_recovers_after_a_rejected_edit() {
     // The independent EBNF recognizer selects tokens on successful paths.
     // Index by token so checkout line endings cannot change these offsets.
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/language/examples");
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut covered = std::collections::BTreeSet::new();
 
     for row in include_str!("../../../docs/language/mutations.txt").lines() {
@@ -199,5 +201,5 @@ fn every_syntax_production_recovers_after_a_rejected_edit() {
         assert_eq!(restored.tree.blocks(), valid.tree.blocks(), "{row}");
     }
 
-    assert_eq!(covered.len(), 84);
+    assert_eq!(covered.len(), 87);
 }

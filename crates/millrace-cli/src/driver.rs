@@ -113,9 +113,19 @@ fn open(w: &mut Workspace, file: u32, path: &Path) -> Result<()> {
 }
 
 fn load(w: &mut Workspace, files: impl IntoIterator<Item = impl AsRef<Path>>) -> Result<()> {
+    load_with_progress(w, files, |_, _| Ok(()))
+}
+
+fn load_with_progress(
+    w: &mut Workspace,
+    files: impl IntoIterator<Item = impl AsRef<Path>>,
+    mut starting: impl FnMut(usize, &Path) -> io::Result<()>,
+) -> Result<()> {
     let mut errors = vec![];
 
     for (i, p) in files.into_iter().enumerate() {
+        starting(i, p.as_ref())?;
+
         let id = i as u32;
 
         open(w, id, p.as_ref())?;

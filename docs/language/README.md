@@ -4,8 +4,8 @@
 conforming implementation must preserve. The [delivery plan](../roadmap.md)
 tracks implementation separately. A source file has extension `.mr`. A
 compilation selects an edition, a dependency manifest and a set of roots.
-The [fund program](examples/rebalancing.mr) imports [std.finance](examples/finance.mr).
-The [trader program](examples/samplers.mr) imports [std.random](examples/random.mr).
+The [fund program](examples/rebalancing.mr) imports [std.finance](../../stdlib/std/finance.mr).
+The [trader program](examples/samplers.mr) imports [std.random](../../stdlib/std/random.mr).
 The [linear algebra program](examples/algebra.mr) exercises the operator
 and solver rules. The EBNF and normative library interface in this
 revision supersede earlier drafts of Edition 1.

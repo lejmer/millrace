@@ -1,7 +1,7 @@
 use crate::TokenKind;
 use std::sync::Arc;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub enum Kind {
     Space,
     Comment,
@@ -131,7 +131,7 @@ impl Kind {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Eq, PartialEq)]
 pub struct GreenBlock(pub(crate) Arc<[Entry]>);
 
 impl GreenBlock {
@@ -156,7 +156,7 @@ impl GreenBlock {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Entry {
     pub kind: Kind,
     pub token: Option<TokenKind>,

@@ -5,6 +5,24 @@ commands. The [Cargo alias](../.cargo/config.toml) builds and runs the
 [task runner](../xtask) with the pinned Rust toolchain. The toolchain
 includes rustfmt. No separate task runner installation is needed.
 
+## Build and check the standard library
+
+```sh
+cargo xtask stdlib
+cargo xtask stdlib --release
+```
+
+The first command builds the development toolchain. The second selects
+the release profile. Cargo rebuilds the bundled [library](../stdlib/README.md)
+when a module or its compiler changes. Fresh builds reuse the generated
+files under Cargo's output directory. Neither command installs anything.
+
+The task also passes the sorted sources to `millrace check --progress always -v`.
+This explicit source check runs even on a fresh build. It uses the CLI's
+regular progress, diagnostics, elapsed time and module report. A failed
+build or check exits unsuccessfully. Normal compiler builds already include
+the library, so users need no separate setup step.
+
 ## Format Rust sources
 
 Before opening every pull request, run
