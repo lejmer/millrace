@@ -33,6 +33,9 @@ fn main() {
     measure_observation();
     measure_comparison();
     measure_retained_capacity();
+
+    // Last because the global allocator also observes Rayon teardown.
+    measure_wide_team();
 }
 
 fn measure_workers() {
@@ -359,4 +362,75 @@ fn measure_comparison() {
             times[0], times[1]
         );
     }
+}
+
+fn measure_wide_team() {
+    use millrace::{
+        Column, ExecutionPlan, PlanOutput, PreparedModel, RootId,
+        parallel::{Compute, Order},
+    };
+
+    let fund = fund_plan();
+
+    let outputs = (0..96)
+        .map(|i| PlanOutput {
+            root: RootId(i),
+            step: fund.outputs()[i as usize % 3].step,
+        })
+        .collect();
+
+    let plan = ExecutionPlan::from_parts(fund.inputs().into(), fund.steps().into(), outputs).unwrap();
+    let model = PreparedModel::prepare(&plan, &cases::VM, target(64)).unwrap();
+
+    let (mut rows, expected) = fixture(1026);
+
+    rows.open[1025] = true;
+    rows.price[1025] = i64::MAX;
+    rows.lot_size[1025] = 2;
+
+    let mut run = rows.start(&model, 1025);
+    let pool = Compute::with_scratch_limit(4.try_into().unwrap(), 4 << 20).unwrap();
+    let mut team = run.partitioned(&pool, 4 << 20, 13);
+
+    assert_eq!(team.partitions(), 13);
+
+    let dense = Selection::Dense { start: 0, count: 1025 };
+    let failed = Selection::Dense { start: 1, count: 1025 };
+    let reverse: Vec<_> = (0..1025).rev().collect();
+
+    team.activate(dense, Order::Forward).unwrap();
+
+    let (_, traffic) = measure(|| {
+        for _ in 0..16 {
+            team.activate(dense, Order::Forward).unwrap();
+            assert!(team.activate(failed, Order::Reverse).is_err());
+            team.activate(Selection::Sparse(&reverse), Order::Reverse).unwrap();
+        }
+    });
+
+    assert_eq!(traffic.allocations, 0);
+    assert_eq!(traffic.reallocations, 0);
+
+    let batch = team.latest().unwrap();
+
+    assert_eq!(batch.sequence(), 33);
+    assert_eq!(batch.columns().len(), 96);
+
+    for (root, values) in batch.columns() {
+        for (i, &row) in reverse.iter().enumerate() {
+            let e = &expected[row];
+
+            match (root.0 % 3, values) {
+                (0, Column::Rational(v)) => assert_eq!(v[i], e.adjustment),
+                (1, Column::Integer(v)) => assert_eq!(v[i], e.lots),
+                (2, Column::Integer(v)) => assert_eq!(v[i], e.shares),
+                _ => panic!(),
+            }
+        }
+    }
+
+    println!(
+        "wide 96 outputs 13 partitions reserved {} traffic {traffic:?}",
+        team.reserved_bytes()
+    );
 }

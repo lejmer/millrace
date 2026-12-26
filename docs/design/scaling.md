@@ -39,8 +39,16 @@ selects scalar broadcasts or vectors from physical operands, then
 reuses dead registers. `Cache` retains one optimisation result for one
 pass level. Equal selected plans can share an entry. A change to a fixed
 binding, assumption revision, guard, output order, requirement or check
-invalidates a hit. Reuse prepared programs explicitly through their
-borrowed model. No process-wide cache retains a study.
+invalidates a whole-plan hit. On replacement, the cache still reuses
+constant facts for unchanged original slots. It checks the complete
+step and all transitive input and step dependencies in definition order.
+A change to either arm invalidates the branch fact. Reordering steps can
+invalidate more facts than necessary. All signatures, aliases, sharing,
+liveness, requirements and origin mappings are rebuilt for the new plan.
+Use `Cache::reused_steps` to count reused facts and `retained_bytes` to
+include their storage. A budget rejection leaves the cache unchanged.
+Reuse prepared programs explicitly through their borrowed model.
+No process-wide cache retains a study.
 
 Procedure loops are a separate execution IR. After structural
 verification, a unique frame definition depending only on immutable
@@ -103,9 +111,23 @@ the auxiliary column view arrays. The serial worker, pool, task stacks,
 allocation headers, backend handles and simulation storage are separate.
 The team chooses at most one worker per available block and at most
 the pool size. Insufficient space for two workers selects the serial path.
-Multiple live teams share CPU capacity. Divide the scratch budget among
-them at construction. A nested call to the same pool never creates
-a second pool.
+
+For several live teams, create the pool with
+`Compute::with_scratch_limit(workers, bytes)`. Each reservation must
+fit both the pool cap and the team's `extra_bytes`. Admission takes as
+many whole partitions as fit, without waiting for another team. The
+reservation lasts until the team drops. Inspect `pool.reserved_bytes()`,
+`team.reserved_bytes()` and `team.partitions()` before running. A
+serial team reserves zero additional bytes and reports one partition.
+`Compute::new` keeps the per-team limit only. Reusing the same pool
+inside a study keeps the same CPU budget.
+
+For uneven guard costs, `run.partitioned(&pool, extra_bytes, max_partitions)`
+can offer more tasks than threads. This lets free threads take smaller
+chunks of expensive work. Each partition still needs private scratch.
+The limit is also capped by the available blocks. Start with `parallel`
+and measure before raising the partition count. The [skew control](../benchmarks/m9-followup.md#uneven-batches-and-memory-admission)
+compares both costs.
 
 The runtime partitions only selected positions into contiguous groups
 of kernel blocks. Repeated sparse rows are legal. Each partition owns
@@ -153,9 +175,14 @@ grant access to all partition state. They are unsuitable for viewers.
    the whole cut unchanged. The caller owns retry timing and transport.
 5. Call `publish(safe_through)` only when the external dependency owner
    knows that no unreported input can affect the interval. All partitions
-   must have finished the same horizon. Persist the coordinator checkpoint
-   before exposing durable effects. On restart an unfinished round is
-   discarded. Recompute from the saved cut with the same boundary inputs.
+   must have finished the same horizon. For durable runs, use
+   `publish_with(safe_through, persist)` instead. It supplies the complete
+   next checkpoint to the callback before committing in memory. An error
+   leaves the previous cut visible and the completed round ready to retry.
+   Acknowledge only after atomic durable replacement. If acknowledgement
+   is uncertain, consult the store before continuing. On restart an
+   unfinished round is discarded. Recompute from the saved cut with the
+   same boundary inputs. Downstream effects still need idempotent writes.
 
 The caller supplies limits for partitions, dependencies, attempts per
 slot per round, transition count, message bytes and total bytes per cut.
@@ -166,3 +193,30 @@ checksum detects corruption. Authentication and disclosure control
 belong to the host. This protocol ensures one publication per successful
 round inside the engine. External side effects require their own
 transactional sink.
+
+### Resident workers
+
+Keep one `partitions::Resident` per active partition when large histories
+change little between barriers. Seed it with a normal `dispatch` and
+call `resident.execute` with the same arguments as `execute`. After
+publication, `dispatch_cached` sends the committed image's checksum
+instead of the complete image. Keep the same receipt and publication
+logic. Stateless workers still use the original full-message protocol.
+
+A worker holds its last successful reply image, even if the coordinator
+later cancels that round. If the requested image is absent or different,
+the worker returns `Fault::Missing`. Retry with an ordinary `dispatch`
+and identical edits. Allow at least two attempts and enough message space
+for a full request and reply to support this recovery. The worker's cache
+can be dropped at any time.
+
+A reference request (`MRREF001`) can produce a full reply or a patch
+(`MRDIF001`). A patch includes literals and up to 16 unchanged regions
+from the exact requested base. The encoder looks for 256-byte blocks
+within 256 bytes of their old positions. It can miss reuse without
+changing the result. The receiver checks the attempt, ranges and total
+expanded size before allocation. It compares duplicates directly against
+the staged image and validates each new checkpoint through the normal
+restore path. A resident may hold the old and new image together while
+encoding. Include that memory in worker sizing. This remains a privileged
+worker protocol. Never send these packets to an observer.

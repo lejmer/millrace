@@ -36,8 +36,11 @@ fn recover_cut_after_late_edge_loss_and_duplicate_replies() {
 
     let later = Dependency { tick: 12, ..edge };
 
+    let peer = Dependency { producer: 1, consumer: 0, ..edge };
+
     group.depend(later).unwrap();
     group.depend(edge).unwrap();
+    group.depend(peer).unwrap();
     group.depend(edge).unwrap();
     assert_eq!(group.begin(11), Err(Fault::Late));
     assert_eq!(group.receive(&speculative).unwrap(), Receipt::Stale);
@@ -74,7 +77,31 @@ fn recover_cut_after_late_edge_loss_and_duplicate_replies() {
         assert_eq!(group.receive(reply).unwrap(), Receipt::Accepted)
     }
 
-    group.publish(7).unwrap();
+    let before = group.checkpoint().unwrap();
+    let mut staged = Vec::new();
+
+    assert_eq!(group.publish_with(6, |_| panic!("unsafe horizon")), Err(Fault::Late));
+
+    assert_eq!(
+        group.publish_with(7, |bytes| {
+            staged.extend_from_slice(bytes);
+            Err(Fault::Provider)
+        }),
+        Err(Fault::Provider)
+    );
+
+    assert_eq!(group.checkpoint().unwrap(), before);
+    assert_eq!(group.tick(), 0);
+
+    group
+        .publish_with(7, |bytes| {
+            assert_eq!(staged, bytes);
+
+            Ok(())
+        })
+        .unwrap();
+
+    assert_eq!(group.checkpoint().unwrap(), staged);
     assert_eq!(group.publish(7), Err(Fault::Cancellation));
     assert_eq!(group.receive(&messages[0]).unwrap(), Receipt::Stale);
 
@@ -86,7 +113,7 @@ fn recover_cut_after_late_edge_loss_and_duplicate_replies() {
     let mut group = Coordinator::restore(&studies, LIMITS, &saved).unwrap();
 
     assert_eq!(group.barrier(), Some(later));
-    assert_eq!(group.exchanges().collect::<Vec<_>>(), [edge]);
+    assert_eq!(group.exchanges().collect::<Vec<_>>(), [edge, peer]);
     assert_eq!(group.read(0).unwrap().market().unsettled(0).count(), 1);
 
     let response = |qty| {
@@ -125,7 +152,20 @@ fn recover_cut_after_late_edge_loss_and_duplicate_replies() {
         r.advance(11, &mut ()).unwrap();
     }
 
-    group.publish(11).unwrap();
+    group
+        .publish_with(11, |bytes| {
+            staged = bytes.to_vec();
+
+            Ok(())
+        })
+        .unwrap();
+
+    assert_eq!(group.checkpoint().unwrap(), staged);
+
+    let mut group = Coordinator::restore(&studies, LIMITS, &staged).unwrap();
+
+    assert_eq!(group.barrier(), Some(later));
+    assert_eq!(group.exchanges().count(), 0);
 
     for (i, r) in serial.iter().enumerate() {
         let observed = group.read(i).unwrap();
@@ -194,3 +234,93 @@ fn cancellations_limits_and_wrong_revisions_leave_no_partial_cut() {
     saved[1] ^= 1;
     assert!(Coordinator::restore(&studies, LIMITS, &saved).is_err());
 }
+
+#[test]
+fn cached_worker_recovers_after_eviction_and_rejects_stale_deltas() {
+    use millrace::dynamics::{EffectIr, ReadIr, ScenarioIr};
+    use millrace::partitions::Resident;
+    use signals::{delivery, route};
+
+    let plan = compile_scenario(ScenarioIr {
+        actors: vec!["Venue".into()],
+        ticks_per_second: 1,
+        batch_limit: 16,
+        work_limit: 4096,
+        routes: vec![route(
+            "Signal",
+            0,
+            0,
+            vec![EffectIr::Record(ReadIr::Present(0)).into()],
+        )],
+        events: (0..512).map(|i| delivery(i, 0, i)).collect(),
+        ..ScenarioIr::default()
+    })
+    .unwrap();
+
+    let studies = [(&plan, plan.realisation)];
+    let mut group = Coordinator::new(&studies, LIMITS).unwrap();
+    let mut worker = Resident::default();
+    let mut serial = Run::new(&plan).unwrap();
+
+    group.begin(507).unwrap();
+
+    let initial = group.dispatch(0, &[]).unwrap();
+    let reply = worker.execute(&plan, &mut (), LIMITS, &initial, || false).unwrap();
+
+    group.receive(&reply).unwrap();
+    group.publish(507).unwrap();
+
+    let mut old: Option<Vec<u8>> = None;
+
+    for tick in 508..=511 {
+        group.begin(tick).unwrap();
+
+        let request = group.dispatch_cached(0, &[]).unwrap();
+
+        if let Some(packet) = old.take() {
+            assert_eq!(group.receive(&packet).unwrap(), Receipt::Stale);
+        }
+
+        let reply = if tick == 509 {
+            worker = Resident::default();
+
+            assert_eq!(
+                worker.execute(&plan, &mut (), LIMITS, &request, || false).unwrap_err().fault,
+                Fault::Missing
+            );
+
+            worker
+                .execute(&plan, &mut (), LIMITS, &group.dispatch(0, &[]).unwrap(), || false)
+                .unwrap()
+        } else {
+            let packet = worker.execute(&plan, &mut (), LIMITS, &request, || false).unwrap();
+
+            assert!(packet.len() + request.len() < worker.retained_bytes());
+
+            let mut damaged = packet.clone();
+
+            damaged[50] ^= 1;
+            assert_eq!(group.receive(&damaged).unwrap_err().fault, Fault::Checkpoint);
+            assert_eq!(group.publish_with(tick, |_| panic!("missing reply")), Err(Fault::Unresolved));
+
+            assert_eq!(
+                worker.execute(&plan, &mut (), LIMITS, &request, || false).unwrap_err().fault,
+                Fault::Missing
+            );
+
+            packet
+        };
+
+        assert_eq!(group.receive(&reply).unwrap(), Receipt::Accepted);
+        assert_eq!(group.receive(&reply).unwrap(), Receipt::Duplicate);
+        group.publish(tick).unwrap();
+        old = Some(reply);
+    }
+
+    serial.advance(511, &mut ()).unwrap();
+    assert_eq!(group.read(0).unwrap().checkpoint().unwrap(), serial.checkpoint().unwrap());
+}
+
+#[allow(dead_code)]
+#[path = "../../examples/dynamics/scenario.rs"]
+mod signals;

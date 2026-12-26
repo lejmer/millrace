@@ -105,7 +105,7 @@ fn partitions_never_override_earlier_fault_or_commit_prefix() {
         for b in [&VM as &dyn Backend, native] {
             let m = PreparedModel::prepare(r.plan(), b, target(37)).unwrap();
             let mut run = p.clone().start(&m, 1027);
-            let mut group = run.parallel(&pool, 1 << 24);
+            let mut group = run.partitioned(&pool, 1 << 24, 11);
             let good = Selection::Dense { start: 1, count: 60 };
 
             group.activate(good, Order::Reverse).unwrap();
@@ -226,6 +226,16 @@ fn specializing_a_fixed_guard_never_evaluates_the_other_arm() {
 
     let closed = ExecutionPlan::from_parts(inputs.into(), plan.steps().into(), plan.outputs().into()).unwrap();
     let optimized = optimize(&closed, Through::Specialize, 512).unwrap();
+    let mut cache = Cache::default();
+
+    cache.get(&plan, Through::Specialize, 512).unwrap();
+    assert_eq!(cache.get(&closed, Through::Specialize, 512).unwrap().plan(), optimized.plan());
+    assert!(cache.reused_steps() < closed.steps().len());
+
+    assert_eq!(
+        cache.get(&plan, Through::Share, 512).unwrap().plan(),
+        optimize(&plan, Through::Share, 512).unwrap().plan()
+    );
 
     assert!(!optimized.plan().steps().iter().any(|s| s.source == fund::COST));
 
@@ -380,4 +390,122 @@ fn fused_floor_preserves_ratio_output_and_earliest_divide_error() {
 
         assert_eq!(run.latest().unwrap().sequence(), 1);
     }
+}
+
+#[test]
+fn edits_invalidate_only_dependent_facts_and_rebuild_origins() {
+    let make = |changed: bool| {
+        let q = QuantityType::rational(Unit::Scalar);
+        let step = |i, operation| PlanStep { source: ExpressionId(i), ty: q.into(), operation };
+
+        let sub = |a, b| Op::Binary {
+            op: Bin::Subtract,
+            left: Arg::Result(Id(a)),
+            right: Arg::Result(Id(b)),
+        };
+
+        ExecutionPlan::from_parts(
+            Box::new([]),
+            Box::new([
+                step(
+                    1,
+                    if changed {
+                        Op::Zero(q)
+                    } else {
+                        Op::One
+                    },
+                ),
+                step(2, Op::One),
+                step(3, sub(1, 0)),
+                step(4, sub(1, 1)),
+                step(5, sub(2, 3)),
+            ]),
+            Box::new([PlanOutput { root: RootId(0), step: Id(4) }]),
+        )
+        .unwrap()
+    };
+
+    let first = make(false);
+    let next = make(true);
+    let mut cache = Cache::default();
+
+    for (plan, reused) in [(&first, 0), (&next, 2), (&next, 5), (&first, 2)] {
+        let cold = optimize(plan, Through::Share, 6).unwrap();
+        let hot = cache.get(plan, Through::Share, 6).unwrap();
+
+        assert_eq!(cold.plan(), hot.plan());
+
+        for i in 0..5 {
+            assert_eq!(cold.destination(Id(i)), hot.destination(Id(i)));
+        }
+
+        for i in 0..hot.plan().steps().len() {
+            assert_eq!(cold.origins(Id(i)), hot.origins(Id(i)));
+            assert_eq!(cold.uniform(Id(i)), hot.uniform(Id(i)));
+        }
+
+        assert_eq!(cache.reused_steps(), reused);
+        assert!(cache.get(plan, Through::Share, 5).is_none());
+    }
+}
+
+#[test]
+fn shared_reservations_release_and_fallback_without_blocking() {
+    let plan = fund_plan();
+    let model = PreparedModel::prepare(&plan, &VM, target(31)).unwrap();
+
+    let (p, expected) = fixture(2057);
+
+    let mut a = p.clone().start(&model, 2057);
+    let mut b = p.clone().start(&model, 2057);
+    let cpus = 2.try_into().unwrap();
+    let probe = Compute::new(cpus).unwrap();
+    let limit = a.partitioned(&probe, usize::MAX, 8).reserved_bytes();
+
+    assert!(limit > 0);
+    assert_eq!(probe.reserved_bytes(), 0);
+
+    let pool = Compute::with_scratch_limit(cpus, limit).unwrap();
+    let selection = Selection::Dense { start: 0, count: 2057 };
+
+    {
+        let mut first = a.partitioned(&pool, limit, 8);
+        let mut second = b.parallel(&pool, limit);
+
+        assert_eq!(first.partitions(), 8);
+        assert_eq!(second.partitions(), 1);
+        assert_eq!(second.reserved_bytes(), 0);
+        assert_eq!(pool.reserved_bytes(), limit);
+
+        for team in [&mut first, &mut second] {
+            check(
+                team.activate(selection, Order::Reverse).unwrap(),
+                1,
+                &p.ids,
+                &expected,
+                selection,
+            );
+        }
+    }
+
+    assert_eq!(pool.reserved_bytes(), 0);
+    assert_eq!(b.partitioned(&pool, limit / 2, 8).partitions(), 4);
+
+    let mut runs = (0..16).map(|_| p.clone().start(&model, 2057)).collect::<Vec<_>>();
+
+    pool.evaluate(&mut runs, |_, run| {
+        let mut team = run.partitioned(&pool, limit, 7);
+
+        assert!(pool.reserved_bytes() <= limit);
+
+        check(
+            team.activate(selection, Order::Forward).unwrap(),
+            1,
+            &p.ids,
+            &expected,
+            selection,
+        );
+    });
+
+    assert_eq!(pool.reserved_bytes(), 0);
 }

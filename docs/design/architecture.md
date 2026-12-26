@@ -760,6 +760,14 @@ scheduling. Bound temporary storage per worker and use deterministic merge
 rules where order matters. Assign driver identities by economic occurrence,
 including across retries, never by worker or vector lane.
 
+A shared compute pool can cap additional team scratch across concurrent
+runs. Admission and the number of tasks may affect throughput only.
+Keep order-sensitive failures in logical position order. A coordinator
+may transfer a checkpoint by reference only when a worker has the exact
+base. Validate the reconstructed image before staging it. A durable
+host must confirm storage of the entire next cut before exposing it.
+See the [execution guide](scaling.md) for admission, retry and publication.
+
 ### Fund activation in M1
 
 The [runtime](../../crates/millrace-runtime/src/activation.rs) accepts
@@ -1046,7 +1054,7 @@ under `crates/` may depend on them.
 | `millrace-storage` | Typed population columns, instance IDs, block views, result buffers and private copies for live branches. Per-run relationship indexes, activity intervals, membership and touched slots. |
 | `millrace-accounting` | Opening balance binding, ledger state and committed copies, settlement rules, loan servicing, custody, supply, collateral, reciprocal obligations, dated conversions, checked postings and reconciliation |
 | `millrace-markets` | [Venue rules](markets.md), indexed order books, price-time matching, auction allocation, trade obligations and due clearing sets. Proposes entries and notifications to the runtime. |
-| `millrace-runtime` | [Compute budgets, partition barriers and recovery](scaling.md), per-run workers, observation gathering, activation, atomic publication, discrete time, external calendars, conditional notices, guard evaluation and draw requests, fixed and moving calendars, cancellation, synchronized component advances, history expiry, checkpoints, live branches, exact recovery, privileged trace and recipient inbox comparisons. [Network](network.md) dispatch, committed edits, stock-flow reconstruction and migration. |
+| `millrace-runtime` | [Shared scratch limits, partition scheduling, checkpoint exchange and publication](scaling.md), per-run workers, observation gathering, activation, atomic publication, discrete time, external calendars, conditional notices, guard evaluation and draw requests, fixed and moving calendars, cancellation, synchronized component advances, history expiry, checkpoints, live branches, exact recovery, privileged trace and recipient inbox comparisons. [Network](network.md) dispatch, committed edits, stock-flow reconstruction and migration. |
 | `millrace-stochastic` | [Addressed realisations, path refinement, law and integration compatibility and custom process contracts](dynamics.md) |
 | `millrace-expression-evaluator` | Pure, demand-driven evaluation of a plan for one set of bindings, including realised dependencies |
 | `millrace-experiments` | Single-decision design checks, dependency and cancellation warnings, paired runs, recorded trials and proof applicability. Streaming stochastic comparisons with paired and independent interventions. Resolution comparisons, distribution bounds and first trace differences. Bounded multi-arm plan sharing, sampled divergences, vintage joins and holdout scoring for independent decisions or blocks. |
@@ -1059,7 +1067,7 @@ under `crates/` may depend on them.
 | `millrace-frontend` | Text query storage, parser and binder orchestration, source projection, study generation and formatting shared by CLI and editor. Research manifest binding and generated-source replay |
 | `millrace-lsp` | Language Server Protocol adapter, document revisions, editor requests, cancellation and publication of current results |
 | `millrace-binder` | Collect source declarations, resolve names and imports into the scope tables owned by `millrace-symbols` and lower to semantic IR. Keep syntax ordinals and occurrence mappings here. |
-| `millrace-optimizer` | Plan-bound affine proposals, bounded exact simplification, demand liveness, common work, origin maps and revision reuse. Semantic validation independently derives the relation against the original selection. |
+| `millrace-optimizer` | Plan-bound affine proposals, bounded exact simplification, demand liveness, common work, origin maps and dependency-checked reuse of constant facts across revisions. Semantic validation independently derives the relation against the original selection. |
 | `millrace-cli` | Clap command schema, input and output adapters, codespan-reporting and JSON Lines diagnostics. Select and prepare models through the public Rust API |
 
 The [dynamic execution path](dynamics.md) keeps declarations in Model IR,

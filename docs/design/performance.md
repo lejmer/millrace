@@ -258,7 +258,10 @@ controls.
 Apply the [cost contracts](storage.md) to compare shared and private
 costs across revisions. The [M9 controls](../benchmarks/m9.md) cover bounded
 plan transformations, the native adapter, worker counts, history restore
-and distributed replay. Viewer workloads remain a design target.
+and distributed replay. The [M9 follow-up](../benchmarks/m9-followup.md)
+adds partial edits, shared memory admission, uneven work, wide result
+sets and incremental checkpoint exchange. Viewer workloads remain a
+design target.
 
 | Probe | Hold fixed | Vary | Inspect |
 | --- | --- | --- | --- |

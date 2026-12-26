@@ -186,9 +186,117 @@ fn imbalance(plan: &ExecutionPlan) {
             black_box(run.activate(s).unwrap());
         });
     }
+
+    // Request just the guarded output so the expensive arm can be
+    // completely idle on the last three quarters. Compare identical selections.
+    let model = fund::build_model().unwrap();
+    let shares = fund::OUTPUTS[2];
+    let guarded = millrace::compile_outputs(model.as_ir(), &[shares]).unwrap();
+    let model = PreparedModel::prepare(&guarded, &VM, target(256)).unwrap();
+
+    let (mut rows, _) = fixture(65536);
+
+    rows.open[..16384].fill(true);
+    rows.open[16384..].fill(false);
+
+    let mut run = rows.start(&model, 65536);
+
+    let pool = Compute::with_scratch_limit(4.try_into().unwrap(), 32 << 20).unwrap();
+    let s = Selection::Dense { start: 0, count: 65536 };
+
+    let Some(Column::Integer(reference)) = run.activate(s).unwrap().column(shares) else {
+        panic!()
+    };
+
+    let expected = reference.to_vec();
+
+    for partitions in [4, 16] {
+        let mut team = run.partitioned(&pool, 32 << 20, partitions);
+
+        assert_eq!(team.partitions(), partitions);
+        println!("reserved-{partitions},{}", team.reserved_bytes());
+        team.activate(s, Order::Forward).unwrap();
+
+        sample(&format!("skew-{partitions}"), || {
+            for _ in 0..8 {
+                black_box(team.activate(s, Order::Forward).unwrap());
+            }
+        });
+
+        let result = team.latest().unwrap();
+
+        let Some(Column::Integer(observed)) = result.column(shares) else {
+            panic!()
+        };
+
+        assert_eq!(observed, expected);
+        assert!(result.instances().iter().enumerate().all(|(i, id)| id.0 == 1000 + i as u64));
+    }
+
+    assert_eq!(pool.reserved_bytes(), 0);
+}
+
+fn partial_edit() {
+    use millrace::{
+        BinaryOperator, ExpressionId, PlanOperand, PlanOperation, PlanOutput, PlanStep, PlanStepId, QuantityType,
+        RootId, Unit,
+    };
+
+    let plan = |changed: bool| {
+        let q = QuantityType::rational(Unit::Scalar);
+        let mut steps = Vec::new();
+        let mut outputs = Vec::new();
+
+        for i in 0..2048 {
+            let first = steps.len();
+
+            let input = if changed && i == 0 {
+                PlanOperation::Zero(q)
+            } else {
+                PlanOperation::One
+            };
+
+            for operation in [
+                input,
+                PlanOperation::One,
+                PlanOperation::Binary {
+                    op: BinaryOperator::Add,
+                    left: PlanOperand::Result(PlanStepId(first)),
+                    right: PlanOperand::Result(PlanStepId(first + 1)),
+                },
+            ] {
+                steps.push(PlanStep {
+                    source: ExpressionId(steps.len() as u64),
+                    ty: q.into(),
+                    operation,
+                });
+            }
+
+            outputs.push(PlanOutput { root: RootId(i), step: PlanStepId(first + 2) });
+        }
+
+        ExecutionPlan::from_parts(Box::new([]), steps.into(), outputs.into()).unwrap()
+    };
+
+    let a = plan(false);
+    let b = plan(true);
+    let mut cache = Cache::default();
+
+    cache.get(&a, Through::Fold, 8192).unwrap();
+
+    let cold = sample("cold-edit", || optimize(&b, Through::Fold, 8192).unwrap());
+
+    sample("partial-edit", || {
+        black_box(cache.get(&b, Through::Fold, 8192).unwrap());
+    });
+
+    println!("facts,{},{}", cache.reused_steps(), cache.retained_bytes());
+    assert_eq!(cold.plan(), cache.get(&b, Through::Fold, 8192).unwrap().plan());
 }
 
 fn main() {
+    partial_edit();
+
     let plan = fund_plan();
     let revision = sample("optimize", || optimize(&plan, Through::Share, 4096).unwrap());
 

@@ -104,6 +104,74 @@ fn independent_rates(n: u64, common: bool) {
     }
 }
 
+fn transport(n: u64) {
+    use millrace::partitions::{Coordinator, Limits, Resident, execute};
+
+    let plan = compile_scenario(series(n)).unwrap();
+    let studies = [(&plan, plan.realisation)];
+
+    let limits = Limits {
+        partitions: 1,
+        dependencies: 0,
+        attempts: 2,
+        steps: 4 * n,
+        cut_bytes: 8 << 20,
+        message_bytes: 8 << 20,
+    };
+
+    let mut group = Coordinator::new(&studies, limits).unwrap();
+    let mut worker = Resident::default();
+
+    group.begin(n - 3).unwrap();
+
+    let request = group.dispatch(0, &[]).unwrap();
+    let first = worker.execute(&plan, &mut (), limits, &request, || false).unwrap();
+
+    group.receive(&first).unwrap();
+    group.publish(n - 3).unwrap();
+
+    let saved = group.checkpoint().unwrap();
+    let mut control = Coordinator::restore(&studies, limits, &saved).unwrap();
+
+    control.begin(n).unwrap();
+    group.begin(n).unwrap();
+
+    let full = measure("full_round", n, || {
+        let request = control.dispatch(0, &[]).unwrap();
+        let reply = execute(&plan, &mut (), limits, &request, || false).unwrap();
+
+        control.receive(&reply).unwrap();
+
+        request.len() + reply.len()
+    });
+
+    let delta = measure("cached_round", n, || {
+        let request = group.dispatch_cached(0, &[]).unwrap();
+        let reply = worker.execute(&plan, &mut (), limits, &request, || false).unwrap();
+
+        group.receive(&reply).unwrap();
+
+        request.len() + reply.len()
+    });
+
+    control.publish(n).unwrap();
+
+    let expected = control.checkpoint().unwrap();
+
+    measure("persist_cut", n, || {
+        group
+            .publish_with(n, |bytes| {
+                assert_eq!(bytes, expected);
+
+                Ok(())
+            })
+            .unwrap()
+    });
+
+    assert_eq!(group.checkpoint().unwrap(), expected);
+    println!("wire,{n},{full},{delta},{}", worker.retained_bytes());
+}
+
 fn main() {
     println!("phase,n,ns,allocations,reallocations,allocated,net");
 
@@ -135,6 +203,8 @@ fn main() {
     assert_eq!(r.balances(), [3000, 15000, 6000]);
 
     for n in [1024, 16384, 65536] {
+        transport(n);
+
         let mut authored = series(n);
         let bounded = std::env::var_os("MILLRACE_BENCH_REQUIRED").is_some();
 
