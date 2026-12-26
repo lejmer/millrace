@@ -1,0 +1,16 @@
+module research.credit;
+
+model Credit
+    requires(ValidReserve)
+{
+    in funds: int;
+    param reserve: int;
+
+    @origin("Credit desk rule")
+    @rationale("A positive buffer is mandatory.")
+    @revision(2)
+    institutional premise ValidReserve = reserve > 0;
+
+    def lend = funds > reserve;
+    out lend: bool;
+}

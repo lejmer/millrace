@@ -17,3 +17,5 @@ pub use snapshot::BoundStudy;
 mod generate;
 
 pub use generate::{Generated, Origin};
+
+pub mod research;

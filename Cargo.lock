@@ -439,7 +439,9 @@ dependencies = [
  "millrace-accounting",
  "millrace-assumption-ir",
  "millrace-assumption-resolver",
+ "millrace-assumption-solver",
  "millrace-backend",
+ "millrace-base",
  "millrace-bytecode",
  "millrace-bytecode-emitter",
  "millrace-bytecode-verifier",
@@ -488,6 +490,7 @@ dependencies = [
  "millrace-core",
  "millrace-expression-ir",
  "millrace-symbols",
+ "serde",
 ]
 
 [[package]]
@@ -508,6 +511,7 @@ version = "0.1.0"
 dependencies = [
  "millrace-assumption-ir",
  "millrace-assumption-resolver",
+ "millrace-base",
  "millrace-core",
  "millrace-dependency-analysis",
  "millrace-diagnostics",
@@ -676,6 +680,7 @@ dependencies = [
  "millrace-stochastic",
  "millrace-storage",
  "millrace-symbols",
+ "serde",
 ]
 
 [[package]]
@@ -706,6 +711,8 @@ version = "0.1.0"
 dependencies = [
  "bincode",
  "millrace",
+ "millrace-assumption-ir",
+ "millrace-assumption-resolver",
  "millrace-base",
  "millrace-binder",
  "millrace-compilation",
@@ -732,6 +739,8 @@ name = "millrace-hypotheses"
 version = "0.1.0"
 dependencies = [
  "millrace-assumption-ir",
+ "millrace-assumption-solver",
+ "millrace-base",
  "millrace-core",
  "millrace-diagnostics",
  "millrace-expression-evaluator",
@@ -740,6 +749,7 @@ dependencies = [
  "millrace-symbolic-analysis",
  "millrace-symbols",
  "millrace-type-checker",
+ "serde",
 ]
 
 [[package]]

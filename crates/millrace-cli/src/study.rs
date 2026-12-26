@@ -76,7 +76,11 @@ pub fn print(out: &mut impl Write, m: &BoundModel, s: &Study, r: &Report) -> Res
                 }
             }
         }
-        Finding::Supports(proofs) => {
+        Finding::Supports(proofs) | Finding::PartialSupports(proofs, _) => {
+            if matches!(r.finding, Finding::PartialSupports(..)) {
+                writeln!(out, "Incomplete search")?;
+            }
+
             writeln!(out, "On successful evaluation, {} minimal supports", proofs.len())?;
 
             for proof in proofs {
@@ -84,7 +88,7 @@ pub fn print(out: &mut impl Write, m: &BoundModel, s: &Study, r: &Report) -> Res
                     .candidates
                     .iter()
                     .enumerate()
-                    .filter(|(i, _)| proof.mask & (1 << i) != 0)
+                    .filter(|(i, _)| proof.removals.binary_search_by_key(i, |v| v.0).is_ok())
                     .map(|(_, c)| c.name.as_str())
                     .collect::<Vec<_>>()
                     .join(", ");

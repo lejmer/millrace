@@ -1,0 +1,59 @@
+//! Historical catalogue. Expression handles refer to the pinned source snapshot.
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rule {
+    pub id: String,
+    pub revision: u64,
+    pub target: String,
+    pub category: String,
+    pub statement: String,
+    pub unit: String,
+    pub rationale: String,
+    pub origin: String,
+    pub value: Content,
+    pub start: u64,
+    pub end: u64,
+    pub available: u64,
+    #[serde(default)]
+    pub entity: Option<u64>,
+    #[serde(default)]
+    pub information: Option<u64>,
+    #[serde(default)]
+    pub private_to: Option<u64>,
+    #[serde(default)]
+    pub priority: u16,
+    #[serde(default)]
+    pub overrides: Vec<(String, u64)>,
+    #[serde(default)]
+    pub alternatives: Vec<i64>,
+    #[serde(default)]
+    pub calibration: Option<String>,
+    #[serde(default)]
+    pub evidence: Vec<String>,
+    #[serde(default)]
+    pub dependencies: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Content {
+    Integer(i64),
+    Boolean(bool),
+    Expression {
+        file: u32,
+        start: u32,
+        end: u32,
+    },
+    Unresolved,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Context {
+    pub observer: u64,
+    pub entity: u64,
+    pub information: u64,
+    pub effective: u64,
+    pub known: u64,
+}

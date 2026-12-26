@@ -1021,20 +1021,20 @@ under `crates/` may depend on them.
 | `millrace-symbols` | Declaration identities, symbol scopes, exports, generic parameter bindings and type instances, structural and named types, normalised unit maps, axes, domains, bindings, logical instants and their successor, event types, compact delivery payloads, observation sources and typed role and link contracts |
 | `millrace-diagnostics` | Shared diagnostic codes, outcomes, references to definitions and uses, and optional source maps. Domain passes own the checks and supporting evidence. |
 | `millrace-expression-ir` | Pure operators, operands, branches, expression data, response policies and their bindings |
-| `millrace-assumption-ir` | Revisioned binding and constraint declarations, output scopes and catalogue storage |
-| `millrace-model-ir` | Economic model data, typed model interfaces, expression roots, scheduled checks, inboxes, occurrences, deliveries, claims, advance guards, response delays and authored subsystem networks |
+| `millrace-assumption-ir` | Revisioned binding and constraint declarations, output scopes, historical rules, visibility, provenance and catalogue storage |
+| `millrace-model-ir` | Economic model data, typed model interfaces, expression roots, scheduled checks, inboxes, occurrences, deliveries, claims, advance guards, response delays authored subsystem networks and declarations for intervention arms |
 | `millrace-model` | Rust builders for the shared semantic IR |
 | `millrace-dependency-analysis` | Reachable output and predicate dependencies, first uses, topological order and cycle detection |
-| `millrace-assumption-resolver` | Pinned binding and constraint resolution and guard applicability for one snapshot |
-| `millrace-assumption-solver` | Independent requirement proofs, contradictions, known faults and deferred checks. Joint bounds on shared operands and ordered pairs. Future general satisfiability and entailment. |
+| `millrace-assumption-resolver` | Pinned binding and constraint resolution and guard applicability for one snapshot. Indexed selection by effective time, knowledge time, entity, information set and observer |
+| `millrace-assumption-solver` | Independent requirement proofs, contradictions, known faults and deferred checks. Joint bounds on shared operands and ordered pairs. Budgeted finite quantification, definedness and packed truth partitions. |
 | `millrace-type-checker` | Operator signatures, predicate and guard types, units, access, observation, schedule and ledger validation, stable key validation, joint equation dimensions, network wiring, multiplicity, conversions and certified selections |
 | `millrace-value-analysis` | Conservative value facts and access to their operands and premises |
-| `millrace-symbolic-analysis` | Guarded threshold derivation, arithmetic bounds and open predicates over validated semantic selections. Future symbolic transformations and sensitivity analysis. |
-| `millrace-hypotheses` | Complete threshold partitions, premise status, dense subset classification, resumable minimal support search and deletion witnesses. Future mechanism generation. |
+| `millrace-symbolic-analysis` | Guarded threshold derivation, arithmetic bounds and open predicates over validated semantic selections. Checked rational rewrites and one-sided sensitivities. |
+| `millrace-hypotheses` | Complete threshold partitions, premise status, dense subset classification, resumable minimal support search and deletion witnesses. Wide support search and proof replay. Budgeted threshold discovery and ranking. |
 | `millrace-execution-ir` | Immutable numerical, calendar and settlement plans, dense route identity tables, history requirements, integration groups, structural checks, destinations, input contracts and network plans |
 | `millrace-lowering` | Execution lowering of a validated semantic selection, including observation and guard slots, history dependencies, linked process components, hierarchy intervals and population response indexes |
 | `millrace-compilation` | Compilation entry points and pass orchestration, scenario and migration fingerprints, typed memoisation and cancellation |
-| `millrace-numerics` | Checked integer, rational, real and complex arithmetic, typed strided arrays, contractions and reusable linear factors with rank and residual certificates. Exact bounded joint search and admissibility tests. |
+| `millrace-numerics` | Checked integer, rational, real and complex arithmetic, typed strided arrays, contractions and reusable linear factors with rank and residual certificates. Exact bounded joint search and admissibility tests. Quadrature, constrained estimation, minimisation and Monte Carlo statistics. |
 | `millrace-backend` | Preparation and worker contracts, typed borrowed batch views, scratch requirements and kernel errors |
 | `millrace-bytecode` | Typed instructions, physical register layouts, immutable program tables and source maps |
 | `millrace-bytecode-emitter` | Guarded scheduling, typed instruction selection, liveness and physical register allocation |
@@ -1046,14 +1046,14 @@ under `crates/` may depend on them.
 | `millrace-runtime` | Per-run workers, observation gathering, activation, atomic publication, discrete time, external calendars, conditional notices, guard evaluation and draw requests, fixed and moving calendars, cancellation, synchronized component advances, history expiry, checkpoints, live branches, exact recovery, privileged trace and recipient inbox comparisons. [Network](network.md) dispatch, committed edits, stock-flow reconstruction and migration. |
 | `millrace-stochastic` | [Addressed realisations, path refinement, law and integration compatibility and custom process contracts](dynamics.md) |
 | `millrace-expression-evaluator` | Pure, demand-driven evaluation of a plan for one set of bindings, including realised dependencies |
-| `millrace-experiments` | Single-decision design checks, dependency and cancellation warnings, paired runs, recorded trials and proof applicability. Streaming stochastic comparisons with paired and independent interventions. Resolution comparisons, distribution bounds and first trace differences. |
+| `millrace-experiments` | Single-decision design checks, dependency and cancellation warnings, paired runs, recorded trials and proof applicability. Streaming stochastic comparisons with paired and independent interventions. Resolution comparisons, distribution bounds and first trace differences. Multi-arm execution, vintage joins and holdout scoring. |
 | `millrace-protocol` | Versioned result views, decision explanations, reusable comparison scratch, session-bound research envelopes and versioned JSON export. Future observations and commands. |
 | `millrace` | Public Rust API, assembly, examples and integration tests |
 | `millrace-base` | Read-only cancellation and persistent paged directories. No economic IDs, filesystem or language dependencies. |
 | `millrace-messages` | [Fluent catalogues](diagnostics.md), locale selection and typed rendering for Rust, CLI and editor clients. Client adapters own layout and protocol fields. |
 | `millrace-syntax` | Lossless immutable green nodes and tokens, trivia, recovery structures and lazy typed red views |
 | `millrace-parser` | On-demand lexer, cursor, recursive descent, recovery and incremental reparsing |
-| `millrace-frontend` | Text query storage, parser and binder orchestration, source projection, single-study generation and formatting shared by CLI and editor |
+| `millrace-frontend` | Text query storage, parser and binder orchestration, source projection, study generation and formatting shared by CLI and editor. Research manifest binding and generated-source replay |
 | `millrace-lsp` | Language Server Protocol adapter, document revisions, editor requests, cancellation and publication of current results |
 | `millrace-binder` | Collect source declarations, resolve names and imports into the scope tables owned by `millrace-symbols` and lower to semantic IR. Keep syntax ordinals and occurrence mappings here. |
 | `millrace-optimizer` | Plan-bound affine proposals from observations and verified sharing of identical pure steps. Semantic validation independently derives the relation against the original selection. |
@@ -1217,6 +1217,7 @@ requirements for the implementation, not measured results.
 | Rewrite a plan | Compare the unchanged plan and the new revision at branch and arithmetic boundaries, including competing faults. Recover every contributing use after fusion and splitting. |
 | Return an execution finding to research | Change one supporting premise and require independent revalidation. A plan-only discovery cannot silently widen the claim. |
 | Change semantic analysis | Compare direct IR and builder diagnostics. Verify shared expression identities, independent selections and the premises behind derived facts. |
+| Generate a prediction | Recheck both sides in the original model and the emitted proxy. Preserve negative results and refuse future data. See the [research contract](research.md). |
 | Add a frontend | Equivalent definitions yield the same bindings, equations, assumptions, dependencies and economic diagnostics, each tied to its own sources |
 | Add textual input and output | Emit a generated model, read it back, compare its meaning and reproduce the decision under the same run contract. Apply the [language checks](language.md#acceptance-checks). |
 | Prepare a backend | Reject incompatible plans and unsupported modes before execution, with stable source references |

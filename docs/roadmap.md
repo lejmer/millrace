@@ -4,7 +4,7 @@
 [Language design](design/syntax.md) · [Framework axioms](design/axioms.md) ·
 [Performance](design/performance.md)
 
-**Next work — M8.1.** M1–M7 have exit demonstrations.
+**Next work — M9.1.** M1–M8 have exit demonstrations.
 [Edition 1](language/README.md) defines the language target. Use the
 [milestone register](implementation.md#milestones) and reviews for the
 implemented scope, reproduction commands and outstanding limits.
@@ -157,6 +157,9 @@ inventories, payments and aggregate outcomes.
 | M7.4 | Substitute detailed, deterministic and stochastic subsystems through declared external contracts. Support live resolution changes and migration of checkpoints, clocks, claims, drivers and queued work. | Reject incompatible information, accounting or timing contracts. Transfer every obligation exactly once. Compare baseline and intervention distributions under declared aggregation maps, horizons and tolerances. Report interface compatibility and statistical evidence separately. |
 
 ## M8. Research, inference and hypothesis discovery
+
+[Implemented scope](design/research.md) · [Review](reviews/m8.md) ·
+[Release measurements](benchmarks/m8.md)
 
 **Exit demonstration.** Generate a testable claim from a mechanism,
 explain its assumptions, seek a counterexample, and evaluate an observable

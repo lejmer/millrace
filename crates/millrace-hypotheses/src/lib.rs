@@ -9,3 +9,7 @@ pub use predicate::{Observation, PremiseStatus, PremiseTerm, PremiseTest};
 pub use search::{SearchBudget, SearchError, SubsetOutcome, SupportAnalysis, analyze_supports};
 pub use search::{SupportWitnesses, minimal_witnesses};
 pub use sparse::{MinimalSearch, SupportBranch};
+
+pub mod supports;
+
+pub mod discovery;

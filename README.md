@@ -56,6 +56,27 @@ Millrace finds one at `return_a=1/200`. When asset A gains 0.5%, the fund
 wants to spend SEK 60 on B. It buys two shares either way, in two lots
 of one share or one lot of two.
 
+## Discover and test a prediction
+
+When will the [credit desk](examples/research/credit.mr) lend? The
+[research manifest](examples/research/credit.json) supplies its reserve
+rule and a synthetic dataset. After building the CLI, run these commands
+from the repository root. Choose a fresh output name on each run.
+
+```sh
+target/release/millrace research examples/research/credit.mr --manifest examples/research/credit.json --assumptions
+target/release/millrace research examples/research/credit.mr --manifest examples/research/credit.json --emit target/prediction.mr
+target/release/millrace study target/prediction.mr AboveCut
+target/release/millrace study target/prediction.mr BelowCut
+```
+
+Both studies establish the threshold `funds >= 3` over the five model
+cases. One of the twelve held-out observations contradicts the prediction.
+The training majority misses five. That difference is too small to
+establish an improvement under the declared search correction.
+The [research guide](docs/design/research.md) explains how to replay the
+failure, change the information cutoff and interpret the JSON evidence.
+
 ## Follow the fund's order
 
 Run the same model with a 0.5% shock, a one-share lot and a resting

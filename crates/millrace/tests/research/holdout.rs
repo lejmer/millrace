@@ -1,0 +1,128 @@
+use super::discovery::{Discovery, Threshold};
+use super::empirical::*;
+
+fn data() -> Dataset {
+    let observations = |offset: u64| {
+        (1u64..=34)
+            .map(|i| Observation {
+                event: i * 3 + offset,
+                available: i * 3 + offset,
+                revision: 0,
+                value: Some((i % 2) as i64),
+            })
+            .collect()
+    };
+
+    Dataset {
+        adapter: 1,
+        independent_holdout: true,
+        vintage: "rev1".into(),
+        population: "funds".into(),
+        predictor: "credit".into(),
+        outcome: "bid".into(),
+        unit: "int".into(),
+        horizon: 1,
+        split: 9,
+        as_of: 104,
+        missing: Missing::Reject,
+        decisions: (1u64..=34).map(|i| 3 * i).collect(),
+        features: observations(0),
+        labels: observations(1),
+    }
+}
+
+const RULE: Threshold = Threshold { cut: 1, high: true };
+
+#[test]
+fn joins_detect_future_predictors_revisions_and_training_label_leakage() {
+    let evaluate = |d: &Dataset| d.evaluate(RULE, &[0, 1], 2, 0.05);
+    let mut d = data();
+
+    d.features.push(Observation {
+        event: 9,
+        available: 11,
+        revision: 1,
+        value: Some(0),
+    });
+
+    let r = evaluate(&d).unwrap();
+
+    assert_eq!(r.holdout[0].feature.revision, 0);
+    assert_eq!(r.misses, 0);
+    d.features[2].available = 10;
+    assert_eq!(evaluate(&d).unwrap_err(), Failure::Future(9));
+    d = data();
+    d.labels[1].available = 9;
+    assert_eq!(evaluate(&d).unwrap_err(), Failure::Future(7));
+    d = data();
+    d.features[2].value = None;
+    assert_eq!(evaluate(&d).unwrap_err(), Failure::Missing(9));
+    d.missing = Missing::Exclude;
+    assert_eq!(evaluate(&d).unwrap().excluded, [9]);
+    d.labels[3].value = Some(1);
+
+    let r = evaluate(&d).unwrap();
+
+    assert!(r.refuted);
+    assert_eq!(r.misses, 1);
+}
+
+#[test]
+fn family_size_changes_evidence_without_changing_the_sample() {
+    let d = data();
+    let score = |n| d.evaluate(RULE, &[0, 1], n, 0.05).unwrap();
+
+    assert!(score(1).beats_null);
+    assert!(!score(200).beats_null);
+    assert_eq!(score(1).gain, score(200).gain);
+
+    assert_eq!(
+        d.evaluate(Threshold { high: false, ..RULE }, &[0, 1], 1, 0.05).unwrap().misses,
+        32
+    );
+}
+
+#[test]
+fn specialised_plan_hints_are_refuted_by_original_semantics() {
+    let mut stream = Discovery::new(vec![(0, false), (1, true), (2, true)], 6).unwrap();
+
+    stream.hint(Threshold { cut: 2, high: true }).unwrap();
+    assert_eq!(stream.attempts()[0].witness, Some((1, true)));
+    stream.advance(4, &|| true).unwrap();
+    assert_eq!(stream.attempts().len(), 1);
+    stream.advance(1, &|| false).unwrap();
+    assert!(!stream.complete());
+    stream.advance(10, &|| false).unwrap();
+    assert!(stream.complete());
+    assert_eq!(stream.duplicates(), 1);
+    assert_eq!(stream.ranked()[0].mechanism, RULE);
+}
+
+#[test]
+fn dependence_requires_a_declared_sampling_assumption() {
+    let mut d = data();
+
+    d.independent_holdout = false;
+
+    let score = d.evaluate(RULE, &[0, 1], 1, 0.05).unwrap();
+
+    assert!(score.radius.is_none());
+    assert!(!score.beats_null);
+    assert_eq!(score.gain, 0.5);
+}
+
+#[test]
+fn overlapping_holdout_windows_and_cross_split_training_are_rejected() {
+    let mut d = data();
+
+    d.horizon = 4;
+    d.as_of = 110;
+    d.missing = Missing::Exclude;
+
+    let evaluate = |d: &Dataset| d.evaluate(RULE, &[0, 1], 2, 0.05);
+
+    assert_eq!(evaluate(&d).unwrap_err(), Failure::Future(10));
+
+    d.decisions.remove(1);
+    assert_eq!(evaluate(&d).unwrap_err(), Failure::Dependence);
+}

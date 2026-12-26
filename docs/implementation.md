@@ -1,13 +1,14 @@
 # Millrace implementation plan
 
-**Active phase — full implementation.** M1–M7 exit demonstrations pass.
+**Active phase — full implementation.** M1–M8 exit demonstrations pass.
 The [M4 review](reviews/m4.md) records the verified compiler scope,
 limitations and owners. [Edition 1](language/README.md) remains the
 normative language target. The [M5 review](reviews/m5.md) covers dynamic
 runs. The [M6 review](reviews/m6.md) covers markets, contracts and
 accounting. The [M6.5 review](reviews/m65.md) closes the work before
 composition. The [M7 review](reviews/m7.md) covers interconnected
-economies and resolution changes. M8 is next.
+economies and resolution changes. The [M8 review](reviews/m8.md) covers
+discovery, inference and testing. M9 is next.
 Use the [coverage matrix](design/frontend-coverage.md) and
 [frontend plan](design/frontend.md) to compare concrete layouts, work
 and memory costs before choosing implementations.
@@ -28,7 +29,7 @@ both when scope changes. Retain the prototype results as regression controls.
 | [M6](roadmap.md#m6-markets-contracts-and-accounting) | M5 | Exit demonstration complete | Derive prices and carry orders through clearing, settlement, funding and disclosure |
 | [M6.5](#m65-implementation-log) | M6 | Complete | Preserve causes, obligations, dimensional checks and replay under changes in layout, observation and integration |
 | [M7](roadmap.md#m7-interconnected-economies-and-resolution) | M6.5 | Exit demonstration complete | Compose an evolving economy, substitute mechanisms and migrate live state |
-| [M8](roadmap.md#m8-research-inference-and-hypothesis-discovery) | M4–M7 | Planned | Generate, derive, falsify and empirically test claims with inspectable evidence |
+| [M8](roadmap.md#m8-research-inference-and-hypothesis-discovery) | M4–M7 | Exit demonstration complete | Generate, derive, falsify and empirically test claims with inspectable evidence |
 | [M9](roadmap.md#m9-optimisation-parallelism-and-native-execution) | M4–M7 | Planned | Preserve economics across optimised plans, parallel workers, native kernels and distributed execution |
 | [M10](roadmap.md#m10-simulation-host-tooling-and-visual-authoring) | M7, M8 | Planned | Author and control the same studies through the CLI, host, non-Rust clients and visual editor |
 | [UX1](roadmap.md#ux1-toolchain-experience-and-output) | M8, M9, M10 | Planned | Iterate on the toolchain experience and output across clients |
@@ -37,6 +38,31 @@ both when scope changes. Retain the prototype results as regression controls.
 These are delivery dependencies. Work on independent foundations can
 start earlier. In particular P01–P09 apply throughout, and M4 establishes
 the portable optimisation boundary before scaling it in M9.
+
+### M8 implementation log
+
+The [research guide](design/research.md), [review](reviews/m8.md) and
+[measurements](benchmarks/m8.md) cover the integrated change. Locate
+the introducing revision with `git log -1 --diff-filter=A -- docs/reviews/m8.md`.
+
+| Step | Demonstration | Adversarial check |
+| --- | --- | --- |
+| M8.1 | List the code premise and the desk rule effective for one observer | Reject ambiguous overrides, replay old revisions and exclude private entries |
+| M8.2 | Classify finite evidence and enumerate minimal supports | Compare all three-input truth tables, interrupt and resume, corrupt a 130-member proof and compile 70 written candidates |
+| M8.3 | Differentiate a shared square, inspect the shortfall kink, compare finite lot changes and indicator derivatives | Leave a floor at an integer and a zero divisor open |
+| M8.4 | Move the order deadline, then permit a response. Compare cash and goods on a common grid | Reject inconsistent holds and replay early and late switches from a common checkpoint |
+| M8.5 | Fit a known line, check the separate objective search, integrate an exponential and replay addressed draws | Reject non-identifiable data, exhausted budgets and non-finite objectives |
+| M8.6 | Reparse the generated proxy and both counterexample studies | Disprove an incorrect hint, retain an unsuccessful search and withhold a prediction from partial work |
+| M8.7 | Preserve the held-out miss and compare with the training majority over twelve declared trials | Inject a future feature, deny an overlap and withhold inference without independence |
+
+```sh
+cargo build --locked --release -p millrace-cli
+target/release/millrace research examples/research/credit.mr --manifest examples/research/credit.json --emit target/prediction.mr
+target/release/millrace study target/prediction.mr AboveCut
+target/release/millrace study target/prediction.mr BelowCut
+cargo test --locked -p millrace -p millrace-cli --test research
+cargo bench --locked -p millrace --bench research --bench network --bench supports
+```
 
 ### M7 implementation log
 

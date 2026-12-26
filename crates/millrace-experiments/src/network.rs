@@ -35,7 +35,7 @@ pub struct Projection<'a> {
 }
 
 impl Measure {
-    fn kind(self, p: &DynamicPlan) -> Option<Kind> {
+    pub(crate) fn kind(self, p: &DynamicPlan) -> Option<Kind> {
         let instrument = |i: u32| p.market.instruments.get(i as usize).map(|a| Kind::Shares(a.asset));
 
         match self {
@@ -46,7 +46,7 @@ impl Measure {
         }
     }
 
-    fn observe(self, run: &Run<'_>) -> Result<i128, Fault> {
+    pub(crate) fn observe(self, run: &Run<'_>) -> Result<i128, Fault> {
         Ok(match self {
             Self::Cash(i) => i128::from(run.balances()[i as usize]),
             Self::Stock(i) => i128::from(run.resources().positions[i as usize].units),
