@@ -1,0 +1,387 @@
+//! Bind the manifest to an existing scalar mechanism. The VM produces
+//! the discovery domain before any empirical values are joined.
+mod generate;
+
+use crate::Workspace;
+use millrace::inference::{
+    Content, Context, Register, Rule,
+    discovery::{Candidate, Discovery, Threshold},
+    empirical::{Dataset, Failure, Score},
+};
+use millrace::{Backend, BoundModel, Cell, ModelProgram, validate_outputs};
+use millrace_diagnostics::{Issue, IssueKind as E};
+use millrace_source::SourceSpan;
+use millrace_symbols::{Domain, Type};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Job {
+    pub version: u32,
+    pub model: String,
+    pub input: String,
+    pub output: String,
+    pub domain: Vec<i64>,
+    pub context: Context,
+    pub rules: Vec<Rule>,
+    pub hints: Vec<Threshold>,
+    pub budget: usize,
+    pub prior_trials: usize,
+    pub alpha: f64,
+    pub proxy: Option<Proxy>,
+    pub dataset: Option<Dataset>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Proxy {
+    pub predictor: String,
+    pub outcome: String,
+    pub population: String,
+    pub horizon: u64,
+    pub rationale: String,
+    pub observer: u64,
+}
+
+#[derive(Debug, Serialize)]
+pub enum Status {
+    Incomplete,
+    NoMatch,
+    SimulationOnly,
+    RejectedData(Failure),
+    Evaluated(Score),
+}
+
+#[derive(Debug, Serialize)]
+pub struct Report {
+    pub method: &'static str,
+    pub fingerprint: String,
+    pub engine: &'static str,
+    pub budget: usize,
+    pub prior_trials: usize,
+    pub method_version: u32,
+    pub claim_scope: &'static str,
+    pub score_method: &'static str,
+    pub context: Context,
+    pub assumptions: Vec<Rule>,
+    pub module: String,
+    pub model: String,
+    pub input: String,
+    pub output: String,
+    pub domain: Vec<i64>,
+    pub ranked: Vec<Candidate>,
+    pub duplicates: usize,
+    pub selected: Option<Threshold>,
+    pub source: Option<String>,
+    pub proxy: Option<Proxy>,
+    pub vintage: Option<String>,
+    pub alpha: f64,
+    pub family: usize,
+    pub status: Status,
+}
+
+/// A named code premise keeps its declaration span and the exact predicate
+/// in the same catalogue as external inputs. It cannot be shadowed by data.
+fn catalogue(w: &Workspace, m: &BoundModel, job: &mut Job, site: SourceSpan) -> Result<Register, Issue> {
+    let mut entries = std::mem::take(&mut job.rules);
+
+    if entries.iter().any(|r| {
+        !m.ports.contains_key(&r.target)
+            || r.target == job.input
+            || matches!(r.value, Content::Expression { .. })
+            || r.id.starts_with("code.")
+    }) {
+        return Err(Issue::new(site, E::InvalidCall));
+    }
+
+    for (name, &value) in &m.defaults {
+        if *name == job.input {
+            continue;
+        }
+
+        let (unit, value) = match value {
+            millrace::ScalarValue::Integer(n) => ("int", Content::Integer(n)),
+            millrace::ScalarValue::Boolean(v) => ("bool", Content::Boolean(v)),
+            _ => return Err(Issue::source(site, E::Unsupported, name)),
+        };
+
+        let at = m.port_sites[&m.ports[name].0];
+        let doc = w.source(at.source().file).ok_or_else(|| Issue::new(site, E::Missing))?;
+
+        entries.push(Rule {
+            id: format!("code.{}.default.{name}", job.model),
+            target: name.clone(),
+            revision: u64::from(at.source().revision),
+            category: "default".into(),
+            statement: doc.text()[at.range()].to_owned(),
+            origin: doc.origin().into(),
+            unit: unit.into(),
+            value,
+            rationale: "initializer".into(),
+            start: 0,
+            end: u64::MAX,
+            available: 0,
+            entity: None,
+            information: None,
+            private_to: None,
+            priority: 0,
+            overrides: vec![],
+            alternatives: vec![],
+            calibration: None,
+            evidence: vec![],
+            dependencies: vec![],
+        });
+    }
+
+    for (name, p) in &m.premises {
+        let at = p.definition;
+        let file = at.source().file;
+        let source = w.source(file).ok_or_else(|| Issue::new(site, E::Missing))?;
+        let key = format!("code.{}.{name}", job.model);
+
+        entries.push(Rule {
+            id: key.clone(),
+            target: key,
+            revision: p.revision.into(),
+            category: p.category.clone(),
+            statement: source.text()[at.range()].trim().to_owned(),
+            origin: p.origin.clone().unwrap_or_else(|| source.origin().into()),
+            rationale: p.rationale.clone().unwrap_or_else(|| "declared".into()),
+            unit: "bool".into(),
+            value: Content::Expression {
+                file,
+                start: at.range().start as u32,
+                end: at.range().end as u32,
+            },
+            start: 0,
+            end: u64::MAX,
+            available: 0,
+            entity: None,
+            information: None,
+            private_to: None,
+            priority: 0,
+            overrides: vec![],
+            alternatives: vec![],
+            calibration: None,
+            evidence: vec![],
+            dependencies: vec![],
+        });
+    }
+
+    Register::build(entries).map_err(|e| Issue::source(site, E::Ambiguous, format!("{e:?}")))
+}
+
+fn points(
+    m: &BoundModel,
+    job: &Job,
+    registry: &Register,
+    site: SourceSpan,
+    backend: &dyn Backend,
+) -> Result<Vec<(i64, bool)>, Issue> {
+    let invalid = || Issue::new(site, E::TypeMismatch);
+
+    let (port, ty) = m.ports.get(&job.input).ok_or_else(invalid)?;
+
+    let (root, result) = m.outputs.get(&job.output).ok_or_else(invalid)?;
+
+    let int = Type::number(Domain::Int);
+
+    if *ty != int || *result != Type::Bool || m.computation.is_some() {
+        return Err(Issue::new(site, E::Unsupported));
+    }
+
+    let selection = validate_outputs(&m.ir, &[*root]).map_err(|_| invalid())?;
+
+    if selection.dependencies().input_index(*port).is_none() {
+        return Err(Issue::new(site, E::InvalidCall));
+    }
+
+    let mut fixed = BTreeMap::new();
+
+    for (name, (id, ty)) in &m.ports {
+        if id == port {
+            continue;
+        }
+
+        let entry = registry
+            .resolve(name, job.context)
+            .ok_or_else(|| Issue::source(site, E::Missing, name))?;
+
+        let cell = match entry.value {
+            Content::Integer(n) if *ty == int && entry.unit == "int" => Cell::Int(n),
+            Content::Boolean(v) if *ty == Type::Bool && entry.unit == "bool" => Cell::Bool(v),
+            _ => return Err(Issue::source(site, E::TypeMismatch, name)),
+        };
+
+        fixed.insert(*id, cell);
+    }
+
+    let program = ModelProgram::compile(m, &[*root], site)?;
+    let prepared = program.prepare_with_fixed(backend, &fixed)?;
+    let mut worker = prepared.worker();
+    let mut values = Vec::with_capacity(job.domain.len());
+
+    for &x in &job.domain {
+        fixed.insert(*port, Cell::Int(x));
+
+        let Cell::Bool(v) = worker.evaluate(&fixed)?[root] else {
+            return Err(invalid());
+        };
+
+        values.push((x, v));
+    }
+
+    Ok(values)
+}
+
+impl Workspace {
+    pub fn research_catalogue(&self, module: &str, mut job: Job, site: SourceSpan) -> Result<Register, Issue> {
+        if job.version != 1 {
+            return Err(Issue::new(site, E::InvalidCall));
+        }
+
+        let bad = || Issue::new(site, E::InvalidCall);
+        let index = self.index(&|| false).unwrap();
+        let symbol = index.resolve(module, &job.model).ok_or_else(bad)?;
+
+        if symbol.name.as_ref() != job.model || symbol.module.as_ref() != module {
+            return Err(bad());
+        }
+
+        let model = self.model(module, &job.model, &|| false).unwrap().ok_or_else(bad)?;
+        let m = model.as_ref().as_ref().map_err(Clone::clone)?;
+
+        catalogue(self, m, &mut job, site)
+    }
+
+    pub fn research(
+        &self,
+        module: &str,
+        mut job: Job,
+        backend: &dyn Backend,
+        site: SourceSpan,
+    ) -> Result<Report, Issue> {
+        let index = self.index(&|| false).unwrap();
+        let bad = || Issue::new(site, E::InvalidCall);
+
+        if job.version != 1
+            || job.domain.len() < 2
+            || job.domain.len() > 65536
+            || job.budget == 0
+            || job.hints.len() > 65536
+            || job.domain.windows(2).any(|p| p[0] >= p[1])
+            || !(job.alpha > 0. && job.alpha < 1.)
+            || job.context.effective == u64::MAX
+        {
+            return Err(bad());
+        }
+
+        let symbol = index.resolve(module, &job.model).ok_or_else(bad)?;
+
+        if symbol.name.as_ref() != job.model || symbol.module.as_ref() != module {
+            return Err(bad());
+        }
+
+        let model = self.model(module, &job.model, &|| false).unwrap().ok_or_else(bad)?;
+        let m = model.as_ref().as_ref().map_err(Clone::clone)?;
+        let mut hash = Sha256::new().chain_update(b"millrace.threshold-research.v1");
+
+        bincode::serialize_into(&mut hash, &job).map_err(|_| bad())?;
+
+        let registry = catalogue(self, m, &mut job, site)?;
+        let values = points(m, &job, &registry, site, backend)?;
+        let mut search = Discovery::new(values, job.domain.len() * 2 + job.hints.len()).map_err(|_| bad())?;
+
+        for &hint in job.hints.iter().take(job.budget) {
+            search.hint(hint).map_err(|_| bad())?;
+        }
+
+        search
+            .advance(job.budget.saturating_sub(job.hints.len()), &|| false)
+            .map_err(|_| bad())?;
+
+        let complete = search.complete();
+        let duplicates = search.duplicates();
+        let ranked = search.into_ranked();
+
+        for (id, file) in self.files() {
+            hash.update(id.to_le_bytes());
+            hash.update((file.text().len() as u64).to_le_bytes());
+            hash.update(file.text().as_bytes());
+        }
+
+        let family = job.prior_trials.checked_add(ranked.len()).ok_or_else(bad)?;
+
+        let mut report = Report {
+            method: "finite-int-threshold-v1",
+            fingerprint: format!("{:x}", hash.finalize()),
+            engine: env!("CARGO_PKG_VERSION"),
+            budget: job.budget,
+            prior_trials: job.prior_trials,
+            method_version: job.version,
+            claim_scope: "mechanism_prediction_only",
+            score_method: "majority_train_paired_hoeffding_family_v1",
+            context: job.context,
+            assumptions: registry.search(job.context, "").cloned().collect(),
+            module: module.to_owned(),
+            model: job.model.clone(),
+            input: job.input.clone(),
+            output: job.output.clone(),
+            domain: job.domain.clone(),
+            ranked,
+            duplicates,
+            selected: None,
+            source: None,
+            proxy: job.proxy.clone().filter(|p| p.observer == job.context.observer),
+            vintage: None,
+            alpha: job.alpha,
+            family,
+            status: Status::Incomplete,
+        };
+
+        if !complete {
+            return Ok(report);
+        }
+
+        let Some(chosen) = report.ranked.iter().find(|c| {
+            c.errors == 0 && c.mechanism.cut > job.domain[0] && c.mechanism.cut <= *job.domain.last().unwrap()
+        }) else {
+            report.status = Status::NoMatch;
+
+            return Ok(report);
+        };
+
+        let rule = chosen.mechanism;
+
+        report.selected = Some(rule);
+        report.source = Some(generate::checked(self, module, &job, &report.assumptions, rule, backend, site)?);
+        report.status = Status::SimulationOnly;
+
+        if let (Some(proxy), Some(data)) = (&job.proxy, &job.dataset)
+            && proxy.observer == job.context.observer
+        {
+            report.vintage = Some(data.vintage.clone());
+
+            if proxy.population != data.population
+                || proxy.predictor != data.predictor
+                || proxy.outcome != data.outcome
+                || proxy.horizon != data.horizon
+                || proxy.rationale.trim().is_empty()
+                || data.unit != "int"
+                || job.context.known >= data.split
+                || job.context.effective >= data.split
+            {
+                report.status = Status::RejectedData(Failure::Schema);
+            } else {
+                report.status = match data.evaluate(rule, &job.domain, family, job.alpha) {
+                    Ok(score) => Status::Evaluated(score),
+                    Err(e) => Status::RejectedData(e),
+                };
+            }
+        }
+
+        Ok(report)
+    }
+}

@@ -13,3 +13,5 @@ pub use derive::{
     derive_constrained_threshold, derive_threshold,
 };
 pub use facts::derive_affine;
+
+pub mod sensitivity;

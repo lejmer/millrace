@@ -6,7 +6,7 @@ use crate::{Backend, BoundModel, Cell, InputId, ModelProgram, Rational as Q, Roo
 use millrace_diagnostics::{DiagnosticCode as Code, Issue, IssueKind as E};
 use millrace_experiments::cases::Cases;
 pub use millrace_experiments::cases::{Case, Inputs, Trial};
-use millrace_hypotheses::{SupportWitnesses, minimal_witnesses};
+use millrace_hypotheses::supports::{Partition, Proof, Search};
 pub use millrace_model_ir::study::{Producer, Read, Request, Study, Test};
 use std::collections::{BTreeMap, BTreeSet};
 pub use threshold::Derivation;
@@ -18,10 +18,21 @@ pub enum Finding {
     Refuted,
     Open,
     Derived(Derivation),
-    Supports(Vec<SupportWitnesses>),
+    Supports(Vec<Proof>),
+    PartialSupports(Vec<Proof>, Box<Search>),
+}
+
+/// Defines the strongest result the selected procedure may establish.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Capability {
+    ExactFinite,
+    GuardedThreshold,
+    ConditionalPartition,
+    CounterexampleOnly,
 }
 
 pub struct Report {
+    pub capability: Capability,
     pub finding: Finding,
     pub cases: Vec<Case>,
     pub excluded: usize,
@@ -158,9 +169,29 @@ pub fn check(model: &BoundModel, study: &Study, backend: &dyn Backend) -> Result
 }
 
 pub fn run(model: &BoundModel, study: &Study, backend: &dyn Backend, budget: Budget) -> Result<Report, Issue> {
+    run_cancellable(model, study, backend, budget, &|| false)
+}
+
+/// Cancellation during case construction leaves an open obligation.
+/// Once the partition is complete the frontier can be resumed directly.
+pub fn run_cancellable(
+    model: &BoundModel,
+    study: &Study,
+    backend: &dyn Backend,
+    budget: Budget,
+    token: &dyn millrace_base::Cancellation,
+) -> Result<Report, Issue> {
     let cases = Cases::build(study, budget.cases)?;
 
+    let capability = match study.request {
+        Request::Derive(_) => Capability::GuardedThreshold,
+        Request::Supports if cases.interval.is_some() => Capability::ConditionalPartition,
+        _ if cases.interval.is_some_and(|x| x.lo != x.hi) => Capability::CounterexampleOnly,
+        _ => Capability::ExactFinite,
+    };
+
     let mut report = Report {
+        capability,
         finding: Finding::Empty,
         cases: vec![],
         excluded: 0,
@@ -180,6 +211,10 @@ pub fn run(model: &BoundModel, study: &Study, backend: &dyn Backend, budget: Bud
 
         Ok(report)
     };
+
+    if token.cancelled() {
+        return open(report);
+    }
 
     if let Request::Derive(variable) = study.request {
         if model.computation.is_some() {
@@ -207,22 +242,20 @@ pub fn run(model: &BoundModel, study: &Study, backend: &dyn Backend, budget: Bud
         return Ok(report);
     }
 
-    if study.candidates.len() >= usize::BITS as usize || 1usize << study.candidates.len() > budget.subsets {
-        return open(report);
-    }
-
     let stages = demand::compile(model, study, &cases, backend)?;
     let run = stages.prepare();
     let mut workers = run.workers(study.guards.len());
-    let mut labels = vec![];
+    let mut labels = Partition::new(study.candidates.len());
     let mut exhaustive = true;
 
     for i in 0..cases.count {
         let mut point = cases.point(i);
 
-        let points = if let Some(axis) = cases.interval {
+        let partition;
+
+        let points: &[Q] = if let Some(axis) = cases.interval {
             if axis.lo == axis.hi {
-                vec![axis.lo]
+                &[axis.lo]
             } else if study.request == Request::Record {
                 return Err(Issue::new(study.site, E::Existing(Code::InvalidExperiment)));
             } else if study.request == Request::Supports {
@@ -234,27 +267,31 @@ pub fn run(model: &BoundModel, study: &Study, backend: &dyn Backend, budget: Bud
                     return open(report);
                 };
 
-                points
+                partition = points;
+
+                &partition
             } else {
                 exhaustive = false;
 
                 // A counterexample establishes refutation. Failure to find one
                 // at the midpoint and endpoints never establishes a proof.
-                [
+                partition = [
                     Some(axis.lo),
                     axis.middle(),
                     axis.inclusive.then_some(axis.hi),
                 ]
                 .into_iter()
                 .flatten()
-                .collect()
+                .collect();
+
+                &partition
             }
         } else {
-            vec![0.into()]
+            &[0.into()]
         };
 
-        'point: for q in points {
-            if report.cases.len() + report.excluded >= budget.cases {
+        'point: for &q in points {
+            if token.cancelled() || report.cases.len() + report.excluded >= budget.cases {
                 return open(report);
             }
 
@@ -294,15 +331,9 @@ pub fn run(model: &BoundModel, study: &Study, backend: &dyn Backend, budget: Bud
                 return Ok(report);
             }
 
-            let mut mask = 0;
-
-            for (i, candidate) in study.candidates.iter().enumerate() {
-                if case.test(candidate.predicate)? {
-                    mask |= 1usize << i
-                }
+            if study.request == Request::Supports {
+                labels.push(yes, |i| case.test(study.candidates[i].predicate))?;
             }
-
-            labels.push((mask, yes));
 
             report.cases.push(case)
         }
@@ -318,10 +349,22 @@ pub fn run(model: &BoundModel, study: &Study, backend: &dyn Backend, budget: Bud
 
     report.finding = match study.request {
         Request::Record => Finding::Records,
-        Request::Supports => Finding::Supports(
-            minimal_witnesses(study.candidates.len(), labels, budget.subsets)
-                .map_err(|_| Issue::new(study.site, E::ResourceLimit))?,
-        ),
+        Request::Supports => {
+            let mut search = Search::new(labels);
+            let mut proofs = Vec::new();
+
+            search.advance(budget.subsets, token, |p| proofs.push(p));
+
+            if search.complete() {
+                Finding::Supports(proofs)
+            } else {
+                report
+                    .diagnostics
+                    .push(Issue::new(study.site, E::Existing(Code::OpenThreshold)));
+
+                Finding::PartialSupports(proofs, Box::new(search))
+            }
+        }
         Request::Prove | Request::Counterexample => Finding::Entailed,
         Request::Derive(_) => unreachable!(),
     };

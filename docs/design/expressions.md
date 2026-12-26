@@ -248,6 +248,10 @@ Neither identity nor independence follows from matching distributions.
 
 ## 4. Symbolic reasoning
 
+See [sensitivity and interventions](research.md#sensitivity-and-interventions)
+for the implemented scalar derivative rules, one-sided limits and
+boundaries that require a finite rerun.
+
 The [assumption system](assumptions.md) defines how to resolve the premises
 of a derivation and check whether a different set also supports its conclusion.
 

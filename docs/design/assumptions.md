@@ -31,7 +31,10 @@ thresholds with explicit background values and free inputs.
 [M3.2a](#typed-constraints-in-m32a) adds scoped predicates and
 [M3.2b](#enforcement-in-m32b) enforces individual requirements.
 [M3.2c and M3.2d](#executable-search-in-m32) check joint bounds and finite supports.
-Time-dependent resolution and general proof search remain open.
+The [research register](research.md#which-assumptions-apply) resolves
+effective intervals and information vintages for written mechanisms.
+Finite quantification and wide support search operate on explicitly
+evaluated domains. A finite result does not cover unexamined inputs.
 
 An **assumption** is an identifiable premise used to construct, execute or
 analyse a model. The catalogue also indexes definitions, observations and

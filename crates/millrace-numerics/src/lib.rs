@@ -17,3 +17,5 @@ mod solve;
 pub use solve::{Certificate, Factor, Method, Solution, SolveBudget};
 
 pub mod market;
+
+pub mod statistics;

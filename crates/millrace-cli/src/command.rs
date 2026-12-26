@@ -34,6 +34,19 @@ pub enum Colour {
 
 #[derive(Subcommand)]
 pub enum Command {
+    /// Discover a threshold, replay its hypotheses and evaluate a pinned vintage.
+    Research {
+        #[command(flatten)]
+        input: Input,
+        #[arg(long)]
+        manifest: PathBuf,
+        /// Create a new editable module when a mechanism is reproduced.
+        #[arg(long)]
+        emit: Option<PathBuf>,
+        /// List effective code and data assumptions matching a substring.
+        #[arg(long,conflicts_with="emit",num_args=0..=1,default_missing_value="")]
+        assumptions: Option<String>,
+    },
     /// Execute a pinned dynamic scenario and emit its committed trace as JSON.
     Simulate {
         #[command(flatten)]

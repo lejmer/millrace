@@ -8,3 +8,5 @@ pub use constraint::{
 };
 
 pub use catalogue::{AssumptionCatalogue, AssumptionCategory, AssumptionContentIr, AssumptionIr, DuplicateAssumption};
+
+pub mod register;

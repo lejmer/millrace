@@ -126,3 +126,5 @@ pub mod dynamics;
 pub mod market;
 
 pub mod network;
+
+pub mod inference;
