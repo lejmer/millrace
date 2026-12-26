@@ -1,0 +1,48 @@
+//! Pinned grid schedules. A route is always a template address.
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Clock {
+    pub route: u32,
+    pub source: Source,
+    /// Repeating deterministic triggers share one cursor across a family.
+    pub grouped: bool,
+    pub budget: u32,
+    pub stop_before: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum Source {
+    Periodic {
+        first: u64,
+        period: u64,
+    },
+    /// Civil dates or imported opportunities, in grid order.
+    Listed(Vec<u64>),
+    Hazard {
+        kernel: u32,
+        inputs: Vec<usize>,
+        shared: Option<u64>,
+        adapter: Option<Adapter>,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Adapter {
+    pub name: String,
+    pub version: u32,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum Primitive {
+    Open,
+    Integer(i64, i64),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CreationLaw {
+    Bernoulli,
+    Pick,
+    UniformInt,
+}

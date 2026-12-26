@@ -51,8 +51,43 @@ impl<'a> Builder<'_, 'a> {
                 self.emit(head, T::Bool, Op::Literal(V::Bool(head.token_kind() == Some(Token::True))))
             }
             _ if self.scope.contains_key(head.text()) => self.scope[head.text()].slot,
+            _ if head.text() == "per_second"
+                && self.member(head.text()).is_none()
+                && self.symbol(head, "per_second").is_err() =>
+            {
+                let list = parts
+                    .next()
+                    .filter(|x| x.kind() == K::Arguments)
+                    .ok_or_else(|| issue(head, E::InvalidCall))?;
+
+                let mut values = args(list);
+
+                let arg = values
+                    .next()
+                    .filter(|a| a.name().is_none())
+                    .ok_or_else(|| issue(list, E::InvalidCall))?;
+
+                if values.next().is_some() {
+                    return Err(issue(list, E::InvalidCall));
+                }
+
+                let value = self.expect(expr(arg)?, &T::number(D::Real))?;
+
+                self.emit(head, T::rate(), Op::PerSecond(value))
+            }
             _ if self.member(head.text()).is_some() => {
                 let (entry, t) = self.member(head.text()).unwrap().clone();
+
+                self.emit(head, t, Op::Constant(entry))
+            }
+            _ if parts.peek().is_some_and(|p| p.kind() == K::Member)
+                && self
+                    .member(&format!("{}.{}", head.text(), name(*parts.peek().unwrap())?))
+                    .is_some() =>
+            {
+                let field = name(parts.next().unwrap())?;
+
+                let (entry, t) = self.member(&format!("{}.{field}", head.text())).unwrap().clone();
 
                 self.emit(head, t, Op::Constant(entry))
             }

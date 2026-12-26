@@ -94,6 +94,7 @@ impl Builtin {
 pub enum Operation {
     Literal(Data),
     Copy(Slot),
+    PerSecond(Slot),
     Apply(Builtin, Box<[Slot]>, Option<Domain>),
     Call {
         callee: Slot,

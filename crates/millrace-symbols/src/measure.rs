@@ -88,6 +88,16 @@ pub enum Type {
 }
 
 impl Type {
+    pub fn rate() -> Self {
+        let second = Basis {
+            identity: "std.time.second".into(),
+            dimension: "Time".into(),
+            scale: 0,
+        };
+
+        Self::Number(Domain::Real, Measure(Arc::new(BTreeMap::from([(second, -1)]))))
+    }
+
     pub fn number(d: Domain) -> Self {
         Self::Number(d, Measure::default())
     }

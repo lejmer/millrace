@@ -34,12 +34,7 @@ pub struct SampleIr {
     pub site: SourceSpan,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum CreationLaw {
-    Bernoulli,
-    Pick,
-    UniformInt,
-}
+pub use millrace_symbols::clocks::CreationLaw;
 
 pub struct ActorIr {
     pub samples: Vec<SampleIr>,
@@ -60,7 +55,7 @@ pub struct OwnerIr {
 pub struct LinkIr {
     pub source: String,
     pub destination: String,
-    pub seconds: u64,
+    pub delay: crate::dynamics::Duration,
     pub site: SourceSpan,
 }
 
@@ -138,6 +133,7 @@ pub const MAX_MEMBERS: u64 = 1_000_000;
 /// indices. Uniform values stay in the template, even for large domains.
 #[derive(Default, serde::Serialize)]
 pub struct FamiliesIr {
+    pub clocks: Vec<millrace_symbols::clocks::Clock>,
     pub domains: Map<u32, millrace_symbols::dynamics::MemberDomain>,
     pub openings: Map<u32, Vec<i64>>,
     pub parameters: Map<(u32, usize), usize>,

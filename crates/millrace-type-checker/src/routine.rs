@@ -90,6 +90,7 @@ fn block(
 
                 let ok = match op {
                     Operation::Port(i) => f.parameters.is_empty() && p.ports.get(*i) == Some(t),
+                    Operation::PerSecond(i) => t == &Type::rate() && read(i)? == &Type::number(Domain::Real),
                     Operation::Copy(i) => crate::assignable(t, read(i)?),
                     Operation::Constant(i) => p.entries.get(*i).is_some_and(|r| !r.callable && &r.result == t),
                     Operation::Literal(Data::Callable(i)) => {

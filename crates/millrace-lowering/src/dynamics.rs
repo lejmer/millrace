@@ -29,6 +29,7 @@ pub fn lower_to_dynamic_plan(
 
     DynamicPlan::from_lowered(DynamicPlanTables {
         families: None,
+        clocks: None,
         network: s.network.map(|n| crate::network::lower_network(*n, interface)),
         trace,
         actor_ids: actor_ids.into(),

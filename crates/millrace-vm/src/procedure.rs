@@ -552,7 +552,7 @@ impl<'p> Machine<'p> {
 
                             v
                         }
-                        Op::Copy(i) => read(*i)?.clone(),
+                        Op::Copy(i) | Op::PerSecond(i) => read(*i)?.clone(),
                         Op::Call { .. } | Op::Constant(_) => {
                             let (id, params, constant) = match op {
                                 Op::Call { callee, arguments } => {

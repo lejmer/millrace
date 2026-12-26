@@ -10,9 +10,9 @@ use std::collections::{HashMap, HashSet};
 #[derive(Default)]
 pub(super) struct Batch {
     dispatch: super::network::Dispatch,
-    ledger: Transaction,
+    pub(super) ledger: Transaction,
     market: millrace_markets::Trial,
-    writes: HashMap<u32, Value>,
+    pub(super) writes: HashMap<u32, Value>,
     changes: HashMap<u32, (f64, bool)>,
     cancelled: HashSet<u64>,
     visible: Vec<usize>,
@@ -189,7 +189,11 @@ impl Batch {
             if let Some(call) = &r.call {
                 kernels.evaluate(
                     call.kernel,
-                    Ports { count: call.inputs.len(), read: &|i| view.input(i) },
+                    Ports {
+                        count: call.inputs.len(),
+                        read: &|i| view.input(i),
+                        draw: &|site, shared, p| view.draw(site, shared, p),
+                    },
                     &mut self.results,
                 )?;
 
@@ -485,7 +489,14 @@ impl Batch {
                     }
                 };
 
-                kernels.validate_post(call.kernel, Ports { count: count + guards.len(), read: &read })?;
+                kernels.validate_post(
+                    call.kernel,
+                    Ports {
+                        count: count + guards.len(),
+                        read: &read,
+                        draw: &|_, _, _| Err(Fault::Kernel),
+                    },
+                )?;
             }
         }
 

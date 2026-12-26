@@ -1,0 +1,54 @@
+module arrivals;
+
+event Report
+{
+    lots: int;
+}
+
+mechanism Trading
+{
+    state pace: real = 0.0;
+    out event report: Report;
+
+    every 2 seconds after 0 seconds
+    {
+        next pace = if pace == 0.0 then 0.5 else 2.0;
+    }
+
+    process orders: Intensity(rate = per_second(pace)) independent;
+
+    on arrival from orders
+    {
+        sample small: bool = Bernoulli(probability = 0.75) independent;
+        sample lots: int = UniformInt(low = 1, high = if small then 2 else 8) independent;
+
+        send report = Report(lots = lots);
+    }
+}
+
+mechanism Tape
+{
+    on update: Report
+    {
+        def valid = update.lots > 0;
+        check valid;
+    }
+}
+
+actor Trader
+{
+    role trading: Trading;
+}
+
+actor Exchange
+{
+    role tape: Tape;
+}
+
+scenario Session
+{
+    actor venue: Exchange;
+    pop traders: Trader count 4;
+
+    link reports: traders.trading.report -> venue.tape.update delay 25 milliseconds;
+}

@@ -43,6 +43,7 @@ impl std::ops::Deref for DynamicPlan {
 
 #[derive(Debug)]
 pub struct DynamicPlanTables {
+    pub clocks: Option<Box<crate::clocks::Schedule>>,
     pub families: Option<Box<crate::families::FamilyPlan>>,
     pub network: Option<Box<crate::network::NetworkPlan>>,
     pub trace: bool,
@@ -85,12 +86,22 @@ pub enum OutputShape {
     Scalar,
     Predicate,
     Event(usize),
+    Mark(Mark),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Mark {
+    pub port: usize,
+    pub site: u64,
+    pub shared: bool,
+    pub law: millrace_symbols::clocks::CreationLaw,
+    pub arguments: [usize; 3],
 }
 
 impl OutputShape {
     pub fn width(self) -> usize {
         match self {
-            Self::Scalar | Self::Predicate => 1,
+            Self::Scalar | Self::Predicate | Self::Mark(_) => 1,
             Self::Event(n) => n,
         }
     }
@@ -99,7 +110,7 @@ impl OutputShape {
 pub struct RoutineKernelPlan {
     pub demands: Vec<Demand>,
     pub program: usize,
-    pub before: usize,
+    pub before: Option<usize>,
     pub after: usize,
     pub outputs: Vec<Kind>,
 }

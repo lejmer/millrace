@@ -177,7 +177,8 @@ impl Parser<'_> {
             TokenKind::Start if parent == K::Scenario => K::Start,
             TokenKind::Actor if parent == K::Scenario => K::Owner,
             TokenKind::Pop if parent == K::Scenario => K::Population,
-            TokenKind::Sample if actor => K::Sample,
+            TokenKind::Process if parent == K::Mechanism => K::Process,
+            TokenKind::Sample if actor || parent == K::Effects => K::Sample,
             TokenKind::Role if actor => K::Role,
             TokenKind::Res if actor => K::Resource,
             TokenKind::Out
@@ -192,6 +193,8 @@ impl Parser<'_> {
             TokenKind::Const if model || actor => K::Constant,
             TokenKind::State if model => K::State,
             TokenKind::Driver if model => K::Driver,
+            TokenKind::On if parent == K::Mechanism && self.follows_name(TokenKind::From) => K::Occurrence,
+            TokenKind::Every if parent == K::Mechanism => K::Periodic,
             TokenKind::On if parent == K::Mechanism => K::Trigger,
             TokenKind::AtKeyword if parent == K::Mechanism => K::Schedule,
             TokenKind::Check | TokenKind::Transfer | TokenKind::Next if parent == K::Mechanism => {
@@ -245,11 +248,32 @@ impl Parser<'_> {
 
                 self.expr()
             }
-            K::Sample => {
+            K::Occurrence => {
+                self.id();
+                self.expect(TokenKind::From);
+                self.path();
+                self.contracts(false);
+                self.nested(Self::effects);
+            }
+            K::Periodic => {
+                self.duration();
+
+                if self.eat(TokenKind::After) {
+                    self.duration()
+                }
+
+                self.contracts(false);
+                self.nested(Self::effects);
+            }
+            K::Sample | K::Process => {
                 self.id();
                 self.expect(TokenKind::Colon);
-                self.ty();
-                self.expect(TokenKind::Assign);
+
+                if kind == K::Sample {
+                    self.ty();
+                    self.expect(TokenKind::Assign);
+                }
+
                 self.path();
                 self.arguments();
 
@@ -325,17 +349,8 @@ impl Parser<'_> {
             }
             K::Schedule => {
                 self.expect(TokenKind::Clock);
-                self.expect(TokenKind::LeftBrace);
-
-                if self.at(TokenKind::RightBrace) {
-                    self.missing(ExpectedSyntax::Effect)
-                }
-
-                while !self.eof() && !self.at(TokenKind::RightBrace) {
-                    self.effect()
-                }
-
-                self.expect(TokenKind::RightBrace)
+                self.contracts(false);
+                self.nested(Self::effects);
             }
             K::Import | K::Candidate | K::Record | K::Derive => self.path(),
             K::Binding => {
@@ -393,7 +408,10 @@ impl Parser<'_> {
             _ => unreachable!(),
         }
 
-        if !matches!(kind, K::State | K::Constant | K::Resource | K::Schedule | K::Intervention) {
+        if !matches!(
+            kind,
+            K::State | K::Constant | K::Resource | K::Schedule | K::Periodic | K::Occurrence | K::Intervention
+        ) {
             self.expect(TokenKind::Semicolon)
         }
 
@@ -403,7 +421,15 @@ impl Parser<'_> {
     fn duration(&mut self) {
         self.expect(TokenKind::Integer);
 
-        if matches!(self.token(), TokenKind::Seconds | TokenKind::Minutes | TokenKind::Hours) {
+        if matches!(
+            self.token(),
+            TokenKind::Seconds
+                | TokenKind::Minutes
+                | TokenKind::Hours
+                | TokenKind::Milliseconds
+                | TokenKind::Microseconds
+                | TokenKind::Nanoseconds
+        ) {
             self.bump()
         } else {
             self.missing(ExpectedSyntax::DurationUnit)
@@ -432,7 +458,7 @@ impl Parser<'_> {
 
                     self.end()
                 }
-                TokenKind::Def => self.item(K::Effects),
+                TokenKind::Def | TokenKind::Sample => self.item(K::Effects),
                 TokenKind::Send => {
                     self.start(K::Send);
                     self.bump();

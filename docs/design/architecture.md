@@ -1061,7 +1061,7 @@ under `crates/` may depend on them.
 | `millrace-value-analysis` | Conservative value facts and access to their operands and premises |
 | `millrace-symbolic-analysis` | Guarded threshold derivation, arithmetic bounds and open predicates over validated semantic selections. Checked rational rewrites and one-sided sensitivities. |
 | `millrace-hypotheses` | Complete threshold partitions, premise status, dense subset classification, resumable minimal support search and deletion witnesses. Wide support search and proof replay. Budgeted threshold discovery, typed multiaxis cuts, ranking and local search cursors. |
-| `millrace-execution-ir` | Immutable numerical, calendar and settlement plans, dense route identity tables, history requirements, integration groups, structural checks, destinations, input contracts and network plans |
+| `millrace-execution-ir` | Immutable numerical, calendar, occurrence and settlement plans, dense route identity tables, history requirements, integration groups, structural checks, destinations, input contracts and network plans |
 | `millrace-lowering` | Execution lowering of a validated semantic selection, including observation and guard slots, history dependencies, linked process components, hierarchy intervals and population response indexes |
 | `millrace-compilation` | Compilation entry points and pass orchestration, scenario and migration fingerprints, typed memoisation and cancellation |
 | `millrace-numerics` | Checked integer, rational, real and complex arithmetic, typed strided arrays, contractions and reusable linear factors with rank and residual certificates. Exact bounded joint search and admissibility tests. Quadrature, constrained estimation, minimisation and Monte Carlo statistics. |
@@ -1079,7 +1079,7 @@ under `crates/` may depend on them.
 | `millrace-storage` | Typed population columns, instance IDs, block views, result buffers and private copies for live branches. Per-run relationship indexes, activity intervals, membership and touched slots. |
 | `millrace-accounting` | Opening balance binding, ledger state and committed copies, settlement rules, loan servicing, custody, supply, collateral, reciprocal obligations, dated conversions, checked postings and reconciliation |
 | `millrace-markets` | [Venue rules](markets.md), indexed order books, price-time matching, auction allocation, trade obligations and due clearing sets. Proposes entries and notifications to the runtime. |
-| `millrace-runtime` | [Shared scratch limits, partition scheduling, checkpoint exchange and publication](scaling.md), per-run workers, observation gathering, activation, atomic publication, discrete time, external calendars, conditional notices, guard evaluation and draw requests, fixed and moving calendars, cancellation, synchronized component advances, history expiry, checkpoints, live branches, exact recovery, privileged trace and recipient inbox comparisons. [Network](network.md) dispatch, committed edits, stock-flow reconstruction and migration. |
+| `millrace-runtime` | [Shared scratch limits, partition scheduling, checkpoint exchange and publication](scaling.md), per-run workers, observation gathering, activation, atomic publication, discrete time, external calendars, conditional notices, guard evaluation and draw requests, fixed and moving calendars, occurrence cursors and residual hazard, cancellation, synchronized component advances, history expiry, checkpoints, live branches, exact recovery, privileged trace and recipient inbox comparisons. [Network](network.md) dispatch, committed edits, stock-flow reconstruction and migration. |
 | `millrace-stochastic` | [Addressed realisations, path refinement, law and integration compatibility and custom process contracts](dynamics.md) |
 | `millrace-expression-evaluator` | Pure, demand-driven evaluation of a plan for one set of bindings, including realised dependencies |
 | `millrace-experiments` | Single-decision design checks, dependency and cancellation warnings, paired runs, recorded trials and proof applicability. Streaming stochastic comparisons with paired and independent interventions. Resolution comparisons, distribution bounds and first trace differences. Bounded multi-arm plan sharing, sampled divergences, vintage joins and holdout scoring for independent decisions or blocks. |
@@ -1108,8 +1108,12 @@ the independent fixed-calendar control.
 The [M10.5 economy design](economies/ir.md) maps actor definitions,
 owner sets, typed links, clock dependencies and observation requests
 to these existing boundaries. It separates reusable semantic definitions,
-immutable execution tables and mutable run columns. The proposed tables
-are design targets. The current dynamic representation remains in use.
+immutable execution tables and mutable run columns. The [occurrence scheduler](economies/ir.md#conditional-arrivals) uses
+that split. Model IR owns trigger declarations and resolved schedules,
+dependency analysis finds coefficient ports, and lowering emits shared
+cursor ranges and reverse dependencies in Execution IR. Only the runtime
+owns live deadlines and residuals. The VM evaluates pure coefficients
+and conditional mark transforms through the kernel interface.
 
 ### Planned components
 

@@ -1004,6 +1004,7 @@ dependencies = [
  "millrace-base",
  "millrace-binder",
  "millrace-compilation",
+ "millrace-dependency-analysis",
  "millrace-diagnostics",
  "millrace-execution-ir",
  "millrace-expression-ir",

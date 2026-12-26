@@ -1,6 +1,10 @@
 //! Moving-clock execution. The queue, continuous prefix and discrete
 //! effects all publish only after validation of their respective transition.
 mod batch;
+mod clocks;
+
+pub use clocks::RenewalLaw;
+
 mod committed;
 
 pub use committed::Commit;
@@ -89,6 +93,7 @@ pub struct Evidence {
 
 #[derive(Serialize, Deserialize)]
 struct Snapshot {
+    clocks: Vec<clocks::Cursor>,
     network: Option<Box<network::Network>>,
     realisation: millrace_symbols::dynamics::Realisation,
     tick: u64,
@@ -112,6 +117,7 @@ struct Snapshot {
 
 pub struct Run<'a> {
     plan: &'a DynamicPlan,
+    clocks: Option<Box<clocks::Book<'a>>>,
     queue: Queue,
     data: Snapshot,
     batch: Batch,
@@ -140,6 +146,15 @@ impl<'a> Run<'a> {
         laws: &[&'a dyn CustomLaw],
         realisation: millrace_symbols::dynamics::Realisation,
     ) -> Result<Self, Failure> {
+        Self::with_adapters(plan, laws, &[], realisation)
+    }
+
+    pub fn with_adapters(
+        plan: &'a DynamicPlan,
+        laws: &[&'a dyn CustomLaw],
+        renewals: &[&'a dyn RenewalLaw],
+        realisation: millrace_symbols::dynamics::Realisation,
+    ) -> Result<Self, Failure> {
         if plan.families.as_ref().is_some_and(|f| f.sampled) && realisation != plan.realisation {
             return Err(Fault::Revision.into());
         }
@@ -148,8 +163,10 @@ impl<'a> Run<'a> {
 
         let mut run = Self {
             plan,
+            clocks: clocks::Book::new(plan, renewals, None)?,
             queue: Queue::from_events(plan.events.iter().cloned())?,
             data: Snapshot {
+                clocks: vec![],
                 network: network::Network::new(plan),
                 realisation,
                 tick: plan.start,
@@ -197,9 +214,15 @@ impl<'a> Run<'a> {
     }
 
     pub fn complete_through(&mut self, horizon: u64) -> bool {
-        self.tick() == horizon && self.queue.next().is_none_or(|t| t.tick > horizon)
+        self.tick() == horizon
+            && self
+                .clocks
+                .as_ref()
+                .is_none_or(|b| !self.data.clocks.is_empty() && b.next().is_none_or(|t| t.tick > horizon))
+            && self.queue.next().is_none_or(|t| t.tick > horizon)
     }
 
+    /// Materialised messages only. Clock predictions are not cancellable delivery IDs.
     pub fn pending(&self) -> usize {
         self.queue.pending().len()
     }
@@ -353,7 +376,16 @@ impl<'a> Run<'a> {
             return Err(self.failure(Fault::Revision));
         }
 
-        let next = self.queue.next();
+        if let Some(book) = &mut self.clocks {
+            book.ensure(self.plan, &self.data, kernels).map_err(|e| self.failure(e))?;
+        }
+
+        let next = self
+            .queue
+            .next()
+            .into_iter()
+            .chain(self.clocks.as_ref().and_then(|b| b.next()))
+            .min();
 
         if let Some(at) = next
             && at.tick == self.data.tick
@@ -370,10 +402,24 @@ impl<'a> Run<'a> {
 
             let progress = Progress::Batch(at);
 
-            let attempt = self
-                .batch
-                .prepare(self.plan, &self.data, &self.queue, &self.due, kernels)
-                .and_then(|_| accept(progress, self.batch.history_cost(self.plan)));
+            let queued = self.due.len();
+            let base = self.data.next;
+
+            self.batch.current = None;
+
+            let attempt = (|| {
+                if let Some(book) = &mut self.clocks {
+                    self.data.next = book.stage(self.plan, &self.data, at, &mut self.due)?;
+                }
+
+                self.batch.prepare(self.plan, &self.data, &self.queue, &self.due, kernels)?;
+
+                if let Some(book) = &mut self.clocks {
+                    book.refresh(self.plan, &self.data, &self.batch, kernels)?;
+                }
+
+                accept(progress, self.batch.history_cost(self.plan))
+            })();
 
             if let Err(fault) = attempt {
                 let mut failure = self.failure(fault);
@@ -381,6 +427,9 @@ impl<'a> Run<'a> {
                 failure.time = at;
                 failure.delivery = self.batch.current;
                 failure.route = self.due.iter().find(|e| Some(e.id) == failure.delivery).map(|e| e.route);
+
+                self.data.next = base;
+                self.due.truncate(queued);
 
                 for e in self.due.drain(..) {
                     self.queue.insert(e)
@@ -393,12 +442,20 @@ impl<'a> Run<'a> {
                 self.batch.capture(&self.data, &self.due, out);
             }
 
+            if let Some(book) = &mut self.clocks {
+                book.commit(&mut self.data)
+            }
+
             self.batch.commit(self.plan, &mut self.data, &mut self.queue, &mut self.due);
 
             return Ok(progress);
         }
 
         if horizon == self.data.tick {
+            if let Some(book) = &mut self.clocks {
+                book.publish_initial(&mut self.data);
+            }
+
             return Ok(Progress::Complete);
         }
 
@@ -410,6 +467,10 @@ impl<'a> Run<'a> {
 
         if let Some(out) = out {
             self.capture_crossings(out);
+        }
+
+        if let Some(book) = &mut self.clocks {
+            book.publish_initial(&mut self.data);
         }
 
         Ok(progress)

@@ -10,7 +10,7 @@ composition. The [M7 review](reviews/m7.md) covers interconnected
 economies and resolution changes. The [M8 review](reviews/m8.md) covers
 discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. The [M10 review](reviews/m10.md) and [follow-up](#m10-review-follow-up) cover the simulation host and clients.
 
-**Next is [M10.5b1](design/economies/README.md#implementation-sequence).**
+**Next is [M10.5c](design/economies/README.md#implementation-sequence).**
 The UX1.5 evaluation prompted a [review of sustained simulation](reviews/sustained.md).
 Resume UX1.6 after both M10.5 workloads pass.
 Use the [coverage matrix](design/frontend-coverage.md) and
@@ -37,7 +37,7 @@ both when scope changes. Retain the prototype results as regression controls.
 | [M9](roadmap.md#m9-optimisation-parallelism-and-native-execution) | M4–M7 | Exit demonstration complete | Preserve economics across optimised plans, parallel workers, native kernels and distributed execution |
 | [M10](roadmap.md#m10-simulation-host-tooling-and-visual-authoring) | M7, M8 | Exit demonstration complete | Author and control the same studies through the CLI, host, non-Rust clients and visual editor |
 | [UX1.1–5](roadmap.md#ux1-toolchain-experience-and-output) | M8, M9, M10 | Evaluated | Study, compiler commands and simulation reports |
-| [M10.5](roadmap.md#m105-sustained-economic-simulation) | UX1.5 | M10.5a1–a3 and datasets complete, M10.5b1 next | Run and explain a ten-year economy and a heterogeneous stock market |
+| [M10.5](roadmap.md#m105-sustained-economic-simulation) | UX1.5 | M10.5a–b and datasets complete, M10.5c next | Run and explain a ten-year economy and a heterogeneous stock market |
 | [UX1.6–9](roadmap.md#ux1-toolchain-experience-and-output) | M10.5 | Planned | Evaluate research, comparisons, navigation and editor workflows |
 | [M11](roadmap.md#m11-integrated-release) | M8, M9, M10, M10.5, UX1 | Planned | Install, exchange, migrate and reproduce complete research programs across supported environments |
 
@@ -113,9 +113,19 @@ zero through 100,000 workers with scalar controls. Regression tests cover
 repacking, new members, ambiguous joins, duplicate commands, grants and
 restore. Series remain external until M10.5e.
 
-**M10.5b1.** Add periodic and civil cursors, subsecond delays, process
-occurrences and scoped mark samples. Compare fixed opportunities, a
-clock fold, zero rate, exact grid ties, pending work and same-tick bursts.
+**M10.5b1–b2 complete.** [Occurrence clocks](language/models.md#m10-occurrence-clocks)
+add elapsed periods, pinned civil dates, replay lists, subsecond delays,
+conditional intensities, shared jumps, versioned renewal adapters and
+scoped mark samples. The runtime schedules against the next solver
+crossing and queued delivery, preserves residual hazard across changes
+and publishes clocks with the batch. [Replay and scaling](benchmarks/clocks.md)
+cover simultaneous events, gaps and folds, exact ties, zero rates,
+changes to posted wealth, checkpoint continuation and a scalar control
+through 100,000 actors. Try the [trader example](../examples/README.md#simulate-order-arrivals).
+
+**M10.5c.** Separate live obligations, restart state and durable evidence.
+Repeat the [settlement probe](benchmarks/circulation.md), interrupt the
+archive writer and recover without losing or duplicating a transaction.
 
 ### UX1.5 simulation reports
 

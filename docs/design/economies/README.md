@@ -8,6 +8,8 @@ M10.5a2 implements [handlers, links and starts](../../language/models.md#m8-hand
 Run [turns](../../language/examples/turns.mr) and [compare the two paths](../../benchmarks/turns.md).
 M10.5a3 implements [population creation and dispatch](../../language/models.md#m9-fixed-populations).
 Run [the shift example](../../language/examples/population.mr) or [repeat the scalar comparison](../../benchmarks/population.md).
+M10.5b implements [occurrence clocks and marks](../../language/models.md#m10-occurrence-clocks).
+Run [arrivals](../../../examples/README.md#simulate-order-arrivals) or [compare the two schedules](../../benchmarks/clocks.md).
 Full drafts still need later slices. The [original cash control](../../../examples/dynamics/circulation.mr)
 remains runnable.
 
@@ -80,8 +82,8 @@ and diagnostic locations through every transformation.
 | M10.5a2 ✓ | Multiple handlers, guards, named sends, links and initial deliveries. Reuse the current queue and ledger. | Reproduce all 7,300 payments per arm, refusal and restart using named source. Test zero-delay causality, wrong destinations, duplicate proposals and rollback. Validate daily samples against the control externally until M10.5e. |
 | M10.5a2.1–5 ✓ | [Result datasets](../datasets.md) with Parquet and CSV. | [Check](../../reviews/datasets.md) replay, independent readers, memory and throughput before adding populations. |
 | M10.5a3 ✓ | Population domains, keyed initialization, coupling, family routing and shared role layouts. | Compare zero, one and 100,000 members against scalar controls. Repacking or adding an unrelated member preserves existing draws. Reject a duplicated command or ambiguous join. |
-| M10.5b1 | Periodic and civil cursors, subsecond delays, process occurrences and scoped mark samples. | First reproduce a fixed list of opportunities. Check a clock fold, a zero rate, an exact grid tie, restored pending work and same-tick bursts. |
-| M10.5b2 | Conditional intensity, discontinuity handling, coefficient dependency analysis, jumps and custom process adapters. | Verify the residual-hazard example, independent and shared shocks, changes in equity and time of day, conditional mark distributions and a delayed report. Compare scalar and grouped scheduling under the pinned replay contract. |
+| M10.5b1 ✓ | Periodic and civil cursors, subsecond delays, process occurrences and scoped mark samples. | First reproduce a fixed list of opportunities. Check a clock fold, a zero rate, an exact grid tie, restored pending work and same-tick bursts. |
+| M10.5b2 ✓ | Conditional intensity, discontinuity handling, coefficient dependency analysis, jumps and custom process adapters. | Verify the residual-hazard example, independent and shared shocks, changes in equity and time of day, conditional mark distributions and a delayed report. Compare scalar and grouped scheduling under the pinned replay contract. |
 | M10.5c | Bounded live state and durable evidence. | Rerun the [settled trade probe](../../benchmarks/circulation.md). Force an interrupted archive write and recover without a lost obligation. |
 | M10.5d | Typed institutional services, repeated contracting, atomic replacement, participant entry and exit. | Verify both [one-day and one-fill controls](library.md). Include insolvency, loss of a mandate and live replacement with an outstanding order. |
 | M10.5e | Series, interval flows, distributions and scoped evidence. | Compare incremental results with full replay. Verify a missing period, mid-period entry, an observation delay and a denied researcher view. |

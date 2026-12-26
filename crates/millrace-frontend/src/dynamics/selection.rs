@@ -19,6 +19,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Selection {
+    #[serde(default)]
+    pub clocks: super::clocks::Settings,
     pub scenario: String,
     #[serde(default)]
     pub rosters: Map<String, Vec<u64>>,
@@ -68,6 +70,7 @@ pub enum Field {
 
 #[derive(Default)]
 pub(super) struct Projection {
+    pub clocks: super::clocks::Settings,
     pub families: millrace_model_ir::economy::FamiliesIr,
     pub columns: Map<String, Vec<Value>>,
     pub account_paths: Vec<String>,
@@ -215,7 +218,7 @@ impl Projection {
             return Err(error.clone());
         }
 
-        let mut result = Self::default();
+        let mut result = Self { clocks: selection.clocks, ..Self::default() };
         let mut selected;
 
         let economy = if !economy.counts.is_empty() || !economy.deferred.is_empty() || !selection.rosters.is_empty() {
@@ -419,8 +422,8 @@ impl Projection {
             };
 
             let delay = link
-                .seconds
-                .checked_mul(s.ticks_per_second.into())
+                .delay
+                .ticks(s.ticks_per_second)
                 .filter(|t| *t <= 1 << 62)
                 .ok_or_else(|| Issue::new(link.site, E::Dynamics(Fault::InvalidTime, false)))?;
 

@@ -7,7 +7,7 @@ file or export a dataset.
 | Task | Examples |
 | --- | --- |
 | Test a model | [Compare lot sizes](#compare-lot-sizes), [find a counterexample](#find-a-counterexample), [test a prediction](#discover-and-test-a-prediction) |
-| Simulate a market | [Follow an order](#follow-the-funds-order), [check a funding deadline](#check-a-funding-deadline), [trace a credit shock](#trace-a-credit-shock) |
+| Simulate a market | [Simulate arrivals](#simulate-order-arrivals), [follow an order](#follow-the-funds-order), [check a funding deadline](#check-a-funding-deadline), [trace a credit shock](#trace-a-credit-shock) |
 | Model households and firms | [Run payroll](#run-payroll), [track wages and spending](#follow-ten-years-of-wages-and-spending), [schedule a shift](#schedule-a-shift) |
 | Work with results | [Read a report](#read-a-study-report), [save tables](#save-analytical-tables), [edit a model](#inspect-a-run-and-edit-the-model), [compare execution paths](#compare-execution-paths) |
 
@@ -105,6 +105,22 @@ See [grouped holdouts](../docs/design/research.md#dependence-within-independent-
 for observations that depend on others in the same group.
 
 ## Markets and credit
+
+### Simulate order arrivals
+
+[Four traders](../docs/language/examples/arrivals.mr) start at half an
+opportunity per second each. After two seconds their rates rise to two
+per second. Each opportunity produces a size report. The venue receives
+it 25 milliseconds later. This example ends at the tape, before matching.
+
+```sh
+target/release/millrace simulate docs/language/examples/arrivals.mr --manifest examples/dynamics/arrivals.json --through 5000 -o arrivals
+```
+
+The [manifest](dynamics/arrivals.json) uses 1,000 ticks per second.
+Try `--through 60000` for one minute and choose another output directory.
+Use `-v` for the committed trace. See the [clock rules](../docs/language/models.md#m10-occurrence-clocks)
+for fixed opportunities, civil dates and shared shocks.
 
 ### Follow the fund's order
 

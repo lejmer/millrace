@@ -327,7 +327,7 @@ pub struct Claim {
     pub loan: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Delivery {
     pub id: u64,

@@ -216,7 +216,7 @@ fn rust_topology_replays_the_same_payments_and_checks_destinations() {
     let link = |sender: &str, recipient: &str| LinkIr {
         source: format!("{sender}.pay.handoff"),
         destination: format!("{recipient}.pay.turn"),
-        seconds: 43200,
+        delay: millrace_model_ir::dynamics::Duration::seconds(43200),
         site,
     };
 

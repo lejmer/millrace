@@ -18,6 +18,7 @@ pub(super) struct Binding {
     ports: Vec<BoundaryIr>,
     handlers: Vec<HandlerIr>,
     payload: BTreeSet<String>,
+
     initial: Vec<(usize, Vec<usize>)>,
     pub(super) defaults: Map<String, usize>,
 }
@@ -142,25 +143,32 @@ fn effect(n: Node<'_>) -> bool {
     matches!(n.kind(), K::Next | K::Check | K::Transfer)
 }
 
-pub(super) fn seconds(n: Node<'_>) -> Checked<u64> {
-    let Some(t) = n.child(K::Integer) else {
-        return Ok(0);
+pub(super) fn duration(n: Node<'_>, i: usize) -> Checked<millrace_model_ir::dynamics::Duration> {
+    use millrace_model_ir::dynamics::Duration;
+
+    let Some(t) = n.parts().filter(|x| x.kind() == K::Integer).nth(i) else {
+        return Ok(Duration::seconds(0));
     };
 
-    let unit = if marker(n, Token::Hours) {
-        3600
-    } else if marker(n, Token::Minutes) {
-        60
-    } else {
-        1
+    let unit = n
+        .parts()
+        .skip_while(|x| x.span() != t.span())
+        .nth(1)
+        .and_then(|x| x.token_kind());
+
+    let nanos = match unit {
+        Some(Token::Nanoseconds) => 1,
+        Some(Token::Microseconds) => 1_000,
+        Some(Token::Milliseconds) => 1_000_000,
+        Some(Token::Seconds) => 1_000_000_000,
+        Some(Token::Minutes) => 60_000_000_000,
+        Some(Token::Hours) => 3_600_000_000_000,
+        _ => return Err(issue(t, E::Domain)),
     };
 
-    t.text()
-        .replace('_', "")
-        .parse::<u64>()
-        .ok()
-        .and_then(|v| v.checked_mul(unit))
-        .ok_or_else(|| issue(t, E::Domain))
+    let amount = t.text().replace('_', "").parse::<u64>().map_err(|_| issue(t, E::Domain))?;
+
+    Ok(Duration { amount, nanos })
 }
 
 fn clock(n: Node<'_>) -> Checked<u16> {
@@ -235,7 +243,10 @@ impl Binding {
             }
         }
 
-        for x in n.parts().filter(|d| matches!(d.kind(), K::Schedule | K::Guard | K::Contract)) {
+        for x in n
+            .parts()
+            .filter(|d| matches!(d.kind(), K::Schedule | K::Periodic | K::Process | K::Guard | K::Contract))
+        {
             if references(x).any(|k| self.payload.contains(k)) {
                 return Err(issue(x, E::Inaccessible));
             }
@@ -271,7 +282,7 @@ impl Binding {
             }
             K::Observation => Role::Observation {
                 source: decl.child(K::Path).map(path),
-                delay: seconds(decl)?,
+                delay: duration(decl, 0)?,
             },
             K::Driver => {
                 if symbol()? != "UniformOpen" {

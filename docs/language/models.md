@@ -65,8 +65,11 @@ payload. Pin source identity, revision, occurrence, delivery, recipient
 and permission. No read can reveal a pending, future or unauthorised
 value. A later correction is another delivery and retains its origin.
 
-Durations are nonnegative integral multiples of one, 60 or 3600 seconds
-for `seconds`, `minutes` and `hours`. Omission means zero. Add the delay
+A duration is a nonnegative integer in `nanoseconds`, `microseconds`,
+`milliseconds`, `seconds`, `minutes` or `hours`. One second contains
+1,000,000,000 ns. One minute contains 60 seconds and one hour contains
+60 minutes. Require an exact integral tick count on the selected grid.
+An omitted link delay means zero. Add the delay
 to the occurrence time exactly. A new zero-delay delivery goes to the
 next batch at the same time. A positive delay goes to the first batch
 at its due time. Reject unrepresentable times. On a read use the latest
@@ -276,7 +279,7 @@ ungrouped effects. Scheduled activations keep their separate scope.
   Capture contract guards on entry. Check postconditions against the
   proposed post-state and the original payload. A failed obligation
   aborts the entire batch.
-- A body declares local `def` values and proposals. Require at least one
+- A body declares local `def` values, samples and proposals. Require at least one
   effect, directly or inside a guarded body. Resolve definitions together
   regardless of order. Reject cycles, duplicate bindings and shadowing of
   visible members and endpoints. Local definitions stay inside the
@@ -302,7 +305,7 @@ ungrouped effects. Scheduled activations keep their separate scope.
   one incoming link per observation. Observations follow M2 and never
   trigger the recipient. Omitted or zero delay delivers at the same tick
   in the next batch. A positive duration delivers at batch zero of the
-  future tick. Convert seconds, minutes or hours exactly, rejecting
+  future tick. Convert the duration exactly, rejecting
   overflow. Preserve the occurrence tick. M6 bounds same-tick feedback.
 - `start owner.role.input = Event(field = value);` supplies one envelope
   at the configured start tick, batch zero. Supply all fields by name
@@ -412,3 +415,117 @@ the realisation requires selecting the economy again.
   physical slots. Export joins use the [actor key and identity](../design/datasets.md).
   The pinned digest includes canonical domains, initial columns and
   targeted ingress. Reordering an imported roster permits exact restore.
+
+## M10. Occurrence clocks
+
+An installed mechanism may activate without a message. The
+[arrivals example](examples/arrivals.mr) combines a timer, conditional
+arrivals, local samples and a delayed report. All such handlers use the
+same M6 transition, M8 scope, contracts and proposal rules as inboxes.
+Every occurrence is one activation in batch zero, even when its guard
+suppresses all economic effects. An occurrence grants no additional
+information or authority.
+
+### Elapsed and civil triggers
+
+- `every P after A { ... }` fires at start + A + nP for each integer
+  n ≥ 0, up to and including the run horizon. Require P > 0. The default
+  A is P. Use `after 0 seconds` to include the starting instant.
+  Elapsed periods have constant length through civil clock changes.
+- `at HH:MM { ... }` follows M3. The named scenario default is UTC
+  on every day of 86,400 seconds. A supplied civil table replaces the
+  default. Each unique date gives its local midnight as an epoch second
+  before offset adjustment and the possible UTC offsets in seconds at
+  the requested minute. Compute midnight + 60 × minute-of-day − offset.
+  The caller pins dates, including leap days, and zone rules in that table.
+  No host time zone participates.
+- One offset selects the only instant. For two distinct offsets,
+  `Earlier` selects the larger offset, `Later` the smaller. For a gap
+  there are no offsets. `Skip` omits either anomaly. `Reject` fails on
+  either, and neither fold choice can resolve a gap. Reject more than two
+  offsets, offsets outside (−86400, 86400), duplicate dates or duplicate
+  resolved instants. Discard resolved instants before start. Sort by tick.
+- Repeating the same timer declaration creates distinct activation
+  sites. Ties share the frozen snapshot and the usual conflict rules.
+
+### Processes and rates
+
+Declare `process p: Law(...) independent;` or use `shared group` for a
+common threshold stream within an installed role family. Require exactly
+one `on x from p { ... }` in that mechanism. The process is private.
+Only the occurrence body can use the law's mark fields. The unmarked
+laws supply a trigger with no fields. Arguments are named and unique.
+
+| Law | Contract |
+| --- | --- |
+| `Replay()` | Consume a pinned nondecreasing list of absolute grid ticks at or after start. Preserve duplicate entries. Require `independent`. Each member receives the list. |
+| `Intensity(rate = r)` | Draw successive independent unit exponential thresholds in integrated hazard. |
+| `CompoundPoisson(rate = r, high_probability = p)` | Use the intensity clock. At each jump bind `x.high` to a Bernoulli mark with probability p on entry. The body determines the jump's economic effect. |
+| `Renewal(rate = r)` | Pin a named versioned adapter per installation. Map the unit exponential innovation and zero-based ordinal deterministically to a finite strictly positive integrated interval. Missing, mismatched or ambiguous implementations fail. |
+
+`per_second(x)` takes a dimensionless real and constructs a real of
+dimension inverse time in seconds. A rate must have this type and be
+finite and nonnegative. It is piecewise constant between commits.
+The transitive inputs of its definition, including both branches of a
+conditional, may read fixed inputs, parameters, local state and authorised
+posted or available balances. A shared population clock requires uniform
+fixed inputs. Reject direct dependence on new random draws, payloads,
+unavailable or continuously varying inputs. To react to news, commit
+the observed change to local state in the receiving handler. An `at`
+block can likewise change a time-of-day factor.
+
+Start each clock with its first threshold. Integrate the previous rate
+up to a discontinuity. Subtract that accumulated hazard from the residual,
+then apply the new rate prospectively. A zero rate parks the clock with
+its residual intact. For example, threshold 2 at 0.5/s for two seconds
+leaves 1. A change to 2/s then produces an opportunity at 2.5 seconds.
+
+Publish at the first grid tick that reaches the threshold, including
+equality. Keep overshoot, add the next threshold and repeat while the
+residual is nonpositive. Publish every such occurrence at that tick in
+batch zero with a distinct ordinal. Do not invent a serial ordering.
+An event exactly at a rate change uses the old trajectory and the
+pre-batch snapshot. Recompute affected rates against proposed state and
+ledger entries before accepting the batch. Numerical failures, excessive
+bursts, conflicts and vetoes publish no part of the batch. A retry or
+restore at the same cut preserves pending deliveries and innovations.
+
+### Occurrence samples and replay
+
+Use the M9 signatures for `sample` in a handler. Resolve local samples
+and definitions by dependency, including references in distribution
+arguments. Each active sample site binds once per occurrence. A false
+`when` suppresses the entire nested demand. Require distinct sample names
+within a handler, including nested blocks. An independent site uses
+the recipient identity, site name and causal occurrence. A shared site
+uses its group name and a common occurrence instead. Require a periodic,
+civil or shared process occasion for shared marks. Grouped and scalar
+execution must reproduce the same ordered envelopes, values and decisions.
+
+Use the pinned M9 stream in namespaces 5 and 6 for independent and shared
+marks, respectively. Scope is the physical recipient identity or zero for
+a shared mark. The key is the low little-endian 64 bits of SHA-256 over
+the UTF-8 sample or group name. The purpose is zero. Use namespaces 7 and
+8 for independent and shared thresholds, with scope zero, the physical
+route identity or the same hash of the qualified group, and the process
+ordinal. The occurrence key for a clock is domain 8 of the runtime
+occurrence function over template route identity and ordinal. Neither
+heap position nor worker order participates.
+
+### Named run configuration
+
+The optional `economy.clocks` object accepts these fields. Reject unknown
+fields and unmatched pins. Times fit the run's inclusive grid domain
+[0, 2⁶²]. Pin process names as `owner.role.process`, civil timers as
+`owner.role.HH:MM` and elapsed timers as `owner.role.every_P_after_A`
+using resolved tick counts. Suffix repeated timers with `#2`, `#3`, etc.
+
+| Field | Value and default |
+| --- | --- |
+| `civil` | Map to `{ "dates": [{ "midnight": 1709164800, "offsets": [3600] }], "resolution": "Reject" }`. Omission uses daily UTC. |
+| `replay` | Map to tick lists. Required for each replay site. |
+| `adapters` | Map to `{ "name": "fixed", "version": 1 }` with nonempty name and positive version. Supply the corresponding Rust `RenewalLaw` to both `Run::with_adapters` and `Run::restore_with_adapters`. |
+| `stop_before` | Map to exclusive cutoff ticks at or after start. No cutoff by default. Already emitted messages remain due. |
+| `burst_limit` | Positive maximum occurrences per member per clock tick, default 4096. Exceeding it fails the batch. |
+| `max_error_ns` | Optional upper bound on grid spacing for hazard clocks. Reject a coarser grid. This bounds location quantisation only. |
+| `scalar` | Default false. True forces separate cursors for comparison. |

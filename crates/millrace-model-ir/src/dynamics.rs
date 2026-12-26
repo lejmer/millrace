@@ -94,7 +94,7 @@ pub enum Role {
     Trigger(String),
     Observation {
         source: Option<String>,
-        delay: u64,
+        delay: Duration,
     },
     State,
     Parameter,
@@ -135,6 +135,7 @@ pub enum ProposalIr {
 #[derive(Default)]
 pub struct HandlerIr {
     pub minute: Option<u16>,
+    pub clock: Option<TriggerIr>,
     pub entries: Vec<HandlerDemandIr>,
     pub effects: Vec<(Option<usize>, ProposalIr)>,
     pub inbox: Option<String>,
@@ -150,6 +151,10 @@ pub struct HandlerDemandIr {
 }
 
 pub enum DemandKind {
+    Mark {
+        port: usize,
+        sample: crate::economy::SampleIr,
+    },
     Scalar,
     Predicate,
     Event(std::sync::Arc<crate::economy::EndpointIr>),
@@ -176,5 +181,49 @@ pub enum Retention {
     Required {
         archive: Vec<u32>,
         trace: bool,
+    },
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Duration {
+    pub amount: u64,
+    pub nanos: u64,
+}
+
+impl Duration {
+    pub fn seconds(amount: u64) -> Self {
+        Self { amount, nanos: 1_000_000_000 }
+    }
+
+    pub fn ticks(self, hz: u32) -> Option<u64> {
+        let v = (self.amount as u128 * self.nanos as u128).checked_mul(hz as u128)?;
+
+        if hz == 0 || !v.is_multiple_of(1_000_000_000) {
+            return None;
+        }
+
+        u64::try_from(v / 1_000_000_000).ok().filter(|v| *v <= 1 << 62)
+    }
+}
+
+pub enum TriggerIr {
+    Periodic {
+        period: Duration,
+        after: Duration,
+    },
+    Process {
+        name: String,
+        law: ProcessLaw,
+        shared: Option<String>,
+    },
+}
+
+pub enum ProcessLaw {
+    Replay,
+    Intensity {
+        rate: usize,
+    },
+    Renewal {
+        rate: usize,
     },
 }

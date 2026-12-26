@@ -31,6 +31,7 @@ millrace-binder.workspace = true
 millrace-vm.workspace = true
 millrace-numerics.workspace = true
 millrace-expression-ir.workspace = true
+millrace-dependency-analysis.workspace = true
 sha2 = "0.10.9"
 
 [dev-dependencies]

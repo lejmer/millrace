@@ -195,3 +195,32 @@ impl View<'_> {
         self.read(x, &[])
     }
 }
+
+impl View<'_> {
+    pub fn draw(
+        &self,
+        site: u64,
+        shared: bool,
+        primitive: millrace_symbols::clocks::Primitive,
+    ) -> Result<Value, Fault> {
+        use millrace_symbols::clocks::Primitive;
+
+        let route = self.plan.route(self.event.route);
+
+        let scope = if shared {
+            0
+        } else {
+            self.plan.actor_ids[route.recipient as usize].0
+        };
+
+        let stream = millrace_stochastic::Stream::occurrence(self.data.realisation, scope, site, shared);
+        let occurrence = self.event.occurrence;
+
+        match primitive {
+            Primitive::Open => Ok(Value::Real(stream.open(Address { occurrence, purpose: 0 }))),
+            Primitive::Integer(a, b) => {
+                stream.inclusive(occurrence, a, b).map(Value::Int).map_err(|_| Fault::Numerical)
+            }
+        }
+    }
+}
