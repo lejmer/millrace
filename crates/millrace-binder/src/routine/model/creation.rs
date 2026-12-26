@@ -244,51 +244,14 @@ pub fn bind_actor<'a>(index: &'a Index, id: Symbol, d: Node<'a>) -> Checked<Acto
     let mut groups = Map::new();
 
     for member in d.parts().filter(|m| m.kind() == K::Sample) {
-        let mut paths = member.parts().filter(|p| p.kind() == K::Path).map(path);
-        let law = paths.next().ok_or_else(|| issue(member, E::Missing))?;
-        let shared = paths.next();
         let ty = types.resolve(&id.module, type_node(member)?, &Map::new())?;
-        let int = T::Number(Domain::Int, Measure::default());
-        let real = T::Number(Domain::Real, Measure::default());
 
-        let (kind, signature) = match law.as_str() {
-            "Bernoulli" if ty == T::Bool => (CreationLaw::Bernoulli, vec![("probability", real)]),
-            "UniformInt" if ty == int => (CreationLaw::UniformInt, vec![("low", int.clone()), ("high", int)]),
-            "Pick" if matches!(ty, T::Number(..) | T::Bool) => (
-                CreationLaw::Pick,
-                vec![("low", ty.clone()), ("high", ty), ("probability", real)],
-            ),
-            "Pick" | "Bernoulli" | "UniformInt" => return Err(issue(member, E::TypeMismatch)),
-            _ => return Err(issue(member, E::Unknown)),
-        };
+        let (kind, shared, args) = sample_signature(member, ty, &mut groups)?;
 
-        if let Some(key) = &shared {
-            let integer = kind == CreationLaw::UniformInt;
-
-            if key.contains('.') || groups.insert(key.clone(), integer).is_some_and(|prev| prev != integer) {
-                return Err(issue(member, E::InvalidCall));
-            }
-        }
-
-        let mut supplied = Map::new();
-
-        for arg in args(member.child(K::Arguments).ok_or_else(|| issue(member, E::Missing))?) {
-            if supplied.insert(name(arg)?, expr(arg)?).is_some() {
-                return Err(issue(arg, E::Duplicate));
-            }
-        }
-
-        let mut arguments = Vec::new();
-
-        for (k, t) in signature {
-            let arg = supplied.remove(k).ok_or_else(|| issue(member, E::Missing))?;
-
-            arguments.push(demands.push(arg, t));
-        }
-
-        if !supplied.is_empty() {
-            return Err(issue(member, E::Unknown));
-        }
+        let arguments = args
+            .into_iter()
+            .map(|(arg, t)| Ok(demands.push(expr(arg)?, t)))
+            .collect::<Checked<_>>()?;
 
         samples.push(SampleIr {
             name: name(member)?.into(),
@@ -418,7 +381,7 @@ pub fn bind_population<'a>(index: &'a Index, id: Symbol, d: Node<'a>) -> Checked
             let link = LinkIr {
                 source: next()?,
                 destination: next()?,
-                seconds: super::activation::seconds(member)?,
+                delay: super::activation::duration(member, 0)?,
                 site: member.significant_span(),
             };
 
@@ -469,4 +432,60 @@ pub fn bind_population<'a>(index: &'a Index, id: Symbol, d: Node<'a>) -> Checked
         creation: demands.finish(index, id, d)?,
         owners,
     })
+}
+
+type SampleSignature<'a> = (CreationLaw, Option<String>, Vec<(Node<'a>, T)>);
+
+pub(super) fn sample_signature<'a>(
+    member: Node<'a>,
+    ty: T,
+    groups: &mut Map<String, bool>,
+) -> Checked<SampleSignature<'a>> {
+    let mut paths = member.parts().filter(|p| p.kind() == K::Path).map(path);
+    let law = paths.next().ok_or_else(|| issue(member, E::Missing))?;
+    let shared = paths.next();
+
+    let int = T::Number(Domain::Int, Measure::default());
+    let real = T::Number(Domain::Real, Measure::default());
+
+    let (kind, signature) = match law.as_str() {
+        "Bernoulli" if ty == T::Bool => (CreationLaw::Bernoulli, vec![("probability", real)]),
+        "UniformInt" if ty == int => (CreationLaw::UniformInt, vec![("low", int.clone()), ("high", int)]),
+        "Pick" if matches!(ty, T::Number(..) | T::Bool) => (
+            CreationLaw::Pick,
+            vec![("low", ty.clone()), ("high", ty), ("probability", real)],
+        ),
+        "Pick" | "Bernoulli" | "UniformInt" => return Err(issue(member, E::TypeMismatch)),
+        _ => return Err(issue(member, E::Unknown)),
+    };
+
+    if let Some(key) = &shared {
+        let integer = kind == CreationLaw::UniformInt;
+
+        if key.contains('.') || groups.insert(key.clone(), integer).is_some_and(|prev| prev != integer) {
+            return Err(issue(member, E::InvalidCall));
+        }
+    }
+
+    let mut supplied = Map::new();
+
+    for arg in args(member.child(K::Arguments).ok_or_else(|| issue(member, E::Missing))?) {
+        if supplied.insert(name(arg)?, arg).is_some() {
+            return Err(issue(arg, E::Duplicate));
+        }
+    }
+
+    let mut arguments = Vec::new();
+
+    for (k, t) in signature {
+        let arg = supplied.remove(k).ok_or_else(|| issue(member, E::Missing))?;
+
+        arguments.push((arg, t));
+    }
+
+    if !supplied.is_empty() {
+        return Err(issue(member, E::Unknown));
+    }
+
+    Ok((kind, shared, arguments))
 }

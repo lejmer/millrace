@@ -152,6 +152,10 @@ impl Journal {
         *self.debts.get(&i).unwrap_or(&r.debts[i as usize])
     }
 
+    pub(super) fn changed_locks(&self) -> impl Iterator<Item = u32> + '_ {
+        self.locked.keys().copied()
+    }
+
     pub fn locked(&self, r: &Resources, i: u32) -> i64 {
         *self.locked.get(&i).unwrap_or(&r.locked[i as usize])
     }

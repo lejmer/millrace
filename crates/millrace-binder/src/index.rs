@@ -551,6 +551,8 @@ impl Index {
                             | K::Role
                             | K::EventOutput
                             | K::Trigger
+                            | K::Occurrence
+                            | K::Process
                     ) {
                         continue;
                     }

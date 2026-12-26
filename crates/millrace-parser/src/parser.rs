@@ -181,7 +181,7 @@ pub(crate) struct Parser<'a> {
     builder: GreenBuilder,
     errors: Vec<Issue>,
     pub cursor: usize,
-    look: [Option<Token>; 2],
+    look: [Option<Token>; 3],
     cancelled: bool,
     depth: u16,
     stats: ParseStats,
@@ -195,7 +195,7 @@ impl<'a> Parser<'a> {
             builder: GreenBuilder::default(),
             errors: vec![],
             cursor: 0,
-            look: [None, None],
+            look: [None; 3],
             cancelled: false,
             depth: 0,
             stats: ParseStats::default(),
@@ -230,7 +230,7 @@ impl<'a> Parser<'a> {
         let mut i = if n == 0 {
             self.cursor
         } else {
-            self.get(0).end
+            self.get(n - 1).end
         };
 
         let start = i;
@@ -287,6 +287,10 @@ impl<'a> Parser<'a> {
         self.get(0).kind
     }
 
+    pub fn follows_name(&mut self, kind: TokenKind) -> bool {
+        self.get(2).kind == kind
+    }
+
     pub fn next_is(&mut self, kind: TokenKind) -> bool {
         self.get(1).kind == kind
     }
@@ -309,7 +313,7 @@ impl<'a> Parser<'a> {
         self.trivia();
 
         if self.cancelled {
-            self.look = [None, None];
+            self.look = [None; 3];
             return;
         }
 
@@ -319,7 +323,7 @@ impl<'a> Parser<'a> {
 
         self.builder.token(t.kind, (t.end - t.start) as u32);
         self.cursor = t.end;
-        self.look = [self.look[1], None];
+        self.look = [self.look[1], self.look[2], None];
         self.stats.tokens += 1;
     }
 

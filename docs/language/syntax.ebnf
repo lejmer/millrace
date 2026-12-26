@@ -250,7 +250,8 @@ field          = identifier ":" type ";" ;
 
 state          = "state" identifier ":" type "=" expression ";" ;
 driver         = "driver" identifier ":" path arguments ";" ;
-duration       = integer ( "seconds" | "minutes" | "hours" ) ;
+duration       = integer ( "nanoseconds" | "microseconds" | "milliseconds"
+                         | "seconds" | "minutes" | "hours" ) ;
 
 mechanism      = "mechanism" identifier contracts "{" { mechanism-item } "}" ;
 
@@ -258,12 +259,16 @@ mechanism-item = member
                | "on" identifier ":" path ( ";" | contracts body )
                | "out" ( "event" | "command" ) identifier ":" type ";"
                | effect
-               | "at" clock "{" effect { effect } "}"
+               | "at" clock contracts body
+               | "every" duration [ "after" duration ] contracts body
+               | "process" identifier ":" path arguments coupling ";"
+               | "on" identifier "from" identifier contracts body
                ;
 
 body           = "{" action { action } "}" ;
 
 action         = definition
+               | "sample" identifier ":" type "=" path arguments coupling ";"
                | effect
                | "send" identifier "=" expression ";"
                | "when" "(" expression ")" body

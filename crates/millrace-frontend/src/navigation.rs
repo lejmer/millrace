@@ -24,6 +24,8 @@ fn role(kind: K) -> Option<&'static str> {
         K::Owner => "owner",
         K::Population => "population",
         K::Sample => "sample",
+        K::Process => "process",
+        K::Occurrence => "occurrence",
         K::EventOutput => "event output",
         K::Mechanism => "mechanism",
         K::Event => "event",

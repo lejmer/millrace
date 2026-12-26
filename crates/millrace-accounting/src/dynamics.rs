@@ -123,6 +123,11 @@ impl Transaction {
         self.journal.reconcile(plan, resources, cash, &self.changes)
     }
 
+    /// Sparse candidate set for coefficients that read posted or available cash.
+    pub fn affected_accounts(&self) -> impl Iterator<Item = u32> + '_ {
+        self.changes.keys().copied().chain(self.journal.changed_locks())
+    }
+
     pub fn balance(&self, cash: &[i64], i: u32) -> i64 {
         (i128::from(cash[i as usize]) + self.changes.get(&i).copied().unwrap_or_default()) as i64
     }

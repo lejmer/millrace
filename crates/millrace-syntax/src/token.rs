@@ -89,6 +89,12 @@ pub enum TokenKind {
     Pop,
     Count,
     Sample,
+    Every,
+    After,
+    Process,
+    Nanoseconds,
+    Microseconds,
+    Milliseconds,
     Independent,
     Shared,
     Res,
@@ -166,6 +172,12 @@ impl TokenKind {
             | Self::Pop
             | Self::Count
             | Self::Sample
+            | Self::Every
+            | Self::After
+            | Self::Process
+            | Self::Nanoseconds
+            | Self::Microseconds
+            | Self::Milliseconds
             | Self::Independent
             | Self::Shared
             | Self::Res
@@ -230,6 +242,12 @@ impl TokenKind {
                 | Self::Pop
                 | Self::Count
                 | Self::Sample
+                | Self::Every
+                | Self::After
+                | Self::Process
+                | Self::Nanoseconds
+                | Self::Microseconds
+                | Self::Milliseconds
                 | Self::Independent
                 | Self::Shared
                 | Self::Res

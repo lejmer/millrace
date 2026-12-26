@@ -192,6 +192,8 @@ impl<'a> SyntaxNode<'a> {
                 | Kind::Owner
                 | Kind::Population
                 | Kind::Sample
+                | Kind::Process
+                | Kind::Occurrence
         ) {
             return self.parts().nth(1).filter(|n| n.kind() == Kind::Identifier);
         }

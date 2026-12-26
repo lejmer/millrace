@@ -53,6 +53,7 @@ pub struct Machines<'a> {
     revision: [u8; 32],
     kernels: &'a [RoutineKernelPlan],
     pub site: Option<millrace_source::SourceSpan>,
+    marks: Vec<Option<Data>>,
     machines: Vec<Machine<'a>>,
 }
 
@@ -89,7 +90,13 @@ impl<'a> Machines<'a> {
             .map(|p| Machine::prepare(p, Limits::default()).ok_or(Fault::Exhausted))
             .collect::<Result<_, _>>()?;
 
-        Ok(Machines { revision, kernels, site: None, machines })
+        Ok(Machines {
+            revision,
+            kernels,
+            site: None,
+            machines,
+            marks: Default::default(),
+        })
     }
 }
 
@@ -102,16 +109,26 @@ impl Machines<'_> {
         let mut work = machine.begin_demands();
         let fault = std::cell::Cell::new(None);
 
-        let port = |i| match (inputs.read)(i) {
-            Ok(v) => Some(internal(v)),
-            Err(e) => {
-                fault.set(Some(e));
+        let marks = &mut self.marks;
 
-                None
-            }
-        };
+        marks.clear();
 
-        let mut demand = |id| {
+        let mut demand = |id, values: &[Option<Data>]| {
+            let port = |i: usize| {
+                if let Some(Some(value)) = values.get(i) {
+                    return Some(value.clone());
+                }
+
+                match (inputs.read)(i) {
+                    Ok(v) => Some(internal(v)),
+                    Err(e) => {
+                        fault.set(Some(e));
+
+                        None
+                    }
+                }
+            };
+
             machine.demand(id, &port, &mut work).map_err(|e| {
                 self.site = e.site;
 
@@ -127,7 +144,10 @@ impl Machines<'_> {
 
         if let Some(results) = outputs {
             results.clear();
-            demand(k.before)?;
+
+            if let Some(before) = k.before {
+                demand(before, marks)?;
+            }
 
             for d in &k.demands {
                 let start = results.len();
@@ -146,7 +166,18 @@ impl Machines<'_> {
                     }
                 }
 
-                let value = demand(d.entry)?;
+                if let OutputShape::Mark(mark) = d.shape {
+                    let data = transform(mark, inputs, &mut |i| demand(i, marks))?;
+                    let slots = &mut *marks;
+
+                    if slots.len() <= mark.port {
+                        slots.resize(mark.port + 1, None)
+                    }
+
+                    slots[mark.port] = Some(data);
+                }
+
+                let value = demand(d.entry, marks)?;
 
                 if let OutputShape::Event(width) = d.shape {
                     let Data::Record(fields) = value else {
@@ -165,7 +196,7 @@ impl Machines<'_> {
                 }
             }
         } else {
-            demand(k.after)?;
+            demand(k.after, marks)?;
         }
 
         Ok(())
@@ -184,4 +215,51 @@ impl Kernels for Machines<'_> {
     fn validate_post(&mut self, entry: u32, inputs: Ports<'_>) -> Result<(), Fault> {
         self.demand(entry, inputs, None)
     }
+}
+
+fn transform(
+    mark: millrace_execution_ir::dynamics::Mark,
+    inputs: Ports<'_>,
+    demand: &mut impl FnMut(usize) -> Result<Data, Fault>,
+) -> Result<Data, Fault> {
+    use millrace_symbols::clocks::{CreationLaw, Primitive};
+
+    let [a, b, c] = mark.arguments;
+
+    let choose = |probability| {
+        let Data::Num(Number::Real(p)) = probability else {
+            return Err(Fault::Type);
+        };
+
+        if !(0.0..=1.0).contains(&p) {
+            return Err(Fault::Numerical);
+        }
+
+        let Value::Real(u) = (inputs.draw)(mark.site, mark.shared, Primitive::Open)? else {
+            return Err(Fault::Kernel);
+        };
+
+        Ok(u < p)
+    };
+
+    Ok(match mark.law {
+        CreationLaw::Bernoulli => Data::Bool(choose(demand(a)?)?),
+        CreationLaw::Pick => {
+            let low = demand(a)?;
+            let high = demand(b)?;
+
+            if choose(demand(c)?)? {
+                high
+            } else {
+                low
+            }
+        }
+        CreationLaw::UniformInt => {
+            let (Data::Num(Number::Int(low)), Data::Num(Number::Int(high))) = (demand(a)?, demand(b)?) else {
+                return Err(Fault::Type);
+            };
+
+            internal((inputs.draw)(mark.site, mark.shared, Primitive::Integer(low, high))?)
+        }
+    })
 }

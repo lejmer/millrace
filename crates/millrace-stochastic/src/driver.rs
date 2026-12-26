@@ -202,3 +202,34 @@ impl Stream {
         Ok(self.generator(5, Address { occurrence: key, purpose: 0 }).gen_range(low..=high))
     }
 }
+
+impl Stream {
+    pub fn occurrence(root: Realisation, scope: u64, key: u64, shared: bool) -> Self {
+        Self {
+            root,
+            scope,
+            key,
+            namespace: if shared {
+                6
+            } else {
+                5
+            },
+            component: None,
+        }
+    }
+
+    pub fn threshold(root: Realisation, key: u64, ordinal: u64, shared: bool) -> f64 {
+        Self {
+            root,
+            scope: 0,
+            key,
+            namespace: if shared {
+                8
+            } else {
+                7
+            },
+            component: None,
+        }
+        .exponential(ordinal)
+    }
+}

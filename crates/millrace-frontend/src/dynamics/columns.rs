@@ -112,7 +112,13 @@ pub(super) fn install(
             f.columns.push(col);
 
             for k in m.kernels.clone() {
-                f.parameters.insert((k, slot), index);
+                if !f
+                    .clocks
+                    .iter()
+                    .any(|c| matches!(c.source,millrace_symbols::clocks::Source::Hazard{kernel,..} if kernel==k))
+                {
+                    f.parameters.insert((k, slot), index);
+                }
             }
         }
     }

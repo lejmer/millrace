@@ -141,6 +141,13 @@ lexicon! {
     "pop" => Pop,
     "count" => Count,
     "sample" => Sample,
+    "every" => Every,
+    "after" => After,
+    "process" => Process,
+    "nanoseconds" => Nanoseconds,
+    "microseconds" => Microseconds,
+    "milliseconds" => Milliseconds,
+
     "independent" => Independent,
     "shared" => Shared,
     "res" => Res,

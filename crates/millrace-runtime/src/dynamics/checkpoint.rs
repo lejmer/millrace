@@ -85,6 +85,15 @@ impl<'a> Run<'a> {
     }
 
     pub fn restore_with_laws(plan: &'a DynamicPlan, bytes: &[u8], laws: &[&'a dyn CustomLaw]) -> Result<Self, Failure> {
+        Self::restore_with_adapters(plan, bytes, laws, &[])
+    }
+
+    pub fn restore_with_adapters(
+        plan: &'a DynamicPlan,
+        bytes: &[u8],
+        laws: &[&'a dyn CustomLaw],
+        renewals: &[&'a dyn super::RenewalLaw],
+    ) -> Result<Self, Failure> {
         if bytes.len() < 72 || bytes.len() as u64 > LIMIT + 72 || &bytes[..8] != MAGIC {
             return Err(Fault::Checkpoint.into());
         }
@@ -182,6 +191,7 @@ impl<'a> Run<'a> {
         trim_log(&mut data.market.trades);
 
         Ok(Self {
+            clocks: super::clocks::Book::new(plan, renewals, Some(&data))?,
             plan,
             data,
             queue,

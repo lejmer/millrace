@@ -6,6 +6,7 @@ use millrace_binder::{Index, routine::bind_activation};
 use millrace_compilation::procedure::ProcedurePlan;
 use millrace_diagnostics::{Issue, IssueKind as E};
 
+pub mod clocks;
 mod columns;
 mod demands;
 pub mod economy;
@@ -365,6 +366,8 @@ impl Workspace {
             let first_kernel = kernels.len() as u32;
 
             let mut context = Layout {
+                clocks: &mut projection.clocks,
+                timers: &mut projection.families.clocks,
                 scenario: &mut job.scenario,
                 units: &job.units,
                 links: &mut links,
@@ -415,6 +418,8 @@ impl Workspace {
                 .map_err(|f| Issue::new(link.site, E::Dynamics(f, false)))?;
         }
 
+        projection.clocks.finish().map_err(err)?;
+
         if !projection.columns.is_empty() {
             return Err(err(Fault::Missing));
         }
@@ -434,6 +439,8 @@ impl Workspace {
 }
 
 struct Layout<'a> {
+    clocks: &'a mut clocks::Settings,
+    timers: &'a mut Vec<millrace_symbols::clocks::Clock>,
     routes: &'a Map<String, u32>,
     sends: &'a Map<String, Vec<(u32, u64)>>,
     role: Option<&'a str>,
@@ -450,7 +457,7 @@ impl Layout<'_> {
         let s = &mut self.scenario;
 
         if s.actors.get(b.actor as usize).is_none()
-            || b.schedules.len() != a.handlers.iter().filter(|h| h.minute.is_some()).count()
+            || self.role.is_none() && b.schedules.len() != a.handlers.iter().filter(|h| h.minute.is_some()).count()
         {
             return Err(Fault::Missing);
         }
@@ -459,7 +466,8 @@ impl Layout<'_> {
         let mut states = Map::new();
         let mut triggers = Map::new();
         let mut accounts = Map::new();
-        let endpoint = |port: &str| format!("{}.{}.{port}", s.actors[b.actor as usize], self.role.unwrap_or_default());
+        let owner = s.actors[b.actor as usize].as_str().to_owned();
+        let endpoint = |port: &str| format!("{}.{}.{port}", owner, self.role.unwrap_or_default());
 
         for p in &a.boundaries {
             let fields = p
@@ -505,7 +513,7 @@ impl Layout<'_> {
                         self.links.push(ObservationLink {
                             key: key.clone(),
                             route,
-                            delay: delay.checked_mul(s.ticks_per_second.into()).ok_or(Fault::InvalidTime)?,
+                            delay: delay.ticks(s.ticks_per_second).ok_or(Fault::InvalidTime)?,
                             site: p.site,
                         });
                     }
@@ -604,19 +612,36 @@ impl Layout<'_> {
         let mut transfers = b.transfers.iter();
 
         let mut schedules = b.schedules.iter();
+        let mut repetitions = Map::new();
 
         for h in &a.handlers {
             let mut ports = inputs.clone();
 
             for (key, (_, range)) in &triggers {
-                if h.minute.is_some() || h.inbox.as_deref().is_some_and(|n| n != *key) {
+                if h.clock.is_some() || h.minute.is_some() || h.inbox.as_deref().is_some_and(|n| n != *key) {
                     for slot in &mut ports[range.clone()] {
                         slot.1 = None;
                     }
                 }
             }
 
-            let target = if let Some(minute) = h.minute {
+            let target = if h.clock.is_some() || self.role.is_some() && h.minute.is_some() {
+                let role = self.role.ok_or(Fault::Unresolved)?;
+
+                self.clocks.install(
+                    clocks::Mount {
+                        scenario: s,
+                        repetitions: &mut repetitions,
+                        role,
+                        actor: b.actor,
+                        program: self.program,
+                        activation: a,
+                        kernels: self.kernels,
+                        timers: self.timers,
+                    },
+                    h,
+                )?
+            } else if let Some(minute) = h.minute {
                 let target = *schedules.next().ok_or(Fault::Missing)?;
 
                 if !s.calendars.iter().any(|c| c.route == target && c.minute == minute) {
@@ -644,7 +669,7 @@ impl Layout<'_> {
                 return Err(Fault::Access);
             }
 
-            let published = if h.minute.is_none() {
+            let published = if h.minute.is_none() && h.clock.is_none() {
                 b.outputs.as_slice()
             } else {
                 &[]

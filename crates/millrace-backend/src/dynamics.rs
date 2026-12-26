@@ -7,6 +7,8 @@ use millrace_symbols::dynamics::Value;
 #[derive(Clone, Copy)]
 pub struct Ports<'a> {
     pub count: usize,
+    /// The kernel supplies checked bounds. Only the runtime can address innovations.
+    pub draw: &'a dyn Fn(u64, bool, millrace_symbols::clocks::Primitive) -> Result<Value, Fault>,
     pub read: &'a dyn Fn(usize) -> Result<Value, Fault>,
 }
 

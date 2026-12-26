@@ -257,6 +257,70 @@ fn check_route(s: &ScenarioIr, r: &RouteIr) -> Result<(), Fault> {
     Ok(())
 }
 
+fn resolve_date(
+    date: &millrace_model_ir::dynamics::Date,
+    resolution: Resolution,
+    minute: u16,
+    hz: u32,
+) -> Result<Option<u64>, Fault> {
+    require(
+        minute < 1440
+            && hz != 0
+            && date.offsets.len() <= 2
+            && date.offsets.iter().all(|o| o.unsigned_abs() < 86400)
+            && !(date.offsets.len() == 2 && date.offsets[0] == date.offsets[1]),
+        Fault::Calendar,
+    )?;
+
+    let offset = match date.offsets.as_slice() {
+        [only] => *only,
+        _ if matches!(resolution, Resolution::Skip) => return Ok(None),
+        list => *match resolution {
+            Resolution::Earlier => list.iter().max(),
+            Resolution::Later => list.iter().min(),
+            _ => None,
+        }
+        .ok_or(Fault::Calendar)?,
+    };
+
+    let second = date
+        .midnight
+        .checked_add_signed(i64::from(minute) * 60 - i64::from(offset))
+        .ok_or(Fault::Calendar)?;
+
+    let tick = second.checked_mul(hz.into()).ok_or(Fault::InvalidTime)?;
+
+    Ok(Some(tick))
+}
+
+pub fn civil_ticks(
+    input: &[millrace_model_ir::dynamics::Date],
+    resolution: Resolution,
+    minute: u16,
+    hz: u32,
+    start: u64,
+) -> Result<Vec<u64>, Fault> {
+    let mut ticks = Vec::new();
+    let mut dates = BTreeSet::new();
+
+    for date in input {
+        require(dates.insert(date.midnight), Fault::Calendar)?;
+
+        let Some(tick) = resolve_date(date, resolution, minute, hz)? else {
+            continue;
+        };
+
+        if tick >= start {
+            ticks.push(tick)
+        }
+    }
+
+    ticks.sort_unstable();
+    require(ticks.windows(2).all(|p| p[0] != p[1]), Fault::Calendar)?;
+
+    Ok(ticks)
+}
+
 fn calendar(s: &mut ScenarioIr) -> Result<(), Fault> {
     let mut id = DeliveryOrigin::CALENDAR_START;
 
@@ -270,23 +334,9 @@ fn calendar(s: &mut ScenarioIr) -> Result<(), Fault> {
         for date in &c.dates {
             require(dates.insert(date.midnight), Fault::Calendar)?;
 
-            let offset = match date.offsets.as_slice() {
-                [only] => *only,
-                _ if matches!(c.resolution, Resolution::Skip) => continue,
-                list => *match c.resolution {
-                    Resolution::Earlier => list.iter().max(),
-                    Resolution::Later => list.iter().min(),
-                    _ => None,
-                }
-                .ok_or(Fault::Calendar)?,
+            let Some(tick) = resolve_date(date, c.resolution, c.minute, s.ticks_per_second)? else {
+                continue;
             };
-
-            let second = date
-                .midnight
-                .checked_add_signed(i64::from(c.minute) * 60 - i64::from(offset))
-                .ok_or(Fault::Calendar)?;
-
-            let tick = second.checked_mul(s.ticks_per_second.into()).ok_or(Fault::InvalidTime)?;
 
             if tick >= s.start {
                 require(id < DeliveryOrigin::GENERATED_START, Fault::Exhausted)?;
@@ -550,3 +600,5 @@ pub fn compatible_transfer(from: &Type, to: &Type, amount: &Type) -> bool {
         false
     }
 }
+
+pub mod clocks;

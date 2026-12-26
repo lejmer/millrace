@@ -750,3 +750,52 @@ fn adaptive_subdivision_yields_a_bounded_common_prefix() {
     r.advance(2048, &mut ()).unwrap();
     assert_eq!(r.process(1), Some(32.));
 }
+
+#[test]
+fn continuous_crossings_rejoin_recurring_deadlines_and_external_deliveries() {
+    use millrace::dynamics::{Clock, ClockSource, FamiliesIr, compile_families};
+
+    let mut scene = scene();
+
+    scene.routes = vec![
+        route("rise", vec![]),
+        route("beat", vec![]),
+        route("ingress", vec![]),
+    ];
+
+    let mut linear = process(Dynamics::Affine { intercept: 1., slope: 0. }, Method::Linear);
+
+    linear.guard = Some(guard(0, 0.5));
+    scene.processes.push(linear);
+    scene.events.push(event(1, 2, 128));
+
+    let mut family = FamiliesIr::default();
+
+    family.clocks.push(Clock {
+        route: 1,
+        source: ClockSource::Periodic { first: 128, period: 128 },
+        grouped: true,
+        budget: 8,
+        stop_before: Some(384),
+    });
+
+    let plan = compile_families(scene, family).unwrap();
+    let mut run = Run::new(&plan).unwrap();
+
+    run.advance(127, &mut ()).unwrap();
+
+    let mut restored = Run::restore(&plan, &run.checkpoint().unwrap()).unwrap();
+
+    for r in [&mut run, &mut restored] {
+        r.advance(512, &mut ()).unwrap();
+
+        for route in 0..3 {
+            assert_eq!(r.inbox(0, route).unwrap()[0].at, Time::new(128, 0));
+        }
+
+        assert_eq!(r.inbox(0, 1).unwrap().len(), 2);
+        assert_eq!(r.last_batch(), Some(Time::new(256, 0)));
+    }
+
+    assert_eq!(run.checkpoint().unwrap(), restored.checkpoint().unwrap());
+}

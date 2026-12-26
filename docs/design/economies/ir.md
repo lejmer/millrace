@@ -161,6 +161,20 @@ activations. No optimizer may erase them to meet a budget.
 
 ## Conditional arrivals
 
+**M10.5b implementation.** [Edition 1](../../language/models.md#m10-occurrence-clocks)
+defines the supported laws. The compiled schedule keeps one cursor per
+independent clock or aligned family. An ordered set stores at most one
+deadline per live cursor. Committing a new prediction removes the old
+entry directly. The runtime stages only due and affected rows, checking
+the reverse dependencies of changed state, balances and locks. It saves
+the residual, anchor, rate, next tick and ordinal in the checkpoint and
+rebuilds the index on restore. Queue IDs are assigned when an activation
+is staged. Predictions do not appear in the pending delivery count.
+Deterministic and shared triggers can fan out. Independent clocks keep
+separate residuals even when their rates happen to agree. The common
+business-time factorisation below remains a possible optimisation for
+proven separable rates. See [measurements](../../benchmarks/clocks.md).
+
 The [existing hazard](../../../crates/millrace-symbols/src/dynamics.rs)
 and effects that change intensity are a starting point. Add a validated
 coefficient plan with dependencies, validity intervals, units of inverse
@@ -178,14 +192,14 @@ For an intensity-clock instance use the following reference algorithm.
 2. At a rate change preserve the unused threshold. For example, with
    threshold 2 and rate 0.5 per second for two seconds the residual is
    1. A new rate of 2 gives the event at 2.5 seconds. A zero rate parks
-   the clock without consuming its residual. Use a generation check to
-   discard superseded queue predictions, bounding stale queue storage.
+   the clock without consuming its residual. Replace the old prediction directly
+   or use generation checks with a bound on stale queue storage.
 3. For an event at a discontinuity, the preceding path determines whether
    it is due. Its handler uses the ordinary frozen batch snapshot.
    Apply committed rate changes prospectively. Carry any integrated
    overshoot into the next interval. Advance the ordinal only on commit.
    A veto, checkpoint restore or unrelated draw cannot resample the clock.
-4. Pin a tick frequency. In the proposed grid mode publish a located
+4. Pin a tick frequency. In grid mode publish a located
    crossing at the earliest tick at or above its ideal time, including
    the exact tick on equality. This quantisation is an explicit numerical
    assumption. If one process has multiple occurrences within a tick,

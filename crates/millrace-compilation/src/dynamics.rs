@@ -10,7 +10,7 @@ pub fn compile_scenario(scenario: ScenarioIr) -> Result<DynamicPlan, Failure> {
     compile_families(scenario, FamiliesIr::default())
 }
 
-pub fn compile_families(mut scenario: ScenarioIr, families: FamiliesIr) -> Result<DynamicPlan, Failure> {
+pub fn compile_families(mut scenario: ScenarioIr, mut families: FamiliesIr) -> Result<DynamicPlan, Failure> {
     for p in &mut scenario.processes {
         p.jumps.sort_unstable_by_key(|bin| bin.key);
     }
@@ -37,21 +37,6 @@ pub fn compile_families(mut scenario: ScenarioIr, families: FamiliesIr) -> Resul
 
     bincode::serialize_into(&mut economic, &scenario).map_err(|_| Fault::Revision)?;
 
-    let mut interface = [0; 32];
-
-    if let Some(responses) = responses {
-        interface = solver
-            .clone()
-            .chain_update(b"millrace.interface.v1")
-            .chain_update(economic.clone().finalize())
-            .chain_update((responses.len() as u64).to_le_bytes())
-            .finalize()
-            .into();
-
-        bincode::serialize_into(&mut economic, &responses).map_err(|_| Fault::Revision)?;
-        scenario.network.as_mut().unwrap().responses = responses;
-    }
-
     let specialize = families.sampled || !families.domains.is_empty();
 
     if !specialize
@@ -66,8 +51,27 @@ pub fn compile_families(mut scenario: ScenarioIr, families: FamiliesIr) -> Resul
 
     if specialize {
         millrace_type_checker::dynamics::families::validate(&scenario, &families)?;
+    }
+
+    if specialize || !families.clocks.is_empty() {
+        millrace_type_checker::dynamics::clocks::validate(&scenario, &families)?;
         economic.update(b"millrace.families.v1");
         bincode::serialize_into(&mut economic, &families).map_err(|_| Fault::Revision)?;
+    }
+
+    let mut interface = [0; 32];
+
+    if let Some(responses) = responses {
+        interface = solver
+            .clone()
+            .chain_update(b"millrace.interface.v1")
+            .chain_update(economic.clone().finalize())
+            .chain_update((responses.len() as u64).to_le_bytes())
+            .finalize()
+            .into();
+
+        bincode::serialize_into(&mut economic, &responses).map_err(|_| Fault::Revision)?;
+        scenario.network.as_mut().unwrap().responses = responses;
     }
 
     let class: [u8; 32] = economic.finalize().into();
@@ -86,9 +90,13 @@ pub fn compile_families(mut scenario: ScenarioIr, families: FamiliesIr) -> Resul
         interface,
     );
 
-    if specialize {
-        Ok(families::expand(plan, families)?)
+    let clocks = std::mem::take(&mut families.clocks);
+
+    let plan = if specialize {
+        families::expand(plan, families)?
     } else {
-        Ok(plan)
-    }
+        plan
+    };
+
+    Ok(millrace_lowering::clocks::install(plan, clocks)?)
 }

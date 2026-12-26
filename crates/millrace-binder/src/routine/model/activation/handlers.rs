@@ -8,8 +8,11 @@ use super::{
     Action, Binding, BoundaryIr, Builder, Checked, E, HandlerIr, Instance, K, Map, MemberScope, Node, Op, ProposalIr,
     Role, Routines, T, Token, World, clock, effect, expr, issue, marker, name, path,
 };
+use millrace_model_ir::dynamics::TriggerIr;
 use millrace_model_ir::dynamics::{DemandKind, HandlerDemandIr};
 use std::collections::BTreeSet;
+
+mod clocks;
 
 impl Binding {
     // Callable specializations follow the complete set of local entries.
@@ -19,7 +22,18 @@ impl Binding {
                 K::Next | K::Posting | K::State | K::When => 1,
                 K::Driver => 2,
                 K::Definition if d.parent().is_some_and(|p| p.kind() == K::Effects) => 1,
-                K::Trigger if d.child(K::Effects).is_some() => 2 + d.parts().filter(|n| n.kind() == K::Guard).count(),
+                K::Sample => 1 + d.child(K::Arguments).map_or(0, |a| crate::routine::args(a).count()),
+                K::Process => {
+                    d.child(K::Arguments).map_or(0, |a| crate::routine::args(a).count())
+                        + usize::from(
+                            d.parts()
+                                .find(|p| p.kind() == K::Path)
+                                .is_some_and(|p| path(p) == "CompoundPoisson"),
+                        )
+                }
+                K::Trigger | K::Periodic | K::Schedule | K::Occurrence if d.child(K::Effects).is_some() => {
+                    2 + d.parts().filter(|n| n.kind() == K::Guard).count()
+                }
                 K::Send => 1,
                 _ => 0,
             })
@@ -88,21 +102,67 @@ impl Binding {
         let mut common = members.clone();
         let base = ir.ports.len();
 
+        // A postcondition reads its captured guards after the physical ports.
+        // Reserve that region before allocating any handler-local mark slots.
+        let guards = n
+            .parts()
+            .map(|d| d.parts().filter(|x| x.kind() == K::Guard).count())
+            .max()
+            .unwrap_or(0);
+
+        ir.ports.resize(base + guards, T::Bool);
+
         if explicit {
             for key in &self.payload {
                 common.remove(key);
             }
         }
 
-        let mut handlers = vec![];
-        let mut body = Body { binding: self, world, scope, ir };
+        let mut processes = Map::new();
 
-        for block in std::iter::once(n).filter(|_| !explicit).chain(
-            n.parts()
-                .filter(|d| d.kind() == K::Schedule || explicit && d.kind() == K::Trigger),
-        ) {
+        for process in n.parts().filter(|x| x.kind() == K::Process) {
+            if processes.insert(name(process)?, process).is_some() {
+                return Err(issue(process, E::Duplicate));
+            }
+        }
+
+        let mut handlers = vec![];
+
+        let mut body = Body {
+            groups: Map::new(),
+            binding: self,
+            world,
+            scope,
+            ir,
+        };
+
+        for block in std::iter::once(n)
+            .filter(|_| {
+                !explicit
+                    && (n.child(K::Trigger).is_some()
+                        || n.parts().any(effect)
+                        || !n.parts().any(|d| matches!(d.kind(), K::Schedule | K::Periodic | K::Occurrence)))
+            })
+            .chain(n.parts().filter(|d| {
+                matches!(d.kind(), K::Schedule | K::Periodic | K::Occurrence) || explicit && d.kind() == K::Trigger
+            }))
+        {
             let mut h = HandlerIr::default();
             let mut visible = common.clone();
+
+            if matches!(block.kind(), K::Occurrence | K::Schedule | K::Periodic) {
+                for key in &self.payload {
+                    visible.remove(key);
+                }
+            }
+
+            let mut sites = BTreeSet::new();
+
+            for sample in block.descendants().filter(|n| n.kind() == K::Sample) {
+                if !sites.insert(name(sample)?) {
+                    return Err(issue(sample, E::Duplicate));
+                }
+            }
 
             let actions = if block.kind() == K::Trigger {
                 let key = name(block)?;
@@ -112,16 +172,46 @@ impl Binding {
                 body.contracts(block, &visible, &mut h, base, contracts)?;
 
                 block.child(K::Effects).unwrap()
+            } else if block.kind() == K::Mechanism || block.kind() == K::Model {
+                block
             } else {
-                if block.kind() == K::Schedule {
-                    h.minute = Some(clock(block)?);
+                body.contracts(block, &visible, &mut h, base, contracts)?;
+
+                match block.kind() {
+                    K::Schedule => h.minute = Some(clock(block)?),
+                    K::Periodic => {
+                        let period = super::duration(block, 0)?;
+
+                        if period.amount == 0 {
+                            return Err(issue(block, E::Domain));
+                        }
+
+                        let after = if marker(block, Token::After) {
+                            super::duration(block, 1)?
+                        } else {
+                            period
+                        };
+
+                        h.clock = Some(TriggerIr::Periodic { period, after });
+                    }
+                    K::Occurrence => {
+                        let key = path(block.child(K::Path).ok_or_else(|| issue(block, E::Missing))?);
+                        let process = processes.remove(key.as_str()).ok_or_else(|| issue(block, E::Unknown))?;
+
+                        body.process(process, block, &mut visible, &mut h)?;
+                    }
+                    _ => return Err(issue(block, E::Unsupported)),
                 }
 
-                block
+                block.child(K::Effects).ok_or_else(|| issue(block, E::Missing))?
             };
 
             body.actions(actions, &mut visible, &mut h, None)?;
             handlers.push(h);
+        }
+
+        if let Some((_, process)) = processes.into_iter().next() {
+            return Err(issue(process, E::Missing));
         }
 
         self.handlers = handlers;
@@ -131,6 +221,7 @@ impl Binding {
 }
 
 struct Body<'a, 'b> {
+    groups: Map<String, bool>,
     binding: &'b Binding,
     world: &'b mut World<'a>,
     scope: &'b Instance<'a>,
@@ -183,7 +274,7 @@ impl<'a> Body<'a, '_> {
         let before = self.ir.entries.len();
 
         h.captures = first..before;
-        self.ir.ports.resize(self.ir.ports.len().max(base + h.captures.len()), T::Bool);
+        debug_assert!(self.ir.ports.len() >= base + h.captures.len());
 
         for post in [false, true] {
             let mut b = Builder::definition(self.world, self.scope, members, "<handler>");
@@ -231,7 +322,7 @@ impl<'a> Body<'a, '_> {
         if block.kind() == K::Effects {
             let mut locals = BTreeSet::new();
 
-            for d in block.parts().filter(|x| x.kind() == K::Definition) {
+            for d in block.parts().filter(|x| matches!(x.kind(), K::Definition | K::Sample)) {
                 let k = name(d)?;
 
                 if members.contains_key(k) || self.binding.endpoints.contains_key(k) || !locals.insert(k) {
@@ -245,6 +336,11 @@ impl<'a> Body<'a, '_> {
                     .child(K::Type)
                     .map(|t| self.world.types.resolve(&self.scope.symbol.module, t, &self.scope.env))
                     .transpose()?;
+
+                if d.decl.kind() == K::Sample {
+                    self.sample(d.decl, t.ok_or_else(|| issue(d.decl, E::Missing))?, members, h, guard)?;
+                    continue;
+                }
 
                 let id = self.expression(d.decl, t.as_ref(), members)?;
 
@@ -272,6 +368,10 @@ impl<'a> Body<'a, '_> {
                 K::Check => {
                     let key = path(d.child(K::Path).ok_or_else(|| issue(d, E::Missing))?);
 
+                    if (h.minute.is_some() || h.clock.is_some()) && self.binding.payload.contains(&key) {
+                        return Err(issue(d, E::Inaccessible));
+                    }
+
                     let (id, ty) = members.get(&key).ok_or_else(|| issue(d, E::Unknown))?;
 
                     if ty != &T::Bool
@@ -281,10 +381,6 @@ impl<'a> Body<'a, '_> {
                         })
                     {
                         return Err(issue(d, E::TypeMismatch));
-                    }
-
-                    if h.minute.is_some() && self.binding.payload.contains(&key) {
-                        return Err(issue(d, E::Inaccessible));
                     }
 
                     ProposalIr::Check(select(h, *id, guard))

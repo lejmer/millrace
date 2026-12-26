@@ -29,6 +29,24 @@ pub(super) fn lower(
         let guard = d.guard.map(|g| slots[g].start);
 
         let shape = match &d.kind {
+            DemandKind::Mark { port, sample } => {
+                use sha2::{Digest, Sha256};
+
+                let id = sample.shared.as_ref().unwrap_or(&sample.name);
+                let hash = Sha256::digest(id.as_bytes());
+                let mut arguments = [0; 3];
+
+                arguments[..sample.arguments.len()].copy_from_slice(&sample.arguments);
+                outputs.push(scalar(d.entry)?);
+
+                OutputShape::Mark(millrace_execution_ir::dynamics::Mark {
+                    port: *port,
+                    site: u64::from_le_bytes(hash[..8].try_into().unwrap()),
+                    shared: sample.shared.is_some(),
+                    law: sample.law,
+                    arguments,
+                })
+            }
             DemandKind::Event(endpoint) => {
                 for (_, ty) in &endpoint.fields {
                     outputs.push(boundary_kind(ty, units)?);
@@ -67,6 +85,12 @@ pub(super) fn lower(
 
     Ok(Results {
         slots,
-        plan: RoutineKernelPlan { demands, program, before, after, outputs },
+        plan: RoutineKernelPlan {
+            demands,
+            program,
+            before: Some(before),
+            after,
+            outputs,
+        },
     })
 }
