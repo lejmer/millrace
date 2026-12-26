@@ -10,7 +10,7 @@ composition. The [M7 review](reviews/m7.md) covers interconnected
 economies and resolution changes. The [M8 review](reviews/m8.md) covers
 discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. The [M10 review](reviews/m10.md) and [follow-up](#m10-review-follow-up) cover the simulation host and clients.
 
-**Next is [M10.5a1](design/economies/README.md#implementation-sequence).**
+**Next is [M10.5a2](design/economies/README.md#implementation-sequence).**
 The UX1.5 evaluation prompted a [review of sustained simulation](reviews/sustained.md).
 Resume UX1.6 after both M10.5 workloads pass.
 Use the [coverage matrix](design/frontend-coverage.md) and
@@ -37,7 +37,7 @@ both when scope changes. Retain the prototype results as regression controls.
 | [M9](roadmap.md#m9-optimisation-parallelism-and-native-execution) | M4–M7 | Exit demonstration complete | Preserve economics across optimised plans, parallel workers, native kernels and distributed execution |
 | [M10](roadmap.md#m10-simulation-host-tooling-and-visual-authoring) | M7, M8 | Exit demonstration complete | Author and control the same studies through the CLI, host, non-Rust clients and visual editor |
 | [UX1.1–5](roadmap.md#ux1-toolchain-experience-and-output) | M8, M9, M10 | Evaluated | Study, compiler commands and simulation reports |
-| [M10.5](roadmap.md#m105-sustained-economic-simulation) | UX1.5 | Design accepted, M10.5a1 next | Run and explain a ten-year economy and a heterogeneous stock market |
+| [M10.5](roadmap.md#m105-sustained-economic-simulation) | UX1.5 | M10.5a1 complete, M10.5a2 next | Run and explain a ten-year economy and a heterogeneous stock market |
 | [UX1.6–9](roadmap.md#ux1-toolchain-experience-and-output) | M10.5 | Planned | Evaluate research, comparisons, navigation and editor workflows |
 | [M11](roadmap.md#m11-integrated-release) | M8, M9, M10, M10.5, UX1 | Planned | Install, exchange, migrate and reproduce complete research programs across supported environments |
 
@@ -64,7 +64,18 @@ Edition 1. M10.5a1 starts the singleton representation, M10.5a2 closes
 the feedback loop and M10.5a3 generalises to populations. M10.5b1–b2
 add recurrence, conditional event clocks and marks.
 
-**M10.5a starts with the cash control.** Express the two instances,
+**M10.5a1 complete.** The [singleton profile](language/models.md#m7-singleton-actors)
+and [payroll job](../examples/dynamics/owners.json) project named owner,
+role, account and endpoint identities into the existing simulation.
+`Workspace::economy` evaluates an immutable source selection.
+`Workspace::simulate_economy` accepts its resolved Model IR from Rust.
+Both paths use the same source mechanism kernels, provider validation,
+ledger and replay. [Tests](../crates/millrace-frontend/tests/economy.rs)
+cover forward references, emission, wrong-owner rollback, shared balances,
+independent role state and replay. See the [release measurements](benchmarks/owners.md).
+The two external messages are a one-day control.
+
+**M10.5a2 closes the cash loop.** Express the two instances,
 account ownership, policy parameters, initial trigger, delayed hand-off
 and reversed payload by name. Identify source spans and stable identities
 before assigning slots. Use the existing job as an independent control.

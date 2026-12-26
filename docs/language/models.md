@@ -208,3 +208,56 @@ Pause and resume only at committed boundaries. Replaying a checkpoint
 restores the queue, bindings, topology, clocks, history, solver and driver
 state as well as economic values. Implementations may partition or
 parallelise work only while preserving this transition and evidence.
+
+## M7. Singleton actors
+
+An `actor` declaration defines an owner template. Inside a `scenario`,
+`actor firm: Participant(...);` creates one owner. A `role` installs
+a mechanism under that owner. The identity of an installation is its
+scenario, owner and role path. Each installation gets private state.
+Member names are unique in their containing scope. Resolve declarations
+before uses, including forward references. Order in the file gives no
+settlement priority. See [the payroll example](examples/owners.mr).
+
+- Supply `in` and `param` by name, each once. Check expressions against
+  the declared type, including dimension and currency. Only a parameter
+  with a default may be omitted in a closed selection. Evaluate explicit
+  arguments in the enclosing scope and defaults in the defining scope.
+  Actor inputs are fixed at creation. Constants, definitions and contracts
+  follow the model rules. Reject cycles and live reads in creation
+  expressions. Evaluate entry and exit obligations during creation.
+- A `res` declaration requests a resource under the enclosing owner.
+  The singleton account provider is `std.finance.Account` version 1.
+  Import `Account` from `std.finance`. In a resource initializer,
+  `account(opening = expression)` requires an `Account<C>` target and
+  an exact, nonnegative `Money<C>` opening representable in minor units.
+  A user function cannot implement the issuance descriptor. A role
+  argument may name a local resource directly to bind an opaque handle.
+  Only an input may bind `posted(resource)` or `available(resource)`.
+  Both read the owner's committed balance on demand. Available cash
+  excludes locks. Neither includes provisional postings.
+- Select a pinned grant for each requested resource by owner and resource
+  name. Require exact agreement on unit and opening, unique serials in
+  the selected scope and validity at creation in the half-open interval
+  [from, until). Reject missing or surplus grants. Validate the entire
+  initial ledger before publishing any account. An opening in source is
+  a request, never evidence of authority. Holding a handle does not
+  grant debit or read rights. Recheck authority at use under M4.
+- `on name: Event;` declares a receiving endpoint. `out event name: Event;`
+  declares a sending endpoint and alone schedules no work. Resolve the
+  event to its nominal declaration. Equal field layouts cannot substitute
+  for event identity. A named external delivery selects one receiving
+  endpoint by owner, role and port, supplies the qualified event and
+  binds every field once by name. Resolve account fields by resource path.
+  Check field types, grant validity and time before admission. Processing
+  uses the same M3–M6 transition as an existing dynamic route.
+
+The current closed singleton profile selects a scenario containing only
+named owners. It accepts a mechanism's single inbox, flat event fields,
+fixed scalar bindings, account handles and live account inputs. It does
+not yet compose studies, link outputs, or schedule initial messages from
+source. The [manifest](../../examples/dynamics/owners.json) supplies both
+external deliveries and the provider pins. Its scenario settings retain
+the existing time, work and retention contract. Leave numeric actor and
+route lists empty and omit numeric binding tables. Mixing independently
+authored layouts is an error.

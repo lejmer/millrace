@@ -131,6 +131,7 @@ pub struct HandlerIr {
 }
 
 pub struct ActivationIr {
+    pub endpoints: Map<String, std::sync::Arc<crate::economy::EndpointIr>>,
     pub guards: std::ops::Range<usize>,
     pub defaults: Map<String, usize>,
     pub initial: Vec<(usize, Vec<usize>)>,

@@ -81,6 +81,9 @@ pub enum TokenKind {
     Seconds,
     Minutes,
     Hours,
+    Actor,
+    Res,
+    Role,
     Mechanism,
     On,
     AtKeyword,
@@ -145,9 +148,14 @@ impl TokenKind {
             Self::Clock => Kind::Clock,
             Self::Invalid => Kind::Invalid,
             Self::Eof => Kind::Trailing,
-            Self::Identifier | Self::Initial | Self::Institutional | Self::Behavioural | Self::Observation => {
-                Kind::Identifier
-            }
+            Self::Identifier
+            | Self::Actor
+            | Self::Res
+            | Self::Role
+            | Self::Initial
+            | Self::Institutional
+            | Self::Behavioural
+            | Self::Observation => Kind::Identifier,
             Self::RangeInclusive
             | Self::Range
             | Self::Dot
@@ -195,7 +203,14 @@ impl TokenKind {
     pub fn is_identifier(self) -> bool {
         matches!(
             self,
-            Self::Identifier | Self::Initial | Self::Institutional | Self::Behavioural | Self::Observation
+            Self::Identifier
+                | Self::Actor
+                | Self::Res
+                | Self::Role
+                | Self::Initial
+                | Self::Institutional
+                | Self::Behavioural
+                | Self::Observation
         )
     }
 

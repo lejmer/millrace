@@ -1,0 +1,35 @@
+{
+  "scenario": {
+    "revision": 1,
+    "start": 0,
+    "ticks_per_second": 1,
+    "batch_limit": 16,
+    "work_limit": 1000,
+    "actors": [],
+    "routes": []
+  },
+  "economy": {
+    "scenario": "Payroll",
+    "provider": {
+      "name": "std.finance.Account",
+      "version": 1,
+      "scope": 1,
+      "issues": [
+        {"resource": "firm.cash", "serial": 12, "unit": "owners.SEK", "opening": 1000, "from": 0, "until": 86400},
+        {"resource": "family.cash", "serial": 18, "unit": "owners.SEK", "opening": 0, "from": 0, "until": 86400}
+      ]
+    },
+    "deliveries": [
+      {
+        "id": 1, "at": {"tick": 0},
+        "endpoint": "firm.pay.turn", "event": "owners.Turn",
+        "fields": {"payer": "firm.cash", "payee": "family.cash"}
+      },
+      {
+        "id": 2, "at": {"tick": 43200},
+        "endpoint": "family.pay.turn", "event": "owners.Turn",
+        "fields": {"payer": "family.cash", "payee": "firm.cash"}
+      }
+    ]
+  }
+}

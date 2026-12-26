@@ -47,8 +47,52 @@ fn doc(text: &str, r: u32) -> SourceSnapshot {
     SourceSnapshot::new(SourceRevision { file: 0, revision: r }, "probe", text).unwrap()
 }
 
+fn owners() {
+    use millrace_frontend::Workspace;
+    use std::fmt::Write;
+
+    let source = include_str!("../../../docs/language/examples/owners.mr");
+
+    let (definitions, _) = source.split_once("scenario Payroll").unwrap();
+
+    let workspace = Workspace::standard();
+
+    for n in [2, 32, 512] {
+        let mut text = format!("{definitions}scenario Payroll {{");
+
+        for i in 0..n {
+            writeln!(text, "actor p{i}: Participant(opening = 10, regular = 3);").unwrap();
+        }
+
+        text.push('}');
+
+        let doc = SourceSnapshot::new(SourceRevision { file: 1, revision: 0 }, "owners.mr", text).unwrap();
+
+        let build = || {
+            let w = workspace.update(doc.clone()).unwrap();
+            let result = w.economy("owners", "Payroll", &|| false).unwrap().unwrap();
+
+            assert_eq!(result.as_ref().as_ref().unwrap().owners.len(), n);
+
+            w
+        };
+
+        sample(&format!("owners-cold-{n}"), build);
+
+        let w = build();
+
+        sample(&format!("owners-warm-{n}"), || {
+            w.economy("owners", "Payroll", &|| false).unwrap().unwrap()
+        });
+    }
+}
+
 fn main() {
     println!("case min_ns median_ns p95_ns drop_ns alloc bytes live");
+
+    if std::env::args().nth(1).as_deref() == Some("owners") {
+        return owners();
+    }
 
     for n in [100u32, 10000] {
         let mut files = Directory::default();

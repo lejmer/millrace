@@ -1,0 +1,361 @@
+//! Resolve an external run against a named, closed selection. Keep the
+//! original numeric manifest path independent for existing jobs.
+use super::{
+    BTreeSet, Binding, E, Fault, Index, Issue, Job, Map, ReadIr, Role, SourceSpan, Value, bind_activation,
+    boundary_kind,
+};
+use millrace_model_ir::{
+    dynamics::{ActivationIr, RouteIr, ScenarioIr},
+    economy::{Argument, EconomyIr, EndpointIr},
+};
+use millrace_symbols::{
+    Symbol,
+    dynamics::{Delivery, Time},
+    market::{Grant, Provider},
+};
+use millrace_type_checker::economy::{account, argument};
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Selection {
+    pub scenario: String,
+    pub provider: Option<Authority>,
+    #[serde(default)]
+    pub deliveries: Vec<Ingress>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Authority {
+    pub name: String,
+    pub version: u32,
+    pub scope: u64,
+    pub issues: Vec<Issuance>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Issuance {
+    pub resource: String,
+    pub serial: u64,
+    pub unit: String,
+    pub opening: i64,
+    pub from: u64,
+    pub until: u64,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Ingress {
+    pub id: u64,
+    pub at: Time,
+    pub endpoint: String,
+    pub event: String,
+    pub fields: Map<String, Field>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Field {
+    Resource(String),
+    Scalar(Value),
+}
+
+#[derive(Default)]
+pub(super) struct Projection {
+    pub roles: Vec<(Symbol, String)>,
+    pub definitions: Map<Symbol, ActivationIr>,
+    pub endpoints: Map<String, std::sync::Arc<EndpointIr>>,
+}
+
+fn empty(s: &ScenarioIr) -> bool {
+    let m = &s.market;
+
+    s.network.is_none()
+        && s.actors.is_empty()
+        && s.state.is_empty()
+        && s.accounts.is_empty()
+        && s.claims.is_empty()
+        && s.routes.is_empty()
+        && s.events.is_empty()
+        && s.calendars.is_empty()
+        && s.drivers.is_empty()
+        && s.processes.is_empty()
+        && m.provider.is_none()
+        && m.instruments.is_empty()
+        && m.positions.is_empty()
+        && m.quotes.is_empty()
+        && m.venues.is_empty()
+        && m.tickets.is_empty()
+        && m.problems.is_empty()
+}
+
+fn issue_accounts(
+    s: &mut ScenarioIr,
+    economy: &EconomyIr,
+    pin: Option<Authority>,
+    site: SourceSpan,
+) -> Result<Map<String, u32>, Issue> {
+    let error = |span| Issue::new(span, E::Dynamics(Fault::Provider, false));
+    let mut slots = Map::new();
+    let mut requests = Map::new();
+    let mut serials = BTreeSet::new();
+
+    if let Some(p) = pin {
+        if p.name != "std.finance.Account" || p.version != 1 {
+            return Err(error(site));
+        }
+
+        for grant in p.issues {
+            if !serials.insert(grant.serial) || requests.insert(grant.resource.clone(), grant).is_some() {
+                return Err(error(site));
+            }
+        }
+
+        s.market.provider = Some(Provider {
+            name: p.name,
+            version: p.version,
+            scope: p.scope,
+            issues: Vec::with_capacity(requests.len()),
+        });
+    }
+
+    for (name, o) in &economy.owners {
+        let owner = u32::try_from(s.actors.len()).map_err(|_| Issue::new(o.site, E::ResourceLimit))?;
+
+        s.actors.push(name.clone());
+
+        for (resource, r) in &o.resources {
+            let path = format!("{name}.{resource}");
+            let request = requests.remove(&path).ok_or_else(|| error(o.site).with_related(r.site))?;
+            let p = s.market.provider.as_mut().ok_or_else(|| error(o.site))?;
+
+            let unit = economy
+                .units
+                .iter()
+                .position(|k| *k == request.unit)
+                .ok_or_else(|| error(r.site))? as u32;
+
+            let grant = Grant {
+                serial: request.serial,
+                owner,
+                unit,
+                scope: p.scope,
+                from: request.from,
+                until: request.until,
+            };
+
+            let account = account(r, &economy.units, owner, grant, s.start, p.scope)
+                .map_err(|f| Issue::new(o.site, E::Dynamics(f, false)).with_related(r.site))?;
+
+            if request.opening != account.opening {
+                return Err(error(o.site).with_related(r.site));
+            }
+
+            let slot = u32::try_from(s.accounts.len()).map_err(|_| Issue::new(r.site, E::ResourceLimit))?;
+
+            slots.insert(path, slot);
+            s.accounts.push(account);
+            p.issues.push(grant);
+        }
+    }
+
+    if !requests.is_empty() {
+        return Err(error(site));
+    }
+
+    Ok(slots)
+}
+
+impl Projection {
+    pub fn resolve(
+        index: &Index,
+        job: &mut Job,
+        economy: &EconomyIr,
+        selection: Selection,
+        site: SourceSpan,
+    ) -> Result<Self, Issue> {
+        let s = &mut job.scenario;
+
+        if !empty(s) || !job.bindings.is_empty() || !job.units.is_empty() {
+            return Err(Issue::new(site, E::Duplicate));
+        }
+
+        if let Some(error) = index.diagnostics.iter().next() {
+            return Err(error.clone());
+        }
+
+        let mut result = Self::default();
+        let slots = issue_accounts(s, economy, selection.provider, site)?;
+
+        job.units.clone_from(&economy.units);
+
+        let mut routes = Map::new();
+
+        for (i, (owner, o)) in economy.owners.iter().enumerate() {
+            for (key, role) in &o.roles {
+                let id = &role.mechanism;
+
+                if let std::collections::btree_map::Entry::Vacant(slot) = result.definitions.entry(id.clone()) {
+                    let node = index
+                        .node(id)
+                        .filter(|n| n.kind() == millrace_syntax::Kind::Mechanism)
+                        .ok_or_else(|| Issue::new(role.site, E::Unknown))?;
+
+                    let activation = bind_activation(index, id.clone(), node)?;
+
+                    // Keep the storage indices of authored fixed values. A
+                    // currency can also appear only in a payload or default.
+                    let mut extra = Vec::new();
+
+                    for port in &activation.boundaries {
+                        for ty in &port.fields {
+                            super::economy::collect_units(ty, &mut extra);
+                        }
+                    }
+
+                    extra.sort();
+                    extra.dedup();
+
+                    for unit in extra {
+                        if !job.units.contains(&unit) {
+                            job.units.push(unit);
+                        }
+                    }
+
+                    slot.insert(activation);
+                }
+
+                let a = &result.definitions[id];
+
+                let mut binding = Binding {
+                    actor: i as u32,
+                    declaration: id.qualified(),
+                    ..Binding::default()
+                };
+
+                let mut inputs = 0;
+
+                for port in &a.boundaries {
+                    let parameter = matches!(port.role, Role::Parameter);
+
+                    if !parameter && !matches!(port.role, Role::Input) {
+                        continue;
+                    }
+
+                    let Some((arg, origin)) = role.arguments.get(&port.name) else {
+                        if parameter && a.defaults.contains_key(&port.name) {
+                            continue;
+                        }
+
+                        return Err(Issue::new(role.site, E::Missing).with_related(port.site));
+                    };
+
+                    inputs += 1;
+
+                    let resource = match arg {
+                        Argument::Fixed(_) => None,
+                        Argument::Handle(n) | Argument::Posted(n) | Argument::Available(n) => {
+                            let slot = *slots
+                                .get(&format!("{owner}.{n}"))
+                                .ok_or_else(|| Issue::new(*origin, E::Inaccessible))?;
+
+                            Some((slot, &s.accounts[slot as usize]))
+                        }
+                    };
+
+                    let read = argument(arg, &port.ty, &job.units, parameter, resource, binding.actor)
+                        .map_err(|f| Issue::new(*origin, E::Dynamics(f, false)).with_related(port.site))?;
+
+                    if parameter {
+                        let ReadIr::Literal(value) = read else {
+                            return Err(Issue::new(*origin, E::TypeMismatch));
+                        };
+
+                        binding.parameters.insert(port.name.clone(), value);
+                    } else {
+                        binding.inputs.insert(port.name.clone(), read);
+                    }
+                }
+
+                if inputs != role.arguments.len() {
+                    return Err(Issue::new(role.site, E::Unknown));
+                }
+
+                for (port, e) in &a.endpoints {
+                    let name = format!("{owner}.{key}.{port}");
+
+                    result.endpoints.insert(name.clone(), e.clone());
+
+                    if e.outgoing {
+                        continue;
+                    }
+
+                    let route = u32::try_from(s.routes.len()).map_err(|_| Issue::new(role.site, E::ResourceLimit))?;
+
+                    let fields = e
+                        .fields
+                        .iter()
+                        .map(|(_, ty)| boundary_kind(ty, &job.units))
+                        .collect::<Result<_, _>>()
+                        .map_err(|f| Issue::new(e.site, E::Dynamics(f, false)))?;
+
+                    routes.insert(name.clone(), route);
+                    binding.route = Some(route);
+
+                    s.routes.push(RouteIr {
+                        name,
+                        source: i as u32,
+                        recipient: i as u32,
+                        event: e.event.qualified(),
+                        fields,
+                        validity: None,
+                        ordered: false,
+                        call: None,
+                        actions: vec![],
+                    });
+                }
+
+                result.roles.push((id.clone(), key.clone()));
+                job.bindings.push(binding);
+            }
+        }
+
+        for input in selection.deliveries {
+            let route = *routes
+                .get(&input.endpoint)
+                .ok_or_else(|| Issue::source(site, E::Unknown, input.endpoint.as_str()))?;
+
+            let e = &result.endpoints[&input.endpoint];
+            let error = || Issue::new(site, E::TypeMismatch).with_related(e.site);
+
+            if e.event.qualified() != input.event || e.fields.len() != input.fields.len() {
+                return Err(error());
+            }
+
+            let fields = e
+                .fields
+                .iter()
+                .map(|(field, _)| match input.fields.get(field) {
+                    Some(Field::Scalar(Value::Account(_))) | None => Err(error()),
+                    Some(Field::Scalar(v)) => Ok(*v),
+                    Some(Field::Resource(n)) => slots.get(n).copied().map(Value::Account).ok_or_else(error),
+                })
+                .collect::<Result<_, _>>()?;
+
+            s.events.push(Delivery {
+                id: input.id,
+                occurrence: input.id,
+                revision: s.revision,
+                route,
+                occurred: input.at.tick,
+                at: input.at,
+                precedence: None,
+                fields,
+            });
+        }
+
+        Ok(result)
+    }
+}

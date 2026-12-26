@@ -29,6 +29,7 @@ referenced chapters for interacting rules, including S4–S5 on outcomes.
 | `block`, `statement`, `local`, `assignment`, `assign-op`, `branch`, `loop`, `range-op` | [F2](functions.md#f2-procedural-bodies), R3 |
 | `expression`, `disjunction`, `conjunction`, `comparison`, `sum`, `product`, `unary`, `power`, `postfix`, `primary`, `expressions` | [V2–V6](values.md#v2-literals-and-inference), L3, F1, F4, R4, [A1–A5](arrays.md), [S6–S9](solve.md) |
 | `scenario`, `background`, `binding`, `study`, `study-item`, `domain`, `intervention`, `arm`, `request` | [R1–R7](studies.md#r1-background-and-binding) |
+| `actor-type`, `actor-item`, `template` | [M7](models.md#m7-singleton-actors) |
 | `event`, `field`, `state`, `driver`, `duration`, `mechanism`, `mechanism-item`, `effect`, `posting` | [M1–M6](models.md#m1-model-interfaces) |
 
 ## Formation and evaluation
