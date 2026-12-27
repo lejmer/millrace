@@ -1,3 +1,4 @@
+mod paired;
 mod study;
 
 use super::{Command, Problem, Result, publish};
@@ -14,8 +15,17 @@ use millrace_protocol::host::{Client, Command as Request, Document, VERSION};
 use serde_json::json;
 use std::io::{self, Write};
 
-pub(super) fn execute(cmd: Command, out: &mut impl Write, renderer: &Renderer) -> Result<()> {
-    let Command::Compare { mut presentation, left, right, name, steps, export } = cmd else {
+pub(super) fn execute(w: &mut super::Workspace, cmd: Command, out: &mut impl Write, renderer: &Renderer) -> Result<()> {
+    let Command::Compare {
+        mut presentation,
+        left,
+        right,
+        name,
+        steps,
+        export,
+        pairing,
+    } = cmd
+    else {
         unreachable!()
     };
 
@@ -26,6 +36,25 @@ pub(super) fn execute(cmd: Command, out: &mut impl Write, renderer: &Renderer) -
     let ui = Report::new(&presentation, renderer);
     let dataset = &presentation.dataset;
     let mut monitor = Monitor::new(&presentation, renderer.locale, renderer.color, renderer.format);
+
+    if pairing.against.is_some() {
+        monitor.start(out, "compare", &clean(&left.to_string_lossy()))?;
+
+        return monitor.run(out, |progress, mut out| {
+            let result = paired::run(w, &left, pairing, &ui, progress, &mut out)?;
+
+            if let Some(path) = export {
+                publish(&path, |file| crate::presentation::line(file, &result)).map_err(Problem::file(&path))?;
+            } else {
+                ui.render(&mut out, &result, |mut out| paired::write(&mut out, &ui, &result.comparison))?;
+            }
+
+            Ok(())
+        });
+    }
+
+    let right = right.expect("required study revision");
+    let name = name.expect("required study name");
 
     monitor.start(out, "compare", &clean(&name))?;
 

@@ -1,0 +1,6 @@
+{
+  "arm": "tight",
+  "changes": {
+    "/economy/services/desks/line/ceiling": 100
+  }
+}

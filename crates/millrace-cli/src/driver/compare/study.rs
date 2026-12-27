@@ -111,7 +111,7 @@ pub(super) fn write(out: &mut impl Write, ui: &Report, r: &Value) -> io::Result<
             Some("derived") => L::Derive,
             Some("supports") => L::Supports,
             Some("partial") => L::Partial,
-            _ => L::Records,
+            _ => L::StudyRecords,
         })
     };
 

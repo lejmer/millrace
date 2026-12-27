@@ -54,7 +54,7 @@ pub fn execute(
             std::io::BufReader::new(std::io::stdin()),
             &mut *out,
         )?,
-        cmd @ Command::Compare { .. } => compare::execute(cmd, out, renderer)?,
+        cmd @ Command::Compare { .. } => compare::execute(w, cmd, out, renderer)?,
         cmd @ Command::Research { .. } => research::execute(w, cmd, out, renderer)?,
         cmd @ Command::Simulate { .. } => simulation::execute(w, cmd, out, renderer)?,
         cmd @ Command::Study { .. } => reports.extend(supports::execute(w, cmd, out, renderer)?),

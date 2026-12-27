@@ -89,3 +89,51 @@ pub fn save(options: &Options, result: &Value, hashes: &[String]) -> Result<()> 
         }),
     )
 }
+
+/// Store estimates in the same units as the underlying scalar series.
+pub fn paired(options: &Options, r: &millrace_frontend::comparison::Comparison, metadata: Value) -> Result<()> {
+    use millrace::comparison::Aggregation;
+
+    let Some(mut p)=options.open(vec![
+        table!("effects","Paired estimates in storage units",[metric],[],metric:Utf8,unit:Utf8 true,scale:U64,aggregation:Utf8,pairs:U64,unchanged:U64,baseline:F64 true,alternative:F64 true,difference:F64 true,standard_error:F64 true),
+        table!("interventions","Applied policy edits",[path],[],path:Utf8,baseline:Utf8,alternative:Utf8)
+    ],vec![])?else{return Ok(());};
+
+    for m in &r.metrics {
+        let e = m.effect;
+
+        let mode = match m.aggregation {
+            Aggregation::Sum => "sum",
+            Aggregation::Close => "close",
+        };
+
+        p.data.push(
+            0,
+            &[
+                Text(&m.name),
+                m.unit.as_deref().map_or(Null, Text),
+                U64(m.scale.into()),
+                Text(mode),
+                U64(e.map_or(0, |x| x.pairs)),
+                U64(e.map_or(0, |x| x.unchanged)),
+                e.map_or(Null, |x| F64(x.baseline)),
+                e.map_or(Null, |x| F64(x.alternative)),
+                e.map_or(Null, |x| F64(x.difference)),
+                e.and_then(|x| x.standard_error).map_or(Null, F64),
+            ],
+        )?;
+    }
+
+    for c in &r.changes {
+        p.data.push(
+            1,
+            &[
+                Text(&c.path),
+                Text(&c.baseline.to_string()),
+                Text(&c.alternative.to_string()),
+            ],
+        )?;
+    }
+
+    options.finish(p, "compare", "completed", metadata)
+}

@@ -48,14 +48,18 @@ pub enum Command {
         #[arg(long, default_value_t = 256)]
         lag: usize,
     },
-    /// Compare a named study in two standalone modules through Host v1.
+    /// Compare study revisions or run paired simulations with --against.
     Compare {
         #[command(flatten)]
         presentation: Presentation,
         left: PathBuf,
-        right: PathBuf,
-        name: String,
-        #[arg(long, default_value = "1024")]
+        #[arg(required_unless_present = "against", conflicts_with = "against")]
+        right: Option<PathBuf>,
+        #[arg(required_unless_present = "against", conflicts_with = "against")]
+        name: Option<String>,
+        #[command(flatten)]
+        pairing: Pairing,
+        #[arg(long, default_value = "1024", conflicts_with = "against")]
         steps: std::num::NonZeroUsize,
         /// Publish the versioned report exclusively instead of writing to stdout.
         #[arg(long, conflicts_with = "format")]
@@ -292,4 +296,24 @@ mod tests {
     fn consistent_schema() {
         Cli::command().debug_assert()
     }
+}
+
+/// Common random addresses across policy arms.
+#[derive(Args)]
+pub struct Pairing {
+    /// Apply a named policy file to the baseline economy.
+    #[arg(long, value_name = "POLICY.json")]
+    pub against: Option<PathBuf>,
+    /// Baseline job. Defaults to the source file with extension .json.
+    #[arg(long, requires = "against")]
+    pub manifest: Option<PathBuf>,
+    /// Inclusive final tick. Defaults to one complete period.
+    #[arg(long, requires = "against")]
+    pub through: Option<u64>,
+    /// Consecutive pairs starting at the manifest replicate.
+    #[arg(long, requires = "against", default_value = "1")]
+    pub replicates: std::num::NonZeroUsize,
+    /// Override the first replicate of both arms.
+    #[arg(long, requires = "against")]
+    pub first_replicate: Option<u64>,
 }

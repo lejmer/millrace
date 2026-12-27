@@ -1,0 +1,6 @@
+{
+  "arm": "slow",
+  "changes": {
+    "/economy/services/books/equities/settlement_delay": 10800
+  }
+}
