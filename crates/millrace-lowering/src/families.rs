@@ -109,7 +109,7 @@ pub fn expand(plan: DynamicPlan, ir: FamiliesIr) -> Result<DynamicPlan, Fault> {
 
     distinct(grants.iter().map(|g| g.serial))?;
 
-    let (positions, mandates) = expand_book(&mut p.market, &p.accounts, &actors, &accounts, &routes, &ir.domains)?;
+    let (positions, mandates) = expand_market(&mut p.market, &p.accounts, &actors, &accounts, &routes, &ir.domains)?;
 
     p.accounts = issued.into();
     p.market.grants = grants.into();
@@ -172,9 +172,9 @@ pub fn expand(plan: DynamicPlan, ir: FamiliesIr) -> Result<DynamicPlan, Fault> {
     Ok(DynamicPlan::from_lowered(p))
 }
 
-/// The checker restricts this projection to managed books. Policies,
+/// The checker limits population trading to managed books. Policies,
 /// command routes and validation sites remain one per template.
-fn expand_book(
+fn expand_market(
     m: &mut millrace_execution_ir::market::MarketPlan,
     templates: &[millrace_symbols::dynamics::Account],
     actors: &Axis,
@@ -207,6 +207,19 @@ fn expand_book(
         for (r, _) in &mut b.tape {
             *r = routes.slot(*r, 0);
         }
+    }
+
+    // The service arrays keep their indices. Their parties and inventory
+    // can shift when a preceding population expands into physical slots.
+    for desk in &mut m.institutions.desks {
+        desk.lender = accounts.slot(desk.lender, 0);
+        desk.borrower = mandates.slot(desk.borrower, 0);
+    }
+
+    for shop in &mut m.institutions.shops {
+        shop.worker = accounts.slot(shop.worker, 0);
+        shop.producer = mandates.slot(shop.producer, 0);
+        shop.position = positions.slot(shop.position, 0);
     }
 
     let mut holdings = Vec::with_capacity(positions.size());

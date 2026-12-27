@@ -567,6 +567,12 @@ at delivery. See the [production source](../../examples/dynamics/production.mr)
 and its [deployment](../../examples/dynamics/production.json). The syntax
 uses existing event, command, handler and send productions.
 
+A [mixed deployment](../../examples/sundvik/README.md) can contain both
+populations and fixed credit or workshop agreements. The deployed lender,
+borrower, producer and standing worker must each name a singleton.
+A population with one member retains population identity. Managed
+orders from a population still use the sending member's own mandate.
+
 ## M12. Periodic recording
 
 An `expt` containing a `record p every duration;` request is a periodic

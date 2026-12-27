@@ -239,6 +239,7 @@ impl Batch {
 
                             match endpoint {
                                 Endpoint::Ioc(i) | Endpoint::ReplacePair(i) => *i = f.mandates.slot(*i, lane),
+                                service if service.singleton_service() => {}
                                 _ => return Err(Fault::Incompatible),
                             }
                         }

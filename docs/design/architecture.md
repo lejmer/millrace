@@ -1064,6 +1064,15 @@ sampled and explicit calls. It owns neither a generator nor a catalogue
 of source functions. The embedded [std.random module](../../stdlib/std/random.mr)
 uses the same declarations, contracts and calls as user code.
 
+#### Mixed populations and singleton institutions
+
+In a [mixed economy](../../examples/sundvik/README.md), the checker
+requires individual legal parties for each desk and workshop, including
+dormant services. Lowering remaps account, custody and mandate references
+once through the population layout. Desk and workshop indices remain
+stable. Only managed order commands select the issuing member's mandate
+at dispatch. No per-household copy of a credit agreement is implied.
+
 #### Bundled standard library
 
 The [frontend build script](../../crates/millrace-frontend/build.rs)

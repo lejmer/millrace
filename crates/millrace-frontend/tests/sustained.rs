@@ -394,3 +394,65 @@ fn rust_service_reads_keep_the_requested_operation() {
         assert!(matches!(service_read(&s, 0, &arg, kind, 1), Err(Fault::Access)));
     }
 }
+
+#[test]
+fn population_slots_do_not_redirect_singleton_loans_or_stock() {
+    // Dealers sort before the firm and worker, moving their physical slots.
+    let text = SECTORS.replace("actor dealer: Dealer;", "pop dealer: Dealer count 3;");
+    let mut job = sectors();
+
+    job["economy"]["parameters"] = json!({"outside.weather.intensity":{"Real":0.0}});
+
+    let sim = compile("sectors", &text, job).unwrap();
+    let mut vm = sim.prepare().unwrap();
+    let mut run = Run::new(&sim.plan).unwrap();
+
+    run.advance(25500, &mut vm).unwrap();
+    assert_eq!(run.market().registers.as_ref().unwrap().lines[0].outstanding, 200);
+    run.advance(86399, &mut vm).unwrap();
+
+    let registers = run.market().registers.as_ref().unwrap();
+
+    assert_eq!(registers.production[0].shifts, 1);
+    assert_eq!(registers.production[0].sold, 4);
+    assert_eq!(registers.lines[0].outstanding, 0);
+    replay(&sim, 25500, 86399);
+}
+
+#[test]
+fn singleton_service_never_silently_selects_the_first_member() {
+    let text = SECTORS.replace("actor dealer: Dealer;", "pop dealer: Dealer count 1;");
+
+    for (table, field) in [
+        ("desks", "lender"),
+        ("desks", "borrower"),
+        ("shops", "worker"),
+    ] {
+        let mut job = sectors();
+        let services = &mut job["economy"]["services"];
+
+        let template = if table == "shops" {
+            "bakery"
+        } else {
+            "line"
+        };
+
+        let mut spare = services[table][template].clone();
+
+        if field == "borrower" {
+            // Keep the original lender's principal read unambiguous.
+            spare["lender"] = json!("treasury.cash");
+        }
+
+        spare[field] = json!("dealer.cash");
+        services[table]["unused"] = spare;
+
+        // Even a dormant contract must be checked before lowering.
+        let error = compile("sectors", &text, job).err().expect("population service party accepted");
+
+        assert!(
+            matches!(error, IssueKind::Dynamics(millrace::dynamics::Fault::Incompatible, false)),
+            "{field}: {error:?}"
+        );
+    }
+}

@@ -1,0 +1,662 @@
+module sundvik;
+
+using std.finance;
+
+unit SEK: Currency(2);
+unit North: Instrument;
+unit Basket: Instrument;
+
+// Account handles identify the recipient. The payer always uses its own wallet.
+event Address
+{
+    recipient: Account<SEK>;
+}
+
+event Gap
+{
+    amount: Money<SEK>;
+}
+
+event Notice
+{
+    late: bool;
+}
+
+event Credit
+{
+    generation: int;
+    amount: Money<SEK>;
+}
+
+event Shift
+{
+    generation: int;
+    product: Shares<Basket>;
+}
+
+event Wholesale
+{
+    generation: int;
+    quantity: Shares<Basket>;
+    limit: Price<SEK, Basket>;
+}
+
+event Pair
+{
+    generation: int;
+    bid: Price<SEK, North>;
+    ask: Price<SEK, North>;
+    depth: Shares<North>;
+}
+
+event Order
+{
+    generation: int;
+    buy: bool;
+    quantity: Shares<North>;
+    limit: Price<SEK, North>;
+}
+
+event Print
+{
+    serial: int;
+    price: Price<SEK, North>;
+    quantity: Shares<North>;
+}
+
+mechanism Venue
+{
+    on quote: Pair
+    {
+        def valid = quote.ask > quote.bid;
+        check valid;
+    }
+
+    on order: Order
+    {
+        def valid = order.quantity > 0;
+        check valid;
+    }
+
+    on sale: Print
+    {
+        def valid = sale.price > 0;
+        check valid;
+    }
+}
+
+actor Exchange
+{
+    res cash: Account<SEK> = account(opening = 0);
+    role book: Venue;
+}
+
+// A household has one adult, one income contract and one rental contract.
+// The landlord retries an unpaid invoice after the late payroll window.
+mechanism Budget
+{
+    in wallet: Account<SEK>;
+    in cash: Money<SEK>;
+    param rent: Money<SEK> = 8000;
+    state overdue: bool = false;
+
+    out event claim: Address;
+    out event missed: Gap;
+    out event shortfall: Gap;
+
+    on payday: Notice
+    {
+        send claim = Address(recipient = wallet);
+    }
+
+    on lease: Address
+        requires(!overdue)
+    {
+        next overdue = cash < rent;
+
+        when (cash >= rent)
+        {
+            transfer(from = wallet, to = lease.recipient, amount = rent);
+        }
+
+        when (cash < rent)
+        {
+            send missed = Gap(amount = rent - cash);
+        }
+    }
+
+    on retry: Address
+    {
+        when (overdue && cash >= rent)
+        {
+            transfer(from = wallet, to = retry.recipient, amount = rent);
+            next overdue = false;
+        }
+    }
+
+    on checkout: Address
+    {
+        sample extra: bool = Bernoulli(probability = if cash >= 20000 then 0.65 else 0.25) independent;
+
+        def desired: Money<SEK> = if extra then 11500 else 8500;
+        def spare: Money<SEK> = if overdue then 0 else cash;
+        def spend = if spare < desired then spare else desired;
+
+        when (spend > 0)
+        {
+            transfer(from = wallet, to = checkout.recipient, amount = spend);
+        }
+
+        when (spend < desired)
+        {
+            send shortfall = Gap(amount = desired - spend);
+        }
+    }
+}
+
+// One authorization releases a whole payroll. The employer fixes the wage.
+// Workers supply only a destination. A missed window reopens on the 27th.
+mechanism Payroll
+{
+    in wallet: Account<SEK>;
+    in cash: Money<SEK>;
+    param wage: Money<SEK>;
+    param bill: Money<SEK>;
+    state waiting: bool = false;
+    out event releasePay: Notice;
+    out event delayed: Notice;
+
+    process deadline: Replay() independent;
+    process catchup: Replay() independent;
+
+    on regular from deadline
+    {
+        next waiting = cash < bill;
+
+        when (cash >= bill)
+        {
+            send releasePay = Notice(late = false);
+        }
+
+        when (cash < bill)
+        {
+            send delayed = Notice(late = true);
+        }
+    }
+
+    on second from catchup
+    {
+        when (waiting)
+        {
+            def valid = cash >= bill;
+            check valid;
+            send releasePay = Notice(late = true);
+            next waiting = false;
+        }
+    }
+
+    on worker: Address
+        requires(cash >= bill)
+    {
+        transfer(from = wallet, to = worker.recipient, amount = wage);
+    }
+
+    on warning: Notice
+    {
+        def valid = warning.late;
+        check valid;
+    }
+}
+
+// Recurring collections and fixed contractual payments.
+mechanism Billing
+{
+    in wallet: Account<SEK>;
+    out event request: Address;
+    process dates: Replay() independent;
+
+    on date from dates
+    {
+        send request = Address(recipient = wallet);
+    }
+}
+
+mechanism Obligation
+{
+    in wallet: Account<SEK>;
+    in cash: Money<SEK>;
+    param amount: Money<SEK>;
+
+    on invoice: Address
+        requires(cash >= amount)
+    {
+        transfer(from = wallet, to = invoice.recipient, amount = amount);
+    }
+}
+
+mechanism Collection
+{
+    on unpaid: Gap
+    {
+        def valid = unpaid.amount > 0;
+        check valid;
+    }
+}
+
+// Export proceeds are due before payroll. A delayed wire is irrevocably
+// scheduled for the 26th. The disclosure reaches traders on separate links.
+mechanism Importer
+{
+    in wallet: Account<SEK>;
+    param invoiceSize: Money<SEK> = 78000000;
+    param delayRisk: real = 0.4;
+    out event wire: Address;
+    out event release: Notice;
+
+    on invoice: Address
+    {
+        sample held: bool = Bernoulli(probability = delayRisk) independent;
+
+        send release = Notice(late = held);
+
+        when (held)
+        {
+            send wire = Address(recipient = invoice.recipient);
+        }
+
+        when (!held)
+        {
+            transfer(from = wallet, to = invoice.recipient, amount = invoiceSize);
+        }
+    }
+
+    on cleared: Address
+    {
+        transfer(from = wallet, to = cleared.recipient, amount = invoiceSize);
+        send release = Notice(late = false);
+    }
+}
+
+// Committed revolving lines are funded from the banks' own cash.
+// The fixed draw fee is invoiced separately from principal.
+mechanism Finance
+{
+    in cash: Money<SEK>;
+    in debt: Money<SEK>;
+    in wallet: Account<SEK>;
+    param desired: Money<SEK>;
+    param fee: Money<SEK>;
+    out command draw: Credit;
+    out command sweep: Credit;
+    process review: Replay() independent;
+    process closeMonth: Replay() independent;
+
+    on funding from review
+    {
+        when (cash < desired && debt == 0)
+        {
+            send draw = Credit(generation = 1, amount = desired - cash);
+        }
+    }
+
+    on statement: Address
+    {
+        when (debt > 0 && cash >= fee)
+        {
+            transfer(from = wallet, to = statement.recipient, amount = fee);
+        }
+    }
+
+    on closing from closeMonth
+        requires(cash >= debt)
+    {
+        when (debt > 0)
+        {
+            send sweep = Credit(generation = 1, amount = 0);
+        }
+    }
+}
+
+mechanism CreditDesk
+{
+    on request: Credit
+    {
+        def valid = request.amount > 0;
+        check valid;
+    }
+
+    on service: Credit
+    {
+        def valid = service.amount >= 0;
+        check valid;
+    }
+}
+
+// A packing cooperative supplies the finishing shift and buys the lots
+// for its monthly subscription business. Both legs settle in the ledger.
+mechanism Production
+{
+    in stock: Shares<Basket>;
+    out command package: Shift;
+    process cycle: Replay() independent;
+
+    on begin from cycle
+    {
+        when (stock < 10000)
+        {
+            send package = Shift(generation = 1, product = 10000);
+        }
+    }
+
+    on shift: Shift
+    {
+        def valid = shift.product > 0;
+        check valid;
+    }
+
+    on delivery: Wholesale
+    {
+        def valid = delivery.quantity > 0;
+        check valid;
+    }
+}
+
+mechanism Purchasing
+{
+    out command buy: Wholesale;
+    process procurement: Replay() independent;
+
+    on date from procurement
+    {
+        send buy = Wholesale(generation = 1, quantity = 10000, limit = 4200);
+    }
+}
+
+// The exchange lists North Foods. Retail urgency and size react to
+// household liquidity. A pending export wire is public credit news.
+mechanism Investor
+{
+    in cash: Money<SEK>;
+    in held: Shares<North>;
+    param risk: real;
+    out command submit: Order;
+
+    state pace: real = 0.0;
+    state stress: bool = false;
+
+    process opening: Replay() independent;
+    process midday: Replay() independent;
+    process closing: Replay() independent;
+    process bell: Replay() independent;
+
+    on open from opening { next pace = 1.8; }
+    on quiet from midday { next pace = 0.65; }
+    on rush from closing { next pace = 1.6; }
+    on close from bell { next pace = 0.0; }
+    on news: Notice { next stress = news.late; }
+
+    def mark: Price<SEK, North> = if stress then 96 else 100;
+    def wealth = cash + held * mark;
+    def capacity: real = if wealth >= 50000 then 1.2 else 0.6;
+    def rate = per_second(0.000004 * pace * risk * capacity);
+
+    process orders: Intensity(rate = rate) independent;
+
+    on arrival from orders
+    {
+        def demand: real = if cash < 12000 then 0.05 else if stress then 0.35 else 0.52;
+        sample side: bool = Bernoulli(probability = demand) independent;
+        sample block: bool = Bernoulli(probability = if risk > 1.0 then 0.55 else 0.12) independent;
+
+        def size: Shares<North> = if block then (if wealth >= 50000 then 20 else 6) else 2;
+        def limit: Price<SEK, North> = if stress then (if side then 96.08 else 95.92)
+                                                   else (if side then 100.08 else 99.92);
+
+        when (if side then cash >= size * limit else held >= size)
+        {
+            send submit = Order(generation = 1, buy = side, quantity = size, limit = limit);
+        }
+    }
+}
+
+mechanism Liquidity
+{
+    in held: Shares<North>;
+    state stress: bool = false;
+    out command quotes: Pair;
+    process refresh: Replay() independent;
+
+    on release: Notice { next stress = release.late; }
+
+    on quote from refresh
+    {
+        def bid: Price<SEK, North> = if stress then 95.94 else if held > 100000 then 99.95 else 99.98;
+        def ask: Price<SEK, North> = if stress then 96.06 else if held < 100000 then 100.05 else 100.02;
+
+        send quotes = Pair(generation = 1, bid = bid, ask = ask, depth = 500);
+    }
+}
+
+mechanism ValueFund
+{
+    in held: Shares<North>;
+    in cash: Money<SEK>;
+    state stress: bool = false;
+    out command submit: Order;
+    process rebalance: Replay() independent;
+
+    on news: Notice { next stress = news.late; }
+
+    on decision from rebalance
+    {
+        def desired: Shares<North> = if stress then 12000 else 10000;
+        def bid: Price<SEK, North> = if stress then 96.08 else 100.08;
+        def ask: Price<SEK, North> = if stress then 95.92 else 99.92;
+
+        def size = if held < desired then desired - held else held - desired;
+
+        when (held != desired && (held > desired || cash >= size * bid))
+        {
+            def limit = if held < desired then bid else ask;
+            send submit = Order(generation = 1, buy = held < desired, quantity = size, limit = limit);
+        }
+    }
+}
+
+actor Resident
+{
+    param krona: Money<SEK> = 1;
+    sample buffer: bool = Bernoulli(probability = 0.25) independent;
+    sample savings: int = UniformInt(low = if buffer then 8000 else 500,
+                                     high = if buffer then 26000 else 7500) independent;
+    def liquid: Money<SEK> = krona * savings;
+    res cash: Account<SEK> = account(opening = liquid);
+    role home: Budget(wallet = cash, cash = available(cash));
+}
+
+actor Shareholder
+{
+    param krona: Money<SEK> = 1;
+    sample buffer: bool = Bernoulli(probability = 0.45) independent;
+    sample savings: int = UniformInt(low = if buffer then 18000 else 1500,
+                                     high = if buffer then 95000 else 14000) independent;
+    def liquid: Money<SEK> = krona * savings;
+    sample appetite: real = Pick(low = 0.4, high = 1.6, probability = 0.35) independent;
+    res cash: Account<SEK> = account(opening = liquid);
+    role home: Budget(wallet = cash, cash = available(cash));
+    role market: Investor(cash = available(cash), held = inventory(cash), risk = appetite);
+}
+
+actor NorthFoods
+{
+    res cash: Account<SEK> = account(opening = 12000000);
+    role line: Finance(cash = available(cash), debt = principal(cash), wallet = cash, desired = 90000000, fee = 120000);
+    role payroll: Payroll(wallet = cash, cash = available(cash), wage = 18000, bill = 90000000);
+    role skilled: Payroll(wallet = cash, cash = available(cash), wage = 36000, bill = 90000000);
+    role factory: Production(stock = inventory(cash));
+    role sales: Billing(wallet = cash);
+    role tax: Obligation(wallet = cash, cash = available(cash), amount = 30000000);
+    role catering: Billing(wallet = cash);
+}
+
+actor Cooperative
+{
+    res cash: Account<SEK> = account(opening = 76000000);
+    role line: Finance(cash = available(cash), debt = principal(cash), wallet = cash, desired = 92000000, fee = 60000);
+    role payroll: Payroll(wallet = cash, cash = available(cash), wage = 20000, bill = 40000000);
+    role tax: Obligation(wallet = cash, cash = available(cash), amount = 12000000);
+    role store: Purchasing;
+    role checkout: Billing(wallet = cash);
+    role unmet: Collection;
+}
+
+actor Housing
+{
+    res cash: Account<SEK> = account(opening = 80000000);
+    role payroll: Payroll(wallet = cash, cash = available(cash), wage = 28000, bill = 28000000);
+    role tax: Obligation(wallet = cash, cash = available(cash), amount = 16000000);
+    role lease: Billing(wallet = cash);
+    role retry: Billing(wallet = cash);
+    role energy: Obligation(wallet = cash, cash = available(cash), amount = 32000000);
+    role meals: Obligation(wallet = cash, cash = available(cash), amount = 4000000);
+    role arrears: Collection;
+}
+
+actor Municipality
+{
+    res cash: Account<SEK> = account(opening = 58000000);
+    role payroll: Payroll(wallet = cash, cash = available(cash), wage = 26000, bill = 26000000);
+    role pension: Payroll(wallet = cash, cash = available(cash), wage = 16000, bill = 32000000);
+    role levy: Billing(wallet = cash);
+}
+
+actor Bank
+{
+    res cash: Account<SEK> = account(opening = 120000000);
+    role desk: CreditDesk;
+    role billing: Billing(wallet = cash);
+}
+
+actor ForeignSector
+{
+    res cash: Account<SEK> = account(opening = 800000000);
+    role buyer: Importer(wallet = cash);
+    role power: Billing(wallet = cash);
+}
+
+actor Dealer
+{
+    res cash: Account<SEK> = account(opening = 20000000);
+    role maker: Liquidity(held = inventory(cash));
+}
+
+actor Fund
+{
+    res cash: Account<SEK> = account(opening = 5000000);
+    role manager: ValueFund(held = inventory(cash), cash = available(cash));
+}
+
+scenario Sundvik
+{
+    pop operators: Resident count 3000;
+    pop engineers: Shareholder count 1000;
+    pop clerks: Resident count 2000;
+    pop caretakers: Resident count 1000;
+    pop nurses: Resident count 1000;
+    pop retirees: Resident count 2000;
+
+    actor north: NorthFoods;
+    actor coop: Cooperative;
+    actor homes: Housing;
+    actor town: Municipality;
+    actor coastBank: Bank;
+    actor unionBank: Bank;
+    actor foreign: ForeignSector;
+    actor dealer: Dealer;
+    actor fund: Fund;
+    actor exchange: Exchange;
+
+    link pay_operators: north.payroll.releasePay -> operators.home.payday;
+    link wage_operators: operators.home.claim -> north.payroll.worker delay 5 minutes;
+    link late_operators: north.payroll.delayed -> north.payroll.warning;
+
+    link pay_engineers: north.skilled.releasePay -> engineers.home.payday;
+    link wage_engineers: engineers.home.claim -> north.skilled.worker delay 5 minutes;
+    link late_engineers: north.skilled.delayed -> north.skilled.warning;
+
+    link pay_clerks: coop.payroll.releasePay -> clerks.home.payday;
+    link wage_clerks: clerks.home.claim -> coop.payroll.worker delay 5 minutes;
+    link late_clerks: coop.payroll.delayed -> coop.payroll.warning;
+
+    link pay_caretakers: homes.payroll.releasePay -> caretakers.home.payday;
+    link wage_caretakers: caretakers.home.claim -> homes.payroll.worker delay 5 minutes;
+    link late_caretakers: homes.payroll.delayed -> homes.payroll.warning;
+
+    link pay_nurses: town.payroll.releasePay -> nurses.home.payday;
+    link wage_nurses: nurses.home.claim -> town.payroll.worker delay 5 minutes;
+    link late_nurses: town.payroll.delayed -> town.payroll.warning;
+
+    link pay_retirees: town.pension.releasePay -> retirees.home.payday;
+    link wage_retirees: retirees.home.claim -> town.pension.worker delay 5 minutes;
+    link late_retirees: town.pension.delayed -> town.pension.warning;
+
+    link rent_operators: homes.lease.request -> operators.home.lease;
+    link rent_engineers: homes.lease.request -> engineers.home.lease;
+    link rent_clerks: homes.lease.request -> clerks.home.lease;
+    link rent_caretakers: homes.lease.request -> caretakers.home.lease;
+    link rent_nurses: homes.lease.request -> nurses.home.lease;
+    link rent_retirees: homes.lease.request -> retirees.home.lease;
+
+    link retry_operators: homes.retry.request -> operators.home.retry;
+    link retry_engineers: homes.retry.request -> engineers.home.retry;
+    link retry_clerks: homes.retry.request -> clerks.home.retry;
+    link retry_caretakers: homes.retry.request -> caretakers.home.retry;
+    link retry_nurses: homes.retry.request -> nurses.home.retry;
+    link retry_retirees: homes.retry.request -> retirees.home.retry;
+
+    link bill_operators: coop.checkout.request -> operators.home.checkout;
+    link bill_engineers: coop.checkout.request -> engineers.home.checkout;
+    link bill_clerks: coop.checkout.request -> clerks.home.checkout;
+    link bill_caretakers: coop.checkout.request -> caretakers.home.checkout;
+    link bill_nurses: coop.checkout.request -> nurses.home.checkout;
+    link bill_retirees: coop.checkout.request -> retirees.home.checkout;
+
+    link unpaid_operators: operators.home.missed -> homes.arrears.unpaid;
+    link unpaid_engineers: engineers.home.missed -> homes.arrears.unpaid;
+    link unpaid_clerks: clerks.home.missed -> homes.arrears.unpaid;
+    link unpaid_caretakers: caretakers.home.missed -> homes.arrears.unpaid;
+    link unpaid_nurses: nurses.home.missed -> homes.arrears.unpaid;
+    link unpaid_retirees: retirees.home.missed -> homes.arrears.unpaid;
+
+    link cut_operators: operators.home.shortfall -> coop.unmet.unpaid;
+    link cut_engineers: engineers.home.shortfall -> coop.unmet.unpaid;
+    link cut_clerks: clerks.home.shortfall -> coop.unmet.unpaid;
+    link cut_caretakers: caretakers.home.shortfall -> coop.unmet.unpaid;
+    link cut_nurses: nurses.home.shortfall -> coop.unmet.unpaid;
+    link cut_retirees: retirees.home.shortfall -> coop.unmet.unpaid;
+
+    link tax_north: town.levy.request -> north.tax.invoice;
+    link tax_coop: town.levy.request -> coop.tax.invoice;
+    link tax_homes: town.levy.request -> homes.tax.invoice;
+    link meals: north.catering.request -> homes.meals.invoice;
+    link imports: foreign.power.request -> homes.energy.invoice;
+    link exports: north.sales.request -> foreign.buyer.invoice;
+    link deferred: foreign.buyer.wire -> foreign.buyer.cleared delay 168 hours;
+
+    link packing: north.factory.package -> north.factory.shift;
+    link procurement: coop.store.buy -> north.factory.delivery delay 10 minutes;
+
+    link industrial: north.line.draw -> coastBank.desk.request delay 5 minutes;
+    link retail: coop.line.draw -> unionBank.desk.request delay 5 minutes;
+    link sweepNorth: north.line.sweep -> coastBank.desk.service delay 5 minutes;
+    link sweepCoop: coop.line.sweep -> unionBank.desk.service delay 5 minutes;
+    link invoiceNorth: coastBank.billing.request -> north.line.statement;
+    link invoiceCoop: unionBank.billing.request -> coop.line.statement;
+
+    link disclosure: foreign.buyer.release -> dealer.maker.release delay 1 milliseconds;
+    link publicNews: foreign.buyer.release -> engineers.market.news delay 10 minutes;
+    link fundNews: foreign.buyer.release -> fund.manager.news delay 2 seconds;
+    link quotes: dealer.maker.quotes -> exchange.book.quote delay 35 microseconds;
+    link householdOrders: engineers.market.submit -> exchange.book.order delay 850 microseconds;
+    link fundOrders: fund.manager.submit -> exchange.book.order delay 160 microseconds;
+}

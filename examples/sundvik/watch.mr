@@ -1,0 +1,13 @@
+module watch;
+
+// Treasury observes whole millions of SEK at the close of the 20th.
+// Test the same coverage rule against payroll and the later basket round.
+model Warning
+{
+    in liquid: int;
+    param facility: int;
+
+    def coverage = liquid + facility;
+    def atRisk = coverage < 90;
+    out atRisk: bool;
+}
