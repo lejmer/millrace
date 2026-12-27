@@ -6,6 +6,10 @@ An observer sees a disclosure. Treating those quantities as interchangeable
 is a separate, testable assumption. A model proof can survive the failure
 of that assumption.
 
+[M10.6](empirical-data.md) plans typed data sources, reusable samples,
+estimation, calibration and hybrid execution. Keep the point-in-time
+decisions below as regression controls for that work.
+
 ## Reproduce the study
 
 Run the [credit desk example](../../examples/README.md#discover-and-test-a-prediction).

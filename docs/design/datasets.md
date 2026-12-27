@@ -5,6 +5,9 @@ analytical relations. A checkpoint resumes execution. The existing JSON
 and JSON Lines protocols retain their own version and semantics. Neither
 verbosity nor locale changes data selection. No implicit file creation.
 
+For planned input datasets, see [M10.6](empirical-data.md). Reusing a
+result as input requires a schema mapping and a declared information time.
+
 ## Delivery sequence
 
 1. **M10.5a2.1 shipped.** Schema, selection and writer interface.
