@@ -188,7 +188,7 @@ pub(super) fn write(out: &mut impl Write, ui: &Report, r: &Comparison) -> io::Re
         let mut rows = Vec::new();
 
         for m in r.metrics.iter().filter(|m| m.aggregation == mode) {
-            if ui.options.verbose == 0 && m.effect.is_some_and(|e| e.unchanged == r.pairs) {
+            if ui.options.feedback.verbose == 0 && m.effect.is_some_and(|e| e.unchanged == r.pairs) {
                 hidden += 1;
                 continue;
             }
@@ -212,7 +212,7 @@ pub(super) fn write(out: &mut impl Write, ui: &Report, r: &Comparison) -> io::Re
 
             row.push(n.to_string());
 
-            if ui.options.verbose > 0 {
+            if ui.options.feedback.verbose > 0 {
                 row.push(m.effect.map_or(0, |e| e.unchanged).to_string());
             }
 
@@ -228,7 +228,7 @@ pub(super) fn write(out: &mut impl Write, ui: &Report, r: &Comparison) -> io::Re
 
             labels.push(L::Pairs);
 
-            if ui.options.verbose > 0 {
+            if ui.options.feedback.verbose > 0 {
                 labels.push(L::Unchanged);
             }
 
@@ -358,7 +358,7 @@ fn explanation(out: &mut impl Write, ui: &Report, log: &Explanation) -> io::Resu
             .differences
             .iter()
             .skip(1)
-            .take(if ui.options.verbose > 0 {
+            .take(if ui.options.feedback.verbose > 0 {
                 7
             } else {
                 3
@@ -375,7 +375,7 @@ fn explanation(out: &mut impl Write, ui: &Report, log: &Explanation) -> io::Resu
 
         ui.table(out, &[L::Route, L::TickBatch, L::Baseline, L::Alternative], &rows)?;
 
-        if log.differences.len() > 4 && ui.options.verbose == 0 {
+        if log.differences.len() > 4 && ui.options.feedback.verbose == 0 {
             ui.layout.hint(out, 2, ui.label(L::Preview))?;
         } else if log.differences.len() == 8 {
             ui.layout.hint(out, 2, ui.label(L::DecisionLimit))?;

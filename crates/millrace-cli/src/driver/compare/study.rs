@@ -29,7 +29,7 @@ fn values(out: &mut impl Write, ui: &Report, c: &Value, arm: &str, role: &str, l
     for key in keys(a, b) {
         let (x, y) = (&a[key], &b[key]);
 
-        if x == y && ui.options.verbose == 0 {
+        if x == y && ui.options.feedback.verbose == 0 {
             continue;
         }
 
@@ -150,13 +150,13 @@ pub(super) fn write(out: &mut impl Write, ui: &Report, r: &Value) -> io::Result<
     for key in keys(&x["premises"], &y["premises"]) {
         let describe = |v: &Value| v["premises"][key]["source"].as_str().map_or_else(|| "—".into(), clean);
 
-        if x["premises"][key] != y["premises"][key] || ui.options.verbose > 0 {
+        if x["premises"][key] != y["premises"][key] || ui.options.feedback.verbose > 0 {
             context.push(vec![key.clone(), describe(x), describe(y)]);
         }
     }
 
     for (key, label) in [("conditions", L::Conditions), ("target", L::Target)] {
-        if x[key] != y[key] || ui.options.verbose > 0 {
+        if x[key] != y[key] || ui.options.feedback.verbose > 0 {
             let show = |v: &Value| match &v[key] {
                 Value::Array(values) => values
                     .iter()
@@ -174,7 +174,7 @@ pub(super) fn write(out: &mut impl Write, ui: &Report, r: &Value) -> io::Result<
     if !context.is_empty() {
         ui.section(
             out,
-            if ui.options.verbose == 0 {
+            if ui.options.feedback.verbose == 0 {
                 L::AssumptionChanges
             } else {
                 L::Assumptions

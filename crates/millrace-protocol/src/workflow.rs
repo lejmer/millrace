@@ -7,6 +7,10 @@ pub const VERSION: u32 = 1;
 #[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Phase {
+    Formatting,
+    Packaging,
+    Generating,
+    Verifying,
     Compiling,
     Checking,
     Evaluating,

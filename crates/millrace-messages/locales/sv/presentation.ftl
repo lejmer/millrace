@@ -330,3 +330,16 @@ ui-period-boundary = Välj den sista tidpunkten i en hel period
 ui-tolerance-help = Ange ett mått, en icke-negativ gräns för baslinjen och en absolut gräns för effekten
 ui-no-proof = Inget bevis begärt
 ui-unavailable = Ej tillgängligt
+
+ui-formatting = Formaterar
+ui-packaging = Paketerar
+ui-generating = Genererar
+ui-verifying = Verifierar
+ui-verified = Verifierat
+ui-try-next = Nästa steg
+ui-try-more = Visa fler kommandon med check -v
+ui-available-models = Tillgängliga modeller
+ui-available-studies = Tillgängliga studier
+ui-available-values = Tillgängliga värden
+ui-check-package = Använd ett paket skapat med millrace package
+ui-new-destination = Välj en ny sökväg. Befintliga filer bevaras.

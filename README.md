@@ -11,6 +11,23 @@ you define how a system evolves and run coupled experiments.
 [Run a ten-year economy or a trading day with 100,000 clients](examples/README.md#run-the-integrated-economies)
 and [compare the policy experiments](docs/benchmarks/sustained.md).
 
+## Learn the CLI
+
+After [building the CLI](#try-the-text-compiler), run these from the repository root.
+Use `-h` for a flag reference and `--help` for worked examples.
+
+```sh
+target/release/millrace help
+target/release/millrace check examples/research/credit.mr
+target/release/millrace inspect examples/research/credit.mr Credit
+target/release/millrace run examples/research/credit.mr Credit funds=5 reserve=1
+```
+
+The bank lends when funds exceed the reserve. Try changing `funds` to `1`.
+To explore another file, start with `check -v` and follow **Try next**.
+Examples printed by the CLI use `millrace` as the executable name.
+If it isn't on your PATH, use `target/release/millrace` as above.
+
 ## Try the text compiler
 
 How does lot size affect what a fund buys? The

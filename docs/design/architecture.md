@@ -1122,7 +1122,7 @@ delegates to Cargo and the ordinary CLI. No product crate links xtask.
 | `millrace-lsp` | Language Server Protocol adapter, document revisions, editor requests, cancellation and publication of current results. Embedded host for pinned studies and historical navigation |
 | `millrace-binder` | Collect source declarations, resolve names and imports into the scope tables owned by `millrace-symbols` and lower to semantic IR. Keep syntax ordinals and occurrence mappings here. |
 | `millrace-optimizer` | Plan-bound affine proposals, bounded exact simplification, demand liveness, common work, origin maps and dependency-checked reuse of constant facts across revisions. Semantic validation independently derives the relation against the original selection. |
-| `millrace-cli` | Clap command schema, input and output adapters, codespan-reporting and JSON Lines diagnostics. Select and prepare models through the public Rust API. Own terminal progress, human reports and one-shot result streams. |
+| `millrace-cli` | Clap command schema, input and output adapters, codespan-reporting and JSON Lines diagnostics. Select and prepare models through the public Rust API. Own terminal progress, human reports, one-shot result streams and command guidance from cached declarations. Keep source, package and private host channels separate. |
 
 The [dynamic execution path](dynamics.md) keeps declarations in Model IR,
 reads and proposals in Expression IR, and units and law descriptors in

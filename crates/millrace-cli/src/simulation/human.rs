@@ -42,8 +42,8 @@ pub(super) fn write(
         units: amounts::names(report.units, settings.full_names),
         report,
         locale: renderer.locale,
-        verbose: settings.verbose > 0,
-        quiet: settings.quiet,
+        verbose: settings.feedback.verbose > 0,
+        quiet: settings.feedback.quiet,
         layout: Layout {
             width: layout_width(settings.width),
             full_names: settings.full_names,
@@ -54,7 +54,7 @@ pub(super) fn write(
     view.header(out)?;
     view.trades(out)?;
 
-    if !settings.quiet && (report.dataset.is_none() || view.verbose) {
+    if !settings.feedback.quiet && (report.dataset.is_none() || view.verbose) {
         view.activity(out)?;
     }
 

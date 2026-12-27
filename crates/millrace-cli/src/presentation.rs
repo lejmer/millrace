@@ -1,6 +1,6 @@
 //! Shared one-shot output policy. Human progress and diagnostics belong to
 //! stderr. JSON Lines clients receive typed events on the result channel.
-use crate::command::{Colour, Format, OutputFormat, Presentation, ProgressMode};
+use crate::command::{Colour, Feedback, Format, OutputFormat, Presentation, ProgressMode};
 use indicatif::{ProgressBar, ProgressStyle};
 use millrace_messages::{Label, Locale};
 use serde::Serialize;
@@ -70,6 +70,10 @@ trait PhaseLabel {
 impl PhaseLabel for Phase {
     fn label(self) -> Label {
         match self {
+            Self::Formatting => Label::Formatting,
+            Self::Packaging => Label::Packaging,
+            Self::Generating => Label::Generating,
+            Self::Verifying => Label::Verifying,
             Self::Compiling => Label::Compiling,
             Self::Checking => Label::Checking,
             Self::Evaluating => Label::Evaluating,
@@ -111,14 +115,38 @@ pub struct Monitor {
 
 impl Monitor {
     pub fn new(settings: &Presentation, locale: Locale, colour: Colour, diagnostic: Format) -> Self {
+        Self::configure(
+            &settings.feedback,
+            Some(settings.format),
+            settings.width,
+            locale,
+            colour,
+            diagnostic,
+        )
+    }
+
+    /// Source and package workflows have no report channel. Never spool,
+    /// decorate or emit workflow frames on the artifact stream.
+    pub fn artifact(feedback: &Feedback, locale: Locale, colour: Colour, diagnostic: Format) -> Self {
+        Self::configure(feedback, None, None, locale, colour, diagnostic)
+    }
+
+    fn configure(
+        settings: &Feedback,
+        format: Option<OutputFormat>,
+        width: Option<u16>,
+        locale: Locale,
+        colour: Colour,
+        diagnostic: Format,
+    ) -> Self {
         let tty = io::stderr().is_terminal() && std::env::var("TERM").as_deref() != Ok("dumb");
 
         let destination = if settings.quiet || settings.progress == ProgressMode::Never {
             Destination::Silent
-        } else if settings.format == OutputFormat::Jsonl {
+        } else if format == Some(OutputFormat::Jsonl) {
             Destination::Stream
         } else if settings.progress == ProgressMode::Auto
-            && (!tty || diagnostic == Format::Json || settings.format != OutputFormat::Human)
+            && (!tty || diagnostic == Format::Json || format.is_some_and(|v| v != OutputFormat::Human))
         {
             Destination::Silent
         } else if diagnostic == Format::Json {
@@ -139,11 +167,11 @@ impl Monitor {
             verbosity: settings.verbose,
             interactive: tty && colour != Colour::Never,
             spinner: None,
-            json_lines: settings.format == OutputFormat::Jsonl,
+            json_lines: format == Some(OutputFormat::Jsonl),
             report_width: (destination == Destination::Terminal
-                && settings.format == OutputFormat::Human
+                && format == Some(OutputFormat::Human)
                 && (io::stdout().is_terminal() || settings.progress == ProgressMode::Always))
-                .then(|| layout_width(settings.width)),
+                .then(|| layout_width(width)),
         }
     }
 
@@ -260,6 +288,21 @@ impl Monitor {
         self.emit(out, Event::Progress { phase, count })
     }
 
+    pub fn suggest(&self, command: &str, path: &std::path::Path) -> io::Result<()> {
+        if self.destination == Destination::Terminal {
+            let label = self.locale.label(Label::TryNext);
+            let mut err = anstream::AutoStream::new(io::stderr().lock(), choice(self.colour));
+
+            if let Some(file) = path.to_str().and_then(crate::navigation::argument) {
+                writeln!(err, "\n\x1b[1;36m{label:>14}\x1b[0m  millrace {command} {file}")?;
+            } else {
+                writeln!(err, "\n\x1b[1;36m{label:>14}\x1b[0m  millrace help {command}")?;
+            }
+        }
+
+        Ok(())
+    }
+
     pub fn pause(&mut self) {
         if let Some(bar) = self.spinner.take() {
             bar.finish_and_clear();
@@ -337,9 +380,11 @@ mod tests {
         let options = Presentation {
             dataset: crate::dataset::Options::default(),
             format: OutputFormat::Jsonl,
-            progress: ProgressMode::Auto,
-            quiet: false,
-            verbose: 0,
+            feedback: Feedback {
+                progress: ProgressMode::Auto,
+                quiet: false,
+                verbose: 0,
+            },
             width: None,
             full_names: false,
         };

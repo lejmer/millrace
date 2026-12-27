@@ -187,7 +187,7 @@ millrace compare examples/dynamics/sectors.mr --against examples/dynamics/tight.
 
 | Command | Tables and interpretation |
 | --- | --- |
-| check | `files`, `diagnostics`, `related`. Byte ranges exclude the end. Failed checks publish diagnostics with status `failed` and preserve the error exit. |
+| check, verify | `files`, `diagnostics`, `related`. Byte ranges exclude the end. Failed checks publish diagnostics with status `failed` and preserve the error exit. |
 | run, eval | `bindings`, `values`, `solves`, `residuals`. Includes supplied and defaulted values, selected results and solve evidence even in quiet mode. |
 | inspect | `bindings` and default `values`, scalar `steps`, `operands`, `roots` or procedure `routines`. Does not run the model. |
 | study | `cases`, `bindings`, `derivation`, `supports`, `removals`, `witnesses`. Each proof is exported during search. Partial searches have status `partial`. Resuming lists new proofs with segment-local IDs. Witness ordinal zero certifies consistency. |

@@ -50,8 +50,8 @@ impl<'a> Report<'a> {
                 paint: Palette(renderer.stdout_colour != anstream::ColorChoice::Never),
             },
             locale: renderer.locale,
-            quiet: settings.quiet,
-            verbose: settings.verbose > 0,
+            quiet: settings.feedback.quiet,
+            verbose: settings.feedback.verbose > 0,
             after_preview: false,
             stream: (settings.format != OutputFormat::Human)
                 .then(|| Stream::new(settings.format == OutputFormat::Jsonl)),
@@ -113,16 +113,32 @@ impl<'a> Report<'a> {
         }
     }
 
-    pub fn checked(mut self, out: &mut impl Write, total: usize, warnings: usize) -> io::Result<()> {
+    pub fn checked(mut self, out: &mut impl Write, total: usize, warnings: usize, verifying: bool) -> io::Result<()> {
         let index = self.w.index(&|| false).unwrap();
         let paint = self.layout.paint;
         let mut rows = vec![];
         let mut stream = self.stream.take();
 
         if let Some(s) = &stream {
-            s.begin(out, "check", &json!({"files":total}))?;
+            s.begin(
+                out,
+                if verifying {
+                    "verify"
+                } else {
+                    "check"
+                },
+                &json!({"files":total}),
+            )?;
         } else {
-            writeln!(out, "{}", paint.header(self.locale.label(L::Checked)))?;
+            writeln!(
+                out,
+                "{}",
+                paint.header(self.locale.label(if verifying {
+                    L::Verified
+                } else {
+                    L::Checked
+                }))
+            )?;
 
             if self.quiet {
                 return Ok(());
@@ -199,7 +215,13 @@ impl<'a> Report<'a> {
                 self.layout,
                 &labels.into_iter().map(|l| self.locale.label(l)).collect::<Vec<_>>(),
                 &rows,
-            )
+            )?;
+
+            if !verifying {
+                crate::navigation::next(self.w, out, self.layout, self.locale, self.verbose)?;
+            }
+
+            Ok(())
         }
     }
 }

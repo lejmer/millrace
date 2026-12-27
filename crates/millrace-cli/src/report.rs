@@ -77,6 +77,7 @@ pub struct Renderer {
     pub format: Format,
     pub color: Colour,
     pub stdout_colour: anstream::ColorChoice,
+    guide: crate::navigation::Guide,
     colour: ColorChoice,
     section_width: Option<usize>,
 }
@@ -104,9 +105,17 @@ impl Renderer {
         let settings = cli.command.presentation();
 
         let visible = io::stderr().is_terminal() && std::env::var("TERM").as_deref() != Ok("dumb")
-            || settings.is_some_and(|p| p.progress == ProgressMode::Always && !p.quiet);
+            || cli
+                .command
+                .feedback()
+                .is_some_and(|p| p.progress == ProgressMode::Always && !p.quiet);
 
         Self {
+            guide: if cli.diagnostic_format == Format::Human {
+                crate::navigation::Guide::new(&cli.command)
+            } else {
+                Default::default()
+            },
             section_width: (cli.diagnostic_format == Format::Human && visible)
                 .then(|| layout_width(settings.and_then(|p| p.width))),
             locale: Locale::select(&tag),
@@ -142,7 +151,7 @@ impl Renderer {
                 previous = Some(severity);
             }
 
-            self.issue(&files, issue, severity, message)
+            self.issue(&files, issue, severity, message, p)
         };
 
         match p {
@@ -172,6 +181,7 @@ impl Renderer {
         issue: Option<&Issue>,
         severity: Severity,
         message: String,
+        problem: &Problem,
     ) -> Result<(), Error> {
         let code = issue.map(|i| i.kind.code()).unwrap_or("MR-IO001");
         let related = issue.map_or(&[][..], |i| &*i.related);
@@ -210,6 +220,10 @@ impl Renderer {
                     for span in related {
                         diagnostic = diagnostic.with_label(Label::secondary(span.source(), span.range()))
                     }
+                }
+
+                if let Some(note) = self.guide.note(files.0, self.locale, problem, issue) {
+                    diagnostic = diagnostic.with_notes(vec![note]);
                 }
 
                 let stderr = StandardStream::stderr(self.colour);
