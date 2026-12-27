@@ -17,10 +17,11 @@ reports, progress and compiler diagnostic notes.
 `check FILE [OTHER_FILES...]` suggests one example per available action
 in the first file. Add `-v` to see additional names. Suggestions preserve
 the remaining files as `--lib` arguments. The CLI reads cached top-level
-syntax for studies, models, mechanisms, constants and zero-argument
+syntax for studies, standalone models, constants and zero-argument
 routines, skipping generic declarations. This finds candidates without
 evaluating them. It cannot guarantee that every candidate will run.
-For scenarios and actors, consult `help simulate` for the clock and manifest.
+For scenarios, actors, populations, mechanisms and models with dynamic
+members, discovery offers `help simulate` for the clock and manifest.
 When a path cannot be quoted safely, the CLI offers command help instead.
 
 A mistyped target can show up to five alternatives from that file. Missing
