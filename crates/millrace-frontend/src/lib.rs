@@ -1,4 +1,5 @@
 //! Text-facing snapshots and presentation services.
+pub mod comparison;
 pub mod dynamics;
 mod snapshot;
 

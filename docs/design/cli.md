@@ -454,3 +454,24 @@ can shift alignment. Counts cover all pages. Incompatible signatures or
 targets suppress arithmetic. Identical evidence refers to evaluated cases,
 declared premise context and proof evidence, never arbitrary program equivalence.
 `--export path.json` publishes the Host comparison exclusively.
+
+### Paired simulation
+
+Run `millrace compare examples/dynamics/sectors.mr --against examples/dynamics/tight.json`.
+Supply the baseline via `--manifest` or the adjacent JSON. The policy names
+a distinct arm and maps JSON pointers to replacements of existing scalar
+settings under economy services, parameters, clocks or provider. Values use
+manifest storage units. Both arms compile against one snapshot. Scenario,
+seed, group, sampling period and requests stay fixed. Only named scalar
+economy metrics with untraced retention are eligible. The first pair uses the
+manifest replicate unless overridden by `--first-replicate`.
+
+The default horizon is one complete period. `--through` is inclusive and must
+close a period. Sum flows and take final stocks or last-period observations,
+never carry an absent close forward. Exclude missing pairs per measure and
+show their actual denominator. `--replicates N` runs consecutive pairs. A
+paired standard error estimates simulation noise under independent replicates.
+It cannot capture model error. Human reports convert scales, omit fully
+unchanged measures until `-v`, and show alternative minus baseline.
+JSON, JSONL and `-o` effects use storage units with explicit decimal scales.
+The manifest records source and input digests. Preserve inputs for replay.

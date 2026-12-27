@@ -93,3 +93,87 @@ fn study_revisions_compare_storage_exactly_in_display_units() {
 
     assert_eq!(std::fs::read_to_string(file).unwrap(), result);
 }
+
+const SECTORS: &str = "examples/dynamics/sectors.mr";
+const TIGHT: &str = "examples/dynamics/tight.json";
+
+fn metric<'a>(doc: &'a serde_json::Value, name: &str) -> &'a serde_json::Value {
+    doc["comparison"]["metrics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["name"] == name)
+        .unwrap()
+}
+
+#[test]
+fn paired_changes_use_complete_periods_and_common_addresses() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dest = tmp.path().join("tables");
+
+    let single = run(&[
+        "compare",
+        SECTORS,
+        "--against",
+        TIGHT,
+        "--format",
+        "json",
+        "-o",
+        dest.to_str().unwrap(),
+    ]);
+
+    let doc: serde_json::Value = serde_json::from_str(&single).unwrap();
+
+    assert!(dest.join("effects.parquet").exists());
+    assert_eq!(doc["comparison"]["through"], 86399);
+    assert_eq!(metric(&doc, "output")["effect"]["difference"], -4.0);
+    assert!(metric(&doc, "output")["effect"]["standard_error"].is_null());
+    assert_eq!(metric(&doc, "savings")["aggregation"], "close");
+
+    let multi = run(&[
+        "compare",
+        SECTORS,
+        "--against",
+        TIGHT,
+        "--replicates",
+        "3",
+        "--through",
+        "172799",
+        "--format",
+        "json",
+    ]);
+
+    let doc: serde_json::Value = serde_json::from_str(&multi).unwrap();
+
+    assert_eq!(doc["comparison"]["periods"], 2);
+    assert_eq!(metric(&doc, "shocks")["effect"]["unchanged"], 3);
+    assert!(metric(&doc, "output")["effect"]["standard_error"].is_number());
+}
+
+#[test]
+fn invalid_pairings_never_publish_estimates() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("seed.json");
+
+    std::fs::write(&path, r#"{"arm":"other","changes":{"/scenario/realisation/seed":18}}"#).unwrap();
+
+    for (policy, end) in [(TIGHT, "3600"), (path.to_str().unwrap(), "86399")] {
+        let output = Command::new(env!("CARGO_BIN_EXE_millrace"))
+            .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
+            .args([
+                "compare",
+                SECTORS,
+                "--against",
+                policy,
+                "--through",
+                end,
+                "--format",
+                "json",
+            ])
+            .output()
+            .unwrap();
+
+        assert!(!output.status.success());
+        assert!(output.stdout.is_empty());
+    }
+}

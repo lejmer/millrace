@@ -279,3 +279,19 @@ ui-baseline-inputs = Baseline inputs
 ui-baseline-outputs = Baseline outputs
 ui-treatment-inputs = Treatment inputs
 ui-treatment-outputs = Treatment outputs
+
+ui-paired = Paired simulation
+ui-pairs = Pairs
+ui-totals = Totals per run
+ui-closing = Closing values
+ui-paired-se = Paired SE
+ui-single-pair = One pair · standard error unavailable
+ui-matched = Mean paired differences · SE assumes independent replicates
+ui-no-reading = Missing closing observations are excluded pairwise
+ui-metric = Metric
+ui-setting = Setting
+ui-same-measures = Same measured outcomes
+
+ui-unchanged-metrics = Unchanged metrics · use -v to include
+ui-manifest-setting = Setting (manifest units)
+ui-study-records = Recorded outcomes

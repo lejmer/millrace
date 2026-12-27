@@ -447,3 +447,14 @@ change `economy.services.desks.line.ceiling` to 100 or
 `economy.metrics.arm` and supply the copy with `--manifest`.
 Use fresh archive, checkpoint and dataset paths. The
 [paired study](../docs/benchmarks/sustained.md) runs all six arms.
+
+### Compare policies on the same shocks
+
+```sh
+target/release/millrace compare examples/dynamics/sectors.mr --against examples/dynamics/tight.json
+target/release/millrace compare examples/dynamics/sectors.mr --against examples/dynamics/slow.json --through 604799 --replicates 8 -o week
+```
+
+The first command tightens credit for one day. The second changes settlement
+delay for one week and saves paired estimates and policy inputs as Parquet.
+See [comparison conventions](../docs/design/cli.md#paired-simulation).

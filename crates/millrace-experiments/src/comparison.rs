@@ -1,7 +1,10 @@
 //! Client-independent comparison semantics. A contrast is alternative
 //! minus baseline. Preserve pairing until after subtraction.
+mod periods;
+
 use crate::dynamics::Moments;
 use millrace_diagnostics::dynamics::{Failure, Fault};
+pub use periods::{Aggregation, Totals};
 use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

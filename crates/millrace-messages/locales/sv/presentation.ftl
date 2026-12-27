@@ -279,3 +279,19 @@ ui-baseline-inputs = Baslinjens indata
 ui-baseline-outputs = Baslinjens utdata
 ui-treatment-inputs = Åtgärdens indata
 ui-treatment-outputs = Åtgärdens utdata
+
+ui-paired = Parvis simulering
+ui-pairs = Par
+ui-totals = Summor per körning
+ui-closing = Slutvärden
+ui-paired-se = Parat medelfel
+ui-single-pair = Ett par · medelfel saknas
+ui-matched = Medelvärde av parade skillnader · medelfel förutsätter oberoende replikat
+ui-no-reading = Par utan slutobservation utelämnas
+ui-metric = Mått
+ui-setting = Inställning
+ui-same-measures = Samma uppmätta utfall
+
+ui-unchanged-metrics = Oförändrade mått · visa med -v
+ui-manifest-setting = Inställning (manifestenheter)
+ui-study-records = Registrerade utfall
