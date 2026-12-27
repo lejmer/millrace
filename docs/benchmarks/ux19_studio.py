@@ -14,8 +14,9 @@ from millrace import Connection, PAGE
 def navigation(app, _directory):
     app.study.set("SufficientConditions")
     action(app, app.evaluate)
+    display(app, "Evidence")
     for _ in range(app.result["case_count"]):
-        evidence = display(app, "Evidence")
+        evidence = app.panel.text.get("1.0", "end-1c")
         labels = re.findall(r"^Case (\d+)\n", evidence, re.MULTILINE)
         print(app.panel.range["text"], "visible case headings", len(labels), labels[:1], labels[-1:],
               "tail", repr(evidence[-115:]))

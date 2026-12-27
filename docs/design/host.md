@@ -232,7 +232,12 @@ their ordinary publication and acknowledgement rules.
 
 The Tk editor serialises requests on one background worker. **Cancel read**
 stops playback and discards late results. Only the Tk thread updates
-widgets. Long JSON previews are clipped. Export uses the complete result.
+widgets. Report, Evidence and JSON advance through windows of at most
+32,768 characters. Previous and Next (Ctrl+Page Up and Ctrl+Page Down)
+continue within the current host page before crossing a page boundary.
+A case can span parts. Export uses the complete result. Tab into a report,
+use F6 to select a source link, Enter to follow it and Escape in the editor
+to return. The tree provides keyboard access to the graph's declarations.
 
 ## Control and evidence
 

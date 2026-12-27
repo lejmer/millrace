@@ -127,6 +127,7 @@ def proof(evidence, offset):
     if "proofs" in evidence:
         yield "section", f"Minimal supports   ·   {evidence['count']}"
         for index, support in enumerate(evidence["proofs"], offset):
+            yield "ordinal", ("Support", index + 1)
             labels = [evidence["candidates"][i] for i, _ in support["removals"]]
             yield "body", f"Support {index + 1}    " + (" + ".join(labels) or "No additional conditions")
             yield "hint", f"Consistency witness · case {support['consistency'] + 1}"
@@ -144,6 +145,7 @@ def proof(evidence, offset):
         yield "section", f"{state} derivation   ·   {evidence['count']} steps"
         yield "hint", "Bounds use storage units. Step numbers start at zero."
         for i, step in enumerate(evidence["steps"], offset):
+            yield "ordinal", ("Step", i)
             rule = step["rule"]
             lhs = step.get("source") or operand(step["operand"])
             if "literal" in step:
@@ -192,6 +194,7 @@ def study(result, detailed=False):
         cases = []
     for i, case in enumerate(cases, result["offset"]):
         label = "Counterexample" if result["finding"] == "refuted" else "Case"
+        yield "ordinal", (label, i + 1)
         yield "section", f"{label} {i + 1}" + ("   ·   baseline → treatment" if case["treatment"] else "")
         yield from trial(case["baseline"], case["treatment"], signature, units)
         if i == 0:

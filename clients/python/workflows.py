@@ -1,5 +1,6 @@
 """Cross-client acceptance. Run from the repository root with Python 3 and Tk."""
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -73,7 +74,8 @@ def source_only(app, directory):
     assert "StrongShock" in question(app, "SufficientConditions")
     assert "48.00" in question(app, EXPERIMENT)
     assert app.panel.links
-    app.navigate(app.result["diagnostics"][0]["site"])
+    app.panel.next_location()
+    app.panel.activate()
     assert "adjustment_b" in app.editor.get("site.first", "site.last")
 
     key = next(k for k in app.nodes if k.endswith("/definition/buy_lots"))
@@ -126,6 +128,28 @@ def pages(app, directory):
     assert json.loads(report.read_bytes()) == full
     action(app, app.panel.previous.invoke)
     assert app.result["offset"] == 0
+    display(app, "Evidence")
+    windows = []
+    while True:
+        text = app.panel.text.get("1.0", "end-1c")
+        assert len(text) <= 32768
+        windows.append(text)
+        if app.panel.next.instate(["disabled"]):
+            break
+        action(app, app.panel.next.invoke)
+    headings = re.findall(r"^Case (\d+)$", "".join(windows), re.MULTILINE)
+    assert list(map(int, headings)) == list(range(1, full["case_count"] + 1))
+    for window in reversed(windows[:-1]):
+        action(app, app.panel.previous.invoke)
+        assert app.panel.text.get("1.0", "end-1c") == window
+    assert app.panel.previous.instate(["disabled"])
+    large = {"message": "Ω" * 80000}
+    app.show(large, "error")
+    raw = display(app, "JSON")
+    while not app.panel.next.instate(["disabled"]):
+        app.panel.next.invoke()
+        raw += app.panel.text.get("1.0", "end-1c")
+    assert json.loads(raw) == large
     try:
         app.client.export_study(report, app.revision, EXPERIMENT)
     except FileExistsError:

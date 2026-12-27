@@ -6,6 +6,8 @@ from tkinter import ttk
 import evidence
 from millrace import PAGE
 
+WINDOW = 32768
+
 
 class ReportPane(ttk.Frame):
     def __init__(self, parent, request_page, navigate):
@@ -29,7 +31,8 @@ class ReportPane(ttk.Frame):
                             command=self.render, style="Toolbutton").pack(side="left", padx=2)
         scroll = ttk.Scrollbar(self)
         scroll.pack(side="right", fill="y", pady=6)
-        self.text = tk.Text(self, width=46, height=16, wrap="word", padx=16, pady=12,
+        self.text = tk.Text(self, width=46, height=16, wrap="word", takefocus=True,
+                            highlightthickness=2, highlightcolor="#89e7cc", highlightbackground="#112b39", padx=16, pady=12,
                             background="#112b39", foreground="#e1f4ef", relief="flat",
                             font=("Segoe UI", 10), tabs=("114p",), yscrollcommand=scroll.set)
         self.text.pack(fill="both", expand=True, pady=6)
@@ -47,28 +50,63 @@ class ReportPane(ttk.Frame):
         self.text.tag_configure("location", foreground="#9cd6ff", underline=True)
         self.text.tag_bind("location", "<Button-1>", self.follow)
 
+        self.text.bind("<F6>", self.next_location)
+        self.text.bind("<Return>", self.activate)
+        self.text.bind("<Tab>", lambda _: self.traverse(1))
+        self.text.bind("<Shift-Tab>", lambda _: self.traverse(-1))
+        self.text.bind("<Control-Next>", lambda _: self.turn(self.next))
+        self.text.bind("<Control-Prior>", lambda _: self.turn(self.previous))
+
+    def turn(self, button):
+        button.invoke()
+        return "break"
+
+    def traverse(self, step):
+        target = self.text.tk_focusNext() if step > 0 else self.text.tk_focusPrev()
+        target.focus_set()
+        return "break"
+
+    def next_location(self, event=None):
+        if self.links:
+            current = int(self.text.index("insert").split(".")[0])
+            line = next((n for n in self.links if int(n) > current), next(iter(self.links)))
+            self.text.mark_set("insert", f"{line}.0")
+            self.text.tag_remove("sel", "1.0", "end")
+            self.text.tag_add("sel", "insert", "insert lineend")
+            self.text.see("insert")
+        return "break"
+
+    def activate(self, event=None):
+        line = self.text.index("insert").split(".")[0]
+        if line in self.links:
+            self.navigate(self.links[line])
+        return "break"
+
     def follow(self, event):
         line = self.text.index(f"@{event.x},{event.y}").split(".")[0]
         if line in self.links:
             self.navigate(self.links[line])
 
     def show(self, result, kind, *, index=None, keep_view=False):
+        backwards = keep_view and result["offset"] < self.result["offset"]
         self.result, self.kind, self.index = result, kind, index
         if not keep_view:
             self.view.set("Report")
-        self.page.pack_forget()
-        if kind == "study":
-            count = max(result["case_count"], (result["evidence"] or {}).get("count", 0))
-            if count > PAGE:
-                start = result["offset"]
-                self.range.configure(text=f"{start + 1}–{min(start + PAGE, count)} of {count}")
-                self.previous.configure(state="normal" if start else "disabled")
-                self.next.configure(state="normal" if start + PAGE < count else "disabled")
-                self.page.pack(fill="x", side="bottom", before=self.text)
-        self.render()
+        self.render(last=backwards)
 
     def move(self, delta):
-        self.request_page(self.result["offset"] + delta)
+        if delta > 0 and self.more:
+            self.window += 1
+            self._display(next(self.windows))
+        elif delta < 0 and self.window:
+            # Recreate only this host page instead of retaining formatted history.
+            self.windows = self._windows()
+            self.window -= 1
+            for _ in range(self.window + 1):
+                frame = next(self.windows)
+            self._display(frame)
+        elif self.kind == "study":
+            self.request_page(self.result["offset"] + delta)
 
     def lines(self):
         result = self.result
@@ -125,35 +163,84 @@ class ReportPane(ttk.Frame):
                 yield "body", "Select a declaration to inspect its source and dependencies. No study or simulation is available."
             yield from evidence.diagnostics(result["diagnostics"])
 
-    def render(self):
-        self.text.configure(state="normal")
-        self.text.delete("1.0", "end")
-        self.links.clear()
-        remaining = 32768
-        raw = []
+    def render(self, last=False):
+        self.windows = self._windows()
+        self.window = 0
+        frame = next(self.windows)
+        if last:
+            for frame in self.windows:
+                self.window += 1
+        self._display(frame)
+
+    def _windows(self):
+        # Split the local presentation independently of the transport page.
+        # Look ahead by one fragment so a full last window has no phantom Next.
+        parts = []
+        first = current = final = None
+        remaining = WINDOW
         for tag, value in self.lines():
+            if tag == "ordinal":
+                current = value
+                continue
+            site = None
             if tag == "location":
                 site = value
                 value = f"{site['uri']}:{site['range']['start']['line'] + 1}"
-                if (site["file"], site["uri"], site["version"]) in self.sources:
-                    line = self.text.index("end-1c").split(".")[0]
-                    self.links[line] = site
-                else:
-                    tag = "hint"
+                if (site["file"], site["uri"], site["version"]) not in self.sources:
+                    tag, site = "hint", None
             if tag != "raw":
-                value = value.translate({0x2068: None, 0x2069: None})
-            if tag == "raw":
-                raw.append(value[:remaining])
-            elif tag == "field":
-                key, _, content = value[:remaining].partition("\t")
-                self.text.insert("end", key + "\t", "key", content + "\n", tag)
-            else:
-                self.text.insert("end", value[:remaining] + "\n", tag)
-            remaining -= len(value) + (tag != "raw")
-            if remaining <= 0:
-                break
-        if raw:
-            self.text.insert("end", "".join(raw), "raw")
-        if remaining <= 0:
-            self.text.insert("end", "\n… Preview limited. Export the result for all evidence.", "hint")
+                value = value.translate({0x2068: None, 0x2069: None}) + "\n"
+
+            start = 0
+            while start < len(value):
+                if not remaining or (parts and tag != "raw" and len(value) - start > remaining):
+                    yield parts, first, final, True
+                    parts, first, final, remaining = [], None, None, WINDOW
+                fragment = value[start:start + remaining]
+                parts.append((tag, fragment, site))
+                if current is not None:
+                    first = first or current
+                    final = current
+                remaining -= len(fragment)
+                start += len(fragment)
+        yield parts, first, final, False
+
+    def _display(self, frame):
+        parts, first, final, self.more = frame
+        self.text.configure(state="normal")
+        self.text.delete("1.0", "end")
+        self.links.clear()
+        if self.view.get() == "JSON":
+            self.text.insert("end", "".join(value for _, value, _ in parts), "raw")
+        else:
+            for tag, value, site in parts:
+                if site:
+                    self.links[self.text.index("end-1c").split(".")[0]] = site
+                if tag == "field" and "\t" in value:
+                    key, content = value.split("\t", 1)
+                    self.text.insert("end", key + "\t", "key", content, tag)
+                else:
+                    self.text.insert("end", value, tag)
+        self.text.mark_set("insert", "1.0")
+        self.text.yview_moveto(0)
         self.text.configure(state="disabled")
+
+        offset = total = 0
+        if self.kind == "study":
+            offset = self.result["offset"]
+            total = max(self.result["case_count"], (self.result["evidence"] or {}).get("count", 0))
+        back = self.window or offset
+        onward = self.more or offset + PAGE < total
+        self.previous.configure(state="normal" if back else "disabled")
+        self.next.configure(state="normal" if onward else "disabled")
+        if back or onward:
+            label = f"Page {offset // PAGE + 1}   ·   Part {self.window + 1}"
+            if first and first[0] != final[0]:
+                label = f"{first[0]} {first[1]}–{final[0]} {final[1]}"
+            if first and first[0] == final[0]:
+                label = f"{first[0]} {first[1]}–{final[1]}   ·   Part {self.window + 1}"
+            self.range.configure(text=label)
+            if not self.page.winfo_manager():
+                self.page.pack(fill="x", side="bottom", before=self.text)
+        else:
+            self.page.pack_forget()
