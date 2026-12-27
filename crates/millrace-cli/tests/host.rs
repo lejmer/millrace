@@ -34,7 +34,35 @@ fn rust_client_uses_the_private_pipe() {
 
     let report = client.call(&study, &mut input, &mut output).unwrap();
 
+    assert_eq!(report["finding"], "derived");
     assert_eq!(report["evidence"]["complete"], true);
+    assert_eq!(report["context"]["signature"]["request"]["derive"], "return_a");
+    assert!(report["evidence"]["steps"][0]["source"].is_string());
+
+    let limited = Command::Study {
+        revision: 1,
+        name: "FirstBuyLot".into(),
+        steps: 2,
+        offset: 0,
+    };
+
+    let partial = client.call(&limited, &mut input, &mut output).unwrap();
+
+    assert_eq!(partial["finding"], "open");
+    assert_eq!(partial["evidence"]["complete"], false);
+    assert!(!partial["evidence"]["steps"].as_array().unwrap().is_empty());
+
+    let compare = Command::CompareStudies {
+        left: 1,
+        right: 1,
+        name: "FirstBuyLot".into(),
+        steps: 2,
+    };
+
+    let result = client.call(&compare, &mut input, &mut output).unwrap();
+
+    assert_eq!(result["same_evidence"], true);
+    assert_eq!(result["verdict"], "inconclusive");
     drop(output);
     assert!(process.wait().unwrap().success());
 }

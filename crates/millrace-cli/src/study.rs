@@ -40,28 +40,15 @@ impl<'a> View<'a> {
     }
 
     fn expression_site(&self, id: millrace::ExpressionId) -> Option<SourceSpan> {
-        let origin = *self.model.origins.get(&id)?;
-        let parsed = self.w.parse(origin.source().file, &|| false).ok()??;
-
-        Some(parsed.tree.expression_span(origin).unwrap_or(origin))
+        self.w.expression_site(self.model, id)
     }
 
     fn text(&self, site: SourceSpan) -> &'a str {
         &self.w.source(site.source().file).expect("bound source").text()[site.range()]
     }
 
-    // A derivation can also reference synthetic fixed inputs. They
-    // have no user-facing port and must be resolved from the IR.
     fn literal(&self, id: InputId) -> Option<millrace_symbols::ScalarValue> {
-        use millrace::{BindingSource, InputIr};
-
-        if let Some(InputIr::Direct(binding)) = self.model.ir.inputs.get(&id)
-            && let BindingSource::Fixed(value) = binding.source
-        {
-            return Some(value);
-        }
-
-        None
+        Workspace::study_literal(self.model, id)
     }
 
     fn port(&self, id: InputId) -> &'a str {
@@ -88,18 +75,7 @@ pub enum Item<'a> {
     Derivation(&'a Derivation),
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, serde::Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Outcome {
-    Empty,
-    Open,
-    Records,
-    Entailed,
-    Refuted,
-    Derived,
-    Partial,
-    Supports,
-}
+pub use millrace_protocol::study::Outcome;
 
 #[derive(serde::Serialize)]
 pub struct Summary {
@@ -113,20 +89,8 @@ pub struct Summary {
 
 impl Summary {
     pub fn new(report: &Report) -> Self {
-        let finding = match &report.finding {
-            Finding::Empty => Outcome::Empty,
-            Finding::Records => Outcome::Records,
-            Finding::Entailed => Outcome::Entailed,
-            Finding::Refuted => Outcome::Refuted,
-            Finding::Open => Outcome::Open,
-            Finding::Derived(d) if d.complete() => Outcome::Derived,
-            Finding::Derived(_) => Outcome::Open,
-            Finding::Frontier(_) => Outcome::Partial,
-            Finding::Supports(_) | Finding::PartialSupports(..) => unreachable!("streaming study"),
-        };
-
         Self {
-            finding,
+            finding: report.finding.outcome(),
             cases: report.cases.len(),
             excluded: report.excluded,
             supports: 0,

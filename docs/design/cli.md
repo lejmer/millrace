@@ -3,6 +3,7 @@
 UX1.1–UX1.3 establish the conventions with `millrace study FILE NAME`.
 UX1.4 applies them to `check`, `run`, `eval` and `inspect`. UX1.5 adds
 `simulate`. UX1.6 covers research and comparisons. UX1.7 connects the commands.
+UX1.8 [follows a study across Studio and the CLI](host.md#study-editor).
 
 ## Help and navigation
 
@@ -501,6 +502,12 @@ can shift alignment. Counts cover all pages. Incompatible signatures or
 targets suppress arithmetic. Identical evidence refers to evaluated cases,
 declared premise context and proof evidence, never arbitrary program equivalence.
 `--export path.json` publishes the Host comparison exclusively.
+
+Studio's **Compare study** requests the same verdict for its pinned
+baseline and current revision. Both clients default to 1,024 derivation
+steps. Use `--steps` to change this budget. An unfinished derivation has
+an open finding even when it contains proof steps. Comparing two open
+findings cannot establish identical evidence.
 
 ### Paired simulation
 

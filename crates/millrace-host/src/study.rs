@@ -8,7 +8,10 @@ use millrace::{
     BytecodeBackend,
     study::{self, Budget, Finding},
 };
-use millrace_protocol::{host::PAGE, study::value};
+use millrace_protocol::{
+    host::PAGE,
+    study::{Outcome, value},
+};
 use serde_json::{Value, json};
 
 const VM: BytecodeBackend = BytecodeBackend { instruction_limit: 1_000_000 };
@@ -18,6 +21,8 @@ pub struct ResultSet {
     pub name: String,
     pub steps: usize,
     bound: std::sync::Arc<millrace_frontend::BoundStudy>,
+    // Checking a derivation visits every step. Do it once across all pages.
+    outcome: Outcome,
     report: study::Report,
 }
 
@@ -51,7 +56,9 @@ impl Revision {
 
         let report = result.map_err(error)?;
 
-        Ok(ResultSet { revision, name, steps, bound, report })
+        let outcome = report.finding.outcome();
+
+        Ok(ResultSet { revision, name, steps, bound, outcome, report })
     }
 
     pub fn study_page(&self, results: &ResultSet, offset: usize, locale: Option<millrace_messages::Locale>) -> Value {
@@ -83,18 +90,9 @@ impl Revision {
             .map(|c| json!({"baseline":trial(&c.baseline),"treatment":c.treatment.as_ref().map(trial)}))
             .collect();
 
-        let mut evidence = Value::Null;
-
-        let finding = match &report.finding {
-            Finding::Empty => "empty",
-            Finding::Records => "records",
-            Finding::Entailed => "entailed",
-            Finding::Refuted => "refuted",
-            Finding::Open => "open",
+        let evidence = match &report.finding {
             Finding::Derived(d) => {
-                evidence = derivation::page(d, m, offset);
-
-                "derived"
+                derivation::page(d, m, offset, locale.map(|_| w), results.outcome == Outcome::Derived)
             }
             Finding::Supports(proofs) | Finding::PartialSupports(proofs, _) => {
                 let page: Vec<_> = proofs
@@ -106,23 +104,23 @@ impl Revision {
 
                 let candidates: Vec<_> = bound.study.candidates.iter().map(|c| &c.name).collect();
 
-                evidence = json!({"count": proofs.len(), "proofs": page, "candidates": candidates});
-
-                if matches!(report.finding, Finding::Supports(_)) {
-                    "supports"
-                } else {
-                    "partial"
-                }
+                json!({"count": proofs.len(), "proofs": page, "candidates": candidates})
             }
-            Finding::Frontier(_) => "partial",
+            _ => Value::Null,
         };
 
         let diagnostics = locale.map(|l| localized(self, results, l));
 
         let mut result = json!({
-            "name": name, "offset": offset, "site": location(w,bound.study.site), "finding": finding,
+            "name": name, "revision": results.revision, "steps": results.steps, "offset": offset,
+            "site": location(w, bound.study.site), "finding": results.outcome,
             "case_count": report.cases.len(), "excluded": report.excluded, "diagnostics": diagnostics
         });
+
+        // Comparison already assembles both contexts once, after paging.
+        if offset == 0 && locale.is_some() {
+            result["context"] = context(self, results);
+        }
 
         result["evidence"] = evidence;
         result["cases"] = Value::Array(cases);
@@ -217,14 +215,13 @@ pub fn compare(
 
             let before = context(left, a);
             let after = context(right, b);
-            let incomplete = |v: &Value| matches!(v["finding"].as_str(), Some("empty" | "partial" | "open"));
 
             let verdict = if a.bound.study.form != b.bound.study.form
                 || before["signature"] != after["signature"]
                 || before["target"] != after["target"]
             {
                 Verdict::Incomparable
-            } else if incomplete(&x) || incomplete(&y) {
+            } else if a.outcome.inconclusive() || b.outcome.inconclusive() {
                 Verdict::Inconclusive
             } else if changed > 0
                 || before != after

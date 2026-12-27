@@ -407,17 +407,39 @@ explains projection, units, checksums and checkpoint continuation.
 
 ### Inspect a run and edit the model
 
-With Python 3 and Tk, launch the
-[study editor](../clients/python/studio.py) from the workspace root.
+Start the [study editor](../clients/python/studio.py) from the workspace
+root with Python 3 and Tk. The CLI and editor can answer the same question.
 
 ```sh
-python clients/python/studio.py
+target/release/millrace study docs/language/examples/rebalancing.mr LotSizeEffect --explain
+python -B clients/python/studio.py --study LotSizeEffect
 ```
 
-Choose **Run & compare**, select record 8 and click **Explain selected
-record**. Change the `buy_lots` definition to use `if !venue_open`, apply
-the edit and run again. Record 7 shows where the proposed purchase
-changes. Playback speed affects the display only.
+1. Choose **Run study**. The baseline buys one share and the treatment
+   buys zero. Open **Evidence** for the inputs and premises. Click the
+   warning location to see which recorded amount is independent of lot size.
+2. Choose **Simulate to tick 12**. Move to record 8 and choose **Explain record**.
+   The simulation uses its own manifest. Its order is for two shares.
+3. In the declaration tree, select the definition of `buy_lots` inside
+   `RebalancingFund`. Change `if venue_open` to `if !venue_open` and choose
+   **Apply edit**. The original source file stays unchanged.
+4. Choose **Compare study** for `LotSizeEffect`. In the first changed case
+   the baseline arm now buys zero shares. Simulate again to see the first
+   divergence at record 7. Playback speed affects the display only.
+5. Choose **Save source** and use a new file such as `target/revised.mr`.
+   Reproduce the study comparison in either client. A simulation is optional.
+
+```sh
+target/release/millrace compare docs/language/examples/rebalancing.mr target/revised.mr LotSizeEffect
+python -B clients/python/studio.py --source docs/language/examples/rebalancing.mr --compare target/revised.mr --study LotSizeEffect
+```
+
+To inspect the original order from the terminal, request replay through
+the Python client with the same manifest, tick and record index.
+
+```sh
+python -B clients/python/millrace.py docs/language/examples/rebalancing.mr --host target/release/millrace --manifest examples/markets/fund.json --through 12 --explain 8
+```
 
 The [host guide](../docs/design/host.md) covers the Python and Rust clients,
 `millrace host`, `millrace compare`, participant permissions, persistent

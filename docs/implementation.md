@@ -10,7 +10,7 @@ composition. The [M7 review](reviews/m7.md) covers interconnected
 economies and resolution changes. The [M8 review](reviews/m8.md) covers
 discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. The [M10 review](reviews/m10.md) and [follow-up](#m10-review-follow-up) cover the simulation host and clients.
 
-**Next is UX1.8, editor and CLI workflows.**
+**Next is UX1.9, toolchain evaluation and architecture review.**
 The UX1.5 evaluation prompted a [review of sustained simulation](reviews/sustained.md).
 Both M10.5 workloads pass. See the [architecture review and fixes](reviews/m105.md).
 Use the [coverage matrix](design/frontend-coverage.md) and
@@ -40,7 +40,8 @@ both when scope changes. Retain the prototype results as regression controls.
 | [M10.5](roadmap.md#m105-sustained-economic-simulation) | UX1.5 | Complete, six review findings closed | Run and explain a ten-year economy and a heterogeneous stock market |
 | [UX1.6](reviews/ux16.md) | M10.5 | Complete | Evaluate research, policy responses and substitutions |
 | [UX1.7](design/cli.md#help-and-navigation) | UX1.6 | Complete | Discover commands and declarations, recover from mistakes and verify packages |
-| [UX1.8–9](roadmap.md#ux1-toolchain-experience-and-output) | UX1.7 | Planned | Align editor workflows and evaluate the toolchain |
+| [UX1.8](design/host.md#study-editor) | UX1.7 | Complete | Follow the same question through authoring, evidence and revision comparison |
+| [UX1.9](roadmap.md#ux1-toolchain-experience-and-output) | UX1.8 | Planned | Evaluate the toolchain and review its architecture |
 | [M11](roadmap.md#m11-integrated-release) | M8, M9, M10, M10.5, UX1 | Planned | Install, exchange, migrate and reproduce complete research programs across supported environments |
 
 These are delivery dependencies. Work on independent foundations can
@@ -168,6 +169,20 @@ use [named service selections](design/economies/selection.md).
 **M10.5g complete.** [Six findings](reviews/m105.md#closure) led to stricter
 selection and interface checks, sparse staging, bounded scheduling,
 compact messages and automatic daily reconciliation.
+
+### UX1.8 editor and CLI workflows
+
+**Complete.** [Studio](design/host.md#study-editor) follows a named question
+through a source edit, comparison and export. The simulation history has
+the same revision baseline. The CLI and host share outcome classification
+and proof annotations. A partial derivation remains open, including when
+compared with itself.
+
+Run `python -B clients/python/workflows.py` after the release build.
+The withdrawn editor checks compare output values, proof steps, witnesses,
+open findings and revision verdicts against the CLI, round-trip a saved
+revision, export a 452-case study from its second page and verify the
+committed trace and replayed decision. See the [walkthrough](../examples/README.md#inspect-a-run-and-edit-the-model).
 
 ### UX1.7 command help and navigation
 

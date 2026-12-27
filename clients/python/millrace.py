@@ -2,16 +2,38 @@
 
 import argparse
 import json
+import os
+import tempfile
 from pathlib import Path
 import secrets
 import subprocess
+import sys
 import threading
+
+
+DEFAULT_STEPS = 1024
+PAGE = 256
 
 
 class HostError(Exception):
     def __init__(self, detail):
         self.detail = detail
         super().__init__(detail["code"])
+
+
+def report_failure(error):
+    """Report CLI startup and client failures without exposing a Python traceback."""
+    if isinstance(error, HostError):
+        print(f"Host request failed ({error}).", file=sys.stderr)
+        for issue in error.detail.get("diagnostics", []):
+            site = issue.get("site", {})
+            start = site.get("range", {}).get("start", {})
+            print(f"{site.get('uri', 'source')}:{start.get('line', 0) + 1}  "
+                  f"{issue['code']}  {issue['message']}", file=sys.stderr)
+    elif isinstance(error, FileExistsError):
+        print("Choose a new destination. The existing file is unchanged.", file=sys.stderr)
+    else:
+        print(error, file=sys.stderr)
 
 
 class Connection:
@@ -117,20 +139,63 @@ class Session:
     def edit(self, base, element, text):
         return self.call("edit", base=base, element=element, text=text)
 
-    def study(self, revision, name, steps=128):
+    def study_page(self, revision, name, steps=DEFAULT_STEPS, offset=0):
+        return self.call("study", revision=revision, name=name, steps=steps, offset=offset)
+
+    def study(self, revision, name, steps=DEFAULT_STEPS):
         args = dict(revision=revision, name=name, steps=steps)
-        report = self.call("study", **args)
+        report = self.study_page(**args)
         evidence = report["evidence"] or {}
         end = max(report["case_count"], evidence.get("count", 0))
-        for offset in range(256, end, 256):
-            page = self.call("study", offset=offset, **args)
+        for offset in range(PAGE, end, PAGE):
+            page = self.study_page(offset=offset, **args)
             report["cases"].extend(page["cases"])
             for key in ("proofs", "steps"):
                 if key in evidence:
                     evidence[key].extend(page["evidence"][key])
         return report
 
-    def compare_studies(self, left, right, name, steps=128):
+    def export_study(self, path, revision, name, steps=DEFAULT_STEPS):
+        """Write the same document as study(), keeping only a page of rows."""
+        def write(out):
+            first = self.study_page(revision, name, steps)
+            evidence = first["evidence"] or {}
+
+            def array(parent, key, count):
+                out.write("[")
+                for offset in range(0, count, PAGE):
+                    page = first if not offset else self.study_page(revision, name, steps, offset)
+                    values = (page if parent is first else page["evidence"])[key]
+                    if len(values) != min(PAGE, count - offset):
+                        raise ConnectionError("Incomplete study page")
+                    for i, value in enumerate(values, offset):
+                        if i:
+                            out.write(",")
+                        json.dump(value, out, ensure_ascii=False, allow_nan=False)
+                out.write("]")
+
+            def fields(obj):
+                out.write("{")
+                for i, (key, value) in enumerate(obj.items()):
+                    if i:
+                        out.write(",")
+                    out.write(json.dumps(key) + ":")
+                    if key == "cases":
+                        array(obj, key, first["case_count"])
+                    elif key == "evidence" and value is not None:
+                        fields(value)
+                    elif obj is evidence and key in ("proofs", "steps"):
+                        array(obj, key, evidence["count"])
+                    else:
+                        json.dump(value, out, ensure_ascii=False, allow_nan=False)
+                out.write("}")
+
+            fields(first)
+            out.write("\n")
+
+        write_new(path, write)
+
+    def compare_studies(self, left, right, name, steps=DEFAULT_STEPS):
         return self.call("compare_studies", left=left, right=right, name=name, steps=steps)
 
     def start(self, revision):
@@ -214,9 +279,26 @@ class Run:
             offset += len(page)
 
 
+def write_new(path, write):
+    """Publish to a fresh destination. Never truncate a source or earlier result."""
+    path = Path(path)
+    with tempfile.TemporaryDirectory(dir=path.parent) as stage:
+        temporary = Path(stage) / "output"
+        with temporary.open("x", encoding="utf-8", newline="") as output:
+            write(output)
+        # Windows rename and POSIX link both reject an existing destination.
+        if os.name == "nt":
+            temporary.rename(path)
+        else:
+            os.link(temporary, path)
+
+
 def export(path, report):
-    Path(path).write_text(json.dumps(report, indent=2, ensure_ascii=False, allow_nan=False) + "\n",
-                          encoding="utf-8")
+    def write(output):
+        json.dump(report, output, indent=2, ensure_ascii=False, allow_nan=False)
+        output.write("\n")
+
+    write_new(path, write)
 
 
 def main():
@@ -225,11 +307,21 @@ def main():
     parser.add_argument("--host", default="millrace")
     parser.add_argument("--manifest", type=Path)
     parser.add_argument("--study")
-    parser.add_argument("--steps", type=int, default=128)
+    parser.add_argument("--steps", type=int, default=DEFAULT_STEPS)
     parser.add_argument("--through", type=int)
+    parser.add_argument("--explain", type=int, metavar="RECORD",
+                        help="Replay a committed record by zero-based index in each run")
     parser.add_argument("--compare", type=Path, help="Second source using the same inputs")
     parser.add_argument("--export", type=Path)
     args = parser.parse_args()
+    if not 1 <= args.steps <= 1_000_000:
+        parser.error("--steps must be between 1 and 1000000")
+    if args.through is not None:
+        if args.through < 0:
+            parser.error("--through requires a nonnegative tick")
+        args.manifest = args.manifest or args.source.with_suffix(".json")
+    if args.explain is not None and (args.through is None or args.explain < 0):
+        parser.error("--explain needs --through and a nonnegative record index")
     manifest = json.loads(args.manifest.read_bytes()) if args.manifest else None
     with Connection(args.host) as client:
         report = {}
@@ -245,6 +337,10 @@ def main():
                 runs.append(run)
                 run.advance(args.through)
                 item["state"] = client.watch(run.target)["state"]
+                if args.explain is not None:
+                    if args.explain >= run.status["records"]:
+                        parser.error(f"No record {args.explain} in {path} at tick {args.through}")
+                    item["explanation"] = run.explain(args.explain)
                 item["diagnostics"].extend(run.status.get("diagnostics", []))
             elif not args.study:
                 item["graph"] = client.inspect(revision)
@@ -259,4 +355,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (HostError, OSError, ValueError) as error:
+        report_failure(error)
+        raise SystemExit(1) from None
