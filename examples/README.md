@@ -4,6 +4,35 @@
 below from the repository root. Choose a new path each time you save a
 file or export a dataset.
 
+## Follow a simulation
+
+Choose the question first. `inspect` can show inputs to a standalone model.
+For scheduled events, start with the source, the job that supplies its clock
+and an inclusive stopping tick. Jobs can live beside the source or elsewhere.
+
+**Did the fund meet its deadline?** Compare the records at tick 57600
+with the closing balance. Follow the payments with `-v`.
+
+```sh
+target/release/millrace simulate examples/dynamics/funding.mr --through 57720
+```
+
+**When did the trade settle?** Read the trade's fill and settlement
+times separately. This job uses a different clock and needs an explicit manifest.
+
+```sh
+target/release/millrace simulate docs/language/examples/rebalancing.mr --manifest examples/markets/fund.json --through 12
+```
+
+**Which decision changed first when credit tightened?** Look for the first
+difference and the output metric. Omitting `--through` here compares one
+period. Use the paired result to describe this run. Estimating uncertainty
+requires more independent pairs.
+
+```sh
+target/release/millrace compare examples/dynamics/sectors.mr --against examples/dynamics/tight.json --explain
+```
+
 ## Find a starting point
 
 ```sh
