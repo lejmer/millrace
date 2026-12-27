@@ -90,7 +90,7 @@ relationships on the selected snapshot. Mechanism postconditions apply
 to the proposed post-state.
 
 See [two forecasts sharing a clock](../../examples/dynamics/expectations.mr)
-and [a decision local to checkout](../../examples/sundvik/households.mr).
+and [a decision local to checkout](../../examples/sundvik/households/household.mr).
 
 ## M2. Composition and information
 

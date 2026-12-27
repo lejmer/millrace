@@ -32,6 +32,57 @@ fn examples(output: &Output) -> impl Iterator<Item = &str> {
     text(&output.stdout).lines().filter_map(|line| line.strip_prefix("  millrace "))
 }
 
+fn copy_modules(source: &Path, destination: &Path) {
+    fs::create_dir_all(destination).unwrap();
+
+    for entry in fs::read_dir(source).unwrap() {
+        let entry = entry.unwrap();
+        let kind = entry.file_type().unwrap();
+        let path = entry.path();
+        let target = destination.join(entry.file_name());
+
+        if kind.is_dir() {
+            copy_modules(&path, &target);
+        } else if kind.is_file() && path.extension().is_some_and(|ext| ext == "mr") {
+            fs::copy(path, target).unwrap();
+        }
+    }
+}
+
+#[test]
+fn sundvik_can_be_imported_without_studies_and_its_sector_rules_checked_separately() {
+    let checked = invoke(ROOT, &["check", "examples/sundvik/sundvik.mr", "--format", "json"], 0);
+    let report: Value = serde_json::from_slice(&checked.stdout).unwrap();
+    let modules = report["items"].as_array().unwrap();
+
+    assert!(!modules.is_empty());
+    assert!(modules.iter().all(|module| module["studies"] == 0));
+
+    for (name, cases) in [
+        ("RentComesFirst", 6),
+        ("NoOverproduction", 2),
+        ("NoSecondDraw", 6),
+        ("PositiveSpread", 6),
+    ] {
+        let result = invoke(
+            ROOT,
+            &[
+                "study",
+                "examples/sundvik/hypotheses.mr",
+                name,
+                "--format",
+                "json",
+            ],
+            0,
+        );
+
+        let study: Value = serde_json::from_slice(&result.stdout).unwrap();
+
+        assert_eq!(study["summary"]["finding"], "entailed", "{name}");
+        assert_eq!(study["summary"]["cases"], cases, "{name}");
+    }
+}
+
 #[test]
 fn help_examples_run_in_a_clean_checkout() {
     let dir = tempfile::tempdir().unwrap();
@@ -44,20 +95,16 @@ fn help_examples_run_in_a_clean_checkout() {
         "examples/dynamics/sectors.mr",
         "examples/dynamics/sectors.json",
         "examples/dynamics/tight.json",
-        "examples/sundvik/sundvik.mr",
-        "examples/sundvik/contracts.mr",
-        "examples/sundvik/behaviour/consumption.mr",
-        "examples/sundvik/behaviour/activity.mr",
-        "examples/sundvik/households.mr",
-        "examples/sundvik/trading.mr",
-        "examples/sundvik/banking.mr",
-        "examples/sundvik/businesses.mr",
     ] {
         let file = dir.path().join(path);
 
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::copy(Path::new(ROOT).join(path), file).unwrap();
     }
+
+    let project = "examples/sundvik";
+
+    copy_modules(&Path::new(ROOT).join(project), &dir.path().join(project));
 
     let top = invoke(ROOT, &["--help"], 0);
     let help = text(&top.stdout);

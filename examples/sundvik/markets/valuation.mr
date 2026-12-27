@@ -1,0 +1,27 @@
+module markets.valuation;
+
+using std.finance;
+using contracts;
+
+// The public signal changes the reference price. Only a trade on the
+// order book establishes a transaction price.
+export model Valuation
+{
+    in stress: bool;
+
+    param normal: Price<SEK, North> = 100;
+    param delayed: Price<SEK, North> = 96;
+
+    out mark: Price<SEK, North> = if stress then delayed else normal;
+}
+
+export model Portfolio
+{
+    in cash: Money<SEK>;
+    in held: Shares<North>;
+    in stress: bool;
+
+    model value: Valuation(stress = stress);
+
+    out wealth: Money<SEK> = cash + held * value.mark;
+}

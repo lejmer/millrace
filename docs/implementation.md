@@ -14,7 +14,11 @@ discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) close
 Nested model instances support live arguments, independent study, private
 state and handler-selected advances. Annual experiments can substitute
 a model by instance path. [Sundvik](../examples/sundvik/README.md) exercises
-persistent and checkout-local bindings. [Adaptive expectations](../examples/dynamics/expectations.mr)
+persistent and checkout-local bindings. Its four sectors compose into a
+[scenario](../examples/sundvik/sundvik.mr) independent of the
+[experiments](../examples/sundvik/experiments.mr) and
+[sector hypotheses](../examples/sundvik/hypotheses.mr).
+[Adaptive expectations](../examples/dynamics/expectations.mr)
 demonstrates simultaneous updates. See the [release measurements](benchmarks/composition.md).
 
 **[Source deployments](language/deployments.md) complete for Sundvik.**

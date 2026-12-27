@@ -83,8 +83,8 @@ instantiations. Pass several files positionally to check them together.
 
 The CLI follows module imports in sibling files. For example, `using ledger;`
 and `using ledger.Firm;` can resolve through `ledger.mr`. Dotted imports
-also probe matching subdirectories. For example, `using behaviour.activity;`
-can load `behaviour/activity.mr`. When a file declares a matching dotted
+also probe matching subdirectories. For example, `using markets.activity;`
+can load `markets/activity.mr`. When a file declares a matching dotted
 module, imports start above those module directories. Explicit `--lib FILE`
 arguments remain available for dependencies outside that layout.
 `run` shows the bindings available to the model. A binding can be present
@@ -121,8 +121,8 @@ Build `millrace-cli` as above. Run a [source experiment](../language/deployments
 directly. Select a policy explicitly to run just that arm.
 
 ```sh
-millrace simulate examples/sundvik/sundvik.mr
-millrace simulate examples/sundvik/sundvik.mr --experiment PayrollBridge --emit-job target/bridge.json
+millrace simulate examples/sundvik/experiments.mr
+millrace simulate examples/sundvik/experiments.mr --experiment PayrollBridge --emit-job target/bridge.json
 ```
 
 With no name, select the unique local baseline. Multiple baselines require
@@ -539,7 +539,7 @@ findings cannot establish identical evidence.
 
 ### Paired simulation
 
-Run `millrace compare examples/sundvik/sundvik.mr PayrollBridge` to pair a
+Run `millrace compare examples/sundvik/experiments.mr PayrollBridge` to pair a
 source policy with its declared baseline. The default horizon is the full
 calendar year. `--seed` applies to both arms.
 

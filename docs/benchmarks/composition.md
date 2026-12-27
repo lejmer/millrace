@@ -1,5 +1,8 @@
 # Model composition in Sundvik
 
+These measurements cover [the original composition change](https://github.com/lejmer/millrace/tree/8be1d7c09fa5dc0c62349789f8226f59e9ed0c3f/examples/sundvik).
+For the sector modules and new actor identities see the [current measurements](sundvik.md#cost-and-replay).
+
 The previous [Sundvik](../../examples/sundvik/README.md) at
 [5c0abc9](https://github.com/lejmer/millrace/tree/5c0abc9b730c172c41e7d79514dd523d2fdbf6a1/examples/sundvik)
 calculated spending and order activity inside the mechanisms. The revised

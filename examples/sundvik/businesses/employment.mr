@@ -1,0 +1,14 @@
+module businesses.employment;
+
+using std.finance;
+using contracts;
+
+// The employer must be able to pay the whole workforce. North uses
+// the same combined wage bill for both payrolls.
+export model PayrollCoverage
+{
+    in cash: Money<SEK>;
+    in bill: Money<SEK>;
+
+    out funded: bool = cash >= bill;
+}

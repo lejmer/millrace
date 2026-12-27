@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Final, Literal, Optional, TypedDict
 
 ROOT: Final = Path(__file__).resolve().parents[3]
-MODEL: Final = ROOT / "examples/sundvik/sundvik.mr"
+EXPERIMENTS: Final = ROOT / "examples/sundvik/experiments.mr"
 
 # Independent expectations for the exported 2025 daily series.
 START: Final = date(2025, 1, 1)
@@ -77,7 +77,7 @@ def simulation_command(
     command: list[str | Path] = [
         cli,
         "simulate",
-        MODEL,
+        EXPERIMENTS,
         "--tables",
         "series" if series_only else ",".join(TABLES),
         "--output-format",
