@@ -155,6 +155,13 @@ impl Renderer {
         };
 
         match p {
+            Problem::Publication { reports, cause } => {
+                for issue in reports.iter() {
+                    emit(Some(issue), render(issue, self.locale))?;
+                }
+
+                self.emit(w, cause)
+            }
             Problem::Reports(bag) => {
                 for issue in bag.iter() {
                     emit(Some(issue), render(issue, self.locale))?

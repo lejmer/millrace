@@ -10,6 +10,10 @@ use std::{
 
 pub enum Problem {
     Reports(DiagnosticBag),
+    Publication {
+        reports: DiagnosticBag,
+        cause: Box<Problem>,
+    },
     Io {
         path: PathBuf,
         error: io::Error,

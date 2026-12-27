@@ -267,3 +267,63 @@ fn period_only_export_restarts_midday_with_actual_contract_provenance() {
     assert_eq!(manifest["metadata"]["trace_retained"], false);
     assert_eq!(rows(&manifest, "series"), 12);
 }
+
+#[test]
+fn publication_is_part_of_check_and_verify_completion() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("input.mr");
+    let package = dir.path().join("input.pkg");
+
+    fs::write(&source, "module input; model M {out x: bool = true;}").unwrap();
+
+    let cli = || Command::new(env!("CARGO_BIN_EXE_millrace"));
+
+    assert!(cli().arg("package").arg(&source).arg(&package).status().unwrap().success());
+
+    for (cmd, input) in [("check", &source), ("verify", &package)] {
+        let run = |output: &Path| {
+            cli()
+                .arg(cmd)
+                .arg(input)
+                .args(["--format", "jsonl", "--diagnostic-format", "json", "-o"])
+                .arg(output)
+                .output()
+                .unwrap()
+        };
+
+        let dest = dir.path().join(cmd);
+
+        for success in [true, false] {
+            let result = run(&dest);
+
+            let frames: Vec<Value> = serde_json::Deserializer::from_slice(&result.stdout)
+                .into_iter()
+                .map(Result::unwrap)
+                .collect();
+
+            assert_eq!(result.status.success(), success);
+            assert_eq!(frames.last().unwrap()["event"], "finished");
+            assert_eq!(frames.last().unwrap()["success"], success);
+            assert_eq!(frames.iter().any(|f| f["event"] == "summary"), success);
+            assert!(dest.join("manifest.json").is_file());
+        }
+    }
+
+    fs::write(&source, "module input; model M {out x: bool = ;}").unwrap();
+
+    let result = cli()
+        .arg("check")
+        .arg(source)
+        .args(["--diagnostic-format", "json", "--progress", "never", "-o"])
+        .arg(dir.path())
+        .output()
+        .unwrap();
+
+    let codes: Vec<Value> = serde_json::Deserializer::from_slice(&result.stderr)
+        .into_iter::<Value>()
+        .map(|v| v.unwrap()["code"].clone())
+        .collect();
+
+    assert_eq!(codes, ["MR-S002", "MR-IO001"]);
+    assert!(!result.status.success());
+}
