@@ -3,8 +3,9 @@
 use crate::{command::Command, driver::Problem, presentation::layout::Layout};
 use millrace_diagnostics::{Issue, IssueDetail, IssueKind};
 use millrace_frontend::Workspace;
+use millrace_frontend::navigation::{EntryPoint, entry_point};
 use millrace_messages::{Label as L, Locale};
-use millrace_syntax::{Kind, SyntaxNode};
+use millrace_syntax::SyntaxNode;
 use std::io::{self, Write};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -31,20 +32,13 @@ impl Action {
         }
     }
 
-    fn target(node: SyntaxNode<'_>) -> Option<(Self, &str)> {
-        let action = match node.kind() {
-            Kind::Query | Kind::Experiment | Kind::Hypothesis => Self::Study,
-            Kind::Model | Kind::Mechanism => Self::Inspect,
-            Kind::Constant => Self::Eval,
-            Kind::Function | Kind::Predicate if node.child(Kind::Parameters)?.child(Kind::Parameter).is_none() => {
-                Self::Eval
-            }
-            _ => return None,
+    fn target(node: SyntaxNode<'_>, entry: EntryPoint) -> Option<(Self, &str)> {
+        let action = match entry {
+            EntryPoint::Study => Self::Study,
+            EntryPoint::Standalone => Self::Inspect,
+            EntryPoint::Value => Self::Eval,
+            EntryPoint::Simulation => return None,
         };
-
-        if node.child(Kind::GenericList).is_some() {
-            return None;
-        }
 
         Some((action, node.name()?.text()))
     }
@@ -127,12 +121,16 @@ pub fn next(w: &Workspace, out: &mut impl Write, layout: Layout, locale: Locale,
     };
 
     for node in parsed.tree.roots().flat_map(|r| r.parts()) {
-        if matches!(node.kind(), Kind::Scenario | Kind::Actor) && !simulation {
+        let Some(entry) = entry_point(node) else {
+            continue;
+        };
+
+        if entry == EntryPoint::Simulation && !simulation {
             simulation = true;
             suggest("millrace help simulate")?;
         }
 
-        if let Some((action, name)) = Action::target(node) {
+        if let Some((action, name)) = Action::target(node, entry) {
             if !verbose || args.is_none() {
                 if seen.contains(&action) {
                     more = args.is_some();
@@ -204,7 +202,7 @@ impl Guide {
                 .tree
                 .roots()
                 .flat_map(|r| r.parts())
-                .filter_map(Action::target)
+                .filter_map(|node| Action::target(node, entry_point(node)?))
                 .filter_map(|(a, n)| (a == action && n != name).then_some(n))
                 .take(6)
                 .collect::<Vec<_>>();

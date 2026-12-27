@@ -120,3 +120,39 @@ impl Workspace {
         elements
     }
 }
+
+/// Candidate operations for a declaration in an immutable syntax snapshot.
+/// Only walk direct children. Discovery must never force binding or preparation.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum EntryPoint {
+    Standalone,
+    Simulation,
+    Study,
+    Value,
+}
+
+pub fn entry_point(node: SyntaxNode<'_>) -> Option<EntryPoint> {
+    if node.child(K::GenericList).is_some() {
+        return None;
+    }
+
+    Some(match node.kind() {
+        K::Scenario | K::Actor | K::Mechanism | K::Population => EntryPoint::Simulation,
+        K::Model => {
+            if node.parts().any(|part| {
+                matches!(
+                    part.kind(),
+                    K::Instance | K::Driver | K::State | K::Trigger | K::Sample | K::Process | K::EventOutput
+                )
+            }) {
+                EntryPoint::Simulation
+            } else {
+                EntryPoint::Standalone
+            }
+        }
+        K::Query | K::Experiment | K::Hypothesis => EntryPoint::Study,
+        K::Constant => EntryPoint::Value,
+        K::Function | K::Predicate if node.child(K::Parameters)?.child(K::Parameter).is_none() => EntryPoint::Value,
+        _ => return None,
+    })
+}

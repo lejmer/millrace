@@ -261,3 +261,33 @@ fn packages_are_exclusive_and_verification_is_a_report() {
 
     assert!(text(&invalid.stderr).contains("millrace package"));
 }
+
+#[test]
+fn dynamic_declarations_offer_simulation_help_and_static_models_remain_inspectable() {
+    for source in [
+        "examples/dynamics/funding.mr",
+        "examples/markets/session.mr",
+        "examples/dynamics/sectors.mr",
+    ] {
+        for args in [vec!["check", source], vec!["check", source, "-v"]] {
+            let checked = invoke(ROOT, &args, 0);
+            let report = text(&checked.stdout);
+
+            assert!(!report.contains("millrace inspect"), "{report}");
+            assert_eq!(report.matches("millrace help simulate").count(), 1);
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut source = fs::read_to_string(Path::new(ROOT).join("examples/dynamics/funding.mr")).unwrap();
+
+    source.push_str("\nmodel Static {out total: int = 1;}\n");
+    fs::write(dir.path().join("mixed.mr"), source).unwrap();
+
+    let checked = invoke(dir.path(), &["check", "mixed.mr", "-v"], 0);
+    let report = text(&checked.stdout);
+
+    assert_eq!(report.matches("millrace inspect").count(), 1);
+    assert!(report.contains("millrace inspect mixed.mr Static"));
+    invoke(dir.path(), &["inspect", "mixed.mr", "Static"], 0);
+}
