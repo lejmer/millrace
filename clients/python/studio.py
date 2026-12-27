@@ -109,6 +109,7 @@ class Studio:
         self.buttons["Explain record"].pack(side="bottom", fill="x")
         self.panel = ReportPane(right, self.study_page, self.navigate)
         self.panel.pack(fill="both", expand=True)
+        self.editor.bind("<Escape>", lambda _: self.panel.text.focus_set())
         controls = ttk.Frame(root, padding=10)
         controls.pack(fill="x")
         for label, command in [("Play", self.play), ("Stop", self.stop), ("Next", self.next)]:
@@ -300,6 +301,7 @@ class Studio:
         self.editor.tag_remove("site", "1.0", "end")
         self.editor.tag_add("site", first, last)
         self.editor.see(first)
+        self.editor.focus_set()
 
     def pick_node(self, event):
         for item in self.canvas.find_withtag("current"):
