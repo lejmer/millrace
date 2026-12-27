@@ -8,7 +8,8 @@ An annual simulation experiment is an `expt` with a `bind calendar` or
 a named measurement. It contains exactly one `using` of a visible economy
 scenario, exactly one calendar, other service and clock bindings as
 needed and zero or more measurements. A policy experiment contains one
-`using` of a visible annual experiment and at least one scalar intervention.
+`using` of a visible annual experiment and at least one scalar intervention
+or model substitution.
 The selected baseline must declare measurements to identify the two arms.
 Neither form accepts other members or contracts. These forms are distinct
 from [periodic experiments](models.md#m12-periodic-recording) and
@@ -156,6 +157,29 @@ using the baseline's units and constraints. The permitted fields are
 `Workshop.wage`, `Workshop.product` and `Workshop.price`. Use the binding's
 declared path on the left. Apply all changes together and validate the
 result before starting. Policy chains are invalid.
+
+A policy may also replace a model at one specific instance path.
+
+```millrace
+expt RentBuffer
+{
+    using Annual;
+
+    substitute operators.home.consumption = PrecautionaryConsumption;
+}
+```
+
+The path begins with the scenario owner or population and the installed
+role, followed by one or more nested instance names. Resolve the replacement
+in the baseline experiment's module. A path must select exactly one use in
+that role template. Apply it to every lane of that template. Reject unknown
+paths, duplicate replacements and recursive expansion. Require identical
+names, port kinds and resolved types for inputs, parameters, observations
+and outputs. Recheck the original arguments against the selected defaults,
+the lifetime restrictions and all selected contracts. A replacement has
+no additional observation permissions. A substitution changes no sibling
+role using the same model or mechanism. Preserve the selected definition
+identity in the job and report the two qualified names in the comparison.
 
 Each arm starts from its own initial state. Hold the scenario, calendar,
 random coordinates and measurements fixed across each pair. The experiment

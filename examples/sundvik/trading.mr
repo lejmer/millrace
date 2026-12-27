@@ -2,6 +2,7 @@ module trading;
 
 using std.finance;
 using contracts;
+using behaviour.activity;
 
 mechanism Venue
 {
@@ -72,23 +73,22 @@ export mechanism Investor
         next stress = news.late;
     }
 
-    def mark: Price<SEK, North> = if stress then 96 else 100;
-    def wealth = cash + held * mark;
-    def capacity: real = if wealth >= 50000 then 1.2 else 0.6;
-    def rate = per_second(0.000004 * pace * risk * capacity);
+    model activity: TradingActivity(
+        cash = cash,
+        held = held,
+        stress = stress,
+        pace = pace,
+        risk = risk,
+    );
 
-    process orders: Intensity(rate = rate) independent;
+    process orders: Intensity(rate = per_second(activity.intensity)) independent;
 
     on arrival from orders
     {
-        def demand: real = if cash < 12000 then 0.05 else if stress then 0.35 else 0.52;
-        sample side: bool = Bernoulli(probability = demand) independent;
-        sample block: bool =
-            Bernoulli(
-                probability = if risk > 1.0 then 0.55 else 0.12,
-            ) independent;
+        sample side: bool = Bernoulli(probability = activity.buyProbability) independent;
+        sample block: bool = Bernoulli(probability = activity.blockProbability) independent;
 
-        def size: Shares<North> = if block then (if wealth >= 50000 then 20 else 6) else 2;
+        def size: Shares<North> = if block then (if activity.large then 20 else 6) else 2;
         def limit: Price<SEK, North> =
             if stress then (if side then 96.08 else 95.92)
             else (if side then 100.08 else 99.92);

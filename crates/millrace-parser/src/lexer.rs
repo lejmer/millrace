@@ -159,6 +159,8 @@ lexicon! {
     "check" => Check,
     "transfer" => Transfer,
     "next" => Next,
+    "advance" => Advance,
+    "substitute" => Substitute,
     "initial" => Initial,
     "institutional" => Institutional,
     "behavioural" => Behavioural,

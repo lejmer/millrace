@@ -14,10 +14,26 @@ modules and their entry file.
 ```sh
 target/release/millrace simulate examples/sundvik/sundvik.mr
 target/release/millrace compare examples/sundvik/sundvik.mr PayrollBridge
+target/release/millrace compare examples/sundvik/sundvik.mr RentBuffer
 ```
 
 The [Python companion](python/sundvik/README.md) demonstrates independent
 account reconciliation and forecasting from exported data.
+
+## Advance a model on a clock
+
+In [expectations.mr](dynamics/expectations.mr), one survey advances two
+instances of an adaptive inflation forecast. Both start at 2% and observe
+6%. The faster estimate moves halfway to the observation each day, the
+slower one a quarter of the way. After two days expect 5% and 3.75%,
+with the recorded prior forecast still at 4% (up to floating-point rounding).
+
+```sh
+target/release/millrace simulate examples/dynamics/expectations.mr --through 172800
+```
+
+Read [how nested models work](../docs/language/models.md#nested-models-and-clocks)
+for the difference between selecting a value and advancing a state.
 
 ## Follow a simulation
 

@@ -326,15 +326,29 @@ impl<'a> Body<'a, '_> {
         if block.kind() == K::Effects {
             let mut locals = BTreeSet::new();
 
-            for d in block.parts().filter(|x| matches!(x.kind(), K::Definition | K::Sample)) {
+            for d in block
+                .parts()
+                .filter(|x| matches!(x.kind(), K::Definition | K::Sample | K::Instance))
+            {
                 let k = name(d)?;
 
-                if members.contains_key(k) || self.binding.endpoints.contains_key(k) || !locals.insert(k) {
+                if members.contains_key(k)
+                    || members
+                        .keys()
+                        .any(|key| key.strip_prefix(k).is_some_and(|tail| tail.starts_with('.')))
+                    || self.binding.endpoints.contains_key(k)
+                    || !locals.insert(k)
+                {
                     return Err(issue(d, E::Duplicate));
                 }
             }
 
             for (key, d) in ordered(block, false)? {
+                if d.decl.kind() == K::Instance {
+                    super::super::composition::install(self.world, self.scope, members, self.ir, d.decl, "", None)?;
+                    continue;
+                }
+
                 let t = d
                     .decl
                     .child(K::Type)
@@ -352,8 +366,27 @@ impl<'a> Body<'a, '_> {
             }
         }
 
-        for d in block.parts().filter(|n| effect(*n) || matches!(n.kind(), K::When | K::Send)) {
+        for d in block
+            .parts()
+            .filter(|n| effect(*n) || matches!(n.kind(), K::When | K::Send | K::Advance))
+        {
             let proposal = match d.kind() {
+                K::Advance => {
+                    let key = name(d)?;
+                    let changes = self.binding.updates.get(key).ok_or_else(|| issue(d, E::Inaccessible))?;
+
+                    if !writes.insert(key) {
+                        return Err(issue(d, E::Duplicate));
+                    }
+
+                    for (state, entry) in changes {
+                        let value = select(h, *entry, guard);
+
+                        h.effects.push((guard, ProposalIr::Next(state.clone(), value)));
+                    }
+
+                    continue;
+                }
                 K::When => {
                     let id = self.expression(d, Some(&T::Bool), members)?;
                     let g = select(h, id, guard);

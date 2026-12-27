@@ -1,6 +1,7 @@
 //! Model members are memoised zero-argument routines in the activation.
 //! Ordinary functions only see the arguments explicitly passed to them.
 pub(crate) mod activation;
+pub(super) mod composition;
 pub(crate) mod creation;
 
 use super::{
@@ -81,14 +82,22 @@ fn ordered<'a>(n: Node<'a>, dynamic: bool) -> Checked<Vec<(&'a str, Definition<'
 
     for d in n.parts() {
         match d.kind() {
-            K::Input | K::Observation | K::ParameterPort | K::Sample | K::Premise | K::Definition | K::Constant => {
+            K::Instance
+            | K::Input
+            | K::Observation
+            | K::ParameterPort
+            | K::Sample
+            | K::Premise
+            | K::Definition
+            | K::Constant => {
                 defs.insert(name(d)?, Definition { decl: d, value: d });
             }
             K::Output => outputs.push(d),
             K::Trigger | K::Driver | K::State if dynamic => {
                 defs.insert(name(d)?, Definition { decl: d, value: d });
             }
-            K::Instance | K::Driver | K::State => return Err(issue(d, E::Unsupported)),
+            K::Driver | K::State => return Err(issue(d, E::Unsupported)),
+            K::Next if !dynamic && n.kind() == K::Model => return Err(issue(d, E::Unsupported)),
             _ => {}
         }
     }
@@ -275,7 +284,7 @@ fn bind_inner<'a>(index: &'a Index, id: Symbol, n: Node<'a>, mut target: Target<
     };
 
     let mut dynamic = match &mut target {
-        Target::Dynamic(b) => Some(b),
+        Target::Dynamic(b) => Some(&mut **b),
         Target::Pure(_) | Target::Creation(_) => None,
     };
 
@@ -292,22 +301,32 @@ fn bind_inner<'a>(index: &'a Index, id: Symbol, n: Node<'a>, mut target: Target<
     let guards: Vec<_> = n.parts().filter(|x| x.kind() == K::Guard).collect();
     let scope = scope(n, id);
 
-    let extra = order
+    let composed = order.iter().any(|(_, d)| d.decl.kind() == K::Instance)
+        || dynamic.is_some() && n.descendants().any(|d| d.kind() == K::Instance);
+
+    let defaults = order
         .iter()
         .filter(|(_, d)| d.decl.kind() == K::ParameterPort && initial(d.decl))
         .count();
 
-    let mut world = World::new(
-        index,
+    let first = if composed {
+        composition::EXTERNAL
+    } else {
         demands
             + order.len()
             + guards.len()
             + 2
-            + extra
+            + defaults
             + dynamic
                 .as_ref()
-                .map_or(0, |_| activation::Binding::extra_entries(index, &scope.symbol.module, n)),
-    );
+                .map_or(0, |_| activation::Binding::extra_entries(index, &scope.symbol.module, n))
+    };
+
+    let mut world = World::new(index, first);
+
+    if let Some(binding) = &mut dynamic {
+        world.composition.replacements = std::mem::take(&mut binding.replacements);
+    }
 
     let keys = initializers(&mut world, &scope, &order, &mut ir, &mut members)?;
 
@@ -319,6 +338,13 @@ fn bind_inner<'a>(index: &'a Index, id: Symbol, n: Node<'a>, mut target: Target<
         }
 
         let decl = d.decl;
+
+        if decl.kind() == K::Instance {
+            composition::install(&mut world, &scope, &mut members, &mut ir, decl, "", dynamic.as_deref_mut())?;
+
+            continue;
+        }
+
         let entry = ir.entries.len();
         let mut b = Builder::definition(&mut world, &scope, &members, key);
 
@@ -468,12 +494,21 @@ fn bind_inner<'a>(index: &'a Index, id: Symbol, n: Node<'a>, mut target: Target<
         d.defaults = keys.iter().enumerate().map(|(i, k)| (k.to_string(), i)).collect();
     }
 
+    if !world.composition.replacements.is_empty() {
+        return Err(issue(n, E::Unknown));
+    }
+
+    if composed {
+        composition::link(&mut world, &mut ir);
+    }
+
+    data.instances = std::mem::take(&mut world.composition.instances);
     data.routines = finish_world(world, ir)?;
 
     if let Target::Dynamic(binding) = target {
         binding.defaults = keys.into_iter().enumerate().map(|(i, k)| (k.to_owned(), i)).collect();
     } else if let Target::Pure(evaluate) = target
-        && extra > 0
+        && defaults > 0
     {
         let defaults: Vec<_> = keys
             .into_iter()

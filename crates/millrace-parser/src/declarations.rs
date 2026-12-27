@@ -213,6 +213,10 @@ impl Parser<'_> {
             TokenKind::Every if parent == K::Mechanism => K::Periodic,
             TokenKind::On if parent == K::Mechanism => K::Trigger,
             TokenKind::AtKeyword if parent == K::Mechanism => K::Schedule,
+            TokenKind::Next if parent == K::Model => {
+                self.effect();
+                return;
+            }
             TokenKind::Check | TokenKind::Transfer | TokenKind::Next if parent == K::Mechanism => {
                 self.effect();
                 return;
@@ -221,6 +225,7 @@ impl Parser<'_> {
             TokenKind::Bind if !model && !actor => K::Binding,
             TokenKind::Domain if study => K::Domain,
             TokenKind::Intervene if study => K::Intervention,
+            TokenKind::Substitute if parent == K::Experiment => K::Substitution,
             TokenKind::Given if study => K::Given,
             TokenKind::Expect if study => K::Expect,
             TokenKind::Candidate if study => K::Candidate,
@@ -333,7 +338,9 @@ impl Parser<'_> {
                     return;
                 }
 
-                if kind == K::Driver {
+                if kind == K::Driver
+                    || kind == K::Instance && (model || parent == K::Effects) && self.at(TokenKind::LeftParen)
+                {
                     self.arguments()
                 }
             }
@@ -395,6 +402,12 @@ impl Parser<'_> {
 
                     self.range()
                 }
+            }
+            K::Substitution => {
+                self.path();
+                self.expect(TokenKind::Assign);
+
+                self.path()
             }
             K::Intervention => {
                 self.path();
@@ -491,7 +504,7 @@ impl Parser<'_> {
 
                     self.end()
                 }
-                TokenKind::Def | TokenKind::Sample => self.item(K::Effects),
+                TokenKind::Def | TokenKind::Sample | TokenKind::Model => self.item(K::Effects),
                 TokenKind::Send => {
                     self.start(K::Send);
                     self.bump();
@@ -520,6 +533,12 @@ impl Parser<'_> {
                 self.bump();
 
                 self.path()
+            }
+            TokenKind::Advance => {
+                self.start(K::Advance);
+                self.bump();
+
+                self.id()
             }
             TokenKind::Next => {
                 self.start(K::Next);

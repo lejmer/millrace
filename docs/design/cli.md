@@ -82,8 +82,11 @@ describe the source. They do not measure executed paths or generic
 instantiations. Pass several files positionally to check them together.
 
 The CLI follows module imports in sibling files. For example, `using ledger;`
-and `using ledger.Firm;` can resolve through `ledger.mr`. Use `--lib FILE`
-for additional dependencies outside that layout.
+and `using ledger.Firm;` can resolve through `ledger.mr`. Dotted imports
+also probe matching subdirectories. For example, `using behaviour.activity;`
+can load `behaviour/activity.mr`. When a file declares a matching dotted
+module, imports start above those module directories. Explicit `--lib FILE`
+arguments remain available for dependencies outside that layout.
 `run` shows the bindings available to the model. A binding can be present
 even when evaluation skips its branch. `inspect` shows declared types
 and defaults without evaluating outputs. In verbose scalar graphs,

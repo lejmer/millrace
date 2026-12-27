@@ -217,3 +217,6 @@ fn malformed_terms_are_diagnostics_before_execution() {
         assert!(String::from_utf8_lossy(&result.stderr).contains("MR-"), "{to}: {result:?}");
     }
 }
+
+#[path = "deployment/composition.rs"]
+mod composition;

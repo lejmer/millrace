@@ -45,8 +45,18 @@ pub struct Premise {
     pub rationale: Option<String>,
 }
 
+/// One lexical use per compiled template. Population lanes share this table.
+#[derive(Debug)]
+pub struct ModelUse {
+    pub site: SourceSpan,
+    pub definition: millrace_symbols::Symbol,
+    pub local: bool,
+    pub outputs: Map<String, usize>,
+}
+
 #[derive(Debug, Default)]
 pub struct Computation {
+    pub instances: Map<String, ModelUse>,
     pub constants: Vec<usize>,
     pub routines: millrace_expression_ir::routine::Routines,
     pub entries: Map<RootId, usize>,

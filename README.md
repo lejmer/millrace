@@ -11,7 +11,11 @@ you define how a system evolves and run coupled experiments.
 [Run a year in Sundvik](examples/sundvik/README.md) with 10,000 residents,
 two lenders and a continuous equity market. The CLI loads the imported modules
 and runs the source calendar directly. Compare payroll credit policies
-and test a spending forecast against separate simulated years.
+and test a spending forecast against separate simulated years. Try the
+[household decision](examples/sundvik/behaviour/consumption.mr) independently,
+then swap that model for one population with `RentBuffer`. See
+[adaptive expectations](examples/dynamics/expectations.mr) for a model
+whose state advances on a survey clock.
 
 [Run a ten-year economy or a trading day with 100,000 clients](examples/README.md#run-the-integrated-economies)
 and [compare the policy experiments](docs/benchmarks/sustained.md).

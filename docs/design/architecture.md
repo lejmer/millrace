@@ -1073,6 +1073,25 @@ once through the population layout. Desk and workshop indices remain
 stable. Only managed order commands select the issuing member's mandate
 at dispatch. No per-household copy of a credit agreement is implied.
 
+#### Composing economic models
+
+The binder orders instances with other dependencies and resolves their
+private scopes against the symbol index. Model IR records the selected
+definition, use site, lifetime and output entries for each path. The
+routine graph shares direct typed inputs where no boundary check is
+required. Instance outputs use the enclosing activation's memo table.
+Child states occupy ordinary state columns. A handler's advance selects
+ordinary guarded transition proposals and adds no scheduler or VM opcode.
+
+The frontend specializes a role by mechanism identity and the ordered map
+of selected child definitions. Share its compiled plan across matching
+installations and lanes. Include the choice in the checkpoint identity.
+A replacement cannot modify the common declaration. Bound expansion to
+32 nested instances along a path and 65,536 uses per activation template.
+The binder checks its routine budget before descending. Backend limits
+still apply. Exact flat arithmetic selections keep their existing symbolic
+graph. Composed models currently use the procedure path for evaluation.
+
 #### Simulation experiments
 
 The parser retains the distinct written forms of records and interventions.

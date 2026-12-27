@@ -91,7 +91,9 @@ contracts      = { obligation | guarded } ;
 obligation     = ( [ "static" ] "requires" | "ensures" ) "(" expressions ")" ;
 guarded        = "when" "(" expression ")" "{" obligation { obligation } "}" ;
 
-model          = "model" identifier contracts "{" { member } "}" ;
+model          = "model" identifier contracts
+                 "{" { member | "next" identifier "=" expression ";" } "}"
+               ;
 
 member         = port
                | definition
@@ -111,7 +113,7 @@ port           = "in" identifier ":" type ";"
 
 definition     = "def" identifier [ ":" type ] "=" expression ";" ;
 output         = "out" identifier ":" type contracts [ "=" expression ] ";" ;
-instance       = "model" identifier ":" path ";" ;
+instance       = "model" identifier ":" template ";" ;
 
 premise        = { metadata } [ category ]
                  "premise" identifier "=" expression ";"
@@ -212,7 +214,7 @@ scenario       = "scenario" identifier contracts
                ;
 
 background     = import
-               | instance
+               | "model" identifier ":" path ";"
                | binding
                | premise
                | definition
@@ -229,6 +231,7 @@ study          = ( "query" | "hyp" ) identifier contracts
 expt-item      = study-item
                | "record" path "=" expression ";"
                | "intervene" path "=" expression ";"
+               | "substitute" path "=" path ";"
                ;
 
 study-item     = background
@@ -283,6 +286,8 @@ mechanism-item = member
 body           = "{" action { action } "}" ;
 
 action         = definition
+               | instance
+               | "advance" identifier ";"
                | "sample" identifier ":" type "=" path arguments coupling ";"
                | effect
                | "send" identifier "=" expression ";"

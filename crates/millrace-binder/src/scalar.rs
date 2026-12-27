@@ -81,7 +81,9 @@ pub fn bind_model<'a>(
         return Err(issue(n, E::TypeMismatch));
     }
 
-    if crate::routine::model::requires_routines(index, &id, n) {
+    // Nested models share the enclosing memoized routine graph. The compact
+    // arithmetic representation handles flat selections only.
+    if n.child(K::Instance).is_some() || crate::routine::model::requires_routines(index, &id, n) {
         return crate::routine::model::bind(index, id, n, evaluate);
     }
 
@@ -144,7 +146,7 @@ pub fn bind_model<'a>(
                     b.defs.insert(key, d);
                 }
             }
-            K::Instance | K::Driver | K::State => return Err(issue(d, E::Unsupported)),
+            K::Driver | K::State | K::Next => return Err(issue(d, E::Unsupported)),
             _ => {}
         }
     }

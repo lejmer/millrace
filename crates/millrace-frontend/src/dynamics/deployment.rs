@@ -117,6 +117,16 @@ fn bind(index: &Index, root: Node<'_>) -> Checked<Deployment> {
         .map(|policy| {
             let mut changes = Map::new();
 
+            for (target, value) in policy.substitutions {
+                if target.split('.').count() < 3 {
+                    return Err(error(value, E::InvalidCall));
+                }
+
+                let replacement = deployment::reference(value);
+
+                changes.insert(format!("/economy/substitutions/{target}"), replacement.into());
+            }
+
             for (path, v) in policy.bindings {
                 let (pointer, scale) = scope.paths.get(&path).ok_or_else(|| error(v.0, E::Unknown))?;
 

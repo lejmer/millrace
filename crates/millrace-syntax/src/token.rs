@@ -106,6 +106,8 @@ pub enum TokenKind {
     Check,
     Transfer,
     Next,
+    Advance,
+    Substitute,
     Initial,
     Institutional,
     Behavioural,

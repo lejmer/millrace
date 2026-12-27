@@ -134,7 +134,53 @@ pub enum EntryPoint {
 }
 
 pub(crate) fn dynamic_part(part: SyntaxNode<'_>) -> bool {
-    matches!(part.kind(), K::State | K::Driver) || part.kind() == K::Observation && part.child(K::Path).is_some()
+    matches!(part.kind(), K::State | K::Driver | K::Next)
+        || part.kind() == K::Observation && part.child(K::Path).is_some()
+}
+
+/// A transparent wrapper can inherit a child's state without declaring
+/// any storage itself. Cycles are diagnosed by the binder.
+pub(crate) fn needs_activation<'a>(index: &'a millrace_binder::Index, module: &'a str, node: SyntaxNode<'a>) -> bool {
+    if node.parts().any(dynamic_part) {
+        return true;
+    }
+
+    if node.child(K::Instance).is_none() {
+        return false;
+    }
+
+    let mut pending = vec![(module, node)];
+    let mut seen = std::collections::BTreeSet::new();
+
+    while let Some((owner, n)) = pending.pop() {
+        for child in n.parts().filter(|d| d.kind() == K::Instance) {
+            let Some(path) = child.child(K::Path) else {
+                continue;
+            };
+
+            let key: String = path.significant().map(|t| t.text()).collect();
+
+            let Some(symbol) = index.resolve(owner, &key) else {
+                continue;
+            };
+
+            if !seen.insert(symbol.clone()) {
+                continue;
+            }
+
+            if let Some(target) = index.node(&symbol) {
+                if target.parts().any(dynamic_part) {
+                    return true;
+                }
+
+                if let Some(m) = index.module_for(target.span().source().file) {
+                    pending.push((m, target));
+                }
+            }
+        }
+    }
+
+    false
 }
 
 pub fn entry_point(node: SyntaxNode<'_>) -> Option<EntryPoint> {
@@ -146,8 +192,7 @@ pub fn entry_point(node: SyntaxNode<'_>) -> Option<EntryPoint> {
         K::Scenario | K::Actor | K::Mechanism | K::Population => EntryPoint::Simulation,
         K::Model => {
             if node.parts().any(|part| {
-                dynamic_part(part)
-                    || matches!(part.kind(), K::Instance | K::Trigger | K::Sample | K::Process | K::EventOutput)
+                dynamic_part(part) || matches!(part.kind(), K::Trigger | K::Sample | K::Process | K::EventOutput)
             }) {
                 EntryPoint::Simulation
             } else {
@@ -155,7 +200,7 @@ pub fn entry_point(node: SyntaxNode<'_>) -> Option<EntryPoint> {
             }
         }
         K::Experiment if millrace_binder::deployment::form(node).is_some() => {
-            if node.child(K::Intervention).is_some() {
+            if node.child(K::Intervention).is_some() || node.child(K::Substitution).is_some() {
                 EntryPoint::Policy
             } else {
                 EntryPoint::Deployment

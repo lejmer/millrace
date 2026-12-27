@@ -5,8 +5,8 @@
 ## M1. Model interfaces
 
 A `model` declares a type of economic instance. A `mechanism` also admits
-triggers and effects. Each `model x: Q;` instantiates one model or
-mechanism type Q under a fresh identity x. Recursively instantiate its
+triggers and effects. A nested `model x: Q;` instantiates a model type Q
+under a fresh identity x. Recursively instantiate its
 children. State, observations, premise uses and drivers belong to the
 instance. Sharing a type shares none of these. An activation is a demand
 for a selection of named results or a delivery to a mechanism.
@@ -16,7 +16,7 @@ for a selection of named results or a delivery to a mechanism.
 | `in x: T;` | A required supplied value of T for this activation. |
 | `param x: T;` | A configuration value fixed for this instance within a run. An optional constant default fills an otherwise unsupplied slot. |
 | `obs x: T;` | Information actually available to this participant at the read instant. Require a permitted binding or delivery. |
-| `state x: T = e;` | Owned persistent value initialized once per instance. Only the owning mechanism can propose a replacement. |
+| `state x: T = e;` | Owned persistent value initialized once per instance. Only the owner can declare its replacement equation. |
 | `def x = e;` | An immutable directed definition. Infer the expression type or check the annotated type. |
 | `out x: T = e;` | A distinct published result use. Check e against T and attach the output's own obligations. |
 | `out x: T;` | Expose the local `def x` of exactly T. This pair shares a spelling but retains distinct definition and output IDs. Reject a missing definition, another provider or a second exposure. |
@@ -39,6 +39,58 @@ acyclic initial values of the same owner. Evaluate them after binding and
 before the first instant. No activation, draw, delivery or transition
 can run inside an initializer. A model without transition effects retains
 its initialized state across activations.
+
+### Nested models and clocks
+
+A model or mechanism can declare `model x: Q(a = e, b = f);`. The same
+declaration is available in a handler body. Resolve Q as a visible model
+in the declaring module. Resolve argument expressions at the instance site
+and all internal names, types and defaults in Q's lexical environment.
+Supply each required `in`, unsourced `obs` and non-defaulted `param` once
+by name. Omit the parentheses for an empty argument list. Reject unknown
+arguments, duplicate names, positional arguments and incompatible types.
+A child cannot acquire an observation subscription or a resource grant.
+Pass available information through the parent's permitted reads. Scenario
+and study instances retain the separate binding form under [R1](studies.md).
+
+Bind inputs as live expressions over the enclosing activation. A parameter
+argument may use fixed parameters and constants. It cannot depend on a
+sample, state, changing input or another instance's output. Only named
+outputs cross the instance boundary. A child cannot capture an unbound
+parent name. Select a child output with `x.y`. To expose it beyond that
+scope declare an output in the enclosing model. Resolve definitions and
+instances together, irrespective of source order. Reject recursive
+containment and cycles of same-snapshot bindings, including self-bindings.
+
+Each instance has a distinct path, even when two uses share a type. Within
+one role all addressable model paths must be unique, including local uses
+in distinct handlers. Each population member has its own persistent values.
+A handler-local instance and its descendants exist only for that activation.
+They may bind payloads, local definitions and samples to inputs. Reject
+state, drivers and transitions anywhere in that local subtree.
+
+Demand only the outputs needed by the activation and their dependencies.
+Repeated reads in the same activation share the result. Enforce [F4](functions.md)
+at the model boundary and on each selected output. An unused output's
+contract does not force its evaluation. Reading an output cannot advance
+a clock, resample an innovation or commit a change.
+
+A persistent model may declare `next x = e;` for its own state x. At most
+one equation may target each state. A handler's `advance child;` selects
+all such equations in the named direct instance and its persistent
+descendants. The enclosing mechanism supplies the clock through the
+handler. The equations use the committed snapshot, including the old
+values of all child states. Validate each proposal at its state type.
+The equations and ordinary handler effects participate in the same M6
+transaction. An omitted or inactive advance retains the old values.
+A state without an equation retains its value. Reject a local, unknown or
+transition-free target, duplicate advances in one body and conflicting
+writes at commit. A model's own contracts concern the simultaneous
+relationships on the selected snapshot. Mechanism postconditions apply
+to the proposed post-state.
+
+See [two forecasts sharing a clock](../../examples/dynamics/expectations.mr)
+and [a decision local to checkout](../../examples/sundvik/households.mr).
 
 ## M2. Composition and information
 
@@ -289,7 +341,7 @@ ungrouped effects. Scheduled activations keep their separate scope.
   Capture contract guards on entry. Check postconditions against the
   proposed post-state and the original payload. A failed obligation
   aborts the entire batch.
-- A body declares local `def` values, samples and proposals. Require at least one
+- A body declares local `def` values, model instances, samples and proposals. Require at least one
   effect, directly or inside a guarded body. Resolve definitions together
   regardless of order. Reject cycles, duplicate bindings and shadowing of
   visible members and endpoints. Local definitions stay inside the

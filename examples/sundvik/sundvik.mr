@@ -6,6 +6,7 @@ using households;
 using banking;
 using businesses;
 using trading;
+using behaviour.consumption;
 
 actor Resident
 {
@@ -387,4 +388,12 @@ expt PayrollBridge
     using Annual;
 
     intervene northLine.ceiling = 65_000_000;
+}
+
+// Hold credit terms fixed and change only how operators choose their basket.
+expt RentBuffer
+{
+    using Annual;
+
+    substitute operators.home.consumption = PrecautionaryConsumption;
 }
