@@ -1217,6 +1217,33 @@ consumer or dependency constraint before splitting another crate.
 | --- | --- |
 | `millrace-codegen` | Code generation work demonstrated to be common to backends |
 
+#### Empirical data and hybrid modelling
+
+[M10.6](empirical-data.md) plans the following boundaries. Add each
+component with its first working consumer and extend the workspace
+dependency tests. Evaluate reuse of the typed result batches before
+committing to a physical representation.
+
+| Proposed owner | Responsibility |
+| --- | --- |
+| `millrace-data` | Shared snapshot identities, schema mappings, typed column views, eligibility indexes and batch access contracts where independent consumers need them. |
+| `millrace-import` | Prepare authorised snapshots, validate mapped batches and plan bounded reads against provider capabilities. |
+| `millrace-import-parquet`, `millrace-import-csv` | Decode physical formats and implement the reader contract. Keep these dependencies outside the compiler, runtime and kernels. |
+
+Symbols retain language types. Model IR records dataset declarations,
+study bindings and stable references to query expressions and assumptions.
+Validation selects permitted reads. Execution lowering produces typed
+operations over prepared sources. The runtime owns decision time, cursors,
+pending observations, random draws, rollback and committed advances.
+Keep provider I/O outside numerical kernels. Share immutable data across
+paths without sharing a participant's authority or a run's mutable cursor.
+
+Extend the existing numerical, experiment, study and result owners for
+fitting, sample selection, validation and evidence. Keep one point-in-time
+selection rule across research and simulation. The CLI and host assemble
+adapters and expose authorised results. Arrow is a candidate representation
+for measured evaluation behind the reader contract.
+
 ### Edition 1 types and linear algebra
 
 Symbols own nominal declarations, generic parameters, canonical unit maps,

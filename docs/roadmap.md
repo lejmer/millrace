@@ -4,7 +4,10 @@
 [Language design](design/syntax.md) · [Framework axioms](design/axioms.md) ·
 [Performance](design/performance.md)
 
-**Next work — [UX1.9 participant validation](reviews/ux19.md#participant-follow-up).**
+**Next implementation — [M10.6 empirical data and hybrid modelling](#m106-empirical-data-and-hybrid-modelling).**
+[UX1.9 participant validation](reviews/ux19.md#participant-follow-up) remains
+open and can proceed alongside M10.6.
+
 M1–M10.5 have exit demonstrations. The [sustained simulation review](reviews/m105.md)
 records the independent checks and the six fixes. The [whole-system review](reviews/pre-m11.md)
 checks the combined architecture and records the remaining release gates.
@@ -293,7 +296,47 @@ interfaces of other commands until their respective reviews.
 | UX1.8 | [Editor and CLI workflows complete](design/host.md#study-editor). | Follow a question from authoring to execution, explanation and comparison in both clients with the same authority and evidence. |
 | UX1.9 | [Six review fixes verified](reviews/ux19.md#follow-up-verification). Repeat the tasks with participants. | Record confusion, time to answers and mistakes on funding, market and economy cases. Check accessibility, localisation, versioned scripts, permissions, replay and bounded rendering under slow consumers. |
 
+## M10.6. Empirical data and hybrid modelling
+
+**Planned before the Edition 1 freeze.** [Detailed plan and acceptance
+cases](design/empirical-data.md) · [Research controls](design/research.md) ·
+[Process contract](design/dynamics.md#processes-and-stochastic-contract)
+
+**Exit demonstration.** A researcher starts from historical quotes, an
+option chain, a rate curve and corporate actions. From written Millrace
+they estimate a historical model, calibrate a pricing model, simulate
+conditional paths, price held-out contracts and test a separate forecast.
+They can replace one observed input with a simulated one while the other
+inputs keep their own clocks. A second researcher can reproduce a finding
+and a counterexample offline from pinned inputs and explain each read.
+
+Keep the [existing output formats](design/datasets.md) and M8 examples as
+controls. Data sources bind in studies. Models consume typed information
+without file paths or reader calls. The following steps are in delivery
+order. Each row may span several PRs. Apply the [delivery rules](#how-to-ship-a-step)
+and the [cost checks](design/empirical-data.md#cost-and-replay) throughout.
+
+| Step | Deliverable | Acceptance |
+| --- | --- | --- |
+| M10.6a | [Language and reference cases](design/empirical-data.md#language-and-reference-cases). Specify dataset schemas, bindings, temporal queries and the estimation, calibration, simulation and validation workflow. | Check draft grammar, IR mappings, worked answers and negative programs before adopting syntax. Pin numerical and resource budgets. |
+| M10.6b | Typed, immutable input snapshots and shared binding through the compiler, Rust API and written language. | Run a one-asset study from memory. Trace the selected row to the model port. Reject incompatible currency, entity, schema and access. |
+| M10.6c | [Parquet and CSV readers](design/empirical-data.md#readers-and-query-plans), provider interface and bounded physical plans. | Match the memory control and an independent reader. Demonstrate projection, pruning, streaming, round trips and safe failure on malformed files. |
+| M10.6d | [Point-in-time access](design/empirical-data.md#what-a-model-can-know). Snapshots, event streams, as-of lookups, windows, cross-sections and panels. | Reproduce M8 vintage joins. Pass publication, revision, tie, staleness and missing-data controls. Future-only edits leave earlier decisions unchanged. |
+| M10.6e | [Hybrid execution](design/empirical-data.md#hybrid-execution). Observed, simulated and derived inputs with independent bindings, clocks and restart state. | Run historical, mixed and simulated continuations. Replace a single source, resume across the boundary and reproduce the first divergence. |
+| M10.6f | [Research samples](design/empirical-data.md#research-samples). Point-in-time transformations and separate estimation, calibration, validation and final test selections. | Reproduce sample membership, exclusions and vintages. Detect leakage through transforms, revised data, overlapping labels and model selection. |
+| M10.6g | [Estimation](design/empirical-data.md#estimation). Fit historical dynamics, quantify uncertainty and bind reusable fitted parameters. | Recover known parameters under a declared sampling design. Cross-check an independent fit. Diagnose weak identification, bad domains and incomplete fits. |
+| M10.6h | [Calibration](design/empirical-data.md#calibration). Fit constrained multi-parameter pricing models under explicit measures. | Reprice an independently constructed surface. Compare residuals and sensitivities. Expose ambiguous and failed fits and reject accidental measure mixing. |
+| M10.6i | [Simulation and validation](design/empirical-data.md#simulation-and-validation). Conditional paths, uncertainty propagation, paired alternatives, out-of-sample evaluation and falsification. | Compare analytic and independent controls, including a jump law. Distinguish pricing error from forecast error. Reproduce a negative finding. |
+| M10.6j | [Toolchain and exchange](design/empirical-data.md#toolchain-and-exchange). Author, inspect, explain, export, package and replay the same study across clients. | Trace a price back to its permitted observations and fit. Test redaction, cancellation, offline resolution and a changed dependency. |
+| M10.6k | [Asset-pricing reference project](design/empirical-data.md#reference-project). Publish the modular example, reproducible inputs, tutorial and evidence. | Run the entire workflow from source without external modelling glue. Repeat it with another input format and a simulated source. Verify the alternative and counterexample. |
+| M10.6l | [Qualification and architectural review](design/empirical-data.md#qualification-and-review). Evaluate correctness, cost, failure and ownership across the integrated system. | Reconstruct the study independently, check resource bounds and review against A01–A14, AR01–AR09 and P01–P09. Fix and retest every finding before closure. |
+
 ## M11. Integrated release
+
+Before freezing interfaces, review Edition 1 readiness against the
+specification and real research projects. Include M10.6 evidence for
+expressiveness, scientific correctness, architecture, cost and usability.
+Resolve the remaining feature decisions and repeat participant tasks.
 
 **Exit demonstration.** Reproduce the complete research workflow on a clean
 installation using only the published distribution, examples and supported
@@ -301,9 +344,9 @@ interfaces. This milestone verifies integration across the preceding work.
 
 | Step | Deliverable | Acceptance |
 | --- | --- | --- |
-| M11.1 | Freeze a documented language and library version, package and extension manifests, compatibility policy, supported targets, wire and checkpoint versions. Resolve versioned external operations at preparation with signatures, authority and analytical capabilities. | Install from scratch. Rebuild a pinned study offline with its declared dependencies. Migrate a supported earlier artifact and explicitly reject an incompatible dependency, checkpoint, protocol version or replay environment. |
+| M11.1 | Freeze a documented language and library version, package and extension manifests, compatibility policy, supported targets, wire and checkpoint versions. Resolve versioned external operations at preparation with signatures, authority and analytical capabilities. | Install from scratch. Rebuild a pinned study offline with its declared dependencies, data snapshots and provider versions. Migrate a supported earlier artifact and explicitly reject an incompatible dependency, checkpoint, protocol version or replay environment. |
 | M11.2 | Reliability, resource limits and conformance suite. Combine generated valid and invalid programs, differential execution, parser and decoder fuzzing, long runs, fault injection, cancellation and repeated restore. | No partial publication, silent loss of audit records or unauthorised disclosure. Explain the first divergence. Account for retained memory after teardown. Publish repeatable test commands and unresolved platform gaps. |
-| M11.3 | Package the CLI, runtime, libraries, host, editor and visual client. Publish the reference, tutorials, migration instructions, benchmark suite and reproducible research bundles. | A second environment reconstructs the fund and interconnected economy from source, runs the stochastic intervention, resumes a checkpoint and verifies the claim and counterexample. Compare economic results, visibility and cost to declared acceptance limits. |
+| M11.3 | Package the CLI, runtime, libraries, host, editor and visual client. Publish the reference, tutorials, migration instructions, benchmark suite and reproducible research bundles. | A second environment reconstructs the fund, interconnected economy and M10.6 pricing study from source, runs the stochastic intervention, resumes a checkpoint and verifies the claim and counterexample. Compare economic results, visibility and cost to declared acceptance limits. |
 
 ## Coverage and regression controls
 
@@ -315,11 +358,12 @@ index identifies where to verify each cross-cutting requirement.
 | --- | --- | --- |
 | A01–A03 composition, dependencies, emergence | M4.3, M5.1, M6.2, M7.1–M7.3 | [Graph checks](design/graph.md#7-minimum-conformance-checks), port identities and price provenance |
 | A04 accounting | M5.1–M5.2, M6, M7.4 | Balanced postings, rollback and claim migration |
-| A05–A07 stochasticity, information, time | M5, M8.1, M9.4 | [Execution cases](design/execution.md#9-minimum-conformance-checks), driver histories, availability and priority |
+| A05–A07 stochasticity, information, time | M5, M8.1, M9.4, M10.6d–f | [Execution cases](design/execution.md#9-minimum-conformance-checks), driver histories, availability and priority |
 | A08 dimensions | M4.4–M4.6, M6.4 | [Numerical contracts](design/expressions.md#numerical-semantics), invalid unit combinations and rounding |
 | A09–A10 assumptions and interventions | M4.7–M4.9, M8 | [Assumption tests](design/assumptions.md#7-minimum-conformance-checks), candidate sets and intervention histories |
 | A11 resolution | M7.4, M9.2–M9.4 | Migration inventories and response comparisons |
 | A12–A13 replay and evidence | M4.9, M5.6, M8.4, M9–M11 | [Restore](design/restore.md), [results](design/results.md), first divergence and authorised views |
-| A14 falsifiability | M8.5–M8.7, M11.3 | Study manifest, counterexamples, observable tests and holdouts |
+| A14 falsifiability | M8.5–M8.7, M10.6f–k, M11.3 | Study manifest, counterexamples, observable tests and holdouts |
+| Empirical data and hybrid models | M10.6a–l | [Input, fitting and replay checks](design/empirical-data.md), information sets, sample membership, numerical controls and memory bounds |
 | External clients and authoring | M4, M10–M11 | [Frontend checks](design/language.md#acceptance-checks), [client operations](design/axioms.md#interface-for-external-clients) and reconnect tests |
 | Compiler and runtime architecture | Every milestone | [AR09](design/architecture.md#ar09-acceptance-criteria), [storage costs](design/storage.md#acceptance), [P09](design/performance.md#p09-require-evidence-for-performance-sensitive-changes) and an architectural review |
