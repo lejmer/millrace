@@ -1,5 +1,6 @@
 mod paired;
 mod study;
+mod substitution;
 
 use super::{Command, Problem, Result, publish};
 use crate::{
@@ -46,7 +47,15 @@ pub(super) fn execute(w: &mut super::Workspace, cmd: Command, out: &mut impl Wri
             if let Some(path) = export {
                 publish(&path, |file| crate::presentation::line(file, &result)).map_err(Problem::file(&path))?;
             } else {
-                ui.render(&mut out, &result, |mut out| paired::write(&mut out, &ui, &result.comparison))?;
+                ui.render(&mut out, &result, |mut out| {
+                    paired::write(&mut out, &ui, &result.comparison)?;
+
+                    if let Some(a) = &result.audit {
+                        substitution::write(&mut out, &ui, a)?;
+                    }
+
+                    Ok(())
+                })?;
             }
 
             Ok(())

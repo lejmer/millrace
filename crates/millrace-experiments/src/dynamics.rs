@@ -35,10 +35,6 @@ pub(crate) struct Moments {
 }
 
 impl Moments {
-    pub(crate) fn mean(self) -> f64 {
-        self.mean
-    }
-
     pub(crate) fn push(&mut self, n: f64, x: f64) -> Result<(), Failure> {
         let delta = x - self.mean;
 

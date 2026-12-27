@@ -316,6 +316,12 @@ pub struct Pairing {
     /// Override the first replicate of both arms.
     #[arg(long, requires = "against")]
     pub first_replicate: Option<u64>,
+    /// Replace one role in both arms and compare its policy response.
+    #[arg(long, requires = "against", value_name = "ROLE=MODEL")]
+    pub substitute: Option<String>,
+    /// Baseline (absolute or percent) and response (absolute) limits. Repeat per metric.
+    #[arg(long, requires = "substitute", value_name = "METRIC=BASE,RESPONSE")]
+    pub tolerance: Vec<String>,
     /// Show committed decision differences on the first pair and their sending routes.
     #[arg(long, requires = "against")]
     pub explain: bool,

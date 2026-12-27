@@ -2,6 +2,7 @@
 //! parameters or services, never the measuring instrument or random addresses.
 pub mod explain;
 mod runner;
+pub mod substitution;
 
 use crate::{
     Workspace,
@@ -279,6 +280,10 @@ impl<'a> Experiment<'a> {
     }
 
     pub fn next_pair(&mut self) -> Result<(), Issue> {
+        self.step().map(drop)
+    }
+
+    fn step(&mut self) -> Result<[runner::PathResult; 2], Issue> {
         let rep = &mut self.report;
         let mut r = rep.realisation;
 
@@ -308,7 +313,11 @@ impl<'a> Experiment<'a> {
 
         let mut next = self.paired.clone();
 
-        for ((stat, a), b) in next.iter_mut().zip(left.values).zip(right.values) {
+        for ((stat, a), b) in next
+            .iter_mut()
+            .zip(left.totals.values.iter().copied())
+            .zip(right.totals.values.iter().copied())
+        {
             if let (Some(a), Some(b)) = (a, b) {
                 stat.observe(a, b).map_err(error)?;
             }
@@ -317,7 +326,7 @@ impl<'a> Experiment<'a> {
         self.paired = next;
         rep.pairs += 1;
 
-        Ok(())
+        Ok([left, right])
     }
 
     pub fn finish(mut self) -> Comparison {

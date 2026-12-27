@@ -32,8 +32,10 @@ pub struct Effect {
 pub struct Paired {
     count: u64,
     unchanged: u64,
-    baseline: Moments,
-    alternative: Moments,
+    baseline: i128,
+    alternative: i128,
+    sum: i128,
+    origin: i128,
     delta: Moments,
 }
 
@@ -53,9 +55,21 @@ impl Paired {
 
         let n = next.count as f64;
 
-        next.baseline.push(n, baseline as f64)?;
-        next.alternative.push(n, alternative as f64)?;
-        next.delta.push(n, delta as f64)?;
+        next.baseline = next.baseline.checked_add(baseline).ok_or(Fault::Balance)?;
+        next.alternative = next.alternative.checked_add(alternative).ok_or(Fault::Balance)?;
+        next.sum = next.sum.checked_add(delta).ok_or(Fault::Balance)?;
+
+        // Translation does not change variance. Shift before conversion
+        // to retain unit differences around a very large common effect.
+        if self.count == 0 {
+            next.origin = delta;
+        }
+
+        let centered = delta
+            .checked_sub(next.origin)
+            .map_or_else(|| delta as f64 - next.origin as f64, |v| v as f64);
+
+        next.delta.push(n, centered)?;
         *self = next;
 
         Ok(())
@@ -70,9 +84,9 @@ impl Paired {
 
         Some(Effect {
             pairs: self.count,
-            baseline: self.baseline.mean(),
-            alternative: self.alternative.mean(),
-            difference: self.delta.mean(),
+            baseline: self.baseline as f64 / n,
+            alternative: self.alternative as f64 / n,
+            difference: self.sum as f64 / n,
             standard_error: (self.count > 1).then(|| self.delta.finish(n).standard_error),
             unchanged: self.unchanged,
         })
@@ -82,6 +96,25 @@ impl Paired {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exact_means_at_tolerance_boundaries_and_small_variance_on_large_changes() {
+        let mut sample = Paired::default();
+
+        for n in [0, 0, 1, -312] {
+            sample.observe(0, n).unwrap();
+        }
+
+        assert_eq!(sample.effect().unwrap().difference, -77.75);
+
+        let mut sample = Paired::default();
+
+        for n in [1i128 << 84, (1i128 << 84) + 2] {
+            sample.observe(0, n).unwrap();
+        }
+
+        assert_eq!(sample.effect().unwrap().standard_error, Some(1.));
+    }
 
     #[test]
     fn exact_contrast_then_paired_uncertainty() {
@@ -104,3 +137,5 @@ mod tests {
         assert_eq!(effect.standard_error, Some(1.));
     }
 }
+
+pub mod accuracy;
