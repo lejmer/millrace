@@ -210,3 +210,6 @@ ui-series = Periodserier
 ui-periods = Hela perioder
 ui-partial-ticks = Ej täckta tick
 ui-absent-reading = Saknas
+
+ui-comparing = Jämför
+ui-testing = Testar

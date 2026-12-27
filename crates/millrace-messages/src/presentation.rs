@@ -96,6 +96,8 @@ labels! {
     Running => UiRunning,
     Deriving => UiDeriving,
     Searching => UiSearching,
+    Comparing => UiComparing,
+    Testing => UiTesting,
     Saving => UiSaving,
     Restoring => UiRestoring,
     Finished => UiFinished,

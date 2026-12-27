@@ -210,3 +210,6 @@ ui-series = Period series
 ui-periods = Complete periods
 ui-partial-ticks = Uncovered ticks
 ui-absent-reading = Missing
+
+ui-comparing = Comparing
+ui-testing = Testing

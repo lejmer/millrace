@@ -10,7 +10,7 @@ composition. The [M7 review](reviews/m7.md) covers interconnected
 economies and resolution changes. The [M8 review](reviews/m8.md) covers
 discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. The [M10 review](reviews/m10.md) and [follow-up](#m10-review-follow-up) cover the simulation host and clients.
 
-**Next is [UX1.6](roadmap.md#ux1-toolchain-experience-and-output), research and comparison reports.**
+**Next is UX1.6b.**
 The UX1.5 evaluation prompted a [review of sustained simulation](reviews/sustained.md).
 Both M10.5 workloads pass. See the [architecture review and fixes](reviews/m105.md).
 Use the [coverage matrix](design/frontend-coverage.md) and
@@ -166,6 +166,8 @@ use [named service selections](design/economies/selection.md).
 **M10.5g complete.** [Six findings](reviews/m105.md#closure) led to stricter
 selection and interface checks, sparse staging, bounded scheduling,
 compact messages and automatic daily reconciliation.
+
+**UX1.6a complete.** [Comparison contract](design/cli.md#research-and-comparison-reports) and shared paired estimators.
 
 ### UX1.5 simulation reports
 
