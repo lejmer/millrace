@@ -78,6 +78,8 @@ impl PhaseLabel for Phase {
             Self::Running => Label::Running,
             Self::Deriving => Label::Deriving,
             Self::Searching => Label::Searching,
+            Self::Testing => Label::Testing,
+            Self::Comparing => Label::Comparing,
             Self::Restoring => Label::Restoring,
             Self::Saving => Label::Saving,
         }

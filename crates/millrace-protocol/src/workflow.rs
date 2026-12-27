@@ -16,6 +16,8 @@ pub enum Phase {
     Running,
     Deriving,
     Searching,
+    Testing,
+    Comparing,
     Restoring,
     Saving,
 }

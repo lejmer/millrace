@@ -28,14 +28,18 @@ pub struct Comparison {
     pub refinement_rms: f64,
 }
 
-#[derive(Default)]
-struct Moments {
+#[derive(Default, Clone, Copy)]
+pub(crate) struct Moments {
     mean: f64,
     squares: f64,
 }
 
 impl Moments {
-    fn push(&mut self, n: f64, x: f64) -> Result<(), Failure> {
+    pub(crate) fn mean(self) -> f64 {
+        self.mean
+    }
+
+    pub(crate) fn push(&mut self, n: f64, x: f64) -> Result<(), Failure> {
         let delta = x - self.mean;
 
         self.mean += delta / n;
@@ -48,7 +52,7 @@ impl Moments {
         Ok(())
     }
 
-    fn finish(self, n: f64) -> Estimate {
+    pub(crate) fn finish(self, n: f64) -> Estimate {
         Estimate {
             mean: self.mean,
             standard_error: (self.squares / (n - 1.0) / n).sqrt(),

@@ -404,3 +404,33 @@ This interface is for one command with local access to the supplied
 sources. Results can contain private paths, source, inputs and witnesses.
 Keep credentials and privileged sessions on the existing Host v1 channel.
 The host's authentication, replay and framing remain separate.
+
+## Research and comparison reports
+
+A completed command can report a refutation, disagreement or insufficient
+evidence. Reserve failure for a command that could not produce its report.
+Show the scope of each conclusion. Preserve full-precision values in machine
+results. Display signed effects as alternative minus baseline with neutral
+value colour. A negative change has no universal economic interpretation.
+Use the same progress, dividers, name handling and language selection as
+other commands. JSON is explicit with `--format json`. JSONL carries
+workflow events and results. Neither machine mode contains terminal styling.
+
+The [comparison API](../../crates/millrace-experiments/src/comparison.rs)
+distinguishes identical evidence, equivalence within declared tolerances,
+differences, incompatible questions and inconclusive evidence. Compare
+like units and scopes before reducing. For paired runs accumulate baseline,
+alternative and within-pair differences separately. Report the sample
+standard deviation of the differences divided by the square root of the
+pair count. A single path has no estimated standard error. Shared random
+addresses pair innovations, even when subsequent actions diverge.
+
+| Slice | Evidence |
+| --- | --- |
+| UX1.6a | Shared typed results, statistical semantics and workflow phases |
+| UX1.6b | Threshold discovery, model checks, empirical misses and uncertainty |
+| UX1.6c | Study revisions, evaluated cases, assumptions and exclusions |
+| UX1.6d | Paired simulation interventions and series comparisons |
+| UX1.6e | First decision difference and supported propagation evidence |
+| UX1.6f | Substitution tolerances and execution costs |
+| UX1.6g | Matched examples, failure cases and architecture review |

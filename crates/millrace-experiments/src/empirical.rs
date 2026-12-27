@@ -316,3 +316,27 @@ impl Dataset {
         })
     }
 }
+
+/// A failed exact prediction and a gain over the training baseline are
+/// independent claims. Dependent rows alone support no confidence bound.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Improvement {
+    Supported,
+    Insufficient,
+    DescriptiveOnly,
+}
+
+impl Score {
+    pub fn improvement(&self) -> Improvement {
+        match (self.radius, self.beats_null) {
+            (None, _) => Improvement::DescriptiveOnly,
+            (Some(_), true) => Improvement::Supported,
+            _ => Improvement::Insufficient,
+        }
+    }
+
+    pub fn first_miss(&self) -> Option<&Joined> {
+        self.holdout.iter().find(|r| r.observed != r.predicted)
+    }
+}

@@ -133,4 +133,4 @@ pub mod network;
 
 pub mod inference;
 
-pub use millrace_experiments::series;
+pub use millrace_experiments::{comparison, series};
