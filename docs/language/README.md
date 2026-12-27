@@ -3,7 +3,8 @@
 **Normative.** This edition defines the written language and the behaviour a
 conforming implementation must preserve. The [delivery plan](../roadmap.md)
 tracks implementation separately. A source file has extension `.mr`. A
-compilation selects an edition, a dependency manifest and a set of roots.
+compilation selects an edition, a dependency graph and a set of roots.
+The CLI can discover sibling modules from file imports or accept explicit libraries.
 The [fund program](examples/rebalancing.mr) imports [std.finance](../../stdlib/std/finance.mr).
 The [trader program](examples/samplers.mr) imports [std.random](../../stdlib/std/random.mr).
 The [diffusion example](examples/diffusion.mr) checks the units of a Brownian diffusion term.
@@ -22,6 +23,7 @@ revision supersede earlier drafts of Edition 1.
 | [Linear systems](solve.md) | `A \ B`, rank, singular systems, least squares, minimum norm and numerical acceptance |
 | [Functions and contracts](functions.md) | Calls, algorithms, predicates, premises, activation, proof, failure and innovation bindings |
 | [Models and time](models.md) | Ports, results, composition, state, events, drivers and commits |
+| [Simulation experiments](deployments.md) | Annual calendars, account grants, service bindings, measurements and policy arms |
 | [Studies and evidence](studies.md) | Scenarios, experiments, quantification, interventions, derivations, supports and hypotheses |
 | [Conformance cases and production index](conformance.md) | Required decisions, counterexamples and replay checks |
 

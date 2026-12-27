@@ -11,10 +11,9 @@ from typing import Final, Optional
 from ux19 import peak_mib
 
 # Keep the example runnable without installing a package.
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "examples/sundvik"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "examples/python/sundvik"))
 
-from schedule import DAY, DAYS
-from simulation import ROOT, completed_run, executable, simulation_command, write_job
+from simulation import DAY, DAYS, ROOT, completed_run, executable, simulation_command
 
 POLL_SECONDS: Final = 0.025
 TABLE_COUNT: Final = 21
@@ -44,9 +43,9 @@ def monitor(command: list[str | Path]) -> Optional[float]:
     return peak
 
 
-def measure(cli: Path, manifest: Path, days: int, destination: Path) -> Checksums:
+def measure(cli: Path, days: int, destination: Path) -> Checksums:
     through = days * DAY - 1
-    command = simulation_command(cli, manifest, destination, through=through)
+    command = simulation_command(cli, destination, through=through)
 
     start = time.perf_counter()
     peak = monitor(command)
@@ -83,14 +82,13 @@ def main() -> None:
 
     with tempfile.TemporaryDirectory(dir=target) as temp:
         directory = Path(temp)
-        manifest = write_job(directory)
 
         for days in (31, DAYS):
             print(f"{days} days, warmup first")
-            reference = measure(cli, manifest, days, directory / f"{days}-warmup")
+            reference = measure(cli, days, directory / f"{days}-warmup")
 
             for sample in range(3):
-                actual = measure(cli, manifest, days, directory / f"{days}-{sample}")
+                actual = measure(cli, days, directory / f"{days}-{sample}")
 
                 if actual != reference:
                     raise RuntimeError(f"Parquet replay mismatch for {days} days, sample {sample}")

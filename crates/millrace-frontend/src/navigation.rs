@@ -127,6 +127,8 @@ impl Workspace {
 pub enum EntryPoint {
     Standalone,
     Simulation,
+    Deployment,
+    Policy,
     Study,
     Value,
 }
@@ -150,6 +152,13 @@ pub fn entry_point(node: SyntaxNode<'_>) -> Option<EntryPoint> {
                 EntryPoint::Simulation
             } else {
                 EntryPoint::Standalone
+            }
+        }
+        K::Experiment if millrace_binder::deployment::form(node).is_some() => {
+            if node.child(K::Intervention).is_some() {
+                EntryPoint::Policy
+            } else {
+                EntryPoint::Deployment
             }
         }
         K::Query | K::Experiment | K::Hypothesis => EntryPoint::Study,

@@ -172,6 +172,7 @@ postfix        = primary
                ;
 
 primary        = identifier
+               | clock
                | "true"
                | "false"
                | integer
@@ -219,8 +220,15 @@ background     = import
 
 binding        = "bind" path "=" expression ";" ;
 
-study          = ( "expt" | "query" | "hyp" ) identifier contracts
+study          = ( "query" | "hyp" ) identifier contracts
                  "{" { study-item } "}"
+               | "expt" identifier contracts
+                 "{" { expt-item } "}"
+               ;
+
+expt-item      = study-item
+               | "record" path "=" expression ";"
+               | "intervene" path "=" expression ";"
                ;
 
 study-item     = background

@@ -15,9 +15,9 @@ both terms. The first also runs a separate paired study. The third
 generates and tests two forecasts. The last measures the release CLI.
 
 ```sh
-python -B examples/sundvik/run.py --csv --compare 8 -o target/sundvik-policy
-python -B examples/sundvik/run.py --csv --bridge -o target/sundvik-bridge
-python -B examples/sundvik/research.py --years 8
+python -B examples/python/sundvik/run.py --csv --compare 8 -o target/sundvik-policy
+python -B examples/python/sundvik/run.py --csv --bridge -o target/sundvik-bridge
+python -B examples/python/sundvik/research.py --years 8
 python -B docs/benchmarks/sundvik.py
 ```
 
@@ -126,21 +126,22 @@ does not establish performance on external data.
 
 [Measurement script](sundvik.py) on Windows x64, Intel family 6 model
 198, 24 logical CPUs, Rust 1.100.1 MSVC release, Python 3.14. One fresh
-CLI process and destination per run, same manifest and 10,000 residents.
+CLI process and destination per run, same source selection and 10,000 residents.
 Discard one warmup per horizon. Times cover launch, Millrace compilation,
-execution and Parquet writing. They exclude Cargo, calendar generation,
+execution and Parquet writing. They exclude Cargo,
 hashing and the separate Python audit.
 
 | Horizon | Three wall times (s) | Median (s) | Max observed working set (MiB) | Accepted steps | Parquet bytes |
 | --- | --- | ---: | ---: | ---: | ---: |
-| January | 0.496, 0.469, 0.441 | 0.469 | 33.46 | 7,282 | 1,329,617 |
-| Full year | 3.329, 3.846, 3.488 | 3.488 | 42.49 | 108,343 | 3,040,538 |
+| January | 0.365, 0.337, 0.363 | 0.363 | 34.03 | 7,282 | 1,329,717 |
+| Full year | 2.730, 2.760, 2.681 | 2.730 | 43.22 | 108,343 | 3,040,617 |
 
 The script polls Windows peak working set every 25 ms. Other platforms
 report time and output only. This measures the whole process and does
 not isolate compiler allocations, engine memory or disk cache. All
-21 Parquet tables matched their warmup SHA-256 at each horizon. A
-separate full-year CSV replay also matched all 21 tables byte for byte.
-Run metadata is outside those comparisons. These measurements vary
-horizon at fixed population. The earlier checker rejected this mixed
-workload, so there is no equivalent before-and-after timing.
+21 Parquet tables matched their warmup SHA-256 at each horizon. For
+each arm we also compared all 21 annual CSV tables with the previous
+job-driven example. Only the module qualifier on events and units and
+the experiment names changed. Run metadata is outside these comparisons.
+These measurements vary horizon at fixed population and do not establish
+a speedup.

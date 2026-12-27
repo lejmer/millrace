@@ -34,6 +34,7 @@ pub(super) struct ResultSet {
 pub(super) fn run(
     w: &mut Workspace,
     input: &Path,
+    name: Option<&str>,
     opts: Pairing,
     ui: &Report,
     progress: &mut Monitor,
@@ -44,14 +45,49 @@ pub(super) fn run(
     progress.phase(out, Phase::Compiling, &file)?;
     load(w, [input])?;
 
-    let module = entry(w);
+    let mut module = entry(w);
     let site = w.source(0).unwrap().span(0..0).unwrap();
-    let path = opts.manifest.unwrap_or_else(|| input.with_extension("json"));
-    let policy = opts.against.unwrap();
-    let bytes = std::fs::read(&path).map_err(Problem::file(&path))?;
-    let overlay = std::fs::read(&policy).map_err(Problem::file(&policy))?;
-    let mut manifest: Value = serde_json::from_slice(&bytes).map_err(|e| Problem::file(&path)(e.into()))?;
-    let policy: Policy = serde_json::from_slice(&overlay).map_err(|e| Problem::file(&policy)(e.into()))?;
+
+    let (mut manifest, policy, through, manifest_sha256, policy_sha256) = if let Some(name) = name {
+        let missing = || diagnostic(site, Fault::Missing.into(), false);
+        let run = w.deployment(&module, Some(name), site)?.ok_or_else(missing)?;
+
+        module = run.module;
+
+        let policy = run.policy.ok_or_else(missing)?;
+        let through = opts.through.unwrap_or(run.through);
+
+        if through > run.through {
+            return Err(diagnostic(site, Fault::InvalidTime.into(), false).into());
+        }
+
+        let job_hash = dataset::digest(&serde_json::to_vec(&run.job).map_err(io::Error::other)?);
+        let policy_hash = dataset::digest(&serde_json::to_vec(&policy).map_err(io::Error::other)?);
+        let value = serde_json::to_value(run.job).map_err(io::Error::other)?;
+
+        (value, policy, Some(through), job_hash, policy_hash)
+    } else {
+        let path = opts.manifest.unwrap_or_else(|| input.with_extension("json"));
+        let policy = opts.against.unwrap();
+        let bytes = std::fs::read(&path).map_err(Problem::file(&path))?;
+        let overlay = std::fs::read(&policy).map_err(Problem::file(&policy))?;
+        let manifest: Value = serde_json::from_slice(&bytes).map_err(|e| Problem::file(&path)(e.into()))?;
+        let policy: Policy = serde_json::from_slice(&overlay).map_err(|e| Problem::file(&policy)(e.into()))?;
+
+        (
+            manifest,
+            policy,
+            opts.through,
+            dataset::digest(&bytes),
+            dataset::digest(&overlay),
+        )
+    };
+
+    if let Some(seed) = opts.seed {
+        *manifest
+            .pointer_mut("/scenario/realisation/seed")
+            .ok_or_else(|| diagnostic(site, Fault::Missing.into(), false))? = json!(seed);
+    }
 
     if let Some(first) = opts.first_replicate {
         *manifest
@@ -61,7 +97,7 @@ pub(super) fn run(
 
     progress.phase(out, Phase::Preparing, &module)?;
 
-    let mut experiment = Experiment::new(w, &module, site, manifest, policy, opts.through)?;
+    let mut experiment = Experiment::new(w, &module, site, manifest, policy, through)?;
 
     if opts.explain {
         experiment.explain_first();
@@ -96,8 +132,8 @@ pub(super) fn run(
     let result = ResultSet {
         v: VERSION,
         sources: dataset::sources(w),
-        manifest_sha256: dataset::digest(&bytes),
-        policy_sha256: dataset::digest(&overlay),
+        manifest_sha256,
+        policy_sha256,
         comparison,
         audit,
     };

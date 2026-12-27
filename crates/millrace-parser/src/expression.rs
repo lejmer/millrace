@@ -109,9 +109,12 @@ impl Parser<'_> {
 
                 self.end()
             }
-            TokenKind::Result | TokenKind::True | TokenKind::False | TokenKind::Baseline | TokenKind::Treatment => {
-                self.bump()
-            }
+            TokenKind::Clock
+            | TokenKind::Result
+            | TokenKind::True
+            | TokenKind::False
+            | TokenKind::Baseline
+            | TokenKind::Treatment => self.bump(),
             _ if self.token().is_identifier() || self.token().is_integer() || self.at(TokenKind::Decimal) => {
                 self.bump()
             }

@@ -1073,6 +1073,22 @@ once through the population layout. Desk and workshop indices remain
 stable. Only managed order commands select the issuing member's mandate
 at dispatch. No per-household copy of a credit agreement is implied.
 
+#### Simulation experiments
+
+The parser retains the distinct written forms of records and interventions.
+The binder resolves units through the symbol index and keeps source sites
+for each constructor field. The frontend projects an
+[annual experiment](../language/deployments.md) into the same typed job and
+policy as an external selection. Both go through service, authority, clock
+and observation validation before execution lowering. Calendar expansion
+is bounded before allocating each replay vector. The engine receives ticks
+and indexed services and never evaluates calendar rules at dispatch.
+
+The CLI discovers imported sibling files and chooses the experiment,
+replicate and horizon. Emitting a resolved job is optional. Baseline runs consume the typed job directly.
+Policies use the existing in-memory value projection for scalar changes.
+Neither path reads or writes an intermediate job file.
+
 #### Bundled standard library
 
 The [frontend build script](../../crates/millrace-frontend/build.rs)

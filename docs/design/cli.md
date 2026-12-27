@@ -81,7 +81,9 @@ and studies include experiments, hypotheses and queries. These counts
 describe the source. They do not measure executed paths or generic
 instantiations. Pass several files positionally to check them together.
 
-For the other three commands, use `--lib FILE` for each additional module.
+The CLI follows module imports in sibling files. For example, `using ledger;`
+and `using ledger.Firm;` can resolve through `ledger.mr`. Use `--lib FILE`
+for additional dependencies outside that layout.
 `run` shows the bindings available to the model. A binding can be present
 even when evaluation skips its branch. `inspect` shows declared types
 and defaults without evaluating outputs. In verbose scalar graphs,
@@ -112,7 +114,23 @@ histograms and interval history with `--tables series -o DIR`.
 
 Use [dataset output](datasets.md#writing-a-dataset) for committed tables independently of the report.
 
-Build `millrace-cli` as above. Try the fund first, then the funding deadline.
+Build `millrace-cli` as above. Run a [source experiment](../language/deployments.md)
+directly. Select a policy explicitly to run just that arm.
+
+```sh
+millrace simulate examples/sundvik/sundvik.mr
+millrace simulate examples/sundvik/sundvik.mr --experiment PayrollBridge --emit-job target/bridge.json
+```
+
+With no name, select the unique local baseline. Multiple baselines require
+`--experiment NAME`. A source run defaults to the last tick of its year.
+Use `--through` to stop earlier, and `--seed` or `--replicate` to vary the
+realisation. The optional job stores resolved run inputs. Replay it with
+the same sources, `--manifest target/bridge.json` and the inclusive horizon.
+
+An explicit manifest selects an external job. With no source baseline
+and no explicit selection the CLI looks for adjacent JSON. Supply the
+horizon for these runs. For example, try the fund and funding deadline.
 
 ```sh
 millrace simulate docs/language/examples/rebalancing.mr --manifest examples/markets/fund.json --through 12
@@ -518,7 +536,11 @@ findings cannot establish identical evidence.
 
 ### Paired simulation
 
-Run `millrace compare examples/dynamics/sectors.mr --against examples/dynamics/tight.json`.
+Run `millrace compare examples/sundvik/sundvik.mr PayrollBridge` to pair a
+source policy with its declared baseline. The default horizon is the full
+calendar year. `--seed` applies to both arms.
+
+For external inputs run `millrace compare examples/dynamics/sectors.mr --against examples/dynamics/tight.json`.
 Supply the baseline via `--manifest` or the adjacent JSON. The policy names
 a distinct arm and maps JSON pointers to replacements of existing scalar
 settings under economy services, parameters, clocks or provider. Values use
@@ -527,7 +549,7 @@ seed, group, sampling period and requests stay fixed. Only named scalar
 economy metrics with untraced retention are eligible. The first pair uses the
 manifest replicate unless overridden by `--first-replicate`.
 
-The default horizon is one complete period. `--through` is inclusive and must
+External comparisons default to one complete period. `--through` is inclusive and must
 close a period. Sum flows and take final stocks or last-period observations,
 never carry an absent close forward. Exclude missing pairs per measure and
 show their actual denominator. `--replicates N` runs consecutive pairs. A

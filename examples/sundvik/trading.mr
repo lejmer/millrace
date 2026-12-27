@@ -1,0 +1,177 @@
+module trading;
+
+using std.finance;
+using contracts;
+
+mechanism Venue
+{
+    on quote: Pair
+    {
+        def valid = quote.ask > quote.bid;
+        check valid;
+    }
+
+    on order: Order
+    {
+        def valid = order.quantity > 0;
+        check valid;
+    }
+
+    on sale: Print
+    {
+        def valid = sale.price > 0;
+        check valid;
+    }
+}
+
+export actor Exchange
+{
+    res cash: Account<SEK> = account(opening = 0);
+    role book: Venue;
+}
+
+// The exchange lists North Foods. Retail urgency and size react to
+// household liquidity. A pending export wire is public credit news.
+export mechanism Investor
+{
+    in cash: Money<SEK>;
+    in held: Shares<North>;
+    param risk: real;
+    out command submit: Order;
+
+    state pace: real = 0.0;
+    state stress: bool = false;
+
+    process opening: Replay() independent;
+    process midday: Replay() independent;
+    process closing: Replay() independent;
+    process bell: Replay() independent;
+
+    on open from opening
+    {
+        next pace = 1.8;
+    }
+
+    on quiet from midday
+    {
+        next pace = 0.65;
+    }
+
+    on rush from closing
+    {
+        next pace = 1.6;
+    }
+
+    on close from bell
+    {
+        next pace = 0.0;
+    }
+
+    on news: Notice
+    {
+        next stress = news.late;
+    }
+
+    def mark: Price<SEK, North> = if stress then 96 else 100;
+    def wealth = cash + held * mark;
+    def capacity: real = if wealth >= 50000 then 1.2 else 0.6;
+    def rate = per_second(0.000004 * pace * risk * capacity);
+
+    process orders: Intensity(rate = rate) independent;
+
+    on arrival from orders
+    {
+        def demand: real = if cash < 12000 then 0.05 else if stress then 0.35 else 0.52;
+        sample side: bool = Bernoulli(probability = demand) independent;
+        sample block: bool =
+            Bernoulli(
+                probability = if risk > 1.0 then 0.55 else 0.12,
+            ) independent;
+
+        def size: Shares<North> = if block then (if wealth >= 50000 then 20 else 6) else 2;
+        def limit: Price<SEK, North> =
+            if stress then (if side then 96.08 else 95.92)
+            else (if side then 100.08 else 99.92);
+
+        when (if side then cash >= size * limit else held >= size)
+        {
+            send submit =
+                Order(
+                    generation = 1,
+                    buy = side,
+                    quantity = size,
+                    limit = limit,
+                );
+        }
+    }
+}
+
+mechanism Liquidity
+{
+    in held: Shares<North>;
+    state stress: bool = false;
+    out command quotes: Pair;
+    process refresh: Replay() independent;
+
+    on release: Notice
+    {
+        next stress = release.late;
+    }
+
+    on quote from refresh
+    {
+        def bid: Price<SEK, North> =
+            if stress then 95.94 else if held > 100000 then 99.95 else 99.98;
+        def ask: Price<SEK, North> =
+            if stress then 96.06 else if held < 100000 then 100.05 else 100.02;
+
+        send quotes = Pair(generation = 1, bid = bid, ask = ask, depth = 500);
+    }
+}
+
+mechanism ValueFund
+{
+    in held: Shares<North>;
+    in cash: Money<SEK>;
+    state stress: bool = false;
+    out command submit: Order;
+    process rebalance: Replay() independent;
+
+    on news: Notice
+    {
+        next stress = news.late;
+    }
+
+    on decision from rebalance
+    {
+        def desired: Shares<North> = if stress then 12000 else 10000;
+        def bid: Price<SEK, North> = if stress then 96.08 else 100.08;
+        def ask: Price<SEK, North> = if stress then 95.92 else 99.92;
+
+        def size = if held < desired then desired - held else held - desired;
+
+        when (held != desired && (held > desired || cash >= size * bid))
+        {
+            def limit = if held < desired then bid else ask;
+            send submit =
+                Order(
+                    generation = 1,
+                    buy = held < desired,
+                    quantity = size,
+                    limit = limit,
+                );
+        }
+    }
+}
+
+export actor Dealer
+{
+    res cash: Account<SEK> = account(opening = 20000000);
+    role maker: Liquidity(held = inventory(cash));
+}
+
+export actor Fund
+{
+    res cash: Account<SEK> = account(opening = 5000000);
+    role manager: ValueFund(held = inventory(cash), cash = available(cash));
+}

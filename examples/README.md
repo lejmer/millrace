@@ -8,14 +8,16 @@ file or export a dataset.
 
 [Sundvik](sundvik/README.md) connects payroll, pensions, rent, food production,
 retail, taxes, working capital and a stock exchange on a microsecond grid.
-The Python launcher builds Millrace and writes a new Parquet dataset.
+All agreements, schedules and observations are in the imported Millrace
+modules and their entry file.
 
 ```sh
-python -B examples/sundvik/run.py
+target/release/millrace simulate examples/sundvik/sundvik.mr
+target/release/millrace compare examples/sundvik/sundvik.mr PayrollBridge
 ```
 
-Use `--csv --compare 8 -o target/sundvik-policy` to reconcile the individual
-accounts and test a larger payroll facility across paired years.
+The [Python companion](python/sundvik/README.md) demonstrates independent
+account reconciliation and forecasting from exported data.
 
 ## Follow a simulation
 

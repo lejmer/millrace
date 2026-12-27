@@ -37,7 +37,7 @@ impl Action {
             EntryPoint::Study => Self::Study,
             EntryPoint::Standalone => Self::Inspect,
             EntryPoint::Value => Self::Eval,
-            EntryPoint::Simulation => return None,
+            EntryPoint::Simulation | EntryPoint::Deployment | EntryPoint::Policy => return None,
         };
 
         Some((action, node.name()?.text()))
@@ -108,7 +108,13 @@ pub fn next(w: &Workspace, out: &mut impl Write, layout: Layout, locale: Locale,
     let args = Arguments::from_workspace(w);
     let mut seen = Vec::new();
     let mut more = false;
-    let mut simulation = false;
+
+    let mut simulation = parsed
+        .tree
+        .roots()
+        .flat_map(|r| r.parts())
+        .any(|n| entry_point(n) == Some(EntryPoint::Deployment));
+
     let mut first = true;
 
     let mut suggest = |example: &str| -> io::Result<()> {
@@ -124,6 +130,20 @@ pub fn next(w: &Workspace, out: &mut impl Write, layout: Layout, locale: Locale,
         let Some(entry) = entry_point(node) else {
             continue;
         };
+
+        if matches!(entry, EntryPoint::Deployment | EntryPoint::Policy) {
+            if let Some(args) = &args
+                && let Some(name) = node.name().and_then(|n| argument(n.text()))
+            {
+                if entry == EntryPoint::Deployment {
+                    suggest(&format!("millrace simulate {} --experiment {name}", args.file))?;
+                } else {
+                    suggest(&format!("millrace compare {} {name}", args.file))?;
+                }
+            } else {
+                suggest("millrace help simulate")?;
+            }
+        }
 
         if entry == EntryPoint::Simulation && !simulation {
             simulation = true;

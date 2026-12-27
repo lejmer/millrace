@@ -14,6 +14,10 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
     let Command::Simulate {
         input,
         manifest,
+        experiment,
+        emit_job,
+        replicate,
+        seed,
         through,
         pause_after,
         resume,
@@ -27,8 +31,8 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
 
     let dataset = &presentation.dataset;
     let mut progress = Monitor::new(&presentation, renderer.locale, renderer.color, renderer.format);
-    let manifest = manifest.unwrap_or_else(|| input.file.with_extension("json"));
-    let name = manifest.to_string_lossy();
+    let entry_file = input.file.clone();
+    let name = manifest.as_ref().unwrap_or(&entry_file).to_string_lossy();
 
     progress.start(out, "simulate", &name)?;
 
@@ -37,23 +41,76 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
         load(w, paths(input))?;
 
         let site = w.parse(0, &|| false).unwrap().unwrap().tree.roots().next().unwrap().span();
-        let module = entry(w);
+        let mut module = entry(w);
 
         progress.phase(&mut out, Phase::Binding, &module)?;
 
-        let job_hash;
+        let source = if manifest.is_none() {
+            w.deployment(&module, experiment.as_deref(), site)?
+        } else {
+            None
+        };
 
-        let job: Job = {
-            let bytes = std::fs::read(&manifest).map_err(Problem::file(&manifest))?;
+        let from_source = source.is_some();
+        let site = source.as_ref().map_or(site, |run| run.site);
+        let invalid = || diagnostic(site, Fault::InvalidTime.into(), false);
+        let mut job_hash = None;
 
-            job_hash = dataset.destination.as_ref().map(|_| crate::dataset::digest(&bytes));
+        let (mut job, through, manifest) = if let Some(run) = source {
+            module = run.module;
 
-            serde_json::from_slice(&bytes).map_err(|e| Problem::file(&manifest)(e.into()))?
+            let end = through.unwrap_or(run.through);
+
+            if end > run.through {
+                return Err(invalid().into());
+            }
+
+            let job = match run.policy {
+                Some(policy) => policy.apply_to_job(run.job, run.site)?,
+                None => run.job,
+            };
+
+            (job, end, entry_file.clone())
+        } else {
+            let path = manifest.clone().unwrap_or_else(|| entry_file.with_extension("json"));
+            let bytes = std::fs::read(&path).map_err(Problem::file(&path))?;
+            let job: Job = serde_json::from_slice(&bytes).map_err(|e| Problem::file(&path)(e.into()))?;
+
+            if dataset.destination.is_some() && seed.is_none() && replicate.is_none() && emit_job.is_none() {
+                job_hash = Some(crate::dataset::digest(&bytes));
+            }
+
+            (job, through.ok_or_else(invalid)?, path)
+        };
+
+        if let Some(id) = replicate {
+            job.scenario.realisation.replicate = id;
+        }
+
+        if let Some(value) = seed {
+            job.scenario.realisation.seed = value;
+        }
+
+        let encoded = if emit_job.is_some() || (dataset.destination.is_some() && job_hash.is_none()) {
+            let bytes = serde_json::to_vec(&job).map_err(std::io::Error::other)?;
+
+            job_hash = Some(crate::dataset::digest(&bytes));
+
+            Some(bytes)
+        } else {
+            None
         };
 
         progress.phase(&mut out, Phase::Preparing, &name)?;
 
         let sim = w.simulation(&module, job, site)?;
+
+        if let (Some(path), Some(bytes)) = (emit_job, encoded.as_deref()) {
+            publish(&path, |f| f.write_all(bytes)).map_err(Problem::file(&path))?;
+        }
+
+        drop(encoded);
+
         let error = |f| diagnostic(site, f, true);
 
         if trade_archive.is_some() && sim.plan.trace {
@@ -337,6 +394,7 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
             series: periods,
             dataset: dataset.destination.as_deref(),
             module: &module,
+            from_source,
             manifest: &manifest,
             through,
             paused: target.is_some(),

@@ -3,12 +3,20 @@
 import json
 import os
 import subprocess
+from datetime import date
 from pathlib import Path
 from typing import Final, Literal, Optional, TypedDict
 
-from schedule import END, HERE, job
+ROOT: Final = Path(__file__).resolve().parents[3]
+MODEL: Final = ROOT / "examples/sundvik/sundvik.mr"
 
-ROOT: Final = HERE.parents[1]
+# Independent expectations for the exported 2025 daily series.
+START: Final = date(2025, 1, 1)
+DAYS: Final = 365
+SECOND: Final = 1_000_000
+DAY: Final = 86_400 * SECOND
+END: Final = DAYS * DAY - 1
+
 TABLES: Final = (
     "series",
     "payments",
@@ -58,33 +66,18 @@ def executable(path: Optional[Path] = None) -> Path:
     return ROOT / folder / "release" / binary
 
 
-def write_job(directory: Path, replicate: int = 0, *, bridge: bool = False) -> Path:
-    manifest = directory / "job.json"
-
-    with manifest.open("x", encoding="utf-8") as file:
-        json.dump(job(replicate, bridge=bridge), file, indent=2)
-        file.write("\n")
-
-    return manifest
-
-
 def simulation_command(
     cli: Path,
-    manifest: Path,
     destination: Path,
     *,
-    through: int = END,
+    through: Optional[int] = None,
     output_format: OutputFormat = "parquet",
     series_only: bool = False,
 ) -> list[str | Path]:
-    return [
+    command: list[str | Path] = [
         cli,
         "simulate",
-        HERE / "sundvik.mr",
-        "--manifest",
-        manifest,
-        "--through",
-        str(through),
+        MODEL,
         "--tables",
         "series" if series_only else ",".join(TABLES),
         "--output-format",
@@ -93,6 +86,11 @@ def simulation_command(
         destination,
         "--quiet",
     ]
+
+    if through is not None:
+        command.extend(["--through", str(through)])
+
+    return command
 
 
 def simulate(
@@ -105,16 +103,22 @@ def simulate(
     bridge: bool = False,
 ) -> Path:
     directory.mkdir(parents=True, exist_ok=False)
-    manifest = write_job(directory, replicate, bridge=bridge)
     destination = directory / ("bridge" if bridge else "baseline")
 
     command = simulation_command(
         cli,
-        manifest,
         destination,
         output_format=output_format,
         series_only=series_only,
     )
+
+    command.extend(["--replicate", str(replicate)])
+
+    if bridge:
+        command.extend(["--experiment", "PayrollBridge"])
+
+    if not series_only or replicate == 0:
+        command.extend(["--emit-job", directory / "job.json"])
 
     subprocess.run(
         command,

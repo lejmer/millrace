@@ -5,8 +5,9 @@
 [Measurements](../../benchmarks/sustained.md)
 
 Roles decide when to send, which fields to send and how to react to
-available information. The job binds named custody, credit, production
-and exchange services. These are pinned built-in providers. The design
+available information. An [annual experiment](../../language/deployments.md) binds named custody,
+credit, production and exchange services in source. The compiler constructs
+the selection described here. External jobs can supply that selection directly. These are pinned built-in providers. The design
 drafts' generic module syntax remains separate. Times in jobs are ticks,
 currency and prices use minor units and shares use whole units.
 

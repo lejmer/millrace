@@ -309,6 +309,8 @@ impl Workspace {
                         .as_ref()
                         .map(|_| vec![])
                         .map_err(Clone::clone)
+                } else if millrace_binder::deployment::form(d).is_some() {
+                    self.check_deployment(&index, d).map(|_| vec![])
                 } else if millrace_binder::series::scheduled(d) {
                     self.periodic(&index, module, d, c)?.map(|_| vec![])
                 } else if d.kind() == K::Scenario {
