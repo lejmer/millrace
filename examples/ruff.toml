@@ -1,0 +1,29 @@
+target-version = "py312"
+line-length = 100
+indent-width = 4
+
+[format]
+quote-style = "double"
+indent-style = "space"
+# A trailing comma keeps a deliberately expanded list vertical.
+skip-magic-trailing-comma = false
+
+[lint]
+# Only opt into the unused-self preview check.
+preview = true
+explicit-preview-rules = true
+select = [
+    "ANN",
+    "B",
+    "E",
+    "F",
+    "I",
+    "PLR6301",
+    "SIM",
+    "UP",
+]
+# Keep Optional[T] for nullable types and UP007 for all other unions.
+ignore = ["UP045"]
+
+[lint.isort]
+known-first-party = ["audit", "schedule", "simulation", "ux19"]
