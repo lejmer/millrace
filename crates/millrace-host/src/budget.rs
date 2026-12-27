@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 pub const DEFAULT: usize = 1 << 30;
 const EXECUTOR: usize = 2 << 20;
-const STUDY: usize = 16 << 20;
+pub(crate) const STUDY: usize = 16 << 20;
 
 #[derive(Default)]
 pub struct Budget {
@@ -40,7 +40,7 @@ impl Budget {
         self.live.get(&t.run).copied().unwrap_or_default()
     }
 
-    pub fn read(&self, cmd: &Command) -> Reply<()> {
+    pub fn read(&self, cmd: &Command) -> Reply<usize> {
         use Command::*;
 
         let scratch = match cmd {
@@ -58,7 +58,7 @@ impl Budget {
             _ => 0,
         };
 
-        self.check(scratch)
+        self.free().checked_sub(scratch).ok_or_else(|| fail("memory"))
     }
 
     pub fn grow(&mut self, run: u64, delta: usize) {

@@ -1,22 +1,15 @@
 use millrace::{BoundModel, study::Derivation};
 use millrace_frontend::Workspace;
-use millrace_protocol::{
-    host::PAGE,
-    study::{annotated_step, step},
-};
+use millrace_protocol::{host::PAGE, study::annotated_step};
 use serde_json::{Value, json};
 
-pub fn page(d: &Derivation, m: &BoundModel, offset: usize, source: Option<&Workspace>, complete: bool) -> Value {
+pub fn page(d: &Derivation, m: &BoundModel, offset: usize, w: &Workspace, complete: bool) -> Value {
     let steps: Vec<_> = d
         .steps
         .iter()
         .skip(offset)
         .take(PAGE)
         .map(|s| {
-            let Some(w) = source else {
-                return step(s);
-            };
-
             annotated_step(
                 s,
                 |id| Workspace::study_literal(m, id),

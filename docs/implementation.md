@@ -10,9 +10,8 @@ composition. The [M7 review](reviews/m7.md) covers interconnected
 economies and resolution changes. The [M8 review](reviews/m8.md) covers
 discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. The [M10 review](reviews/m10.md) and [follow-up](#m10-review-follow-up) cover the simulation host and clients.
 
-**[UX1.9 evaluation and architecture review](reviews/ux19.md) recorded.**
-Next, address the review findings and repeat the tasks with users before
-freezing interfaces in M11.1.
+**[UX1.9 review fixes](reviews/ux19.md#follow-up-verification) complete.**
+Repeat the tasks with users before freezing the affected interfaces in M11.1.
 The UX1.5 evaluation prompted a [review of sustained simulation](reviews/sustained.md).
 Both M10.5 workloads pass. See the [architecture review and fixes](reviews/m105.md).
 Use the [coverage matrix](design/frontend-coverage.md) and
@@ -43,7 +42,7 @@ both when scope changes. Retain the prototype results as regression controls.
 | [UX1.6](reviews/ux16.md) | M10.5 | Complete | Evaluate research, policy responses and substitutions |
 | [UX1.7](design/cli.md#help-and-navigation) | UX1.6 | Complete | Discover commands and declarations, recover from mistakes and verify packages |
 | [UX1.8](design/host.md#study-editor) | UX1.7 | Complete | Follow the same question through authoring, evidence and revision comparison |
-| [UX1.9](reviews/ux19.md) | UX1.8 | Reviewed | Automated walkthrough and design review complete. Remediation and participant validation remain open. |
+| [UX1.9](reviews/ux19.md) | UX1.8 | Fixes verified | Automated walkthrough, design review and six fixes complete. Participant validation remains open. |
 | [M11](roadmap.md#m11-integrated-release) | M8, M9, M10, M10.5, UX1 | Planned | Install, exchange, migrate and reproduce complete research programs across supported environments |
 
 These are delivery dependencies. Work on independent foundations can
@@ -177,8 +176,8 @@ compact messages and automatic daily reconciliation.
 The [review](reviews/ux19.md) separates reproducible task failures from
 human questions. It covers discovery, clocks, publication, evidence navigation,
 accessibility and the cost of serving results. The [examples](../examples/README.md#follow-a-simulation)
-now pair three questions with tested commands. Recheck the failure paths
-and run the participant protocol after the fixes.
+now pair three questions with tested commands. The [follow-up](reviews/ux19.md#follow-up-verification)
+records the six changes, failure-path checks and cross-build measurements.
 
 ### UX1.8 editor and CLI workflows
 

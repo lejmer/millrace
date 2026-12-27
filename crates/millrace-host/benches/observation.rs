@@ -152,7 +152,40 @@ fn sparse(n: u64) {
     });
 }
 
+fn study(n: u64, width: usize) {
+    let mut c = Client::open();
+    let outputs = (0..width).map(|i| format!("out y{i}: int=x; ")).collect::<String>();
+    let records = (0..width).map(|i| format!("record m.y{i}; ")).collect::<String>();
+
+    let text = format!(
+        "module many; model M {{in x: int; {outputs}}} expt Run {{model m: M; domain m.x in 1..={n}; {records}}}"
+    );
+
+    c.send(json!({"op":"build","files":[{"uri":"many.mr","text":text}],"manifest":null,"base":0}))
+        .unwrap();
+
+    let read = json!({"op":"study","revision":1,"name":"Run","steps":1024,"offset":0});
+    let compare = json!({"op":"compare_studies","left":1,"right":1,"name":"Run","steps":1024});
+
+    c.send(read.clone()).unwrap();
+    measure(n, &format!("study-page-{width}"), || c.send(read).unwrap());
+
+    let result = measure(n, &format!("study-compare-{width}"), || c.send(compare).unwrap());
+
+    assert_eq!(result["verdict"], "identical");
+}
+
 fn main() {
+    if std::env::args().any(|arg| arg == "--studies") {
+        for n in [1024, 32768] {
+            for width in [1, 8] {
+                study(n, width);
+            }
+        }
+
+        return;
+    }
+
     for n in [1024, 8192, 32768] {
         sparse(n);
 

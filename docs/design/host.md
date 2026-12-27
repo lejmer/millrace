@@ -381,6 +381,22 @@ images and temporary work for compilation, studies, comparisons and
 explanation. The [pricing rules](../../crates/millrace-host/src/budget.rs)
 are scheduling estimates. They cannot bound RSS, allocator slack, all
 nested payloads or compiler caches. A failed reservation returns `memory`.
+For a study, reserve 16 MiB plus 160 bytes per requested derivation
+step for preparation and scratch. A comparison reserves twice that amount.
+After live-run reservations, the residual allowance covers both reports
+together. Charge each retained trial by populated input and output map
+sizes, include bit-packed candidate partitions and certificate removals,
+and check large page estimates against available headroom. Exhaustion
+returns `memory` without presenting a partial verdict. The serial host
+keeps one result across reads of the same study. A different study or
+other command evicts it before new evaluation.
+
+Study comparison aligns rows by ordinal and populated cells by declared
+name. It checks borrowed cells and proof structures in cancellable chunks.
+Only the first unequal row pair, contexts and diagnostics need encoding
+in the reply. Two typed evaluations still contribute to peak memory.
+See the [comparison measurements](../reviews/ux19.md#release-comparison).
+
 A save checks the pending index and encoded image before allocating the
 output and can return `capacity`. A history refusal during execution
 reports exhaustion before commit of that batch. Earlier batches remain
