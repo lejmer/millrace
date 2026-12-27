@@ -48,7 +48,17 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
 
         let bytes = std::fs::read(&manifest).map_err(Problem::file(&manifest))?;
         let job: Job = serde_json::from_slice(&bytes).map_err(|e| Problem::file(&manifest)(e.into()))?;
-        let site = w.parse(0, &|| false).unwrap().unwrap().tree.roots().next().unwrap().span();
+
+        let site = w
+            .parse(0, &|| false)
+            .unwrap()
+            .unwrap()
+            .tree
+            .roots()
+            .next()
+            .map(|n| n.span())
+            .unwrap_or_else(|| w.source(0).unwrap().span(0..0).unwrap());
+
         let name = clean(&job.model);
 
         progress.phase(&mut out, Phase::Checking, &name)?;
@@ -84,7 +94,13 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
 
         output?;
 
-        let executable_sha256 = executable_digest()?;
+        // Hash only when a consumer will actually receive provenance.
+        let executable_sha256 =
+            if dataset.destination.is_some() || presentation.format != crate::command::OutputFormat::Human {
+                executable_digest()?
+            } else {
+                String::new()
+            };
 
         if let Some(path) = &dataset.destination {
             progress.phase(&mut out, Phase::Saving, &clean(&path.to_string_lossy()))?;

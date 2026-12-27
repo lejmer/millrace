@@ -182,6 +182,7 @@ millrace inspect examples/research/credit.mr Credit -o plan
 millrace study docs/language/examples/rebalancing.mr LotSizeEffect -o trials
 millrace research examples/research/credit.mr -o research
 millrace compare left.mr right.mr LotSizeEffect -o comparison
+millrace compare examples/dynamics/sectors.mr --against examples/dynamics/tight.json --explain -o policy
 ```
 
 | Command | Tables and interpretation |
@@ -190,7 +191,8 @@ millrace compare left.mr right.mr LotSizeEffect -o comparison
 | run, eval | `bindings`, `values`, `solves`, `residuals`. Includes supplied and defaulted values, selected results and solve evidence even in quiet mode. |
 | inspect | `bindings` and default `values`, scalar `steps`, `operands`, `roots` or procedure `routines`. Does not run the model. |
 | study | `cases`, `bindings`, `derivation`, `supports`, `removals`, `witnesses`. Each proof is exported during search. Partial searches have status `partial`. Resuming lists new proofs with segment-local IDs. Witness ordinal zero certifies consistency. |
-| compare | `comparison` and `differences`. Host v1 supplies the first differing case with all available arm values from both sides. Evidence and exclusions can differ independently. |
+| compare studies | `comparison` and `differences`. Host v1 supplies the first differing case with all available arm values from both sides. Evidence and exclusions can differ independently. |
+| compare policies | `interventions` and `effects` with per-metric denominators. `decisions` contains the first explained pair. Substitution adds `accuracy` and `costs`. Divide estimates by 10 raised to `scale`. Accuracy limits are already in display units or percent. Missing values are null. [Interpretation](cli.md#paired-simulation). |
 | research | `assumptions`, `references`, `candidates`, `domain`, `scores`, `training`, `holdout`, `excluded`, `blocks`. The sibling JSON is the default job. With `--assumptions` only the matching rules and references are available. |
 
 For a run, evaluation or inspection, join on `binding_id`. Index

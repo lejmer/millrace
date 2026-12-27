@@ -144,3 +144,56 @@ pub(super) fn run() {
         );
     }
 }
+
+/// Compare the CLI's actual paired evaluator with and without decision evidence.
+/// Keep process launch, display and JSON encoding out of the timed regions.
+pub(super) fn comparisons() {
+    use millrace_frontend::comparison::Experiment;
+
+    let policy = include_str!("../../../../examples/dynamics/tight.json");
+
+    println!("phase,us,allocations,reallocations,bytes,net_bytes");
+
+    for days in [1, 365] {
+        let mut reference = None;
+
+        for explain in [false, true] {
+            let end = days * 86400 - 1;
+
+            for repetition in 0..4 {
+                println!("days={days},explain={explain},repetition={repetition}");
+
+                let p = measure("workspace", || Program::new("sectors", SECTORS));
+
+                let mut experiment = measure("compile", || {
+                    Experiment::new(
+                        &p.workspace,
+                        p.module,
+                        p.site,
+                        serde_json::from_str(JOB).unwrap(),
+                        serde_json::from_str(policy).unwrap(),
+                        Some(end),
+                    )
+                    .unwrap()
+                });
+
+                if explain {
+                    experiment.explain_first();
+                }
+
+                measure("first", || experiment.next_pair().unwrap());
+
+                measure("next-three", || {
+                    for _ in 0..3 {
+                        experiment.next_pair().unwrap();
+                    }
+                });
+
+                let result = experiment.finish();
+                let bytes = serde_json::to_vec(&result.metrics).unwrap();
+
+                assert_eq!(&bytes, reference.get_or_insert_with(|| bytes.clone()));
+            }
+        }
+    }
+}

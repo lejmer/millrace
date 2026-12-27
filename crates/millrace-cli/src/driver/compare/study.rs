@@ -52,6 +52,10 @@ fn values(out: &mut impl Write, ui: &Report, c: &Value, arm: &str, role: &str, l
                 .collect::<Vec<_>>()
                 .join(" ");
 
+            if ty["scale"].as_i64().is_none() {
+                name.push_str(&format!(" · {}", ui.label(L::Storage)));
+            }
+
             name.push_str(&format!(" ({units})"));
         }
 
@@ -128,7 +132,9 @@ pub(super) fn write(out: &mut impl Write, ui: &Report, r: &Value) -> io::Result<
             (L::Excluded, pair("excluded")),
             (
                 L::ProofEvidence,
-                ui.label(if c["same_evidence"] == true {
+                ui.label(if c["has_evidence"] == false {
+                    L::NoProof
+                } else if c["same_evidence"] == true {
                     L::Same
                 } else {
                     L::Different
@@ -166,7 +172,15 @@ pub(super) fn write(out: &mut impl Write, ui: &Report, r: &Value) -> io::Result<
     }
 
     if !context.is_empty() {
-        ui.section(out, L::Assumptions)?;
+        ui.section(
+            out,
+            if ui.options.verbose == 0 {
+                L::AssumptionChanges
+            } else {
+                L::Assumptions
+            },
+        )?;
+
         ui.table(out, &[L::Name, L::Original, L::Revised], &context)?;
     }
 
@@ -184,24 +198,27 @@ pub(super) fn write(out: &mut impl Write, ui: &Report, r: &Value) -> io::Result<
         }
     }
 
-    let warnings: BTreeSet<_> = ["left_diagnostics", "right_diagnostics"]
-        .iter()
-        .filter_map(|k| c[*k].as_array())
-        .flatten()
-        .map(|d| {
-            format!(
-                "{}  {}",
-                d["code"].as_str().unwrap_or(""),
-                clean(d["message"].as_str().unwrap_or(""))
-            )
-        })
-        .collect();
+    for (severity, label) in [("warning", L::Warnings), ("open", L::Notes)] {
+        let warnings: BTreeSet<_> = ["left_diagnostics", "right_diagnostics"]
+            .iter()
+            .filter_map(|k| c[*k].as_array())
+            .flatten()
+            .filter(|d| d["level"] == severity)
+            .map(|d| {
+                format!(
+                    "{}  {}",
+                    d["code"].as_str().unwrap_or(""),
+                    clean(d["message"].as_str().unwrap_or(""))
+                )
+            })
+            .collect();
 
-    if !warnings.is_empty() {
-        ui.section(out, L::Warnings)?;
+        if !warnings.is_empty() {
+            ui.section(out, label)?;
 
-        for w in warnings {
-            writeln!(out, "    {w}")?;
+            for w in warnings {
+                writeln!(out, "    {w}")?;
+            }
         }
     }
 

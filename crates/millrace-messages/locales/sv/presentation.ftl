@@ -323,3 +323,10 @@ ui-elapsed = Tid (ms)
 ui-measured-only = Gränserna gäller uppmätta medelvärden · inga garantier om population eller hastighet
 ui-no-tolerance = Ingen tolerans angiven · endast beskrivande jämförelse
 ui-restricted = Endast valda mått bedöms · visa alla fel med -v
+
+ui-candidate-preview = Första 20 kandidaterna · full rangordning i JSON
+ui-subset-only = Visar de första 12 måtten · använd -v för alla
+ui-period-boundary = Välj den sista tidpunkten i en hel period
+ui-tolerance-help = Ange ett mått, en icke-negativ gräns för baslinjen och en absolut gräns för effekten
+ui-no-proof = Inget bevis begärt
+ui-unavailable = Ej tillgängligt

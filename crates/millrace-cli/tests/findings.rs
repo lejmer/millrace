@@ -275,3 +275,65 @@ fn substitution_measures_four_runs_per_replicate_and_scopes_tolerances() {
 
     assert_eq!(no_bounds["audit"]["verdict"], "inconclusive");
 }
+
+#[test]
+fn reports_keep_localization_out_of_the_evidence() {
+    let fund = "docs/language/examples/rebalancing.mr";
+    let args = ["compare", fund, fund, "LotSizeEffect"];
+    let human = run(&[&args[..], &["--locale", "sv"]].concat());
+
+    assert!(human.contains("Beroende saknas"), "{human}");
+
+    let en = run(&[&args[..], &["--format", "json"]].concat());
+    let sv = run(&[&args[..], &["--format", "json", "--locale", "sv"]].concat());
+
+    assert_eq!(en, sv);
+
+    let common = ["compare", SECTORS, "--against", TIGHT, "--explain"];
+    let json = run(&[&common[..], &["--format", "json"]].concat());
+    let lines = run(&[&common[..], &["--format", "jsonl", "--locale", "sv"]].concat());
+
+    let events = lines
+        .lines()
+        .map(|s| serde_json::from_str::<serde_json::Value>(s).unwrap())
+        .collect::<Vec<_>>();
+
+    assert_eq!(events.last().unwrap()["success"], true);
+
+    assert_eq!(
+        events.iter().find(|r| r["event"] == "summary").unwrap()["summary"],
+        serde_json::from_str::<serde_json::Value>(&json).unwrap()
+    );
+}
+
+#[test]
+fn malformed_criteria_fail_without_creating_data() {
+    for criteria in ["output=-1,2", "output=NaN,2", "output=3,5%", "typo=5%,1"] {
+        let tmp = tempfile::tempdir().unwrap();
+        let dest = tmp.path().join("audit");
+
+        let o = Command::new(env!("CARGO_BIN_EXE_millrace"))
+            .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
+            .args([
+                "compare",
+                SECTORS,
+                "--against",
+                TIGHT,
+                "--substitute",
+                "family.consumer=FixedBasket",
+                "--tolerance",
+                criteria,
+                "-o",
+                dest.to_str().unwrap(),
+            ])
+            .output()
+            .unwrap();
+
+        assert!(!o.status.success());
+        assert!(!dest.exists());
+
+        let err = String::from_utf8_lossy(&o.stderr);
+
+        assert!(err.contains("typo") || err.contains("--tolerance"), "{err}");
+    }
+}

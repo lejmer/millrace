@@ -7,6 +7,12 @@ pub fn render(issue: &Issue, locale: Locale) -> String {
     let title = || locale.text(title(issue.kind));
 
     let detail = match issue.detail() {
+        IssueDetail::Period { start, period } => {
+            format!("{} · {start} + n × {period} − 1", locale.label(crate::Label::PeriodBoundary))
+        }
+        IssueDetail::Tolerance => {
+            return format!("{} · --tolerance output=5%,18.25", locale.label(crate::Label::ToleranceHelp));
+        }
         IssueDetail::None => return title(),
         IssueDetail::Token(token) => {
             return match issue.kind {

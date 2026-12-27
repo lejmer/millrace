@@ -64,6 +64,10 @@ pub fn location(w: &Workspace, span: SourceSpan) -> Value {
 }
 
 pub fn diagnostic(w: &Workspace, d: &Issue) -> Value {
+    localized_diagnostic(w, d, Locale::default())
+}
+
+pub fn localized_diagnostic(w: &Workspace, d: &Issue, locale: Locale) -> Value {
     let level = match d.kind.outcome() {
         DiagnosticOutcome::CompileTimeError => "compile",
         DiagnosticOutcome::RuntimeError => "runtime",
@@ -73,7 +77,7 @@ pub fn diagnostic(w: &Workspace, d: &Issue) -> Value {
 
     let related: Vec<_> = d.related.iter().map(|&s| location(w, s)).collect();
 
-    json!({"code":d.kind.code(),"level":level,"message":render(d,Locale::default()),"site":location(w,d.span),"related":related})
+    json!({"code":d.kind.code(),"level":level,"message":render(d,locale),"site":location(w,d.span),"related":related})
 }
 
 impl Revision {

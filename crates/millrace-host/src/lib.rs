@@ -28,6 +28,7 @@ fn fail(code: &str) -> Value {
 pub struct Host {
     book: Book,
     latest: Option<study::ResultSet>,
+    study_locale: millrace_messages::Locale,
     sessions: Sessions,
     audit: Audit,
     lag: usize,
@@ -58,7 +59,23 @@ impl Host {
         let mut sessions = Sessions::default();
         let hello = sessions.issue(None, None).map_err(|_| io::ErrorKind::Other)?;
 
-        Ok((Self { book, latest: None, sessions, audit, lag }, hello))
+        Ok((
+            Self {
+                book,
+                latest: None,
+                sessions,
+                audit,
+                lag,
+                study_locale: Default::default(),
+            },
+            hello,
+        ))
+    }
+
+    /// Localize study report diagnostics for an embedded client. This
+    /// leaves revision identity, evidence and protocol identifiers intact.
+    pub fn set_study_locale(&mut self, locale: millrace_messages::Locale) {
+        self.study_locale = locale;
     }
 
     pub fn request(&mut self, frame: &[u8]) -> Value {
@@ -219,7 +236,7 @@ impl Host {
                     self.latest = Some(model.evaluate(revision, name, steps, &token)?);
                 }
 
-                Ok(model.study_page(self.latest.as_ref().unwrap(), offset))
+                Ok(model.study_page(self.latest.as_ref().unwrap(), offset, Some(self.study_locale)))
             }
             CompareStudies { left, right, name, steps } => {
                 let x = self.book.model(left)?;
@@ -230,7 +247,7 @@ impl Host {
                 let a = x.evaluate(left, name.clone(), steps, &token)?;
                 let b = y.evaluate(right, name, steps, &token)?;
 
-                study::compare(x, &a, y, &b, &token)
+                study::compare(x, &a, y, &b, &token, self.study_locale)
             }
             Generate { revision, name } => self.book.model(revision)?.generate(&name),
             Research { revision, job } => self.book.model(revision)?.research(job),

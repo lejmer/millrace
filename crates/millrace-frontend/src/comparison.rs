@@ -128,7 +128,7 @@ impl Context<'_> {
     }
 
     fn compile(&self, value: &Value, replicate: Option<u64>) -> Result<Simulation, Issue> {
-        let mut job: Job = serde_json::from_value(value.clone()).map_err(|_| self.error(Fault::Type))?;
+        let mut job: Job = Job::deserialize(value).map_err(|_| self.error(Fault::Type))?;
 
         if let Some(id) = replicate {
             job.scenario.realisation.replicate = id;
@@ -160,6 +160,13 @@ impl Arm {
     }
 }
 
+// Only publish estimates and decision evidence when every arm succeeded.
+struct Trial {
+    paths: [runner::PathResult; 2],
+    stats: Vec<Paired>,
+    explanation: Option<Explanation>,
+}
+
 pub struct Experiment<'a> {
     cx: Context<'a>,
     arms: [Arm; 2],
@@ -178,7 +185,13 @@ impl<'a> Experiment<'a> {
     ) -> Result<Self, Issue> {
         let cx = Context { workspace, module, site };
 
-        let (alternative, changes) = policy.apply(manifest.clone()).map_err(|f| cx.error(f))?;
+        let (alternative, changes) = policy.apply(manifest.clone()).map_err(|f| {
+            Issue::source(
+                site,
+                millrace_diagnostics::IssueKind::Dynamics(f, false),
+                "changes → /economy/{services,parameters,clocks,provider}/…",
+            )
+        })?;
 
         let arms = [Arm::new(&cx, manifest)?, Arm::new(&cx, alternative)?];
         let a = &arms[0].simulation;
@@ -188,7 +201,7 @@ impl<'a> Experiment<'a> {
         let spec = grid.specification();
         let period = spec.period;
         let start = a.plan.start;
-        let invalid = || cx.error(Fault::InvalidTime);
+        let invalid = || Issue::period(site, start, period);
         let through = through.unwrap_or(start.checked_add(period).and_then(|v| v.checked_sub(1)).ok_or_else(invalid)?);
         let duration = through.checked_sub(start).and_then(|n| n.checked_add(1)).ok_or_else(invalid)?;
 
@@ -226,7 +239,10 @@ impl<'a> Experiment<'a> {
                         scales[id].ok_or_else(|| cx.error(Fault::Type))?,
                     )
                 }
-                Kind::Shares(asset) | Kind::LotSize(asset) => (a.units.get(asset as usize).cloned(), 0),
+                Kind::Shares(asset) | Kind::LotSize(asset) => (
+                    Some(a.units.get(asset as usize).ok_or_else(|| cx.error(Fault::Type))?.clone()),
+                    0,
+                ),
                 Kind::Int => (None, 0),
                 _ => return Err(cx.error(Fault::Type)),
             };
@@ -280,10 +296,24 @@ impl<'a> Experiment<'a> {
     }
 
     pub fn next_pair(&mut self) -> Result<(), Issue> {
-        self.step().map(drop)
+        let trial = self.stage()?;
+
+        self.commit(trial);
+
+        Ok(())
     }
 
-    fn step(&mut self) -> Result<[runner::PathResult; 2], Issue> {
+    fn commit(&mut self, trial: Trial) {
+        self.paired = trial.stats;
+
+        if trial.explanation.is_some() {
+            self.report.explanation = trial.explanation;
+        }
+
+        self.report.pairs += 1;
+    }
+
+    fn stage(&mut self) -> Result<Trial, Issue> {
         let rep = &mut self.report;
         let mut r = rep.realisation;
 
@@ -302,7 +332,13 @@ impl<'a> Experiment<'a> {
             Runner::new(&self.arms[i].simulation, r, rep.metrics.iter().map(|m| m.aggregation).collect()).map_err(error)
         };
 
-        let (left, right) = if let Some(log) = rep.explanation.as_mut().filter(|_| rep.pairs == 0) {
+        let mut explanation = rep
+            .explanation
+            .as_ref()
+            .filter(|_| rep.pairs == 0)
+            .map(|log| Explanation { replicate: log.replicate, differences: Vec::new() });
+
+        let (left, right) = if let Some(log) = &mut explanation {
             runner::explain(build(0)?, build(1)?, rep.through, log).map_err(error)?
         } else {
             (
@@ -323,10 +359,7 @@ impl<'a> Experiment<'a> {
             }
         }
 
-        self.paired = next;
-        rep.pairs += 1;
-
-        Ok([left, right])
+        Ok(Trial { paths: [left, right], stats: next, explanation })
     }
 
     pub fn finish(mut self) -> Comparison {

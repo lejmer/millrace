@@ -7,7 +7,7 @@ use millrace::comparison::{
 use serde::Serialize;
 use std::{collections::BTreeMap, time::Instant};
 
-#[derive(Default, Serialize)]
+#[derive(Default, Serialize, Clone, Copy)]
 pub struct Cost {
     pub elapsed_ns: u128,
     pub transitions: u128,
@@ -56,14 +56,18 @@ impl<'a> Experiment<'a> {
         let cx = &self.cx;
         let invalid = || cx.error(Fault::Incompatible);
 
-        if self.report.pairs != 0
-            || role.is_empty()
-            || replacement.is_empty()
-            || tolerances
-                .iter()
-                .any(|(name, t)| !t.valid() || !self.report.metrics.iter().any(|m| &m.name == name))
-        {
+        if self.report.pairs != 0 || role.is_empty() || replacement.is_empty() {
             return Err(invalid());
+        }
+
+        for (name, t) in &tolerances {
+            if !t.valid() {
+                return Err(Issue::tolerance(cx.site));
+            }
+
+            if !self.report.metrics.iter().any(|m| &m.name == name) {
+                return Err(Issue::source(cx.site, millrace_diagnostics::IssueKind::Unknown, name));
+            }
         }
 
         let mut manifest = self.arms[0].manifest.clone();
@@ -130,41 +134,50 @@ impl Assessment<'_> {
     pub fn next_pair(&mut self) -> Result<(), Issue> {
         let timed = |exp: &mut Experiment, cost: &mut Cost| -> Result<_, Issue> {
             let begin = Instant::now();
-            let runs = exp.step()?;
+            let trial = exp.stage()?;
 
             cost.elapsed_ns += begin.elapsed().as_nanos();
 
-            for run in &runs {
+            for run in &trial.paths {
                 cost.transitions += u128::from(run.transitions);
                 cost.peak_pending = cost.peak_pending.max(run.peak_pending);
             }
 
-            Ok(runs)
+            Ok(trial)
         };
+
+        let mut costs = self.costs;
 
         // Alternate order so that one model does not always pay the first-run cost.
         let (a, b) = if self.reference.report.pairs.is_multiple_of(2) {
             (
-                timed(&mut self.reference, &mut self.costs[0])?,
-                timed(&mut self.candidate, &mut self.costs[1])?,
+                timed(&mut self.reference, &mut costs[0])?,
+                timed(&mut self.candidate, &mut costs[1])?,
             )
         } else {
-            let b = timed(&mut self.candidate, &mut self.costs[1])?;
+            let b = timed(&mut self.candidate, &mut costs[1])?;
 
-            (timed(&mut self.reference, &mut self.costs[0])?, b)
+            (timed(&mut self.reference, &mut costs[0])?, b)
         };
 
-        for (i, s) in self.errors.iter_mut().enumerate() {
+        let mut errors = self.errors.clone();
+
+        for (i, s) in errors.iter_mut().enumerate() {
             if let (Some(x), Some(y), Some(u), Some(v)) = (
-                a[0].totals.values[i],
-                a[1].totals.values[i],
-                b[0].totals.values[i],
-                b[1].totals.values[i],
+                a.paths[0].totals.values[i],
+                a.paths[1].totals.values[i],
+                b.paths[0].totals.values[i],
+                b.paths[1].totals.values[i],
             ) {
                 s.observe([x, y], [u, v])
                     .map_err(|f| diagnostic(self.reference.cx.site, f, true))?;
             }
         }
+
+        self.reference.commit(a);
+        self.candidate.commit(b);
+        self.costs = costs;
+        self.errors = errors;
 
         Ok(())
     }
@@ -224,5 +237,50 @@ impl Assessment<'_> {
                 substituted,
             },
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Workspace;
+    use millrace_source::{SourceRevision, SourceSnapshot};
+
+    #[test]
+    fn failure_in_the_fourth_arm_does_not_consume_a_replicate() {
+        let src = SourceSnapshot::new(
+            SourceRevision { file: 1, revision: 0 },
+            "sectors.mr",
+            include_str!("../../../../examples/dynamics/sectors.mr"),
+        )
+        .unwrap();
+
+        let site = src.span(0..6).unwrap();
+        let workspace = Workspace::standard().update(src).unwrap();
+        let job = serde_json::from_str(include_str!("../../../../examples/dynamics/sectors.json")).unwrap();
+        let policy = serde_json::from_str(include_str!("../../../../examples/dynamics/tight.json")).unwrap();
+        let mut experiment = Experiment::new(&workspace, "sectors", site, job, policy, None).unwrap();
+
+        experiment.explain_first();
+
+        let mut assessment = experiment
+            .substitute("family.consumer".into(), "FixedBasket".into(), BTreeMap::new())
+            .unwrap();
+
+        // Simulate an unavailable measurement plan on only the replacement policy arm.
+        let saved = assessment.candidate.arms[1].simulation.series.take();
+
+        assert!(assessment.next_pair().is_err());
+        assert_eq!(assessment.reference.report.pairs, 0);
+        assert!(assessment.reference.report.explanation.as_ref().unwrap().differences.is_empty());
+        assert_eq!(assessment.costs[0].transitions, 0);
+        assessment.candidate.arms[1].simulation.series = saved;
+        assessment.next_pair().unwrap();
+
+        let (reference, audit) = assessment.finish();
+
+        assert_eq!(reference.pairs, 1);
+        assert_eq!(audit.substituted.pairs, 1);
+        assert_eq!(reference.explanation.unwrap().differences[0].at.tick, 25500);
     }
 }

@@ -37,6 +37,20 @@ or [follow the order through settlement](examples/README.md#follow-the-funds-ord
 
 For a smaller example of unit checking, [evaluate a diffusion term](examples/README.md#check-the-units-of-a-diffusion-term).
 
+## Compare a policy and test a prediction
+
+```sh
+target/release/millrace compare examples/dynamics/sectors.mr --against examples/dynamics/tight.json --explain
+target/release/millrace research examples/research/credit.mr
+```
+
+The first report separates a change in the credit ceiling, the bank's
+decision and the day's outcomes. The second separates model verification
+from predictive evidence. Use `--format json` for automation or
+[save analytical tables](docs/design/datasets.md) with `-o DIR`.
+[Evaluate a replacement](examples/README.md#evaluate-a-household-substitution)
+on the same random draws.
+
 ## Documentation
 
 - [Worked examples](examples/README.md) for studies, simulations, [daily series](examples/README.md#export-daily-series), [production and credit](examples/README.md#run-a-bakery-and-a-credit-desk), [managed books](examples/README.md#replace-quotes-and-fill-an-order), [settlement archives](examples/README.md#archive-settled-trades), data export, and the editor

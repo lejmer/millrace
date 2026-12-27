@@ -144,7 +144,14 @@ fn score(out: &mut impl Write, ui: &Report, r: &Research, s: &Score) -> io::Resu
             out,
             &[
                 (L::Decision, miss.decision.to_string()),
-                (L::Input, format!("{} = {}", r.input, miss.feature.value.unwrap())),
+                (
+                    L::Input,
+                    format!(
+                        "{} = {}",
+                        clean(&r.input),
+                        miss.feature.value.map_or_else(|| "—".into(), |x| x.to_string())
+                    ),
+                ),
                 (L::Predicted, miss.predicted.to_string()),
                 (L::Observed, miss.observed.to_string()),
             ],
@@ -181,9 +188,9 @@ pub(super) fn write(out: &mut impl Write, ui: &Report, r: &Research, emit: Optio
         writeln!(
             out,
             "    {} {} {} {} {}",
-            p.name(&r.output),
+            p.name(clean(&r.output)),
             p.symbol("="),
-            p.name(&r.input),
+            p.name(clean(&r.input)),
             p.symbol(operator(rule.high)),
             p.value(rule.cut)
         )?;
@@ -233,7 +240,7 @@ pub(super) fn write(out: &mut impl Write, ui: &Report, r: &Research, emit: Optio
         ui.table(out, &[L::Prediction, L::Misses], &rows)?;
 
         if r.ranked.len() > rows.len() {
-            ui.layout.hint(out, 2, ui.label(L::Preview))?;
+            ui.layout.hint(out, 2, ui.label(L::CandidatePreview))?;
         }
     }
 
