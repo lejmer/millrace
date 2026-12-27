@@ -1,0 +1,177 @@
+{
+  "units": ["production.SEK", "production.Bread"],
+  "bindings": [
+    {
+      "actor": 0,
+      "declaration": "Manager",
+      "schedules": [0, 1, 2, 3],
+      "inputs": {
+        "generation": {"Generation": 0},
+        "cash": {"Available": 0},
+        "wallet": {"Literal": {"Account": 0}},
+        "treasury": {"Literal": {"Account": 2}},
+        "stressed": {"Present": 10}
+      },
+      "requests": {"credit": [6, 300], "work": [7, 0], "service": [8, 300]}
+    },
+    {
+      "actor": 1,
+      "declaration": "Consumer",
+      "schedules": [4],
+      "requests": {"orders": [9, 10]},
+      "inputs": {"stressed": {"Present": 11}}
+    },
+    {
+      "actor": 2,
+      "declaration": "Treasury",
+      "schedules": [5],
+      "inputs": {"wallet": {"Literal": {"Account": 2}}, "family": {"Literal": {"Account": 1}}}
+    }
+  ],
+  "scenario": {
+    "revision": 1,
+    "ticks_per_second": 1,
+    "start": 0,
+    "batch_limit": 16,
+    "work_limit": 1000,
+    "actors": ["Bakery", "Family", "Treasury", "Bank"],
+    "accounts": [
+      {"owner": 0, "unit": 0, "opening": 0},
+      {"owner": 1, "unit": 0, "opening": 0},
+      {"owner": 2, "unit": 0, "opening": 100},
+      {"owner": 3, "unit": 0, "opening": 3000}
+    ],
+    "market": {
+      "provider": {
+        "name": "std.finance.Account",
+        "version": 1,
+        "scope": 1,
+        "issues": [
+          {"serial": 0, "scope": 1, "owner": 0, "unit": 0, "from": 0, "until": 4000000000},
+          {"serial": 1, "scope": 1, "owner": 1, "unit": 0, "from": 0, "until": 4000000000},
+          {"serial": 2, "scope": 1, "owner": 2, "unit": 0, "from": 0, "until": 4000000000},
+          {"serial": 3, "scope": 1, "owner": 3, "unit": 0, "from": 0, "until": 4000000000}
+        ]
+      },
+      "instruments": [{"asset": 1, "issuer": 0, "unit": 0, "increment": 1, "multiplier": 1, "mark": 100}],
+      "positions": [{"instrument": 0, "account": 0, "opening": 0}],
+      "institutions": {
+        "mandates": [{"account": 0, "active": true}],
+        "desks": [{"lender": 3, "borrower": 0, "ceiling": 300, "capacity": 3}],
+        "shops": [
+          {
+            "producer": 0,
+            "position": 0,
+            "worker": 1,
+            "wage": 300,
+            "product": 4,
+            "price": 100,
+            "period": 86400
+          }
+        ]
+      }
+    },
+    "routes": [
+      {"name": "Finance", "event": "Clock", "source": 0, "recipient": 0, "fields": []},
+      {"name": "Production", "event": "Clock", "source": 0, "recipient": 0, "fields": []},
+      {"name": "Tax", "event": "Clock", "source": 0, "recipient": 0, "fields": []},
+      {"name": "Service", "event": "Clock", "source": 0, "recipient": 0, "fields": []},
+      {"name": "Demand", "event": "Clock", "source": 1, "recipient": 1, "fields": []},
+      {"name": "Benefits", "event": "Clock", "source": 2, "recipient": 2, "fields": []},
+      {
+        "name": "Advance",
+        "event": "production.Advance",
+        "source": 0,
+        "recipient": 3,
+        "fields": ["Int", {"Money": 0}],
+        "actions": [{"effect": {"Market": {"Invoke": {"endpoint": {"Borrow": 0}, "rank": 0}}}}]
+      },
+      {
+        "name": "Shift",
+        "event": "production.Shift",
+        "source": 0,
+        "recipient": 0,
+        "fields": ["Int", {"Shares": 1}],
+        "actions": [{"effect": {"Market": {"Invoke": {"endpoint": {"Hire": 0}, "rank": 0}}}}]
+      },
+      {
+        "name": "Repayment",
+        "event": "production.Repayment",
+        "source": 0,
+        "recipient": 3,
+        "fields": ["Int", {"Money": 0}],
+        "actions": [{"effect": {"Market": {"Invoke": {"endpoint": {"RepayAvailable": 0}, "rank": 0}}}}]
+      },
+      {
+        "name": "Purchase",
+        "event": "production.Purchase",
+        "source": 1,
+        "recipient": 0,
+        "fields": ["Int", {"Shares": 1}, {"Price": {"unit": 0, "asset": 1}}],
+        "actions": [{"effect": {"Market": {"Invoke": {"endpoint": {"Purchase": 0}, "rank": 0}}}}]
+      },
+      {
+        "name": "EarlyWarning",
+        "source": 2,
+        "recipient": 0,
+        "event": "Stress",
+        "fields": [],
+        "validity": 86400,
+        "actions": [{"effect": {"Send": {"route": 11, "delay": 1800, "fields": []}}}]
+      },
+      {
+        "name": "PublicWarning",
+        "source": 0,
+        "recipient": 1,
+        "event": "Stress",
+        "fields": [],
+        "validity": 86400
+      }
+    ],
+    "calendars": [
+      {
+        "route": 0,
+        "minute": 420,
+        "batch": 0,
+        "dates": [{"midnight": 0, "offsets": [0]}],
+        "resolution": "Reject"
+      },
+      {
+        "route": 1,
+        "minute": 480,
+        "batch": 0,
+        "dates": [{"midnight": 0, "offsets": [0]}],
+        "resolution": "Reject"
+      },
+      {
+        "route": 2,
+        "minute": 900,
+        "batch": 0,
+        "dates": [{"midnight": 0, "offsets": [0]}],
+        "resolution": "Reject"
+      },
+      {
+        "route": 3,
+        "minute": 1020,
+        "batch": 0,
+        "dates": [{"midnight": 0, "offsets": [0]}],
+        "resolution": "Reject"
+      },
+      {
+        "route": 4,
+        "minute": 720,
+        "batch": 0,
+        "dates": [{"midnight": 0, "offsets": [0]}],
+        "resolution": "Reject"
+      },
+      {
+        "route": 5,
+        "minute": 540,
+        "batch": 0,
+        "dates": [{"midnight": 0, "offsets": [0]}],
+        "resolution": "Reject"
+      }
+    ],
+    "realisation": {"seed": 17, "replicate": 0, "group": 0}
+  }
+}

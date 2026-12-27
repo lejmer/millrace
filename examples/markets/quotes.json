@@ -1,0 +1,167 @@
+{
+  "units": ["quotes.SEK", "quotes.ABC"],
+  "bindings": [
+    {
+      "actor": 0,
+      "declaration": "Dealer",
+      "schedules": [1],
+      "inputs": {"generation": {"Generation": 0}},
+      "requests": {"quotes": [3, 0]}
+    },
+    {
+      "actor": 1,
+      "declaration": "Client",
+      "schedules": [2],
+      "inputs": {"generation": {"Generation": 1}},
+      "requests": {"orders": [4, 0]}
+    }
+  ],
+  "scenario": {
+    "revision": 1,
+    "ticks_per_second": 1000000,
+    "start": 0,
+    "batch_limit": 16,
+    "work_limit": 1000,
+    "actors": ["Dealer", "Client", "Exchange", "Observer"],
+    "accounts": [
+      {"owner": 0, "unit": 0, "opening": 1000000},
+      {"owner": 1, "unit": 0, "opening": 500000},
+      {"owner": 2, "unit": 0, "opening": 0},
+      {"owner": 3, "unit": 0, "opening": 0}
+    ],
+    "market": {
+      "provider": {
+        "name": "std.finance.Account",
+        "version": 1,
+        "scope": 1,
+        "issues": [
+          {"serial": 0, "scope": 1, "owner": 0, "unit": 0, "from": 0, "until": 4000000000},
+          {"serial": 1, "scope": 1, "owner": 1, "unit": 0, "from": 0, "until": 4000000000},
+          {"serial": 2, "scope": 1, "owner": 2, "unit": 0, "from": 0, "until": 4000000000},
+          {"serial": 3, "scope": 1, "owner": 3, "unit": 0, "from": 0, "until": 4000000000}
+        ]
+      },
+      "instruments": [{"asset": 1, "issuer": 2, "unit": 0, "increment": 1, "multiplier": 1, "mark": 10000}],
+      "positions": [
+        {"instrument": 0, "account": 0, "opening": 100},
+        {"instrument": 0, "account": 1, "opening": 50}
+      ],
+      "institutions": {
+        "mandates": [
+          {"account": 0, "active": true, "tickets": [0, 1]},
+          {"account": 1, "active": true, "tickets": [2, 3]}
+        ],
+        "books": [{"venue": 0, "lottery": 17, "tape": [[5, 50], [6, 200], [7, 500], [8, 1000]]}]
+      },
+      "venues": [
+        {
+          "operator": 2,
+          "instrument": 0,
+          "fee_account": 2,
+          "fee_per_lot": 0,
+          "collateral_per_lot": 0,
+          "tick": 1,
+          "lot": 1,
+          "sessions": [[0, 86400000000]],
+          "tie": "CancelFirst",
+          "clearing_route": 0,
+          "settlement_delay": 0,
+          "disclosure_delay": 0,
+          "netting": "Gross"
+        }
+      ],
+      "tickets": [
+        {"key": 0, "position": 0, "venue": 0, "side": "Buy"},
+        {"key": 1, "position": 0, "venue": 0, "side": "Sell"},
+        {"key": 2, "position": 1, "venue": 0, "side": "Buy"},
+        {"key": 3, "position": 1, "venue": 0, "side": "Sell"}
+      ]
+    },
+    "routes": [
+      {
+        "name": "Clear",
+        "source": 2,
+        "recipient": 2,
+        "event": "Clear",
+        "fields": [],
+        "actions": [{"effect": {"Market": {"Clear": {"venue": 0}}}}]
+      },
+      {"name": "Quote", "event": "Clock", "source": 0, "recipient": 0, "fields": []},
+      {"name": "Take", "event": "Clock", "source": 1, "recipient": 1, "fields": []},
+      {
+        "name": "ReplacePair",
+        "event": "quotes.Pair",
+        "source": 0,
+        "recipient": 2,
+        "fields": [
+          "Int",
+          {"Price": {"unit": 0, "asset": 1}},
+          {"Price": {"unit": 0, "asset": 1}},
+          {"Shares": 1}
+        ],
+        "actions": [{"effect": {"Market": {"Invoke": {"endpoint": {"ReplacePair": 0}, "rank": 0}}}}]
+      },
+      {
+        "name": "Ioc",
+        "event": "quotes.Order",
+        "source": 1,
+        "recipient": 2,
+        "fields": ["Int", "Bool", {"Shares": 1}, {"Price": {"unit": 0, "asset": 1}}],
+        "actions": [{"effect": {"Market": {"Invoke": {"endpoint": {"Ioc": 1}, "rank": 0}}}}]
+      },
+      {
+        "name": "Tape0",
+        "event": "Trade",
+        "source": 2,
+        "recipient": 0,
+        "fields": ["Int", {"Price": {"unit": 0, "asset": 1}}, {"Shares": 1}],
+        "ordered": true,
+        "actions": [{"effect": {"Record": {"Field": 1}}}]
+      },
+      {
+        "name": "Tape1",
+        "event": "Trade",
+        "source": 2,
+        "recipient": 1,
+        "fields": ["Int", {"Price": {"unit": 0, "asset": 1}}, {"Shares": 1}],
+        "ordered": true,
+        "actions": [{"effect": {"Record": {"Field": 1}}}]
+      },
+      {
+        "name": "Tape2",
+        "event": "Trade",
+        "source": 2,
+        "recipient": 2,
+        "fields": ["Int", {"Price": {"unit": 0, "asset": 1}}, {"Shares": 1}],
+        "ordered": true,
+        "actions": [{"effect": {"Record": {"Field": 1}}}]
+      },
+      {
+        "name": "Tape3",
+        "event": "Trade",
+        "source": 2,
+        "recipient": 3,
+        "fields": ["Int", {"Price": {"unit": 0, "asset": 1}}, {"Shares": 1}],
+        "ordered": true,
+        "actions": [{"effect": {"Record": {"Field": 1}}}]
+      }
+    ],
+    "calendars": [
+      {
+        "route": 1,
+        "minute": 0,
+        "batch": 0,
+        "dates": [{"midnight": 0, "offsets": [0]}],
+        "resolution": "Reject"
+      },
+      {
+        "route": 2,
+        "minute": 1,
+        "batch": 0,
+        "dates": [{"midnight": 0, "offsets": [0]}],
+        "resolution": "Reject"
+      }
+    ],
+    "realisation": {"seed": 17, "replicate": 0, "group": 0}
+  }
+}

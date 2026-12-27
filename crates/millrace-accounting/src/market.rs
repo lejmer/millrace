@@ -314,7 +314,7 @@ impl Transaction {
         Ok(())
     }
 
-    fn pay(&mut self, from: u32, to: u32, amount: i64) -> Result<(), Fault> {
+    pub(crate) fn pay(&mut self, from: u32, to: u32, amount: i64) -> Result<(), Fault> {
         self.post(from, -i128::from(amount), amount)?;
 
         self.post(to, amount.into(), 0)

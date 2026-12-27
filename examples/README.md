@@ -181,6 +181,18 @@ The [market guide](../docs/design/markets.md) walks through the JSON,
 the immediate-settlement control and the Rust auction with a joint price
 and quantity. See the [measurements](../docs/benchmarks/m6.md) for costs.
 
+### Replace quotes and fill an order
+
+```sh
+target/release/millrace simulate examples/markets/quotes.mr --manifest examples/markets/quotes.json --through 60001000 -v -o quotes
+```
+
+The [dealer](markets/quotes.mr) posts both sides for 100 shares.
+The client buys three at 100.02 SEK. In [this profile](markets/quotes.json)
+cash and title settle at the fill and four public reports arrive 50, 200,
+500 and 1,000 microseconds later. Reduce the limit to 100.01 to see an
+unfilled IOC expire. Inspect `orders`, `trades` and `deliveries` separately.
+
 ### Archive settled trades
 
 Use a fresh directory for trade evidence. The following PowerShell
@@ -234,6 +246,24 @@ an intervention test. See the [network measurements](../docs/benchmarks/m7.md)
 for the costs of rewiring and aggregation.
 
 ## Households and firms
+
+### Run a bakery and a credit desk
+
+```sh
+target/release/millrace simulate examples/dynamics/production.mr --manifest examples/dynamics/production.json --through 86399 -v -o bakery
+```
+
+[Management](dynamics/production.mr) requests a loan to fund one shift.
+The family earns 3 SEK, receives 1 SEK and buys four units. After tax
+and debt service the bakery retains 1 SEK and owes 1 SEK. Inspect
+`institutional_events.parquet`, `open_loans.parquet`, `payments.parquet`
+and `workshops.parquet` in the output directory.
+
+To test a credit constraint, change `ceiling` from 300 to 200 in a copy
+of the [manifest](dynamics/production.json). Supply that copy and a new
+output directory. No shift is funded. The family keeps its benefit and
+the bank retains 30 SEK. [Service rules](../docs/design/institutions.md)
+explain who can use each command and how to interpret the amounts.
 
 ### Run payroll
 

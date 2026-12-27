@@ -1,0 +1,96 @@
+module production;
+
+using std.finance;
+
+unit SEK: Currency(2);
+unit Bread: Instrument;
+
+event Advance
+{
+    generation: int;
+    amount: Money<SEK>;
+}
+
+event Repayment
+{
+    generation: int;
+    reserve: Money<SEK>;
+}
+
+event Shift
+{
+    generation: int;
+    product: Shares<Bread>;
+}
+
+event Purchase
+{
+    generation: int;
+    quantity: Shares<Bread>;
+    limit: Price<SEK, Bread>;
+}
+
+mechanism Manager
+{
+    in stressed: bool;
+    in generation: int;
+    in cash: Money<SEK>;
+    param one: Money<SEK> = 1;
+    in wallet: Account<SEK>;
+    in treasury: Account<SEK>;
+
+    out command credit: Advance;
+    out command work: Shift;
+    out command service: Repayment;
+
+    at 07:00
+    {
+        when (cash < 3)
+        {
+            send credit = Advance(generation = generation, amount = 3);
+        }
+    }
+
+    at 08:00
+    {
+        def units: Shares<Bread> = if stressed then 2 else 4;
+        send work = Shift(generation = generation, product = units);
+    }
+
+    at 15:00
+    {
+        when (cash >= 1)
+        {
+            transfer(from = wallet, to = treasury, amount = one);
+        }
+    }
+
+    at 17:00
+    {
+        send service = Repayment(generation = generation, reserve = 1);
+    }
+}
+
+mechanism Consumer
+{
+    in stressed: bool;
+    out command orders: Purchase;
+
+    at 12:00
+    {
+        def units: Shares<Bread> = if stressed then 2 else 4;
+        send orders = Purchase(generation = 1, quantity = units, limit = 1);
+    }
+}
+
+mechanism Treasury
+{
+    param one: Money<SEK> = 1;
+    in wallet: Account<SEK>;
+    in family: Account<SEK>;
+
+    at 09:00
+    {
+        transfer(from = wallet, to = family, amount = one);
+    }
+}

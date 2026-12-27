@@ -180,6 +180,7 @@ impl Batch {
                 event: e,
                 due,
                 visible: &self.visible,
+                services: None,
                 post: None,
             };
 
@@ -391,7 +392,9 @@ impl Batch {
             };
 
             self.market
-                .resolve(&mut ledger, &data.market, due[0].at)
+                .resolve(&mut ledger, &data.market, due[0].at, due, |key, rank, group| {
+                    millrace_stochastic::Stream::venue_order(data.realisation, key, due[0].at, rank, group)
+                })
                 .inspect_err(|_| self.current = self.market.current)?;
 
             let parent = |id| &due[due.binary_search_by_key(&id, |x| x.id).unwrap()];
@@ -412,6 +415,8 @@ impl Batch {
 
                 // Trade identity must survive unrelated simultaneous sends.
                 let pending = self.sends.last_mut().unwrap();
+
+                pending.precedence = n.precedence;
 
                 pending.occurrence = super::occurrence(
                     3,
@@ -472,6 +477,7 @@ impl Batch {
                     event: e,
                     due,
                     visible: &self.visible,
+                    services: self.market.changes(),
                     post: Some((&self.ledger, &self.writes)),
                 };
 

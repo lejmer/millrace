@@ -122,6 +122,11 @@ Repeat the market control at fixed open exposure and report memory slopes.
 
 ### 4. Lifecycle capacity has economic consequences · M10.5d
 
+**Resolved for delegated participants and revolving facilities.** See
+[identity and authority rules](../design/institutions.md) and
+[measurements](../benchmarks/lifetimes.md). Legal owners remain pinned.
+The original diagnosis below applies to fixed claims and static network roles.
+
 [Network edits](../design/network.md) support entry, retirement and
 rewiring within precompiled reserves. Stable keys and retained obligations
 are important strengths. A dormant role costs space and its identity

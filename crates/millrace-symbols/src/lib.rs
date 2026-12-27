@@ -20,6 +20,7 @@ pub use scope::{MemberScope, ModuleScopes, Parameters, Scope, Symbol, TypeInstan
 
 pub mod dynamics;
 
+pub mod institutions;
 pub mod market;
 
 mod payload;

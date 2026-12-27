@@ -1,5 +1,9 @@
 # Markets, custody and settlement
 
+See [institutional services](institutions.md) for revolving credit and
+the fully reserved book profile. The fixed collateral rules below
+apply to ordinary ticket instructions.
+
 ## Follow the original fund
 
 From the repository root, build the CLI and run the [original model](../language/examples/rebalancing.mr)
@@ -130,7 +134,8 @@ resting order. Withdrawal may release a reservation outside a session.
 
 Within a batch the mechanism processes due clearing, debt service,
 conversion, supply changes, moves and marks, then early withdrawals,
-ranked instructions, auctions and late withdrawals. Ordinary transfer
+ranked instructions, auctions and late withdrawals. Then process mandate
+changes, ranked goods and credit services and managed orders. Ordinary transfer
 requests then compete for remaining cash under the M5 priority rule.
 Use separate logical batches for competing financial debits, two updates
 to one ticket or competing placements on different venues sharing a

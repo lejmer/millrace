@@ -173,6 +173,41 @@ pub fn committed(out: &mut impl Sink, run: &Run<'_>, commit: &Commit) -> io::Res
                 let site = id(event.site);
 
                 match event.decision {
+                    Decision::Institution(r) => {
+                        use crate::market::Endpoint::*;
+
+                        let op = match r.endpoint {
+                            Enter(_) => "enter",
+                            Exit(_) => "exit",
+                            Replace(_) => "replace",
+                            Borrow(_) => "borrow",
+                            RepayAvailable(_) => "repay_available",
+                            Default(_) => "default",
+                            Recover(_) => "recover",
+                            WriteOff(_) => "write_off",
+                            Refinance(_) => "refinance",
+                            Hire(_) => "hire",
+                            Purchase(_) => "purchase",
+                            ReplacePair(_) => "replace_pair",
+                            Ioc(_) => "ioc",
+                        };
+
+                        fact!(
+                            Institutions,
+                            site,
+                            Text(op),
+                            id(r.endpoint.index()),
+                            I64(r.generation),
+                            if r.serial == 0 {
+                                Null
+                            } else {
+                                I64(r.serial)
+                            },
+                            I64(r.amount),
+                            I64(r.quantity),
+                            Bool(r.accepted)
+                        );
+                    }
                     Decision::Supply { position, delta, accepted } => {
                         fact!(Transfers, site, Null, id(position), I64(delta), Bool(accepted))
                     }

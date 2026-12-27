@@ -103,6 +103,10 @@ fn empty(s: &ScenarioIr) -> bool {
         && m.venues.is_empty()
         && m.tickets.is_empty()
         && m.problems.is_empty()
+        && m.institutions.mandates.is_empty()
+        && m.institutions.desks.is_empty()
+        && m.institutions.books.is_empty()
+        && m.institutions.shops.is_empty()
 }
 
 fn issue_accounts(

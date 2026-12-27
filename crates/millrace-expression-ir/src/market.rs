@@ -48,6 +48,10 @@ pub enum MarketOpIr<X = ReadIr> {
     Solve {
         problem: u32,
     },
+    Invoke {
+        endpoint: millrace_symbols::institutions::Endpoint,
+        rank: u32,
+    },
     Clear {
         venue: u32,
     },

@@ -59,6 +59,9 @@ pub struct Binding {
     pub outputs: Vec<String>,
     #[serde(default)]
     pub transfers: Vec<Settlement>,
+    /// One authenticated service route and outbound latency per command port.
+    #[serde(default)]
+    pub requests: Map<String, (u32, u64)>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -609,6 +612,28 @@ impl Layout<'_> {
             return Err(Fault::Duplicate);
         }
 
+        let mut requests = Map::new();
+
+        for (port, &(target, delay)) in &b.requests {
+            let output = a.endpoints.get(port).ok_or(Fault::Missing)?;
+            let route = s.routes.get(target as usize).ok_or(Fault::Missing)?;
+
+            if self.role.is_some()
+                || !output.command
+                || !output.outgoing
+                || route.source != b.actor
+                || route.event != output.event.qualified()
+                || !route
+                    .actions
+                    .iter()
+                    .any(|a| matches!(a.effect, EffectIr::Market(millrace::market::MarketOpIr::Invoke { .. })))
+            {
+                return Err(Fault::Access);
+            }
+
+            requests.insert(port.as_str(), vec![(target, delay)]);
+        }
+
         let mut transfers = b.transfers.iter();
 
         let mut schedules = b.schedules.iter();
@@ -683,7 +708,10 @@ impl Layout<'_> {
 
                 let effect = match p {
                     ProposalIr::Send { port, value, .. } => {
-                        let destinations = self.sends.get(&endpoint(port)).ok_or(Fault::Missing)?;
+                        let destinations = requests
+                            .get(port.as_str())
+                            .or_else(|| self.sends.get(&endpoint(port)))
+                            .ok_or(Fault::Missing)?;
 
                         for &(route_id, delay) in destinations {
                             route.actions.push(ActionIr {

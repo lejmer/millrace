@@ -55,6 +55,7 @@ impl Trial {
                 self.notices.push(Notice {
                     delivery: c.delivery,
                     site: c.site,
+                    precedence: None,
                     cause: [
                         p.tickets[t.buy as usize].key,
                         p.tickets[t.sell as usize].key,

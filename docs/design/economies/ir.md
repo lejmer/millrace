@@ -233,6 +233,16 @@ is the generic rule for dependent processes. Preserve the existing
 [custom law and solver contract](../dynamics.md) for jumps, continuous
 paths, history-dependent dynamics, replay and threshold detection.
 
+## M10.5d service bindings
+
+[Institutional services](../institutions.md) add typed terms to MarketIr.
+Each Invoke use carries an endpoint and rank. The surrounding route
+retains source, recipient, nominal event, payload and action site.
+A written send supplies the occurrence and evaluated arguments. The
+plan indexes managed venues. Active generations, outstanding principal,
+remaining reservations and counters live in the run. A service can
+reject a command without advancing a generation or serial.
+
 ## Recovery, evidence and conformance
 
 M10.5c implements [settlement archiving](../trade-archive.md) at the

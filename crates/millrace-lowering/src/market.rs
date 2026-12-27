@@ -20,7 +20,22 @@ pub(super) fn lower_market(m: MarketIr) -> MarketPlan {
         offsets[i] += offsets[i - 1];
     }
 
+    let mut books = vec![
+        None;
+        if m.institutions.books.is_empty() {
+            0
+        } else {
+            m.venues.len()
+        }
+    ];
+
+    for (i, b) in m.institutions.books.iter().enumerate() {
+        books[b.venue as usize] = Some(i as u32);
+    }
+
     MarketPlan {
+        books: books.into(),
+        institutions: m.institutions,
         grants: m.provider.map_or_else(Box::default, |p| p.issues.into()),
         instruments: m.instruments.into(),
         positions: m.positions.into(),

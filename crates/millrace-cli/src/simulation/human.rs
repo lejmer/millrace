@@ -282,7 +282,9 @@ impl View<'_> {
         let run = self.report.run;
         let plan = self.plan();
 
-        if plan.claims.is_empty() {
+        let registers = run.market().registers.as_deref();
+
+        if plan.claims.is_empty() && !registers.is_some_and(|r| r.lines.iter().any(|d| !d.loans.is_empty())) {
             return Ok(());
         }
 
@@ -336,6 +338,45 @@ impl View<'_> {
             }
 
             pages.write(out, &rows)?;
+        }
+
+        if let Some(registers) = registers {
+            let terms = &plan.market.institutions;
+            let mut rows = Vec::new();
+
+            for (i, line) in registers.lines.iter().enumerate() {
+                let d = terms.desks[i];
+                let debtor = &plan.accounts[terms.mandates[d.borrower as usize].account as usize];
+                let lender = &plan.accounts[d.lender as usize];
+
+                for loan in &line.loans {
+                    if rows.len() == PAGE {
+                        pages.write(out, &rows)?;
+
+                        if !self.verbose {
+                            return self.more(out);
+                        }
+
+                        rows.clear();
+                    }
+
+                    rows.push(vec![
+                        format!("{} #{i}/{}", self.label(L::Loan), loan.serial),
+                        self.actor(debtor.owner),
+                        self.actor(lender.owner),
+                        self.label(if loan.defaulted {
+                            L::Defaulted
+                        } else {
+                            L::Active
+                        }),
+                        self.money(loan.principal, debtor.unit),
+                    ]);
+                }
+            }
+
+            if !rows.is_empty() {
+                pages.write(out, &rows)?;
+            }
         }
 
         Ok(())

@@ -23,6 +23,8 @@ struct Metadata<'a> {
     states: States<'a>,
     instruments: &'a [market::Instrument],
     positions: &'a [market::Position],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    institutions: Option<&'a market::Institutions>,
     tickets: &'a [market::Ticket],
     routes: Routes<'a>,
     units: &'a [String],
@@ -109,6 +111,8 @@ struct Item<'a> {
 
 #[derive(Serialize)]
 struct Market<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    registers: Option<&'a market::Registers>,
     orders: Orders<'a>,
     trades: Trades<'a>,
     solutions: &'a [i64],
@@ -200,6 +204,7 @@ pub(super) fn write(out: &mut impl Write, report: &Report<'_>, lines: bool) -> i
             states: States(plan),
             instruments: &plan.market.instruments,
             positions: &plan.market.positions,
+            institutions: run.market().registers.as_ref().map(|_| &plan.market.institutions),
             tickets: &plan.market.tickets,
             units: report.units,
             scales: report.scales,
@@ -241,6 +246,7 @@ pub(super) fn write(out: &mut impl Write, report: &Report<'_>, lines: bool) -> i
             balances: run.balances(),
             state: run.state(),
             market: Market {
+                registers: market.registers.as_deref(),
                 orders: Orders(&market.book.orders),
                 trades: Trades(run),
                 solutions: &market.solutions,

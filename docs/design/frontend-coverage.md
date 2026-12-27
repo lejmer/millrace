@@ -2,7 +2,8 @@
 
 For the subsequent M5 implementation see [dynamic runs](dynamics.md).
 The text compiler now binds event handlers, schedules, state, observations,
-UniformOpen, checks and transfers. Runtime process and coupling declarations
+UniformOpen, checks and transfers. M10.5d connects existing command
+ports to [typed institutional routes](institutions.md) through the job. Runtime process and coupling declarations
 use the shared run manifest. See the [review](../reviews/m5.md) for the
 payload boundary and numerical guarantees.
 
