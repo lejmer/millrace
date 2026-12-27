@@ -475,3 +475,19 @@ It cannot capture model error. Human reports convert scales, omit fully
 unchanged measures until `-v`, and show alternative minus baseline.
 JSON, JSONL and `-o` effects use storage units with explicit decimal scales.
 The manifest records source and input digests. Preserve inputs for replay.
+
+### Decision evidence
+
+`--explain` merges committed batches for the **first pair** by tick and
+batch, then compares market and payment actions by route (including stable
+family keys) and occurrence within the route. Show up to eight differences.
+Simultaneous actions have no inferred causal order. A missing action differs
+from rejection. Fill and settlement markers compare occurrence, not trade
+identities or notional. Aggregate amounts come from the series.
+
+A sending route is evidence from the same run's queue or routing record
+joined to the recipient delivery. Delivery numbers never pair different runs.
+Missing links remain unknown. Later decisions are observations. Neither a
+send nor temporal ordering proves the policy caused a particular decision.
+The only additional live history needed is outstanding sends and the current
+batch per arm. Unexplained runs keep one active execution at a time.

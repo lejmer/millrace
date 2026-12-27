@@ -96,7 +96,8 @@ pub fn paired(options: &Options, r: &millrace_frontend::comparison::Comparison, 
 
     let Some(mut p)=options.open(vec![
         table!("effects","Paired estimates in storage units",[metric],[],metric:Utf8,unit:Utf8 true,scale:U64,aggregation:Utf8,pairs:U64,unchanged:U64,baseline:F64 true,alternative:F64 true,difference:F64 true,standard_error:F64 true),
-        table!("interventions","Applied policy edits",[path],[],path:Utf8,baseline:Utf8,alternative:Utf8)
+        table!("interventions","Applied policy edits",[path],[],path:Utf8,baseline:Utf8,alternative:Utf8),
+        table!("decisions","First paired decision differences",[ordinal,arm],[],ordinal:U64,arm:Utf8,replicate:U64,tick:U64,batch:U64,route:Utf8,occurrence:U64,delivery:U64 true,parent_route:Utf8 true,parent_tick:U64 true,action_json:Utf8 true)
     ],vec![])?else{return Ok(());};
 
     for m in &r.metrics {
@@ -133,6 +134,35 @@ pub fn paired(options: &Options, r: &millrace_frontend::comparison::Comparison, 
                 Text(&c.alternative.to_string()),
             ],
         )?;
+    }
+
+    if let Some(log) = &r.explanation {
+        for (i, row) in log.differences.iter().enumerate() {
+            for (arm, fact) in [
+                (&r.baseline, &row.baseline),
+                (&r.alternative, &row.alternative),
+            ] {
+                let parent = fact.as_ref().and_then(|f| f.parent.as_ref());
+                let action = fact.as_ref().map(|f| json!(&f.action).to_string());
+
+                p.data.push(
+                    2,
+                    &[
+                        U64(i as u64),
+                        Text(arm),
+                        U64(log.replicate),
+                        U64(row.at.tick),
+                        U64(row.at.batch.into()),
+                        Text(&row.route),
+                        U64(row.ordinal as u64),
+                        fact.as_ref().map_or(Null, |f| U64(f.delivery)),
+                        parent.map_or(Null, |p| Text(&p.route)),
+                        parent.map_or(Null, |p| U64(p.at.tick)),
+                        action.as_deref().map_or(Null, Text),
+                    ],
+                )?;
+            }
+        }
     }
 
     options.finish(p, "compare", "completed", metadata)

@@ -295,3 +295,16 @@ ui-same-measures = Samma uppmätta utfall
 ui-unchanged-metrics = Oförändrade mått · visa med -v
 ui-manifest-setting = Inställning (manifestenheter)
 ui-study-records = Registrerade utfall
+
+ui-divergence = Första observerade beslutsskillnad
+ui-later-decisions = Övriga observerade skillnader
+ui-no-divergence = Ingen skillnad i registrerade beslut
+ui-observed-only = Registrerad ordning · tidpunkter i sig visar inte orsak
+ui-sent-by = Avsändande väg
+ui-accepted = Godkänt
+ui-absent = Ingen åtgärd
+ui-order = Order
+ui-service = Tjänst
+ui-decision-limit = De första åtta skillnaderna visas
+
+ui-decision-units = Beslutsbelopp anges i manifestets lagringsenheter
