@@ -19,6 +19,7 @@ export model Savings
 {
     in cash: Money<SEK>;
     in overdue: bool;
+
     param reserve: Money<SEK> = 0;
 
     out spendable: Money<SEK> =

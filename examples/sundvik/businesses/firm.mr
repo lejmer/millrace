@@ -13,9 +13,12 @@ mechanism Payroll
 {
     in wallet: Account<SEK>;
     in cash: Money<SEK>;
+
     param wage: Money<SEK>;
     param bill: Money<SEK>;
+
     state waiting: bool = false;
+
     out event releasePay: Notice;
     out event delayed: Notice;
 
@@ -45,6 +48,7 @@ mechanism Payroll
         {
             def valid = payroll.funded;
             check valid;
+
             send releasePay = Notice(late = true);
             next waiting = false;
         }
@@ -68,8 +72,10 @@ mechanism Payroll
 mechanism Importer
 {
     in wallet: Account<SEK>;
+
     param invoiceSize: Money<SEK> = 78000000;
     param delayRisk: real = 0.4;
+
     out event wire: Address;
     out event release: Notice;
 
@@ -102,7 +108,9 @@ mechanism Importer
 mechanism Production
 {
     in stock: Shares<Basket>;
+
     out command package: Shift;
+
     process cycle: Replay() independent;
 
     on begin from cycle
@@ -131,6 +139,7 @@ mechanism Production
 mechanism Purchasing
 {
     out command buy: Wholesale;
+
     process procurement: Replay() independent;
 
     on date from procurement
@@ -273,6 +282,7 @@ export actor Municipality
 export actor ForeignSector
 {
     res cash: Account<SEK> = account(opening = 800000000);
+
     role buyer: Importer(wallet = cash);
     role power: Billing(wallet = cash);
 }

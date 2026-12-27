@@ -8,7 +8,9 @@ using banking.lending;
 export mechanism Billing
 {
     in wallet: Account<SEK>;
+
     out event request: Address;
+
     process dates: Replay() independent;
 
     on date from dates
@@ -21,6 +23,7 @@ export mechanism Obligation
 {
     in wallet: Account<SEK>;
     in cash: Money<SEK>;
+
     param amount: Money<SEK>;
 
     on invoice: Address
@@ -46,10 +49,13 @@ export mechanism Finance
     in cash: Money<SEK>;
     in debt: Money<SEK>;
     in wallet: Account<SEK>;
+
     param desired: Money<SEK>;
     param fee: Money<SEK>;
+
     out command draw: Credit;
     out command sweep: Credit;
+
     process review: Replay() independent;
     process closeMonth: Replay() independent;
 
@@ -104,6 +110,7 @@ mechanism CreditDesk
 export actor Bank
 {
     res cash: Account<SEK> = account(opening = 120000000);
+
     role desk: CreditDesk;
     role billing: Billing(wallet = cash);
 }

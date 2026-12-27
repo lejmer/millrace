@@ -37,10 +37,12 @@ hyp NoSecondDraw
 
     domain line.cash in { 0, 26000000, 90000000 };
     domain line.debt in { 1, 30000000 };
+
     bind line.desired = 90000000;
     bind line.fee = 120000;
 
     expect line.request == 0;
+
     find counterexample;
 }
 

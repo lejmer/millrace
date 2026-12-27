@@ -5,9 +5,11 @@ module watch;
 model Warning
 {
     in liquid: int;
+
     param facility: int;
 
     def coverage = liquid + facility;
     def atRisk = coverage < 90;
+
     out atRisk: bool;
 }

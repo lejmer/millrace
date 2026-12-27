@@ -38,7 +38,9 @@ export mechanism Investor
 {
     in cash: Money<SEK>;
     in held: Shares<North>;
+
     param risk: real;
+
     out command submit: Order;
 
     state pace: real = 0.0;
@@ -144,8 +146,11 @@ mechanism ValueFund
 {
     in held: Shares<North>;
     in cash: Money<SEK>;
+
     state stress: bool = false;
+
     out command submit: Order;
+
     process rebalance: Replay() independent;
 
     on news: Notice

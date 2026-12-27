@@ -12,7 +12,9 @@ mechanism Budget
 {
     in wallet: Account<SEK>;
     in cash: Money<SEK>;
+
     param rent: Money<SEK> = 8000;
+
     state overdue: bool = false;
 
     out event claim: Address;
@@ -85,6 +87,7 @@ mechanism Budget
 export actor Resident
 {
     param krona: Money<SEK> = 1;
+
     sample buffer: bool = Bernoulli(probability = 0.25) independent;
 
     sample savings: int =
@@ -103,6 +106,7 @@ export actor Resident
 export actor Shareholder
 {
     param krona: Money<SEK> = 1;
+
     sample buffer: bool = Bernoulli(probability = 0.45) independent;
 
     sample savings: int =
@@ -112,7 +116,9 @@ export actor Shareholder
         ) independent;
 
     def liquid: Money<SEK> = krona * savings;
+
     sample appetite: real = Pick(low = 0.4, high = 1.6, probability = 0.35) independent;
+
     res cash: Account<SEK> = account(opening = liquid);
 
     role home: Budget(wallet = cash, cash = available(cash));

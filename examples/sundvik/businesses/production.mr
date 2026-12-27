@@ -7,6 +7,7 @@ using contracts;
 export model ProductionPlan
 {
     in stock: Shares<Basket>;
+
     param lot: Shares<Basket> = 10000;
 
     out output: Shares<Basket> = if stock < lot then lot else 0;
