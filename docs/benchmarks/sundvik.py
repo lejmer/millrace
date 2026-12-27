@@ -1,63 +1,99 @@
 """Time the same Sundvik manifest up to January and December, checking replay."""
 
 import hashlib
-import json
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
+from typing import Final, Optional
 
 from ux19 import peak_mib
 
+# Keep the example runnable without installing a package.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "examples/sundvik"))
-from run import ROOT, TABLES, executable, save
-from schedule import DAY, HERE, job
+
+from schedule import DAY, DAYS
+from simulation import ROOT, completed_run, executable, simulation_command, write_job
+
+POLL_SECONDS: Final = 0.025
+TABLE_COUNT: Final = 21
+
+type Checksums = dict[str, bytes]
 
 
-def measure(cli, manifest, days, destination):
-    command = [
-        cli, "simulate", HERE / "sundvik.mr", "--manifest", manifest,
-        "--through", str(days * DAY - 1), "--tables", TABLES, "-o", destination, "--quiet",
-    ]
-    peak = None
-    start = time.perf_counter()
+def monitor(command: list[str | Path]) -> Optional[float]:
+    peak: Optional[float] = None
+
     with subprocess.Popen(command, stdout=subprocess.DEVNULL) as child:
         while child.poll() is None:
             try:
                 current = peak_mib(child)
             except OSError:
+                # The process can exit between polling and sampling.
                 current = None
+
             if current is not None:
                 peak = max(peak or 0, current)
-            time.sleep(0.025)
+
+            time.sleep(POLL_SECONDS)
+
         if child.returncode:
             raise subprocess.CalledProcessError(child.returncode, command)
+
+    return peak
+
+
+def measure(cli: Path, manifest: Path, days: int, destination: Path) -> Checksums:
+    through = days * DAY - 1
+    command = simulation_command(cli, manifest, destination, through=through)
+
+    start = time.perf_counter()
+    peak = monitor(command)
     seconds = time.perf_counter() - start
-    report = json.loads((destination / "manifest.json").read_text(encoding="utf-8"))
-    if report["status"] != "completed" or report["metadata"]["end_tick"] != days * DAY - 1:
-        raise RuntimeError("Incomplete simulation")
+
+    metadata = completed_run(destination, through)
     tables = sorted(destination.glob("*.parquet"))
-    if len(tables) != 21:
-        raise RuntimeError("Unexpected table count")
-    steps = report["metadata"]["evidence"]["accepted_steps"]
+
+    if len(tables) != TABLE_COUNT:
+        raise RuntimeError(f"Expected {TABLE_COUNT} Parquet tables, found {len(tables)}")
+
+    memory = "n/a" if peak is None else str(peak)
+    steps = metadata["evidence"]["accepted_steps"]
     size = sum(table.stat().st_size for table in tables)
-    print(f"{seconds:.3f} s    {peak if peak else 'n/a'} MiB    {steps} steps    {size} bytes", flush=True)
-    return {table.name: hashlib.sha256(table.read_bytes()).digest() for table in tables}
+
+    print(
+        f"{seconds:.3f} s    {memory} MiB    {steps} steps    {size} bytes",
+        flush=True,
+    )
+
+    checksums: Checksums = {}
+
+    for table in tables:
+        with table.open("rb") as file:
+            checksums[table.name] = hashlib.file_digest(file, "sha256").digest()
+
+    return checksums
 
 
-def main():
-    cli = executable(sys.argv[1] if len(sys.argv) > 1 else None)
-    (ROOT / "target").mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=ROOT / "target") as temp:
-        manifest = Path(temp) / "job.json"
-        save(manifest, job())
-        for days in (31, 365):
+def main() -> None:
+    cli = executable(Path(sys.argv[1]) if len(sys.argv) > 1 else None)
+    target = ROOT / "target"
+    target.mkdir(exist_ok=True)
+
+    with tempfile.TemporaryDirectory(dir=target) as temp:
+        directory = Path(temp)
+        manifest = write_job(directory)
+
+        for days in (31, DAYS):
             print(f"{days} days, warmup first")
-            reference = measure(cli, manifest, days, Path(temp) / f"{days}-warmup")
+            reference = measure(cli, manifest, days, directory / f"{days}-warmup")
+
             for sample in range(3):
-                if measure(cli, manifest, days, Path(temp) / f"{days}-{sample}") != reference:
-                    raise RuntimeError("Parquet replay mismatch")
+                actual = measure(cli, manifest, days, directory / f"{days}-{sample}")
+
+                if actual != reference:
+                    raise RuntimeError(f"Parquet replay mismatch for {days} days, sample {sample}")
 
 
 if __name__ == "__main__":

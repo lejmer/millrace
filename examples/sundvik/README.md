@@ -11,7 +11,7 @@ and its consequences under stated assumptions.
 
 ## Run it
 
-From the repository root with Python 3.10+ and the repository's Rust toolchain.
+From the repository root with Python 3.12+ and the repository's Rust toolchain.
 The launcher uses only the Python standard library. The default run builds
 the release CLI and exports a full year in Parquet.
 
@@ -182,16 +182,20 @@ With DuckDB installed, this query counts settled fills by hour of execution.
 Use the CSV files with the Python standard library if preferred.
 
 ```python
+from typing import Final
+
 import duckdb
 
-print(duckdb.sql("""
+QUERY: Final = """
     SELECT (filled_tick // 3600000000) % 24 AS hour_utc,
            count(*) AS fills, sum(quantity) AS shares,
            sum(amount_minor) / (100.0 * sum(quantity)) AS vwap_sek
     FROM 'target/sundvik/baseline/trades.parquet'
     WHERE settled_tick IS NOT NULL
     GROUP BY hour_utc ORDER BY hour_utc
-"""))
+"""
+
+print(duckdb.sql(QUERY))
 ```
 
 Join accounts to actors by `actor_id`. Repeated paths such as
@@ -199,6 +203,23 @@ Join accounts to actors by `actor_id`. Repeated paths such as
 for the individual. Monetary integers in the tables are öre. Daily
 balance and principal are closing stocks. Sum flows such as borrowing
 or volume, never the closing balances.
+
+## Check the Python example
+
+The launchers and [benchmark](../../docs/benchmarks/sundvik.py) share
+[simulation.py](simulation.py). Use the same [Ruff settings](../ruff.toml)
+for both from the repository root. Ruff and mypy are development tools.
+Running a simulation requires neither.
+
+```sh
+ruff format --check --config examples/ruff.toml examples/sundvik docs/benchmarks/sundvik.py
+ruff check --config examples/ruff.toml examples/sundvik docs/benchmarks/sundvik.py
+mypy --strict --python-version 3.12 --follow-imports=silent examples/sundvik docs/benchmarks/sundvik.py
+```
+
+Use `Optional[T]` for nullable values and `T | U` for other unions.
+Keep constants annotated with `Final`. A trailing comma keeps each item
+on its own line when Ruff formats a multiline call or collection.
 
 ## Limits of this economy
 

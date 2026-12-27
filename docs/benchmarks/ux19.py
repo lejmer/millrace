@@ -8,13 +8,14 @@ import hashlib
 import json
 import math
 import os
-from pathlib import Path
 import platform
 import statistics
 import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
+from typing import Optional
 
 EXE = sys.argv[1] if len(sys.argv) > 1 else "target/release/millrace"
 CREDIT = "examples/research/credit.mr"
@@ -162,18 +163,28 @@ def timings():
         print(name, "ms min/median/max", *[round(f(values), 2) for f in (min, statistics.median, max)])
 
 
-def peak_mib(process):
+def peak_mib(process: subprocess.Popen[bytes]) -> Optional[float]:
     if os.name != "nt":
         return None
+
     # PROCESS_MEMORY_COUNTERS begins with two DWORDs followed by eight SIZE_Ts.
     class Counters(ctypes.Structure):
-        _fields_ = [("size", ctypes.c_uint32), ("faults", ctypes.c_uint32), ("sizes", ctypes.c_size_t * 8)]
+        _fields_ = [
+            ("size", ctypes.c_uint32),
+            ("faults", ctypes.c_uint32),
+            ("sizes", ctypes.c_size_t * 8),
+        ]
 
     data = Counters()
     data.size = ctypes.sizeof(data)
-    if not ctypes.windll.psapi.GetProcessMemoryInfo(ctypes.c_void_p(int(process._handle)),
-                                                     ctypes.byref(data), data.size):
+
+    if not ctypes.windll.psapi.GetProcessMemoryInfo(
+        ctypes.c_void_p(int(process._handle)),
+        ctypes.byref(data),
+        data.size,
+    ):
         raise ctypes.WinError()
+
     return round(data.sizes[0] / (1024 * 1024), 2)
 
 

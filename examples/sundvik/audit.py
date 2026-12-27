@@ -1,141 +1,261 @@
 """Reconstruct the exported Sundvik ledgers independently, in minor units."""
 
-from collections import Counter
-from datetime import timedelta
 import csv
-import json
+from collections import Counter
+from collections.abc import Iterator
+from dataclasses import dataclass
+from datetime import timedelta
+from pathlib import Path
+from typing import Final, Self
 
-from schedule import DAY, END, SECOND, START
+from schedule import DAY, DAYS, SECOND, START
+from simulation import completed_run
 
-
-INCOME = {
-    # Resident group, legal payer, monthly net SEK
-    "operators": ("north", 18000),
-    "engineers": ("north", 36000),
-    "clerks": ("coop", 20000),
-    "caretakers": ("homes", 28000),
-    "nurses": ("town", 26000),
-    "retirees": ("town", 16000),
+# Resident group, legal payer and monthly net SEK.
+INCOME: Final = {
+    "operators": ("north", 18_000),
+    "engineers": ("north", 36_000),
+    "clerks": ("coop", 20_000),
+    "caretakers": ("homes", 28_000),
+    "nurses": ("town", 26_000),
+    "retirees": ("town", 16_000),
 }
 
+type Row = dict[str, str]
+type Panel = dict[str, dict[int, int]]
+type MonthlyCounts = Counter[tuple[str, int]]
 
-def require(condition, message):
+
+def require(condition: bool, message: str) -> None:
     if not condition:
         raise ValueError(message)
 
 
-def rows(data, table):
+def rows(data: Path, table: str) -> Iterator[Row]:
     with (data / f"{table}.csv").open(encoding="utf-8", newline="") as file:
         yield from csv.DictReader(file)
 
 
-def series(data):
-    manifest = json.loads((data / "manifest.json").read_text(encoding="utf-8"))
-    require(manifest["status"] == "completed" and manifest["metadata"]["end_tick"] == END,
-            "Expected one complete calendar year")
-    require(manifest["metadata"]["pending"] == 0, "Messages still pending")
-    result = {}
+def series(data: Path) -> Panel:
+    metadata = completed_run(data)
+    require(metadata["pending"] == 0, "Messages still pending")
+
+    panel: Panel = {}
+
     for row in rows(data, "series"):
         name = row["name"]
+
         if name == "lastprice_tape":
             continue  # Closed days can lack a print.
+
         day = int(row["period"])
         require(int(row["close_tick"]) == (day + 1) * DAY - 1, "Wrong period")
-        values = result.setdefault(name, {})
+
+        values = panel.setdefault(name, {})
         require(day not in values, f"Duplicate {name} on day {day}")
         values[day] = int(row["integer"])
-    require(result and all(set(v) == set(range(365)) for v in result.values()), "Incomplete daily panel")
-    return result
+
+    days = set(range(DAYS))
+    complete = bool(panel) and all(values.keys() == days for values in panel.values())
+    require(complete, "Incomplete daily panel")
+
+    return panel
 
 
-def reconcile(data):
-    panel = series(data)
-    actors = {r["actor_id"]: r["name"] for r in rows(data, "actors")}
-    owner = {}
-    cash = {}
-    for r in rows(data, "accounts"):
-        key = r["account_id"]
-        owner[key] = actors[r["actor_id"]]
-        cash[key] = int(r["opening_minor"])
-    residents = {k for k, v in owner.items() if v in INCOME}
-    require(len(residents) == 10000, "Incomplete resident roster")
-    initial = sum(cash.values())
+@dataclass
+class Ledger:
+    """Apply cash and inventory movements without trusting the closing balances."""
 
-    def pay(source, destination, amount):
-        cash[source] -= amount
-        cash[destination] += amount
+    owners: dict[str, str]
+    cash: dict[str, int]
+    positions: dict[str, Row]
+    stock: dict[str, int]
 
-    wages, rents = Counter(), Counter()
+    @classmethod
+    def load(cls, data: Path) -> Self:
+        actors = {row["actor_id"]: row["name"] for row in rows(data, "actors")}
+        owners: dict[str, str] = {}
+        cash: dict[str, int] = {}
+
+        for row in rows(data, "accounts"):
+            account = row["account_id"]
+            owners[account] = actors[row["actor_id"]]
+            cash[account] = int(row["opening_minor"])
+
+        positions = {row["position_id"]: row for row in rows(data, "positions")}
+        stock = {key: int(row["opening"]) for key, row in positions.items()}
+
+        return cls(owners, cash, positions, stock)
+
+    def pay(self, source: str, destination: str, amount: int) -> None:
+        self.cash[source] -= amount
+        self.cash[destination] += amount
+
+    def verify_closing(self, data: Path, opening_total: int) -> None:
+        balances = {
+            row["account_id"]: int(row["balance_minor"]) for row in rows(data, "final_balances")
+        }
+        units = {key: int(row["units"]) for key, row in self.positions.items()}
+
+        require(self.stock == units, "Title mismatch")
+        require(self.cash == balances, "Ledger mismatch")
+        require(min(self.cash.values()) >= 0, "Negative closing balance")
+        require(sum(self.cash.values()) == opening_total, "Cash was created or lost")
+
+
+def check_contracts(residents: set[str], wages: MonthlyCounts, rents: MonthlyCounts) -> None:
+    for account in residents:
+        for month in range(1, 13):
+            require(
+                wages[account, month] == rents[account, month] == 1,
+                f"Missing or duplicate income or rent for account {account} in month {month}",
+            )
+
+
+def payments(data: Path, ledger: Ledger) -> int:
+    """Check all household contracts and return annual spending at the cooperative."""
+    residents = {account for account, owner in ledger.owners.items() if owner in INCOME}
+    require(len(residents) == 10_000, "Incomplete resident roster")
+
+    wages: MonthlyCounts = Counter()
+    rents: MonthlyCounts = Counter()
     spending = 0
-    for r in rows(data, "payments"):
-        a, b, amount = r["from_account"], r["to_account"], int(r["amount_minor"])
-        require(r["accepted"] == "true", f"Refused transfer at {r['tick']}")
-        pay(a, b, amount)
-        date = START + timedelta(days=int(r["tick"]) // DAY)
-        if b in residents:
-            employer, wage = INCOME[owner[b]]
-            require(owner[a] == employer and amount == 100 * wage, f"Wrong income for account {b}")
+
+    for row in rows(data, "payments"):
+        source = row["from_account"]
+        destination = row["to_account"]
+        amount = int(row["amount_minor"])
+        tick = int(row["tick"])
+
+        require(row["accepted"] == "true", f"Refused transfer at {tick}")
+        ledger.pay(source, destination, amount)
+
+        date = START + timedelta(days=tick // DAY)
+
+        if destination in residents:
+            employer, wage = INCOME[ledger.owners[destination]]
+
+            require(
+                ledger.owners[source] == employer and amount == 100 * wage,
+                f"Wrong income for account {destination}",
+            )
             require(date.day in (23, 27), f"Unexpected payroll date {date}")
-            wages[b, date.month] += 1
-        if a in residents and owner[b] == "homes":
-            require(amount == 800000, f"Wrong rent for account {a}")
-            require(date.day in (24, 28), f"Unexpected rent date {date}")
-            rents[a, date.month] += 1
-        if a in residents and owner[b] == "coop":
-            spending += amount
-    for k in residents:
-        require(all(wages[k, m] == rents[k, m] == 1 for m in range(1, 13)),
-                f"Missing or duplicate monthly income or rent for account {k}")
+            wages[destination, date.month] += 1
 
-    mandates = {r["mandate_id"]: r["account_id"] for r in rows(data, "mandates")}
-    desks = {r["desk_id"]: r for r in rows(data, "credit_desks")}
-    shops = {r["shop_id"]: r for r in rows(data, "workshops")}
-    holdings = {r["position_id"]: r for r in rows(data, "positions")}
-    stock = {p: int(r["opening"]) for p, r in holdings.items()}
-    principal = Counter()
-    for r in rows(data, "institutional_events"):
-        op, service = r["operation"], r["service_id"]
-        if r["accepted"] != "true":
-            require(op == "borrow", f"Unexpected service refusal at {r['tick']}")
+        if source not in residents:
             continue
-        amount = int(r["amount_minor"])
-        if op in ("borrow", "repay_available"):
-            d = desks[service]
-            delta = amount if op == "borrow" else -amount
-            pay(d["lender_account"], mandates[d["borrower_mandate"]], delta)
-            principal[service] += delta
-            require(0 <= principal[service] <= int(d["ceiling_minor"]), "Invalid principal")
-        elif op in ("hire", "purchase"):
-            s = shops[service]
-            sign = 1 if op == "hire" else -1
-            pay(mandates[s["producer_mandate"]], s["worker_account"], sign * amount)
-            stock[s["position_id"]] += sign * int(r["quantity"])
-    require(sum(panel["quantity_packing"].values()) == sum(panel["quantity_procurement"].values()) == 120000,
-            "Incomplete wholesale supply")
-    for key, d in desks.items():
-        require(principal[key] == int(d["outstanding_minor"]) == 0, "Unreconciled facility")
 
-    tickets = {r["ticket_id"]: r["position_id"] for r in rows(data, "tickets")}
-    trades = volume = 0
-    for r in rows(data, "trades"):
-        tick, quantity = int(r["filled_tick"]), int(r["quantity"])
-        due = tick + 900 * SECOND
-        require(int(r["due_tick"]) == int(r["settled_tick"]) == due, "Late settlement")
-        buyer, seller = tickets[r["buy_ticket"]], tickets[r["sell_ticket"]]
-        amount = quantity * int(r["price_minor"])
-        require(amount == int(r["amount_minor"]), "Incorrect consideration")
-        pay(holdings[buyer]["account_id"], holdings[seller]["account_id"], amount)
-        stock[buyer] += quantity
-        stock[seller] -= quantity
+        if ledger.owners[destination] == "homes":
+            require(amount == 800_000, f"Wrong rent for account {source}")
+            require(date.day in (24, 28), f"Unexpected rent date {date}")
+            rents[source, date.month] += 1
+
+        elif ledger.owners[destination] == "coop":
+            spending += amount
+
+    check_contracts(residents, wages, rents)
+
+    return spending
+
+
+def institutions(data: Path, ledger: Ledger, panel: Panel) -> None:
+    mandates = {row["mandate_id"]: row["account_id"] for row in rows(data, "mandates")}
+    desks = {row["desk_id"]: row for row in rows(data, "credit_desks")}
+    shops = {row["shop_id"]: row for row in rows(data, "workshops")}
+    principal: Counter[str] = Counter()
+
+    for row in rows(data, "institutional_events"):
+        operation = row["operation"]
+        service = row["service_id"]
+
+        if row["accepted"] != "true":
+            tick = row["tick"]
+            require(operation == "borrow", f"Unexpected service refusal at {tick}")
+            continue
+
+        # Order submissions change cash and title only through settled trades.
+        if operation in ("ioc", "replace_pair"):
+            continue
+
+        amount = int(row["amount_minor"])
+
+        if operation in ("borrow", "repay_available"):
+            desk = desks[service]
+            delta = amount if operation == "borrow" else -amount
+
+            ledger.pay(desk["lender_account"], mandates[desk["borrower_mandate"]], delta)
+            principal[service] += delta
+
+            require(0 <= principal[service] <= int(desk["ceiling_minor"]), "Invalid principal")
+
+        elif operation in ("hire", "purchase"):
+            shop = shops[service]
+            sign = 1 if operation == "hire" else -1
+
+            ledger.pay(mandates[shop["producer_mandate"]], shop["worker_account"], sign * amount)
+            ledger.stock[shop["position_id"]] += sign * int(row["quantity"])
+
+        else:
+            raise ValueError(f"Unrecognised institutional operation {operation}")
+
+    packed = sum(panel["quantity_packing"].values())
+    purchased = sum(panel["quantity_procurement"].values())
+    require(packed == purchased == 120_000, "Incomplete wholesale supply")
+
+    for key, desk in desks.items():
+        require(principal[key] == int(desk["outstanding_minor"]) == 0, "Unreconciled facility")
+
+
+def settlements(data: Path, ledger: Ledger, panel: Panel) -> tuple[int, int]:
+    tickets = {row["ticket_id"]: row["position_id"] for row in rows(data, "tickets")}
+    trades = 0
+    volume = 0
+
+    for row in rows(data, "trades"):
+        due = int(row["filled_tick"]) + 900 * SECOND
+        require(int(row["due_tick"]) == int(row["settled_tick"]) == due, "Late settlement")
+
+        quantity = int(row["quantity"])
+        amount = quantity * int(row["price_minor"])
+        require(amount == int(row["amount_minor"]), "Incorrect consideration")
+
+        buyer = tickets[row["buy_ticket"]]
+        seller = tickets[row["sell_ticket"]]
+
+        ledger.pay(
+            ledger.positions[buyer]["account_id"],
+            ledger.positions[seller]["account_id"],
+            amount,
+        )
+
+        ledger.stock[buyer] += quantity
+        ledger.stock[seller] -= quantity
+
         trades += 1
         volume += quantity
 
     require(volume == sum(panel["traded_equities"].values()), "Volume mismatch")
     require(trades == sum(panel["traffic_tape"].values()), "Missing print")
-    require(stock == {k: int(r["units"]) for k, r in holdings.items()}, "Title mismatch")
-    closing = {r["account_id"]: int(r["balance_minor"]) for r in rows(data, "final_balances")}
-    require(cash == closing and min(cash.values()) >= 0 and sum(cash.values()) == initial, "Ledger mismatch")
-    print(f"\nReconciled {len(cash):,} accounts, {trades:,} trades and {volume:,} shares traded.")
+
+    return trades, volume
+
+
+def reconcile(data: Path) -> None:
+    panel = series(data)
+    ledger = Ledger.load(data)
+    opening_total = sum(ledger.cash.values())
+
+    spending = payments(data, ledger)
+    institutions(data, ledger, panel)
+    trades, volume = settlements(data, ledger, panel)
+
+    ledger.verify_closing(data, opening_total)
+
+    accounts = len(ledger.cash)
+    late_payrolls = sum(panel["traffic_late_operators"].values())
+    late_rents = sum(panel["unpaid_operators"].values())
+
+    print(f"\nReconciled {accounts:,} accounts, {trades:,} trades and {volume:,} shares traded.")
     print(f"Household spending at the cooperative    SEK {spending / 100:,.2f}")
-    print(f"Late factory payrolls                   {sum(panel['traffic_late_operators'].values())}")
-    print(f"Late operator rents                     {sum(panel['unpaid_operators'].values()):,}")
+    print(f"Late factory payrolls                   {late_payrolls}")
+    print(f"Late operator rents                     {late_rents:,}")
