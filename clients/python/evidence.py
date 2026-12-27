@@ -251,15 +251,21 @@ def simulation(result):
     yield "title", f"Simulation   ·   revision {result['target']['revision']}"
     yield "hint", f"Tick {status['tick']}   ·   {status['records']} records   ·   {status['pending']} pending"
     first = result["first"]
+    if not status["records"]:
+        yield "hint", ("No activity recorded in this interval." if result["trace_enabled"]
+                       else "Trace recording is disabled for this job.")
     if result["target"] == result["baseline"]:
         yield "finding", "Baseline recorded"
-        yield "body", "Select a record to explain it. Apply a declaration and simulate again to compare."
+        if status["records"]:
+            yield "body", "Select a record to explain it. Apply a declaration and simulate again to compare."
     elif first:
         yield "finding", f"First divergence at record #{first['index']}"
         yield "section", f"Baseline   ·   revision {result['baseline']['revision']}"
         yield "body", effect(first["left"])
         yield "section", f"Current   ·   revision {result['target']['revision']}"
         yield "body", effect(first["right"])
+    elif not status["records"]:
+        yield "finding", "Final summaries match" if result["same_summary"] else "Final summaries differ"
     elif result["same_summary"]:
         yield "finding", "Retained trace and final summary match"
     else:

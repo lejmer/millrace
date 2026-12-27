@@ -332,7 +332,7 @@ impl Revision {
             json!({
                 "digest": p.digest, "kernel": p.kernel_revision, "revision": p.revision,
                 "hz": p.hz, "start": p.start, "actors": actors, "links": links,
-                "driver": p.realisation, "trace": p.trace
+                "driver": p.realisation, "trace": p.trace, "first_period_end": s.first_period_end()
             })
         });
 

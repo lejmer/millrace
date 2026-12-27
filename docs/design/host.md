@@ -40,6 +40,14 @@ With an explicit source and `--through`, both Python clients default to
 the adjacent JSON job as in `millrace simulate`. For a study without a
 simulation, omit both `--through` and `--manifest`.
 
+Only the bundled demonstration defaults to tick 12. When you supply a
+manifest without a stopping tick, Studio uses the prepared plan’s
+`first_period_end` (inclusive). If the job has no observation grid, supply
+`--through`. Studio checks the range before starting a run. The welcome
+view shows the selected interval, clock rate and whether a trace is available.
+Simulations may end within a period. Paired policy comparisons require
+whole periods.
+
 - **Run study** evaluates the selected experiment, query or hypothesis.
   **Report** shows the finding. **Evidence** includes conditions, qualified
   units, premises and witnesses where available. **JSON** previews the
