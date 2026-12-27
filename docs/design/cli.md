@@ -310,6 +310,9 @@ Argument errors use Clap's exit 2 before the workflow starts. Consume both
 channels concurrently. A failed or interrupted process can leave incomplete
 output. Discard it on failure, a missing terminal frame or a parse error.
 A diagnostic can follow the final progress line. Check process status too.
+In particular, [the UX1.9 evaluation](../reviews/ux19.md#1-command-completion)
+found that `check` and `verify` can announce success before saving a dataset.
+Wait for exit 0 before accepting the report or publishing downstream results.
 
 ## Workflow v1 for scripts and GUI clients
 

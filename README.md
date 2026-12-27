@@ -24,7 +24,10 @@ target/release/millrace run examples/research/credit.mr Credit funds=5 reserve=1
 ```
 
 The bank lends when funds exceed the reserve. Try changing `funds` to `1`.
-To explore another file, start with `check -v` and follow **Try next**.
+Use `check -v` to find named studies and models. For simulations, start
+with the [funding, market and economy walkthrough](examples/README.md#follow-a-simulation).
+Some dynamic declarations currently appear under **Try next** even though
+`inspect` cannot open them.
 Examples printed by the CLI use `millrace` as the executable name.
 If it isn't on your PATH, use `target/release/millrace` as above.
 
