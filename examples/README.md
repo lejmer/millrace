@@ -298,6 +298,38 @@ shows how changing household spending can lower the firm's next wage.
 The [release comparison](../docs/benchmarks/turns.md) checks both policies
 against the original [numeric control](dynamics/circulation.mr).
 
+### Export daily series
+
+Build the release CLI and choose fresh output directories. These jobs
+disable trace retention. Both write Parquet by default.
+
+```sh
+target/release/millrace simulate docs/language/examples/turns.mr --manifest examples/dynamics/turns-series.json --through 315359999 --tables series -o target/daily
+target/release/millrace simulate docs/language/examples/population.mr --manifest examples/dynamics/workday.json --through 86399 --tables series -o target/shifts
+```
+
+The [circulation job](dynamics/turns-series.json) writes 3,650 daily
+closes with two stocks, spending, refusal count and a distribution.
+The [Workday experiment](../docs/language/examples/population.mr) records
+planned and worked hours for each of twelve workers. Join by period and
+member key. Add `--output-format csv` for text. For example, with DuckDB
+installed in Python, verify conservation in minor units.
+
+```python
+import duckdb
+
+daily = duckdb.sql("""
+    SELECT period, sum(integer) AS cash
+    FROM 'target/daily/series.parquet'
+    WHERE name IN ('family.cash', 'firm.cash')
+    GROUP BY period
+""")
+assert daily.aggregate("count(*), min(cash), max(cash)").fetchall() == [(3650, 1000, 1000)]
+```
+
+See [period semantics](../docs/design/series.md) and
+[Python host access](../docs/design/host.md#read-period-series).
+
 ### Schedule a shift
 
 A factory announces one shift to twelve workers. Each worker receives

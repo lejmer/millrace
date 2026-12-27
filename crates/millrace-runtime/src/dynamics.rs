@@ -352,7 +352,24 @@ impl<'a> Run<'a> {
         kernels: &mut impl Kernels,
         accept: impl FnOnce(Progress, usize) -> Result<(), Fault>,
     ) -> Result<Progress, Failure> {
-        self.step_inner(horizon, kernels, accept, None)
+        self.step_with_capture(horizon, kernels, accept, None)
+    }
+
+    /// Demand-only replay can capture the same transition under its original admission budget.
+    pub fn step_with_capture(
+        &mut self,
+        horizon: u64,
+        kernels: &mut impl Kernels,
+        accept: impl FnOnce(Progress, usize) -> Result<(), Fault>,
+        out: Option<&mut Commit>,
+    ) -> Result<Progress, Failure> {
+        let mut out = out;
+
+        if let Some(c) = out.as_deref_mut() {
+            c.clear();
+        }
+
+        self.step_inner(horizon, kernels, accept, out)
     }
 
     /// The output belongs to the caller. A failed trial leaves it empty.
@@ -362,9 +379,7 @@ impl<'a> Run<'a> {
         kernels: &mut impl Kernels,
         out: &mut Commit,
     ) -> Result<Progress, Failure> {
-        out.clear();
-
-        self.step_inner(horizon, kernels, |_, _| Ok(()), Some(out))
+        self.step_with_capture(horizon, kernels, |_, _| Ok(()), Some(out))
     }
 
     fn step_inner(

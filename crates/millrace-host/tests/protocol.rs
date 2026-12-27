@@ -317,3 +317,89 @@ fn inspection_preserves_template_edges_and_member_scope() {
     assert_eq!(state["member_key"], "11");
     assert_eq!(state["routes"].as_array().unwrap().len(), 4);
 }
+
+#[test]
+fn series_respect_scope_and_branch_history_without_retaining_a_trace() {
+    let (mut host, owner) = Host::open(None, 1 << 24, 1).unwrap();
+
+    let mut command = support::population(300);
+    let scenario = &mut command["manifest"]["scenario"];
+
+    scenario["work_limit"] = json!(1000);
+    scenario["retention"] = json!({"Required":{"archive":[],"trace":false}});
+
+    command["manifest"]["series"] = json!({"arm":"baseline","period":2,"requests":[
+        {"name":"mine","source":{"Balance":0},"audience":{"Actor":0}},
+        {"name":"private","source":{"Balance":1}},
+        {"name":"cross","source":{"Distribution":{"first":0,"count":300}},"audience":"Research"},
+        {"name":"events","source":{"Deliveries":0},"audience":"Research"}
+    ]});
+
+    assert_eq!(request(&mut host, &owner, command)["ok"]["revision"], 1);
+
+    let target = request(&mut host, &owner, json!({"op":"start","revision":1}))["ok"]["target"].take();
+    let grant = |actor: Value| json!({"op":"grant","target":target,"actor":actor});
+    let researcher = request(&mut host, &owner, grant(Value::Null))["ok"].take();
+    let actor = request(&mut host, &owner, grant(json!(0)))["ok"].take();
+    let other = request(&mut host, &owner, grant(json!(1)))["ok"].take();
+    let page = |name: &str| json!({"op":"series","target":target,"first":0,"periods":1,"name":name});
+
+    let control = |version: u64, through: u64| {
+        json!({
+            "op": "control",
+            "target": target,
+            "version": version,
+            "action": {"kind": "resume", "quantum": 200, "through": through},
+        })
+    };
+
+    assert_eq!(request(&mut host, &owner, control(0, 1))["ok"]["records"], 0);
+
+    let checkpoint =
+        request(&mut host, &owner, json!({"op":"checkpoint","target":target,"version":1}))["ok"]["checkpoint"].take();
+
+    assert_eq!(request(&mut host, &researcher, page("private"))["error"]["code"], "denied");
+    assert_eq!(request(&mut host, &actor, page("cross"))["error"]["code"], "denied");
+    assert_eq!(request(&mut host, &other, page("mine"))["error"]["code"], "denied");
+
+    let own = request(&mut host, &actor, page("mine"));
+
+    assert_eq!(own["ok"]["rows"][0]["value"]["Money"]["minor"], 0);
+    assert!(own["ok"].get("evidence").is_none());
+
+    let first = request(&mut host, &researcher, page("cross"));
+
+    assert_eq!(first["ok"]["next"], 256);
+
+    let mut next = page("cross");
+
+    next["offset"] = json!(256);
+    next["version"] = json!(1);
+
+    let end = request(&mut host, &researcher, next.clone());
+
+    assert_eq!(end["ok"]["rows"].as_array().unwrap().len(), 44);
+    assert_eq!(end["ok"]["rows"][43]["value"]["Money"]["minor"], 299);
+    assert_eq!(request(&mut host, &owner, control(1, 7))["ok"]["version"], 2);
+    assert_eq!(request(&mut host, &researcher, next)["error"]["code"], "stale_command");
+
+    let mut query = page("events");
+
+    query["periods"] = json!(4);
+
+    let event_rows = request(&mut host, &researcher, query.clone());
+
+    assert_eq!(event_rows["ok"]["rows"][0]["value"]["Int"], 1);
+    assert_eq!(event_rows["ok"]["rows"][3]["value"]["Int"], 0);
+
+    let branch = request(
+        &mut host,
+        &owner,
+        json!({"op":"branch","target":target,"checkpoint":checkpoint}),
+    )["ok"]["target"]
+        .take();
+
+    query["target"] = branch;
+    assert_eq!(request(&mut host, &researcher, query.clone())["error"]["code"], "denied");
+    assert_eq!(request(&mut host, &owner, query)["ok"]["rows"].as_array().unwrap().len(), 1);
+}

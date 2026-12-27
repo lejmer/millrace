@@ -68,13 +68,3 @@ action         = definition
                | "send" identifier "=" expression ";"
                | "when" "(" expression ")" body
                ;
-
-request        = "record" path [ "every" duration ] ";"
-               | "derive" path ";"
-               | "prove" ";"
-               | "find" ( "minimal" "supports" | "counterexample" ) ";"
-               | "explain" ( "difference"
-                           | "derivation"
-                           | "counterexamples"
-                           ) ";"
-               ;

@@ -73,8 +73,8 @@ use ordinary payload constructors and reverse the roles on each hand-off.
 Run through 315,359,999 inclusive for 3,650 complete days. Compare every
 payment with the [independent oracle](../../benchmarks/circulation.md).
 Changing only the family reduced amount to 4 with regular amount 4
-also exercises the original first-day refusal. The proposed series names
-the economic stocks, leaving the attempt counters as private state.
+also exercises the original first-day refusal. The [daily job](../../../examples/dynamics/turns-series.json) selects
+the stocks, household spending, refusals and a balance distribution.
 
 ## Production and credit
 

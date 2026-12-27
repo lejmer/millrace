@@ -143,7 +143,7 @@ fn effect(n: Node<'_>) -> bool {
     matches!(n.kind(), K::Next | K::Check | K::Transfer)
 }
 
-pub(super) fn duration(n: Node<'_>, i: usize) -> Checked<millrace_model_ir::dynamics::Duration> {
+pub(crate) fn duration(n: Node<'_>, i: usize) -> Checked<millrace_model_ir::dynamics::Duration> {
     use millrace_model_ir::dynamics::Duration;
 
     let Some(t) = n.parts().filter(|x| x.kind() == K::Integer).nth(i) else {

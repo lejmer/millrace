@@ -242,7 +242,7 @@ domain         = "domain" path "in"
 intervention   = "intervene" path "{" arm arm "}" ;
 arm            = ( "baseline" | "treatment" ) "=" expression ";" ;
 
-request        = "record" path ";"
+request        = "record" path [ "every" duration ] ";"
                | "derive" path ";"
                | "prove" ";"
                | "find" ( "minimal" "supports" | "counterexample" ) ";"

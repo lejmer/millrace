@@ -292,3 +292,64 @@ pub fn committed(out: &mut impl Sink, run: &Run<'_>, commit: &Commit) -> io::Res
 
     Ok(())
 }
+
+pub fn sample(out: &mut impl Sink, grid: &crate::series::Plan, s: crate::series::Sample) -> io::Result<()> {
+    use crate::dynamics::Kind;
+
+    let [kind, integer, denominator, real, boolean, unit, asset] = match s.value {
+        Some(v) => value(v),
+        None => {
+            let (kind, unit, asset) = match grid.kinds()[s.request] {
+                Kind::Money(u) => ("money", id(u), Null),
+                Kind::Price { unit, asset } => ("price", id(unit), id(asset)),
+                Kind::Shares(a) => ("shares", Null, id(a)),
+                Kind::LotSize(a) => ("lot_size", Null, id(a)),
+                Kind::Ratio => ("ratio", Null, Null),
+                Kind::Int => ("int", Null, Null),
+                Kind::Real => ("real", Null, Null),
+                Kind::Bool => ("bool", Null, Null),
+                Kind::Account(_) => unreachable!(),
+            };
+
+            [Text(kind), Null, Null, Null, Null, unit, asset]
+        }
+    };
+
+    let w = s.witness;
+    let spec = grid.specification();
+
+    row!(
+        out,
+        Series,
+        index(s.request),
+        U64(s.period),
+        U64(s.ordinal),
+        Text(&spec.requests[s.request].name),
+        Text(&spec.arm),
+        U64(s.start),
+        U64(s.close),
+        s.actor.map_or(Null, id),
+        s.member.map_or(Null, U64),
+        s.frequency.map_or(Null, U64),
+        w.map_or(Null, |e| U64(e.delivery)),
+        w.map_or(Null, |e| U64(e.occurrence)),
+        w.map_or(Null, |e| U64(e.revision)),
+        w.map_or(Null, |e| U64(e.occurred)),
+        w.map_or(Null, |e| U64(e.visible.tick)),
+        w.map_or(Null, |e| id(e.visible.batch)),
+        w.and_then(|e| e.precedence).map_or(Null, id),
+        kind,
+        integer,
+        denominator,
+        real,
+        boolean,
+        unit,
+        asset
+    );
+
+    Ok(())
+}
+
+pub fn includes_series(out: &impl Sink) -> bool {
+    out.selected(Table::Series as usize)
+}

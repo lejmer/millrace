@@ -54,6 +54,10 @@ errors still fails and can publish its diagnostic rows.
 
 ## Simulation reports
 
+For [periodic requests](series.md) show the number of complete periods,
+partial ticks and the latest scalar readings. Export full member rows,
+histograms and interval history with `--tables series -o DIR`.
+
 Use [dataset output](datasets.md#writing-a-dataset) for committed tables independently of the report.
 
 Build `millrace-cli` as above. Try the fund first, then the funding deadline.

@@ -365,6 +365,10 @@ impl<'a> Expanded<'a> {
                     }
                 }
                 K::Record if form == K::Experiment => {
+                    if marker(n, Token::Every) {
+                        return Err(invalid(n));
+                    }
+
                     let k = subject(n)?;
 
                     if !unique.insert(k.clone()) {

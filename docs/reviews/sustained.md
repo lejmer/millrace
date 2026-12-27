@@ -171,6 +171,14 @@ including a zero-activity period and late correction. Delay disclosure
 across a decision. Verify invariant economic state with the same numerical
 boundaries under full, slow, disconnected and absent readers.
 
+**M10.5e resolution.** [Committed series](../design/series.md) stream
+directly from successful transitions or replay a scoped window. The
+[controls](../benchmarks/series.md) compare independent reconstruction,
+late revisions, disconnection, entry, branch replay and economic images.
+Continuous-coordinate reads remain unsupported. Contract spans and call
+counts identify applicable handlers without proving clause-level causality.
+Bulk clients should export once because the host replays per page.
+
 ### 6. The integrated scientific claim is still untested · M10.5f–g
 
 The [process framework](../design/dynamics.md) already separates drivers,

@@ -368,7 +368,14 @@ impl Parser<'_> {
                 self.contracts(false);
                 self.nested(Self::effects);
             }
-            K::Import | K::Candidate | K::Record | K::Derive => self.path(),
+            K::Import | K::Candidate | K::Derive => self.path(),
+            K::Record => {
+                self.path();
+
+                if self.eat(TokenKind::Every) {
+                    self.duration()
+                }
+            }
             K::Binding => {
                 self.path();
                 self.expect(TokenKind::Assign);

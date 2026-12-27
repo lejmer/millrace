@@ -299,3 +299,46 @@ fn payroll_runs_both_arms_and_refusal_from_a_single_start() {
         assert_eq!(r.pending(), 1);
     }
 }
+
+#[test]
+fn period_closes_after_all_same_tick_batches() {
+    use millrace::{
+        dynamics::{Commit, Progress},
+        series::Plan,
+    };
+
+    let sim = pair(PAIR);
+
+    let grid = Plan::bind(
+        &sim.plan,
+        serde_json::from_str(r#"{"period":1,"arm":"base","requests":[{"name":"counter","source":{"State":0}}]}"#)
+            .unwrap(),
+    )
+    .unwrap();
+
+    let mut r = Run::new(&sim.plan).unwrap();
+    let mut vm = sim.prepare().unwrap();
+    let mut reader = grid.stream(&r, false).unwrap();
+    let mut c = Commit::new(false);
+    let mut values = vec![];
+
+    for i in 0..=2 {
+        let status = r.step_into(0, &mut vm, &mut c).unwrap();
+
+        reader
+            .observe(&r, status, &c, &mut |s| {
+                values.push(s.value);
+
+                Ok::<_, ()>(())
+            })
+            .unwrap();
+
+        if i == 0 {
+            reader.finish(&mut r, &mut |_| Err(())).unwrap();
+        }
+
+        assert_eq!(values.is_empty(), status != Progress::Complete);
+    }
+
+    assert_eq!(values, [Some(Value::Int(6))]);
+}

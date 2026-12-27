@@ -139,7 +139,7 @@ pub(super) fn account_money(ty: &T, site: Node<'_>) -> Checked<T> {
 
 // Descriptors are scoped capabilities of the imported finance provider.
 // A local function or ambiguous name must never manufacture one.
-pub(super) fn provider_call<'a>(index: &Index, module: &str, n: Node<'a>) -> Option<(&'a str, Node<'a>)> {
+pub(crate) fn provider_call<'a>(index: &Index, module: &str, n: Node<'a>) -> Option<(&'a str, Node<'a>)> {
     if n.kind() != K::Postfix {
         return None;
     }

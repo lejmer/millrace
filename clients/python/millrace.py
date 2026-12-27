@@ -50,7 +50,7 @@ class Connection:
                 self.process.stdin.flush()
 
     def request(self, frame):
-        interruptible = frame["command"]["op"] in {"explain", "study", "compare", "compare_studies", "inspect"}
+        interruptible = frame["command"]["op"] in {"explain", "study", "compare", "compare_studies", "inspect", "series"}
         if interruptible:
             frame["cancel_key"] = secrets.token_hex(32)
         data = json.dumps(frame, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode()
@@ -179,6 +179,18 @@ class Run:
 
     def compare(self, other):
         return self.session.call("compare", left=self.target, right=other.target)
+
+    def series(self, name, first=0, periods=256):
+        """Read a window of complete periods, pinned to one control revision."""
+        offset = 0
+        version = self.status.get("version")
+        while True:
+            page = self._command("series", name=name, first=first, periods=periods,
+                                 version=version, offset=offset)
+            yield from page["rows"]
+            if page["next"] is None:
+                return
+            version, offset = page["version"], page["next"]
 
     def explain(self, index):
         return self._command("explain", index=index)

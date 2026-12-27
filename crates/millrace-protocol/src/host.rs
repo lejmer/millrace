@@ -126,6 +126,17 @@ pub enum Command {
         version: u64,
         offset: usize,
     },
+    Series {
+        target: Target,
+        name: String,
+        first: u64,
+        periods: u32,
+        #[serde(default)]
+        offset: usize,
+        #[serde(default)]
+        evidence_offset: usize,
+        version: Option<u64>,
+    },
     Trace {
         target: Target,
         offset: usize,

@@ -63,13 +63,30 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
         let mut machines = sim.prepare().map_err(|f| error(f.into()))?;
 
         let mut output = if dataset.destination.is_some() {
-            dataset.open(millrace::results::schemas(), millrace::results::defaults(&sim.plan))?
+            let mut defaults = millrace::results::defaults(&sim.plan);
+
+            if sim.series.is_some() {
+                defaults.push("series".into());
+            }
+
+            dataset.open(millrace::results::schemas(), defaults)?
         } else {
             None
         };
 
         let mut batch = output.as_ref().map(|o| millrace::results::capture(&o.data));
+
+        if let Some(grid) = &sim.series {
+            let c = batch.get_or_insert_with(|| millrace::dynamics::Commit::new(false));
+
+            if grid.envelopes() {
+                c.include_deliveries();
+            }
+        }
+
         let mut restored_hash = None;
+
+        let mut series = None;
 
         let mut run = if let Some(path) = &resume {
             progress.phase(&mut out, Phase::Restoring, &path.to_string_lossy())?;
@@ -80,9 +97,19 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
                 restored_hash = Some(crate::dataset::digest(&bytes));
             }
 
-            match &trade_archive {
-                Some(root) => Run::restore_archived(&sim.plan, &bytes, root),
-                None => Run::restore(&sim.plan, &bytes),
+            let restore = |image: &[u8]| match &trade_archive {
+                Some(root) => Run::restore_archived(&sim.plan, image, root),
+                None => Run::restore(&sim.plan, image),
+            };
+
+            if let Some(grid) = &sim.series {
+                grid.restore(&bytes, restore).map(|(r, reducer)| {
+                    series = Some(reducer);
+
+                    r
+                })
+            } else {
+                restore(&bytes)
             }
         } else if let Some(c) = &mut batch {
             Run::new_with_commit(&sim.plan, c)
@@ -91,6 +118,15 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
         }
         .map_err(error)?;
 
+        if resume.is_none() {
+            series = sim
+                .series
+                .as_ref()
+                .map(|p| p.stream(&run, false))
+                .transpose()
+                .map_err(|f| error(f.into()))?;
+        }
+
         if resume.is_none()
             && let Some(root) = &trade_archive
         {
@@ -98,7 +134,11 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
 
             // A failed first invocation must itself have a recoverable cut.
             let origin = root.join("start.mrc");
-            let bytes = run.checkpoint().map_err(|f| error(f.into()))?;
+
+            let bytes = series
+                .as_ref()
+                .map_or_else(|| run.checkpoint(), |s| s.checkpoint(&run))
+                .map_err(|f| error(f.into()))?;
 
             publish(&origin, |file| file.write_all(&bytes)).map_err(Problem::file(&origin))?;
         }
@@ -136,6 +176,19 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
             })
         };
 
+        if output.as_ref().is_none_or(|o| !millrace::results::includes_series(&o.data))
+            && let Some(s) = &mut series
+        {
+            s.summary_only();
+        }
+
+        let mut last = vec![None; sim.series.as_ref().map_or(0, |p| p.kinds().len())];
+
+        let invalid = |e| match e {
+            millrace::series::Error::Invalid(f) => Problem::from(error(f.into())),
+            millrace::series::Error::Sink(io) => Problem::from(io),
+        };
+
         let mut complete = false;
 
         for i in 1..=sim.plan.work_limit {
@@ -148,6 +201,12 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
 
             if let (Some(o), Some(c)) = (&mut output, &batch) {
                 millrace::results::committed(&mut o.data, &run, c)?;
+            }
+
+            if let (Some(stream), Some(c), Some(grid)) = (&mut series, &batch, &sim.series) {
+                stream
+                    .observe(&run, step, c, &mut |s| record(&mut output, grid, &mut last, s))
+                    .map_err(invalid)?;
             }
 
             match (step, target) {
@@ -174,6 +233,29 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
             return Err(interrupted(Fault::Exhausted, &run).into());
         }
 
+        let periods = if let (Some(stream), Some(grid)) = (&mut series, &sim.series) {
+            if target.is_none() {
+                stream
+                    .finish(&mut run, &mut |s| record(&mut output, grid, &mut last, s))
+                    .map_err(invalid)?;
+            }
+
+            let coverage = stream.coverage();
+
+            let partial_ticks = coverage
+                .covered_until
+                .saturating_sub(sim.plan.start + coverage.next * grid.specification().period);
+
+            Some(crate::simulation::Periods {
+                grid: grid.specification(),
+                coverage,
+                partial_ticks,
+                last: &last,
+            })
+        } else {
+            None
+        };
+
         if save.is_none()
             && let Some(root) = &trade_archive
         {
@@ -185,7 +267,10 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
         if let Some(path) = &save {
             progress.phase(&mut out, Phase::Saving, &path.to_string_lossy())?;
 
-            let bytes = run.checkpoint().map_err(|f| error(f.into()))?;
+            let bytes = series
+                .as_ref()
+                .map_or_else(|| run.checkpoint(), |s| s.checkpoint(&run))
+                .map_err(|f| error(f.into()))?;
 
             if output.is_some() {
                 saved_hash = Some(crate::dataset::digest(&bytes));
@@ -201,15 +286,40 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
 
             let plan = &sim.plan;
 
-            let metadata = serde_json::json!({
-                "module":module,"sources":crate::dataset::sources(w),"manifest_sha256":job_hash,
-                "plan_sha256":format!("{:x}",sha2::digest::Output::<sha2::Sha256>::from(plan.digest)),
-                "start":plan.start,"through":through,"ticks_per_second":plan.hz,
-                "after_sequence":after_sequence,"end_sequence":run.sequence(),"end_tick":run.tick(),
-                "last_batch":run.last_batch(),"pending":run.pending(),"trace_retained":plan.trace,
-                "realisation":run.realisation(),"evidence":run.evidence(),
-                "resumed_from_sha256":restored_hash,"checkpoint_sha256":saved_hash,
+            let mut metadata = serde_json::json!({
+                "module": module,
+                "sources": crate::dataset::sources(w),
+                "manifest_sha256": job_hash,
+                "plan_sha256": format!("{:x}", sha2::digest::Output::<sha2::Sha256>::from(plan.digest)),
+                "start": plan.start,
+                "through": through,
+                "ticks_per_second": plan.hz,
+                "after_sequence": after_sequence,
+                "end_sequence": run.sequence(),
+                "end_tick": run.tick(),
+                "last_batch": run.last_batch(),
+                "pending": run.pending(),
+                "trace_retained": plan.trace,
+                "realisation": run.realisation(),
+                "evidence": run.evidence(),
+                "resumed_from_sha256": restored_hash,
+                "checkpoint_sha256": saved_hash,
             });
+
+            let series_counts = series.as_ref().map(|s| s.activations());
+
+            if let (Some(series), Some(grid)) = (&periods, &sim.series) {
+                metadata["series"] = serde_json::json!({
+                    "specification": series.grid,
+                    "coverage": series.coverage,
+                    "partial_ticks": series.partial_ticks,
+                    "kinds": grid.kinds(),
+                    "scenario_revision": plan.revision,
+                    "request_sites": sim.request_sites,
+                    "contracts": sim.contracts,
+                    "activations": series_counts,
+                });
+            }
 
             dataset.finish(
                 o,
@@ -224,6 +334,7 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
         }
 
         Report {
+            series: periods,
             dataset: dataset.destination.as_deref(),
             module: &module,
             manifest: &manifest,
@@ -239,4 +350,21 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
 
         Ok(())
     })
+}
+
+fn record(
+    output: &mut Option<millrace_export::Publication>,
+    plan: &millrace::series::Plan,
+    last: &mut [Option<millrace::series::Sample>],
+    s: millrace::series::Sample,
+) -> std::io::Result<()> {
+    if s.frequency.is_none() && s.actor.is_none() {
+        last[s.request] = Some(s);
+    }
+
+    if let Some(o) = output {
+        millrace::results::sample(&mut o.data, plan, s)?;
+    }
+
+    Ok(())
 }

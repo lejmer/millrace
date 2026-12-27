@@ -48,6 +48,11 @@ impl Budget {
             CompareStudies { steps, .. } => 2 * STUDY + steps.min(&1_000_000).saturating_mul(320),
             Inspect { revision } | Generate { revision, .. } => self.model(*revision)?.saturating_mul(4),
             Research { revision, .. } => self.model(*revision)?.saturating_add(STUDY),
+            Series { target, .. } => self
+                .run(*target)
+                .saturating_mul(2)
+                .saturating_add(self.model(target.revision)?)
+                .saturating_add(2 << 20),
             Explain { target, .. } => self.run(*target).saturating_mul(2).saturating_add(self.model(target.revision)?),
             Compare { .. } => 2 << 20,
             _ => 0,

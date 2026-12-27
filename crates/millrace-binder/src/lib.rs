@@ -12,3 +12,5 @@ pub use types::Types;
 
 pub mod routine;
 pub mod study;
+
+pub mod series;

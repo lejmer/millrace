@@ -12,7 +12,16 @@ use std::{
     path::Path,
 };
 
+#[derive(serde::Serialize)]
+pub struct Periods<'a> {
+    pub grid: &'a millrace::series::SeriesIr,
+    pub coverage: millrace::series::Coverage,
+    pub partial_ticks: u64,
+    pub last: &'a [Option<millrace::series::Sample>],
+}
+
 pub struct Report<'a> {
+    pub series: Option<Periods<'a>>,
     pub module: &'a str,
     pub dataset: Option<&'a Path>,
     pub manifest: &'a Path,

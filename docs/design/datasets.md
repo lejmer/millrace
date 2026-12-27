@@ -66,7 +66,13 @@ must never change a decision, draw, clock or visibility boundary.
 A reader may only export facts available under its existing authority.
 Export of a resumed run must specify coverage and must never manufacture
 the missing prefix. A partial interval is never a full observation.
-The proposed sampled series in M10.5e are separate from recorded events.
+The [series table](series.md) is separate from recorded events. A job
+with periodic requests includes it by default. Choose `--tables series`
+to write only samples and their unit directory. The key is request ID,
+period number and ordinal within that request and close. A member key
+identifies a population lane across closes. A histogram ordinal only
+orders bins within a close. Preserve nulls, observation witnesses and
+the `metadata.series` coverage and definitions when joining runs.
 
 ## Simulation projection
 

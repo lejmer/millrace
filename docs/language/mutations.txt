@@ -35,7 +35,7 @@ function docs/language/examples/algebra.mr 6 func ;
 generic docs/language/examples/algebra.mr 9 const ;
 generics docs/language/examples/algebra.mr 8 < ;
 guarded docs/language/examples/algorithms.mr 210 when ;
-import docs/language/examples/rebalancing.mr 377 using ;
+import docs/language/examples/population.mr 319 using ;
 innovation stdlib/std/random.mr 57 u ;
 innovations stdlib/std/random.mr 55 uses ;
 instance docs/language/examples/algorithms.mr 231 : ;

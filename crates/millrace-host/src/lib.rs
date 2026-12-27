@@ -255,6 +255,36 @@ impl Host {
 
                 Ok(value)
             }
+            Series {
+                target,
+                name,
+                first,
+                periods,
+                offset,
+                evidence_offset,
+                version,
+            } => {
+                let reader = if request.session == 1 {
+                    millrace::series::Audience::Owner
+                } else {
+                    session
+                        .actor
+                        .map_or(millrace::series::Audience::Research, millrace::series::Audience::Actor)
+                };
+
+                let query = run::Query {
+                    target,
+                    reader,
+                    name,
+                    first,
+                    periods,
+                    offset,
+                    evidence_offset,
+                    version,
+                };
+
+                self.book.worker(target)?.ask(move |t| t.series(query, token))
+            }
             Trace { target, offset } => self.book.page(target, offset, None, wire),
             Explain { target, index } => self.book.explain(target, index, token),
             Compare { left, right } => self.book.compare(left, right, &token),

@@ -298,6 +298,8 @@ impl Workspace {
                         .as_ref()
                         .map(|_| vec![])
                         .map_err(Clone::clone)
+                } else if millrace_binder::series::scheduled(d) {
+                    self.periodic(&index, module, d, c)?.map(|_| vec![])
                 } else if d.kind() == K::Scenario {
                     if d.child(K::Owner).is_none() && d.child(K::Population).is_none() {
                         continue;

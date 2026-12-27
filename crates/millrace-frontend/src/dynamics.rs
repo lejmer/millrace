@@ -11,6 +11,7 @@ mod columns;
 mod demands;
 pub mod economy;
 mod observation;
+mod periods;
 pub mod selection;
 
 use selection::{Projection, Selection};
@@ -32,6 +33,10 @@ use std::collections::{BTreeMap as Map, BTreeSet};
 #[derive(Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct Job {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub experiment: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub series: Option<millrace::series::SeriesIr>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub economy: Option<Selection>,
     pub scenario: ScenarioIr,
@@ -72,7 +77,19 @@ pub struct Settlement {
     pub notice: Option<(u32, u64)>,
 }
 
+#[derive(Serialize)]
+pub struct ContractScope {
+    pub binding: usize,
+    pub definition: SourceSpan,
+    pub handler: SourceSpan,
+    pub clauses: Vec<SourceSpan>,
+}
+
 pub struct Simulation {
+    pub series: Option<millrace::series::Plan>,
+    /// Obligations by installed kernel. Parallel routes can share a handler.
+    pub contracts: Map<u32, ContractScope>,
+    pub request_sites: Vec<SourceSpan>,
     /// Template paths. Join with the physical account owner for the member key.
     pub account_paths: Vec<String>,
     pub endpoints: Map<String, std::sync::Arc<millrace_model_ir::economy::EndpointIr>>,
@@ -237,7 +254,29 @@ impl Workspace {
     pub fn simulation(&self, module: &str, mut job: Job, site: SourceSpan) -> Result<Simulation, Issue> {
         let index = self.index(&|| false).unwrap();
 
-        let projection = if let Some(selection) = job.economy.take() {
+        let experiment = job
+            .experiment
+            .take()
+            .map(|name| {
+                if job.series.is_some() {
+                    return Err(Issue::new(site, E::Duplicate));
+                }
+
+                let id = index.resolve(module, &name).ok_or_else(|| Issue::new(site, E::Unknown))?;
+                let n = index.node(&id).ok_or_else(|| Issue::new(site, E::Missing))?;
+                let bound = self.periodic(&index, &id.module, n, &|| false).unwrap()?;
+
+                if job.economy.as_ref().and_then(|e| index.resolve(module, &e.scenario)).as_ref()
+                    != Some(&bound.scenario)
+                {
+                    return Err(Issue::new(n.significant_span(), E::Inaccessible));
+                }
+
+                Ok(bound)
+            })
+            .transpose()?;
+
+        let mut projection = if let Some(selection) = job.economy.take() {
             let economy = self
                 .economy(module, &selection.scenario, &|| false)
                 .unwrap()
@@ -254,6 +293,8 @@ impl Workspace {
         } else {
             Projection::default()
         };
+
+        projection.experiment = experiment;
 
         self.compile_job(module, job, site, projection)
     }
@@ -285,6 +326,7 @@ impl Workspace {
         let mut programs = vec![];
         let mut kernels = vec![];
         let mut owners = BTreeSet::new();
+        let mut contracts = Map::new();
 
         if job.units.iter().collect::<BTreeSet<_>>().len() != job.units.len() {
             return Err(err(Fault::Duplicate));
@@ -369,6 +411,7 @@ impl Workspace {
             let first_kernel = kernels.len() as u32;
 
             let mut context = Layout {
+                evidence: (job.series.is_some() || projection.experiment.is_some()).then_some((i, n, &mut contracts)),
                 clocks: &mut projection.clocks,
                 timers: &mut projection.families.clocks,
                 scenario: &mut job.scenario,
@@ -430,7 +473,23 @@ impl Workspace {
         let plan = millrace_compilation::dynamics::compile_families(job.scenario, projection.families)
             .map_err(|f| diagnostic(site, f, false))?;
 
+        let mut request_sites = vec![];
+
+        if let Some(experiment) = projection.experiment {
+            request_sites = experiment.targets.iter().map(|t| t.site).collect();
+            job.series = Some(periods::lower(&plan, &projection.account_paths, experiment)?);
+        }
+
+        let series = job
+            .series
+            .map(|ir| millrace::series::Plan::bind(&plan, ir))
+            .transpose()
+            .map_err(err)?;
+
         Ok(Simulation {
+            series,
+            contracts,
+            request_sites,
             plan,
             units: job.units,
             programs,
@@ -442,6 +501,7 @@ impl Workspace {
 }
 
 struct Layout<'a> {
+    evidence: Option<(usize, SyntaxNode<'a>, &'a mut Map<u32, ContractScope>)>,
     clocks: &'a mut clocks::Settings,
     timers: &'a mut Vec<millrace_symbols::clocks::Clock>,
     routes: &'a Map<String, u32>,
@@ -758,6 +818,28 @@ impl Layout<'_> {
 
             let kernel = self.kernels.len() as u32;
             let outputs = results.plan.outputs.clone();
+
+            if let Some((binding, n, out)) = &mut self.evidence {
+                use millrace_syntax::Kind as K;
+
+                let definition = n.significant_span();
+                let handler = h.site.unwrap_or(definition);
+
+                let clauses: Vec<_> = n
+                    .parts()
+                    .chain(
+                        n.parts()
+                            .filter(|x| handler != definition && x.significant_span() == handler)
+                            .flat_map(|x| x.parts()),
+                    )
+                    .filter(|x| matches!(x.kind(), K::Guard | K::Contract | K::Premise))
+                    .map(|x| x.significant_span())
+                    .collect();
+
+                if !clauses.is_empty() {
+                    out.insert(kernel, ContractScope { binding: *binding, definition, handler, clauses });
+                }
+            }
 
             self.kernels.push(results.plan);
 

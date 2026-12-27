@@ -76,3 +76,11 @@ scenario Shifts
 
     start factory.bell.open = Shift(duration = 8);
 }
+
+expt Workday
+{
+    using Shifts;
+
+    record workers.schedule.planned every 24 hours;
+    record workers.clock.worked every 24 hours;
+}

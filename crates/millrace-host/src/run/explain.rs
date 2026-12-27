@@ -161,7 +161,7 @@ impl Table<'_> {
 
         for entry in actions.into_iter().rev() {
             let mut available = entry.budget;
-            let failure = replay.apply(&entry.action, &mut probe, &|| token.cancelled(), &mut available)?;
+            let failure = replay.apply(&entry.action, &mut probe, &|| token.cancelled(), &mut available, None)?;
             let observed = replay.run.trace();
 
             if observed.len() > index {

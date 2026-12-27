@@ -555,3 +555,41 @@ on shared IR and recheck the presented generation and economic eligibility
 at delivery. See the [production source](../../examples/dynamics/production.mr)
 and its [deployment](../../examples/dynamics/production.json). The syntax
 uses existing event, command, handler and send productions.
+
+## M12. Periodic recording
+
+An `expt` containing a `record p every duration;` request is a periodic
+experiment. Require exactly one `using` of an economy scenario and one
+or more such requests. Reject other items, duplicate paths and a mix of
+periodic and ordinary requests. All durations must be equal after unit
+conversion, positive and exactly representable in 1 through 2^62 ticks
+of the selected run. The job must select the same scenario.
+
+```millrace
+expt Workday
+{
+    using Shifts;
+
+    record workers.schedule.planned every 24 hours;
+    record workers.clock.worked every 24 hours;
+}
+```
+
+Resolve the first component in the scenario's owner or population scope.
+A two-component path selects the posted balance of an account resource.
+A three-component path selects a role's discrete state or an output
+defined directly by the finance provider's `posted` on a bound account.
+Preserve the resolved type, including currency or asset. Reject handles,
+arbitrary computations and continuous coordinates. The experiment owner
+may inspect these projections. The request creates no new actor read.
+A population yields a row per member with its stable key. Never coerce
+a family to a scalar or infer a sum.
+
+Start the first interval at the run origin. Each interval spans the
+declared number of ticks. Sample after all batches at its last tick and
+before the next interval. Preserve a stock across an idle interval.
+Report only fully covered intervals. Leave a partial suffix open.
+Sampling may neither activate a mechanism nor split a numerical step.
+See the [complete program](examples/population.mr) and the
+[shared selection rules](../design/series.md) for additional manifest
+requests, observation vintages, interval flows and distribution semantics.

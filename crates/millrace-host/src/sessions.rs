@@ -83,7 +83,9 @@ impl Session {
         let research = self.actor.is_none();
 
         let allowed = match *c {
-            Snapshot { target } | Changes { target, .. } | Inbox { target, .. } => grant == target,
+            Series { target, .. } | Snapshot { target } | Changes { target, .. } | Inbox { target, .. } => {
+                grant == target
+            }
             Columns { target, .. } | Trace { target, .. } | Explain { target, .. } => research && grant == target,
             Inspect { revision }
             | Source { revision, .. }

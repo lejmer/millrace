@@ -215,6 +215,7 @@ widgets. Long JSON previews are clipped. Export uses the complete result.
 | `changes(target, cursor)` | Get the successor view and any new permitted trace records |
 | `inbox(target, route, offset)` | Page delivered messages on one permitted archived route |
 | `columns(target, version, offset)` | Read account owner, unit and balance columns plus tagged state cells under one version |
+| `series(target, name, first, periods, offset?, evidence_offset?, version?)` | [Replay one authorised period window](#read-period-series) |
 | `trace(target, offset)` | Page committed records, including market events for market outcomes |
 | `explain(target, index)` | Resolve a record, route, proposals, source binding and replayed call when present |
 | `compare(left, right)` | Compare targets in trace order, with first divergence and final summaries |
@@ -332,3 +333,46 @@ committed. Release unused runs to reclaim their reservations. The last
 live run of a revision also releases the executor. IDs are never reused.
 Saved images and source remain available until the host is discarded.
 See the [review](../reviews/m10.md).
+
+## Read period series
+
+From the repository root with `clients/python` on the Python import path,
+use the [circulation job](../../examples/dynamics/turns-series.json).
+
+```python
+import json
+from pathlib import Path
+from millrace import Connection
+
+with Connection("target/release/millrace") as owner:
+    source = Path("docs/language/examples/turns.mr")
+    job = json.loads(Path("examples/dynamics/turns-series.json").read_bytes())
+    model = owner.build({source: source.read_text(encoding="utf-8")}, job)
+    run = owner.start(model["revision"])
+    run.advance(172799)
+    print([r["value"]["Money"]["minor"] for r in run.series("family.cash", periods=2)])
+```
+
+This returns 200 and 100 minor units. The Python iterator reads one window
+starting at zero-based `first`, with `periods` from 1 to 256 (default 256).
+The wire operation `series` takes these fields plus `target` and `name`.
+Each response has at most 256 rows. Follow `next` as `offset` with the
+returned version. Follow `evidence.next` independently as `evidence_offset`
+to page through source clauses and counts. Keep all other arguments fixed.
+Changing the run invalidates the continuation.
+
+A request defaults to owner-only. A research grant on this target can
+read only requests explicitly labelled `"Research"`. A participant grant
+requires the matching `{"Actor": id}` label on its own account balance
+or an archived incoming route's publication or count. The participant
+receives scalar rows without request indices, control version, private
+definitions or contract evidence. Unknown and forbidden names both fail
+with `denied`. A grant never follows a branch.
+
+The worker replays accepted controls from the branch origin under their
+original admission budgets and checks the resulting cut against the live
+run. The replay is cancellable. No queue or reader state accumulates
+between requests. A page costs one replay and one temporary run plus
+control history references and reducer scratch. A slow client can delay
+commands while the worker is busy. For bulk analysis prefer the
+[single-pass CLI export](series.md).

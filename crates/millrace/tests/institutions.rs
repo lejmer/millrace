@@ -484,3 +484,60 @@ fn replacing_a_pair_reuses_its_own_reservations_then_loss_of_authority_cancels_b
     assert_eq!(r.resources().locked[1], 0);
     assert_eq!(r.resources().positions[1].offered, 0);
 }
+
+#[test]
+fn closing_population_counts_entry_and_exit_within_the_period() {
+    use millrace::{
+        dynamics::{Commit, Progress},
+        series::Plan,
+    };
+
+    let mut s = credit(1);
+
+    s.market.institutions.mandates[0].active = false;
+    call(&mut s, 6, E::Enter(0), 0, &[]);
+    call(&mut s, 7, E::Borrow(0), 1, &[cash(10)]);
+    call(&mut s, 11, E::Exit(0), 1, &[]);
+
+    let p = compile_scenario(s).unwrap();
+
+    let spec = serde_json::from_str(
+        r#"{"arm":"run","period":5,"requests":[
+            {"name":"cash","source":{"ActiveDistribution":{"first":0,"count":1}}}
+        ]}"#,
+    )
+    .unwrap();
+
+    let grid = Plan::bind(&p, spec).unwrap();
+    let mut r = Run::new(&p).unwrap();
+    let mut c = Commit::new(false);
+    let mut reader = grid.stream(&r, false).unwrap();
+    let mut seen = vec![];
+
+    loop {
+        let progress = r.step_into(16, &mut (), &mut c).unwrap();
+
+        reader
+            .observe(&r, progress, &c, &mut |s| {
+                seen.push((s.close, s.value, s.frequency));
+
+                Ok::<_, ()>(())
+            })
+            .unwrap();
+
+        if progress == Progress::Complete {
+            break;
+        }
+    }
+
+    assert_eq!(
+        seen,
+        [
+            (4, None, Some(0)),
+            (9, Some(cash(10)), Some(1)),
+            (14, None, Some(0))
+        ]
+    );
+
+    assert_eq!(reader.coverage().covered_until, 17);
+}

@@ -199,3 +199,71 @@ fn study_segments_link_the_frontier_and_count_only_new_proofs() {
     assert!(first["metadata"]["checkpoint_sha256"].is_string());
     assert_eq!(first["metadata"]["checkpoint_sha256"], next["metadata"]["resumed_from_sha256"]);
 }
+
+#[test]
+fn period_only_export_restarts_midday_with_actual_contract_provenance() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dest = tmp.path().join("series");
+    let cut = tmp.path().join("day.mrc");
+
+    let command = || {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_millrace"));
+
+        c.current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")).args([
+            "simulate",
+            "docs/language/examples/turns.mr",
+            "--manifest",
+            "examples/dynamics/turns-series.json",
+            "--through",
+            "172800",
+            "--tables",
+            "series",
+            "--output-format",
+            "csv",
+            "--batch-rows",
+            "1",
+        ]);
+
+        c
+    };
+
+    for args in [
+        command().arg("-o").arg(&dest),
+        command()
+            .args(["--pause-after", "43200", "0", "--save"])
+            .arg(&cut)
+            .arg("-o")
+            .arg(tmp.path().join("paused")),
+        command().arg("--resume").arg(&cut).arg("-o").arg(tmp.path().join("resume")),
+    ] {
+        let result = args.output().unwrap();
+
+        assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    }
+
+    let file = |s: &str| fs::read(tmp.path().join(s).join("series.csv")).unwrap();
+
+    assert_eq!(file("series"), file("resume"));
+    assert_eq!(String::from_utf8(file("paused")).unwrap().lines().count(), 1);
+    assert!(!dest.join("deliveries.csv").exists());
+
+    let manifest: Value = serde_json::from_slice(&fs::read(dest.join("manifest.json")).unwrap()).unwrap();
+    let data = &manifest["metadata"]["series"];
+
+    assert_eq!(data["coverage"]["next"], 2);
+    assert_eq!(data["partial_ticks"], 1);
+    assert_eq!(data["contracts"].as_object().unwrap().len(), 2);
+
+    assert_eq!(
+        data["activations"]
+            .as_object()
+            .unwrap()
+            .values()
+            .map(|n| n.as_u64().unwrap())
+            .sum::<u64>(),
+        5
+    );
+
+    assert_eq!(manifest["metadata"]["trace_retained"], false);
+    assert_eq!(rows(&manifest, "series"), 12);
+}

@@ -25,6 +25,14 @@ impl Commit {
         self.solutions.clear();
     }
 
+    pub fn include_deliveries(&mut self) {
+        self.envelopes = true;
+    }
+
+    pub fn captures_deliveries(&self) -> bool {
+        self.envelopes
+    }
+
     pub fn records(&self) -> &[Record] {
         &self.records
     }

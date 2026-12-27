@@ -36,3 +36,5 @@ pub mod economy;
 mod market;
 
 mod network;
+
+pub mod series;

@@ -172,8 +172,16 @@ fn transport(n: u64) {
     println!("wire,{n},{full},{delta},{}", worker.retained_bytes());
 }
 
+#[path = "dynamics/periods.rs"]
+mod periods;
+
 fn main() {
     println!("phase,n,ns,allocations,reallocations,allocated,net");
+
+    if std::env::var_os("MILLRACE_BENCH_SERIES").is_some() {
+        periods::measure_series();
+        return;
+    }
 
     let warm = compile_scenario(series(128)).unwrap();
 

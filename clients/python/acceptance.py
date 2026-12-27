@@ -35,7 +35,8 @@ def permissions(owner, run, branch):
     participant = owner.grant(target, actor=0)
     researcher = owner.grant(target, actor=None)
     frame = participant.watch(target)
-    assert set(frame["state"]) == {"actor", "accounts", "name", "routes", "tick"}
+    assert set(frame["state"]) == {"actor", "accounts", "name", "member_key", "routes", "tick"}
+    assert frame["state"]["member_key"] is None
     assert len(frame["state"]["accounts"]) == 1
     assert participant.call("inbox", target=target, route=0, offset=0)["total"]
     with rejected("denied"):
@@ -164,8 +165,12 @@ def simulation(store):
 
 def interventions():
     with Connection(HOST) as owner:
-        owner.build({"source": Path("examples/dynamics/funding.mr").read_text(encoding="utf-8")},
-                    json.loads(Path("examples/dynamics/network.json").read_bytes()))
+        job = json.loads(Path("examples/dynamics/network.json").read_bytes())
+        job["series"] = {
+            "arm": "retirement", "period": 1,
+            "requests": [{"name": "signals", "source": {"Deliveries": 0}}],
+        }
+        owner.build({"source": Path("examples/dynamics/funding.mr").read_text(encoding="utf-8")}, job)
         run = owner.start(1)
         with rejected("effective_time"):
             run.control("intervene", after=57300, changes=[{"Disconnect": 30}])
@@ -180,6 +185,9 @@ def interventions():
             assert owner.watch(r.target)["state"]["changes"] == 2
         diff = run.compare(branch)
         assert diff["same_summary"] and all(e["tick"] == 57301 for e in diff["left"]["changes"])
+        rows = list(run.series("signals"))
+        assert len(rows) == 5 and rows == list(branch.series("signals"))
+        assert rows[0]["value"] == {"Int": 1}
 
 
 def generation(path):

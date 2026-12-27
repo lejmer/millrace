@@ -941,7 +941,9 @@ dependencies = [
  "millrace-stochastic",
  "millrace-storage",
  "millrace-symbols",
+ "millrace-type-checker",
  "serde",
+ "sha2",
 ]
 
 [[package]]

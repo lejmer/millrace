@@ -22,6 +22,29 @@ impl Workspace {
         let tree = index.tree(module).expect("indexed module");
         let header = tree.roots().next().unwrap();
         let invalid = || Issue::source(header.span(), IssueKind::InvalidCall, name);
+
+        if let Some(id) = index.resolve(module, name)
+            && id.module.as_ref() == module
+            && let Some(n) = index.node(&id)
+            && millrace_binder::series::scheduled(n)
+        {
+            self.periodic(&index, module, n, &|| false).unwrap()?;
+
+            let (generated, next) = self.emit_module(module, n.name().ok_or_else(invalid)?.span())?;
+
+            let next_index = next.index(&|| false).unwrap();
+            let id = next_index.resolve(module, name).ok_or_else(invalid)?;
+            let other = next_index.node(&id).ok_or_else(invalid)?;
+
+            if n.trimmed() != other.trimmed() {
+                return Err(invalid());
+            }
+
+            next.periodic(&next_index, module, other, &|| false).unwrap()?;
+
+            return Ok(generated);
+        }
+
         let bound = self.study(module, name, &|| false).unwrap().ok_or_else(invalid)??;
         let site = bound.study.site;
 

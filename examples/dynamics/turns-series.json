@@ -1,0 +1,49 @@
+{
+  "series": {
+    "period": 86400,
+    "arm": "circulation",
+    "requests": [
+      {"name": "firm.cash", "source": {"Balance": 1}, "audience": "Research"},
+      {"name": "family.cash", "source": {"Balance": 0}, "audience": "Research"},
+      {"name": "family.spent", "source": {"Paid": 0}, "audience": "Research"},
+      {"name": "family.refusals", "source": {"Refusals": 0}},
+      {"name": "cash", "source": {"Distribution": {"first": 0, "count": 2}}}
+    ]
+  },
+  "scenario": {
+    "retention": {"Required": {"trace": false, "archive": []}},
+    "revision": 1,
+    "start": 0,
+    "ticks_per_second": 1,
+    "batch_limit": 16,
+    "work_limit": 2000000,
+    "actors": [],
+    "routes": []
+  },
+  "economy": {
+    "scenario": "Circulation",
+    "provider": {
+      "name": "std.finance.Account",
+      "version": 1,
+      "scope": 1,
+      "issues": [
+        {
+          "resource": "firm.cash",
+          "serial": 12,
+          "unit": "circulation.SEK",
+          "opening": 1000,
+          "from": 0,
+          "until": 4000000000
+        },
+        {
+          "resource": "family.cash",
+          "serial": 18,
+          "unit": "circulation.SEK",
+          "opening": 0,
+          "from": 0,
+          "until": 4000000000
+        }
+      ]
+    }
+  }
+}

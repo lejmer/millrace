@@ -58,6 +58,7 @@ pub(super) fn write(
         view.activity(out)?;
     }
 
+    view.periods(out)?;
     view.balances(out)?;
     view.claims(out)?;
     view.state(out)?;
@@ -156,6 +157,56 @@ impl View<'_> {
         }
 
         self.fields(out, &rows)
+    }
+
+    fn periods(&self, out: &mut impl Write) -> io::Result<()> {
+        let Some(s) = &self.report.series else {
+            return Ok(());
+        };
+
+        self.section(out, L::Series)?;
+
+        let mut rows = vec![(L::Periods, (s.coverage.next - s.coverage.first).to_string())];
+
+        if s.partial_ticks > 0 {
+            rows.push((L::PartialTicks, s.partial_ticks.to_string()));
+        }
+
+        if s.coverage.next > s.coverage.first {
+            rows.push((
+                L::Through,
+                (self.plan().start + s.coverage.next * s.grid.period - 1).to_string(),
+            ));
+        }
+
+        self.fields(out, &rows)?;
+
+        if self.quiet {
+            return Ok(());
+        }
+
+        let mut values = vec![];
+
+        for sample in s.last.iter().flatten().take(PAGE) {
+            let name = &s.grid.requests[sample.request].name;
+            let value = sample.value.map_or_else(|| self.label(L::AbsentReading), |v| self.value(v));
+
+            values.push(vec![name.clone(), value]);
+        }
+
+        if !values.is_empty() {
+            writeln!(out)?;
+
+            let names = self.layout.names(values.iter().map(|r| r[0].clone()), 4);
+
+            for (row, name) in values.iter_mut().zip(names.labels) {
+                row[0] = name;
+            }
+
+            table::write(out, self.layout, &[self.label(L::Output), self.label(L::Value)], &values)?;
+        }
+
+        Ok(())
     }
 
     fn fields(&self, out: &mut impl Write, rows: &[(L, String)]) -> io::Result<()> {
