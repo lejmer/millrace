@@ -4,7 +4,8 @@ import time
 
 
 class Requests:
-    def __init__(self, root, client, message):
+    def __init__(self, root, client, message, busy):
+        self.busy = busy
         self.root = root
         self.client = client
         self.message = message
@@ -13,11 +14,12 @@ class Requests:
         self.cancelled = False
         self.read = False
 
-    def submit(self, work, publish, *, read=True):
+    def submit(self, work, publish, *, read=True, phase="Working"):
         if self.future is not None:
             self.message.set("A request is in progress")
             return
-        self.message.set("Working…")
+        self.message.set(phase + "…")
+        self.busy(True, read)
         self.read = read
         self.cancelled = False
         self.future = self.pool.submit(work)
@@ -27,6 +29,7 @@ class Requests:
                 self.root.after(12, poll)
                 return
             done, self.future = self.future, None
+            self.busy(False, False)
             if self.cancelled:
                 self.message.set("Read cancelled")
                 return

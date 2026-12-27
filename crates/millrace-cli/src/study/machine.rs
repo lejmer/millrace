@@ -7,19 +7,10 @@ use millrace::{
     study::{Finding, Inputs, Producer, Trial},
 };
 use millrace_diagnostics::Issue;
-use millrace_protocol::study::{Scalar, step};
-use millrace_symbols::ScalarValue;
+use millrace_protocol::study::{Scalar, annotated_step, scalar};
 use serde::{Serialize, Serializer, ser::SerializeMap};
 use serde_json::{Value, json};
 use std::io::Write;
-
-fn scalar(v: &ScalarValue) -> Scalar {
-    match *v {
-        ScalarValue::Integer(i) => Scalar::Int(i),
-        ScalarValue::Boolean(b) => Scalar::Bool(b),
-        ScalarValue::Ratio { numerator, denominator } => Scalar::Ratio([numerator, denominator]),
-    }
-}
 
 fn producer(p: &Producer) -> Value {
     match p {
@@ -223,20 +214,7 @@ impl Machine {
             }
             Item::Derivation(d) => {
                 for (index, s) in d.steps.iter().enumerate() {
-                    let mut evidence = step(s);
-
-                    match s.operand {
-                        millrace::OperandIr::Input(id) => {
-                            if let Some(value) = v.literal(id) {
-                                evidence["literal"] = json!(scalar(&value));
-                            }
-                        }
-                        millrace::OperandIr::Expression(id) => {
-                            if let Some(text) = v.expression(id) {
-                                evidence["source"] = json!(text);
-                            }
-                        }
-                    }
+                    let evidence = annotated_step(s, |id| v.literal(id), |id| v.expression(id));
 
                     self.emit(out, Observation::Step { index, step: evidence })?;
                 }

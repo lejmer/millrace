@@ -29,16 +29,48 @@ to simulate and `--compare other.mr` for the same inputs against another
 revision. The CLI writes JSON to stdout unless given an export path.
 The export contains research data. Choose a private destination.
 
-To see why a trade changes, select **Run & compare** in the editor.
-Move to record 8 and choose **Explain selected record**. In the declaration
-tree select **RebalancingFund → definition buy_lots**. Change
-`if venue_open` to `if !venue_open`, apply the declaration and run again.
-The first difference is the proposal at record 7, two shares versus zero.
-The timeline follows the new run. The first run remains the baseline.
-Group by role to follow `buy_lots` to its dependencies. Choose a study by
-name and use **Study** to inspect its outcomes. **Generate source** opens
-an editable standalone study. Building it creates a source revision without
-the earlier dynamic manifest. **Export result** writes the displayed JSON.
+## Study editor
+
+Start with `python -B clients/python/studio.py --study LotSizeEffect`.
+The [walkthrough](../../examples/README.md#inspect-a-run-and-edit-the-model)
+uses the fund and its simulation manifest. Passing `--source FILE` alone
+opens a standalone module. Add `--manifest JOB --through TICK` for a run
+or `--compare REVISED` to open a second file against the original.
+With an explicit source and `--through`, both Python clients default to
+the adjacent JSON job as in `millrace simulate`. For a study without a
+simulation, omit both `--through` and `--manifest`.
+
+- **Run study** evaluates the selected experiment, query or hypothesis.
+  **Report** shows the finding. **Evidence** includes conditions, qualified
+  units, premises and witnesses where available. **JSON** previews the
+  active page. Diagnostic locations link to the matching source version.
+- **Apply edit** asks the host to build a new revision. Unapplied changes
+  must be applied or reverted before switching declarations or running.
+  A rejected edit leaves the previous revision and the draft available.
+- **Compare study** works without running a simulation. The first revision
+  is the baseline. **Set baseline** pins the current revision for subsequent
+  study and run comparisons. A study can itself have a baseline and treatment.
+  A comparison matches cases by position, using one-based case numbers on
+  screen and zero-based indices in JSON.
+- **Simulate** uses the host's immutable plan. If necessary it runs the
+  baseline first. The timeline moves to the first differing retained record.
+  **Explain record** requests host replay at that index. Record numbers are
+  zero-based throughout. The Python command line supports `--explain INDEX`
+  with `--through` for the same operation.
+- **Save source** reads the active entry file from the host. **Generate
+  source** extracts an editable standalone study. Building that text starts
+  a new baseline without a simulation manifest. **Export result** writes
+  the active result as JSON. Choose new paths for all file writes.
+
+The Python clients and Rust CLI default to 1,024 derivation steps. A smaller
+`--steps` can leave a proof open. The host retains its steps and the CLI and
+editor agree on the finding. Source annotations do not enter proof equality.
+The first study page carries the question, conditions, signature and premise
+context. Later pages share that context. The Python `study` helper collects
+all pages for callers who need them. Studio uses `study_page` and streams
+the full result to a staged file with `export_study` on explicit export.
+
+## Python client
 
 This Python example runs from the workspace root.
 
@@ -142,7 +174,7 @@ only its own accounts and incoming routes.
 | `inspect(revision)` | Source files, declaration hierarchy, named ports and types, premises, dependency edges, diagnostics, optional manifest and lowered actor and route identities |
 | `source(revision, file)` | Historical URI, source version and text |
 | `locate(revision, file, line, character)` | The exact use and its bound definition |
-| `study(revision, name, steps, offset=0)` | Finding, eligible cases, exclusions, evidence, diagnostic outcomes and source site |
+| `study(revision, name, steps, offset=0)` | Revision, step budget, finding, eligible cases, exclusions, evidence, diagnostic outcomes and source site. First page includes study context |
 | `compare_studies(left, right, name, steps)` | Compare the same named study at two revision numbers. Return both findings, first differing case, evidence and exclusion-count equality |
 | `generate(revision, name)` | Editable study source and origin mappings |
 | `research(revision, job)` | M8 discovery report including the generated hypothesis source when available |

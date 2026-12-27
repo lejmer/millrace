@@ -52,6 +52,14 @@ Does a larger lot always mean fewer shares?
 [Find a counterexample](examples/README.md#find-a-counterexample)
 or [follow the order through settlement](examples/README.md#follow-the-funds-order).
 
+To edit this experiment visually, start [Studio](examples/README.md#inspect-a-run-and-edit-the-model)
+with Python 3 and Tk. Choose **Run study**, then **Evidence** to see
+the inputs and premises. Select a diagnostic location to inspect the source.
+
+```sh
+python -B clients/python/studio.py --study LotSizeEffect
+```
+
 For a smaller example of unit checking, [evaluate a diffusion term](examples/README.md#check-the-units-of-a-diffusion-term).
 
 ## Compare a policy and test a prediction

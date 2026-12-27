@@ -23,6 +23,25 @@ pub enum Finding {
     Frontier(Box<SupportStudy>),
 }
 
+impl Finding {
+    /// Classify the conclusion independently of any retained proof prefix.
+    pub fn outcome(&self) -> millrace_protocol::study::Outcome {
+        use millrace_protocol::study::Outcome;
+
+        match self {
+            Self::Empty => Outcome::Empty,
+            Self::Records => Outcome::Records,
+            Self::Entailed => Outcome::Entailed,
+            Self::Refuted => Outcome::Refuted,
+            Self::Open => Outcome::Open,
+            Self::Derived(d) if d.complete() => Outcome::Derived,
+            Self::Derived(_) => Outcome::Open,
+            Self::Supports(_) => Outcome::Supports,
+            Self::PartialSupports(..) | Self::Frontier(_) => Outcome::Partial,
+        }
+    }
+}
+
 /// A prepared partition with compact witness locations. Case outputs
 /// are discarded immediately. Reconstruct only inputs requested for display.
 pub struct SupportStudy {

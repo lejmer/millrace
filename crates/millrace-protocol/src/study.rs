@@ -3,7 +3,27 @@ use millrace_expression_ir::OperandIr;
 use millrace_numerics::Rational;
 use millrace_runtime::Cell;
 use millrace_symbolic_analysis::{DerivationRule as Rule, DerivationStep, OpenReason, Relation};
+use millrace_symbols::ScalarValue;
 use serde_json::{Value, json};
+
+#[derive(Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Outcome {
+    Empty,
+    Open,
+    Records,
+    Entailed,
+    Refuted,
+    Derived,
+    Partial,
+    Supports,
+}
+
+impl Outcome {
+    pub fn inconclusive(self) -> bool {
+        matches!(self, Self::Empty | Self::Open | Self::Partial)
+    }
+}
 
 fn operand(o: OperandIr) -> Value {
     match o {
@@ -14,6 +34,38 @@ fn operand(o: OperandIr) -> Value {
 
 fn ratio(q: Rational) -> Value {
     json!([q.numerator(), q.denominator()])
+}
+
+pub fn scalar(v: &ScalarValue) -> Scalar {
+    match *v {
+        ScalarValue::Integer(i) => Scalar::Int(i),
+        ScalarValue::Boolean(b) => Scalar::Bool(b),
+        ScalarValue::Ratio { numerator, denominator } => Scalar::Ratio([numerator, denominator]),
+    }
+}
+
+/// Source annotations aid navigation but are excluded from proof equality.
+pub fn annotated_step<'a>(
+    s: &DerivationStep,
+    literal: impl FnOnce(millrace_core::InputId) -> Option<ScalarValue>,
+    expression: impl FnOnce(millrace_core::ExpressionId) -> Option<&'a str>,
+) -> Value {
+    let mut result = step(s);
+
+    match s.operand {
+        OperandIr::Input(id) => {
+            if let Some(value) = literal(id) {
+                result["literal"] = json!(scalar(&value));
+            }
+        }
+        OperandIr::Expression(id) => {
+            if let Some(text) = expression(id) {
+                result["source"] = json!(text);
+            }
+        }
+    }
+
+    result
 }
 
 pub fn step(s: &DerivationStep) -> Value {

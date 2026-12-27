@@ -367,6 +367,32 @@ impl BoundStudy {
 }
 
 impl Workspace {
+    // A derivation can also reference synthetic fixed inputs. They
+    // have no user-facing port and must be resolved from the IR.
+    pub fn study_literal(model: &BoundModel, id: millrace::InputId) -> Option<millrace_symbols::ScalarValue> {
+        use millrace::{BindingSource, InputIr};
+
+        if let Some(InputIr::Direct(binding)) = model.ir.inputs.get(&id)
+            && let BindingSource::Fixed(value) = binding.source
+        {
+            return Some(value);
+        }
+
+        None
+    }
+
+    /// Map a lowered expression to the original authored expression when available.
+    pub fn expression_site(
+        &self,
+        model: &BoundModel,
+        id: millrace::ExpressionId,
+    ) -> Option<millrace_source::SourceSpan> {
+        let origin = *model.origins.get(&id)?;
+        let parsed = self.parse(origin.source().file, &|| false).ok()??;
+
+        Some(parsed.tree.expression_span(origin).unwrap_or(origin))
+    }
+
     pub fn study(&self, module: &str, name: &str, c: &dyn Cancellation) -> Result<Option<StudyResult>, Cancelled> {
         let index = self.index(c)?;
 

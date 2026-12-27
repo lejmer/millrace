@@ -984,6 +984,14 @@ dependency. The last run release frees the revision executor while
 saved branches retain their source and command ancestry. The [review](../reviews/m10.md) defines the
 trust and resource boundaries for this implementation.
 
+[Studio](host.md#study-editor) edits pinned source through Host v1. A
+baseline is a revision identity even if no simulation has run. The Rust
+study facade classifies the finding once for both clients. Partial proof
+steps remain inspectable. Source annotations describe the proof and stay
+outside comparisons of its structure. Studio requests pages, retains
+the active view and formats host evidence. It never replays a kernel,
+reconstructs private state or decides a comparison locally.
+
 ### Inspecting a committed decision
 
 [Result v1](results.md) borrows the latest committed columns and the
@@ -1111,14 +1119,14 @@ delegates to Cargo and the ordinary CLI. No product crate links xtask.
 | `millrace-stochastic` | [Addressed realisations, path refinement, law and integration compatibility and custom process contracts](dynamics.md) |
 | `millrace-expression-evaluator` | Pure, demand-driven evaluation of a plan for one set of bindings, including realised dependencies |
 | `millrace-experiments` | [Passive series plans, reducers and restart state](series.md). Single-decision design checks, dependency and cancellation warnings, paired runs, recorded trials and proof applicability. Streaming stochastic comparisons with paired and independent interventions. Checked period totals, paired errors and substitution criteria. Resolution comparisons, distribution bounds and first trace differences. Bounded multi-arm plan sharing, sampled divergences, vintage joins and holdout scoring for independent decisions or blocks. |
-| `millrace-protocol` | Versioned result views, decision explanations, reusable comparison scratch, session-bound research envelopes and versioned JSON export. Host v1 frames, typed commands and Rust client. Shared type, study scalar and proof encodings and one-shot workflow frames. |
+| `millrace-protocol` | Versioned result views, decision explanations, reusable comparison scratch, session-bound research envelopes and versioned JSON export. Host v1 frames, typed commands and Rust client. Shared type, study outcome, scalar and annotated proof encodings and one-shot workflow frames. |
 | `millrace-host` | Session authority, byte admission, command transport, recovery and replay through the versioned protocol |
 | `millrace` | Public Rust API, assembly, examples and integration tests |
 | `millrace-base` | Read-only cancellation and persistent paged directories. No economic IDs, filesystem or language dependencies. |
 | `millrace-messages` | [Fluent catalogues](diagnostics.md), locale selection and typed rendering for Rust, CLI and editor clients. Client adapters own layout and protocol fields. |
 | `millrace-syntax` | Lossless immutable green nodes and tokens, trivia, recovery structures and lazy typed red views |
 | `millrace-parser` | On-demand lexer, cursor, recursive descent, recovery and incremental reparsing |
-| `millrace-frontend` | Text query storage, parser and binder orchestration, source projection, study generation and formatting shared by CLI and editor. Research manifest binding and generated-source replay. [Policy jobs](cli.md#paired-simulation), paired VM orchestration and committed decision alignment |
+| `millrace-frontend` | Text query storage, parser and binder orchestration, source projection, study generation, expression origins and formatting shared by CLI and editor. Research manifest binding and generated-source replay. [Policy jobs](cli.md#paired-simulation), paired VM orchestration and committed decision alignment |
 | `millrace-lsp` | Language Server Protocol adapter, document revisions, editor requests, cancellation and publication of current results. Embedded host for pinned studies and historical navigation |
 | `millrace-binder` | Collect source declarations, resolve names and imports into the scope tables owned by `millrace-symbols` and lower to semantic IR. Keep syntax ordinals and occurrence mappings here. |
 | `millrace-optimizer` | Plan-bound affine proposals, bounded exact simplification, demand liveness, common work, origin maps and dependency-checked reuse of constant facts across revisions. Semantic validation independently derives the relation against the original selection. |
