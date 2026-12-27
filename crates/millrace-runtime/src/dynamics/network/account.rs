@@ -62,6 +62,19 @@ impl Run<'_> {
 
         for event in &self.data.market.events {
             match event.decision {
+                Decision::Institution(receipt) if receipt.accepted => {
+                    use millrace_symbols::institutions::Endpoint;
+
+                    if let Endpoint::Hire(i) | Endpoint::Purchase(i) = receipt.endpoint
+                        && member(p.institutions.shops[i as usize].position)
+                    {
+                        if matches!(receipt.endpoint, Endpoint::Hire(_)) {
+                            report.produced += i128::from(receipt.quantity);
+                        } else {
+                            report.consumed += i128::from(receipt.quantity);
+                        }
+                    }
+                }
                 Decision::Supply { position, delta, accepted: true } if member(position) => {
                     if delta > 0 {
                         report.produced += i128::from(delta);

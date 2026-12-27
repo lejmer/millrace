@@ -1,14 +1,22 @@
 use crate::{Decision, Event, Refusal, State, Status, Trade, book::Changes, clearing::Net};
+use millrace_accounting::institutions::Changes as ServiceChanges;
 use millrace_accounting::market::Ledger;
 use millrace_diagnostics::dynamics::Fault;
 use millrace_execution_ir::market::MarketPlan;
 use millrace_expression_ir::market::MarketOpIr as Op;
 use millrace_numerics::market::{Search, SolveError};
 use millrace_symbols::{
-    dynamics::{CancellationRule, Payload, Time},
+    dynamics::{CancellationRule, Delivery, Payload, Time},
+    institutions::Endpoint,
     market::{ResourceChange, Side, Venue},
 };
+
 use std::collections::{HashMap, HashSet};
+
+mod institutions;
+
+const SERVICE_REQUEST: u8 = 11;
+const BOOK_REQUEST: u8 = 12;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Command {
@@ -21,6 +29,7 @@ pub struct Notice {
     pub delivery: u64,
     pub site: u32,
     pub cause: [u64; 4],
+    pub precedence: Option<u32>,
     pub route: u32,
     pub at: Time,
     pub fields: Payload,
@@ -36,6 +45,15 @@ fn open(v: &Venue, t: u64) -> bool {
 /// Competing instructions without an explicit priority fail validation.
 fn key(p: &MarketPlan, c: Command) -> (u8, u32, u32) {
     match c.op {
+        Op::Invoke { endpoint, rank } => match endpoint {
+            Endpoint::Enter(i) | Endpoint::Exit(i) | Endpoint::Replace(i) => (10, i, 0),
+            Endpoint::ReplacePair(i) | Endpoint::Ioc(i) => {
+                let [ticket, _] = p.institutions.mandates[i as usize].tickets.unwrap();
+
+                (BOOK_REQUEST, p.tickets[ticket as usize].venue, rank)
+            }
+            _ => (SERVICE_REQUEST, rank, endpoint.index()),
+        },
         Op::Clear { venue } => (0, venue, 0),
         Op::Service { claim, .. } => (1, claim, 0),
         Op::Convert { from, .. } => (2, from, 0),
@@ -76,17 +94,26 @@ pub struct Trial {
     pub(super) debits: HashSet<u32>,
     withdrawing: HashSet<u32>,
     revisions: HashSet<u32>,
+    services: Option<Box<ServiceChanges>>,
     book: Changes,
     search: Search,
     solutions: Vec<i64>,
 }
 
 impl Trial {
+    pub fn changes(&self) -> Option<&ServiceChanges> {
+        self.services.as_deref()
+    }
+
     pub fn solution_values(&self) -> &[i64] {
         &self.solutions
     }
 
     pub fn reset(&mut self, old: &State) {
+        if let Some(changes) = &mut self.services {
+            changes.reset();
+        }
+
         self.books.clear();
         self.solutions.clear();
         self.commands.clear();
@@ -110,7 +137,11 @@ impl Trial {
                 return None;
             };
 
-            let mut trade = *old.resident(id).expect("validated settlement");
+            let mut trade = if id >= old.trade_count() {
+                self.fills[id - old.trade_count()]
+            } else {
+                *old.resident(id).expect("validated settlement")
+            };
 
             trade.settled = Some(at);
 
@@ -119,6 +150,10 @@ impl Trial {
     }
 
     pub fn commit(&mut self, s: &mut State, at: Time, trace: bool) {
+        if let Some(changes) = &mut self.services {
+            changes.commit(s.registers.as_mut().unwrap());
+        }
+
         self.book.commit(&mut s.book);
 
         if trace {
@@ -127,6 +162,15 @@ impl Trial {
 
         for (&venue, &end) in &self.cleared {
             s.settle(venue, end, at);
+        }
+
+        let first = s.trade_count();
+
+        if !self.fills.is_empty()
+            && let Some(r) = &mut s.registers
+            && r.tape_origin.is_none_or(|(t, _)| t != at.tick)
+        {
+            r.tape_origin = Some((at.tick, first));
         }
 
         for trade in self.fills.drain(..) {
@@ -173,10 +217,43 @@ impl Trial {
         self.events.push(Event { at, delivery: c.delivery, site: c.site, decision })
     }
 
-    pub fn resolve(&mut self, l: &mut Ledger<'_>, old: &State, at: Time) -> Result<(), Fault> {
+    pub fn resolve(
+        &mut self,
+        l: &mut Ledger<'_>,
+        old: &State,
+        at: Time,
+        due: &[Delivery],
+        mut lottery: impl FnMut(u64, u32, &mut [Command]),
+    ) -> Result<(), Fault> {
         let p = &l.plan.market;
 
         self.commands.sort_unstable_by_key(|c| (key(p, *c), c.delivery, c.site));
+
+        let delivery = |id| &due[due.binary_search_by_key(&id, |x| x.id).unwrap()];
+
+        if !p.books.is_empty() {
+            for group in self.commands.chunk_by_mut(|a, b| key(p, *a) == key(p, *b)) {
+                let (phase, venue, rank) = key(p, group[0]);
+
+                if phase != BOOK_REQUEST || group.len() == 1 {
+                    continue;
+                }
+
+                let identity = |c: &Command| {
+                    let d = delivery(c.delivery);
+
+                    (l.plan.route_ids[d.route as usize].0, d.occurrence, d.revision)
+                };
+
+                group.sort_unstable_by_key(identity);
+
+                if group.windows(2).any(|w| identity(&w[0]) == identity(&w[1])) {
+                    return Err(Fault::Duplicate);
+                }
+
+                lottery(p.book(venue).unwrap().lottery, rank, group);
+            }
+        }
 
         for c in &self.commands {
             self.current = Some(c.delivery);
@@ -213,7 +290,7 @@ impl Trial {
 
             let priority = key(p, c);
 
-            if last.replace(priority) == Some(priority) {
+            if last.replace(priority) == Some(priority) && !matches!(priority.0, BOOK_REQUEST | SERVICE_REQUEST) {
                 if matches!(c.op, Op::Clear { .. }) {
                     continue;
                 }
@@ -234,6 +311,10 @@ impl Trial {
             }
 
             let decision = match c.op {
+                Op::Invoke { endpoint, rank } => {
+                    self.invoke(l, old, delivery(c.delivery), c, endpoint, rank)?;
+                    continue;
+                }
                 Op::Clear { venue } => {
                     self.clear_due(l, old, at, c, venue)?;
                     continue;
@@ -421,7 +502,14 @@ impl Trial {
                 l.tx.journal.offer(l.resources, t.position, delta)?;
             }
             Side::Buy => {
-                let amount = (delta / v.lot).checked_mul(v.collateral_per_lot).ok_or(Fault::Balance)?;
+                let amount = if p.book(t.venue).is_some() {
+                    let previous = self.book.get(&old.book, ticket);
+
+                    quantity.checked_mul(limit).ok_or(Fault::Balance)?
+                        - previous.remaining.checked_mul(previous.price).ok_or(Fault::Balance)?
+                } else {
+                    (delta / v.lot).checked_mul(v.collateral_per_lot).ok_or(Fault::Balance)?
+                };
 
                 if amount > l.free(a) {
                     return Ok(Some(Refusal::Collateral));
@@ -528,8 +616,38 @@ impl Trial {
 
             amount.checked_add(fee).ok_or(Fault::Balance)?;
 
-            let collateral = (quantity / v.lot).checked_mul(v.collateral_per_lot).ok_or(Fault::Balance)?;
-            let due = at.after(v.settlement_delay).ok_or(Fault::InvalidTime)?;
+            let managed = p.book(venue);
+            let instant = managed.is_some() && v.settlement_delay == 0;
+
+            let (collateral, due) = if managed.is_some() {
+                // Release price improvement. The executed value stays
+                // reserved until delivery versus payment.
+                let held = quantity.checked_mul(b.price).ok_or(Fault::Balance)?;
+
+                l.tx.journal.hold(
+                    l.resources,
+                    a,
+                    if instant {
+                        -held
+                    } else {
+                        amount - held
+                    },
+                )?;
+
+                if instant {
+                    l.tx.post(a, -i128::from(amount), amount)?;
+                    l.tx.post(z, i128::from(amount), 0)?;
+
+                    (amount, at)
+                } else {
+                    (amount, at.after(v.settlement_delay).ok_or(Fault::InvalidTime)?)
+                }
+            } else {
+                (
+                    (quantity / v.lot).checked_mul(v.collateral_per_lot).ok_or(Fault::Balance)?,
+                    at.after(v.settlement_delay).ok_or(Fault::InvalidTime)?,
+                )
+            };
 
             for (id, o) in [(buy, b), (sell, s)] {
                 let n = o.remaining - quantity;
@@ -564,7 +682,7 @@ impl Trial {
                 collateral,
                 filled: at,
                 due,
-                settled: None,
+                settled: instant.then_some(at),
             };
 
             let id = old
@@ -573,15 +691,39 @@ impl Trial {
                 .filter(|&id| id < i64::MAX as usize)
                 .ok_or(Fault::Exhausted)?;
 
+            if let Some(&Some(i)) = p.books.get(venue as usize) {
+                let registers = old.registers.as_deref().ok_or(Fault::Invariant)?;
+
+                self.services.get_or_insert_default().add_volume(registers, i, quantity)?;
+            }
+
             self.fills.push(trade);
             self.record(at, c, Decision::Fill(id));
             self.notify(p, at, c, id, trade, None)?;
 
-            if self.scheduled.insert(venue) {
+            if let Some(book) = managed {
+                let first = old
+                    .registers
+                    .as_ref()
+                    .and_then(|r| r.tape_origin)
+                    .filter(|x| x.0 == at.tick)
+                    .map_or(old.trade_count(), |x| x.1);
+
+                let rank =
+                    u32::try_from(id.checked_sub(first).ok_or(Fault::Invariant)?).map_err(|_| Fault::Exhausted)?;
+
+                self.print(p, book, c, id, trade, rank)?;
+            }
+
+            if instant {
+                self.record(at, c, Decision::Settled(id));
+                self.notify(p, at, c, id, trade, Some(true))?;
+            } else if self.scheduled.insert(venue) {
                 self.notices.push(Notice {
                     delivery: c.delivery,
                     site: c.site,
                     cause: [0; 4],
+                    precedence: None,
                     route: v.clearing_route,
                     at: due,
                     fields: Payload::new(),

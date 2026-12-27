@@ -27,6 +27,7 @@ fn price(i: &Instrument) -> Kind {
     Kind::Price { asset: i.asset, unit: i.unit }
 }
 
+mod institutions;
 mod units;
 
 fn validate_problem(p: &JointProblem) -> Result<(), Fault> {
@@ -165,6 +166,8 @@ pub(super) fn validate_market(s: &ScenarioIr) -> Result<(), Fault> {
         }
     }
 
+    institutions::validate(s, &mut notices)?;
+
     // A user-authored event must never impersonate a fill or a posting.
     require(
         !s.events.iter().any(|e| notices.contains(&e.route))
@@ -275,6 +278,7 @@ pub(super) fn check_operation(s: &ScenarioIr, r: &RouteIr, op: MarketOpIr) -> Re
     let owner = |i| require(r.recipient == i, Fault::Access);
 
     match op {
+        MarketOpIr::Invoke { endpoint, .. } => institutions::check(s, r, endpoint),
         MarketOpIr::Supply { position, change, quantity } => {
             let p = pos(position)?;
             let i = &m.instruments[p.instrument as usize];
@@ -332,6 +336,9 @@ pub(super) fn check_operation(s: &ScenarioIr, r: &RouteIr, op: MarketOpIr) -> Re
         }
         MarketOpIr::Place { ticket, quantity, limit, .. } | MarketOpIr::Amend { ticket, quantity, limit, .. } => {
             let t = get(&m.tickets, ticket)?;
+
+            require(!m.institutions.books.iter().any(|b| b.venue == t.venue), Fault::Access)?;
+
             let p = pos(t.position)?;
 
             owner(account(p.account)?.owner)?;
@@ -342,7 +349,13 @@ pub(super) fn check_operation(s: &ScenarioIr, r: &RouteIr, op: MarketOpIr) -> Re
 
             check(limit, price(i))
         }
-        MarketOpIr::Withdraw { ticket } => owner(account(pos(get(&m.tickets, ticket)?.position)?.account)?.owner),
+        MarketOpIr::Withdraw { ticket } => {
+            let t = get(&m.tickets, ticket)?;
+
+            require(!m.institutions.books.iter().any(|b| b.venue == t.venue), Fault::Access)?;
+
+            owner(account(pos(t.position)?.account)?.owner)
+        }
         MarketOpIr::Solve { problem } => owner(get(&m.problems, problem)?.owner),
         MarketOpIr::Clear { venue } => owner(get(&m.venues, venue)?.operator),
     }

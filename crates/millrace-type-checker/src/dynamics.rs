@@ -73,6 +73,41 @@ pub(super) fn read(s: &ScenarioIr, r: &RouteIr, x: ReadIr) -> Result<Kind, Fault
 
             Kind::Shares(get(&s.market.instruments, p.instrument)?.asset)
         }
+        ReadIr::Generation(i) => {
+            let m = get(&s.market.institutions.mandates, i)?;
+
+            require(get(&s.accounts, m.account)?.owner == owner, Fault::Access)?;
+
+            Kind::Int
+        }
+        ReadIr::Principal(i) => {
+            let d = get(&s.market.institutions.desks, i)?;
+            let bank = get(&s.accounts, d.lender)?;
+            let client = get(&s.market.institutions.mandates, d.borrower)?;
+
+            require(
+                bank.owner == owner || get(&s.accounts, client.account)?.owner == owner,
+                Fault::Access,
+            )?;
+
+            Kind::Money(bank.unit)
+        }
+        ReadIr::Volume(i) => {
+            let book = get(&s.market.institutions.books, i)?;
+            let v = get(&s.market.venues, book.venue)?;
+
+            require(v.operator == owner, Fault::Access)?;
+
+            Kind::Shares(get(&s.market.instruments, v.instrument)?.asset)
+        }
+        ReadIr::Sold(i) => {
+            let w = get(&s.market.institutions.shops, i)?;
+            let p = get(&s.market.positions, w.position)?;
+
+            require(get(&s.accounts, p.account)?.owner == owner, Fault::Access)?;
+
+            Kind::Shares(get(&s.market.instruments, p.instrument)?.asset)
+        }
         ReadIr::Outstanding(i) => {
             let c = get(&s.claims, i)?;
 

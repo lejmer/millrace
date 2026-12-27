@@ -35,6 +35,10 @@ pub enum ReadIr {
         include_end: bool,
     },
     Result(u32),
+    Generation(u32),
+    Principal(u32),
+    Sold(u32),
+    Volume(u32),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

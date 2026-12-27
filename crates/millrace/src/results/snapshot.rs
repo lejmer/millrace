@@ -176,6 +176,63 @@ pub fn snapshot(
         );
     }
 
+    if let Some(registers) = run.market().registers.as_deref() {
+        let services = &p.market.institutions;
+
+        for (i, m) in registers.members.iter().enumerate() {
+            row!(
+                out,
+                Mandates,
+                index(i),
+                id(services.mandates[i].account),
+                I64(m.generation),
+                Bool(m.active)
+            );
+        }
+
+        for (i, line) in registers.lines.iter().enumerate() {
+            let d = services.desks[i];
+
+            row!(
+                out,
+                Desks,
+                index(i),
+                id(d.lender),
+                id(d.borrower),
+                I64(d.ceiling),
+                I64(line.issued),
+                I64(line.outstanding)
+            );
+
+            for loan in &line.loans {
+                row!(
+                    out,
+                    Loans,
+                    index(i),
+                    I64(loan.serial),
+                    I64(loan.generation),
+                    I64(loan.principal),
+                    Bool(loan.defaulted)
+                );
+            }
+        }
+
+        for (i, counts) in registers.production.iter().enumerate() {
+            let w = services.shops[i];
+
+            row!(
+                out,
+                Shops,
+                index(i),
+                id(w.producer),
+                id(w.worker),
+                id(w.position),
+                U64(counts.shifts),
+                I64(counts.sold)
+            );
+        }
+    }
+
     for (i, c) in p.claims.iter().enumerate() {
         let debt = resources.debts[i];
 

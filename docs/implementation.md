@@ -10,7 +10,7 @@ composition. The [M7 review](reviews/m7.md) covers interconnected
 economies and resolution changes. The [M8 review](reviews/m8.md) covers
 discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. The [M10 review](reviews/m10.md) and [follow-up](#m10-review-follow-up) cover the simulation host and clients.
 
-**Next is [M10.5d](design/economies/README.md#implementation-sequence).**
+**Next is [M10.5e](design/economies/README.md#implementation-sequence).**
 The UX1.5 evaluation prompted a [review of sustained simulation](reviews/sustained.md).
 Resume UX1.6 after both M10.5 workloads pass.
 Use the [coverage matrix](design/frontend-coverage.md) and
@@ -37,7 +37,7 @@ both when scope changes. Retain the prototype results as regression controls.
 | [M9](roadmap.md#m9-optimisation-parallelism-and-native-execution) | M4–M7 | Exit demonstration complete | Preserve economics across optimised plans, parallel workers, native kernels and distributed execution |
 | [M10](roadmap.md#m10-simulation-host-tooling-and-visual-authoring) | M7, M8 | Exit demonstration complete | Author and control the same studies through the CLI, host, non-Rust clients and visual editor |
 | [UX1.1–5](roadmap.md#ux1-toolchain-experience-and-output) | M8, M9, M10 | Evaluated | Study, compiler commands and simulation reports |
-| [M10.5](roadmap.md#m105-sustained-economic-simulation) | UX1.5 | M10.5a–c and datasets complete, M10.5d next | Run and explain a ten-year economy and a heterogeneous stock market |
+| [M10.5](roadmap.md#m105-sustained-economic-simulation) | UX1.5 | M10.5a–d and datasets complete, M10.5e next | Run and explain a ten-year economy and a heterogeneous stock market |
 | [UX1.6–9](roadmap.md#ux1-toolchain-experience-and-output) | M10.5 | Planned | Evaluate research, comparisons, navigation and editor workflows |
 | [M11](roadmap.md#m11-integrated-release) | M8, M9, M10, M10.5, UX1 | Planned | Install, exchange, migrate and reproduce complete research programs across supported environments |
 
@@ -145,9 +145,16 @@ in the checkpoint and streams verified history in fill order. The
 retention through 10,000 settlements. Recovery covers torn writes,
 divergent tails, deferred clearing, missing evidence and older readers.
 
-**M10.5d.** Add repeatable credit, contract and participant lifetimes.
-Exercise replacement with live exposure and reconcile both sides of
-production, transfers and debt service.
+**M10.5d complete.** [Typed services](design/institutions.md) bind written
+commands to revolving credit, workshops and fully reserved order books.
+Mandates rotate over stable custody accounts. Originations have distinct
+serials, including refinancing at capacity. The [controls](benchmarks/lifetimes.md)
+cover daily closure, repeated default and recovery, loss of a mandate,
+pending settlement and turnover independent of live state.
+
+**M10.5e.** Add typed, permission-aware series, distributions and interval
+flows. Compare incremental and replay results, including delayed observations,
+missing periods, mid-period entry and denied views.
 
 ### UX1.5 simulation reports
 

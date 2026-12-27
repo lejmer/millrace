@@ -226,6 +226,44 @@ impl View<'_> {
                     self.money(missing, a.unit)
                 )
             }
+            Decision::Institution(r) => {
+                use millrace::market::Endpoint::*;
+
+                let i = r.endpoint.index();
+
+                let action = match r.endpoint {
+                    Enter(_) => L::EnterMandate,
+                    Exit(_) => L::ExitMandate,
+                    Replace(_) => L::ReplaceMandate,
+                    Borrow(_) => L::Loan,
+                    RepayAvailable(_) => L::Repay,
+                    Default(_) => L::Defaulted,
+                    Recover(_) => L::Recover,
+                    WriteOff(_) => L::WriteOff,
+                    Refinance(_) => L::Refinance,
+                    Hire(_) => L::Hire,
+                    Purchase(_) => L::Purchase,
+                    ReplacePair(_) => L::ReplacePair,
+                    Ioc(_) => L::Ioc,
+                };
+
+                let mut text = format!("{} #{i}", label(action));
+
+                if r.serial > 0 {
+                    text.push_str(&format!(" · {} #{}", label(L::Claim), r.serial));
+                }
+
+                if r.amount > 0 {
+                    let a = match r.endpoint {
+                        Hire(_) | Purchase(_) => market.institutions.shops[i as usize].worker,
+                        _ => market.institutions.desks[i as usize].lender,
+                    };
+
+                    text.push_str(&format!("  {}", self.money(r.amount, self.plan().accounts[a as usize].unit)));
+                }
+
+                result(text, r.accepted)
+            }
             Decision::Contract { claim, operation, accepted, balance } => {
                 let action = match operation {
                     Service::Interest { .. } => L::Interest,

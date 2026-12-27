@@ -14,6 +14,7 @@ pub(super) struct View<'a> {
     pub event: &'a Delivery,
     pub due: &'a [Delivery],
     pub visible: &'a [usize],
+    pub services: Option<&'a millrace_accounting::institutions::Changes>,
     pub post: Option<(&'a Transaction, &'a HashMap<u32, Value>)>,
 }
 
@@ -64,114 +65,167 @@ impl View<'_> {
             live(i)?
         }
 
-        let value = match x {
-            ReadIr::Inventory(i) => {
-                let pos = self.plan.market.positions[i as usize];
+        let value =
+            match x {
+                ReadIr::Inventory(i) => {
+                    let pos = self.plan.market.positions[i as usize];
 
-                live(pos.account)?;
+                    live(pos.account)?;
 
-                let stock = self.post.map_or(r.positions[i as usize], |(tx, _)| tx.journal.stock(r, i));
+                    let stock = self.post.map_or(r.positions[i as usize], |(tx, _)| tx.journal.stock(r, i));
 
-                Value::Shares {
-                    asset: self.plan.market.instruments[pos.instrument as usize].asset,
-                    units: stock.units,
+                    Value::Shares {
+                        asset: self.plan.market.instruments[pos.instrument as usize].asset,
+                        units: stock.units,
+                    }
                 }
-            }
-            ReadIr::Outstanding(i) => {
-                let c = &self.plan.claims[i as usize];
+                ReadIr::Generation(i) => {
+                    let m = self.plan.market.institutions.mandates[i as usize];
 
-                live(c.from)?;
-                live(c.to)?;
+                    live(m.account)?;
 
-                let debt = self.post.map_or(r.debts[i as usize], |(tx, _)| tx.journal.debt(r, i));
-
-                Value::Money {
-                    unit: self.plan.accounts[c.from as usize].unit,
-                    minor: debt.balance,
+                    Value::Int(
+                        self.services.and_then(|s| s.generation(i)).unwrap_or_else(|| {
+                            self.data.market.registers.as_ref().unwrap().members[i as usize].generation
+                        }),
+                    )
                 }
-            }
-            ReadIr::Solution { problem, variable } => {
-                let value = self.data.market.solution(problem).ok_or(Fault::Missing)?[variable as usize];
+                ReadIr::Principal(i) => {
+                    let d = self.plan.market.institutions.desks[i as usize];
 
-                crate::market::solution(
-                    self.plan.market.problems[problem as usize].variables[variable as usize].unit,
-                    value,
-                )?
-            }
-            ReadIr::Available(i) => {
-                let minor = self.post.map_or_else(
-                    || self.data.cash[i as usize] - r.locked[i as usize],
-                    |(tx, _)| tx.balance(&self.data.cash, i) - tx.journal.locked(r, i),
-                );
+                    live(d.lender)?;
+                    live(self.plan.market.institutions.mandates[d.borrower as usize].account)?;
 
-                Value::Money { unit: self.plan.accounts[i as usize].unit, minor }
-            }
-            ReadIr::Literal(v) => v,
-            ReadIr::Field(i) => e.fields.get(i as usize).ok_or(Fault::Missing)?,
-            ReadIr::State(i) => self
-                .post
-                .and_then(|(_, writes)| writes.get(&i).copied())
-                .unwrap_or(self.data.state[i as usize]),
-            ReadIr::Balance(i) => Value::Money {
-                unit: self.plan.accounts[i as usize].unit,
-                minor: self
+                    Value::Money {
+                        unit: self.plan.accounts[d.lender as usize].unit,
+                        minor: self.services.and_then(|s| s.principal(i)).unwrap_or_else(|| {
+                            self.data.market.registers.as_ref().unwrap().lines[i as usize].outstanding
+                        }),
+                    }
+                }
+                ReadIr::Volume(i) => {
+                    let market = &self.plan.market;
+                    let b = &market.institutions.books[i as usize];
+                    let v = &market.venues[b.venue as usize];
+
+                    let units = self
+                        .services
+                        .and_then(|s| s.volume(i))
+                        .unwrap_or_else(|| self.data.market.registers.as_ref().unwrap().volume[i as usize]);
+
+                    Value::Shares {
+                        asset: market.instruments[v.instrument as usize].asset,
+                        units,
+                    }
+                }
+                ReadIr::Sold(i) => {
+                    let w = self.plan.market.institutions.shops[i as usize];
+                    let p = self.plan.market.positions[w.position as usize];
+
+                    live(p.account)?;
+
+                    Value::Shares {
+                        asset: self.plan.market.instruments[p.instrument as usize].asset,
+                        units: self.services.and_then(|s| s.sold(i)).unwrap_or_else(|| {
+                            self.data.market.registers.as_ref().unwrap().production[i as usize].sold
+                        }),
+                    }
+                }
+                ReadIr::Outstanding(i) => {
+                    let c = &self.plan.claims[i as usize];
+
+                    live(c.from)?;
+                    live(c.to)?;
+
+                    let debt = self.post.map_or(r.debts[i as usize], |(tx, _)| tx.journal.debt(r, i));
+
+                    Value::Money {
+                        unit: self.plan.accounts[c.from as usize].unit,
+                        minor: debt.balance,
+                    }
+                }
+                ReadIr::Solution { problem, variable } => {
+                    let value = self.data.market.solution(problem).ok_or(Fault::Missing)?[variable as usize];
+
+                    crate::market::solution(
+                        self.plan.market.problems[problem as usize].variables[variable as usize].unit,
+                        value,
+                    )?
+                }
+                ReadIr::Available(i) => {
+                    let minor = self.post.map_or_else(
+                        || self.data.cash[i as usize] - r.locked[i as usize],
+                        |(tx, _)| tx.balance(&self.data.cash, i) - tx.journal.locked(r, i),
+                    );
+
+                    Value::Money { unit: self.plan.accounts[i as usize].unit, minor }
+                }
+                ReadIr::Literal(v) => v,
+                ReadIr::Field(i) => e.fields.get(i as usize).ok_or(Fault::Missing)?,
+                ReadIr::State(i) => self
                     .post
-                    .map_or_else(|| self.data.cash[i as usize], |(ledger, _)| ledger.balance(&self.data.cash, i)),
-            },
-            ReadIr::Process(i) => Value::Real(self.data.flows[i as usize].value),
-            ReadIr::Draw(i) => {
-                let d = &self.plan.drivers[i as usize];
-                let address = Address { occurrence: e.occurrence, purpose: e.revision };
+                    .and_then(|(_, writes)| writes.get(&i).copied())
+                    .unwrap_or(self.data.state[i as usize]),
+                ReadIr::Balance(i) => Value::Money {
+                    unit: self.plan.accounts[i as usize].unit,
+                    minor: self
+                        .post
+                        .map_or_else(|| self.data.cash[i as usize], |(ledger, _)| ledger.balance(&self.data.cash, i)),
+                },
+                ReadIr::Process(i) => Value::Real(self.data.flows[i as usize].value),
+                ReadIr::Draw(i) => {
+                    let d = &self.plan.drivers[i as usize];
+                    let address = Address { occurrence: e.occurrence, purpose: e.revision };
 
-                Value::Real(sample(d, self.data.realisation, address).map_err(|_| Fault::Numerical)?)
-            }
-            ReadIr::Present(i) => Value::Bool(self.deliveries(i).next_back().is_some()),
-            ReadIr::Absent(i) => Value::Bool(self.deliveries(i).next_back().is_none()),
-            ReadIr::Visible { route, field } | ReadIr::Sample { route, field } => {
-                let mut history = self.deliveries(route).rev();
-                let d = history.next().ok_or(Fault::Missing)?;
-
-                // A stale tie cannot make a current-instant sample ambiguous.
-                if matches!(x, ReadIr::Sample { .. }) && d.at != e.at {
-                    return Err(Fault::Missing);
+                    Value::Real(sample(d, self.data.realisation, address).map_err(|_| Fault::Numerical)?)
                 }
+                ReadIr::Present(i) => Value::Bool(self.deliveries(i).next_back().is_some()),
+                ReadIr::Absent(i) => Value::Bool(self.deliveries(i).next_back().is_none()),
+                ReadIr::Visible { route, field } | ReadIr::Sample { route, field } => {
+                    let mut history = self.deliveries(route).rev();
+                    let d = history.next().ok_or(Fault::Missing)?;
 
-                if history
-                    .next()
-                    .is_some_and(|other| other.at == d.at && other.precedence == d.precedence)
-                {
-                    return Err(Fault::Ordering);
-                }
-
-                d.fields.get(field as usize).ok_or(Fault::Type)?
-            }
-            ReadIr::Accumulate { route, field, ticks, include_start, include_end } => {
-                let now = e.at.tick;
-                let mut total: Option<Value> = None;
-
-                for d in self.deliveries(route).rev() {
-                    let age = now - d.at.tick;
-
-                    if age > ticks || age == ticks && !include_start {
-                        break;
+                    // A stale tie cannot make a current-instant sample ambiguous.
+                    if matches!(x, ReadIr::Sample { .. }) && d.at != e.at {
+                        return Err(Fault::Missing);
                     }
 
-                    if age == 0 && !include_end {
-                        continue;
+                    if history
+                        .next()
+                        .is_some_and(|other| other.at == d.at && other.precedence == d.precedence)
+                    {
+                        return Err(Fault::Ordering);
                     }
 
-                    let v = d.fields.get(field as usize).ok_or(Fault::Type)?;
-
-                    total = Some(match total {
-                        None => v,
-                        Some(a) => a.checked_add(v).ok_or(Fault::Numerical)?,
-                    });
+                    d.fields.get(field as usize).ok_or(Fault::Type)?
                 }
+                ReadIr::Accumulate { route, field, ticks, include_start, include_end } => {
+                    let now = e.at.tick;
+                    let mut total: Option<Value> = None;
 
-                total.ok_or(Fault::Missing)?
-            }
-            ReadIr::Result(i) => results.get(i as usize).copied().flatten().ok_or(Fault::Kernel)?,
-        };
+                    for d in self.deliveries(route).rev() {
+                        let age = now - d.at.tick;
+
+                        if age > ticks || age == ticks && !include_start {
+                            break;
+                        }
+
+                        if age == 0 && !include_end {
+                            continue;
+                        }
+
+                        let v = d.fields.get(field as usize).ok_or(Fault::Type)?;
+
+                        total = Some(match total {
+                            None => v,
+                            Some(a) => a.checked_add(v).ok_or(Fault::Numerical)?,
+                        });
+                    }
+
+                    total.ok_or(Fault::Missing)?
+                }
+                ReadIr::Result(i) => results.get(i as usize).copied().flatten().ok_or(Fault::Kernel)?,
+            };
 
         if let Value::Account(i) = value {
             live(i)?

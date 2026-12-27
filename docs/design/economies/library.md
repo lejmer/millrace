@@ -2,6 +2,11 @@
 
 [Source rules](semantics.md) · [Lowering](ir.md) · [Current finance module](../../../stdlib/std/finance.mr)
 
+M10.5d ships the [provider-backed command profile](../institutions.md).
+Run the [bakery](../../../examples/dynamics/production.mr) and
+[quote pair](../../../examples/markets/quotes.mr) with their matching
+manifests. The generic import surface below remains a design target.
+
 These are proposed standard-library interfaces and reproducible example
 profiles. They are part of the design, not available imports in today's
 compiler. Generic service implementations can be provider-backed.

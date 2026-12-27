@@ -75,6 +75,30 @@ impl Stream {
         ChaCha12Rng::from_seed(hash.finalize().into())
     }
 
+    /// One pinned permutation per simultaneous rank group. The caller
+    /// sorts by stable request identity before drawing the permutation.
+    pub fn venue_order<T>(
+        root: Realisation,
+        key: u64,
+        at: millrace_symbols::dynamics::Time,
+        rank: u32,
+        items: &mut [T],
+    ) {
+        use rand::seq::SliceRandom;
+
+        let stream = Self {
+            root,
+            key,
+            namespace: 3,
+            scope: u64::from(rank),
+            component: None,
+        };
+
+        let address = Address { occurrence: at.tick, purpose: u64::from(at.batch) };
+
+        items.shuffle(&mut stream.generator(1, address));
+    }
+
     pub fn normal(self, address: Address) -> f64 {
         StandardNormal.sample(&mut self.generator(1, address))
     }

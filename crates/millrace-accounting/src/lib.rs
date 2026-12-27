@@ -13,4 +13,5 @@ pub use opening::{OpeningBalances, OpeningError};
 
 pub mod dynamics;
 
+pub mod institutions;
 pub mod market;

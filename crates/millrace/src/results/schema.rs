@@ -13,6 +13,9 @@ macro_rules! catalog {
                 let active=match tag {
                     Table::Changes|Table::States|Table::FinalState=>!plan.state.is_empty(),
                     Table::Processes|Table::Flows=>!plan.processes.is_empty(),
+                    Table::Mandates|Table::Institutions=>!market.institutions.mandates.is_empty(),
+                    Table::Loans|Table::Desks=>!market.institutions.desks.is_empty(),
+                    Table::Shops=>!market.institutions.shops.is_empty(),
                     Table::Claims|Table::Contracts=>!plan.claims.is_empty(),
                     Table::Instruments|Table::Marks=>!market.instruments.is_empty(),
                     Table::Transfers|Table::Positions=>!market.positions.is_empty(),
@@ -104,6 +107,17 @@ catalog! {
         from_position: U64 true, to_position: U64, quantity: I64, accepted: Bool);
     Marks => fact!("marks", "Price changes", ["instruments"], site: U64, instrument_id: U64, price_minor:
         I64);
+    Mandates => table!("mandates", "Delegated participants at cut", [mandate_id], ["accounts"],
+        mandate_id: U64, account_id: U64, generation: I64, active: Bool);
+    Desks => table!("credit_desks", "Credit facilities at cut", [desk_id], ["mandates"], desk_id: U64,
+        lender_account: U64, borrower_mandate: U64, ceiling_minor: I64, issued: I64, outstanding_minor: I64);
+    Loans => table!("open_loans", "Outstanding claims in origination order", [desk_id, serial], ["credit_desks"],
+        desk_id: U64, serial: I64, generation: I64, principal_minor: I64, defaulted: Bool);
+    Shops => table!("workshops", "Production and consumption at cut", [shop_id], ["mandates", "positions"],
+        shop_id: U64, producer_mandate: U64, worker_account: U64, position_id: U64, shifts: U64, sold: I64);
+    Institutions => fact!("institutional_events", "Service decisions in commit order", ["mandates"],
+        site: U64, operation: Utf8, service_id: U64, generation: I64, serial: I64 true, amount_minor: I64,
+        quantity: I64, accepted: Bool);
     Contracts => fact!("contracts", "Loan actions", ["claims"], site: U64, claim_id: U64, operation: Utf8,
         basis_points: U64 true, accepted: Bool, balance_minor: I64);
     Conversions => fact!("conversions", "Currency conversions", ["quotes"], site: U64, quote_id: U64,

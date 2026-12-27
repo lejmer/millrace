@@ -33,6 +33,7 @@ pub(crate) fn resolve(op: Op, read: impl Fn(ReadIr) -> Result<Value, Fault>) -> 
             rank,
         },
         Op::Withdraw { ticket } => Op::Withdraw { ticket },
+        Op::Invoke { endpoint, rank } => Op::Invoke { endpoint, rank },
         Op::Clear { venue } => Op::Clear { venue },
         Op::Solve { problem } => Op::Solve { problem },
     })

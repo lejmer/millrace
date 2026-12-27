@@ -543,3 +543,15 @@ using resolved tick counts. Suffix repeated timers with `#2`, `#3`, etc.
 | `burst_limit` | Positive maximum occurrences per member per clock tick, default 4096. Exceeding it fails the batch. |
 | `max_error_ns` | Optional upper bound on grid spacing for hazard clocks. Reject a coarser grid. This bounds location quantisation only. |
 | `scalar` | Default false. True forces separate cursors for comparison. |
+
+## M11. Institutional commands
+
+An external mechanism binding may supply a `requests` map from each
+outgoing command port to one pair of numeric route index and delay in
+ticks. Require an exact nominal event match, a sender equal to the bound
+actor, and a single service consumer. Evaluate the constructor and guard
+as for any send. Validate the [endpoint contract](../design/institutions.md#request-contract)
+on shared IR and recheck the presented generation and economic eligibility
+at delivery. See the [production source](../../examples/dynamics/production.mr)
+and its [deployment](../../examples/dynamics/production.json). The syntax
+uses existing event, command, handler and send productions.

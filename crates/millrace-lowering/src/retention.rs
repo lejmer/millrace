@@ -34,6 +34,10 @@ pub(super) fn requirements(s: &ScenarioIr) -> (bool, Vec<HistoryNeed>) {
         ReadIr::Sample { .. }
         | ReadIr::Inventory(_)
         | ReadIr::Available(_)
+        | ReadIr::Generation(_)
+        | ReadIr::Principal(_)
+        | ReadIr::Volume(_)
+        | ReadIr::Sold(_)
         | ReadIr::Outstanding(_)
         | ReadIr::Solution { .. }
         | ReadIr::Literal(_)
@@ -96,7 +100,10 @@ pub(super) fn requirements(s: &ScenarioIr) -> (bool, Vec<HistoryNeed>) {
                             visit(x)
                         }
                     }
-                    MarketOpIr::Withdraw { .. } | MarketOpIr::Solve { .. } | MarketOpIr::Clear { .. } => {}
+                    MarketOpIr::Invoke { .. }
+                    | MarketOpIr::Withdraw { .. }
+                    | MarketOpIr::Solve { .. }
+                    | MarketOpIr::Clear { .. } => {}
                 },
             }
         }

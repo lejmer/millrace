@@ -10,6 +10,12 @@ pub enum Payload {
     Empty,
     Scalar(Value),
     Accounts(u32, u32),
+    CashRequest {
+        generation: i64,
+        unit: u32,
+        minor: i64,
+    },
+    Contract(i64, i64),
     Payment {
         accepted: bool,
         unit: u32,
@@ -33,7 +39,7 @@ impl Payload {
         match self {
             Self::Empty => 0,
             Self::Scalar(_) => 1,
-            Self::Accounts(..) | Self::Payment { .. } => 2,
+            Self::Contract(..) | Self::CashRequest { .. } | Self::Accounts(..) | Self::Payment { .. } => 2,
             Self::Trade { .. } => 3,
             Self::Fields(v) => v.len(),
         }
@@ -45,6 +51,9 @@ impl Payload {
 
     pub fn get(&self, index: usize) -> Option<Value> {
         match (self, index) {
+            (Self::Contract(g, _) | Self::CashRequest { generation: g, .. }, 0) => Some(Value::Int(*g)),
+            (Self::Contract(_, serial), 1) => Some(Value::Int(*serial)),
+            (Self::CashRequest { unit, minor, .. }, 1) => Some(Value::Money { unit: *unit, minor: *minor }),
             (Self::Scalar(v), 0) => Some(*v),
             (Self::Accounts(a, _), 0) | (Self::Accounts(_, a), 1) => Some(Value::Account(*a)),
             (Self::Trade { id, .. }, 0) => Some(Value::Int(*id)),
@@ -85,6 +94,12 @@ impl Payload {
         match values.as_slice() {
             [] => Self::Empty,
             [v] => Self::Scalar(*v),
+            [Value::Int(g), Value::Int(serial)] => Self::Contract(*g, *serial),
+            [Value::Int(generation), Value::Money { unit, minor }] => Self::CashRequest {
+                generation: *generation,
+                unit: *unit,
+                minor: *minor,
+            },
             [Value::Account(a), Value::Account(b)] => Self::Accounts(*a, *b),
             [Value::Bool(accepted), Value::Money { unit, minor }] => {
                 Self::Payment { accepted: *accepted, unit: *unit, minor: *minor }

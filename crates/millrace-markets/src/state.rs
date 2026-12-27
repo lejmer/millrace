@@ -1,5 +1,8 @@
 use crate::book::{Book, Status};
-use millrace_accounting::market::Resources;
+use millrace_accounting::{
+    institutions::{Receipt, Registers},
+    market::Resources,
+};
 use millrace_execution_ir::market::MarketPlan;
 use millrace_symbols::{
     dynamics::Time,
@@ -35,6 +38,7 @@ pub enum Refusal {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Decision {
+    Institution(Receipt),
     Supply {
         position: u32,
         delta: i64,
@@ -109,6 +113,7 @@ pub struct Outstanding {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct State {
     pub book: Book,
+    pub registers: Option<Box<Registers>>,
     /// Full-retention rows only. Use Run::trades for a retention-independent scan.
     pub trades: Vec<Trade>,
     // Encoded alongside the archive seals in the extended checkpoint only.
@@ -125,6 +130,7 @@ impl State {
     pub fn new(p: &MarketPlan) -> Self {
         Self {
             book: Book::new(p),
+            registers: Registers::new(&p.institutions),
             trades: Vec::new(),
             outstanding: None,
             events: Vec::new(),
@@ -161,6 +167,15 @@ impl State {
 
     pub(super) fn fill(&mut self, trade: Trade) {
         let id = self.trade_count();
+
+        if trade.settled.is_some() {
+            if let Some(o) = &mut self.outstanding {
+                o.next += 1;
+                return;
+            }
+
+            self.cursor[trade.venue as usize] += 1;
+        }
 
         self.by_venue[trade.venue as usize].push_back(id);
 
@@ -235,12 +250,30 @@ impl State {
     }
 
     pub fn valid(&self, p: &MarketPlan, r: &Resources) -> bool {
-        if !self.book.valid(p)
+        if !self.registers.as_ref().map_or_else(
+            || p.institutions.mandates.is_empty() && p.institutions.books.is_empty(),
+            |r| r.valid(&p.institutions),
+        ) || !self.book.valid(p)
             || self.latest.len() != p.problems.len()
             || self.by_venue.len() != p.venues.len()
             || self.cursor.len() != p.venues.len()
         {
             return false;
+        }
+
+        if let Some(registers) = &self.registers {
+            if registers.tape_origin.is_some_and(|(_, id)| id >= self.trade_count()) {
+                return false;
+            }
+
+            for (m, terms) in registers.members.iter().zip(&p.institutions.mandates) {
+                if !m.active
+                    && let Some(ids) = terms.tickets
+                    && ids.iter().any(|&i| self.book.orders[i as usize].status == Status::Open)
+                {
+                    return false;
+                }
+            }
         }
 
         if let Some(o) = &self.outstanding
@@ -280,8 +313,11 @@ impl State {
             match t.side {
                 Side::Sell => offered[t.position as usize] += i128::from(o.remaining),
                 Side::Buy => {
-                    held[p.positions[t.position as usize].account as usize] +=
+                    held[p.positions[t.position as usize].account as usize] += if p.book(t.venue).is_some() {
+                        i128::from(o.remaining) * i128::from(o.price)
+                    } else {
                         i128::from(o.remaining / v.lot) * i128::from(v.collateral_per_lot)
+                    }
                 }
             }
         }
@@ -292,6 +328,8 @@ impl State {
             if self.cursor[i] > ids.len() || ids.iter().zip(ids.iter().skip(1)).any(|(a, b)| a >= b) {
                 return false;
             }
+
+            let mut volume = 0_i128;
 
             for (j, &id) in ids.iter().enumerate() {
                 let Some(t) = self.resident(id) else {
@@ -323,10 +361,18 @@ impl State {
                     || t.quantity % v.lot != 0
                     || t.price <= 0
                     || t.price % v.tick != 0
-                    || t.filled.after(v.settlement_delay) != Some(t.due)
+                    || if p.book(t.venue).is_some() && v.settlement_delay == 0 {
+                        t.filled != t.due || t.settled != Some(t.filled)
+                    } else {
+                        t.filled.after(v.settlement_delay) != Some(t.due)
+                    }
                     || t.quantity.checked_mul(t.price).and_then(|n| n.checked_mul(mult)) != Some(t.amount)
                     || (t.quantity / v.lot).checked_mul(v.fee_per_lot) != Some(t.fee)
-                    || (t.quantity / v.lot).checked_mul(v.collateral_per_lot) != Some(t.collateral)
+                    || if p.book(t.venue).is_some() {
+                        t.amount != t.collateral
+                    } else {
+                        (t.quantity / v.lot).checked_mul(v.collateral_per_lot) != Some(t.collateral)
+                    }
                 {
                     return false;
                 }
@@ -335,7 +381,16 @@ impl State {
                     held[p.positions[b.position as usize].account as usize] += i128::from(t.collateral)
                 }
 
+                volume += i128::from(t.quantity);
                 count += 1;
+            }
+
+            if let Some(&Some(book)) = p.books.get(i) {
+                let total = i128::from(self.registers.as_ref().unwrap().volume[book as usize]);
+
+                if total < volume || self.outstanding.is_none() && total != volume {
+                    return false;
+                }
             }
         }
 

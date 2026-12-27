@@ -79,6 +79,7 @@ impl Context<'_> {
             event: &event,
             due: &[],
             visible: &[],
+            services: post.and_then(|b| b.market.changes()),
             post: post.map(|b| (&b.ledger, &b.writes)),
         };
 

@@ -1,0 +1,54 @@
+module quotes;
+
+using std.finance;
+
+unit SEK: Currency(2);
+unit ABC: Instrument;
+
+event Pair
+{
+    generation: int;
+    bid: Price<SEK, ABC>;
+    ask: Price<SEK, ABC>;
+    depth: Shares<ABC>;
+}
+
+event Order
+{
+    generation: int;
+    buy: bool;
+    quantity: Shares<ABC>;
+    limit: Price<SEK, ABC>;
+}
+
+mechanism Dealer
+{
+    in generation: int;
+    out command quotes: Pair;
+
+    at 00:00
+    {
+        send quotes = Pair(
+            generation = generation,
+            bid = 99.98,
+            ask = 100.02,
+            depth = 100,
+        );
+    }
+}
+
+mechanism Client
+{
+    in generation: int;
+    out command orders: Order;
+
+    at 00:01
+    {
+        send orders = Order(
+            generation = generation,
+            buy = true,
+            quantity = 3,
+            limit = 100.02,
+        );
+    }
+}

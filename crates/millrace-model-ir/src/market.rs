@@ -11,4 +11,5 @@ pub struct MarketIr {
     pub venues: Vec<Venue>,
     pub tickets: Vec<Ticket>,
     pub problems: Vec<JointProblem>,
+    pub institutions: millrace_symbols::institutions::Institutions,
 }

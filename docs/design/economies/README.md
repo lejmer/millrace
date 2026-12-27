@@ -10,6 +10,8 @@ M10.5a3 implements [population creation and dispatch](../../language/models.md#m
 Run [the shift example](../../language/examples/population.mr) or [repeat the scalar comparison](../../benchmarks/population.md).
 M10.5b implements [occurrence clocks and marks](../../language/models.md#m10-occurrence-clocks).
 Run [arrivals](../../../examples/README.md#simulate-order-arrivals) or [compare the two schedules](../../benchmarks/clocks.md).
+M10.5d implements [institutional services](../institutions.md) with
+[runnable written controls](../../../examples/README.md#run-a-bakery-and-a-credit-desk).
 Full drafts still need later slices. The [original cash control](../../../examples/dynamics/circulation.mr)
 remains runnable.
 
@@ -86,7 +88,7 @@ and diagnostic locations through every transformation.
 | M10.5b2 ✓ | Conditional intensity, discontinuity handling, coefficient dependency analysis, jumps and custom process adapters. | Verify the residual-hazard example, independent and shared shocks, changes in equity and time of day, conditional mark distributions and a delayed report. Compare scalar and grouped scheduling under the pinned replay contract. |
 | M10.5b3 ✓ | [Sample ordinary functions](../../language/functions.md#f6-innovation-bindings) with named innovations at creation or per occurrence. | Replay after reordering bindings and restoring a checkpoint. Compare [grouped and scalar paths](../../benchmarks/sampling.md). |
 | M10.5c ✓ | [Bounded live state and durable evidence](../trade-archive.md). | Rerun the [settled trade probe](../../benchmarks/circulation.md). Force an interrupted archive write and recover without a lost obligation. |
-| M10.5d | Typed institutional services, repeated contracting, atomic replacement, participant entry and exit. | Verify both [one-day and one-fill controls](library.md). Include insolvency, loss of a mandate and live replacement with an outstanding order. |
+| M10.5d ✓ | [Typed institutional services](../institutions.md), repeated contracting, atomic replacement, participant entry and exit. | Verify both [one-day and one-fill controls](library.md). Include insolvency, loss of a mandate and live replacement with an outstanding order. |
 | M10.5e | Series, interval flows, distributions and scoped evidence. | Compare incremental results with full replay. Verify a missing period, mid-period entry, an observation delay and a denied researcher view. |
 | M10.5f–g | Both integrated workloads, interventions, substitutions, research claims, costs and independent architecture review. | Run a ten-year economy and a full trading day at the target population. Vary density and horizon separately. Compare the first affected decision, accounting, path evidence and distributional conclusions. Close findings before UX1.6. |
 
