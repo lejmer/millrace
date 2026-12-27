@@ -64,7 +64,7 @@ pub enum Command {
     /// Discover a threshold, replay its hypotheses and evaluate a pinned vintage.
     Research {
         #[command(flatten)]
-        dataset: crate::dataset::Options,
+        presentation: Presentation,
         #[command(flatten)]
         input: Input,
         /// Defaults to the input file with its extension changed to .json.
@@ -194,6 +194,7 @@ impl Command {
     pub fn presentation(&self) -> Option<&Presentation> {
         match self {
             Self::Study { presentation, .. }
+            | Self::Research { presentation, .. }
             | Self::Simulate { presentation, .. }
             | Self::Check { presentation, .. }
             | Self::Run { presentation, .. }
