@@ -3,6 +3,8 @@ use millrace::BytecodeBackend;
 use millrace_diagnostics::{DiagnosticBag, Issue};
 use millrace_frontend::Workspace;
 use millrace_source::{SourceRevision, SourceSnapshot};
+use millrace_syntax::Kind as K;
+use std::collections::{BTreeSet, VecDeque};
 use std::{
     io::{self, Write},
     path::{Path, PathBuf},
@@ -109,18 +111,46 @@ fn load_with_progress(
 ) -> Result<()> {
     let mut errors = vec![];
 
-    for (i, p) in files.into_iter().enumerate() {
-        starting(i, p.as_ref())?;
+    let mut pending: VecDeque<_> = files.into_iter().map(|p| p.as_ref().to_owned()).collect();
+    let mut seen: BTreeSet<_> = pending.iter().filter_map(|p| p.canonicalize().ok()).collect();
+    let mut id = 0u32;
 
-        let id = i as u32;
-
-        open(w, id, p.as_ref())?;
+    while let Some(p) = pending.pop_front() {
+        starting(id as usize, &p)?;
+        open(w, id, &p)?;
 
         let syntax = w.parse(id, &|| false).unwrap().unwrap();
 
         if syntax.diagnostics.has_errors() {
             errors.push(syntax.diagnostics.clone());
+        } else {
+            // Only follow named source imports. Never scan a project directory.
+            for import in syntax.tree.roots().filter(|n| n.kind() == K::Import) {
+                let Some(path) = import.child(K::Path) else {
+                    continue;
+                };
+
+                let Some(module) = path.name() else {
+                    continue;
+                };
+
+                if module.text() == "std" {
+                    continue;
+                }
+
+                let candidate = p.with_file_name(format!("{}.mr", module.text()));
+
+                if candidate.is_file() {
+                    let key = candidate.canonicalize().map_err(Problem::file(&candidate))?;
+
+                    if seen.insert(key) {
+                        pending.push_back(candidate);
+                    }
+                }
+            }
         }
+
+        id += 1;
     }
 
     if !errors.is_empty() {

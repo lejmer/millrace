@@ -1,0 +1,264 @@
+module businesses;
+
+using std.finance;
+using contracts;
+using banking;
+
+// One authorization releases a whole payroll. The employer fixes the wage.
+// Workers supply only a destination. A missed window reopens on the 27th.
+mechanism Payroll
+{
+    in wallet: Account<SEK>;
+    in cash: Money<SEK>;
+    param wage: Money<SEK>;
+    param bill: Money<SEK>;
+    state waiting: bool = false;
+    out event releasePay: Notice;
+    out event delayed: Notice;
+
+    process deadline: Replay() independent;
+    process catchup: Replay() independent;
+
+    on regular from deadline
+    {
+        next waiting = cash < bill;
+
+        when (cash >= bill)
+        {
+            send releasePay = Notice(late = false);
+        }
+
+        when (cash < bill)
+        {
+            send delayed = Notice(late = true);
+        }
+    }
+
+    on second from catchup
+    {
+        when (waiting)
+        {
+            def valid = cash >= bill;
+            check valid;
+            send releasePay = Notice(late = true);
+            next waiting = false;
+        }
+    }
+
+    on worker: Address
+        requires(cash >= bill)
+    {
+        transfer(from = wallet, to = worker.recipient, amount = wage);
+    }
+
+    on warning: Notice
+    {
+        def valid = warning.late;
+        check valid;
+    }
+}
+
+// Export proceeds are due before payroll. A delayed wire is irrevocably
+// scheduled for the 26th. The disclosure reaches traders on separate links.
+mechanism Importer
+{
+    in wallet: Account<SEK>;
+    param invoiceSize: Money<SEK> = 78000000;
+    param delayRisk: real = 0.4;
+    out event wire: Address;
+    out event release: Notice;
+
+    on invoice: Address
+    {
+        sample held: bool = Bernoulli(probability = delayRisk) independent;
+
+        send release = Notice(late = held);
+
+        when (held)
+        {
+            send wire = Address(recipient = invoice.recipient);
+        }
+
+        when (!held)
+        {
+            transfer(from = wallet, to = invoice.recipient, amount = invoiceSize);
+        }
+    }
+
+    on cleared: Address
+    {
+        transfer(from = wallet, to = cleared.recipient, amount = invoiceSize);
+        send release = Notice(late = false);
+    }
+}
+
+// A packing cooperative supplies the finishing shift and buys the lots
+// for its monthly subscription business. Both legs settle in the ledger.
+mechanism Production
+{
+    in stock: Shares<Basket>;
+    out command package: Shift;
+    process cycle: Replay() independent;
+
+    on begin from cycle
+    {
+        when (stock < 10000)
+        {
+            send package = Shift(generation = 1, product = 10000);
+        }
+    }
+
+    on shift: Shift
+    {
+        def valid = shift.product > 0;
+        check valid;
+    }
+
+    on delivery: Wholesale
+    {
+        def valid = delivery.quantity > 0;
+        check valid;
+    }
+}
+
+mechanism Purchasing
+{
+    out command buy: Wholesale;
+    process procurement: Replay() independent;
+
+    on date from procurement
+    {
+        send buy = Wholesale(generation = 1, quantity = 10000, limit = 4200);
+    }
+}
+
+export actor NorthFoods
+{
+    res cash: Account<SEK> = account(opening = 12000000);
+
+    role line: Finance(
+        cash = available(cash),
+        debt = principal(cash),
+        wallet = cash,
+        desired = 90000000,
+        fee = 120000,
+    );
+
+    role payroll: Payroll(
+        wallet = cash,
+        cash = available(cash),
+        wage = 18000,
+        bill = 90000000,
+    );
+
+    role skilled: Payroll(
+        wallet = cash,
+        cash = available(cash),
+        wage = 36000,
+        bill = 90000000,
+    );
+
+    role factory: Production(stock = inventory(cash));
+    role sales: Billing(wallet = cash);
+
+    role tax: Obligation(
+        wallet = cash,
+        cash = available(cash),
+        amount = 30000000,
+    );
+
+    role catering: Billing(wallet = cash);
+}
+
+export actor Cooperative
+{
+    res cash: Account<SEK> = account(opening = 76000000);
+
+    role line: Finance(
+        cash = available(cash),
+        debt = principal(cash),
+        wallet = cash,
+        desired = 92000000,
+        fee = 60000,
+    );
+
+    role payroll: Payroll(
+        wallet = cash,
+        cash = available(cash),
+        wage = 20000,
+        bill = 40000000,
+    );
+
+    role tax: Obligation(
+        wallet = cash,
+        cash = available(cash),
+        amount = 12000000,
+    );
+
+    role store: Purchasing;
+    role checkout: Billing(wallet = cash);
+    role unmet: Collection;
+}
+
+export actor Housing
+{
+    res cash: Account<SEK> = account(opening = 80000000);
+
+    role payroll: Payroll(
+        wallet = cash,
+        cash = available(cash),
+        wage = 28000,
+        bill = 28000000,
+    );
+
+    role tax: Obligation(
+        wallet = cash,
+        cash = available(cash),
+        amount = 16000000,
+    );
+
+    role lease: Billing(wallet = cash);
+    role retry: Billing(wallet = cash);
+
+    role energy: Obligation(
+        wallet = cash,
+        cash = available(cash),
+        amount = 32000000,
+    );
+
+    role meals: Obligation(
+        wallet = cash,
+        cash = available(cash),
+        amount = 4000000,
+    );
+
+    role arrears: Collection;
+}
+
+export actor Municipality
+{
+    res cash: Account<SEK> = account(opening = 58000000);
+
+    role payroll: Payroll(
+        wallet = cash,
+        cash = available(cash),
+        wage = 26000,
+        bill = 26000000,
+    );
+
+    role pension: Payroll(
+        wallet = cash,
+        cash = available(cash),
+        wage = 16000,
+        bill = 32000000,
+    );
+
+    role levy: Billing(wallet = cash);
+}
+
+export actor ForeignSector
+{
+    res cash: Account<SEK> = account(opening = 800000000);
+    role buyer: Importer(wallet = cash);
+    role power: Billing(wallet = cash);
+}

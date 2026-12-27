@@ -11,62 +11,71 @@ and its consequences under stated assumptions.
 
 ## Run it
 
-From the repository root with Python 3.12+ and the repository's Rust toolchain.
-The launcher uses only the Python standard library. The default run builds
-the release CLI and exports a full year in Parquet.
+Build once from the repository root. The CLI follows local imports.
+The first command after the build checks the whole project. The next
+two run a year and compare two policies on the same random draws.
 
 ```sh
-python -B examples/sundvik/run.py
-```
-
-Open `target/sundvik/job.json` for the exact calendar, terms and seed.
-The dataset in `target/sundvik/baseline` includes the manifest, payments,
-trades, positions, loan decisions, balances and daily series. Each run uses
-a new directory. Give a different name with `-o` for another run.
-
-For a ledger audit and the paired policy study, run the following. Use
-`--compare 1` for a quicker first look. `--millrace PATH` selects a
-prebuilt binary. The single exported path uses replicate 0 by default.
-The comparison uses fresh paired paths starting at 10 and saves their
-aggregate evidence in `comparison.json`.
-
-```sh
-python -B examples/sundvik/run.py --csv --compare 8 -o target/sundvik-policy
-```
-
-To export and audit the same individual year under the enlarged credit
-line, use the following command. The alternative tables are in `bridge`.
-
-```sh
-python -B examples/sundvik/run.py --csv --bridge -o target/sundvik-bridge
-```
-
-[Audit](audit.py) reconstructs each closing account from opening cash,
-payments, hires, purchases, credit activity and settled equity consideration.
-It checks each household received the right income from its employer and
-paid rent exactly once per month, the two loan books closed, share title
-reconciles by position, and traded volume and print counts match the tape.
-A missed first due date counts as late even if the retry succeeds.
-
-To work directly with the CLI, expand the calendar once. The last tick
-below includes 31 December. Use `2678399999999` for January alone.
-
-```sh
-python -B examples/sundvik/schedule.py target/sundvik-job.json
+cargo build --release --locked -p millrace-cli
 target/release/millrace check examples/sundvik/sundvik.mr
-target/release/millrace simulate examples/sundvik/sundvik.mr --manifest target/sundvik-job.json --through 31535999999999 --tables series,payments,trades,credit_desks,institutional_events -o target/sundvik-direct
-target/release/millrace compare examples/sundvik/sundvik.mr --manifest target/sundvik-job.json --against examples/sundvik/bridge.json --through 31535999999999 --replicates 8 --first-replicate 10
+target/release/millrace simulate examples/sundvik/sundvik.mr
+target/release/millrace compare examples/sundvik/sundvik.mr PayrollBridge
 ```
+
+Add `-o target/sundvik-year` to export the default Parquet tables.
+Select the alternative alone with `--experiment PayrollBridge`. For a
+shorter run, January ends at tick `2678399999999`. Choose a fresh
+destination for each dataset.
+
+```sh
+target/release/millrace simulate examples/sundvik/sundvik.mr --experiment PayrollBridge --through 2678399999999 -o target/january
+target/release/millrace compare examples/sundvik/sundvik.mr PayrollBridge --replicates 8 --first-replicate 10
+```
+
+Use `--seed` and `--replicate` to select another year of shocks. To
+inspect the compiled calendar and contracts, add
+`--emit-job target/annual.json` to a simulation. This optional file
+can be replayed against the same sources with `--manifest` and the
+original inclusive `--through` tick.
+
+## How to read the project
+
+Start at `scenario Sundvik` in [sundvik.mr](sundvik.mr). The scenario
+connects people, firms and institutions. In the same file, `expt Annual`
+selects the calendar, permissions, service agreements, schedules and
+observations. The second experiment inherits those choices and changes
+one term.
+
+```millrace
+expt PayrollBridge
+{
+    using Annual;
+
+    intervene northLine.ceiling = 65_000_000;
+}
+```
+
+The currency is SEK with two decimal places. Write the amount in kronor.
+The compiler handles the conversion to öre and rejects a fractional öre.
+See [source deployments](../../docs/language/deployments.md) for all terms.
+
+| Module | What to look for |
+| --- | --- |
+| [contracts](contracts.mr) | The units and event types that participants share |
+| [households](households.mr) | When an individual defers rent or cuts a basket |
+| [banking](banking.mr) | Loan requests, fees, repayment and recurring bills |
+| [businesses](businesses.mr) | Payroll, manufacturing, imports, housing and municipal services |
+| [trading](trading.mr) | Investor behaviour, dealer quotes, the fund and exchange |
+| [sundvik](sundvik.mr) | The two household types, population graph and experiments |
+| [watch](watch.mr) | A separate treasury model for testing a warning on simulated observations |
+
+The first six modules form one program. A `using` declaration makes
+the imported module's exports visible. The warning model is a separate
+entry point. Follow a single operator from payday through rent and
+checkout, then trace North's request upstream to its bank and the
+cooperative's funding review downstream.
 
 ## Read the graph
-
-Start with `scenario Sundvik` at the bottom of [sundvik.mr](sundvik.mr).
-Follow a single operator from payday through rent and checkout. Then
-follow North's bank request upstream and the cooperative's next funding
-review downstream. [Terms](terms.json) supply the legal accounts, assets,
-service permissions, limits, trading rules and metrics. [Schedule](schedule.py)
-expands dates into absolute ticks. Millrace executes the decisions, stochastic
-draws, transfers, matching, settlement and interventions.
 
 ```mermaid
 flowchart TD
@@ -150,76 +159,13 @@ how the market interprets payment news. The book determines actual fills.
 It is a small, prefunded market with one liquidity provider. It does
 not estimate a real exchange's price formation or clearing rules.
 
-## Generate a warning and try to disprove it
+## Audit the result and test a forecast
 
-```sh
-python -B examples/sundvik/research.py --years 8
-```
-
-[The research runner](research.py) runs a separate set of simulated
-years, builds dated observations from their daily series and calls
-`millrace research` on [the treasury model](watch.mr). Millrace searches
-thresholds, emits `prediction.mr` in the `payroll` and `spending` folders
-under `target/sundvik-research` and
-checks the generated `AboveCut` and `BelowCut` hypotheses. Keep the
-observations and generated source with the result.
-
-The predictor is North's cash in whole SEK millions at close on the
-20th, before its draw request. Test the same warning against two outcomes.
-Does the factory miss payroll on the 23rd? Do more than half of the 3,000
-operators cut their basket on the 25th? Each year contributes
-12 related observations. The first year supplies the majority benchmark.
-Replicates 1–8 form eight independent holdout blocks. The data use
-consecutive day indices across years, with feature and label available
-only on their own dates. Both horizons stay inside each month.
-
-[Measured results and counterexample](../../docs/benchmarks/sundvik.md)
-show why a verified liquidity rule can be a poor demand forecast.
-
-## Inspect the data
-
-With DuckDB installed, this query counts settled fills by hour of execution.
-Use the CSV files with the Python standard library if preferred.
-
-```python
-from typing import Final
-
-import duckdb
-
-QUERY: Final = """
-    SELECT (filled_tick // 3600000000) % 24 AS hour_utc,
-           count(*) AS fills, sum(quantity) AS shares,
-           sum(amount_minor) / (100.0 * sum(quantity)) AS vwap_sek
-    FROM 'target/sundvik/baseline/trades.parquet'
-    WHERE settled_tick IS NOT NULL
-    GROUP BY hour_utc ORDER BY hour_utc
-"""
-
-print(duckdb.sql(QUERY))
-```
-
-Join accounts to actors by `actor_id`. Repeated paths such as
-`operators.cash` identify a family. Use the actor name and member key
-for the individual. Monetary integers in the tables are öre. Daily
-balance and principal are closing stocks. Sum flows such as borrowing
-or volume, never the closing balances.
-
-## Check the Python example
-
-The launchers and [benchmark](../../docs/benchmarks/sundvik.py) share
-[simulation.py](simulation.py). Use the same [Ruff settings](../ruff.toml)
-for both from the repository root. Ruff and mypy are development tools.
-Running a simulation requires neither.
-
-```sh
-ruff format --check --config examples/ruff.toml examples/sundvik docs/benchmarks/sundvik.py
-ruff check --config examples/ruff.toml examples/sundvik docs/benchmarks/sundvik.py
-mypy --strict --python-version 3.12 --follow-imports=silent examples/sundvik docs/benchmarks/sundvik.py
-```
-
-Use `Optional[T]` for nullable values and `T | U` for other unions.
-Keep constants annotated with `Final`. A trailing comma keeps each item
-on its own line when Ruff formats a multiline call or collection.
+The [optional Python tools](../python/sundvik/README.md) reconstruct the
+ledger from CSV, compare the policy across eight paired years and turn
+daily observations into a research dataset for [watch.mr](watch.mr).
+See the [measurements and counterexample](../../docs/benchmarks/sundvik.md)
+for why a warning that catches late wages can fail to predict demand.
 
 ## Limits of this economy
 

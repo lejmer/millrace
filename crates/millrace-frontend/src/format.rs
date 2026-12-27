@@ -10,11 +10,13 @@ pub fn format_tree(tree: &SyntaxTree) -> String {
     let (mut depth, mut offset) = (0usize, 0);
 
     let mut continuation = false;
+    let mut lists = Vec::new();
 
     for line in source.split_inclusive('\n') {
         let end = offset + line.len();
         let indent = depth;
         let mut first = None;
+        let mut line_level = indent + usize::from(continuation);
         let mut last = None;
         let mut preserve = false;
 
@@ -25,6 +27,14 @@ pub fn format_tree(tree: &SyntaxTree) -> String {
             // of the signature. Closing them still leaves the body to come.
             let guard = matches!(kind, Some(TokenKind::LeftBrace | TokenKind::RightBrace))
                 && t.parent().is_some_and(|node| node.kind() == Kind::Guard);
+
+            if first.is_none() {
+                let closing = matches!(kind, Some(TokenKind::RightParen | TokenKind::RightBracket));
+
+                if let Some(&level) = lists.last() {
+                    line_level = level + usize::from(!closing);
+                }
+            }
 
             first.get_or_insert((kind, guard));
 
@@ -37,6 +47,10 @@ pub fn format_tree(tree: &SyntaxTree) -> String {
             }
 
             match kind {
+                Some(TokenKind::LeftParen | TokenKind::LeftBracket) => lists.push(line_level),
+                Some(TokenKind::RightParen | TokenKind::RightBracket) => {
+                    lists.pop();
+                }
                 Some(TokenKind::LeftBrace) => depth += 1,
                 Some(TokenKind::RightBrace) => depth = depth.saturating_sub(1),
                 _ => {}
@@ -52,7 +66,7 @@ pub fn format_tree(tree: &SyntaxTree) -> String {
                 let level = match first {
                     Some((Some(TokenKind::RightBrace), guard)) => indent.saturating_sub(1) + usize::from(guard),
                     Some((Some(TokenKind::LeftBrace), guard)) => indent + usize::from(guard),
-                    _ => indent + usize::from(continuation),
+                    _ => line_level,
                 };
 
                 for _ in 0..level {
@@ -117,6 +131,27 @@ model M
             assert!(!parsed.diagnostics.has_errors());
             assert_eq!(format_tree(&parsed.tree), expected);
         }
+    }
+
+    #[test]
+    fn arguments_follow_their_opening_line() {
+        let expected = "module m;
+actor Home
+{
+    sample savings: int =
+        UniformInt(
+            low = 500,
+            high = 7500,
+        ) independent;
+}
+";
+
+        let flat = expected.replace("    ", "");
+        let source = SourceSnapshot::new(SourceRevision { file: 0, revision: 0 }, "m", flat).unwrap();
+        let parsed = parse(source, &|| false).unwrap();
+
+        assert!(!parsed.diagnostics.has_errors());
+        assert_eq!(format_tree(&parsed.tree), expected);
     }
 
     #[test]

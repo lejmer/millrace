@@ -1,0 +1,101 @@
+module banking;
+
+using std.finance;
+using contracts;
+
+// Recurring collections and fixed contractual payments.
+export mechanism Billing
+{
+    in wallet: Account<SEK>;
+    out event request: Address;
+    process dates: Replay() independent;
+
+    on date from dates
+    {
+        send request = Address(recipient = wallet);
+    }
+}
+
+export mechanism Obligation
+{
+    in wallet: Account<SEK>;
+    in cash: Money<SEK>;
+    param amount: Money<SEK>;
+
+    on invoice: Address
+        requires(cash >= amount)
+    {
+        transfer(from = wallet, to = invoice.recipient, amount = amount);
+    }
+}
+
+export mechanism Collection
+{
+    on unpaid: Gap
+    {
+        def valid = unpaid.amount > 0;
+        check valid;
+    }
+}
+
+// Committed revolving lines are funded from the banks' own cash.
+// The fixed draw fee is invoiced separately from principal.
+export mechanism Finance
+{
+    in cash: Money<SEK>;
+    in debt: Money<SEK>;
+    in wallet: Account<SEK>;
+    param desired: Money<SEK>;
+    param fee: Money<SEK>;
+    out command draw: Credit;
+    out command sweep: Credit;
+    process review: Replay() independent;
+    process closeMonth: Replay() independent;
+
+    on funding from review
+    {
+        when (cash < desired && debt == 0)
+        {
+            send draw = Credit(generation = 1, amount = desired - cash);
+        }
+    }
+
+    on statement: Address
+    {
+        when (debt > 0 && cash >= fee)
+        {
+            transfer(from = wallet, to = statement.recipient, amount = fee);
+        }
+    }
+
+    on closing from closeMonth
+        requires(cash >= debt)
+    {
+        when (debt > 0)
+        {
+            send sweep = Credit(generation = 1, amount = 0);
+        }
+    }
+}
+
+mechanism CreditDesk
+{
+    on request: Credit
+    {
+        def valid = request.amount > 0;
+        check valid;
+    }
+
+    on service: Credit
+    {
+        def valid = service.amount >= 0;
+        check valid;
+    }
+}
+
+export actor Bank
+{
+    res cash: Account<SEK> = account(opening = 120000000);
+    role desk: CreditDesk;
+    role billing: Billing(wallet = cash);
+}

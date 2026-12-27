@@ -10,8 +10,7 @@ from pathlib import Path
 from typing import Final, Optional
 
 from audit import Panel, series
-from schedule import DAYS, HERE, START, job
-from simulation import ROOT, executable, simulate
+from simulation import DAYS, MODEL, ROOT, START, executable, simulate
 
 MINOR_PER_MILLION: Final = 100_000_000
 DECISION_DAYS: Final = tuple((date(START.year, month, 20) - START).days for month in range(1, 13))
@@ -51,12 +50,40 @@ class Options(argparse.Namespace):
     years: int
 
 
-def facility_rule(as_of: int) -> Document:
-    limit = job()["economy"]["services"]["desks"]["northLine"]["ceiling"]
+def ceiling_millions(manifest: Path) -> int:
+    job = json.loads(manifest.read_text(encoding="utf-8"))
+    limit: int = job["economy"]["services"]["desks"]["northLine"]["ceiling"]
     line, remainder = divmod(limit, MINOR_PER_MILLION)
 
     if remainder:
         raise ValueError("Facility must be integral SEK millions for this proxy")
+
+    return line
+
+
+def facility_limits(cli: Path, directory: Path) -> tuple[int, int]:
+    # Resolve the alternative at tick zero without simulating another year.
+    bridge = directory / "bridge.json"
+    command: list[str | Path] = [
+        cli,
+        "simulate",
+        MODEL,
+        "--experiment",
+        "PayrollBridge",
+        "--through",
+        "0",
+        "--emit-job",
+        bridge,
+        "--quiet",
+    ]
+
+    subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
+
+    return ceiling_millions(directory / "year-0/job.json"), ceiling_millions(bridge)
+
+
+def facility_rule(as_of: int, limits: tuple[int, int]) -> Document:
+    baseline, bridge = limits
 
     return {
         "id": "coast.facility",
@@ -67,12 +94,12 @@ def facility_rule(as_of: int) -> Document:
         "unit": "int",
         "rationale": "The lender rejects an oversized request in full.",
         "origin": "Sundvik Coast Bank",
-        "value": {"Integer": line},
+        "value": {"Integer": baseline},
         "start": 0,
         "end": as_of + 1,
         "available": 0,
-        "alternatives": [line, 65],
-        "evidence": ["terms.json northLine"],
+        "alternatives": [baseline, bridge],
+        "evidence": ["sundvik.mr Annual northLine", "sundvik.mr PayrollBridge"],
     }
 
 
@@ -80,7 +107,11 @@ def observation(day: int, value: int) -> dict[str, int]:
     return {"event": day, "available": day, "revision": 1, "value": value}
 
 
-def study(panels: Sequence[Panel], outcome: Outcome) -> Document:
+def study(
+    panels: Sequence[Panel],
+    outcome: Outcome,
+    limits: tuple[int, int],
+) -> Document:
     proxy: Document = {
         "predictor": "North cash on the 20th, whole SEK millions",
         "outcome": outcome.description,
@@ -141,7 +172,7 @@ def study(panels: Sequence[Panel], outcome: Outcome) -> Document:
             "effective": 0,
             "known": 0,
         },
-        "rules": [facility_rule(as_of)],
+        "rules": [facility_rule(as_of, limits)],
         "hints": [],
         "dataset": dataset,
         "independent_blocks": blocks,
@@ -165,7 +196,7 @@ def evaluate(cli: Path, directory: Path, observations: Document) -> None:
     command: list[str | Path] = [
         cli,
         "research",
-        HERE / "watch.mr",
+        MODEL.with_name("watch.mr"),
         "--manifest",
         manifest,
         "--emit",
@@ -223,9 +254,11 @@ def main() -> None:
 
         panels.append(series(data))
 
+    limits = facility_limits(cli, args.output)
+
     for name, outcome in OUTCOMES.items():
         print(f"\n{outcome.description}", flush=True)
-        evaluate(cli, args.output / name, study(panels, outcome))
+        evaluate(cli, args.output / name, study(panels, outcome, limits))
 
 
 if __name__ == "__main__":

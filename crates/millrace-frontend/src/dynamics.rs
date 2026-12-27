@@ -13,6 +13,7 @@ use millrace_symbols::dynamics::{State, Value};
 pub mod clocks;
 mod columns;
 mod demands;
+pub mod deployment;
 pub mod economy;
 mod observation;
 mod periods;

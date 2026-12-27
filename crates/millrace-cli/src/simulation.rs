@@ -24,6 +24,7 @@ pub struct Report<'a> {
     pub series: Option<Periods<'a>>,
     pub module: &'a str,
     pub dataset: Option<&'a Path>,
+    pub from_source: bool,
     pub manifest: &'a Path,
     pub through: u64,
     pub paused: bool,

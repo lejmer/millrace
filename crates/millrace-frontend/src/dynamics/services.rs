@@ -13,73 +13,73 @@ use serde::{Deserialize, Serialize};
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Services {
-    assets: Map<String, Asset>,
-    custody: Map<String, Holding>,
-    books: Map<String, Exchange>,
-    desks: Map<String, Credit>,
-    shops: Map<String, Shop>,
-    commands: Map<String, Command>,
+    pub(super) assets: Map<String, Asset>,
+    pub(super) custody: Map<String, Holding>,
+    pub(super) books: Map<String, Exchange>,
+    pub(super) desks: Map<String, Credit>,
+    pub(super) shops: Map<String, Shop>,
+    pub(super) commands: Map<String, Command>,
 }
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Asset {
-    issuer: String,
-    currency: String,
-    mark: i64,
+pub(super) struct Asset {
+    pub(super) issuer: String,
+    pub(super) currency: String,
+    pub(super) mark: i64,
 }
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Holding {
-    account: String,
-    asset: String,
-    opening: i64,
-    book: Option<String>,
+pub(super) struct Holding {
+    pub(super) account: String,
+    pub(super) asset: String,
+    pub(super) opening: i64,
+    pub(super) book: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Exchange {
-    operator: String,
-    asset: String,
-    lottery: u64,
-    sessions: Vec<(u64, u64)>,
-    settlement_delay: u64,
+pub(super) struct Exchange {
+    pub(super) operator: String,
+    pub(super) asset: String,
+    pub(super) lottery: u64,
+    pub(super) sessions: Vec<(u64, u64)>,
+    pub(super) settlement_delay: u64,
     #[serde(default)]
-    tape: Map<String, u64>,
+    pub(super) tape: Map<String, u64>,
 }
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Credit {
-    lender: String,
-    borrower: String,
-    ceiling: i64,
-    capacity: u32,
+pub(super) struct Credit {
+    pub(super) lender: String,
+    pub(super) borrower: String,
+    pub(super) ceiling: i64,
+    pub(super) capacity: u32,
 }
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Shop {
-    position: String,
-    worker: String,
-    wage: i64,
-    product: i64,
-    price: i64,
-    period: u64,
+pub(super) struct Shop {
+    pub(super) position: String,
+    pub(super) worker: String,
+    pub(super) wage: i64,
+    pub(super) product: i64,
+    pub(super) price: i64,
+    pub(super) period: u64,
 }
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Command {
-    operation: Operation,
+pub(super) struct Command {
+    pub(super) operation: Operation,
     #[serde(default)]
-    rank: u32,
+    pub(super) rank: u32,
 }
 
 #[derive(Serialize, Deserialize)]
-enum Operation {
+pub(super) enum Operation {
     Handler,
     Borrow(String),
     RepayAvailable(String),
@@ -364,13 +364,13 @@ pub(super) struct Names {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Metrics {
-    period: u64,
-    arm: String,
-    requests: Map<String, Metric>,
+    pub(super) period: u64,
+    pub(super) arm: String,
+    pub(super) requests: Map<String, Metric>,
 }
 
 #[derive(Serialize, Deserialize)]
-enum Metric {
+pub(super) enum Metric {
     Balance(String),
     Paid(String),
     Position(String),

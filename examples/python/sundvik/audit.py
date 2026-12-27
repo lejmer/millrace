@@ -8,8 +8,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Final, Self
 
-from schedule import DAY, DAYS, SECOND, START
-from simulation import completed_run
+from simulation import DAY, DAYS, SECOND, START, completed_run
 
 # Resident group, legal payer and monthly net SEK.
 INCOME: Final = {

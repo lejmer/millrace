@@ -105,7 +105,13 @@ impl View<'_> {
         let mut rows = vec![];
 
         if !self.quiet {
-            rows.push((L::Manifest, clean(&r.manifest.to_string_lossy())));
+            let label = if r.from_source {
+                L::Source
+            } else {
+                L::Manifest
+            };
+
+            rows.push((label, clean(&r.manifest.to_string_lossy())));
             rows.push((L::Clock, self.plan().hz.to_string()));
         }
 

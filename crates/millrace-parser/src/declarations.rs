@@ -372,7 +372,9 @@ impl Parser<'_> {
             K::Record => {
                 self.path();
 
-                if self.eat(TokenKind::Every) {
+                if parent == K::Experiment && self.eat(TokenKind::Assign) {
+                    self.expr()
+                } else if self.eat(TokenKind::Every) {
                     self.duration()
                 }
             }
@@ -396,6 +398,14 @@ impl Parser<'_> {
             }
             K::Intervention => {
                 self.path();
+
+                if parent == K::Experiment && self.eat(TokenKind::Assign) {
+                    self.expr();
+                    self.expect(TokenKind::Semicolon);
+                    self.end();
+                    return;
+                }
+
                 self.expect(TokenKind::LeftBrace);
 
                 for _ in 0..2 {

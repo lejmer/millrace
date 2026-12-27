@@ -1,0 +1,70 @@
+module households;
+
+using std.finance;
+using contracts;
+
+// A household has one adult, one income contract and one rental contract.
+// The landlord retries an unpaid invoice after the late payroll window.
+export mechanism Budget
+{
+    in wallet: Account<SEK>;
+    in cash: Money<SEK>;
+    param rent: Money<SEK> = 8000;
+    state overdue: bool = false;
+
+    out event claim: Address;
+    out event missed: Gap;
+    out event shortfall: Gap;
+
+    on payday: Notice
+    {
+        send claim = Address(recipient = wallet);
+    }
+
+    on lease: Address
+        requires(!overdue)
+    {
+        next overdue = cash < rent;
+
+        when (cash >= rent)
+        {
+            transfer(from = wallet, to = lease.recipient, amount = rent);
+        }
+
+        when (cash < rent)
+        {
+            send missed = Gap(amount = rent - cash);
+        }
+    }
+
+    on retry: Address
+    {
+        when (overdue && cash >= rent)
+        {
+            transfer(from = wallet, to = retry.recipient, amount = rent);
+            next overdue = false;
+        }
+    }
+
+    on checkout: Address
+    {
+        sample extra: bool =
+            Bernoulli(
+                probability = if cash >= 20000 then 0.65 else 0.25,
+            ) independent;
+
+        def desired: Money<SEK> = if extra then 11500 else 8500;
+        def spare: Money<SEK> = if overdue then 0 else cash;
+        def spend = if spare < desired then spare else desired;
+
+        when (spend > 0)
+        {
+            transfer(from = wallet, to = checkout.recipient, amount = spend);
+        }
+
+        when (spend < desired)
+        {
+            send shortfall = Gap(amount = desired - spend);
+        }
+    }
+}

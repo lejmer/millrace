@@ -1,0 +1,219 @@
+//! Compile a two-module economy without a job, then replay its resolved inputs.
+use serde_json::Value;
+use std::{
+    fs,
+    path::Path,
+    process::{Command, Output},
+};
+
+const LEDGER: &str = r#"module ledger;
+
+using std.finance;
+
+export unit Coin: Currency(3);
+
+actor Firm
+{
+    res cash: Account<Coin> = account(opening = 12.345);
+}
+
+export scenario Town
+{
+    actor buyer: Firm;
+    actor seller: Firm;
+}
+"#;
+const TRIAL: &str = r#"module trial;
+
+using ledger;
+
+expt Year
+{
+    using Town;
+
+    bind calendar =
+        Calendar(
+            year = 2024,
+            currency = Coin,
+            hz = 1000,
+            period = Hours(24),
+            closed = [Holiday(month = 2, day = 29)],
+        );
+
+    bind buyer.cash = Grant(serial = 1, opening = 12.345);
+    bind seller.cash = Grant(serial = 2, opening = 12.345);
+    bind facility = CreditLine(lender = seller.cash, borrower = buyer.cash, ceiling = 1.234);
+
+    record cash = Balance(buyer.cash);
+}
+
+expt Extended
+{
+    using Year;
+    intervene facility.ceiling = 2.507;
+}
+"#;
+
+fn project() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+
+    fs::write(dir.path().join("ledger.mr"), LEDGER).unwrap();
+    fs::write(dir.path().join("trial.mr"), TRIAL).unwrap();
+
+    // Discovery follows imports, not every file next to the entry point.
+    fs::write(dir.path().join("other.mr"), "broken").unwrap();
+
+    dir
+}
+
+fn invoke(dir: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_millrace"))
+        .current_dir(dir)
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+fn run(dir: &Path, args: &[&str]) -> Value {
+    let result = invoke(dir, args);
+
+    assert!(result.status.success(), "{result:?}");
+
+    serde_json::from_slice(&result.stdout).unwrap()
+}
+
+#[test]
+fn inferred_calendar_and_explicit_replay_are_identical() {
+    let dir = project();
+    let path = dir.path();
+
+    // A stale adjacent job must not shadow the source.
+    fs::write(path.join("trial.json"), "invalid").unwrap();
+
+    let first = run(
+        path,
+        &[
+            "simulate",
+            "trial.mr",
+            "--format",
+            "json",
+            "--seed",
+            "19",
+            "--replicate",
+            "4",
+            "--emit-job",
+            "inputs.json",
+        ],
+    );
+
+    assert_eq!(first["metadata"]["through"], 31_622_399_999u64);
+    assert_eq!(first["metadata"]["accounts"][0]["opening"], 12345);
+
+    let emitted: Value = serde_json::from_slice(&fs::read(path.join("inputs.json")).unwrap()).unwrap();
+    let random = &emitted["scenario"]["realisation"];
+
+    assert_eq!(random["seed"], 19);
+    assert_eq!(random["replicate"], 4);
+
+    let replay = run(
+        path,
+        &[
+            "simulate",
+            "trial.mr",
+            "--manifest",
+            "inputs.json",
+            "--through",
+            "31622399999",
+            "--format",
+            "json",
+        ],
+    );
+
+    assert_eq!(first, replay);
+}
+
+#[test]
+fn source_intervention_is_scaled_once_and_can_run_on_its_own() {
+    let dir = project();
+    let path = dir.path();
+
+    let result = run(
+        path,
+        &[
+            "compare",
+            "trial.mr",
+            "Extended",
+            "--replicates",
+            "2",
+            "--first-replicate",
+            "8",
+            "--seed",
+            "9",
+            "--format",
+            "json",
+        ],
+    );
+
+    let comparison = &result["comparison"];
+
+    assert_eq!(comparison["realisation"]["replicate"], 8);
+    assert_eq!(comparison["realisation"]["seed"], 9);
+    assert_eq!(comparison["periods"], 366);
+    assert_eq!(comparison["pairs"], 2);
+    assert_eq!(comparison["changes"][0]["baseline"], 1234);
+    assert_eq!(comparison["changes"][0]["alternative"], 2507);
+
+    run(
+        path,
+        &[
+            "simulate",
+            "trial.mr",
+            "--experiment",
+            "Extended",
+            "--format",
+            "json",
+            "--emit-job",
+            "extended.json",
+        ],
+    );
+
+    let emitted: Value = serde_json::from_slice(&fs::read(path.join("extended.json")).unwrap()).unwrap();
+
+    assert_eq!(emitted["economy"]["services"]["desks"]["facility"]["ceiling"], 2507);
+    assert_eq!(emitted["economy"]["metrics"]["arm"], "Extended");
+}
+
+#[test]
+fn malformed_terms_are_diagnostics_before_execution() {
+    let dir = project();
+
+    for (from, to) in [
+        ("day = 29", "day = 30"),
+        ("year = 2024", "year = 2025"),
+        ("hz = 1000", "hz = 0"),
+        ("2.507", "2.5071"),
+        ("facility.ceiling", "facility.unknown"),
+        ("serial = 2", "serial = 1"),
+        ("ceiling = 1.234", "ceiling = 1.234, typo = 1"),
+        (
+            "using Town;",
+            "using Town; bind x = TradingDays(time = 00:00, interval = Milliseconds(1), until = 23:00);",
+        ),
+        ("period = Hours(24)", "period = Microseconds(1)"),
+        (
+            "hz = 1000,\n            period = Hours(24)",
+            "hz = 1_000_000_000, period = Hours(18446744073709551615)",
+        ),
+        ("Balance(buyer.cash)", "Balance(someone.cash)"),
+    ] {
+        let changed = TRIAL.replace(from, to);
+
+        assert_ne!(changed, TRIAL);
+        fs::write(dir.path().join("trial.mr"), changed).unwrap();
+
+        let result = invoke(dir.path(), &["check", "trial.mr"]);
+
+        assert_eq!(result.status.code(), Some(1), "{to}: {result:?}");
+        assert!(String::from_utf8_lossy(&result.stderr).contains("MR-"), "{to}: {result:?}");
+    }
+}

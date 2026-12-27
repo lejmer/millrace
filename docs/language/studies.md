@@ -2,6 +2,10 @@
 
 [Edition 1](README.md) · [Fund program](examples/rebalancing.mr) · [Cases](conformance.md)
 
+For a calendar binding, a named measurement (`record name = ...;`) or a
+service change (`intervene path = ...;`), apply [D1–D5](deployments.md).
+The ordinary study rules below govern port bindings and two-arm blocks.
+
 ## R1. Background and binding
 
 A `scenario` packages reusable instance declarations, bindings, definitions,

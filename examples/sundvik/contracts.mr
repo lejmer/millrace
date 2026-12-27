@@ -1,0 +1,65 @@
+module contracts;
+
+using std.finance;
+
+export unit SEK: Currency(2);
+export unit North: Instrument;
+export unit Basket: Instrument;
+
+// Account handles identify the recipient. The payer always uses its own wallet.
+export event Address
+{
+    recipient: Account<SEK>;
+}
+
+export event Gap
+{
+    amount: Money<SEK>;
+}
+
+export event Notice
+{
+    late: bool;
+}
+
+export event Credit
+{
+    generation: int;
+    amount: Money<SEK>;
+}
+
+export event Shift
+{
+    generation: int;
+    product: Shares<Basket>;
+}
+
+export event Wholesale
+{
+    generation: int;
+    quantity: Shares<Basket>;
+    limit: Price<SEK, Basket>;
+}
+
+export event Pair
+{
+    generation: int;
+    bid: Price<SEK, North>;
+    ask: Price<SEK, North>;
+    depth: Shares<North>;
+}
+
+export event Order
+{
+    generation: int;
+    buy: bool;
+    quantity: Shares<North>;
+    limit: Price<SEK, North>;
+}
+
+export event Print
+{
+    serial: int;
+    price: Price<SEK, North>;
+    quantity: Shares<North>;
+}

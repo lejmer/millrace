@@ -26,4 +26,4 @@ select = [
 ignore = ["UP045"]
 
 [lint.isort]
-known-first-party = ["audit", "schedule", "simulation", "ux19"]
+known-first-party = ["audit", "simulation", "ux19"]

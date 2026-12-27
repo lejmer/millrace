@@ -10,6 +10,12 @@ composition. The [M7 review](reviews/m7.md) covers interconnected
 economies and resolution changes. The [M8 review](reviews/m8.md) covers
 discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. The [M10 review](reviews/m10.md) and [follow-up](#m10-review-follow-up) cover the simulation host and clients.
 
+**[Source deployments](language/deployments.md) complete for Sundvik.**
+The annual run and named policy comparison now use Millrace modules.
+The compiler expands calendar rules and selects services from source.
+The CLI can also import or emit resolved jobs. The optional Python
+examples consume the same program for independent ledger and forecast checks.
+
 **[Sundvik annual example](../examples/sundvik/README.md) complete.**
 The named economy profile now admits singleton credit desks and workshops
 alongside population actors. The example uses calendar-driven contracts,

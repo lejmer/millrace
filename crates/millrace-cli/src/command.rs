@@ -59,18 +59,18 @@ pub enum Command {
     #[command(
         display_order = 8,
         before_long_help = help::COMPARE,
-        override_usage = "millrace compare [OPTIONS] <LEFT> <RIGHT> <NAME>\n       millrace compare [OPTIONS] <LEFT> --against <POLICY.json>",
+        override_usage = "millrace compare [OPTIONS] <LEFT> <RIGHT> <NAME>\n       millrace compare [OPTIONS] <LEFT> --against <POLICY.json>\n       millrace compare [OPTIONS] <LEFT> <EXPERIMENT>",
     )]
     Compare {
         #[command(flatten)]
         presentation: Presentation,
         /// Original study module or simulation source.
         left: PathBuf,
-        /// Revised study module. Omit with --against.
+        /// Revised study module or a named intervention in the source.
         #[arg(required_unless_present = "against", conflicts_with = "against")]
         right: Option<PathBuf>,
         /// Study declared in both modules. Omit with --against.
-        #[arg(required_unless_present = "against", conflicts_with = "against")]
+        #[arg(conflicts_with = "against")]
         name: Option<String>,
         #[command(flatten)]
         pairing: Pairing,
@@ -105,12 +105,24 @@ pub enum Command {
         presentation: Presentation,
         #[command(flatten)]
         input: Input,
-        /// Defaults to the input file with its extension changed to .json.
-        #[arg(long)]
+        /// External job. Otherwise select the source deployment, then a sibling JSON file.
+        #[arg(long, conflicts_with = "experiment")]
         manifest: Option<PathBuf>,
-        /// Inclusive economic tick.
+        /// Named simulation experiment or intervention from the entry module.
         #[arg(long)]
-        through: u64,
+        experiment: Option<String>,
+        /// Save the resolved input job for replay.
+        #[arg(long)]
+        emit_job: Option<PathBuf>,
+        /// Override the random seed.
+        #[arg(long)]
+        seed: Option<u64>,
+        /// Override the realisation index.
+        #[arg(long)]
+        replicate: Option<u64>,
+        /// Inclusive final tick. A source calendar defaults to its full year.
+        #[arg(long)]
+        through: Option<u64>,
         /// Pause immediately after an existing batch without changing the integration horizon.
         #[arg(long, requires = "save", value_names = ["TICK","BATCH"], num_args = 2)]
         pause_after: Vec<u64>,
@@ -365,13 +377,16 @@ pub struct Pairing {
     #[arg(help_heading = "Paired simulation", long, requires = "against")]
     pub manifest: Option<PathBuf>,
     /// Inclusive final tick. Defaults to one complete period.
-    #[arg(help_heading = "Paired simulation", long, requires = "against")]
+    #[arg(help_heading = "Paired simulation", long, conflicts_with = "name")]
     pub through: Option<u64>,
     /// Consecutive pairs starting at the manifest replicate.
-    #[arg(help_heading = "Paired simulation", long, requires = "against", default_value = "1")]
+    #[arg(help_heading = "Paired simulation", long, conflicts_with = "name", default_value = "1")]
     pub replicates: std::num::NonZeroUsize,
+    /// Override the shared random seed for both arms.
+    #[arg(help_heading = "Paired simulation", long, conflicts_with = "name")]
+    pub seed: Option<u64>,
     /// Override the first replicate of both arms.
-    #[arg(help_heading = "Paired simulation", long, requires = "against")]
+    #[arg(help_heading = "Paired simulation", long, conflicts_with = "name")]
     pub first_replicate: Option<u64>,
     /// Replace one role in both arms and compare its policy response.
     #[arg(help_heading = "Paired simulation", long, requires = "against", value_name = "ROLE=MODEL")]
@@ -380,6 +395,6 @@ pub struct Pairing {
     #[arg(help_heading = "Paired simulation", long, requires = "substitute", value_name = "METRIC=BASE,RESPONSE")]
     pub tolerance: Vec<String>,
     /// Show committed decision differences on the first pair and their sending routes.
-    #[arg(help_heading = "Paired simulation", long, requires = "against")]
+    #[arg(help_heading = "Paired simulation", long, conflicts_with = "name")]
     pub explain: bool,
 }

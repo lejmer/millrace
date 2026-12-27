@@ -44,6 +44,12 @@ fn help_examples_run_in_a_clean_checkout() {
         "examples/dynamics/sectors.mr",
         "examples/dynamics/sectors.json",
         "examples/dynamics/tight.json",
+        "examples/sundvik/sundvik.mr",
+        "examples/sundvik/contracts.mr",
+        "examples/sundvik/households.mr",
+        "examples/sundvik/trading.mr",
+        "examples/sundvik/banking.mr",
+        "examples/sundvik/businesses.mr",
     ] {
         let file = dir.path().join(path);
 

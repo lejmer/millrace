@@ -7,8 +7,7 @@ from pathlib import Path
 from typing import Final, Optional, TypedDict
 
 from audit import reconcile
-from schedule import END, HERE
-from simulation import ROOT, executable, simulate
+from simulation import MODEL, ROOT, executable, simulate
 
 MEASURES: Final = {
     "traffic_deferred": "Late export payments",
@@ -83,13 +82,8 @@ def compare(cli: Path, directory: Path, pairs: int, first: int) -> None:
     command: list[str | Path] = [
         cli,
         "compare",
-        HERE / "sundvik.mr",
-        "--manifest",
-        directory / "job.json",
-        "--against",
-        HERE / "bridge.json",
-        "--through",
-        str(END),
+        MODEL,
+        "PayrollBridge",
         "--format",
         "json",
         "--replicates",

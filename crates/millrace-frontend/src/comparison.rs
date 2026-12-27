@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Policy {
     pub arm: String,
@@ -38,7 +38,16 @@ pub struct Change {
 }
 
 impl Policy {
-    fn apply(self, mut manifest: Value) -> Result<(Value, Vec<Change>), Fault> {
+    pub fn apply_to_job(self, job: Job, site: SourceSpan) -> Result<Job, Issue> {
+        let invalid = |_| diagnostic(site, Fault::Type.into(), false);
+        let manifest = serde_json::to_value(job).map_err(invalid)?;
+
+        let (updated, _) = self.apply(manifest).map_err(|f| diagnostic(site, f.into(), false))?;
+
+        serde_json::from_value(updated).map_err(invalid)
+    }
+
+    pub(crate) fn apply(self, mut manifest: Value) -> Result<(Value, Vec<Change>), Fault> {
         let mut changes = Vec::new();
 
         if self.arm.trim().is_empty() || self.changes.is_empty() {

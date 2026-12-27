@@ -38,11 +38,13 @@ pub(super) fn execute(w: &mut super::Workspace, cmd: Command, out: &mut impl Wri
     let dataset = &presentation.dataset;
     let mut monitor = Monitor::new(&presentation, renderer.locale, renderer.color, renderer.format);
 
-    if pairing.against.is_some() {
+    if name.is_none() {
+        let experiment = right.as_ref().map(|v| v.to_string_lossy());
+
         monitor.start(out, "compare", &clean(&left.to_string_lossy()))?;
 
         return monitor.run(out, |progress, mut out| {
-            let result = paired::run(w, &left, pairing, &ui, progress, &mut out)?;
+            let result = paired::run(w, &left, experiment.as_deref(), pairing, &ui, progress, &mut out)?;
 
             if let Some(path) = export {
                 publish(&path, |file| crate::presentation::line(file, &result)).map_err(Problem::file(&path))?;

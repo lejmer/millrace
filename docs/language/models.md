@@ -573,6 +573,9 @@ borrower, producer and standing worker must each name a singleton.
 A population with one member retains population identity. Managed
 orders from a population still use the sending member's own mandate.
 
+[Simulation experiments](deployments.md) bind services to these command links
+and can record aggregate measurements over a calendar year.
+
 ## M12. Periodic recording
 
 An `expt` containing a `record p every duration;` request is a periodic
