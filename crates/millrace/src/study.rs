@@ -1,6 +1,15 @@
 //! Compile and run static, single-instance studies over the shared VM.
 mod demand;
+mod retention;
 mod threshold;
+
+pub use retention::Retention;
+
+enum Storage<'a> {
+    Collect,
+    Metered(&'a mut Retention),
+    Frontier,
+}
 
 use crate::{Backend, BoundModel, Cell, InputId, ModelProgram, Rational as Q, RootId, validate_outputs};
 use millrace_diagnostics::{DiagnosticCode as Code, Issue, IssueKind as E};
@@ -226,7 +235,20 @@ pub fn run_cancellable(
     budget: Budget,
     token: &dyn millrace_base::Cancellation,
 ) -> Result<Report, Issue> {
-    execute(model, study, backend, budget, token, false, |_| {})
+    execute(model, study, backend, budget, token, Storage::Collect, |_| {})
+}
+
+/// Enforce one shared storage allowance across retained reports.
+/// Admission failure is a resource error, never a partial scientific finding.
+pub fn run_metered(
+    model: &BoundModel,
+    study: &Study,
+    backend: &dyn Backend,
+    budget: Budget,
+    token: &dyn millrace_base::Cancellation,
+    retention: &mut Retention,
+) -> Result<Report, Issue> {
+    execute(model, study, backend, budget, token, Storage::Metered(retention), |_| {})
 }
 
 /// For support queries return a frontier instead of materialising the
@@ -263,7 +285,7 @@ pub fn prepare_observed(
     token: &dyn millrace_base::Cancellation,
     observe: impl FnMut(Progress),
 ) -> Result<Report, Issue> {
-    execute(model, study, backend, budget, token, true, observe)
+    execute(model, study, backend, budget, token, Storage::Frontier, observe)
 }
 
 fn execute(
@@ -272,11 +294,25 @@ fn execute(
     backend: &dyn Backend,
     budget: Budget,
     token: &dyn millrace_base::Cancellation,
-    stream: bool,
+    mut storage: Storage<'_>,
     mut observe: impl FnMut(Progress),
 ) -> Result<Report, Issue> {
     let cases = Cases::build(study, budget.cases)?;
-    let compact = stream && study.request == Request::Supports;
+    let compact = matches!(storage, Storage::Frontier) && study.request == Request::Supports;
+    let limit = || Issue::new(study.site, E::ResourceLimit);
+
+    let candidates = if study.request == Request::Supports {
+        study.candidates.len()
+    } else {
+        0
+    };
+
+    if let Storage::Metered(meter) = &mut storage
+        && !meter.charge(candidates.saturating_mul(128))
+    {
+        return Err(limit());
+    }
+
     let mut ordinals = vec![];
     let mut axis_values = vec![];
 
@@ -440,6 +476,12 @@ fn execute(
                 true
             };
 
+            if let Storage::Metered(meter) = &mut storage
+                && !meter.case(&case, candidates)
+            {
+                return Err(limit());
+            }
+
             if !yes && matches!(study.request, Request::Counterexample | Request::Prove) {
                 report.finding = Finding::Refuted;
                 report.cases.clear();
@@ -491,7 +533,17 @@ fn execute(
             let mut search = Search::new(labels);
             let mut proofs = Vec::new();
 
-            search.advance(budget.subsets, token, |p| proofs.push(p));
+            search.try_advance(budget.subsets, token, |p| {
+                if let Storage::Metered(meter) = &mut storage
+                    && !meter.proof(&p)
+                {
+                    return Err(limit());
+                }
+
+                proofs.push(p);
+
+                Ok(())
+            })?;
 
             if search.complete() {
                 Finding::Supports(proofs)

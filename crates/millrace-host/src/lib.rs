@@ -197,7 +197,9 @@ impl Host {
             return Err(fail("cancelled"));
         }
 
-        self.book.budget.read(&cmd)?;
+        // A read is serial. Any other command evicts the study cache before
+        // admission. Both sides of a comparison share the residual allowance.
+        let mut retention = millrace::study::Retention::new(self.book.budget.read(&cmd)?);
 
         match cmd {
             List => {
@@ -233,19 +235,17 @@ impl Host {
                     .is_none_or(|hit| hit.revision != revision || hit.name != name || hit.steps != steps)
                 {
                     self.latest = None;
-                    self.latest = Some(model.evaluate(revision, name, steps, &token)?);
+                    self.latest = Some(model.evaluate(revision, name, steps, &token, &mut retention)?);
                 }
 
-                Ok(model.study_page(self.latest.as_ref().unwrap(), offset, Some(self.study_locale)))
+                Ok(model.study_page(self.latest.as_ref().unwrap(), offset, self.study_locale))
             }
             CompareStudies { left, right, name, steps } => {
                 let x = self.book.model(left)?;
                 let y = self.book.model(right)?;
 
-                self.latest = None;
-
-                let a = x.evaluate(left, name.clone(), steps, &token)?;
-                let b = y.evaluate(right, name, steps, &token)?;
+                let a = x.evaluate(left, name.clone(), steps, &token, &mut retention)?;
+                let b = y.evaluate(right, name, steps, &token, &mut retention)?;
 
                 study::compare(x, &a, y, &b, &token, self.study_locale)
             }

@@ -1,4 +1,7 @@
+mod compare;
 mod derivation;
+
+pub(crate) use compare::compare;
 
 use crate::{
     Reply, fail,
@@ -33,6 +36,7 @@ impl Revision {
         name: String,
         steps: usize,
         token: &dyn millrace_base::Cancellation,
+        retention: &mut study::Retention,
     ) -> Reply<ResultSet> {
         if steps > 1_000_000 {
             return Err(fail("limit"));
@@ -48,7 +52,11 @@ impl Revision {
             .map_err(error)?;
 
         let m = bound.model();
-        let result = study::run_cancellable(m, &bound.study, &VM, Budget { steps, ..Default::default() }, token);
+        let result = study::run_metered(m, &bound.study, &VM, Budget { steps, ..Default::default() }, token, retention);
+
+        if retention.refused() {
+            return Err(fail("memory"));
+        }
 
         if token.cancelled() {
             return Err(fail("cancelled"));
@@ -58,42 +66,37 @@ impl Revision {
 
         let outcome = report.finding.outcome();
 
+        // The fixed study allowance includes one ordinary reply. Very wide
+        // interfaces can exceed it even with a bounded number of rows.
+        let rows = report.cases.len().min(PAGE);
+
+        let width = m
+            .ports
+            .keys()
+            .chain(m.outputs.keys())
+            .fold(0usize, |bytes, key| bytes.saturating_add(384 + key.len().saturating_mul(2)));
+
+        let page = width.saturating_mul(rows).saturating_mul(2);
+
+        if page.saturating_sub(crate::budget::STUDY) > retention.remaining() {
+            return Err(fail("memory"));
+        }
+
         Ok(ResultSet { revision, name, steps, bound, outcome, report })
     }
 
-    pub fn study_page(&self, results: &ResultSet, offset: usize, locale: Option<millrace_messages::Locale>) -> Value {
+    pub fn study_page(&self, results: &ResultSet, offset: usize, locale: millrace_messages::Locale) -> Value {
         let w = &self.workspace;
         let ResultSet { name, bound, report, .. } = results;
         let m = bound.model();
 
-        let trial = |t: &study::Trial| {
-            let inputs: std::collections::BTreeMap<_, _> = m
-                .ports
-                .iter()
-                .filter_map(|(name, (id, _))| Some((name, value(*t.inputs.get(id)?))))
-                .collect();
-
-            let outputs: std::collections::BTreeMap<_, _> = m
-                .outputs
-                .iter()
-                .filter_map(|(name, (id, _))| Some((name, value(*t.outputs.get(id)?))))
-                .collect();
-
-            json!({"inputs":inputs,"outputs":outputs})
-        };
-
-        let cases: Vec<_> = report
-            .cases
-            .iter()
-            .skip(offset)
+        let cases: Vec<_> = (offset..report.cases.len())
             .take(PAGE)
-            .map(|c| json!({"baseline":trial(&c.baseline),"treatment":c.treatment.as_ref().map(trial)}))
+            .filter_map(|i| results.case(i))
             .collect();
 
         let evidence = match &report.finding {
-            Finding::Derived(d) => {
-                derivation::page(d, m, offset, locale.map(|_| w), results.outcome == Outcome::Derived)
-            }
+            Finding::Derived(d) => derivation::page(d, m, offset, w, results.outcome == Outcome::Derived),
             Finding::Supports(proofs) | Finding::PartialSupports(proofs, _) => {
                 let page: Vec<_> = proofs
                     .iter()
@@ -109,7 +112,7 @@ impl Revision {
             _ => Value::Null,
         };
 
-        let diagnostics = locale.map(|l| localized(self, results, l));
+        let diagnostics = localized(self, results, locale);
 
         let mut result = json!({
             "name": name, "revision": results.revision, "steps": results.steps, "offset": offset,
@@ -117,8 +120,7 @@ impl Revision {
             "case_count": report.cases.len(), "excluded": report.excluded, "diagnostics": diagnostics
         });
 
-        // Comparison already assembles both contexts once, after paging.
-        if offset == 0 && locale.is_some() {
+        if offset == 0 {
             result["context"] = context(self, results);
         }
 
@@ -163,87 +165,41 @@ fn localized(r: &Revision, set: &ResultSet, locale: millrace_messages::Locale) -
         .collect()
 }
 
-/// Compare scientific results independently of file names and source positions.
-/// Keep each typed report once. Only materialise the current pair of pages.
-pub fn compare(
-    left: &Revision,
-    a: &ResultSet,
-    right: &Revision,
-    b: &ResultSet,
-    token: &dyn millrace_base::Cancellation,
-    locale: millrace_messages::Locale,
-) -> Reply {
-    let mut offset = 0;
-    let mut first = Value::Null;
-    let mut equal_evidence = true;
-    let mut changed = 0usize;
+// One projection for comparison and delivery. A sparse trial may omit
+// declared cells. Local slot numbers have no meaning in another revision.
+fn inputs<'a>(
+    model: &'a millrace::BoundModel,
+    trial: &'a study::Trial,
+) -> impl Iterator<Item = (&'a String, &'a millrace::Cell)> {
+    model
+        .ports
+        .iter()
+        .filter_map(|(name, (id, _))| Some((name, trial.inputs.get(id)?)))
+}
 
-    loop {
-        if token.cancelled() {
-            return Err(fail("cancelled"));
-        }
+fn outputs<'a>(
+    model: &'a millrace::BoundModel,
+    trial: &'a study::Trial,
+) -> impl Iterator<Item = (&'a String, &'a millrace::Cell)> {
+    model
+        .outputs
+        .iter()
+        .filter_map(|(name, (id, _))| Some((name, trial.outputs.get(id)?)))
+}
 
-        let x = left.study_page(a, offset, None);
-        let y = right.study_page(b, offset, None);
+impl ResultSet {
+    fn case(&self, index: usize) -> Option<Value> {
+        let c = self.report.cases.get(index)?;
+        let m = self.bound.model();
 
-        equal_evidence &= x["evidence"] == y["evidence"];
+        let trial = |t: &study::Trial| {
+            let inputs: Value = inputs(m, t).map(|(name, cell)| (name.clone(), value(*cell))).collect();
+            let outputs: Value = outputs(m, t).map(|(name, cell)| (name.clone(), value(*cell))).collect();
 
-        let cases = x["cases"].as_array().unwrap();
-        let other = y["cases"].as_array().unwrap();
-
-        for i in 0..cases.len().max(other.len()) {
-            if cases.get(i) != other.get(i) {
-                changed += 1;
-
-                if first.is_null() {
-                    first = json!({"index":offset+i,"left":cases.get(i),"right":other.get(i)});
-                }
-            }
-        }
-
-        let last = |v: &Value| {
-            v["case_count"]
-                .as_u64()
-                .unwrap()
-                .max(v["evidence"]["count"].as_u64().unwrap_or(0))
+            json!({"inputs":inputs,"outputs":outputs})
         };
 
-        offset += PAGE;
-
-        if offset as u64 >= last(&x).max(last(&y)) {
-            use millrace::comparison::Verdict;
-
-            let before = context(left, a);
-            let after = context(right, b);
-
-            let verdict = if a.bound.study.form != b.bound.study.form
-                || before["signature"] != after["signature"]
-                || before["target"] != after["target"]
-            {
-                Verdict::Incomparable
-            } else if a.outcome.inconclusive() || b.outcome.inconclusive() {
-                Verdict::Inconclusive
-            } else if changed > 0
-                || before != after
-                || !equal_evidence
-                || x["finding"] != y["finding"]
-                || x["excluded"] != y["excluded"]
-            {
-                Verdict::Different
-            } else {
-                Verdict::Identical
-            };
-
-            return Ok(json!({
-                "verdict":verdict,"changed":changed,"left_cases":x["case_count"],"right_cases":y["case_count"],
-                "left_excluded":x["excluded"],"right_excluded":y["excluded"],
-                "left_context":before,"right_context":after,
-                "left": x["finding"], "right": y["finding"], "first": first,
-                "left_diagnostics": localized(left,a,locale), "right_diagnostics": localized(right,b,locale),
-                "has_evidence":!x["evidence"].is_null()||!y["evidence"].is_null(),
-                "same_evidence": equal_evidence, "same_exclusions": x["excluded"]==y["excluded"]
-            }));
-        }
+        Some(json!({"baseline":trial(&c.baseline),"treatment":c.treatment.as_ref().map(trial)}))
     }
 }
 
