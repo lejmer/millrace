@@ -3,6 +3,12 @@ use super::{Aggregation, Commit, Failure, Fault, Progress, Realisation, Run, Sim
 use millrace::dynamics::Time;
 use millrace_vm::dynamics::Machines;
 
+pub(super) struct PathResult {
+    pub totals: Totals,
+    pub transitions: u64,
+    pub peak_pending: usize,
+}
+
 pub(super) struct Runner<'a> {
     pub run: Run<'a>,
     pub batch: Commit,
@@ -10,6 +16,7 @@ pub(super) struct Runner<'a> {
     stream: series::Stream<'a>,
     totals: Totals,
     remaining: u64,
+    peak_pending: usize,
     // Drop open archive handles before cleaning up the directory on Windows.
     _archive: Option<tempfile::TempDir>,
 }
@@ -33,6 +40,7 @@ impl<'a> Runner<'a> {
         let stream = grid.stream(&run, false)?;
 
         Ok(Self {
+            peak_pending: run.pending(),
             run,
             stream,
             vm: sim.prepare()?,
@@ -48,6 +56,8 @@ impl<'a> Runner<'a> {
             self.remaining -= 1;
 
             let step = self.run.step_into(end, &mut self.vm, &mut self.batch)?;
+
+            self.peak_pending = self.peak_pending.max(self.run.pending());
 
             self.stream
                 .observe(&self.run, step, &self.batch, &mut |s| self.totals.record(s))
@@ -69,10 +79,18 @@ impl<'a> Runner<'a> {
         Err(Fault::Exhausted.into())
     }
 
-    pub fn finish(mut self, end: u64) -> Result<Totals, Failure> {
+    fn result(self) -> PathResult {
+        PathResult {
+            totals: self.totals,
+            transitions: self.run.sequence(),
+            peak_pending: self.peak_pending,
+        }
+    }
+
+    pub fn finish(mut self, end: u64) -> Result<PathResult, Failure> {
         while self.advance(end)?.is_some() {}
 
-        Ok(self.totals)
+        Ok(self.result())
     }
 }
 
@@ -83,7 +101,7 @@ pub(super) fn explain(
     mut b: Runner,
     end: u64,
     log: &mut explain::Explanation,
-) -> Result<(Totals, Totals), Failure> {
+) -> Result<(PathResult, PathResult), Failure> {
     let mut left = explain::Side::default();
     let mut right = explain::Side::default();
     let mut x = a.advance(end)?;
@@ -105,5 +123,5 @@ pub(super) fn explain(
         }
     }
 
-    Ok((a.totals, b.totals))
+    Ok((a.result(), b.result()))
 }

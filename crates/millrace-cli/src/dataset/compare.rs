@@ -91,13 +91,20 @@ pub fn save(options: &Options, result: &Value, hashes: &[String]) -> Result<()> 
 }
 
 /// Store estimates in the same units as the underlying scalar series.
-pub fn paired(options: &Options, r: &millrace_frontend::comparison::Comparison, metadata: Value) -> Result<()> {
+pub fn paired(
+    options: &Options,
+    r: &millrace_frontend::comparison::Comparison,
+    audit: Option<&millrace_frontend::comparison::substitution::Audit>,
+    metadata: Value,
+) -> Result<()> {
     use millrace::comparison::Aggregation;
 
     let Some(mut p)=options.open(vec![
         table!("effects","Paired estimates in storage units",[metric],[],metric:Utf8,unit:Utf8 true,scale:U64,aggregation:Utf8,pairs:U64,unchanged:U64,baseline:F64 true,alternative:F64 true,difference:F64 true,standard_error:F64 true),
         table!("interventions","Applied policy edits",[path],[],path:Utf8,baseline:Utf8,alternative:Utf8),
-        table!("decisions","First paired decision differences",[ordinal,arm],[],ordinal:U64,arm:Utf8,replicate:U64,tick:U64,batch:U64,route:Utf8,occurrence:U64,delivery:U64 true,parent_route:Utf8 true,parent_tick:U64 true,action_json:Utf8 true)
+        table!("decisions","First paired decision differences",[ordinal,arm],[],ordinal:U64,arm:Utf8,replicate:U64,tick:U64,batch:U64,route:Utf8,occurrence:U64,delivery:U64 true,parent_route:Utf8 true,parent_tick:U64 true,action_json:Utf8 true),
+        table!("accuracy","Matched replacement errors in storage units with display-unit bounds",[metric,contrast],["effects"],metric:Utf8,contrast:Utf8,pairs:U64,reference:F64 true,replacement:F64 true,error:F64 true,standard_error:F64 true,limit:F64 true,percent:Bool,metric_verdict:Utf8),
+        table!("costs","Observed cost over both policies",[model],[],model:Utf8,transitions:U64,peak_pending:U64,elapsed_ns:U64)
     ],vec![])?else{return Ok(());};
 
     for m in &r.metrics {
@@ -162,6 +169,56 @@ pub fn paired(options: &Options, r: &millrace_frontend::comparison::Comparison, 
                     ],
                 )?;
             }
+        }
+    }
+
+    if let Some(a) = audit {
+        use millrace::comparison::accuracy::Limit;
+
+        for check in &a.checks {
+            for (name, e, bound) in [
+                ("baseline", check.baseline, check.tolerance.map(|v| v.baseline)),
+                ("response", check.response, check.tolerance.map(|v| Limit::Absolute(v.response))),
+            ] {
+                let limit = bound.map_or(Null, |x| match x {
+                    Limit::Absolute(v) | Limit::Percent(v) => F64(v),
+                });
+
+                let verdict = json!(check.verdict);
+
+                p.data.push(
+                    3,
+                    &[
+                        Text(&check.name),
+                        Text(name),
+                        U64(e.map_or(0, |x| x.pairs)),
+                        e.map_or(Null, |x| F64(x.baseline)),
+                        e.map_or(Null, |x| F64(x.alternative)),
+                        e.map_or(Null, |x| F64(x.difference)),
+                        e.and_then(|x| x.standard_error).map_or(Null, F64),
+                        limit,
+                        Bool(matches!(bound, Some(Limit::Percent(_)))),
+                        Text(verdict.as_str().unwrap()),
+                    ],
+                )?;
+            }
+        }
+
+        let count = |n: u128| u64::try_from(n).map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidData));
+
+        for (model, cost) in [
+            ("reference", &a.reference_cost),
+            ("replacement", &a.replacement_cost),
+        ] {
+            p.data.push(
+                4,
+                &[
+                    Text(model),
+                    U64(count(cost.transitions)?),
+                    U64(cost.peak_pending as u64),
+                    U64(count(cost.elapsed_ns)?),
+                ],
+            )?;
         }
     }
 

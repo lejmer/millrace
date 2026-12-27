@@ -491,3 +491,28 @@ Missing links remain unknown. Later decisions are observations. Neither a
 send nor temporal ordering proves the policy caused a particular decision.
 The only additional live history needed is outstanding sends and the current
 batch per arm. Unexplained runs keep one active execution at a time.
+
+### Substitution assessment
+
+`--substitute ROLE=MODEL` compares the original and a compatible role replacement
+under **both** policies. Supply repeatable `--tolerance 'METRIC=BASE,RESPONSE'`.
+Use nonnegative display units or a percent of the absolute reference mean
+for BASE. RESPONSE is an absolute bound in the metric's display units.
+Only declared metrics determine the verdict. Absent limits yield descriptive
+results. Unknown metrics, repeated criteria and non-finite bounds are errors.
+
+Use complete quartets. For reference outcomes (A, B) and replacement (C, D)
+the signed errors are C − A and (D − C) − (B − A), computed before conversion
+or averaging. Show the mean and paired standard error of each error.
+Equivalence requires complete coverage and both absolute mean errors within
+the inclusive limits for each selected metric. A percentage of a zero baseline
+is undefined. Any established breach fails, otherwise unresolved criteria
+remain inconclusive. This is a check on measured means, not an equivalence
+test on the population.
+
+Cost is descriptive. Alternate execution order across replicates. Count total
+transitions, maximum queued deliveries in one run and wall time over both
+policies including VM preparation, archive I/O and any necessary resampling.
+Exclude initial compilation and report publication. A queue count is not
+resident memory. Avoid ranking implementations from a single timing.
+`accuracy` and `costs` are available in CSV and Parquet.

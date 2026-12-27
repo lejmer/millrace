@@ -219,3 +219,59 @@ fn explanation_joins_sends_inside_each_run_and_aligns_batches_across_runs() {
     assert_eq!(first["baseline"]["action"], "settlement");
     assert_eq!(first["baseline"]["parent"]["route"], "sale");
 }
+
+#[test]
+fn substitution_measures_four_runs_per_replicate_and_scopes_tolerances() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dest = tmp.path().join("audit");
+
+    let args = [
+        "compare",
+        SECTORS,
+        "--against",
+        TIGHT,
+        "--substitute",
+        "family.consumer=FixedBasket",
+        "--format",
+        "json",
+    ];
+
+    let result = run(&[
+        &args[..],
+        &[
+            "--replicates",
+            "2",
+            "--tolerance",
+            "output=5%,18.25",
+            "-o",
+            dest.to_str().unwrap(),
+            "--output-format",
+            "csv",
+        ],
+    ]
+    .concat());
+
+    let doc: serde_json::Value = serde_json::from_str(&result).unwrap();
+
+    assert_eq!(doc["audit"]["verdict"], "equivalent");
+
+    let checks = doc["audit"]["checks"].as_array().unwrap();
+    let output = checks.iter().find(|row| row["name"] == "output").unwrap();
+
+    assert_eq!(output["response"]["pairs"], 2);
+    assert_eq!(output["response"]["baseline"], -4.0);
+    assert_eq!(output["response"]["difference"], 0.0);
+    assert!(doc["audit"]["reference_cost"]["transitions"].as_u64().unwrap() > 0);
+
+    assert!(
+        std::fs::read_to_string(dest.join("accuracy.csv"))
+            .unwrap()
+            .contains("output,response")
+    );
+
+    assert!(dest.join("costs.csv").exists());
+
+    let no_bounds: serde_json::Value = serde_json::from_str(&run(&args)).unwrap();
+
+    assert_eq!(no_bounds["audit"]["verdict"], "inconclusive");
+}

@@ -308,3 +308,18 @@ ui-service = Service
 ui-decision-limit = First eight differences shown
 
 ui-decision-units = Decision amounts use manifest storage units
+
+ui-substitution = Substitution
+ui-within = Within declared limits
+ui-outside = Outside declared limits
+ui-response = Policy response
+ui-reference = Reference
+ui-replacement = Replacement
+ui-error-value = Error
+ui-limit = Limit
+ui-costs = Execution cost
+ui-peak-pending = Peak queued
+ui-elapsed = Elapsed (ms)
+ui-measured-only = Limits apply to measured means · no population or speed guarantee
+ui-no-tolerance = No tolerance specified · descriptive comparison only
+ui-restricted = Only declared metrics assessed · use -v for all errors

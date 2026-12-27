@@ -308,3 +308,18 @@ ui-service = Tjänst
 ui-decision-limit = De första åtta skillnaderna visas
 
 ui-decision-units = Beslutsbelopp anges i manifestets lagringsenheter
+
+ui-substitution = Ersättning
+ui-within = Inom angivna gränser
+ui-outside = Utanför angivna gränser
+ui-response = Åtgärdseffekt
+ui-reference = Referens
+ui-replacement = Ersättning
+ui-error-value = Fel
+ui-limit = Gräns
+ui-costs = Körkostnad
+ui-peak-pending = Flest i kö
+ui-elapsed = Tid (ms)
+ui-measured-only = Gränserna gäller uppmätta medelvärden · inga garantier om population eller hastighet
+ui-no-tolerance = Ingen tolerans angiven · endast beskrivande jämförelse
+ui-restricted = Endast valda mått bedöms · visa alla fel med -v

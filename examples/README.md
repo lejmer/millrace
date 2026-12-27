@@ -458,3 +458,14 @@ target/release/millrace compare examples/dynamics/sectors.mr --against examples/
 The first command tightens credit for one day. The second changes settlement
 delay for one week and saves paired estimates and policy inputs as Parquet.
 See [comparison conventions](../docs/design/cli.md#paired-simulation).
+
+### Evaluate a household substitution
+
+```sh
+target/release/millrace compare examples/dynamics/sectors.mr --against examples/dynamics/tight.json --substitute family.consumer=FixedBasket --tolerance 'output=5%,18.25' --first-replicate 16 --replicates 16 --through 31535999
+```
+
+This replays the [annual evaluation](../docs/benchmarks/sustained.md) on
+replicates 16–31. Replace `tight.json` with `slow.json` for the other policy.
+Read the baseline and policy-response errors separately. A short illustrative
+run can pass both limits even when the annual evaluation fails.

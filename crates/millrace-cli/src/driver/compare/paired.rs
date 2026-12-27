@@ -28,6 +28,7 @@ pub(super) struct ResultSet {
     manifest_sha256: String,
     policy_sha256: String,
     pub comparison: Comparison,
+    pub audit: Option<millrace_frontend::comparison::substitution::Audit>,
 }
 
 pub(super) fn run(
@@ -70,28 +71,46 @@ pub(super) fn run(
 
     let total = opts.replicates.get();
 
-    for completed in 1..=total {
-        experiment.next_pair()?;
-        progress.update(out, Count::Cases { completed, total: Some(total) })?;
-    }
+    let mut update = |completed| progress.update(out, Count::Cases { completed, total: Some(total) });
+
+    let (comparison, audit) = if let Some(spec) = opts.substitute {
+        let mut assessment = super::substitution::prepare(experiment, &spec, &opts.tolerance, site)?;
+
+        for completed in 1..=total {
+            assessment.next_pair()?;
+            update(completed)?;
+        }
+
+        let (comparison, audit) = assessment.finish();
+
+        (comparison, Some(audit))
+    } else {
+        for completed in 1..=total {
+            experiment.next_pair()?;
+            update(completed)?;
+        }
+
+        (experiment.finish(), None)
+    };
 
     let result = ResultSet {
         v: VERSION,
         sources: dataset::sources(w),
         manifest_sha256: dataset::digest(&bytes),
         policy_sha256: dataset::digest(&overlay),
-        comparison: experiment.finish(),
+        comparison,
+        audit,
     };
 
     if let Some(dest) = &ui.options.dataset.destination {
         progress.phase(out, Phase::Saving, &clean(&dest.to_string_lossy()))?;
-        dataset::compare::paired(&ui.options.dataset, &result.comparison, json!(&result))?;
+        dataset::compare::paired(&ui.options.dataset, &result.comparison, result.audit.as_ref(), json!(&result))?;
     }
 
     Ok(result)
 }
 
-fn number(n: f64, scale: u8, signed: bool) -> String {
+pub(super) fn number(n: f64, scale: u8, signed: bool) -> String {
     let n = n / 10f64.powi(i32::from(scale));
 
     let sign = if signed && n > 0. {
