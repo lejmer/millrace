@@ -25,23 +25,31 @@ pub(super) fn execute(
 
     progress.start(out, kind, &path)?;
 
-    let result = progress.run(out, |progress, mut out| {
-        match &command {
+    progress.run(out, |progress, mut out| {
+        let loaded = match &command {
             Command::Check { files, .. } => load_with_progress(w, files, |i, file| {
                 if i == 0 || verbose {
                     progress.phase(&mut out, Phase::Compiling, &file.to_string_lossy())?;
                 }
 
                 Ok(())
-            })?,
+            }),
             Command::Verify { package, .. } => {
                 progress.phase(&mut out, Phase::Verifying, &path)?;
 
                 let bytes = std::fs::read(package).map_err(Problem::file(package))?;
 
                 *w = Workspace::load_package(&bytes).map_err(Problem::file(package))?;
+
+                Ok(())
             }
             _ => unreachable!(),
+        };
+
+        match loaded {
+            Ok(()) => {}
+            Err(Problem::Reports(bag)) => return publish(w, &settings.dataset, kind, bag),
+            Err(error) => return Err(error),
         }
 
         let total = w.authored_files().count();
@@ -69,9 +77,7 @@ pub(super) fn execute(
 
         let diagnostics = DiagnosticBag::merge(&bags);
 
-        if diagnostics.has_errors() {
-            return Err(Problem::Reports(diagnostics));
-        }
+        let diagnostics = publish(w, &settings.dataset, kind, diagnostics)?;
 
         Report::new(w, settings, renderer).checked(
             &mut out,
@@ -81,17 +87,33 @@ pub(super) fn execute(
         )?;
 
         Ok(diagnostics)
-    });
+    })
+}
 
-    if settings.dataset.destination.is_some() {
-        match &result {
-            Ok(rows) => crate::dataset::check::save(&settings.dataset, kind, w, rows.iter(), "completed")?,
-            Err(Problem::Reports(rows)) => {
-                crate::dataset::check::save(&settings.dataset, kind, w, rows.iter(), "failed")?
-            }
-            _ => {}
+fn publish(
+    w: &Workspace,
+    options: &crate::dataset::Options,
+    kind: &str,
+    diagnostics: DiagnosticBag,
+) -> Result<DiagnosticBag> {
+    let failed = diagnostics.has_errors();
+
+    // Publish even failed checks, retaining the source diagnostics on a second failure.
+    if options.destination.is_some() {
+        let status = if failed {
+            "failed"
+        } else {
+            "completed"
+        };
+
+        if let Err(cause) = crate::dataset::check::save(options, kind, w, diagnostics.iter(), status) {
+            return Err(Problem::Publication { reports: diagnostics, cause: Box::new(cause) });
         }
     }
 
-    result
+    if failed {
+        return Err(Problem::Reports(diagnostics));
+    }
+
+    Ok(diagnostics)
 }
