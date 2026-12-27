@@ -90,7 +90,6 @@ impl View<'_> {
     fn header(&self, out: &mut impl Write) -> io::Result<()> {
         let r = self.report;
         let run = r.run;
-        let paint = self.layout.paint;
 
         let status = if r.paused {
             L::Paused
@@ -98,14 +97,8 @@ impl View<'_> {
             L::Completed
         };
 
-        writeln!(
-            out,
-            "{}  {}  {}  {}",
-            paint.header(self.label(L::Simulation)),
-            paint.name(r.module),
-            paint.symbol("·"),
-            paint.value(self.label(status))
-        )?;
+        self.layout
+            .title(out, &self.label(L::Simulation), r.module, &self.label(status), false)?;
 
         writeln!(out)?;
 

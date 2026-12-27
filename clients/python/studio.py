@@ -22,6 +22,13 @@ def simulation_clock(plan, requested):
     return through
 
 
+ACTIONS = {
+    "Apply edit": "studio-apply", "Revert edit": "studio-revert", "Save source…": "studio-save",
+    "Set baseline": "studio-pin", "Export result…": "studio-export", "Cancel read": "studio-cancel",
+    "Run study": "studio-run", "Compare study": "studio-compare", "Generate source": "studio-generate",
+}
+
+
 class Studio:
     def __init__(self, root, client, revision, through, *, steps=DEFAULT_STEPS, name=None, baseline=None, graph=None):
         self.steps = steps
@@ -29,6 +36,7 @@ class Studio:
         self.buttons = {}
         self.root = root
         self.client = client
+        self.labels = t = client.labels
         self.through = through
         self.baseline = self.run = self.timer = None
         self.result = {}
@@ -69,7 +77,7 @@ class Studio:
             row = ttk.Frame(root, padding=(10, 4))
             row.pack(fill="x")
             for label, action in actions:
-                button = ttk.Button(row, text=label, command=action)
+                button = ttk.Button(row, text=t[ACTIONS[label]], command=action)
                 button.pack(side="left", padx=2)
                 self.buttons[label] = button
             return row
@@ -85,7 +93,7 @@ class Studio:
         self.names = ttk.Combobox(questions, width=28, textvariable=self.study, state="readonly")
         self.names.pack(side="left", padx=5, before=self.buttons["Run study"])
         self.names.bind("<<ComboboxSelected>>", self.choose)
-        self.buttons["Simulate"] = ttk.Button(questions, text=f"Simulate to tick {through}", command=self.simulate)
+        self.buttons["Simulate"] = ttk.Button(questions, text=t["studio-through"], command=self.simulate)
         self.buttons["Simulate"].pack(side="right", padx=3)
         for label in ("Apply edit", "Run study", "Simulate"):
             self.buttons[label].configure(style="Primary.TButton")
@@ -103,7 +111,7 @@ class Studio:
         self.tree.column("#0", width=248)
         self.tree.pack(fill="both", expand=True)
         self.tree.bind("<<TreeviewSelect>>", lambda _: self.select())
-        ttk.Label(middle, text="Dependencies     /     select a node to navigate").pack(anchor="w")
+        ttk.Label(middle, text=t["studio-dependencies"]).pack(anchor="w")
         self.canvas = tk.Canvas(middle, width=420, height=235, background="#eef4f3", highlightthickness=0)
         self.canvas.pack(fill="both", expand=True, pady=6)
         self.boxes = {}
@@ -116,15 +124,15 @@ class Studio:
                               font=("Consolas", 11), undo=True)
         self.editor.pack(fill="both", expand=True, pady=6)
         self.editor.tag_configure("site", background="#ffe4a8", foreground="#142e3b")
-        self.buttons["Explain record"] = ttk.Button(right, text="Explain record", command=self.explain)
+        self.buttons["Explain record"] = ttk.Button(right, text=t["studio-explain"], command=self.explain)
         self.buttons["Explain record"].pack(side="bottom", fill="x")
-        self.panel = ReportPane(right, self.study_page, self.navigate)
+        self.panel = ReportPane(right, self.study_page, self.navigate, t)
         self.panel.pack(fill="both", expand=True)
         self.editor.bind("<Escape>", lambda _: self.panel.text.focus_set())
         controls = ttk.Frame(root, padding=10)
         controls.pack(fill="x")
         for label, command in [("Play", self.play), ("Stop", self.stop), ("Next", self.next)]:
-            ttk.Button(controls, text=label, command=command).pack(side="left", padx=2)
+            ttk.Button(controls, text=t["studio-" + label.lower()], command=command).pack(side="left", padx=2)
         ttk.Combobox(controls, width=3, state="readonly", values=[1, 4, 16, 60],
                      textvariable=self.speed).pack(side="left", padx=6)
         ttk.Label(controls, text="records/s").pack(side="left")
@@ -166,7 +174,7 @@ class Studio:
     def ready(self):
         self.stop()
         if self.dirty():
-            self.message.set("Apply or revert the draft before using this revision.")
+            self.message.set(self.labels["studio-draft"])
             return False
         return self.jobs.future is None
 
@@ -186,7 +194,7 @@ class Studio:
         def done(_):
             self.base_revision = self.revision
             self.baseline = self.run
-            self.baseline_label.configure(text=f"Baseline   ·   revision {self.base_revision}")
+            self.baseline_label.configure(text=f"{self.labels['ui-baseline']}   ·   {self.labels['ui-revision']} {self.base_revision}")
             self.welcome()
             self.message.set("Baseline updated. Apply another edit to compare.")
 
@@ -218,9 +226,10 @@ class Studio:
         self.revision = revision
         self.graph = graph if graph is not None else self.client.inspect(revision)
         plan = self.graph["plan"]
+        self.panel.plan = plan
         self.through = simulation_clock(plan, self.through)
         if plan:
-            self.buttons["Simulate"].configure(text=f"Simulate to tick {self.through}")
+            self.buttons["Simulate"].configure(text=f"{self.labels['studio-through']} {self.through}")
         self.nodes = {e["id"]: e for e in self.graph["elements"]}
         self.dependents = {}
         for key, node in self.nodes.items():
@@ -233,7 +242,7 @@ class Studio:
         self.names["values"] = list(self.studies)
         if self.study.get() not in self.studies:
             self.study.set(next(iter(self.studies), ""))
-        self.baseline_label.configure(text=f"Baseline   ·   revision {self.base_revision}")
+        self.baseline_label.configure(text=f"{self.labels['ui-baseline']}   ·   {self.labels['ui-revision']} {self.base_revision}")
         self.selected = None
         self.current = 0
         self.page = None
@@ -412,16 +421,16 @@ class Studio:
         def summary():
             self.show(result, "simulation")
             if not self.run.status["records"]:
-                self.message.set("No activity recorded in this interval." if result["trace_enabled"]
-                                 else "Trace recording is disabled for this job.")
+                self.message.set(self.labels["studio-quiet"] if result["trace_enabled"]
+                                 else self.labels["ui-no-trace"])
             elif self.run is self.baseline:
-                self.message.set("Baseline recorded. Choose a record to explain.")
+                self.message.set(self.labels["studio-baseline"])
             elif difference:
                 self.message.set(f"First divergence at record {index}")
             elif comparison["same_summary"]:
-                self.message.set("Retained trace and final summary match")
+                self.message.set(self.labels["studio-match-trace"])
             else:
-                self.message.set("Retained trace matches, final summaries differ")
+                self.message.set(self.labels["studio-differ-trace"])
 
         if self.run.status["records"]:
             self.seek(index, finished=summary)
@@ -493,7 +502,7 @@ class Studio:
             if context is not None:
                 page["context"] = context
             self.show(page, "study", keep_view=paging)
-            self.message.set(f"Revision {revision}   ·   {steps} steps allowed   ·   select Evidence for details")
+            self.message.set(f"{self.labels['ui-revision']} {revision}   ·   {steps} {self.labels['studio-allowed']}")
 
         self.jobs.submit(lambda: self.client.study_page(revision, name, steps, offset), done,
                          phase=f"Evaluating {name}")
@@ -627,6 +636,7 @@ def smoke(app):
 
 def main():
     parser = argparse.ArgumentParser(description="Edit a Millrace study and compare immutable revisions")
+    parser.add_argument("--locale", default="en", help="Language tag for reports and controls")
     parser.add_argument("--host", default="target/release/millrace")
     parser.add_argument("--source", type=Path, help="Standalone entry module")
     parser.add_argument("--study", help="Select a named study on launch")
@@ -652,7 +662,7 @@ def main():
     if args.through is not None and not args.research:
         args.manifest = args.manifest or args.source.with_suffix(".json")
 
-    with Connection(args.host) as session:
+    with Connection(args.host, locale=args.locale) as session:
         job = json.loads(args.manifest.read_bytes()) if args.manifest else None
         built = session.build({args.source: args.source.read_text(encoding="utf-8")}, job)
         baseline = None

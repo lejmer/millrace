@@ -39,8 +39,10 @@ def report_failure(error):
 class Connection:
     """One trusted private transport. Each request and reply is indivisible."""
 
-    def __init__(self, executable="millrace", *, store=None, lag=256, memory_bytes=None):
+    def __init__(self, executable="millrace", *, store=None, lag=256, memory_bytes=None, locale=None):
         args = [executable, "host", "--lag", str(lag)]
+        if locale is not None:
+            args.extend(["--locale", locale, "--client-labels"])
         if store is not None:
             args.extend(["--store", store])
         if memory_bytes is not None:
@@ -112,6 +114,7 @@ class Session:
         self._transport = transport
         self._auth = {k: grant[k] for k in ("v", "session", "key")}
         self.id = grant["session"]
+        self.labels = grant.get("labels", {})
 
     def cancel(self):
         self._transport.cancel(self.id)

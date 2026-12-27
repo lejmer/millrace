@@ -18,7 +18,63 @@ impl Layout {
     /// The next section supplies its own gap. Add one after the hint only
     /// when continuing directly with content in the same section.
     pub fn hint(self, out: &mut impl Write, indent: usize, text: impl Display) -> io::Result<()> {
-        writeln!(out, "\n{:indent$}{}", "", self.paint.symbol(text))
+        let text = text.to_string();
+        let available = self.width.saturating_sub(indent);
+        let mut rest = text.as_str();
+
+        writeln!(out)?;
+
+        loop {
+            let mut used = 0;
+            let mut split = None;
+
+            for (at, ch) in rest.char_indices() {
+                if ch.is_whitespace() && at != 0 {
+                    split = Some(at);
+                }
+
+                used += ch.width().unwrap_or_default();
+
+                if used > available && split.is_some() {
+                    break;
+                }
+            }
+
+            if used <= available || split.is_none() {
+                return writeln!(out, "{:indent$}{}", "", self.paint.symbol(rest));
+            }
+
+            let at = split.unwrap();
+
+            writeln!(out, "{:indent$}{}", "", self.paint.symbol(&rest[..at]))?;
+            rest = rest[at..].trim_start();
+        }
+    }
+
+    /// Keep a full identifier, moving the status to its own line when needed.
+    pub fn title(self, out: &mut impl Write, kind: &str, name: &str, status: &str, finding: bool) -> io::Result<()> {
+        let p = self.paint;
+        let heading = kind.width() + 2 + name.width();
+
+        let join = if heading <= self.width {
+            "  "
+        } else {
+            "\n"
+        };
+
+        write!(out, "{}{join}{}", p.header(kind), p.name(name))?;
+
+        if heading + 5 + status.width() <= self.width {
+            write!(out, "  {}  ", p.symbol("·"))?;
+        } else {
+            writeln!(out)?;
+        }
+
+        if finding {
+            writeln!(out, "{}", p.finding(status))
+        } else {
+            writeln!(out, "{}", p.value(status))
+        }
     }
 
     /// Localised field names are explanatory text. Keep them intact at

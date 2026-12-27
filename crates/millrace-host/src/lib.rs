@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use sessions::{Cursor, Session, Sessions, secret};
 use std::io;
 use std::path::Path;
-pub use transport::serve;
+pub use transport::{serve, serve_localized};
 
 type Reply<T = Value> = Result<T, Value>;
 

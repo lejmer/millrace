@@ -4,14 +4,9 @@ from fractions import Fraction
 
 
 FINDINGS = {
-    "records": "Recorded outcomes", "entailed": "Entailed", "refuted": "Refuted",
-    "open": "Open", "empty": "No admissible cases", "derived": "Derived",
-    "supports": "Minimal supports", "partial": "Partial search",
-}
-
-VERDICTS = {
-    "identical": "Identical evidence", "different": "Different evidence",
-    "inconclusive": "Inconclusive", "incomparable": "Incomparable",
+    "records": "ui-study-records", "entailed": "ui-entailed", "refuted": "ui-refuted",
+    "open": "ui-open", "empty": "ui-empty", "derived": "studio-derived",
+    "supports": "studio-supports", "partial": "ui-partial",
 }
 
 
@@ -53,7 +48,7 @@ def quantity(value, kind):
     return str(number)
 
 
-def cell(value):
+def cell(t, plan, value):
     kind, v = next(iter(value.items()))
     if kind == "Ratio":
         return str(Fraction(v["numerator"], v["denominator"]))
@@ -61,20 +56,27 @@ def cell(value):
         if "units" in v:
             return f"{v['units']} {kind.lower()} · asset {v.get('asset', '—')}"
         if "minor" in v:
-            return f"{v['minor']} minor units · unit {v['unit']}"
+            unit = v["unit"]
+            if plan and 0 <= unit < len(plan.get("scales", ())):
+                scale = plan["scales"][unit]
+                if scale is not None:
+                    amount = quantity({"int": v["minor"]}, {"scale": scale})
+                    return f"{amount} {plan['units'][unit]}"
+            return f"{v['minor']} {t['studio-storage']} · {t['ui-unit']} {unit}"
         return kind
     return str(v).lower() if isinstance(v, bool) else str(v)
 
 
-def effect(record):
+def effect(t, plan, record):
     if not record:
-        return "No record"
+        return t["studio-missing"]
     if "market" in record:
         decision = record["market"]["decision"]
         if isinstance(decision, dict):
             key, body = next(iter(decision.items()))
             if key == "Order":
-                return f"Order {body['quantity']} @ {body['limit']} · {body['refusal'] or 'accepted'}"
+                return (f"{t['ui-order']} {body['quantity']} · {t['ui-limit']} {body['limit']} "
+                        f"{t['studio-storage']} · {body['refusal'] or t['ui-accepted']}")
             return key
         return str(decision)
     outcome = record["outcome"]
@@ -82,12 +84,12 @@ def effect(record):
         return outcome
     key, v = next(iter(outcome.items()))
     if key == "Record":
-        return f"Recorded {cell(v)}"
+        return f"{t['ui-recorded']} {cell(t, plan, v)}"
     if key in ("Write", "Published"):
-        return f"{key} #{v[0]} · {cell(v[1])}"
+        return f"{key} #{v[0]} · {cell(t, plan, v[1])}"
     if key == "Payment":
-        status = "accepted" if v["accepted"] else "refused"
-        return f"Payment {v['from']} → {v['to']} · {v['amount']} · {status}"
+        status = t["ui-accepted"] if v["accepted"] else t["ui-rejected"]
+        return f"{t['studio-payment']} {v['from']} → {v['to']} · {v['amount']} {t['studio-storage']} · {status}"
     if key in ("Rate", "Intensity", "Jump"):
         return f"{key} #{v[0]} · {v[1]}"
     if key == "Crossing":
@@ -95,11 +97,12 @@ def effect(record):
     return key
 
 
-def diagnostics(items):
+def diagnostics(t, items):
     for issue in items or ():
         site = issue.get("site") or {}
         line = site.get("range", {}).get("start", {}).get("line")
-        heading = f"{issue.get('level','error').title()}  {issue['code']}"
+        level = issue.get("level", "error")
+        heading = f"{t.get('studio-' + level, level.title())}  {issue['code']}"
         yield "section", heading
         if line is not None:
             yield "location", site
@@ -123,16 +126,16 @@ def trial(left, right, signature, units, compare=False):
             yield "field", f"{key}\t{value}  {unit}".rstrip()
 
 
-def proof(evidence, offset):
+def proof(t, evidence, offset):
     if "proofs" in evidence:
-        yield "section", f"Minimal supports   ·   {evidence['count']}"
+        yield "section", f"{t['studio-supports']}   ·   {evidence['count']}"
         for index, support in enumerate(evidence["proofs"], offset):
-            yield "ordinal", ("Support", index + 1)
+            yield "ordinal", (t["studio-support"], index + 1)
             labels = [evidence["candidates"][i] for i, _ in support["removals"]]
-            yield "body", f"Support {index + 1}    " + (" + ".join(labels) or "No additional conditions")
-            yield "hint", f"Consistency witness · case {support['consistency'] + 1}"
+            yield "body", f"{t['studio-support']} {index + 1}    " + (" + ".join(labels) or t["studio-none"])
+            yield "hint", f"{t['studio-witness']} · {t['ui-case'].lower()} {support['consistency'] + 1}"
             for i, case in support["removals"]:
-                yield "field", f"Without {evidence['candidates'][i]}\tcase {case + 1}"
+                yield "field", f"{t['studio-without']} {evidence['candidates'][i]}\t{t['ui-case'].lower()} {case + 1}"
     if "steps" in evidence:
         names = {v: k for k, v in evidence["inputs"].items()}
 
@@ -141,11 +144,11 @@ def proof(evidence, offset):
                 return names.get(term["input"], f"input #{term['input']}")
             return f"expression #{term['expression']}"
 
-        state = "Complete" if evidence["complete"] else "Open"
-        yield "section", f"{state} derivation   ·   {evidence['count']} steps"
-        yield "hint", "Bounds use storage units. Step numbers start at zero."
+        state = t["studio-proof" if evidence["complete"] else "studio-open-proof"]
+        yield "section", f"{state}   ·   {t['ui-steps']} {evidence['count']}"
+        yield "hint", t["studio-bounds"]
         for i, step in enumerate(evidence["steps"], offset):
-            yield "ordinal", ("Step", i)
+            yield "ordinal", (t["studio-step"], i)
             rule = step["rule"]
             lhs = step.get("source") or operand(step["operand"])
             if "literal" in step:
@@ -155,11 +158,11 @@ def proof(evidence, offset):
             if factor:
                 bound += f" + {names.get(evidence['parameter'], 'parameter')} × {factor}"
             if rule == "input":
-                description = "Solution" if evidence["complete"] else "Input"
+                description = t["studio-solution" if evidence["complete"] else "ui-input"]
             elif "guard" in rule:
-                description = f"If {operand(rule['guard'])} → #{rule['then']} else #{rule['else']}"
+                description = f"{t['studio-if']} {operand(rule['guard'])} → #{rule['then']} {t['studio-else']} #{rule['else']}"
             elif "equivalent" in rule:
-                description = f"Equivalent to #{rule['equivalent']}"
+                description = f"{t['studio-equivalent']} #{rule['equivalent']}"
             elif "open" in rule:
                 description = "Open · " + rule["open"].replace("_", " ")
             elif "known" in rule:
@@ -170,135 +173,135 @@ def proof(evidence, offset):
             yield "body", f"[{i}]  {lhs} {step['relation']} {bound}   ·   {description}"
 
 
-def study(result, detailed=False):
+def study(t, result, detailed=False):
     context = result.get("context", {})
     signature = context.get("signature", {})
     units = {} if detailed else short_units(signature)
     yield "title", result["name"]
-    yield "finding", FINDINGS[result["finding"]]
+    yield "finding", t[FINDINGS[result["finding"]]]
     count = result["case_count"]
-    label = "case" if count == 1 else "cases"
-    yield "hint", f"{count} {label}   ·   {result['excluded']} excluded"
+    label = t["ui-case" if count == 1 else "ui-cases"].lower()
+    yield "hint", f"{count} {label}   ·   {result['excluded']} {t['ui-excluded'].lower()}"
     if context.get("target"):
         yield "body", context["target"].strip()
     for condition in context.get("conditions", ()):
-        yield "body", "Given   " + condition.strip()
+        yield "body", t["ui-given"] + "   " + condition.strip()
     if result["finding"] in ("derived", "supports", "entailed"):
-        yield "hint", "Conditional on successful evaluation and active contracts."
+        yield "hint", t["studio-conditions"]
     if result["finding"] in ("partial", "open"):
-        yield "hint", "The evidence is incomplete. Inspect the diagnostics before drawing a conclusion."
-    yield from proof(result["evidence"] or {}, result["offset"])
+        yield "hint", t["studio-incomplete"]
+    yield from proof(t, result["evidence"] or {}, result["offset"])
     cases = result["cases"]
     if not detailed and result["finding"] in ("supports", "partial"):
-        yield "hint", "Open Evidence to inspect the witness cases."
+        yield "hint", t["studio-witnesses"]
         cases = []
     for i, case in enumerate(cases, result["offset"]):
-        label = "Counterexample" if result["finding"] == "refuted" else "Case"
+        label = t["ui-counterexample"] if result["finding"] == "refuted" else t["ui-case"]
         yield "ordinal", (label, i + 1)
-        yield "section", f"{label} {i + 1}" + ("   ·   baseline → treatment" if case["treatment"] else "")
+        yield "section", f"{label} {i + 1}" + (f"   ·   {t['ui-baseline'].lower()} → {t['ui-treatment'].lower()}" if case["treatment"] else "")
         yield from trial(case["baseline"], case["treatment"], signature, units)
         if i == 0:
-            yield from diagnostics(result["diagnostics"])
+            yield from diagnostics(t, result["diagnostics"])
         if detailed:
-            yield "hint", "Baseline inputs"
+            yield "hint", t["ui-baseline-inputs"]
             for name, value in case["baseline"]["inputs"].items():
                 kind = signature.get("inputs", {}).get(name, {})
                 yield "field", f"{name}\t{quantity(value, kind)}  {unit_name(kind)}".rstrip()
     if not cases or result["offset"]:
-        yield from diagnostics(result["diagnostics"])
+        yield from diagnostics(t, result["diagnostics"])
     if detailed:
         for name, premise in context.get("premises", {}).items():
-            yield "section", f"{name}   ·   revision {premise['revision']}"
+            yield "section", f"{name}   ·   {t['ui-revision'].lower()} {premise['revision']}"
             yield "body", (premise.get("source") or "").strip()
 
 
 
-def comparison(result):
+def comparison(t, result):
     c = result["comparison"]
     yield "title", result["name"]
-    yield "finding", VERDICTS[c["verdict"]]
-    yield "hint", f"Revision {result['left']} → {result['right']}   ·   {result['steps']} steps allowed"
-    yield "section", "Study revisions"
-    yield "field", f"Finding\t{FINDINGS[c['left']]} → {FINDINGS[c['right']]}"
-    yield "field", f"Cases\t{c['left_cases']} → {c['right_cases']}"
-    yield "field", f"Excluded\t{c['left_excluded']} → {c['right_excluded']}"
-    yield "field", f"Changed cases\t{c['changed']}"
+    yield "finding", t["ui-" + c["verdict"]]
+    yield "hint", f"{t['ui-revision']} {result['left']} → {result['right']}   ·   {result['steps']} {t['studio-allowed']}"
+    yield "section", t["studio-revisions"]
+    yield "field", f"{t['studio-finding']}\t{t[FINDINGS[c['left']]]} → {t[FINDINGS[c['right']]]}"
+    yield "field", f"{t['ui-cases']}\t{c['left_cases']} → {c['right_cases']}"
+    yield "field", f"{t['ui-excluded']}\t{c['left_excluded']} → {c['right_excluded']}"
+    yield "field", f"{t['ui-changed']}\t{c['changed']}"
     if c["has_evidence"]:
-        yield "field", "Proof evidence\t" + ("Same" if c["same_evidence"] else "Different")
+        yield "field", t["ui-proof-evidence"] + "\t" + t["studio-same" if c["same_evidence"] else "ui-different"]
     for key in ("target", "signature", "premises", "conditions"):
         if c["left_context"].get(key) != c["right_context"].get(key):
-            yield "body", key.title() + " changed"
+            yield "body", t["studio-changed"] + " · " + key
     if c["verdict"] == "incomparable":
-        yield "hint", "The questions or types differ. Compare the declarations before interpreting any values."
+        yield "hint", t["studio-incompatible"]
     elif c["first"]:
         first = c["first"]
-        yield "section", f"First changed case {first['index'] + 1}"
-        yield "hint", "Cases are matched by position."
+        yield "section", f"{t['ui-first-change']} {first['index'] + 1}"
+        yield "hint", t["studio-position"]
         signature = c["left_context"]["signature"]
         for arm in ("baseline", "treatment"):
             a, b = [(first[side] or {}).get(arm) for side in ("left", "right")]
             if a != b:
-                yield "body", arm.title()
+                yield "body", t["ui-" + arm]
                 yield from trial(a, b, signature, short_units(signature), compare=True)
     for side in ("left", "right"):
         if c[side + "_diagnostics"]:
-            yield "section", f"Revision {result[side]}"
-            yield from diagnostics(c[side + "_diagnostics"])
+            yield "section", f"{t['ui-revision']} {result[side]}"
+            yield from diagnostics(t, c[side + "_diagnostics"])
 
 
-def simulation(result):
+def simulation(t, plan, result):
     status = result["status"]
-    yield "title", f"Simulation   ·   revision {result['target']['revision']}"
-    yield "hint", f"Tick {status['tick']}   ·   {status['records']} records   ·   {status['pending']} pending"
+    yield "title", f"{t['ui-simulation']}   ·   {t['ui-revision'].lower()} {result['target']['revision']}"
+    yield "hint", f"{t['ui-tick']} {status['tick']}   ·   {status['records']} {t['ui-records'].lower()}   ·   {status['pending']} {t['ui-pending'].lower()}"
     first = result["first"]
     if not status["records"]:
-        yield "hint", ("No activity recorded in this interval." if result["trace_enabled"]
-                       else "Trace recording is disabled for this job.")
+        yield "hint", (t["studio-quiet"] if result["trace_enabled"]
+                       else t["ui-no-trace"])
     if result["target"] == result["baseline"]:
-        yield "finding", "Baseline recorded"
+        yield "finding", t["studio-baseline"]
         if status["records"]:
-            yield "body", "Select a record to explain it. Apply a declaration and simulate again to compare."
+            yield "body", t["studio-select"]
     elif first:
-        yield "finding", f"First divergence at record #{first['index']}"
-        yield "section", f"Baseline   ·   revision {result['baseline']['revision']}"
-        yield "body", effect(first["left"])
-        yield "section", f"Current   ·   revision {result['target']['revision']}"
-        yield "body", effect(first["right"])
+        yield "finding", f"{t['studio-divergence']} #{first['index']}"
+        yield "section", f"{t['ui-baseline']}   ·   {t['ui-revision'].lower()} {result['baseline']['revision']}"
+        yield "body", effect(t, plan, first["left"])
+        yield "section", f"{t['studio-current']}   ·   {t['ui-revision'].lower()} {result['target']['revision']}"
+        yield "body", effect(t, plan, first["right"])
     elif not status["records"]:
-        yield "finding", "Final summaries match" if result["same_summary"] else "Final summaries differ"
+        yield "finding", t["studio-matching"] if result["same_summary"] else t["studio-differ"]
     elif result["same_summary"]:
-        yield "finding", "Retained trace and final summary match"
+        yield "finding", t["studio-match-trace"]
     else:
-        yield "finding", "Retained trace matches, final summaries differ"
-    yield from diagnostics(status.get("diagnostics"))
+        yield "finding", t["studio-differ-trace"]
+    yield from diagnostics(t, status.get("diagnostics"))
 
 
-def record(index, observation, explanation=None):
+def record(t, plan, index, observation, explanation=None):
     at = observation["at"]
-    yield "title", f"Record #{index}"
-    yield "hint", f"Tick {at['tick']}   ·   batch {at['batch']}"
-    yield "finding", effect(observation)
+    yield "title", f"{t['studio-record']} #{index}"
+    yield "hint", f"{t['ui-tick']} {at['tick']}   ·   {t['ui-batch'].lower()} {at['batch']}"
+    yield "finding", effect(t, plan, observation)
     if not explanation:
-        yield "body", "Choose Explain record to inspect the committed evidence."
+        yield "body", t["studio-details"]
         return
-    yield "field", f"Route\t{explanation['route']}"
+    yield "field", f"{t['ui-route']}\t{explanation['route']}"
     if "activation" not in explanation:
-        yield "body", "This record has no replayed model call."
+        yield "body", t["studio-no-call"]
         return
     yield "section", explanation["definition"].split("/")[-1]
-    yield "hint", f"Replay verified through record #{explanation['verified_through']}"
+    yield "hint", f"{t['studio-replay']} #{explanation['verified_through']}"
     activation = explanation["activation"]
     for i, value in enumerate(activation["outputs"]):
         labels = explanation["binding"]["outputs"]
         name = labels[i] if len(labels) == len(activation["outputs"]) else f"Output cell #{i}"
-        yield "field", f"{name}\t{cell(value)}"
-    yield "section", "Inputs"
+        yield "field", f"{name}\t{cell(t, plan, value)}"
+    yield "section", t["ui-inputs"]
     for port in explanation["layout"]:
         start = port["first"]
         values = activation["inputs"][start:start + min(port["width"], 16)]
         suffix = " …" if port["width"] > 16 else ""
-        yield "field", port["name"] + "\t" + ", ".join(map(cell, values)) + suffix
+        yield "field", port["name"] + "\t" + ", ".join(cell(t, plan, v) for v in values) + suffix
     if explanation["referenced_premises"]:
-        yield "section", "Referenced premises"
+        yield "section", t["studio-premises"]
         for key in explanation["referenced_premises"]:
             yield "body", key.split("/")[-1]

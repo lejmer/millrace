@@ -50,11 +50,18 @@ pub fn execute(
     let mut reports = vec![];
 
     match command {
-        Command::Host { store, audit_bytes, memory_bytes, lag } => millrace_host::serve(
+        Command::Host {
+            store,
+            audit_bytes,
+            memory_bytes,
+            lag,
+            client_labels,
+        } => millrace_host::serve_localized(
             store.as_deref(),
             audit_bytes,
             memory_bytes,
             lag,
+            client_labels.then_some(renderer.locale),
             std::io::BufReader::new(std::io::stdin()),
             &mut *out,
         )?,

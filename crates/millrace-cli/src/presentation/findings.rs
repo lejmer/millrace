@@ -67,16 +67,8 @@ impl<'a> Report<'a> {
     }
 
     pub fn title(&self, out: &mut impl Write, kind: Label, name: &str, status: Label) -> io::Result<()> {
-        let p = self.layout.paint;
-
-        writeln!(
-            out,
-            "{}  {}  {}  {}",
-            p.header(self.label(kind)),
-            p.name(clean(name)),
-            p.symbol("·"),
-            p.finding(self.label(status))
-        )
+        self.layout
+            .title(out, &self.label(kind), &clean(name), &self.label(status), true)
     }
 
     pub fn section(&self, out: &mut impl Write, key: Label) -> io::Result<()> {

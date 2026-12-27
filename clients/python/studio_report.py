@@ -10,24 +10,25 @@ WINDOW = 32768
 
 
 class ReportPane(ttk.Frame):
-    def __init__(self, parent, request_page, navigate):
+    def __init__(self, parent, request_page, navigate, t):
         super().__init__(parent)
+        self.t = t
         self.request_page = request_page
         self.navigate = navigate
         self.links = {}
         self.view = tk.StringVar(value="Report")
         self.page = ttk.Frame(self)
-        self.previous = ttk.Button(self.page, text="Previous", command=lambda: self.move(-PAGE))
+        self.previous = ttk.Button(self.page, text=t["studio-previous"], command=lambda: self.move(-PAGE))
         self.previous.pack(side="left")
-        self.next = ttk.Button(self.page, text="Next", command=lambda: self.move(PAGE))
+        self.next = ttk.Button(self.page, text=t["studio-next"], command=lambda: self.move(PAGE))
         self.next.pack(side="right")
         self.range = ttk.Label(self.page, anchor="center")
         self.range.pack(fill="x")
 
         tabs = ttk.Frame(self)
         tabs.pack(fill="x")
-        for label in ("Report", "Evidence", "JSON"):
-            ttk.Radiobutton(tabs, text=label, value=label, variable=self.view,
+        for label, text in (("Report", t["ui-report"]), ("Evidence", t["studio-evidence"]), ("JSON", "JSON")):
+            ttk.Radiobutton(tabs, text=text, value=label, variable=self.view,
                             command=self.render, style="Toolbutton").pack(side="left", padx=2)
         scroll = ttk.Scrollbar(self)
         scroll.pack(side="right", fill="y", pady=6)
@@ -109,6 +110,7 @@ class ReportPane(ttk.Frame):
             self.request_page(self.result["offset"] + delta)
 
     def lines(self):
+        t = self.t
         result = self.result
         if self.view.get() == "JSON":
             for chunk in json.JSONEncoder(indent=2, ensure_ascii=False).iterencode(result):
@@ -116,57 +118,57 @@ class ReportPane(ttk.Frame):
             return
         detailed = self.view.get() == "Evidence"
         if self.kind == "study":
-            yield from evidence.study(result, detailed)
+            yield from evidence.study(t, result, detailed)
         elif self.kind == "comparison":
-            yield from evidence.comparison(result)
+            yield from evidence.comparison(t, result)
             if detailed:
                 for side in ("left", "right"):
                     ctx = result["comparison"][side + "_context"]
-                    yield "section", f"Revision {result[side]}   ·   question and premises"
-                    yield "body", ctx.get("target") or "Recorded outcomes"
+                    yield "section", f"{t['ui-revision']} {result[side]}   ·   {t['studio-questions']}"
+                    yield "body", ctx.get("target") or t["ui-study-records"]
                     for premise in ctx["premises"].values():
                         yield "body", (premise.get("source") or "").strip()
                     for condition in ctx["conditions"]:
                         yield "body", condition.strip()
         elif self.kind == "simulation":
-            yield from evidence.simulation(result)
+            yield from evidence.simulation(t, self.plan, result)
             if detailed:
                 for side in ("left", "right"):
                     info = result[side]
-                    yield "section", "Baseline" if side == "left" else "Current"
-                    yield "field", f"Trades\t{info['trade_count']}"
-                    yield "field", f"Pending\t{info['pending']}"
+                    yield "section", t["ui-baseline" if side == "left" else "studio-current"]
+                    yield "field", f"{t['ui-trades']}\t{info['trade_count']}"
+                    yield "field", f"{t['ui-pending']}\t{info['pending']}"
                     yield "hint", info["digest"]
         elif self.kind == "explain":
-            yield from evidence.record(result["index"], result["record"], result)
+            yield from evidence.record(t, self.plan, result["index"], result["record"], result)
             if detailed:
                 for item in result.get("catalogue", []):
                     yield "section", item["name"]
                     yield "body", item["text"].strip()
         elif self.kind == "record":
-            yield from evidence.record(self.index, result)
+            yield from evidence.record(t, self.plan, self.index, result)
         elif self.kind == "error":
-            yield "title", "Request failed"
+            yield "title", t["studio-failure"]
             yield "body", result.get("message", result.get("code", "Unknown error"))
-            yield from evidence.diagnostics(result.get("diagnostics"))
+            yield from evidence.diagnostics(t, result.get("diagnostics"))
         else:
             yield "title", result["module"]
-            yield "finding", f"Revision {result['revision']}   ·   ready"
+            yield "finding", f"{t['ui-revision']} {result['revision']}   ·   {t['studio-ready']}"
             if result["studies"]:
-                yield "section", "Explore a question"
-                yield "body", "Choose a study above and run it. Open Evidence for conditions and witnesses."
-                yield "body", "Edit a declaration, apply it, then compare the same study against the baseline."
+                yield "section", t["studio-question"]
+                yield "body", t["studio-choose"]
+                yield "body", t["studio-edit"]
             if result["simulation"]:
-                yield "section", "Explore a simulation"
+                yield "section", t["studio-explore"]
                 plan = result["simulation"]
-                yield "body", f"Ticks {plan['start']}–{result['through']} inclusive · {plan['hz']} Hz"
+                yield "body", f"{t['studio-ticks']} {plan['start']}–{result['through']} · {plan['hz']} Hz"
                 if plan["trace"]:
-                    yield "body", "Simulate, move the timeline and explain a record. Simulate an edit to find the first divergence."
+                    yield "body", t["studio-timeline"]
                 else:
-                    yield "hint", "Trace recording is disabled for this job. Compare final summaries."
+                    yield "hint", t["ui-no-trace"]
             if not result["studies"] and not result["simulation"]:
-                yield "body", "Select a declaration to inspect its source and dependencies. No study or simulation is available."
-            yield from evidence.diagnostics(result["diagnostics"])
+                yield "body", t["studio-standalone"]
+            yield from evidence.diagnostics(t, result["diagnostics"])
 
     def render(self, last=False):
         self.windows = self._windows()
@@ -239,11 +241,12 @@ class ReportPane(ttk.Frame):
         self.previous.configure(state="normal" if back else "disabled")
         self.next.configure(state="normal" if onward else "disabled")
         if back or onward:
-            label = f"Page {offset // PAGE + 1}   ·   Part {self.window + 1}"
+            part = f"{self.t['studio-part']} {self.window + 1}"
+            label = f"{self.t['studio-page']} {offset // PAGE + 1}   ·   {part}"
             if first and first[0] != final[0]:
                 label = f"{first[0]} {first[1]}–{final[0]} {final[1]}"
             if first and first[0] == final[0]:
-                label = f"{first[0]} {first[1]}–{final[1]}   ·   Part {self.window + 1}"
+                label = f"{first[0]} {first[1]}–{final[1]}   ·   {part}"
             self.range.configure(text=label)
             if not self.page.winfo_manager():
                 self.page.pack(fill="x", side="bottom", before=self.text)

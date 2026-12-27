@@ -39,6 +39,9 @@ pub enum Command {
     /// Serve the private JSON Lines protocol for clients.
     #[command(display_order = 13, before_long_help = help::HOST)]
     Host {
+        /// Include localised display labels in the owner greeting.
+        #[arg(long)]
+        client_labels: bool,
         /// Exclusive replay journal for durable sessions.
         #[arg(long)]
         store: Option<PathBuf>,
