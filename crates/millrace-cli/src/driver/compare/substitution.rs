@@ -78,12 +78,12 @@ pub(super) fn write(out: &mut impl Write, ui: &Report, a: &Audit) -> io::Result<
     let restricted = a.checks.iter().any(|c| c.tolerance.is_some());
 
     for (i, check) in a.checks.iter().enumerate() {
-        if !restricted && i == 12 && ui.options.verbose == 0 {
+        if !restricted && i == 12 && ui.options.feedback.verbose == 0 {
             ui.layout.hint(out, 2, ui.label(L::SubsetOnly))?;
             break;
         }
 
-        if restricted && check.tolerance.is_none() && ui.options.verbose == 0 {
+        if restricted && check.tolerance.is_none() && ui.options.feedback.verbose == 0 {
             continue;
         }
 
@@ -148,7 +148,7 @@ pub(super) fn write(out: &mut impl Write, ui: &Report, a: &Audit) -> io::Result<
         }
     }
 
-    if restricted && a.checks.iter().any(|c| c.tolerance.is_none()) && ui.options.verbose == 0 {
+    if restricted && a.checks.iter().any(|c| c.tolerance.is_none()) && ui.options.feedback.verbose == 0 {
         ui.layout.hint(out, 2, ui.label(L::Restricted))?;
     }
 

@@ -1,7 +1,7 @@
 use crate::command::{Command, Input};
 use millrace::BytecodeBackend;
 use millrace_diagnostics::{DiagnosticBag, Issue};
-use millrace_frontend::{Workspace, format_tree};
+use millrace_frontend::Workspace;
 use millrace_source::{SourceRevision, SourceSnapshot};
 use std::{
     io::{self, Write},
@@ -58,37 +58,12 @@ pub fn execute(
         cmd @ Command::Research { .. } => research::execute(w, cmd, out, renderer)?,
         cmd @ Command::Simulate { .. } => simulation::execute(w, cmd, out, renderer)?,
         cmd @ Command::Study { .. } => reports.extend(supports::execute(w, cmd, out, renderer)?),
-        cmd @ (Command::Check { .. } | Command::Run { .. } | Command::Eval { .. } | Command::Inspect { .. }) => {
+        cmd @ (Command::Verify { .. } | Command::Check { .. }) => return check::execute(w, cmd, out, renderer),
+        cmd @ (Command::Run { .. } | Command::Eval { .. } | Command::Inspect { .. }) => {
             reports.extend(tools::execute(w, cmd, out, renderer)?)
         }
-        Command::Fmt { file } => {
-            open(w, 0, &file)?;
-
-            let parsed = w.parse(0, &|| false).unwrap().unwrap();
-
-            out.write_all(format_tree(&parsed.tree).as_bytes())?;
-        }
-        Command::Verify { package } => {
-            let bytes = std::fs::read(&package).map_err(Problem::file(&package))?;
-
-            *w = Workspace::load_package(&bytes).map_err(Problem::file(&package))?;
-            check(w, out, &mut reports)?;
-        }
-        Command::Emit { input, name, output } => {
-            load(w, paths(input))?;
-
-            let generated = w.emit_study(&entry(w), &name)?;
-
-            if let Some(path) = output {
-                publish(&path, |f| f.write_all(generated.text.as_bytes())).map_err(Problem::file(&path))?
-            } else {
-                out.write_all(generated.text.as_bytes())?
-            }
-        }
-        Command::Package { input, destination } => {
-            load(w, paths(input))?;
-
-            publish(&destination, |file| w.emit_package(file)).map_err(Problem::file(&destination))?
+        cmd @ (Command::Fmt { .. } | Command::Emit { .. } | Command::Package { .. }) => {
+            artifacts::execute(w, cmd, out, renderer)?
         }
     }
 
@@ -167,30 +142,8 @@ pub(crate) fn backend() -> BytecodeBackend {
     BytecodeBackend { instruction_limit: 1_000_000 }
 }
 
-fn check(w: &Workspace, out: &mut impl Write, reports: &mut Vec<Issue>) -> Result<()> {
-    reports.extend(diagnostics(w, |_| Ok(()))?);
-    writeln!(out, "Checked imports, constants, functions, model outputs and studies")?;
-
-    Ok(())
-}
-
-fn diagnostics(w: &Workspace, mut complete: impl FnMut(u32) -> io::Result<()>) -> Result<Vec<Issue>> {
-    let mut bags = vec![];
-
-    for (id, _) in w.files() {
-        bags.push(w.diagnostics(id, &|| false).unwrap());
-        complete(id)?;
-    }
-
-    let diagnostics = DiagnosticBag::merge(&bags);
-
-    if diagnostics.has_errors() {
-        return Err(Problem::Reports(diagnostics));
-    }
-
-    Ok(diagnostics.iter().cloned().collect())
-}
-
+mod artifacts;
+mod check;
 mod tools;
 
 fn entry(w: &Workspace) -> String {

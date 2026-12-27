@@ -330,3 +330,16 @@ ui-period-boundary = Choose the last tick of a complete period
 ui-tolerance-help = Expected a metric, a nonnegative baseline limit and an absolute response limit
 ui-no-proof = No proof requested
 ui-unavailable = Unavailable
+
+ui-formatting = Formatting
+ui-packaging = Packaging
+ui-generating = Generating
+ui-verifying = Verifying
+ui-verified = Verified
+ui-try-next = Try next
+ui-try-more = Use check -v to see more commands
+ui-available-models = Available models
+ui-available-studies = Available studies
+ui-available-values = Available values
+ui-check-package = Use a package created by millrace package
+ui-new-destination = Choose a new destination. Existing files are preserved.

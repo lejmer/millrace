@@ -121,7 +121,7 @@ fn score(out: &mut impl Write, ui: &Report, r: &Research, s: &Score) -> io::Resu
         ]);
     }
 
-    if ui.options.verbose > 0 {
+    if ui.options.feedback.verbose > 0 {
         stats.extend([
             (L::Method, r.score_method.into()),
             (L::Radius, s.radius.map_or_else(|| "—".into(), |x| x.to_string())),
@@ -222,7 +222,7 @@ pub(super) fn write(out: &mut impl Write, ui: &Report, r: &Research, emit: Optio
         ui.fields(out, &[(L::Saved, clean(&path.to_string_lossy()))])?;
     }
 
-    if ui.options.verbose > 0 {
+    if ui.options.feedback.verbose > 0 {
         ui.section(out, L::Candidates)?;
 
         let rows: Vec<_> = r
@@ -250,11 +250,11 @@ pub(super) fn write(out: &mut impl Write, ui: &Report, r: &Research, emit: Optio
         _ => {}
     }
 
-    if !ui.options.quiet {
+    if !ui.options.feedback.quiet {
         if !r.assumptions.is_empty() {
             ui.section(out, L::Assumptions)?;
 
-            if ui.options.verbose > 0 {
+            if ui.options.feedback.verbose > 0 {
                 for row in &r.assumptions {
                     rule(out, ui, row, true)?;
                 }

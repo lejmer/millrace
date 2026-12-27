@@ -1,19 +1,21 @@
+mod help;
+
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
 use std::str::FromStr;
 
-/// Check, inspect and execute Millrace Edition 1 programs.
+/// Build, run and compare economic models in Millrace Edition 1.
 #[derive(Parser)]
-#[command(name = "millrace", version, arg_required_else_help = true)]
+#[command(name = "millrace", version, arg_required_else_help = true, after_help = help::START, max_term_width = 96)]
 pub struct Cli {
     /// Diagnostic output on stderr.
-    #[arg(long, global=true, value_enum,default_value_t=Format::Human)]
+    #[arg(long, global = true, help_heading = "Global options", value_enum, default_value_t = Format::Human)]
     pub diagnostic_format: Format,
     /// Control terminal colours.
-    #[arg(long, global=true, value_enum,default_value_t=Colour::Auto)]
+    #[arg(long, global = true, help_heading = "Global options", value_enum, default_value_t = Colour::Auto)]
     pub color: Colour,
     /// Report and diagnostic language, e.g. en or sv. Defaults to the process locale.
-    #[arg(long, global = true, value_name = "TAG")]
+    #[arg(long, global = true, help_heading = "Global options", value_name = "TAG")]
     pub locale: Option<String>,
     #[command(subcommand)]
     pub command: Command,
@@ -34,38 +36,50 @@ pub enum Colour {
 
 #[derive(Subcommand)]
 pub enum Command {
-    /// Serve one private Host v1 JSON Lines pipe. Keep the bootstrap response secret.
+    /// Serve the private JSON Lines protocol for clients.
+    #[command(display_order = 13, before_long_help = help::HOST)]
     Host {
         /// Exclusive replay journal for durable sessions.
         #[arg(long)]
         store: Option<PathBuf>,
-        #[arg(long,default_value_t=64<<20)]
+        /// Replay journal size limit in bytes.
+        #[arg(long, default_value_t = 64<<20)]
         audit_bytes: usize,
         /// Aggregate host admission budget in bytes.
-        #[arg(long, default_value_t=1<<30)]
+        #[arg(long, default_value_t = 1<<30)]
         memory_bytes: usize,
         /// Maximum unconsumed evidence records per reader before resync.
         #[arg(long, default_value_t = 256)]
         lag: usize,
     },
-    /// Compare study revisions or run paired simulations with --against.
+    /// Compare study revisions or simulate a policy change.
+    #[command(
+        display_order = 8,
+        before_long_help = help::COMPARE,
+        override_usage = "millrace compare [OPTIONS] <LEFT> <RIGHT> <NAME>\n       millrace compare [OPTIONS] <LEFT> --against <POLICY.json>",
+    )]
     Compare {
         #[command(flatten)]
         presentation: Presentation,
+        /// Original study module or simulation source.
         left: PathBuf,
+        /// Revised study module. Omit with --against.
         #[arg(required_unless_present = "against", conflicts_with = "against")]
         right: Option<PathBuf>,
+        /// Study declared in both modules. Omit with --against.
         #[arg(required_unless_present = "against", conflicts_with = "against")]
         name: Option<String>,
         #[command(flatten)]
         pairing: Pairing,
-        #[arg(long, default_value = "1024", conflicts_with = "against")]
+        /// Maximum derivation steps per study revision.
+        #[arg(long, default_value = "1024", conflicts_with = "against", help_heading = "Study revisions")]
         steps: std::num::NonZeroUsize,
         /// Publish the versioned report exclusively instead of writing to stdout.
         #[arg(long, conflicts_with = "format")]
         export: Option<PathBuf>,
     },
-    /// Discover a threshold, replay its hypotheses and evaluate a pinned vintage.
+    /// Find a prediction rule and test it against held-out data.
+    #[command(display_order = 7, before_long_help = help::RESEARCH)]
     Research {
         #[command(flatten)]
         presentation: Presentation,
@@ -78,10 +92,11 @@ pub enum Command {
         #[arg(long)]
         emit: Option<PathBuf>,
         /// List effective code and data assumptions matching a substring.
-        #[arg(long,conflicts_with="emit",num_args=0..=1,default_missing_value="")]
+        #[arg(long, conflicts_with = "emit", num_args = 0..=1, default_missing_value = "")]
         assumptions: Option<String>,
     },
-    /// Simulate a pinned scenario. Use -v for the full retained trace.
+    /// Follow a scenario through a final tick.
+    #[command(display_order = 6, before_long_help = help::SIMULATE)]
     Simulate {
         #[command(flatten)]
         presentation: Presentation,
@@ -94,8 +109,9 @@ pub enum Command {
         #[arg(long)]
         through: u64,
         /// Pause immediately after an existing batch without changing the integration horizon.
-        #[arg(long,requires="save",value_names=["TICK","BATCH"],num_args=2)]
+        #[arg(long, requires = "save", value_names = ["TICK","BATCH"], num_args = 2)]
         pause_after: Vec<u64>,
+        /// Continue from a saved simulation checkpoint.
         #[arg(long)]
         resume: Option<PathBuf>,
         /// Store settled trades in a new directory (reuse it with --resume). Requires trace=false.
@@ -105,7 +121,8 @@ pub enum Command {
         #[arg(long)]
         save: Option<PathBuf>,
     },
-    /// Run a named experiment, query or hypothesis.
+    /// Run an experiment, query or hypothesis declared in source.
+    #[command(display_order = 5, before_long_help = help::STUDY)]
     Study {
         #[command(flatten)]
         presentation: Presentation,
@@ -133,59 +150,82 @@ pub enum Command {
         save: Option<PathBuf>,
     },
     /// Evaluate a constant or zero-argument function.
+    #[command(display_order = 4, before_long_help = help::EVAL)]
     Eval {
         #[command(flatten)]
         presentation: Presentation,
         #[command(flatten)]
         input: Input,
+        /// Constant or zero-argument routine in the entry module.
         name: String,
         /// Show solve method, effective rank and squared residuals in column order.
         #[arg(long)]
         evidence: bool,
     },
-    /// Resolve imports, validate functions and check model outputs.
+    /// Check source files and discover what you can run.
+    #[command(display_order = 1, before_long_help = help::CHECK)]
     Check {
         #[command(flatten)]
         presentation: Presentation,
         #[arg(required = true, value_name = "FILE")]
+        /// Entry file followed by any additional modules.
         files: Vec<PathBuf>,
     },
-    /// Print the reindented source to stdout.
+    /// Write reindented source to stdout.
+    #[command(display_order = 9, before_long_help = help::FMT)]
     Fmt {
+        #[command(flatten)]
+        feedback: Feedback,
+        /// Source file to reindent without editing it.
         file: PathBuf,
     },
-    /// Generate a module containing just the selected study and its background.
+    /// Extract one study and its dependencies as source.
+    #[command(display_order = 10, before_long_help = help::EMIT)]
     Emit {
         #[command(flatten)]
-        input: Input,
-        name: String,
-        /// Create a new file exclusively. Defaults to stdout.
-        #[arg(short, long)]
-        output: Option<PathBuf>,
-    },
-    /// Bundle canonical sources without overwriting an existing file.
-    Package {
+        feedback: Feedback,
         #[command(flatten)]
         input: Input,
+        /// Experiment, query or hypothesis to extract.
+        name: String,
+        /// Create a new file exclusively. Defaults to stdout.
+        #[arg(short, long, value_name = "FILE")]
+        output: Option<PathBuf>,
+    },
+    /// Bundle source modules into a new package file.
+    #[command(display_order = 11, before_long_help = help::PACKAGE)]
+    Package {
+        #[command(flatten)]
+        feedback: Feedback,
+        #[command(flatten)]
+        input: Input,
+        /// New package file. Existing files are never overwritten.
         destination: PathBuf,
     },
-    /// Verify a source package and check its models.
+    /// Check the integrity and contents of a source package.
+    #[command(display_order = 12, before_long_help = help::VERIFY)]
     Verify {
+        #[command(flatten)]
+        presentation: Presentation,
+        /// Existing Millrace source package.
         package: PathBuf,
     },
-    /// Inspect the interface and portable execution plan.
+    /// Show a model’s inputs, parameters, outputs and execution plan.
+    #[command(display_order = 2, before_long_help = help::INSPECT)]
     Inspect {
         #[command(flatten)]
         presentation: Presentation,
         #[command(flatten)]
         selection: Selection,
     },
-    /// Run a model. Use storage units, fractions or JSON arrays. Complex values are [real,imag].
+    /// Run a model with named inputs and parameters.
+    #[command(display_order = 3, before_long_help = help::RUN)]
     Run {
         #[command(flatten)]
         presentation: Presentation,
         #[command(flatten)]
         selection: Selection,
+        /// Bind one or more inputs and parameters.
         #[arg(value_name = "NAME=VALUE")]
         bindings: Vec<Binding>,
         /// Show solve method, effective rank and squared residuals in column order.
@@ -195,12 +235,20 @@ pub enum Command {
 }
 
 impl Command {
+    pub fn feedback(&self) -> Option<&Feedback> {
+        match self {
+            Self::Fmt { feedback, .. } | Self::Emit { feedback, .. } | Self::Package { feedback, .. } => Some(feedback),
+            _ => self.presentation().map(|settings| &settings.feedback),
+        }
+    }
+
     pub fn presentation(&self) -> Option<&Presentation> {
         match self {
             Self::Study { presentation, .. }
             | Self::Compare { presentation, .. }
             | Self::Research { presentation, .. }
             | Self::Simulate { presentation, .. }
+            | Self::Verify { presentation, .. }
             | Self::Check { presentation, .. }
             | Self::Run { presentation, .. }
             | Self::Eval { presentation, .. }
@@ -225,32 +273,38 @@ pub enum ProgressMode {
 }
 
 #[derive(Args)]
+pub struct Feedback {
+    /// Control progress on stderr or in a JSON Lines report.
+    #[arg(help_heading = "Display", long, value_enum, default_value_t = ProgressMode::Auto)]
+    pub progress: ProgressMode,
+    /// Omit progress and background context. Diagnostics remain visible.
+    #[arg(help_heading = "Display", short, long, conflicts_with = "verbose")]
+    pub quiet: bool,
+    /// Show additional detail. Repeat for phase timings.
+    #[arg(help_heading = "Display", short, long, action = clap::ArgAction::Count)]
+    pub verbose: u8,
+}
+
+#[derive(Args)]
 pub struct Presentation {
     #[command(flatten)]
     pub dataset: crate::dataset::Options,
     /// Human report, one JSON document or a stream of JSON Lines events.
-    #[arg(long,value_enum,default_value_t=OutputFormat::Human)]
+    #[arg(help_heading = "Display", long, value_enum, default_value_t = OutputFormat::Human)]
     pub format: OutputFormat,
-    /// Progress on stderr, or in-band for JSON Lines.
-    #[arg(long,value_enum,default_value_t=ProgressMode::Auto)]
-    pub progress: ProgressMode,
-    /// Omit progress and background context. Diagnostics remain visible.
-    #[arg(short, long, conflicts_with = "verbose")]
-    pub quiet: bool,
-    /// Show additional detail. Repeat for phase timings.
-    #[arg(short,long,action=clap::ArgAction::Count)]
-    pub verbose: u8,
+    #[command(flatten)]
+    pub feedback: Feedback,
     /// Keep full identifiers even in narrow reports.
-    #[arg(long)]
+    #[arg(help_heading = "Display", long)]
     pub full_names: bool,
     /// Layout width in terminal columns.
-    #[arg(long,value_parser=clap::value_parser!(u16).range(24..))]
+    #[arg(help_heading = "Display", long, value_parser = clap::value_parser!(u16).range(24..))]
     pub width: Option<u16>,
 }
 
 #[derive(Args)]
 pub struct Input {
-    /// Entry module.
+    /// Source file containing the declaration.
     pub file: PathBuf,
     /// Additional module. Repeat to load several dependencies.
     #[arg(long = "lib", value_name = "FILE")]
@@ -302,27 +356,27 @@ mod tests {
 #[derive(Args)]
 pub struct Pairing {
     /// Apply a named policy file to the baseline economy.
-    #[arg(long, value_name = "POLICY.json")]
+    #[arg(help_heading = "Paired simulation", long, value_name = "POLICY.json")]
     pub against: Option<PathBuf>,
     /// Baseline job. Defaults to the source file with extension .json.
-    #[arg(long, requires = "against")]
+    #[arg(help_heading = "Paired simulation", long, requires = "against")]
     pub manifest: Option<PathBuf>,
     /// Inclusive final tick. Defaults to one complete period.
-    #[arg(long, requires = "against")]
+    #[arg(help_heading = "Paired simulation", long, requires = "against")]
     pub through: Option<u64>,
     /// Consecutive pairs starting at the manifest replicate.
-    #[arg(long, requires = "against", default_value = "1")]
+    #[arg(help_heading = "Paired simulation", long, requires = "against", default_value = "1")]
     pub replicates: std::num::NonZeroUsize,
     /// Override the first replicate of both arms.
-    #[arg(long, requires = "against")]
+    #[arg(help_heading = "Paired simulation", long, requires = "against")]
     pub first_replicate: Option<u64>,
     /// Replace one role in both arms and compare its policy response.
-    #[arg(long, requires = "against", value_name = "ROLE=MODEL")]
+    #[arg(help_heading = "Paired simulation", long, requires = "against", value_name = "ROLE=MODEL")]
     pub substitute: Option<String>,
     /// Baseline (absolute or percent) and response (absolute) limits. Repeat per metric.
-    #[arg(long, requires = "substitute", value_name = "METRIC=BASE,RESPONSE")]
+    #[arg(help_heading = "Paired simulation", long, requires = "substitute", value_name = "METRIC=BASE,RESPONSE")]
     pub tolerance: Vec<String>,
     /// Show committed decision differences on the first pair and their sending routes.
-    #[arg(long, requires = "against")]
+    #[arg(help_heading = "Paired simulation", long, requires = "against")]
     pub explain: bool,
 }

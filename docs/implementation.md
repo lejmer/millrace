@@ -10,7 +10,7 @@ composition. The [M7 review](reviews/m7.md) covers interconnected
 economies and resolution changes. The [M8 review](reviews/m8.md) covers
 discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. The [M10 review](reviews/m10.md) and [follow-up](#m10-review-follow-up) cover the simulation host and clients.
 
-**Next is UX1.7, command help and navigation.**
+**Next is UX1.8, editor and CLI workflows.**
 The UX1.5 evaluation prompted a [review of sustained simulation](reviews/sustained.md).
 Both M10.5 workloads pass. See the [architecture review and fixes](reviews/m105.md).
 Use the [coverage matrix](design/frontend-coverage.md) and
@@ -39,7 +39,8 @@ both when scope changes. Retain the prototype results as regression controls.
 | [UX1.1–5](roadmap.md#ux1-toolchain-experience-and-output) | M8, M9, M10 | Evaluated | Study, compiler commands and simulation reports |
 | [M10.5](roadmap.md#m105-sustained-economic-simulation) | UX1.5 | Complete, six review findings closed | Run and explain a ten-year economy and a heterogeneous stock market |
 | [UX1.6](reviews/ux16.md) | M10.5 | Complete | Evaluate research, policy responses and substitutions |
-| [UX1.7–9](roadmap.md#ux1-toolchain-experience-and-output) | UX1.6 | Planned | Evaluate navigation and editor workflows |
+| [UX1.7](design/cli.md#help-and-navigation) | UX1.6 | Complete | Discover commands and declarations, recover from mistakes and verify packages |
+| [UX1.8–9](roadmap.md#ux1-toolchain-experience-and-output) | UX1.7 | Planned | Align editor workflows and evaluate the toolchain |
 | [M11](roadmap.md#m11-integrated-release) | M8, M9, M10, M10.5, UX1 | Planned | Install, exchange, migrate and reproduce complete research programs across supported environments |
 
 These are delivery dependencies. Work on independent foundations can
@@ -167,6 +168,14 @@ use [named service selections](design/economies/selection.md).
 **M10.5g complete.** [Six findings](reviews/m105.md#closure) led to stricter
 selection and interface checks, sparse staging, bounded scheduling,
 compact messages and automatic daily reconciliation.
+
+### UX1.7 command help and navigation
+
+**Complete.** [CLI guidance](design/cli.md#help-and-navigation) connects
+worked examples, entry-module discovery and localised diagnostic notes.
+Source and package commands share progress reporting. Verification shares
+the compiler report and dataset format. The [navigation tests](../crates/millrace-cli/tests/navigation.rs)
+execute the help examples and check channel isolation.
 
 ### UX1.6 research and comparison reports
 

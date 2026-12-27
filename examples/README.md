@@ -4,6 +4,19 @@
 below from the repository root. Choose a new path each time you save a
 file or export a dataset.
 
+## Find a starting point
+
+```sh
+target/release/millrace check docs/language/examples/rebalancing.mr -v
+target/release/millrace help study
+target/release/millrace help compare
+```
+
+Look for **Try next**. Use `inspect` on a model to see which values you
+need for `run`, or choose a named study to use its declared inputs.
+In the following examples, `--out` selects a model output and `-o DIR`
+saves tables. For `emit`, `-o FILE` saves editable source.
+
 | Task | Examples |
 | --- | --- |
 | Run the integrated economies | [Ten years of production and a full trading day](#run-the-integrated-economies) |

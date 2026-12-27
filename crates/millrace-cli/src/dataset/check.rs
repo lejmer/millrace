@@ -3,7 +3,13 @@ use millrace_diagnostics::{DiagnosticOutcome, Issue};
 use millrace_results::{Cell::*, table};
 use serde_json::json;
 
-pub fn save<'a>(options: &Options, w: &Workspace, issues: impl Iterator<Item = &'a Issue>, status: &str) -> Result<()> {
+pub fn save<'a>(
+    options: &Options,
+    command: &str,
+    w: &Workspace,
+    issues: impl Iterator<Item = &'a Issue>,
+    status: &str,
+) -> Result<()> {
     let schemas = vec![
         table!("files", "Checked source snapshots", [file_id], [], file_id: U64, path: Utf8, bytes: U64, sha256:
             Utf8),
@@ -67,5 +73,5 @@ pub fn save<'a>(options: &Options, w: &Workspace, issues: impl Iterator<Item = &
         }
     }
 
-    options.finish(p, "check", status, json!({}))
+    options.finish(p, command, status, json!({}))
 }

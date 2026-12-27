@@ -15,6 +15,18 @@ macro_rules! labels {
 }
 
 labels! {
+    Formatting => UiFormatting,
+    Packaging => UiPackaging,
+    Generating => UiGenerating,
+    Verifying => UiVerifying,
+    Verified => UiVerified,
+    TryNext => UiTryNext,
+    TryMore => UiTryMore,
+    AvailableModels => UiAvailableModels,
+    AvailableStudies => UiAvailableStudies,
+    AvailableValues => UiAvailableValues,
+    CheckPackage => UiCheckPackage,
+    NewDestination => UiNewDestination,
     Checking => UiChecking,
     Evaluating => UiEvaluating,
     Inspecting => UiInspecting,

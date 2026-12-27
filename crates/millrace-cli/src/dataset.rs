@@ -22,19 +22,31 @@ enum Format {
 #[derive(Args)]
 pub struct Options {
     /// Write analytical tables to a new directory.
-    #[arg(long = "output", short = 'o', value_name = "DIR")]
+    #[arg(help_heading = "Save tables", long = "output", short = 'o', value_name = "DIR")]
     pub destination: Option<PathBuf>,
     /// Physical encoding for all selected tables.
-    #[arg(long,value_enum,default_value_t=Format::Parquet,requires="destination")]
+    #[arg(
+        help_heading = "Save tables",
+        long,
+        value_enum,
+        default_value_t = Format::Parquet,
+        requires = "destination",
+    )]
     output_format: Format,
     /// Comma-separated tables. Required reference tables are included.
-    #[arg(long, value_delimiter = ',', requires = "destination")]
+    #[arg(help_heading = "Save tables", long, value_delimiter = ',', requires = "destination")]
     pub tables: Vec<String>,
     /// Keep selected table.column pairs and keys. Other tables retain all fields.
-    #[arg(long, value_delimiter = ',', requires = "destination")]
+    #[arg(help_heading = "Save tables", long, value_delimiter = ',', requires = "destination")]
     columns: Vec<String>,
     /// Maximum rows per batch or Parquet row group.
-    #[arg(long,default_value_t=Selection::default().rows as u32,requires="destination",value_parser=clap::value_parser!(u32).range(1..=1048576))]
+    #[arg(
+        help_heading = "Save tables",
+        long,
+        default_value_t = Selection::default().rows as u32,
+        requires = "destination",
+        value_parser = clap::value_parser!(u32).range(1..=1048576),
+    )]
     batch_rows: u32,
 }
 

@@ -1,7 +1,7 @@
 //! Compiler commands share loading, progress and diagnostics.
 use super::{Command, Result, Workspace, load};
 use crate::{
-    presentation::{Count, Monitor, Phase},
+    presentation::{Monitor, Phase},
     report::Renderer,
     run::{self, Report},
 };
@@ -15,7 +15,6 @@ pub(super) fn execute(
     renderer: &Renderer,
 ) -> Result<Vec<Issue>> {
     let (kind, file, name) = match &command {
-        Command::Check { files, .. } => ("check", &files[0], None),
         Command::Run { selection, .. } => ("run", &selection.input.file, Some(&selection.model)),
         Command::Inspect { selection, .. } => ("inspect", &selection.input.file, Some(&selection.model)),
         Command::Eval { input, name, .. } => ("eval", &input.file, Some(name)),
@@ -28,7 +27,7 @@ pub(super) fn execute(
 
     progress.start(out, kind, name.map_or(&path, String::as_str))?;
 
-    let result = progress.run(out, |progress, mut out| {
+    progress.run(out, |progress, mut out| {
         progress.phase(&mut out, Phase::Compiling, &path)?;
 
         enum Task<'a> {
@@ -37,40 +36,6 @@ pub(super) fn execute(
         }
 
         let (input, name, task) = match &command {
-            Command::Check { files, presentation } => {
-                let total = files.len();
-
-                super::load_with_progress(w, files, |i, file| {
-                    if i > 0 && presentation.verbose > 0 {
-                        progress.phase(&mut out, Phase::Compiling, &file.to_string_lossy())?;
-                    }
-
-                    Ok(())
-                })?;
-
-                progress.phase(&mut out, Phase::Checking, &path)?;
-
-                let mut completed = 0;
-
-                let reports = super::diagnostics(w, |id| {
-                    if !w.is_embedded(id) {
-                        completed += 1;
-                        progress.update(&mut out, Count::Files { completed, total })?;
-
-                        if presentation.verbose > 0 && completed < total {
-                            progress.phase(&mut out, Phase::Checking, &files[completed].to_string_lossy())?;
-                        }
-                    }
-
-                    Ok(())
-                })?;
-
-                let report = Report::new(w, presentation, renderer);
-
-                report.checked(&mut out, total, reports.len())?;
-
-                return Ok(reports);
-            }
             Command::Eval { input, name, evidence, .. } => (input, name, Task::Eval(*evidence)),
             Command::Run { selection, bindings, evidence, .. } => (
                 &selection.input,
@@ -129,17 +94,5 @@ pub(super) fn execute(
                 run::model(model, target, request, report, progress, &mut out)
             }
         }
-    });
-
-    if kind == "check" && settings.dataset.destination.is_some() {
-        match &result {
-            Ok(rows) => crate::dataset::check::save(&settings.dataset, w, rows.iter(), "completed")?,
-            Err(super::Problem::Reports(rows)) => {
-                crate::dataset::check::save(&settings.dataset, w, rows.iter(), "failed")?
-            }
-            _ => {}
-        }
-    }
-
-    result
+    })
 }

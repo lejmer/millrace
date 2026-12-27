@@ -3,6 +3,7 @@ mod command;
 mod dataset;
 mod driver;
 mod input;
+mod navigation;
 mod presentation;
 mod report;
 mod run;

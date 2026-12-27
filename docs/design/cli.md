@@ -2,7 +2,53 @@
 
 UX1.1–UX1.3 establish the conventions with `millrace study FILE NAME`.
 UX1.4 applies them to `check`, `run`, `eval` and `inspect`. UX1.5 adds
-`simulate`.
+`simulate`. UX1.6 covers research and comparisons. UX1.7 connects the commands.
+
+## Help and navigation
+
+Run `millrace --help` for the first check, inspection and model run.
+Use `millrace help COMMAND` or `millrace COMMAND --help` for worked examples
+and `millrace COMMAND -h` for the shorter option list. The examples assume
+the repository root and a `millrace` executable on PATH. The command grammar
+and Clap usage errors are in English. `--locale` selects the language for
+reports, progress and compiler diagnostic notes.
+
+`check FILE [OTHER_FILES...]` suggests one example per available action
+in the first file. Add `-v` to see additional names. Suggestions preserve
+the remaining files as `--lib` arguments. The CLI reads cached top-level
+syntax for studies, models, mechanisms, constants and zero-argument
+routines, skipping generic declarations. This finds candidates without
+evaluating them. It cannot guarantee that every candidate will run.
+For scenarios and actors, consult `help simulate` for the clock and manifest.
+When a path cannot be quoted safely, the CLI offers command help instead.
+
+A mistyped target can show up to five alternatives from that file. Missing
+bindings can point to `inspect` for the model's interface. Human navigation
+text stays out of JSON reports, JSON Lines events and structured diagnostics.
+Use `-q` to hide suggestions in a successful report.
+
+### Source and package workflows
+
+```sh
+millrace fmt examples/research/credit.mr
+millrace emit docs/language/examples/rebalancing.mr LotSizeEffect -o selected.mr
+millrace check selected.mr
+millrace package examples/research/credit.mr credit.pkg
+millrace verify credit.pkg
+```
+
+`fmt` prints reindented source and leaves the input alone. `emit` prints
+standalone source unless `-o FILE` is set. Both file-producing commands
+require a new destination. `package` writes only to the specified file.
+After a successful file write, human progress suggests how to check the file.
+Progress on these commands goes to stderr, including when forced with
+`--progress always`. Use `--diagnostic-format json` for structured stderr.
+The private `host` command reserves its pipes for the client protocol.
+
+`verify` checks the package and runs compiler diagnostics on the packaged
+modules, including any bundled library modules. It does not authenticate
+the publisher. Package paths identify modules inside the archive.
+Use `--format json`, `--format jsonl` or `-o DIR` as with `check`.
 
 ## Compiler commands
 
@@ -297,6 +343,7 @@ For example, the following is one result frame from a study recording
 
 - `check` gives the file count in metadata, one `module` item per supplied
   source with its path and declaration counts, then file and warning counts.
+- `verify` uses the same item and summary shape for packaged modules.
 - `run`, `eval` and `inspect` identify the entry module, requested name and
   declaration source in metadata. Source locations carry the path, a
   one-based line and a half-open range of UTF-8 bytes.

@@ -1,0 +1,107 @@
+//! Help examples run from a source checkout. Integration tests exercise
+//! the examples through the real CLI so command and flag changes stay visible.
+pub const START: &str = "Start with a source file
+  millrace check examples/research/credit.mr
+  millrace inspect examples/research/credit.mr Credit
+  millrace run examples/research/credit.mr Credit funds=5 reserve=1
+
+Use -h for a quick reference or --help for examples.
+Try 'millrace help study' to run a declared experiment.";
+
+pub const CHECK: &str = "Examples
+  millrace check examples/research/credit.mr
+  millrace check docs/language/examples/rebalancing.mr -v
+
+Pass all source files together, entry file first. Use -v to list targets.
+Try 'millrace help inspect' to see a model's inputs and outputs.";
+
+pub const INSPECT: &str = "Examples
+  millrace inspect examples/research/credit.mr Credit
+  millrace inspect examples/research/credit.mr Credit --out lend -v
+
+Inspect shows the interface and execution plan without running the model.
+Try 'millrace help run' to supply values.";
+
+pub const RUN: &str = "Examples
+  millrace run examples/research/credit.mr Credit funds=5 reserve=1
+  millrace run examples/research/credit.mr Credit funds=5 reserve=1 --out lend
+
+Use storage units, fractions or JSON arrays. Complex values use [real,imag].
+Quote arrays when your shell treats brackets or spaces specially.
+Use --out NAME to select a result and -o DIR to save analytical tables.
+Try 'millrace help inspect' to find the binding names.";
+
+pub const EVAL: &str = "Examples
+  millrace eval docs/language/examples/algebra.mr variance
+  millrace eval docs/language/examples/algebra.mr estimate --evidence
+
+For a model that takes named inputs, try 'millrace help run'.";
+
+pub const STUDY: &str = "Examples
+  millrace study docs/language/examples/rebalancing.mr LotSizeEffect
+  millrace study docs/language/examples/rebalancing.mr LargerLotsReduceDemand --explain
+
+Pass a declared experiment, query or hypothesis. Find names with 'check -v'.
+Use --save and --resume only with a minimal support search.
+Try 'millrace help emit' to extract a study into editable source.";
+
+pub const SIMULATE: &str = "Examples
+  millrace simulate examples/dynamics/sectors.mr --through 86399
+  millrace simulate examples/dynamics/sectors.mr --through 604799 -o week
+
+The adjacent JSON file supplies the clock. In this example one tick is
+one second and the first day starts at zero. The final tick is included.
+Use -v for retained activity or -o DIR for detailed tables (Parquet by default).
+Try 'millrace help compare' to change a policy on the same random draws.";
+
+pub const RESEARCH: &str = "Examples
+  millrace research examples/research/credit.mr --assumptions
+  millrace research examples/research/credit.mr
+
+The adjacent JSON file supplies the model, search domain and evidence.
+Model verification and held-out predictions answer separate questions.
+Use --format json for the replay document or -o DIR for tables.";
+
+pub const COMPARE: &str = "Study revisions
+  millrace emit docs/language/examples/rebalancing.mr LotSizeEffect -o revision.mr
+  millrace compare docs/language/examples/rebalancing.mr revision.mr LotSizeEffect
+
+Paired simulation
+  millrace compare examples/dynamics/sectors.mr --against examples/dynamics/tight.json --explain
+
+Use two standalone files and a study name for a revision comparison.
+For a policy comparison use one source file and a policy JSON file.
+The default is one pair over one complete period. Use --replicates for more.
+Try 'millrace help simulate' to inspect a single path.";
+
+pub const FMT: &str = "Example
+  millrace fmt examples/research/credit.mr
+
+Only source goes to stdout. The input file stays unchanged.
+Use 'millrace check' to validate the program.";
+
+pub const EMIT: &str = "Examples
+  millrace emit docs/language/examples/rebalancing.mr LotSizeEffect
+  millrace emit docs/language/examples/rebalancing.mr LotSizeEffect -o selected.mr
+
+Without -o, only source goes to stdout. With -o, choose a new file.
+Try 'millrace check selected.mr' to check the extracted study.";
+
+pub const PACKAGE: &str = "Example
+  millrace package examples/research/credit.mr credit.pkg
+
+Include dependencies with --lib. Choose a new destination file.
+Run 'millrace verify credit.pkg' to check the packaged modules.";
+
+pub const VERIFY: &str = "Example
+  millrace verify credit.pkg
+
+First run 'millrace package examples/research/credit.mr credit.pkg'.
+Verification checks package integrity and source diagnostics.
+It does not establish who built the package.";
+
+pub const HOST: &str = "For clients
+  Start this command from a client with private stdin and stdout pipes.
+  Keep the initial grant secret. Do not copy the response into a log.
+
+For interactive use, try 'millrace help study' or 'millrace help simulate'.";
