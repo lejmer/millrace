@@ -22,6 +22,8 @@ fn run(source: &str, job: &Value) -> Value {
 
     serde_json::from_str(&execute(&[
         "research",
+        "--format",
+        "json",
         file.to_str().unwrap(),
         "--manifest",
         manifest.to_str().unwrap(),
@@ -42,6 +44,8 @@ fn generation_and_replay_bind_source_catalogue_proxy_and_vintage() {
 
     let args = [
         "research",
+        "--format",
+        "json",
         file.to_str().unwrap(),
         "--manifest",
         manifest.to_str().unwrap(),
@@ -51,6 +55,8 @@ fn generation_and_replay_bind_source_catalogue_proxy_and_vintage() {
 
     let list: Value = serde_json::from_str(&execute(&[
         "research",
+        "--format",
+        "json",
         file.to_str().unwrap(),
         "--manifest",
         manifest.to_str().unwrap(),

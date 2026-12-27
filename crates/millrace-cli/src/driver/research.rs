@@ -1,8 +1,17 @@
 use super::{Command, Problem, Result, Workspace, backend, entry, load, paths, publish};
-use millrace_frontend::research::Job;
+use crate::{
+    presentation::{
+        Monitor, Phase,
+        findings::{Report, clean},
+    },
+    report::Renderer,
+};
+use millrace_frontend::research::{Job, Stage};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::io::{self, Write};
+
+mod human;
 
 #[derive(Serialize)]
 struct Evidence {
@@ -20,48 +29,79 @@ fn executable_digest() -> io::Result<String> {
     Ok(format!("{:x}", digest.finalize()))
 }
 
-pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write) -> Result<()> {
-    let Command::Research { dataset, input, manifest, emit, assumptions } = cmd else {
+pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, renderer: &Renderer) -> Result<()> {
+    let Command::Research { presentation, input, manifest, emit, assumptions } = cmd else {
         unreachable!()
     };
 
     let manifest = manifest.unwrap_or_else(|| input.file.with_extension("json"));
+    let file = clean(&input.file.to_string_lossy());
+    let dataset = &presentation.dataset;
+    let ui = Report::new(&presentation, renderer);
+    let mut monitor = Monitor::new(&presentation, renderer.locale, renderer.color, renderer.format);
 
-    load(w, paths(input))?;
+    monitor.start(out, "research", &file)?;
 
-    let bytes = std::fs::read(&manifest).map_err(Problem::file(&manifest))?;
-    let job: Job = serde_json::from_slice(&bytes).map_err(|e| Problem::file(&manifest)(e.into()))?;
-    let site = w.parse(0, &|| false).unwrap().unwrap().tree.roots().next().unwrap().span();
+    monitor.run(out, |progress, mut out| {
+        progress.phase(&mut out, Phase::Compiling, &file)?;
+        load(w, paths(input))?;
 
-    if let Some(query) = assumptions {
-        let context = job.context;
-        let catalog = w.research_catalogue(&entry(w), job, site)?;
-        let rows: Vec<_> = catalog.search(context, &query).collect();
+        let bytes = std::fs::read(&manifest).map_err(Problem::file(&manifest))?;
+        let job: Job = serde_json::from_slice(&bytes).map_err(|e| Problem::file(&manifest)(e.into()))?;
+        let site = w.parse(0, &|| false).unwrap().unwrap().tree.roots().next().unwrap().span();
+        let name = clean(&job.model);
 
-        if dataset.destination.is_some() {
-            crate::dataset::research::catalogue(&dataset, w, &bytes, &query, &rows)?;
+        progress.phase(&mut out, Phase::Checking, &name)?;
+
+        if let Some(query) = assumptions {
+            let context = job.context;
+            let catalog = w.research_catalogue(&entry(w), job, site)?;
+            let rows: Vec<_> = catalog.search(context, &query).collect();
+
+            if let Some(path) = &dataset.destination {
+                progress.phase(&mut out, Phase::Saving, &clean(&path.to_string_lossy()))?;
+                crate::dataset::research::catalogue(dataset, w, &bytes, &query, &rows)?;
+            }
+
+            return Ok(ui.render(&mut out, &rows, |mut out| human::catalogue(&mut out, &ui, &name, &rows))?);
         }
 
-        serde_json::to_writer(&mut *out, &rows).map_err(io::Error::other)?;
-        writeln!(out)?;
+        let mut output = Ok(());
 
-        return Ok(());
-    }
+        let report = w.research_with_progress(&entry(w), job, &backend(), site, |stage| {
+            let phase = match stage {
+                Stage::Resolve => Phase::Binding,
+                Stage::Evaluate => Phase::Evaluating,
+                Stage::Discover => Phase::Searching,
+                Stage::Verify => Phase::Checking,
+                Stage::Validate => Phase::Testing,
+            };
 
-    let report = w.research(&entry(w), job, &backend(), site)?;
+            if output.is_ok() {
+                output = progress.phase(&mut out, phase, &name);
+            }
+        })?;
 
-    let executable_sha256 = executable_digest()?;
+        output?;
 
-    if dataset.destination.is_some() {
-        crate::dataset::research::save(&dataset, w, &bytes, &executable_sha256, &report)?;
-    }
+        let executable_sha256 = executable_digest()?;
 
-    if let (Some(path), Some(source)) = (emit, report.source.as_ref()) {
-        publish(&path, |f| f.write_all(source.as_bytes())).map_err(Problem::file(&path))?;
-    }
+        if let Some(path) = &dataset.destination {
+            progress.phase(&mut out, Phase::Saving, &clean(&path.to_string_lossy()))?;
+            crate::dataset::research::save(dataset, w, &bytes, &executable_sha256, &report)?;
+        }
 
-    serde_json::to_writer(&mut *out, &Evidence { report, executable_sha256 }).map_err(io::Error::other)?;
-    writeln!(out)?;
+        if let (Some(path), Some(source)) = (&emit, report.source.as_ref()) {
+            progress.phase(&mut out, Phase::Saving, &clean(&path.to_string_lossy()))?;
+            publish(path, |f| f.write_all(source.as_bytes())).map_err(Problem::file(path))?;
+        }
 
-    Ok(())
+        let evidence = Evidence { report, executable_sha256 };
+
+        ui.render(&mut out, &evidence, |mut out| {
+            human::write(&mut out, &ui, &evidence.report, emit.as_deref())
+        })?;
+
+        Ok(())
+    })
 }

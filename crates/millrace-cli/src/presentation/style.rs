@@ -38,6 +38,16 @@ impl Palette {
         Painted(self.0.then_some("\x1b[1;35m"), text)
     }
 
+    pub fn verdict(self, passed: Option<bool>, text: impl Display) -> impl Display {
+        let code = match passed {
+            Some(true) => "\x1b[1;32m",
+            Some(false) => "\x1b[1;31m",
+            None => "\x1b[1;33m",
+        };
+
+        Painted(self.0.then_some(code), text)
+    }
+
     pub fn caution(self, text: impl Display) -> impl Display {
         Painted(self.0.then_some("\x1b[1;33m"), text)
     }

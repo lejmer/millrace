@@ -12,6 +12,7 @@ pub use millrace_protocol::workflow::{Count, Phase, VERSION};
 use millrace_protocol::workflow::{Event, Frame};
 
 pub mod data;
+pub mod findings;
 pub mod layout;
 pub mod machine;
 pub mod quantity;

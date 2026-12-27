@@ -434,3 +434,12 @@ addresses pair innovations, even when subsequent actions diverge.
 | UX1.6e | First decision difference and supported propagation evidence |
 | UX1.6f | Substitution tolerances and execution costs |
 | UX1.6g | Matched examples, failure cases and architecture review |
+
+### Reading a discovery
+
+Run `millrace research examples/research/credit.mr`. Reproduction on a finite
+domain and predictive improvement on held-out data answer different questions.
+Show the training majority, percentage-point gain, exclusions, sampling design,
+family and first missed prediction. A rejected vintage cannot support a score.
+Use `-v` for the candidate preview and provenance, `--assumptions` for the
+catalogue and `--format json` for the original replayable result.

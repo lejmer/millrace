@@ -47,6 +47,15 @@ pub struct Proxy {
     pub observer: u64,
 }
 
+#[derive(Clone, Copy)]
+pub enum Stage {
+    Resolve,
+    Evaluate,
+    Discover,
+    Verify,
+    Validate,
+}
+
 #[derive(Debug, Serialize)]
 pub enum Status {
     Incomplete,
@@ -332,12 +341,17 @@ impl Workspace {
         Ok(registry.with_reads(reads))
     }
 
-    pub fn research(
+    pub fn research(&self, module: &str, job: Job, backend: &dyn Backend, site: SourceSpan) -> Result<Report, Issue> {
+        self.research_with_progress(module, job, backend, site, |_| {})
+    }
+
+    pub fn research_with_progress(
         &self,
         module: &str,
         mut job: Job,
         backend: &dyn Backend,
         site: SourceSpan,
+        mut progress: impl FnMut(Stage),
     ) -> Result<Report, Issue> {
         let index = self.index(&|| false).unwrap();
         let bad = || Issue::new(site, E::InvalidCall);
@@ -366,8 +380,16 @@ impl Workspace {
 
         bincode::serialize_into(&mut hash, &job).map_err(|_| bad())?;
 
+        progress(Stage::Resolve);
+
         let registry = catalogue(self, m, &mut job, site)?;
+
+        progress(Stage::Evaluate);
+
         let values = points(m, &job, &registry, site, backend)?;
+
+        progress(Stage::Discover);
+
         let mut search = Discovery::new(values.points, job.domain.len() * 2 + job.hints.len()).map_err(|_| bad())?;
 
         for &hint in job.hints.iter().take(job.budget) {
@@ -452,6 +474,7 @@ impl Workspace {
 
         let rule = chosen.mechanism;
 
+        progress(Stage::Verify);
         report.selected = Some(rule);
         report.source = Some(generate::checked(self, module, &job, &report.assumptions, rule, backend, site)?);
         report.status = Status::SimulationOnly;
@@ -459,6 +482,7 @@ impl Workspace {
         if let (Some(proxy), Some(data)) = (&job.proxy, &job.dataset)
             && proxy.observer == job.context.observer
         {
+            progress(Stage::Validate);
             report.vintage = Some(data.vintage.clone());
 
             if proxy.population != data.population
