@@ -3,7 +3,10 @@
 mod directory;
 mod encode;
 mod explain;
+mod series;
 mod view;
+
+pub(super) use series::Query;
 
 use crate::{Reply, fail};
 use millrace::{
@@ -221,7 +224,7 @@ impl Table<'_> {
         self.machines.site = None;
 
         let mut available = budget;
-        let error = state.apply(&action, &mut self.machines, &|| false, &mut available)?;
+        let error = state.apply(&action, &mut self.machines, &|| false, &mut available, None)?;
 
         let previous = state.last.replace(self.history.len());
 
@@ -285,6 +288,7 @@ impl Live<'_> {
         kernels: &mut impl Kernels,
         cancelled: &dyn Fn() -> bool,
         available: &mut usize,
+        mut page: Option<&mut series::Page<'_>>,
     ) -> Reply<Option<Failure>> {
         let (horizon, quantum, unit) = match action {
             Action::Pause => {
@@ -342,20 +346,33 @@ impl Live<'_> {
 
             let boundary = self.intervention.as_ref().map_or(stop, |p| stop.min(p.after));
 
-            let progress = match self.run.step_with_cost(boundary, kernels, |_, growth| {
-                *available = available.checked_sub(growth).ok_or(Fault::Exhausted)?;
+            let progress = match self.run.step_with_capture(
+                boundary,
+                kernels,
+                |_, growth| {
+                    *available = available.checked_sub(growth).ok_or(Fault::Exhausted)?;
 
-                Ok(())
-            }) {
+                    Ok(())
+                },
+                page.as_deref_mut().map(|p| &mut p.batch),
+            ) {
                 Ok(p) => p,
                 Err(f) => return Ok(Some(f)),
             };
+
+            if let Some(p) = page.as_deref_mut() {
+                p.observe(&self.run, progress)?;
+            }
 
             if self.intervention.as_ref().is_some_and(|p| p.after == boundary) && self.run.complete_through(boundary) {
                 let edit = self.intervention.as_ref().unwrap();
 
                 if let Err(f) = self.run.edit(self.run.sequence(), &edit.changes) {
                     return Ok(Some(f.into()));
+                }
+
+                if let Some(p) = page.as_deref_mut() {
+                    p.stream.observe_edit(&self.run).map_err(|_| fail("series"))?;
                 }
 
                 self.intervention = None;

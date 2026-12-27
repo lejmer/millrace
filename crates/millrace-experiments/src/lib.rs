@@ -14,3 +14,5 @@ pub mod network;
 pub mod interventions;
 
 pub mod empirical;
+
+pub mod series;

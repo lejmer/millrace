@@ -11,6 +11,7 @@ macro_rules! catalog {
             let market=&plan.market;
             [$(Table::$tag,)+].into_iter().zip(schemas()).filter_map(|(tag,s)|{
                 let active=match tag {
+                    Table::Series=>false,
                     Table::Changes|Table::States|Table::FinalState=>!plan.state.is_empty(),
                     Table::Processes|Table::Flows=>!plan.processes.is_empty(),
                     Table::Mandates|Table::Institutions=>!market.institutions.mandates.is_empty(),
@@ -40,6 +41,13 @@ macro_rules! fact {
 }
 
 catalog! {
+    Series => table!("series", "Committed period observations", [request_id, period, ordinal], ["units"],
+        request_id: U64, period: U64, ordinal: U64, name: Utf8, arm: Utf8, start_tick: U64, close_tick: U64,
+        actor_id: U64 true, member_key: U64 true, frequency: U64 true,
+        delivery_id: U64 true, occurrence_id: U64 true, revision: U64 true, occurred_tick: U64 true,
+        visible_tick: U64 true, visible_batch: U64 true, precedence: U64 true,
+        kind: Utf8, integer: I64 true, denominator: I64 true,
+        real: F64 true, boolean: Bool true, unit_id: U64 true, asset_id: U64 true);
     Actors => table!("actors", "Owner identities and optional population keys", [actor_id], [],
         actor_id: U64, identity: U64, name: Utf8, member_key: U64 true);
     Units => table!("units", "Storage units and decimal scales", [unit_id], [], unit_id: U64, name: Utf8,

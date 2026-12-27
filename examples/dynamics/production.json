@@ -28,6 +28,20 @@
       "inputs": {"wallet": {"Literal": {"Account": 2}}, "family": {"Literal": {"Account": 1}}}
     }
   ],
+  "series": {
+    "period": 86400,
+    "arm": "bakery",
+    "requests": [
+      {"name": "bakery.cash", "source": {"Balance": 0}, "audience": {"Actor": 0}},
+      {"name": "family.cash", "source": {"Balance": 1}, "audience": {"Actor": 1}},
+      {"name": "treasury.cash", "source": {"Balance": 2}},
+      {"name": "tax", "source": {"Received": 2}, "audience": "Research"},
+      {"name": "outstanding", "source": {"Principal": 0}},
+      {"name": "inventory", "source": {"Supply": 0}},
+      {"name": "sold", "source": {"Sales": 0}, "audience": "Research"},
+      {"name": "cash", "source": {"Distribution": {"first": 0, "count": 4}}}
+    ]
+  },
   "scenario": {
     "revision": 1,
     "ticks_per_second": 1,

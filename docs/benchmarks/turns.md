@@ -38,7 +38,7 @@ All paths agreed. In the last row the first wage gives the family 3 SEK,
 so the request for 4 SEK is refused. Each run resumed after a wage
 with the return turn pending and produced byte-identical JSON to its
 uninterrupted execution. Compare checkpoints only within the same plan.
-Daily balances are reconstructed externally until M10.5e.
+The [series controls](series.md) now compare daily exports with an independent ledger.
 
 ## Release observations
 

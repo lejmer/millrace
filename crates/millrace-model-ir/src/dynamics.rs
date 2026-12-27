@@ -134,6 +134,7 @@ pub enum ProposalIr {
 
 #[derive(Default)]
 pub struct HandlerIr {
+    pub site: Option<SourceSpan>,
     pub minute: Option<u16>,
     pub clock: Option<TriggerIr>,
     pub entries: Vec<HandlerDemandIr>,

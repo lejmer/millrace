@@ -206,3 +206,7 @@ ui-undrawn = Outnyttjat
 ui-active = Aktivt
 ui-closed = Avslutat
 ui-written-off = Avskrivet
+ui-series = Periodserier
+ui-periods = Hela perioder
+ui-partial-ticks = Ej täckta tick
+ui-absent-reading = Saknas

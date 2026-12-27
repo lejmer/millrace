@@ -24,3 +24,5 @@ pub mod market;
 pub mod network;
 
 pub mod interventions;
+
+pub mod series;

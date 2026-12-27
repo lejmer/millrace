@@ -206,3 +206,7 @@ ui-undrawn = Undrawn
 ui-active = Active
 ui-closed = Closed
 ui-written-off = Written off
+ui-series = Period series
+ui-periods = Complete periods
+ui-partial-ticks = Uncovered ticks
+ui-absent-reading = Missing

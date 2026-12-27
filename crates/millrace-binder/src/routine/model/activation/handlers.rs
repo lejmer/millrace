@@ -147,7 +147,11 @@ impl Binding {
                 matches!(d.kind(), K::Schedule | K::Periodic | K::Occurrence) || explicit && d.kind() == K::Trigger
             }))
         {
-            let mut h = HandlerIr::default();
+            let mut h = HandlerIr {
+                site: Some(block.significant_span()),
+                ..Default::default()
+            };
+
             let mut visible = common.clone();
 
             if matches!(block.kind(), K::Occurrence | K::Schedule | K::Periodic) {

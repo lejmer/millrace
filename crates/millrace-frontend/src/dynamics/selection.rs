@@ -70,6 +70,7 @@ pub enum Field {
 
 #[derive(Default)]
 pub(super) struct Projection {
+    pub experiment: Option<super::periods::Experiment>,
     pub clocks: super::clocks::Settings,
     pub families: millrace_model_ir::economy::FamiliesIr,
     pub columns: Map<String, Vec<Value>>,

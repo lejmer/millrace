@@ -1,0 +1,15 @@
+{
+  "experiment": "Workday",
+  "scenario": {
+    "revision": 1,
+    "start": 0,
+    "ticks_per_second": 1,
+    "batch_limit": 16,
+    "work_limit": 2000000,
+    "realisation": { "seed": 7, "replicate": 0, "group": 0 },
+    "actors": [],
+    "routes": [],
+    "retention": {"Required": {"trace": false, "archive": []}}
+  },
+  "economy": {"scenario": "Shifts"}
+}

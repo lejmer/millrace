@@ -167,6 +167,8 @@ impl Serialize for Processes<'_> {
 
 #[derive(Serialize)]
 struct Summary<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    series: Option<&'a super::Periods<'a>>,
     tick: u64,
     last_batch: Option<Time>,
     paused: bool,
@@ -238,6 +240,7 @@ pub(super) fn write(out: &mut impl Write, report: &Report<'_>, lines: bool) -> i
     stream.finish(
         out,
         Summary {
+            series: report.series.as_ref(),
             tick: run.tick(),
             last_batch: run.last_batch(),
             paused: report.paused,

@@ -44,7 +44,9 @@ a missing delivery into a symbolic unknown.
 
 ## R2. Forms and cardinalities
 
-The table gives all permitted study items in addition to the background.
+For an experiment containing `record p every duration;`, apply the
+[specialised periodic rules](models.md#m12-periodic-recording) instead.
+The table gives all other permitted study items in addition to the background.
 An omitted item is forbidden. Order never changes scope. Reject a repeated
 request of the same kind for the same resolved subject.
 
