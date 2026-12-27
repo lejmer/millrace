@@ -140,6 +140,30 @@ rules regardless of origin. The economic commit publishes all effects once.
    stale-entry reclamation and restore order before adding this path.
    Keep the same interface for continuous guard detection.
 
+For occurrence clocks the roster is fixed. With C cursors, the
+[deadline index](../../crates/millrace-runtime/src/dynamics/clocks/deadlines.rs)
+stores twice the next power of two of C in u64 cells, including the
+unused root offset. A disabled cursor has an infinite sentinel. The
+root gives the next tick in O(1). A change costs at most O(log C)
+and stops at an unchanged minimum. Traverse matching subtrees left
+first to recover stable ties without removing any cursor until commit.
+A full burst visits O(C) nodes. Restoring cursors rebuilds the index.
+Only cursor values enter the checkpoint.
+
+The [state write set](../../crates/millrace-runtime/src/dynamics/writes.rs)
+uses a u32 reverse index up to the largest touched slot and a reusable
+dense row log up to the maximum simultaneous writes. A row is live
+only if it exists and points back to the requested slot. This permits
+constant-time reset and lookup after growth, immediate duplicate
+detection, and traversal proportional to the current writes. Both
+capacities are bounded by the selected state layout.
+
+[Payload packing](../../crates/millrace-symbols/src/payload.rs) checks
+asset and currency identities and integer ranges before using compact
+layouts. A wider field falls back to the ordinary typed sequence. Keep
+the same wire order and the 32-byte payload and 96-byte delivery ceilings.
+See the [matched measurements](../benchmarks/sustained.md#after-review).
+
 Reserve for outstanding work and simultaneous delivery separately. An
 immutable declaration does not justify a full mutable message in every
 run. A static bitmap costs space in H even at zero activity. Measure it

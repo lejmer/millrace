@@ -84,6 +84,7 @@ pub(super) struct Projection {
     pub clocks: super::clocks::Settings,
     pub families: millrace_model_ir::economy::FamiliesIr,
     pub columns: Map<String, Vec<Value>>,
+    pub sampled_arguments: BTreeSet<String>,
     pub account_paths: Vec<String>,
     pub routes: Map<String, u32>,
     pub sends: Map<String, Vec<(u32, u64)>>,
@@ -370,6 +371,7 @@ impl Projection {
                                 job.bindings.len(),
                                 port.name.clone(),
                                 *slot,
+                                arg,
                                 boundary_kind(&port.ty, &job.units)
                                     .map_err(|_| Issue::new(*origin, E::TypeMismatch))?,
                                 *origin,
@@ -405,8 +407,13 @@ impl Projection {
                         let name = format!("{path}.{}", port.name);
 
                         if let Some(value) = parameters.remove(&name) {
-                            if result.columns.contains_key(&name)
-                                || matches!(value, Value::Account(_))
+                            if result.sampled_arguments.contains(&name) {
+                                let origin = role.arguments.get(&port.name).map_or(role.site, |(_, site)| *site);
+
+                                return Err(Issue::source(origin, E::SampledParameter, name).with_related(port.site));
+                            }
+
+                            if matches!(value, Value::Account(_))
                                 || value.kind(&[]) != boundary_kind(&port.ty, &job.units).ok()
                             {
                                 return Err(Issue::new(port.site, E::TypeMismatch));
@@ -632,13 +639,11 @@ impl Projection {
         }
 
         if let Some(services) = selection.services {
-            result.names = services
-                .install(s, &job.units, &slots, &result.routes, &commands)
-                .map_err(|f| Issue::new(site, E::Dynamics(f, false)))?;
+            result.names = services.install(s, &job.units, &slots, &result.routes, &commands, site)?;
         }
 
-        for (i, port, account, kind, origin) in reads {
-            let read = millrace_type_checker::economy::service_read(s, account, kind, job.bindings[i].actor)
+        for (i, port, account, operation, kind, origin) in reads {
+            let read = millrace_type_checker::economy::service_read(s, account, operation, kind, job.bindings[i].actor)
                 .map_err(|f| Issue::new(origin, E::Dynamics(f, false)))?;
 
             job.bindings[i].inputs.insert(port, read);

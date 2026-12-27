@@ -24,6 +24,7 @@ pub use network::{Migration, Revision, StockFlow, Visits};
 mod queue;
 mod trace;
 mod view;
+mod writes;
 
 pub use trace::Trace;
 

@@ -1,10 +1,10 @@
+use super::writes::Writes;
 use millrace_accounting::dynamics::Transaction;
 use millrace_diagnostics::dynamics::Fault;
 use millrace_execution_ir::dynamics::DynamicPlan;
 use millrace_expression_ir::dynamics::ReadIr;
 use millrace_stochastic::{Address, sample};
 use millrace_symbols::dynamics::{Delivery, Value};
-use std::collections::HashMap;
 
 use super::Snapshot;
 
@@ -15,7 +15,7 @@ pub(super) struct View<'a> {
     pub due: &'a [Delivery],
     pub visible: &'a [usize],
     pub services: Option<&'a millrace_accounting::institutions::Changes>,
-    pub post: Option<(&'a Transaction, &'a HashMap<u32, Value>)>,
+    pub post: Option<(&'a Transaction, &'a Writes)>,
 }
 
 impl View<'_> {
@@ -166,7 +166,7 @@ impl View<'_> {
                 ReadIr::Field(i) => e.fields.get(i as usize).ok_or(Fault::Missing)?,
                 ReadIr::State(i) => self
                     .post
-                    .and_then(|(_, writes)| writes.get(&i).copied())
+                    .and_then(|(_, writes)| writes.get(i))
                     .unwrap_or(self.data.state[i as usize]),
                 ReadIr::Balance(i) => Value::Money {
                     unit: self.plan.accounts[i as usize].unit,

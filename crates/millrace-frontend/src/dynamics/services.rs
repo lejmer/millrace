@@ -80,6 +80,7 @@ struct Command {
 
 #[derive(Serialize, Deserialize)]
 enum Operation {
+    Handler,
     Borrow(String),
     RepayAvailable(String),
     Refinance(String),
@@ -100,15 +101,92 @@ fn index(n: usize) -> Result<u32, Fault> {
     u32::try_from(n).map_err(|_| Fault::Exhausted)
 }
 
+struct Installed {
+    names: Names,
+    shops: Map<String, u32>,
+    members: Map<u32, u32>,
+}
+
+impl Installed {
+    fn endpoint(
+        &self,
+        operation: Operation,
+        rank: u32,
+        accounts: &Map<String, u32>,
+    ) -> Result<Option<Endpoint>, Fault> {
+        let member = |name: &str| self.members.get(&lookup(accounts, name)?).copied().ok_or(Fault::Missing);
+
+        use Operation::*;
+
+        let endpoint = match operation {
+            Handler if rank == 0 => return Ok(None),
+            Handler => return Err(Fault::Type),
+            Borrow(n) => Endpoint::Borrow(lookup(&self.names.desks, &n)?),
+            RepayAvailable(n) => Endpoint::RepayAvailable(lookup(&self.names.desks, &n)?),
+            Refinance(n) => Endpoint::Refinance(lookup(&self.names.desks, &n)?),
+            Default(n) => Endpoint::Default(lookup(&self.names.desks, &n)?),
+            Recover(n) => Endpoint::Recover(lookup(&self.names.desks, &n)?),
+            WriteOff(n) => Endpoint::WriteOff(lookup(&self.names.desks, &n)?),
+            Hire(n) => Endpoint::Hire(lookup(&self.shops, &n)?),
+            Purchase(n) => Endpoint::Purchase(lookup(&self.shops, &n)?),
+            ReplacePair(n) => Endpoint::ReplacePair(member(&n)?),
+            Ioc(n) => Endpoint::Ioc(member(&n)?),
+        };
+
+        Ok(Some(endpoint))
+    }
+}
+
 impl Services {
+    /// A named deployment accounts for every command, including those
+    /// deliberately handled entirely by source code.
     pub(super) fn install(
+        mut self,
+        s: &mut ScenarioIr,
+        units: &[String],
+        accounts: &Map<String, u32>,
+        routes: &Map<String, u32>,
+        links: &Map<String, (u32, SourceSpan)>,
+        site: SourceSpan,
+    ) -> Result<Names, super::Issue> {
+        use super::{E, Issue};
+
+        let mut commands = std::mem::take(&mut self.commands);
+
+        let installed = self
+            .tables(s, units, accounts, routes)
+            .map_err(|f| Issue::new(site, E::Dynamics(f, false)))?;
+
+        for (name, &(route, origin)) in links {
+            let Command { operation, rank } = commands
+                .remove(name)
+                .ok_or_else(|| Issue::source(origin, E::MissingConsumer, name))?;
+
+            let endpoint = installed
+                .endpoint(operation, rank, accounts)
+                .map_err(|f| Issue::new(origin, E::Dynamics(f, false)))?;
+
+            if let Some(endpoint) = endpoint {
+                s.routes[route as usize]
+                    .actions
+                    .push(EffectIr::Market(MarketOpIr::Invoke { endpoint, rank }).into());
+            }
+        }
+
+        if let Some((name, _)) = commands.first_key_value() {
+            return Err(Issue::source(site, E::Unknown, name));
+        }
+
+        Ok(installed.names)
+    }
+
+    fn tables(
         self,
         s: &mut ScenarioIr,
         units: &[String],
         accounts: &Map<String, u32>,
         routes: &Map<String, u32>,
-        commands: &Map<String, (u32, SourceSpan)>,
-    ) -> Result<Names, Fault> {
+    ) -> Result<Installed, Fault> {
         let account = |name: &str| lookup(accounts, name);
         let unit = |name: &str| units.iter().position(|u| u == name).ok_or(Fault::Missing).and_then(index);
         let m = &mut s.market;
@@ -268,31 +346,11 @@ impl Services {
             });
         }
 
-        for (link, command) in self.commands {
-            let &(route, _) = commands.get(&link).ok_or(Fault::Missing)?;
-            let member = |name: &str| members.get(&account(name)?).copied().ok_or(Fault::Missing);
-
-            use Operation::*;
-
-            let endpoint = match command.operation {
-                Borrow(n) => Endpoint::Borrow(lookup(&desks, &n)?),
-                RepayAvailable(n) => Endpoint::RepayAvailable(lookup(&desks, &n)?),
-                Refinance(n) => Endpoint::Refinance(lookup(&desks, &n)?),
-                Default(n) => Endpoint::Default(lookup(&desks, &n)?),
-                Recover(n) => Endpoint::Recover(lookup(&desks, &n)?),
-                WriteOff(n) => Endpoint::WriteOff(lookup(&desks, &n)?),
-                Hire(n) => Endpoint::Hire(lookup(&shops, &n)?),
-                Purchase(n) => Endpoint::Purchase(lookup(&shops, &n)?),
-                ReplacePair(n) => Endpoint::ReplacePair(member(&n)?),
-                Ioc(n) => Endpoint::Ioc(member(&n)?),
-            };
-
-            s.routes[route as usize]
-                .actions
-                .push(EffectIr::Market(MarketOpIr::Invoke { endpoint, rank: command.rank }).into());
-        }
-
-        Ok(Names { books, positions, desks })
+        Ok(Installed {
+            names: Names { books, positions, desks },
+            shops,
+            members,
+        })
     }
 }
 

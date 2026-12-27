@@ -197,6 +197,10 @@ Require an observable falsifier and a declared holdout before making an
 empirical claim. Specify aggregation, tolerances and intervention response
 before comparing a detailed subsystem with an approximation.
 
+**M10.5f–g resolution.** The [paired experiments](../benchmarks/sustained.md)
+reject the fixed basket for both contrasts. The [architecture review](m105.md)
+records replay, reconciliation and closure of the implementation findings.
+
 ## Architecture and coverage
 
 | Contract | Evidence retained | Remaining acceptance test |

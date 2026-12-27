@@ -12,7 +12,7 @@ pub(super) struct Batch {
     dispatch: super::network::Dispatch,
     pub(super) ledger: Transaction,
     pub(super) market: millrace_markets::Trial,
-    pub(super) writes: HashMap<u32, Value>,
+    pub(super) writes: super::writes::Writes,
     changes: HashMap<u32, (f64, bool)>,
     cancelled: HashSet<u64>,
     visible: Vec<usize>,
@@ -255,9 +255,7 @@ impl Batch {
 
                         let slot = plan.families.as_ref().map_or(*slot, |f| f.states.slot(*slot, r.lane));
 
-                        if self.writes.insert(slot, v).is_some() {
-                            return Err(Fault::Conflict);
-                        }
+                        self.writes.insert(slot, v)?;
 
                         Outcome::Write(slot, v)
                     }
@@ -560,7 +558,7 @@ impl Batch {
         self.ledger.commit(&mut data.cash, &mut data.posted, &mut data.resources);
         self.market.commit(&mut data.market, due[0].at, plan.trace);
 
-        for (&slot, &v) in &self.writes {
+        for (slot, v) in self.writes.iter() {
             data.state[slot as usize] = v
         }
 

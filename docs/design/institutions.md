@@ -38,10 +38,10 @@ crate stages service changes. Markets stage admission, matching and
 notices. The runtime supplies randomness and publishes the whole batch
 after ledger reconciliation, postconditions, host veto and archive admission.
 
-The source binding currently uses numeric deployment routes. The draft
-generic provider imports and installation in named population roles
-remain integration work for M10.5f. No grammar production is needed for
-these command events.
+Select [named providers](economies/selection.md) for connected owners
+and trading populations. Numeric deployment routes remain available.
+The generic imports in the early drafts are illustrative. Both supported
+paths use the same event grammar and endpoint checks.
 
 ## Request contract
 

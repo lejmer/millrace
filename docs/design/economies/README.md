@@ -93,7 +93,7 @@ and diagnostic locations through every transformation.
 | M10.5c ✓ | [Bounded live state and durable evidence](../trade-archive.md). | Rerun the [settled trade probe](../../benchmarks/circulation.md). Force an interrupted archive write and recover without a lost obligation. |
 | M10.5d ✓ | [Typed institutional services](../institutions.md), repeated contracting, atomic replacement, participant entry and exit. | Verify both [one-day and one-fill controls](library.md). Include insolvency, loss of a mandate and live replacement with an outstanding order. |
 | M10.5e ✓ | [Series, interval flows, distributions and scoped evidence](../series.md). | Compare incremental results with full replay. Verify a missing period, mid-period entry, an observation delay and a denied researcher view. |
-| M10.5f–g | Both integrated workloads, interventions, substitutions, research claims, costs and independent architecture review. | Run a ten-year economy and a full trading day at the target population. Vary density and horizon separately. Compare the first affected decision, accounting, path evidence and distributional conclusions. Close findings before UX1.6. |
+| M10.5f–g ✓ | Both integrated workloads, interventions, substitutions, research claims, costs and independent architecture review. | Run a ten-year economy and a full trading day at the target population. Vary density and horizon separately. Compare the first affected decision, accounting, path evidence and distributional conclusions. Close findings before UX1.6. |
 
 A 100,000-client declaration is a target workload. No performance number
 is implied. Exercise the market with tiny populations first. Independent

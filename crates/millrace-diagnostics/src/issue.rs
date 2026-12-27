@@ -44,6 +44,8 @@ pub enum IssueKind {
     Solver,
     InvalidUnitPower,
     LiteralScale,
+    SampledParameter,
+    MissingConsumer,
     Dynamics(crate::dynamics::Fault, bool),
     Existing(DiagnosticCode),
 }
@@ -71,6 +73,8 @@ impl IssueKind {
             Self::Solver => "MR-B013",
             Self::InvalidUnitPower => "MR-B014",
             Self::LiteralScale => "MR-B015",
+            Self::SampledParameter => "MR-B016",
+            Self::MissingConsumer => "MR-B017",
             Self::Dynamics(_, true) => "MR-D002",
             Self::Dynamics(_, false) => "MR-D001",
             Self::Existing(c) => c.id(),

@@ -182,6 +182,7 @@ pub fn topology(
 pub fn service_read(
     s: &millrace_model_ir::dynamics::ScenarioIr,
     account: u32,
+    operation: &Argument<Value>,
     kind: Kind,
     owner: u32,
 ) -> Result<millrace_expression_ir::dynamics::ReadIr, Fault> {
@@ -206,15 +207,15 @@ pub fn service_read(
         u32::try_from(id).map_err(|_| Fault::Exhausted)
     };
 
-    match kind {
-        Kind::Shares(asset) => {
+    match (operation, kind) {
+        (Argument::Inventory(_), Kind::Shares(asset)) => {
             let mut ids = m.positions.iter().enumerate().filter_map(|(i, p)| {
                 (p.account == account && m.instruments.get(p.instrument as usize)?.asset == asset).then_some(i)
             });
 
             Ok(ReadIr::Inventory(unique(&mut ids)?))
         }
-        Kind::Money(unit) if a.unit == unit => {
+        (Argument::Principal(_), Kind::Money(unit)) if a.unit == unit => {
             let mut ids = services.desks.iter().enumerate().filter_map(|(i, d)| {
                 (d.lender == account || services.mandates.get(d.borrower as usize)?.account == account).then_some(i)
             });
@@ -244,9 +245,19 @@ pub fn substitute(
 
     if inputs(original) != inputs(other)
         || original.endpoints.len() != other.endpoints.len()
-        || original.outputs.keys().ne(other.outputs.keys())
+        || original.outputs.len() != other.outputs.len()
     {
         return Err(Fault::Incompatible);
+    }
+
+    for (name, &entry) in &original.outputs {
+        let &replacement = other.outputs.get(name).ok_or(Fault::Incompatible)?;
+        let published = original.computation.routines.entries.get(entry).ok_or(Fault::Missing)?;
+        let candidate = other.computation.routines.entries.get(replacement).ok_or(Fault::Missing)?;
+
+        if published.result != candidate.result {
+            return Err(Fault::Incompatible);
+        }
     }
 
     for (name, a) in &original.endpoints {

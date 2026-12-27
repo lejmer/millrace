@@ -1,13 +1,14 @@
-//! Transactional occurrence scheduler. Only live predictions occupy the index.
+//! Transactional occurrence scheduler. Each cursor owns a fixed prediction slot.
 //! Retrying a failed batch never consumes a mark or advances a cursor.
 mod cursor;
+mod deadlines;
 
 use super::{view::View, *};
 pub(super) use cursor::Cursor;
+use deadlines::Deadlines;
 use millrace_backend::dynamics::Ports;
 use millrace_execution_ir::clocks::{Schedule, Template};
 use millrace_symbols::clocks::{Clock, Source};
-use std::collections::BTreeSet;
 
 /// Pure transformation of a unit exponential innovation into a positive
 /// integrated waiting time. Implementations must pin their replay version.
@@ -108,7 +109,7 @@ impl Context<'_> {
 pub(super) struct Book<'a> {
     layout: &'a Schedule,
     laws: Vec<Option<&'a dyn RenewalLaw>>,
-    deadlines: BTreeSet<(u64, usize)>,
+    deadlines: Deadlines,
     initial: Vec<Cursor>,
     staged: Vec<(usize, Cursor)>,
     dirty: Vec<usize>,
@@ -132,7 +133,7 @@ impl<'a> Book<'a> {
         let mut book = Self {
             layout,
             laws: Vec::with_capacity(layout.templates.len()),
-            deadlines: Default::default(),
+            deadlines: Deadlines::new(layout.count).ok_or(Fault::Exhausted)?,
             initial: vec![],
             staged: vec![],
             dirty: vec![],
@@ -168,9 +169,7 @@ impl<'a> Book<'a> {
                     return Err(Fault::Checkpoint);
                 }
 
-                if let Some(tick) = c.next {
-                    book.deadlines.insert((tick, i));
-                }
+                book.deadlines.update(i, c.next);
             }
         }
 
@@ -212,9 +211,7 @@ impl<'a> Book<'a> {
 
             cursor.initialise(&ctx, ctx.rate(kernels, None, &mut self.results)?)?;
 
-            if let Some(tick) = cursor.next {
-                self.deadlines.insert((tick, i));
-            }
+            self.deadlines.update(i, cursor.next);
 
             self.initial.push(cursor);
         }
@@ -223,7 +220,7 @@ impl<'a> Book<'a> {
     }
 
     pub fn next(&self) -> Option<Time> {
-        self.deadlines.first().map(|&(tick, _)| Time::new(tick, 0))
+        self.deadlines.next().map(|tick| Time::new(tick, 0))
     }
 
     fn row(&self, data: &Snapshot, i: usize) -> Cursor {
@@ -246,7 +243,9 @@ impl<'a> Book<'a> {
         let mut next = data.next;
 
         if at.batch == 0 {
-            for &(_, i) in self.deadlines.range((at.tick, 0)..=(at.tick, usize::MAX)) {
+            self.deadlines.due(at.tick, &mut self.dirty);
+
+            for &i in &self.dirty {
                 let ctx = self.context(plan, data, i);
                 let mut cursor = self.row(data, i);
                 let first = cursor.ordinal;
@@ -294,7 +293,7 @@ impl<'a> Book<'a> {
 
         let families = plan.families.as_ref();
 
-        for &slot in batch.writes.keys() {
+        for (slot, _) in batch.writes.iter() {
             let (s, lane) = families.map_or((slot, 0), |f| f.states.locate(slot));
 
             self.invalidate(self.layout.states.get(&s), lane);
@@ -351,15 +350,9 @@ impl<'a> Book<'a> {
         self.publish_initial(data);
 
         for (i, cursor) in self.staged.drain(..) {
-            if let Some(tick) = data.clocks[i].next {
-                self.deadlines.remove(&(tick, i));
-            }
-
             data.clocks[i] = cursor;
 
-            if let Some(tick) = cursor.next {
-                self.deadlines.insert((tick, i));
-            }
+            self.deadlines.update(i, cursor.next);
         }
     }
 }

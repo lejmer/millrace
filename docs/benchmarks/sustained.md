@@ -149,3 +149,40 @@ byte image took 26.4 ms to save and 22.8 ms to restore. Teardown took
 4.36 ms. With zero retail intensity the rest of the day still took
 512 ms including three population-wide pace changes. Audit burst scratch
 and allocation traffic before drawing conclusions about sparse costs.
+
+## After review
+
+One more Windows x64 release sample with the same driver, horizons,
+observation grid and trade archive. The preceding section records the
+pre-fix control. Allocation calls below exclude reallocations, which
+are reported separately. Both include scratch warm-up.
+
+| Phase | Allocation calls before → after | Reallocations before → after | Post-fix ms | Post-fix net bytes |
+| --- | ---: | ---: | ---: | ---: |
+| 1 year | 10,286 → 141 | 31 → 32 | 14.8 | 28,156 |
+| 10 years | 101,796 → 141 | 31 → 32 | 149.8 | 28,156 |
+| 100 years | 1,015,772 → 141 | 33 → 34 | 1460.9 | 29,308 |
+| Market open | 13,358 → 33 | 88 → 104 | 323.7 | 76,297,268 |
+| Rest of day | 54,499 → 44 | 12 → 12 | 660.0 | 10,884 |
+
+The one-, ten- and hundred-year images remain 1,006, 1,020 and 1,056
+bytes. Restore took 0.61, 0.48 and 0.58 ms. Ten years allocated 28,592
+bytes during advance. The number of allocation calls also stayed at 44
+after opening across all seven market arms, even at zero participation.
+Wide or mixed-unit messages still use the general sequence layout.
+
+For the full market the fixed index reserves 2,097,152 bytes for
+131,072 leaves and their tree, even when all retail rates are zero.
+The state write log and clock storage are reused. The net VM, run,
+opening and subsequent advance allocations together rose from
+94,048,970 to 96,814,850 bytes (+2.94%). The retained cost depends on
+live layout and the largest batch. It is separate from the plan,
+external archive and serialised checkpoint.
+
+Cold/reused compilation took 189/193 ms. VM preparation took 17 µs
+and run preparation 8.59 ms. The same 6,033,570 byte checkpoint took
+15.85 ms to save and 21.11 ms to restore. Teardown took 3.14 ms.
+The measurement supports an allocation reduction. Elapsed times move
+in both directions, including a slower ten-year sample, and do not
+establish an overall speedup. See the [review](../reviews/m105.md#closure)
+for the matched evidence checks.

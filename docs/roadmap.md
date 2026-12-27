@@ -4,10 +4,9 @@
 [Language design](design/syntax.md) · [Framework axioms](design/axioms.md) ·
 [Performance](design/performance.md)
 
-**Next work — [M10.5f](design/economies/README.md#implementation-sequence).**
-M1–M10 have exit demonstrations. UX1.5 exposed
-an [integration gap](reviews/sustained.md). Complete sustained economic
-simulation before continuing with UX1.6.
+**Next work — [UX1.6, research and comparisons](#ux1-toolchain-experience-and-output).**
+M1–M10.5 have exit demonstrations. The [sustained simulation review](reviews/m105.md)
+records the independent checks and the six fixes.
 [Edition 1](language/README.md) defines the language target. Use the
 [milestone register](implementation.md#milestones) and reviews for the
 implemented scope, reproduction commands and outstanding limits.
@@ -259,7 +258,7 @@ distributional evidence separate from exact replay.
 | M10.5d | [Institutional services and lifetimes](design/institutions.md) shipped with [turnover measurements](benchmarks/lifetimes.md), production, exchange, public flows and debt service. | Reconcile every commit and independently close daily stocks and flows by unit. Exercise scarcity, default, recovery, new lending and exit while an obligation is pending. Vary turnover separately from live population. |
 | M10.5e | [Committed series](design/series.md), distributions and interval aggregates shipped in the CLI and host with scoped contract and revision evidence. See [measurements](benchmarks/series.md). | Reproduce period results from full records. Test missing and revised observations, unchanged numerical boundaries, bounded consumers, replay and denied access. Export a period series without materialising a complete trace. |
 | M10.5f | [Both written economies, interventions and a replaceable household](benchmarks/sustained.md) shipped. | Run deterministic controls and paired stochastic replications. Trace credit tightening and settlement delay separately through actors and aggregates. Compare a detailed and approximate sector under both interventions. Publish uncertainty, no-effect cases, a counterexample and limits of inference. |
-| M10.5g | [Architecture review](reviews/m105.md) complete. Close six findings before UX1.6. | Repeat the exit from source and a mid-obligation checkpoint. Reconcile accounts, reproduce the first divergence, verify scoped replay and close all findings under AR01–AR09, A01–A14 and P01–P09. |
+| M10.5g | [Architecture review](reviews/m105.md) complete. All six findings closed. | Repeat the exit from source and a mid-obligation checkpoint. Reconcile accounts, reproduce the first divergence, verify scoped replay and close all findings under AR01–AR09, A01–A14 and P01–P09. |
 
 **Cost and correctness gates apply from the first step.** Compare 1, 10
 and 100 years of the fixed-size control, a ten-year production run and
