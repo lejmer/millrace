@@ -17,8 +17,8 @@ python clients/python/studio.py
 
 For a direct CLI comparison use
 `millrace compare left.mr right.mr LotSizeEffect --export report.json`.
-Both files must be standalone entry modules. Omit `--export` to read the
-comparison on stdout. The Rust CLI protects existing export files.
+Both files must be standalone entry modules. Omit `--export` for the terminal report or use
+`--format json` for the comparison document on stdout. The Rust CLI protects existing export files.
 The [Rust client](../../crates/millrace-protocol/src/host/client.rs) accepts
 a buffered response reader and a command writer. Call `Client::connect`
 once then `call` with typed commands. The CLI uses the same encoder against

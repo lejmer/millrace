@@ -228,8 +228,10 @@ model. A conflicting generated name or replay failure blocks publication.
 `--emit` requires a fresh destination. `Incomplete`, `NoMatch` and
 `SimulationOnly` distinguish unfinished search, no eligible rule and
 absence of an observable test. The fingerprint covers the typed job and
-the ordered source IDs and texts. The CLI also streams its executable
-through SHA-256 once per research run and reports `executable_sha256`.
+the ordered source IDs and texts. Machine reports and datasets stream the executable
+through SHA-256 once per research run and record `executable_sha256`.
+Request `--format json` for the replay document. Human-only summaries
+skip the executable read.
 Retain that binary or its reproducible build recipe. The digest identifies
 the artifact and gives no guarantee of equivalent platform behaviour.
 

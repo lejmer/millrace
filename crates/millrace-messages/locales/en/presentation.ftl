@@ -323,3 +323,10 @@ ui-elapsed = Elapsed (ms)
 ui-measured-only = Limits apply to measured means · no population or speed guarantee
 ui-no-tolerance = No tolerance specified · descriptive comparison only
 ui-restricted = Only declared metrics assessed · use -v for all errors
+
+ui-candidate-preview = First 20 candidates · full ranking in JSON
+ui-subset-only = Showing the first 12 metrics · use -v for all
+ui-period-boundary = Choose the last tick of a complete period
+ui-tolerance-help = Expected a metric, a nonnegative baseline limit and an absolute response limit
+ui-no-proof = No proof requested
+ui-unavailable = Unavailable

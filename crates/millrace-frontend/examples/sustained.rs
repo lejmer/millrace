@@ -143,7 +143,9 @@ fn paired() {
 }
 
 fn main() {
-    if std::env::var_os("SUSTAINED_COSTS").is_some() {
+    if std::env::var_os("COMPARISON_COSTS").is_some() {
+        costs::comparisons();
+    } else if std::env::var_os("SUSTAINED_COSTS").is_some() {
         costs::run();
     } else {
         paired();

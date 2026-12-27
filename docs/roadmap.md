@@ -4,7 +4,7 @@
 [Language design](design/syntax.md) · [Framework axioms](design/axioms.md) ·
 [Performance](design/performance.md)
 
-**Next work — [UX1.6, research and comparisons](#ux1-toolchain-experience-and-output).**
+**Next work — [UX1.7, command help and navigation](#ux1-toolchain-experience-and-output).**
 M1–M10.5 have exit demonstrations. The [sustained simulation review](reviews/m105.md)
 records the independent checks and the six fixes.
 [Edition 1](language/README.md) defines the language target. Use the
@@ -287,7 +287,7 @@ interfaces of other commands until their respective reviews.
 | UX1.3 | Apply it to `study` and pause for evaluation. | Exercise an intervention, refutation, derivation and resumed support search. Check narrow terminals, scripts, large domains and incomplete results. |
 | UX1.4 | Apply the reviewed conventions to `check`, `run`, `eval` and `inspect`. | Relate an error or numerical result to source, units and solve evidence. |
 | UX1.5 | Explain simulation activity, time and identity. | Distinguish generated deliveries from inputs, follow a fill to settlement and verify checkpoint replay. |
-| UX1.6 | Present research and comparisons after M10.5. | On the sustained economy, distinguish the intervention, first changed decision and aggregate response. Identify assumptions and limits of a statistical claim. |
+| UX1.6 | [Research and comparison reports complete](reviews/ux16.md). | On the sustained economy, distinguish the intervention, first changed decision and aggregate response. Identify assumptions and limits of a statistical claim. |
 | UX1.7 | Review remaining commands, help and navigation. | Preserve source, package and private protocol streams. Find the next action without decoding Rust debug values. |
 | UX1.8 | Align editor and CLI workflows. | Follow a question from authoring to execution, explanation and comparison in both clients with the same authority and evidence. |
 | UX1.9 | Repeat first-use and expert tasks, iterate and review the architecture. | Record confusion, time to answers and mistakes on funding, market and economy cases. Check accessibility, localisation, versioned scripts, permissions, replay and bounded rendering under slow consumers. |

@@ -26,9 +26,11 @@ pub(super) fn prepare<'a>(
     limits: &[String],
     site: SourceSpan,
 ) -> Result<Assessment<'a>> {
-    let invalid = || diagnostic(site, Fault::Incompatible.into(), false);
+    let invalid = || millrace_diagnostics::Issue::tolerance(site);
 
-    let (role, model) = spec.split_once('=').ok_or_else(invalid)?;
+    let (role, model) = spec
+        .split_once('=')
+        .ok_or_else(|| diagnostic(site, Fault::Incompatible.into(), false))?;
 
     let mut tolerances = BTreeMap::new();
     let parse = |s: &str| s.parse::<f64>().map_err(|_| invalid());
@@ -46,7 +48,7 @@ pub(super) fn prepare<'a>(
 
         let tolerance = Tolerance { baseline, response: parse(effect)? };
 
-        if tolerances.insert(name.to_owned(), tolerance).is_some() {
+        if !tolerance.valid() || tolerances.insert(name.to_owned(), tolerance).is_some() {
             return Err(invalid().into());
         }
     }
@@ -75,7 +77,12 @@ pub(super) fn write(out: &mut impl Write, ui: &Report, a: &Audit) -> io::Result<
 
     let restricted = a.checks.iter().any(|c| c.tolerance.is_some());
 
-    for check in &a.checks {
+    for (i, check) in a.checks.iter().enumerate() {
+        if !restricted && i == 12 && ui.options.verbose == 0 {
+            ui.layout.hint(out, 2, ui.label(L::SubsetOnly))?;
+            break;
+        }
+
         if restricted && check.tolerance.is_none() && ui.options.verbose == 0 {
             continue;
         }

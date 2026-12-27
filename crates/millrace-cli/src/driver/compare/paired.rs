@@ -145,8 +145,13 @@ pub(super) fn write(out: &mut impl Write, ui: &Report, r: &Comparison) -> io::Re
             (L::Group, r.realisation.group.to_string()),
             (
                 L::Replicate,
-                format!("{} … {}", r.realisation.replicate, r.realisation.replicate + (r.pairs - 1)),
+                if r.pairs == 1 {
+                    r.realisation.replicate.to_string()
+                } else {
+                    format!("{} … {}", r.realisation.replicate, r.realisation.replicate + (r.pairs - 1))
+                },
             ),
+            (L::Clock, r.ticks_per_second.to_string()),
             (L::Through, r.through.to_string()),
             (L::Periods, r.periods.to_string()),
             (L::Pairs, r.pairs.to_string()),

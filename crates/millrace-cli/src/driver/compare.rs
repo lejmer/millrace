@@ -70,6 +70,10 @@ pub(super) fn execute(w: &mut super::Workspace, cmd: Command, out: &mut impl Wri
     monitor.run(out, |progress, mut out| {
         let (mut host, grant) = Host::open(None, 64 << 20, 256)?;
 
+        if presentation.format == OutputFormat::Human {
+            host.set_study_locale(ui.locale);
+        }
+
         let owner = Client::from_grant(grant)?;
         let mut ask = |cmd: &Request| owner.invoke(cmd, |frame| Ok(host.request(frame)));
         let mut hashes = Vec::new();

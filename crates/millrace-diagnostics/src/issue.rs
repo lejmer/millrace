@@ -97,6 +97,11 @@ pub enum IssueDetail {
     #[default]
     None,
     Source(Arc<str>),
+    Period {
+        start: u64,
+        period: u64,
+    },
+    Tolerance,
     Token(&'static str),
     Compile(Arc<CompileError>),
     Rank {
@@ -148,6 +153,20 @@ impl Issue {
         Self {
             detail: IssueDetail::Rank { rows, columns, rank },
             ..Self::new(span, IssueKind::RankLoss)
+        }
+    }
+
+    pub fn period(span: SourceSpan, start: u64, period: u64) -> Self {
+        Self {
+            detail: IssueDetail::Period { start, period },
+            ..Self::new(span, IssueKind::Dynamics(crate::dynamics::Fault::InvalidTime, false))
+        }
+    }
+
+    pub fn tolerance(span: SourceSpan) -> Self {
+        Self {
+            detail: IssueDetail::Tolerance,
+            ..Self::new(span, IssueKind::Dynamics(crate::dynamics::Fault::Incompatible, false))
         }
     }
 

@@ -54,7 +54,7 @@ impl Revision {
         Ok(ResultSet { revision, name, steps, bound, report })
     }
 
-    pub fn study_page(&self, results: &ResultSet, offset: usize) -> Value {
+    pub fn study_page(&self, results: &ResultSet, offset: usize, locale: Option<millrace_messages::Locale>) -> Value {
         let w = &self.workspace;
         let ResultSet { name, bound, report, .. } = results;
         let m = bound.model();
@@ -117,7 +117,7 @@ impl Revision {
             Finding::Frontier(_) => "partial",
         };
 
-        let diagnostics: Vec<_> = report.diagnostics.iter().map(|d| diagnostic(w, d)).collect();
+        let diagnostics = locale.map(|l| localized(self, results, l));
 
         let mut result = json!({
             "name": name, "offset": offset, "site": location(w,bound.study.site), "finding": finding,
@@ -157,6 +157,14 @@ impl Revision {
     }
 }
 
+fn localized(r: &Revision, set: &ResultSet, locale: millrace_messages::Locale) -> Vec<Value> {
+    set.report
+        .diagnostics
+        .iter()
+        .map(|d| crate::model::localized_diagnostic(&r.workspace, d, locale))
+        .collect()
+}
+
 /// Compare scientific results independently of file names and source positions.
 /// Keep each typed report once. Only materialise the current pair of pages.
 pub fn compare(
@@ -165,6 +173,7 @@ pub fn compare(
     right: &Revision,
     b: &ResultSet,
     token: &dyn millrace_base::Cancellation,
+    locale: millrace_messages::Locale,
 ) -> Reply {
     let mut offset = 0;
     let mut first = Value::Null;
@@ -176,8 +185,8 @@ pub fn compare(
             return Err(fail("cancelled"));
         }
 
-        let x = left.study_page(a, offset);
-        let y = right.study_page(b, offset);
+        let x = left.study_page(a, offset, None);
+        let y = right.study_page(b, offset, None);
 
         equal_evidence &= x["evidence"] == y["evidence"];
 
@@ -233,7 +242,8 @@ pub fn compare(
                 "left_excluded":x["excluded"],"right_excluded":y["excluded"],
                 "left_context":before,"right_context":after,
                 "left": x["finding"], "right": y["finding"], "first": first,
-                "left_diagnostics": x["diagnostics"], "right_diagnostics": y["diagnostics"],
+                "left_diagnostics": localized(left,a,locale), "right_diagnostics": localized(right,b,locale),
+                "has_evidence":!x["evidence"].is_null()||!y["evidence"].is_null(),
                 "same_evidence": equal_evidence, "same_exclusions": x["excluded"]==y["excluded"]
             }));
         }
