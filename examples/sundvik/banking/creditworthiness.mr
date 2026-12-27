@@ -1,0 +1,14 @@
+module banking.creditworthiness;
+
+using std.finance;
+using contracts;
+
+// The borrower may request a new advance only with a clean line.
+// The bank checks the actual facility ceiling and funds on delivery.
+export model DrawEligibility
+{
+    in debt: Money<SEK>;
+
+    out eligible: bool = debt == 0;
+    out outstanding: bool = debt > 0;
+}

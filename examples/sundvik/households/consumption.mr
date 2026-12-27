@@ -1,9 +1,17 @@
-module behaviour.consumption;
+module households.consumption;
 
 using std.finance;
 using contracts;
+using households.savings;
 
-// This choice is independent of payment authority and the shop's identity.
+export model BasketPreference
+{
+    in cash: Money<SEK>;
+
+    out extraProbability: real = if cash >= 20000 then 0.65 else 0.25;
+}
+
+// A basket has a target cost even when rent leaves no cash to spend.
 export model Consumption
 {
     in cash: Money<SEK>;
@@ -12,11 +20,19 @@ export model Consumption
 
     param essential: Money<SEK> = 8500;
     param discretionary: Money<SEK> = 3000;
+    param reserve: Money<SEK> = 0;
+
+    model savings: Savings(
+        cash = cash,
+        overdue = overdue,
+        reserve = reserve,
+    );
 
     def desired = if extra then essential + discretionary else essential;
-    def spare: Money<SEK> = if overdue then 0 else cash;
 
-    out spending: Money<SEK> = if spare < desired then spare else desired;
+    out spending: Money<SEK> =
+        if savings.spendable < desired then savings.spendable else desired;
+
     out shortfall: Money<SEK> = desired - spending;
 }
 
@@ -29,30 +45,17 @@ export model PrecautionaryConsumption
 
     param essential: Money<SEK> = 8500;
     param discretionary: Money<SEK> = 3000;
-
-    def reserve: Money<SEK> = 8000;
+    param reserve: Money<SEK> = 8000;
 
     model basket: Consumption(
-        cash = if cash > reserve then cash - reserve else 0,
+        cash = cash,
         overdue = overdue,
         extra = extra,
         essential = essential,
         discretionary = discretionary,
+        reserve = reserve,
     );
 
     out spending: Money<SEK> = basket.spending;
     out shortfall: Money<SEK> = basket.shortfall;
-}
-
-// Check both basket choices at the reserve boundary without simulating a year.
-hyp RentComesFirst
-{
-    model household: PrecautionaryConsumption;
-
-    domain household.cash in { 0, 4000, 8000 };
-    domain household.extra in { false, true };
-    bind household.overdue = false;
-
-    expect household.spending == 0;
-    find counterexample;
 }

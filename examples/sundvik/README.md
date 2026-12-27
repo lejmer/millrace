@@ -12,14 +12,14 @@ and its consequences under stated assumptions.
 ## Run it
 
 Build once from the repository root. The CLI follows local imports.
-The first command after the build checks the whole project. The next
-two run a year and compare two policies on the same random draws.
+Check the economy on its own, run the annual experiment, then compare
+two policies on the same random draws.
 
 ```sh
 cargo build --release --locked -p millrace-cli
 target/release/millrace check examples/sundvik/sundvik.mr
-target/release/millrace simulate examples/sundvik/sundvik.mr
-target/release/millrace compare examples/sundvik/sundvik.mr PayrollBridge
+target/release/millrace simulate examples/sundvik/experiments.mr
+target/release/millrace compare examples/sundvik/experiments.mr PayrollBridge
 ```
 
 Add `-o target/sundvik-year` to export the default Parquet tables.
@@ -28,8 +28,8 @@ shorter run, January ends at tick `2678399999999`. Choose a fresh
 destination for each dataset.
 
 ```sh
-target/release/millrace simulate examples/sundvik/sundvik.mr --experiment PayrollBridge --through 2678399999999 -o target/january
-target/release/millrace compare examples/sundvik/sundvik.mr PayrollBridge --replicates 8 --first-replicate 10
+target/release/millrace simulate examples/sundvik/experiments.mr --experiment PayrollBridge --through 2678399999999 -o target/january
+target/release/millrace compare examples/sundvik/experiments.mr PayrollBridge --replicates 8 --first-replicate 10
 ```
 
 Use `--seed` and `--replicate` to select another year of shocks. To
@@ -40,11 +40,18 @@ original inclusive `--through` tick.
 
 ## How to read the project
 
-Start at `scenario Sundvik` in [sundvik.mr](sundvik.mr). The scenario
-connects people, firms and institutions. In the same file, `expt Annual`
-selects the calendar, permissions, service agreements, schedules and
-observations. Two experiments inherit those choices. `PayrollBridge` changes the
-loan ceiling. `RentBuffer` replaces one population's spending rule.
+Start at [sundvik.mr](sundvik.mr). It exports `scenario Sundvik`, the
+population, institutions and links. Checking it loads 17 modules and no
+studies. The dependencies point in one direction. You can import the
+town into a new study without importing any existing experiment.
+
+- [experiments.mr](experiments.mr) imports the town. `Annual` supplies
+  calendar, permissions, service agreements, schedules and observations.
+  `PayrollBridge` and `RentBuffer` inherit those choices and each change one.
+- [hypotheses.mr](hypotheses.mr) imports just the decision models it tests.
+  It can check a lending rule without instantiating a bank or a town.
+- [watch.mr](watch.mr) is the independent treasury forecast used by the
+  Python research example. It sees only the observed cash and facility.
 
 ```millrace
 expt PayrollBridge
@@ -59,23 +66,28 @@ The currency is SEK with two decimal places. Write the amount in kronor.
 The compiler handles the conversion to öre and rejects a fractional öre.
 See [source deployments](../../docs/language/deployments.md) for all terms.
 
-| Module | What to look for |
-| --- | --- |
-| [contracts](contracts.mr) | The units and event types that participants share |
-| [behaviour.consumption](behaviour/consumption.mr) | The household decision, a competing rule and a standalone hypothesis |
-| [behaviour.activity](behaviour/activity.mr) | How news, liquidity, risk and the session affect trading |
-| [households](households.mr) | When an individual defers rent or cuts a basket |
-| [banking](banking.mr) | Loan requests, fees, repayment and recurring bills |
-| [businesses](businesses.mr) | Payroll, manufacturing, imports, housing and municipal services |
-| [trading](trading.mr) | Investor behaviour, dealer quotes, the fund and exchange |
-| [sundvik](sundvik.mr) | The two household types, population graph and experiments |
-| [watch](watch.mr) | A separate treasury model for testing a warning on simulated observations |
+## Inside each sector
 
-The first eight modules form one program. A `using` declaration makes
-the imported module's exports visible. The warning model is a separate
-entry point. Follow a single operator from payday through rent and
-checkout, then trace North's request upstream to its bank and the
-cooperative's funding review downstream.
+[contracts.mr](contracts.mr) defines shared units and event payloads.
+A model answers a question about the current inputs. A mechanism chooses
+when to ask, draws random values, maintains state and proposes effects.
+Actors own accounts and install mechanisms in roles.
+
+| Sector and actors | Where the decisions live |
+| --- | --- |
+| [Households](households/household.mr) | [Savings](households/savings.mr) determines rent coverage and spendable cash. [Consumption](households/consumption.mr) determines basket preference, spending and unmet demand. |
+| [Businesses](businesses/firm.mr) | [Employment](businesses/employment.mr) tests whole-payroll coverage. [Production](businesses/production.mr) calls for a full lot below the stock threshold. [Pricing](businesses/pricing.mr) divides the cooperative's SEK 42m bid budget by 10,000 subscriptions. |
+| [Banks](banking/bank.mr) | [Lending](banking/lending.mr) combines the [liquidity gap](banking/liquidity.mr) with [draw eligibility](banking/creditworthiness.mr). A borrower with outstanding principal cannot request another advance. The bank service checks the ceiling and available funds. |
+| [Markets](markets/exchange.mr) | [Valuation](markets/valuation.mr) marks portfolios. [Activity](markets/activity.mr) sets the session profile, arrival intensity and probabilities. [Execution](markets/execution.mr) sizes orders, checks resources and sets quote and order limits. |
+
+Try the isolated rules before changing an experiment. These hypotheses
+search the stated finite domains for counterexamples.
+
+```sh
+target/release/millrace study examples/sundvik/hypotheses.mr NoOverproduction
+target/release/millrace study examples/sundvik/hypotheses.mr NoSecondDraw
+target/release/millrace study examples/sundvik/hypotheses.mr PositiveSpread
+```
 
 ## From one basket to a town
 
@@ -84,19 +96,19 @@ wants the extra items. The CLI accepts inputs in storage units, so
 1,500,000 öre represents SEK 15,000. Run both models in isolation.
 
 ```sh
-target/release/millrace run examples/sundvik/behaviour/consumption.mr Consumption cash=1500000 overdue=false extra=true
-target/release/millrace run examples/sundvik/behaviour/consumption.mr PrecautionaryConsumption cash=1500000 overdue=false extra=true
-target/release/millrace study examples/sundvik/behaviour/consumption.mr RentComesFirst
+target/release/millrace run examples/sundvik/households/consumption.mr Consumption cash=1500000 overdue=false extra=true
+target/release/millrace run examples/sundvik/households/consumption.mr PrecautionaryConsumption cash=1500000 overdue=false extra=true
+target/release/millrace study examples/sundvik/hypotheses.mr RentComesFirst
 ```
 
 The usual basket costs SEK 11,500. Reserving SEK 8,000 leaves SEK 7,000 to
 spend, a shortfall of SEK 4,500. The hypothesis checks six combinations
 at or below the reserve. It makes no claim about balances outside that set.
 
-Now follow `Budget.checkout` in [households.mr](households.mr). The handler
+Now follow `Budget.checkout` in [household.mr](households/household.mr). The handler
 draws the basket preference, supplies it to a local model and proposes
 the payment. The model calculates the amounts. It has no account handle.
-In [trading.mr](trading.mr), the investor instead keeps a persistent
+In [exchange.mr](markets/exchange.mr), the investor instead keeps a persistent
 `TradingActivity` instance. Its outputs depend on the current session,
 holdings, observed stress and available cash.
 
@@ -113,7 +125,7 @@ expt RentBuffer
 ```
 
 ```sh
-target/release/millrace compare examples/sundvik/sundvik.mr RentBuffer
+target/release/millrace compare examples/sundvik/experiments.mr RentBuffer
 ```
 
 Inspect `cut_operators` and `amount_retail` together. In the default
@@ -121,9 +133,9 @@ synthetic year, keeping a household reserve leads to more basket cuts
 and more borrowing by the cooperative. The first metric counts household
 checkout events, so the same person can appear in several months.
 With `--replicates 8` (seed 17, replicates 0–7), operators cut their
-baskets an average of 3,069 more times per year and the cooperative
-borrowed about SEK 138 million more per year. The paired standard
-errors were 248 checkouts and SEK 15.3 million. These figures describe
+baskets an average of 3,068 more times per year and the cooperative
+borrowed about SEK 139 million more per year. The paired standard
+errors were 244 checkouts and SEK 15.5 million. These figures describe
 variation under this synthetic model. They do not measure forecast
 accuracy for a real town.
 
@@ -172,6 +184,11 @@ cash or, with probability 0.25, SEK 8,000–26,000. Engineers draw
 SEK 1,500–14,000 or, with probability 0.45, SEK 18,000–95,000. Each
 range is discrete uniform. Engineers also own 100 shares each. Wealth
 and risk are separate draws. No household can spend another's balance.
+
+Creation draws depend on qualified actor names. The move to
+`households.household` changes the initial sample for a given seed.
+See the [replay checks](../../docs/benchmarks/sundvik.md#replaying-a-module-change)
+when comparing runs across revisions.
 
 ### One month of contracts
 

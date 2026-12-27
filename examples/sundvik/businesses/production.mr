@@ -1,0 +1,13 @@
+module businesses.production;
+
+using std.finance;
+using contracts;
+
+// A single full shift replenishes the store whenever it is below target.
+export model ProductionPlan
+{
+    in stock: Shares<Basket>;
+    param lot: Shares<Basket> = 10000;
+
+    out output: Shares<Basket> = if stock < lot then lot else 0;
+}

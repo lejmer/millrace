@@ -1,0 +1,57 @@
+module hypotheses;
+
+using households.consumption;
+using businesses.production;
+using banking.lending;
+using markets.execution;
+
+// Check both basket choices at the reserve boundary without simulating a year.
+hyp RentComesFirst
+{
+    model household: PrecautionaryConsumption;
+
+    domain household.cash in { 0, 4000, 8000 };
+    domain household.extra in { false, true };
+    bind household.overdue = false;
+
+    expect household.spending == 0;
+    find counterexample;
+}
+
+// Test stocks just below, exactly at and just above a full lot.
+hyp NoOverproduction
+{
+    model plan: ProductionPlan;
+
+    domain plan.stock in { 9999, 10000, 10001 };
+
+    given plan.stock >= 10000;
+    expect plan.output == 0;
+    find counterexample;
+}
+
+// Even a large funding gap cannot trigger another draw while principal is due.
+hyp NoSecondDraw
+{
+    model line: Lending;
+
+    domain line.cash in { 0, 26000000, 90000000 };
+    domain line.debt in { 1, 30000000 };
+    bind line.desired = 90000000;
+    bind line.fee = 120000;
+
+    expect line.request == 0;
+    find counterexample;
+}
+
+// Check inventory on both sides of neutral under both news states.
+hyp PositiveSpread
+{
+    model quotes: DealerQuotes;
+
+    domain quotes.held in { 99999, 100000, 100001 };
+    domain quotes.stress in { false, true };
+
+    expect quotes.ask > quotes.bid;
+    find counterexample;
+}

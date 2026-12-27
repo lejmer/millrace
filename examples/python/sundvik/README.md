@@ -4,8 +4,10 @@ Start with [the Millrace project](../../sundvik/README.md) to understand
 the contracts and run the simulation directly. These optional tools use
 Python 3.12+ and the repository's Rust toolchain. Run commands from the
 repository root.
-The launcher uses only the Python standard library. The default run builds
-the release CLI and exports a full year in Parquet.
+
+The launcher selects [experiments.mr](../../sundvik/experiments.mr) for
+both simulation and policy comparison. It uses only the Python standard
+library. The default run builds the release CLI and exports a full year in Parquet.
 
 ```sh
 python -B examples/python/sundvik/run.py

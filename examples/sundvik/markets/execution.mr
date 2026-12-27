@@ -1,0 +1,67 @@
+module markets.execution;
+
+using std.finance;
+using contracts;
+using markets.valuation;
+
+// Both takers cross at most eight öre past the mark. Test resources
+// at the limit because the fill price is unknown until matching.
+export model OrderTerms
+{
+    in cash: Money<SEK>;
+    in held: Shares<North>;
+    in stress: bool;
+    in buy: bool;
+    in size: Shares<North>;
+
+    param tolerance: Price<SEK, North> = 0.08;
+
+    model value: Valuation(stress = stress);
+
+    out limit: Price<SEK, North> =
+        if buy then value.mark + tolerance else value.mark - tolerance;
+
+    out feasible: bool =
+        size > 0 && (if buy then cash >= size * limit else held >= size);
+}
+
+export model RetailSize
+{
+    in block: bool;
+    in large: bool;
+
+    out quantity: Shares<North> = if block then (if large then 20 else 6) else 2;
+}
+
+export model Rebalance
+{
+    in stress: bool;
+    in held: Shares<North>;
+
+    def desired: Shares<North> = if stress then 12000 else 10000;
+
+    out buy: bool = held < desired;
+    out quantity: Shares<North> = if buy then desired - held else held - desired;
+}
+
+// In quiet markets skew the side that would add to an inventory
+// imbalance. Pending export receipts widen both sides symmetrically.
+export model DealerQuotes
+{
+    in held: Shares<North>;
+    in stress: bool;
+
+    param neutral: Shares<North> = 100000;
+
+    model value: Valuation(stress = stress);
+
+    def bidSpread: Price<SEK, North> =
+        if stress then 0.06 else if held > neutral then 0.05 else 0.02;
+
+    def askSpread: Price<SEK, North> =
+        if stress then 0.06 else if held < neutral then 0.05 else 0.02;
+
+    out bid: Price<SEK, North> = value.mark - bidSpread;
+    out ask: Price<SEK, North> = value.mark + askSpread;
+    out depth: Shares<North> = 500;
+}

@@ -1,8 +1,11 @@
-module businesses;
+module businesses.firm;
 
 using std.finance;
 using contracts;
-using banking;
+using banking.bank;
+using businesses.employment;
+using businesses.pricing;
+using businesses.production;
 
 // One authorization releases a whole payroll. The employer fixes the wage.
 // Workers supply only a destination. A missed window reopens on the 27th.
@@ -19,16 +22,18 @@ mechanism Payroll
     process deadline: Replay() independent;
     process catchup: Replay() independent;
 
+    model payroll: PayrollCoverage(cash = cash, bill = bill);
+
     on regular from deadline
     {
-        next waiting = cash < bill;
+        next waiting = !payroll.funded;
 
-        when (cash >= bill)
+        when (payroll.funded)
         {
             send releasePay = Notice(late = false);
         }
 
-        when (cash < bill)
+        when (!payroll.funded)
         {
             send delayed = Notice(late = true);
         }
@@ -38,7 +43,7 @@ mechanism Payroll
     {
         when (waiting)
         {
-            def valid = cash >= bill;
+            def valid = payroll.funded;
             check valid;
             send releasePay = Notice(late = true);
             next waiting = false;
@@ -46,7 +51,7 @@ mechanism Payroll
     }
 
     on worker: Address
-        requires(cash >= bill)
+        requires(payroll.funded)
     {
         transfer(from = wallet, to = worker.recipient, amount = wage);
     }
@@ -102,9 +107,11 @@ mechanism Production
 
     on begin from cycle
     {
-        when (stock < 10000)
+        model plan: ProductionPlan(stock = stock);
+
+        when (plan.output > 0)
         {
-            send package = Shift(generation = 1, product = 10000);
+            send package = Shift(generation = 1, product = plan.output);
         }
     }
 
@@ -128,7 +135,14 @@ mechanism Purchasing
 
     on date from procurement
     {
-        send buy = Wholesale(generation = 1, quantity = 10000, limit = 4200);
+        model bid: WholesaleBid;
+
+        send buy =
+            Wholesale(
+                generation = 1,
+                quantity = bid.quantity,
+                limit = bid.limit,
+            );
     }
 }
 

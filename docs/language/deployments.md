@@ -1,6 +1,6 @@
 # Simulation experiments
 
-[Edition 1](README.md) · [Models and time](models.md) · [Complete example](../../examples/sundvik/sundvik.mr)
+[Edition 1](README.md) · [Models and time](models.md) · [Complete example](../../examples/sundvik/experiments.mr)
 
 ## D1. Selection and binding
 
@@ -15,10 +15,17 @@ Neither form accepts other members or contracts. These forms are distinct
 from [periodic experiments](models.md#m12-periodic-recording) and
 [port interventions](studies.md).
 
-The following excerpt shows how the experiment in Sundvik is assembled.
+The [Sundvik scenario](../../examples/sundvik/sundvik.mr) exports the actor
+graph. Its experiments import the graph and select a calendar and services.
 The complete example also binds the accounts, clocks and command links.
 
 ```millrace
+module experiments;
+
+using std.finance;
+using contracts;
+using sundvik;
+
 expt Annual
 {
     using Sundvik;

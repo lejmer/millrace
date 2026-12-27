@@ -1,0 +1,249 @@
+module experiments;
+
+using std.finance;
+using contracts;
+using sundvik;
+using households.consumption;
+
+// The bank and the shop are subject to the same payment calendar.
+// All cash amounts, including the limits below, are expressed in SEK.
+expt Annual
+{
+    using Sundvik;
+
+    bind calendar =
+        Calendar(
+            year = 2025,
+            currency = SEK,
+            hz = 1_000_000,
+            period = Hours(24),
+            seed = 17,
+            closed = [
+                Holiday(month = 1, day = 1),
+                Holiday(month = 4, day = 18),
+                Holiday(month = 4, day = 21),
+                Holiday(month = 5, day = 1),
+                Holiday(month = 6, day = 20),
+                Holiday(month = 12, day = 24),
+                Holiday(month = 12, day = 25),
+                Holiday(month = 12, day = 26),
+                Holiday(month = 12, day = 31),
+            ],
+        );
+
+    // A grant authorizes the actor's opening balance or bounds the opening balance of each member.
+    bind operators.cash = Grant(serial = 1, maximum = 26_000);
+    bind engineers.cash = Grant(serial = 2, maximum = 95_000);
+    bind clerks.cash = Grant(serial = 3, maximum = 26_000);
+    bind caretakers.cash = Grant(serial = 4, maximum = 26_000);
+    bind nurses.cash = Grant(serial = 5, maximum = 26_000);
+    bind retirees.cash = Grant(serial = 6, maximum = 26_000);
+    bind north.cash = Grant(serial = 7, opening = 12_000_000);
+    bind coop.cash = Grant(serial = 8, opening = 76_000_000);
+    bind homes.cash = Grant(serial = 9, opening = 80_000_000);
+    bind town.cash = Grant(serial = 10, opening = 58_000_000);
+    bind coastBank.cash = Grant(serial = 11, opening = 120_000_000);
+    bind unionBank.cash = Grant(serial = 12, opening = 120_000_000);
+    bind foreign.cash = Grant(serial = 13, opening = 800_000_000);
+    bind dealer.cash = Grant(serial = 14, opening = 20_000_000);
+    bind fund.cash = Grant(serial = 15, opening = 5_000_000);
+    bind exchange.cash = Grant(serial = 16, opening = 0);
+
+    // Supply chain and working capital.
+    bind Basket = Asset(issuer = north, mark = 4200);
+    bind store = Position(account = north.cash, asset = Basket, opening = 0);
+    bind lots =
+        Workshop(
+            position = store,
+            worker = coop.cash,
+            wage = 2_000_000,
+            product = 10_000,
+            price = 4200,
+            period = Hours(24),
+        );
+
+    bind northLine =
+        CreditLine(
+            lender = coastBank.cash,
+            borrower = north.cash,
+            ceiling = 30_000_000,
+        );
+
+    bind coopLine =
+        CreditLine(
+            lender = unionBank.cash,
+            borrower = coop.cash,
+            ceiling = 95_000_000,
+        );
+
+    // Market access and settlement.
+    bind North = Asset(issuer = north, mark = 100);
+    bind equities =
+        OrderBook(
+            operator = exchange.cash,
+            asset = North,
+            open = 09:00,
+            close = 16:30,
+            settlement = Minutes(15),
+            tape = exchange.book.sale,
+            latency = Milliseconds(1),
+            lottery = 31,
+        );
+
+    bind engineers =
+        Position(
+            account = engineers.cash,
+            asset = North,
+            opening = 100,
+            book = equities,
+        );
+
+    bind dealer =
+        Position(
+            account = dealer.cash,
+            asset = North,
+            opening = 100_000,
+            book = equities,
+        );
+
+    bind fund =
+        Position(
+            account = fund.cash,
+            asset = North,
+            opening = 10_000,
+            book = equities,
+        );
+
+    // Bind each command link to its authorized operation.
+    bind industrial = Borrow(northLine);
+    bind retail = Borrow(coopLine);
+    bind sweepNorth = RepayAvailable(northLine);
+    bind sweepCoop = RepayAvailable(coopLine);
+    bind packing = Hire(lots);
+    bind procurement = Purchase(lots);
+    bind quotes = ReplacePair(dealer.cash);
+    bind householdOrders = Ioc(engineers.cash);
+    bind fundOrders = Ioc(fund.cash);
+
+    // Monthly contracts also run on weekends and holidays.
+    bind coop.line.review = Monthly(day = 2, time = 14:00);
+    bind north.factory.cycle = Monthly(day = 3, time = 06:00);
+    bind coop.store.procurement = Monthly(day = 4, time = 08:00);
+    bind north.catering.dates = Monthly(day = 5, time = 09:00);
+    bind foreign.power.dates = Monthly(day = 8, time = 10:00);
+    bind town.levy.dates = Monthly(day = 12, time = 09:00);
+    bind north.sales.dates = Monthly(day = 19, time = 07:00);
+    bind north.line.review = Monthly(day = 21, time = 14:00);
+    bind north.payroll.deadline = Monthly(day = 23, time = 08:00);
+    bind north.skilled.deadline = Monthly(day = 23, time = 08:00);
+    bind coop.payroll.deadline = Monthly(day = 23, time = 08:00);
+    bind homes.payroll.deadline = Monthly(day = 23, time = 08:00);
+    bind town.payroll.deadline = Monthly(day = 23, time = 08:00);
+    bind town.pension.deadline = Monthly(day = 23, time = 08:00);
+    bind homes.lease.dates = Monthly(day = 24, time = 08:00);
+    bind coop.checkout.dates = Monthly(day = 25, time = 16:00);
+    bind north.payroll.catchup = Monthly(day = 27, time = 08:00);
+    bind north.skilled.catchup = Monthly(day = 27, time = 08:00);
+    bind coop.payroll.catchup = Monthly(day = 27, time = 08:00);
+    bind homes.payroll.catchup = Monthly(day = 27, time = 08:00);
+    bind town.payroll.catchup = Monthly(day = 27, time = 08:00);
+    bind town.pension.catchup = Monthly(day = 27, time = 08:00);
+    bind homes.retry.dates = Monthly(day = 28, time = 10:00);
+    bind coastBank.billing.dates = Monthly(day = 28, time = 13:00);
+    bind unionBank.billing.dates = Monthly(day = 28, time = 13:00);
+    bind north.line.closeMonth = Monthly(day = 28, time = 17:00);
+    bind coop.line.closeMonth = Monthly(day = 28, time = 17:00);
+
+    // The session close is exclusive.
+    bind engineers.market.opening = TradingDays(time = 09:00);
+    bind engineers.market.midday = TradingDays(time = 10:00);
+    bind engineers.market.closing = TradingDays(time = 15:30);
+    bind engineers.market.bell = TradingDays(time = 16:30);
+    bind fund.manager.rebalance = TradingDays(time = 16:10);
+    bind dealer.maker.refresh =
+        TradingDays(
+            time = 09:00,
+            interval = Minutes(15),
+            until = 16:30,
+        );
+
+    // Daily closing stocks and flows for both arms.
+    record balance_north = Balance(north.cash);
+    record balance_coop = Balance(coop.cash);
+    record balance_homes = Balance(homes.cash);
+    record balance_town = Balance(town.cash);
+    record balance_coastBank = Balance(coastBank.cash);
+    record balance_unionBank = Balance(unionBank.cash);
+    record balance_foreign = Balance(foreign.cash);
+    record balance_dealer = Balance(dealer.cash);
+    record balance_fund = Balance(fund.cash);
+
+    record paid_north = Paid(north.cash);
+    record paid_coop = Paid(coop.cash);
+    record paid_homes = Paid(homes.cash);
+    record paid_town = Paid(town.cash);
+    record paid_foreign = Paid(foreign.cash);
+
+    record amount_industrial = Amount(industrial);
+    record amount_sweepNorth = Amount(sweepNorth);
+    record amount_retail = Amount(retail);
+    record amount_sweepCoop = Amount(sweepCoop);
+    record amount_packing = Amount(packing);
+    record amount_procurement = Amount(procurement);
+    record accepted_industrial = Accepted(industrial);
+    record accepted_retail = Accepted(retail);
+    record rejected_industrial = Rejected(industrial);
+    record rejected_retail = Rejected(retail);
+    record rejected_procurement = Rejected(procurement);
+    record principal_northLine = Principal(northLine);
+    record principal_coopLine = Principal(coopLine);
+    record traffic_deferred = Traffic(deferred);
+    record traffic_wage_operators = Traffic(wage_operators);
+    record traffic_late_operators = Traffic(late_operators);
+    record traffic_late_clerks = Traffic(late_clerks);
+    record traffic_householdOrders = Traffic(householdOrders);
+    record traffic_fundOrders = Traffic(fundOrders);
+    record traffic_tape = Traffic(exchange.book.sale);
+    record traded_equities = Traded(equities);
+    record lastprice_tape = LastPrice(exchange.book.sale);
+    record quantity_packing = Quantity(packing);
+    record quantity_procurement = Quantity(procurement);
+    record position_dealer = Position(dealer);
+    record position_fund = Position(fund);
+    record position_store = Position(store);
+
+    record unpaid_operators = Traffic(unpaid_operators);
+    record cut_operators = Traffic(cut_operators);
+
+    record unpaid_engineers = Traffic(unpaid_engineers);
+    record cut_engineers = Traffic(cut_engineers);
+
+    record unpaid_clerks = Traffic(unpaid_clerks);
+    record cut_clerks = Traffic(cut_clerks);
+
+    record unpaid_caretakers = Traffic(unpaid_caretakers);
+    record cut_caretakers = Traffic(cut_caretakers);
+
+    record unpaid_nurses = Traffic(unpaid_nurses);
+    record cut_nurses = Traffic(cut_nurses);
+
+    record unpaid_retirees = Traffic(unpaid_retirees);
+    record cut_retirees = Traffic(cut_retirees);
+}
+
+// Would the larger facility protect household spending and reduce
+// borrowing at the cooperative's bank?
+expt PayrollBridge
+{
+    using Annual;
+
+    intervene northLine.ceiling = 65_000_000;
+}
+
+// Hold credit terms fixed and change only how operators choose their basket.
+expt RentBuffer
+{
+    using Annual;
+
+    substitute operators.home.consumption = PrecautionaryConsumption;
+}

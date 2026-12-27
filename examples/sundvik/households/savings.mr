@@ -1,0 +1,26 @@
+module households.savings;
+
+using std.finance;
+using contracts;
+
+// The same liquidity test applies on the due date and after late payroll.
+export model RentCoverage
+{
+    in cash: Money<SEK>;
+    in rent: Money<SEK>;
+
+    out covered: bool = cash >= rent;
+    out gap: Money<SEK> = if covered then 0 else rent - cash;
+}
+
+// In arrears the entire balance is earmarked for rent. Otherwise protect
+// the selected buffer before spending anything on a subscription.
+export model Savings
+{
+    in cash: Money<SEK>;
+    in overdue: bool;
+    param reserve: Money<SEK> = 0;
+
+    out spendable: Money<SEK> =
+        if overdue || cash <= reserve then 0 else cash - reserve;
+}

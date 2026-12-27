@@ -38,6 +38,7 @@ pub const EVAL: &str = "Examples
 For a model that takes named inputs, try 'millrace help run'.";
 
 pub const STUDY: &str = "Examples
+  millrace study examples/sundvik/hypotheses.mr RentComesFirst
   millrace study docs/language/examples/rebalancing.mr LotSizeEffect
   millrace study docs/language/examples/rebalancing.mr LargerLotsReduceDemand --explain
 
@@ -46,7 +47,7 @@ Use --save and --resume only with a minimal support search.
 Try 'millrace help emit' to extract a study into editable source.";
 
 pub const SIMULATE: &str = "Examples
-  millrace simulate examples/sundvik/sundvik.mr --experiment PayrollBridge --through 86399999999
+  millrace simulate examples/sundvik/experiments.mr --through 86399999999
   millrace simulate examples/dynamics/sectors.mr --through 86399
   millrace simulate examples/dynamics/sectors.mr --through 604799 -o week
 
@@ -69,7 +70,7 @@ pub const COMPARE: &str = "Study revisions
   millrace compare docs/language/examples/rebalancing.mr revision.mr LotSizeEffect
 
 Paired simulation
-  millrace compare examples/sundvik/sundvik.mr PayrollBridge --through 86399999999
+  millrace compare examples/sundvik/experiments.mr PayrollBridge --through 86399999999
   millrace compare examples/dynamics/sectors.mr --against examples/dynamics/tight.json --explain
 
 Use two standalone files and a study name for a revision comparison.

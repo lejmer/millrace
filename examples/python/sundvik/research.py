@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Final, Optional
 
 from audit import Panel, series
-from simulation import DAYS, MODEL, ROOT, START, executable, simulate
+from simulation import DAYS, EXPERIMENTS, ROOT, START, executable, simulate
 
 MINOR_PER_MILLION: Final = 100_000_000
 DECISION_DAYS: Final = tuple((date(START.year, month, 20) - START).days for month in range(1, 13))
@@ -67,7 +67,7 @@ def facility_limits(cli: Path, directory: Path) -> tuple[int, int]:
     command: list[str | Path] = [
         cli,
         "simulate",
-        MODEL,
+        EXPERIMENTS,
         "--experiment",
         "PayrollBridge",
         "--through",
@@ -99,7 +99,7 @@ def facility_rule(as_of: int, limits: tuple[int, int]) -> Document:
         "end": as_of + 1,
         "available": 0,
         "alternatives": [baseline, bridge],
-        "evidence": ["sundvik.mr Annual northLine", "sundvik.mr PayrollBridge"],
+        "evidence": ["experiments.mr Annual northLine", "experiments.mr PayrollBridge"],
     }
 
 
@@ -196,7 +196,7 @@ def evaluate(cli: Path, directory: Path, observations: Document) -> None:
     command: list[str | Path] = [
         cli,
         "research",
-        MODEL.with_name("watch.mr"),
+        EXPERIMENTS.with_name("watch.mr"),
         "--manifest",
         manifest,
         "--emit",

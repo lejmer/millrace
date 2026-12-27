@@ -1,8 +1,9 @@
-module trading;
+module markets.exchange;
 
 using std.finance;
 using contracts;
-using behaviour.activity;
+using markets.activity;
+using markets.execution;
 
 mechanism Venue
 {
@@ -48,24 +49,26 @@ export mechanism Investor
     process closing: Replay() independent;
     process bell: Replay() independent;
 
+    model profile: SessionProfile;
+
     on open from opening
     {
-        next pace = 1.8;
+        next pace = profile.opening;
     }
 
     on quiet from midday
     {
-        next pace = 0.65;
+        next pace = profile.midday;
     }
 
     on rush from closing
     {
-        next pace = 1.6;
+        next pace = profile.closing;
     }
 
     on close from bell
     {
-        next pace = 0.0;
+        next pace = profile.closed;
     }
 
     on news: Notice
@@ -88,19 +91,24 @@ export mechanism Investor
         sample side: bool = Bernoulli(probability = activity.buyProbability) independent;
         sample block: bool = Bernoulli(probability = activity.blockProbability) independent;
 
-        def size: Shares<North> = if block then (if activity.large then 20 else 6) else 2;
-        def limit: Price<SEK, North> =
-            if stress then (if side then 96.08 else 95.92)
-            else (if side then 100.08 else 99.92);
+        model lot: RetailSize(block = block, large = activity.large);
 
-        when (if side then cash >= size * limit else held >= size)
+        model terms: OrderTerms(
+            cash = cash,
+            held = held,
+            stress = stress,
+            buy = side,
+            size = lot.quantity,
+        );
+
+        when (terms.feasible)
         {
             send submit =
                 Order(
                     generation = 1,
                     buy = side,
-                    quantity = size,
-                    limit = limit,
+                    quantity = lot.quantity,
+                    limit = terms.limit,
                 );
         }
     }
@@ -120,12 +128,15 @@ mechanism Liquidity
 
     on quote from refresh
     {
-        def bid: Price<SEK, North> =
-            if stress then 95.94 else if held > 100000 then 99.95 else 99.98;
-        def ask: Price<SEK, North> =
-            if stress then 96.06 else if held < 100000 then 100.05 else 100.02;
+        model prices: DealerQuotes(held = held, stress = stress);
 
-        send quotes = Pair(generation = 1, bid = bid, ask = ask, depth = 500);
+        send quotes =
+            Pair(
+                generation = 1,
+                bid = prices.bid,
+                ask = prices.ask,
+                depth = prices.depth,
+            );
     }
 }
 
@@ -144,21 +155,24 @@ mechanism ValueFund
 
     on decision from rebalance
     {
-        def desired: Shares<North> = if stress then 12000 else 10000;
-        def bid: Price<SEK, North> = if stress then 96.08 else 100.08;
-        def ask: Price<SEK, North> = if stress then 95.92 else 99.92;
+        model trade: Rebalance(stress = stress, held = held);
 
-        def size = if held < desired then desired - held else held - desired;
+        model terms: OrderTerms(
+            cash = cash,
+            held = held,
+            stress = stress,
+            buy = trade.buy,
+            size = trade.quantity,
+        );
 
-        when (held != desired && (held > desired || cash >= size * bid))
+        when (terms.feasible)
         {
-            def limit = if held < desired then bid else ask;
             send submit =
                 Order(
                     generation = 1,
-                    buy = held < desired,
-                    quantity = size,
-                    limit = limit,
+                    buy = trade.buy,
+                    quantity = trade.quantity,
+                    limit = terms.limit,
                 );
         }
     }

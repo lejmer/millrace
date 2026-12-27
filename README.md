@@ -1,9 +1,9 @@
 # Millrace
 
 Millrace is a programming language for modelling economic systems. You can
-write a model and the questions you want to ask about it in the same `.mr`
-file. Use the command line to compare rules, test predictions against data,
-or simulate how decisions play out over time.
+import a model into separate experiments and hypotheses, or keep a small
+study in a single `.mr` file. Use the command line to compare rules, test
+predictions against data, or simulate how decisions play out over time.
 
 Millrace is under development. The [Rust API](crates/millrace) also lets
 you define how a system evolves and run coupled experiments.
@@ -12,7 +12,7 @@ you define how a system evolves and run coupled experiments.
 two lenders and a continuous equity market. The CLI loads the imported modules
 and runs the source calendar directly. Compare payroll credit policies
 and test a spending forecast against separate simulated years. Try the
-[household decision](examples/sundvik/behaviour/consumption.mr) independently,
+[household decision](examples/sundvik/households/consumption.mr) independently,
 then swap that model for one population with `RentBuffer`. See
 [adaptive expectations](examples/dynamics/expectations.mr) for a model
 whose state advances on a survey clock.

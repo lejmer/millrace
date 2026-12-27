@@ -1,0 +1,12 @@
+module banking.liquidity;
+
+using std.finance;
+using contracts;
+
+export model LiquidityGap
+{
+    in cash: Money<SEK>;
+    in desired: Money<SEK>;
+
+    out shortfall: Money<SEK> = if cash < desired then desired - cash else 0;
+}

@@ -8,13 +8,15 @@ file or export a dataset.
 
 [Sundvik](sundvik/README.md) connects payroll, pensions, rent, food production,
 retail, taxes, working capital and a stock exchange on a microsecond grid.
-All agreements, schedules and observations are in the imported Millrace
-modules and their entry file.
+The [economy](sundvik/sundvik.mr) connects the actors. The
+[experiments](sundvik/experiments.mr) select contracts, schedules and
+observations. The [hypotheses](sundvik/hypotheses.mr) test individual rules.
 
 ```sh
-target/release/millrace simulate examples/sundvik/sundvik.mr
-target/release/millrace compare examples/sundvik/sundvik.mr PayrollBridge
-target/release/millrace compare examples/sundvik/sundvik.mr RentBuffer
+target/release/millrace study examples/sundvik/hypotheses.mr RentComesFirst
+target/release/millrace simulate examples/sundvik/experiments.mr
+target/release/millrace compare examples/sundvik/experiments.mr PayrollBridge
+target/release/millrace compare examples/sundvik/experiments.mr RentBuffer
 ```
 
 The [Python companion](python/sundvik/README.md) demonstrates independent

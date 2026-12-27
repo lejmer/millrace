@@ -1,0 +1,16 @@
+module businesses.pricing;
+
+using std.finance;
+using contracts;
+
+// The cooperative bids its fixed wholesale budget for a subscription
+// round. The workshop independently sets the seller's price.
+export model WholesaleBid
+    requires(subscriptions > 0, budget > 0)
+{
+    param subscriptions: Shares<Basket> = 10000;
+    param budget: Money<SEK> = 42000000;
+
+    out quantity: Shares<Basket> = subscriptions;
+    out limit: Price<SEK, Basket> = budget / subscriptions;
+}

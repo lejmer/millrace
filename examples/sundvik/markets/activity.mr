@@ -1,7 +1,17 @@
-module behaviour.activity;
+module markets.activity;
 
 using std.finance;
 using contracts;
+using markets.valuation;
+
+// Relative to a normal trading hour, orders cluster at the open and close.
+export model SessionProfile
+{
+    out opening: real = 1.8;
+    out midday: real = 0.65;
+    out closing: real = 1.6;
+    out closed: real = 0.0;
+}
 
 // Retail urgency and size react to liquidity. A pending export wire is
 // public credit news. The investor supplies the latest observed condition.
@@ -14,11 +24,11 @@ export model TradingActivity
 
     param risk: real;
 
-    def mark: Price<SEK, North> = if stress then 96 else 100;
-    def wealth = cash + held * mark;
-    def capacity: real = if wealth >= 50000 then 1.2 else 0.6;
+    model portfolio: Portfolio(cash = cash, held = held, stress = stress);
 
-    out large: bool = wealth >= 50000;
+    def capacity: real = if large then 1.2 else 0.6;
+
+    out large: bool = portfolio.wealth >= 50000;
     out intensity: real = 0.000004 * pace * risk * capacity;
 
     out buyProbability: real =

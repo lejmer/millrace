@@ -1,0 +1,23 @@
+module banking.lending;
+
+using std.finance;
+using contracts;
+using banking.creditworthiness;
+using banking.liquidity;
+
+// Request the whole gap or nothing. Truncating the request here
+// would hide rejected draws and change the payroll experiment.
+export model Lending
+{
+    in cash: Money<SEK>;
+    in debt: Money<SEK>;
+    in desired: Money<SEK>;
+    in fee: Money<SEK>;
+
+    model funding: LiquidityGap(cash = cash, desired = desired);
+    model line: DrawEligibility(debt = debt);
+
+    out request: Money<SEK> = if line.eligible then funding.shortfall else 0;
+    out payFee: bool = line.outstanding && cash >= fee;
+    out repay: bool = line.outstanding && cash >= debt;
+}
