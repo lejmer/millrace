@@ -256,3 +256,26 @@ ui-data-missing = Observation saknas
 ui-data-revision = Ogiltig version
 
 ui-name = Namn
+
+ui-comparison = Jämförelse
+ui-identical = Identiska belägg
+ui-different = Olika
+ui-incomparable = Oförenliga frågor eller enheter
+ui-inconclusive = Otillräckligt underlag
+ui-alternative = Alternativ
+ui-changed = Ändrade fall
+ui-unchanged = Oförändrat
+ui-first-change = Första ändrade fall
+ui-by-position = Fall jämförs i utvärderingsordning
+ui-assumption-changes = Ändrade antaganden och villkor
+ui-same = Samma
+ui-result = Resultat
+
+ui-proof-evidence = Bevisunderlag
+ui-finding = Slutsats
+ui-original = Original
+ui-revised = Ändrad
+ui-baseline-inputs = Baslinjens indata
+ui-baseline-outputs = Baslinjens utdata
+ui-treatment-inputs = Åtgärdens indata
+ui-treatment-outputs = Åtgärdens utdata

@@ -51,14 +51,14 @@ pub enum Command {
     /// Compare a named study in two standalone modules through Host v1.
     Compare {
         #[command(flatten)]
-        dataset: crate::dataset::Options,
+        presentation: Presentation,
         left: PathBuf,
         right: PathBuf,
         name: String,
         #[arg(long, default_value = "1024")]
         steps: std::num::NonZeroUsize,
         /// Publish the versioned report exclusively instead of writing to stdout.
-        #[arg(long)]
+        #[arg(long, conflicts_with = "format")]
         export: Option<PathBuf>,
     },
     /// Discover a threshold, replay its hypotheses and evaluate a pinned vintage.
@@ -194,6 +194,7 @@ impl Command {
     pub fn presentation(&self) -> Option<&Presentation> {
         match self {
             Self::Study { presentation, .. }
+            | Self::Compare { presentation, .. }
             | Self::Research { presentation, .. }
             | Self::Simulate { presentation, .. }
             | Self::Check { presentation, .. }
