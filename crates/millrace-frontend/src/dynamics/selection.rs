@@ -76,6 +76,13 @@ pub enum Field {
     Scalar(Value),
 }
 
+/// Compile once for each distinct selection, even across population roles.
+#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd)]
+pub(super) struct Variant {
+    pub mechanism: Symbol,
+    pub models: Map<String, Symbol>,
+}
+
 #[derive(Default)]
 pub(super) struct Projection {
     pub experiment: Option<super::periods::Experiment>,
@@ -90,8 +97,9 @@ pub(super) struct Projection {
     pub sends: Map<String, Vec<(u32, u64)>>,
     // The destination kernel is shared by all incoming causal routes.
     pub aliases: Vec<(u32, u32)>,
-    pub roles: Vec<(Symbol, String)>,
-    pub definitions: Map<Symbol, ActivationIr>,
+    pub roles: Vec<(Variant, String)>,
+    pub definitions: Map<Variant, ActivationIr>,
+    pub model_names: Map<String, String>,
     pub endpoints: Map<String, std::sync::Arc<EndpointIr>>,
 }
 
@@ -218,6 +226,7 @@ fn issue_accounts(
 impl Projection {
     pub fn resolve(
         workspace: &super::Workspace,
+        module: &str,
         index: &Index,
         job: &mut Job,
         economy: &EconomyIr,
@@ -290,13 +299,43 @@ impl Projection {
 
                 let id = replacement.as_ref().unwrap_or(&role.mechanism);
 
-                if let std::collections::btree_map::Entry::Vacant(slot) = result.definitions.entry(id.clone()) {
+                let mut models = Map::new();
+
+                if !substitutions.is_empty() {
+                    let prefix = format!("{path}.");
+
+                    let scope = if module.is_empty() {
+                        &id.module
+                    } else {
+                        module
+                    };
+
+                    while let Some((target, _)) = substitutions.range(prefix.clone()..).next() {
+                        let Some(local) = target.strip_prefix(&prefix) else {
+                            break;
+                        };
+
+                        let local = local.to_owned();
+                        let name = substitutions.remove(&target.clone()).unwrap();
+
+                        let selected = index
+                            .resolve(scope, &name)
+                            .ok_or_else(|| Issue::source(role.site, E::Unknown, name))?;
+
+                        models.insert(local, selected);
+                    }
+                }
+
+                let variant = Variant { mechanism: id.clone(), models };
+
+                if let std::collections::btree_map::Entry::Vacant(slot) = result.definitions.entry(variant.clone()) {
                     let node = index
                         .node(id)
                         .filter(|n| n.kind() == millrace_syntax::Kind::Mechanism)
                         .ok_or_else(|| Issue::new(role.site, E::Unknown))?;
 
-                    let activation = bind_activation(index, id.clone(), node)?;
+                    let activation =
+                        millrace_binder::routine::bind_variant(index, id.clone(), node, variant.models.clone())?;
 
                     // Keep the storage indices of authored fixed values. A
                     // currency can also appear only in a payload or default.
@@ -320,7 +359,13 @@ impl Projection {
                     slot.insert(activation);
                 }
 
-                let a = &result.definitions[id];
+                let a = &result.definitions[&variant];
+
+                for (member, use_site) in &a.computation.instances {
+                    result
+                        .model_names
+                        .insert(format!("{path}.{member}"), use_site.definition.qualified());
+                }
 
                 if replacement.is_some() {
                     let node = index.node(&role.mechanism).ok_or_else(|| Issue::new(role.site, E::Unknown))?;
@@ -468,7 +513,7 @@ impl Projection {
                     });
                 }
 
-                result.roles.push((id.clone(), key.clone()));
+                result.roles.push((variant, key.clone()));
                 job.bindings.push(binding);
             }
         }

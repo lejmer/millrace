@@ -1,0 +1,58 @@
+module behaviour.consumption;
+
+using std.finance;
+using contracts;
+
+// This choice is independent of payment authority and the shop's identity.
+export model Consumption
+{
+    in cash: Money<SEK>;
+    in overdue: bool;
+    in extra: bool;
+
+    param essential: Money<SEK> = 8500;
+    param discretionary: Money<SEK> = 3000;
+
+    def desired = if extra then essential + discretionary else essential;
+    def spare: Money<SEK> = if overdue then 0 else cash;
+
+    out spending: Money<SEK> = if spare < desired then spare else desired;
+    out shortfall: Money<SEK> = desired - spending;
+}
+
+// Keep one more rent payment in reserve, even when rent is current.
+export model PrecautionaryConsumption
+{
+    in cash: Money<SEK>;
+    in overdue: bool;
+    in extra: bool;
+
+    param essential: Money<SEK> = 8500;
+    param discretionary: Money<SEK> = 3000;
+
+    def reserve: Money<SEK> = 8000;
+
+    model basket: Consumption(
+        cash = if cash > reserve then cash - reserve else 0,
+        overdue = overdue,
+        extra = extra,
+        essential = essential,
+        discretionary = discretionary,
+    );
+
+    out spending: Money<SEK> = basket.spending;
+    out shortfall: Money<SEK> = basket.shortfall;
+}
+
+// Check both basket choices at the reserve boundary without simulating a year.
+hyp RentComesFirst
+{
+    model household: PrecautionaryConsumption;
+
+    domain household.cash in { 0, 4000, 8000 };
+    domain household.extra in { false, true };
+    bind household.overdue = false;
+
+    expect household.spending == 0;
+    find counterexample;
+}

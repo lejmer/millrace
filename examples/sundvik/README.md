@@ -43,8 +43,8 @@ original inclusive `--through` tick.
 Start at `scenario Sundvik` in [sundvik.mr](sundvik.mr). The scenario
 connects people, firms and institutions. In the same file, `expt Annual`
 selects the calendar, permissions, service agreements, schedules and
-observations. The second experiment inherits those choices and changes
-one term.
+observations. Two experiments inherit those choices. `PayrollBridge` changes the
+loan ceiling. `RentBuffer` replaces one population's spending rule.
 
 ```millrace
 expt PayrollBridge
@@ -62,6 +62,8 @@ See [source deployments](../../docs/language/deployments.md) for all terms.
 | Module | What to look for |
 | --- | --- |
 | [contracts](contracts.mr) | The units and event types that participants share |
+| [behaviour.consumption](behaviour/consumption.mr) | The household decision, a competing rule and a standalone hypothesis |
+| [behaviour.activity](behaviour/activity.mr) | How news, liquidity, risk and the session affect trading |
 | [households](households.mr) | When an individual defers rent or cuts a basket |
 | [banking](banking.mr) | Loan requests, fees, repayment and recurring bills |
 | [businesses](businesses.mr) | Payroll, manufacturing, imports, housing and municipal services |
@@ -69,11 +71,61 @@ See [source deployments](../../docs/language/deployments.md) for all terms.
 | [sundvik](sundvik.mr) | The two household types, population graph and experiments |
 | [watch](watch.mr) | A separate treasury model for testing a warning on simulated observations |
 
-The first six modules form one program. A `using` declaration makes
+The first eight modules form one program. A `using` declaration makes
 the imported module's exports visible. The warning model is a separate
 entry point. Follow a single operator from payday through rent and
 checkout, then trace North's request upstream to its bank and the
 cooperative's funding review downstream.
+
+## From one basket to a town
+
+Start with a household that has SEK 15,000, owes no back rent and
+wants the extra items. The CLI accepts inputs in storage units, so
+1,500,000 öre represents SEK 15,000. Run both models in isolation.
+
+```sh
+target/release/millrace run examples/sundvik/behaviour/consumption.mr Consumption cash=1500000 overdue=false extra=true
+target/release/millrace run examples/sundvik/behaviour/consumption.mr PrecautionaryConsumption cash=1500000 overdue=false extra=true
+target/release/millrace study examples/sundvik/behaviour/consumption.mr RentComesFirst
+```
+
+The usual basket costs SEK 11,500. Reserving SEK 8,000 leaves SEK 7,000 to
+spend, a shortfall of SEK 4,500. The hypothesis checks six combinations
+at or below the reserve. It makes no claim about balances outside that set.
+
+Now follow `Budget.checkout` in [households.mr](households.mr). The handler
+draws the basket preference, supplies it to a local model and proposes
+the payment. The model calculates the amounts. It has no account handle.
+In [trading.mr](trading.mr), the investor instead keeps a persistent
+`TradingActivity` instance. Its outputs depend on the current session,
+holdings, observed stress and available cash.
+
+Finally, replace only the operators' checkout rule. The other five
+populations keep the original behaviour. The loan ceiling stays fixed.
+
+```millrace
+expt RentBuffer
+{
+    using Annual;
+
+    substitute operators.home.consumption = PrecautionaryConsumption;
+}
+```
+
+```sh
+target/release/millrace compare examples/sundvik/sundvik.mr RentBuffer
+```
+
+Inspect `cut_operators` and `amount_retail` together. In the default
+synthetic year, keeping a household reserve leads to more basket cuts
+and more borrowing by the cooperative. The first metric counts household
+checkout events, so the same person can appear in several months.
+With `--replicates 8` (seed 17, replicates 0–7), operators cut their
+baskets an average of 3,069 more times per year and the cooperative
+borrowed about SEK 138 million more per year. The paired standard
+errors were 248 checkouts and SEK 15.3 million. These figures describe
+variation under this synthetic model. They do not measure forecast
+accuracy for a real town.
 
 ## Read the graph
 

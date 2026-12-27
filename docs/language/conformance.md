@@ -29,7 +29,7 @@ referenced chapters for interacting rules, including S4–S5 on outcomes.
 | `model`, `member`, `port`, `definition`, `output`, `instance` | [M1–M2](models.md#m1-model-interfaces) |
 | `block`, `statement`, `local`, `assignment`, `assign-op`, `branch`, `loop`, `range-op` | [F2](functions.md#f2-procedural-bodies), R3 |
 | `expression`, `disjunction`, `conjunction`, `comparison`, `sum`, `product`, `unary`, `power`, `postfix`, `primary`, `expressions` | [V2–V6](values.md#v2-literals-and-inference), L3, F1, F4, R4, [A1–A5](arrays.md), [S6–S9](solve.md) |
-| `expt-item`, simulation uses of `primary`, `binding` and `study` | [D1–D5](deployments.md) |
+| `expt-item` | [D1–D5](deployments.md) |
 | `scenario`, `background`, `binding`, `study`, `study-item`, `domain`, `intervention`, `arm`, `request` | [R1–R7](studies.md#r1-background-and-binding) |
 | `body`, `action` | [M8](models.md#m8-handlers-and-links) |
 | `coupling` | [M9–M10](models.md#creation-samples) |

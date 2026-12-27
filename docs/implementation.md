@@ -10,6 +10,13 @@ composition. The [M7 review](reviews/m7.md) covers interconnected
 economies and resolution changes. The [M8 review](reviews/m8.md) covers
 discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. The [M10 review](reviews/m10.md) and [follow-up](#m10-review-follow-up) cover the simulation host and clients.
 
+**[Model composition](language/models.md#nested-models-and-clocks) before M11.**
+Nested model instances support live arguments, independent study, private
+state and handler-selected advances. Annual experiments can substitute
+a model by instance path. [Sundvik](../examples/sundvik/README.md) exercises
+persistent and checkout-local bindings. [Adaptive expectations](../examples/dynamics/expectations.mr)
+demonstrates simultaneous updates. See the [release measurements](benchmarks/composition.md).
+
 **[Source deployments](language/deployments.md) complete for Sundvik.**
 The annual run and named policy comparison now use Millrace modules.
 The compiler expands calendar rules and selects services from source.

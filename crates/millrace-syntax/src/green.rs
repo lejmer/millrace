@@ -79,6 +79,8 @@ pub enum Kind {
     Periodic,
     Check,
     Next,
+    Advance,
+    Substitution,
     Transfer,
     Posting,
     Block,

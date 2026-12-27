@@ -1,0 +1,30 @@
+module behaviour.activity;
+
+using std.finance;
+using contracts;
+
+// Retail urgency and size react to liquidity. A pending export wire is
+// public credit news. The investor supplies the latest observed condition.
+export model TradingActivity
+{
+    in cash: Money<SEK>;
+    in held: Shares<North>;
+    in stress: bool;
+    in pace: real;
+
+    param risk: real;
+
+    def mark: Price<SEK, North> = if stress then 96 else 100;
+    def wealth = cash + held * mark;
+    def capacity: real = if wealth >= 50000 then 1.2 else 0.6;
+
+    out large: bool = wealth >= 50000;
+    out intensity: real = 0.000004 * pace * risk * capacity;
+
+    out buyProbability: real =
+        if cash < 12000 then 0.05
+        else if stress then 0.35
+        else 0.52;
+
+    out blockProbability: real = if risk > 1.0 then 0.55 else 0.12;
+}

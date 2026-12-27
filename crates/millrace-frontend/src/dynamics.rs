@@ -92,6 +92,7 @@ pub struct ContractScope {
 }
 
 pub struct Simulation {
+    pub(crate) model_names: Map<String, String>,
     pub series: Option<millrace_experiments::series::Plan>,
     /// Obligations by installed kernel. Parallel routes can share a handler.
     pub contracts: Map<u32, ContractScope>,
@@ -297,6 +298,7 @@ impl Workspace {
 
             Projection::resolve(
                 self,
+                module,
                 &index,
                 &mut job,
                 economy.as_ref().as_ref().map_err(Clone::clone)?,
@@ -322,7 +324,7 @@ impl Workspace {
     ) -> Result<Simulation, Issue> {
         let index = self.index(&|| false).unwrap();
         let mut job = Job { scenario, ..Job::default() };
-        let projection = Projection::resolve(self, &index, &mut job, economy, selection, site)?;
+        let projection = Projection::resolve(self, "", &index, &mut job, economy, selection, site)?;
 
         self.compile_job("", job, site, projection)
     }
@@ -352,7 +354,16 @@ impl Workspace {
             digest.update(s.text().as_bytes());
         }
 
-        for (id, role) in &projection.roles {
+        for (variant, role) in &projection.roles {
+            let id = &variant.mechanism;
+
+            for (name, target) in &variant.models {
+                for part in [name.as_str(), target.module.as_ref(), target.name.as_ref()] {
+                    digest.update((part.len() as u64).to_le_bytes());
+                    digest.update(part.as_bytes());
+                }
+            }
+
             for part in [id.module.as_ref(), id.name.as_ref(), role.as_str()] {
                 digest.update((part.len() as u64).to_le_bytes());
                 digest.update(part.as_bytes());
@@ -377,12 +388,17 @@ impl Workspace {
                 return Err(err(Fault::Duplicate));
             }
 
-            let id = installation
-                .map(|(id, _)| id.clone())
-                .or_else(|| index.resolve(module, &binding.declaration))
+            let key = installation
+                .map(|(variant, _)| variant.clone())
+                .or_else(|| {
+                    index
+                        .resolve(module, &binding.declaration)
+                        .map(|mechanism| selection::Variant { mechanism, models: Map::new() })
+                })
                 .ok_or_else(|| Issue::source(site, E::Unknown, &*binding.declaration))?;
 
-            let n = index.node(&id).ok_or_else(|| err(Fault::Missing))?;
+            let id = &key.mechanism;
+            let n = index.node(id).ok_or_else(|| err(Fault::Missing))?;
 
             for v in binding.parameters.values() {
                 v.kind(&job.scenario.accounts).ok_or_else(|| err(Fault::Type))?;
@@ -401,13 +417,12 @@ impl Workspace {
             }
 
             let params = binding.parameters.iter().map(|(k, &v)| (k.clone(), internal(v))).collect();
-            let key = id.clone();
 
-            if let std::collections::btree_map::Entry::Vacant(slot) = cache.entry(id.clone()) {
-                let a = if let Some(a) = projection.definitions.remove(&id) {
+            if let std::collections::btree_map::Entry::Vacant(slot) = cache.entry(key.clone()) {
+                let a = if let Some(a) = projection.definitions.remove(&key) {
                     a
                 } else {
-                    bind_activation(&index, id, n)?
+                    bind_activation(&index, id.clone(), n)?
                 };
 
                 let plan = procedure::compile(&a.computation.routines, n.significant_span())?;
@@ -513,6 +528,7 @@ impl Workspace {
             .map_err(err)?;
 
         Ok(Simulation {
+            model_names: projection.model_names,
             series,
             contracts,
             request_sites,

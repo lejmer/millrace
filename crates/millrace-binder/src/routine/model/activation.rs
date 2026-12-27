@@ -15,15 +15,26 @@ mod handlers;
 pub(super) struct Binding {
     endpoints: Map<String, std::sync::Arc<millrace_model_ir::economy::EndpointIr>>,
     pub(super) guards: std::ops::Range<usize>,
-    ports: Vec<BoundaryIr>,
+    pub(super) ports: Vec<BoundaryIr>,
     handlers: Vec<HandlerIr>,
     payload: BTreeSet<String>,
+    pub(super) replacements: Map<String, Symbol>,
+    pub(super) updates: Map<String, Vec<(String, usize)>>,
 
-    initial: Vec<(usize, Vec<usize>)>,
+    pub(super) initial: Vec<(usize, Vec<usize>)>,
     pub(super) defaults: Map<String, usize>,
 }
 
 pub fn bind_activation<'a>(index: &'a Index, id: Symbol, n: Node<'a>) -> Checked<ActivationIr> {
+    bind_variant(index, id, n, Map::new())
+}
+
+pub fn bind_variant<'a>(
+    index: &'a Index,
+    id: Symbol,
+    n: Node<'a>,
+    replacements: Map<String, Symbol>,
+) -> Checked<ActivationIr> {
     if !matches!(n.kind(), K::Mechanism | K::Model) {
         return Err(issue(n, E::TypeMismatch));
     }
@@ -36,6 +47,8 @@ pub fn bind_activation<'a>(index: &'a Index, id: Symbol, n: Node<'a>) -> Checked
         ports: vec![],
         handlers: vec![],
         payload: BTreeSet::new(),
+        replacements,
+        updates: Map::new(),
         initial: vec![],
         defaults: Map::new(),
     };
@@ -207,7 +220,7 @@ impl Binding {
             return Err(issue(n, E::Duplicate));
         }
 
-        if n.child(K::Trigger).is_none() && n.parts().any(effect) {
+        if n.kind() != K::Model && n.child(K::Trigger).is_none() && n.parts().any(effect) {
             return Err(issue(n, E::Missing));
         }
 
@@ -361,11 +374,14 @@ impl Binding {
             .collect();
 
         for (i, p) in self.ports.iter().enumerate() {
-            if matches!(p.role, Role::AccountRead { .. }) {
+            if !matches!(p.role, Role::State | Role::UniformOpen) {
                 continue;
             }
 
-            let d = definitions[p.name.as_str()];
+            // Nested initializers have already been bound in the child's lexical scope.
+            let Some(&d) = definitions.get(p.name.as_str()) else {
+                continue;
+            };
 
             let entries = match p.role {
                 Role::State => vec![expression(d, Some(&p.ty))?],

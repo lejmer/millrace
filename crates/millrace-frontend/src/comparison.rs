@@ -55,6 +55,28 @@ impl Policy {
         }
 
         for (path, alternative) in self.changes {
+            if let Some(target) = path.strip_prefix("/economy/substitutions/") {
+                if target.contains('/') || target.split('.').count() < 3 || !alternative.is_string() {
+                    return Err(Fault::Access);
+                }
+
+                let terms = manifest
+                    .get_mut("economy")
+                    .and_then(Value::as_object_mut)
+                    .ok_or(Fault::Missing)?;
+
+                let choices = terms
+                    .entry("substitutions")
+                    .or_insert_with(|| Value::Object(Default::default()))
+                    .as_object_mut()
+                    .ok_or(Fault::Type)?;
+
+                let previous = choices.insert(target.into(), alternative.clone()).unwrap_or_default();
+
+                changes.push(Change { path, baseline: previous, alternative });
+                continue;
+            }
+
             if ![
                 "/economy/services/",
                 "/economy/parameters/",
@@ -196,7 +218,7 @@ impl<'a> Experiment<'a> {
     ) -> Result<Self, Issue> {
         let cx = Context { workspace, module, site };
 
-        let (alternative, changes) = policy.apply(manifest.clone()).map_err(|f| {
+        let (alternative, mut changes) = policy.apply(manifest.clone()).map_err(|f| {
             Issue::source(
                 site,
                 millrace_diagnostics::IssueKind::Dynamics(f, false),
@@ -207,6 +229,22 @@ impl<'a> Experiment<'a> {
         let arms = [Arm::new(&cx, manifest)?, Arm::new(&cx, alternative)?];
         let a = &arms[0].simulation;
         let b = &arms[1].simulation;
+
+        for change in &mut changes {
+            if let Some(path) = change.path.strip_prefix("/economy/substitutions/") {
+                let name = |sim: &Simulation| {
+                    sim.model_names
+                        .get(path)
+                        .cloned()
+                        .map(Value::String)
+                        .ok_or_else(|| cx.error(Fault::Missing))
+                };
+
+                change.baseline = name(a)?;
+                change.alternative = name(b)?;
+            }
+        }
+
         let grid = a.series.as_ref().unwrap();
         let other = b.series.as_ref().unwrap();
         let spec = grid.specification();

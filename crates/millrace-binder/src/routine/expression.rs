@@ -188,11 +188,21 @@ impl<'a> Builder<'_, 'a> {
     }
 
     pub(super) fn static_type(&mut self, n: Node<'a>) -> Option<T> {
-        if n.kind() != K::Postfix || n.parts().nth(1).is_some() {
+        if n.kind() != K::Postfix {
             return None;
         }
 
         let key = n.parts().next()?.text();
+
+        if let Some(field) = n.parts().nth(1) {
+            if field.kind() != K::Member || n.parts().nth(2).is_some() {
+                return None;
+            }
+
+            return self
+                .member(&format!("{key}.{}", field.name()?.text()))
+                .map(|(_, ty)| ty.clone());
+        }
 
         if let Some(local) = self.scope.get(key) {
             return Some(self.ty(local.slot).clone());

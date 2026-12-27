@@ -1,0 +1,62 @@
+module expectations;
+
+using std.finance;
+
+unit SEK: Currency(2);
+
+// Inflation rates are annual fractions. One step represents one observation.
+model AdaptiveExpectations
+{
+    in inflation: real;
+    param gain: real = 0.5;
+    param initialRate: real = 0.02;
+
+    state estimate: real = initialRate;
+
+    def surprise = inflation - estimate;
+    next estimate = estimate + gain * surprise;
+
+    out forecast: real = estimate;
+}
+
+mechanism Survey
+{
+    param reported: real = 0.06;
+
+    model fast: AdaptiveExpectations(inflation = reported);
+    model slow: AdaptiveExpectations(inflation = reported, gain = 0.25);
+
+    state prior: real = 0.0;
+
+    every 24 hours
+    {
+        advance fast;
+        advance slow;
+
+        // Both advances and this snapshot commit together.
+        next prior = fast.forecast;
+    }
+}
+
+actor Agency
+{
+    role panel: Survey;
+}
+
+scenario Expectations
+{
+    actor office: Agency;
+}
+
+expt Daily
+{
+    using Expectations;
+
+    bind calendar =
+        Calendar(
+            year = 2025,
+            currency = SEK,
+            hz = 1,
+            period = Hours(24),
+        );
+}

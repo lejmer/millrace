@@ -46,6 +46,8 @@ fn help_examples_run_in_a_clean_checkout() {
         "examples/dynamics/tight.json",
         "examples/sundvik/sundvik.mr",
         "examples/sundvik/contracts.mr",
+        "examples/sundvik/behaviour/consumption.mr",
+        "examples/sundvik/behaviour/activity.mr",
         "examples/sundvik/households.mr",
         "examples/sundvik/trading.mr",
         "examples/sundvik/banking.mr",

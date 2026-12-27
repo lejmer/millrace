@@ -10,7 +10,7 @@ mod sampling;
 
 pub use library::CompiledModule;
 
-pub use model::activation::{bind_activation, endpoints};
+pub use model::activation::{bind_activation, bind_variant, endpoints};
 pub use model::creation::{bind_actor, bind_population};
 
 use crate::index::issue;
@@ -70,6 +70,7 @@ struct Instance<'a> {
 }
 
 struct World<'a> {
+    composition: model::composition::Expansion,
     first: usize,
     current: Option<usize>,
     parents: Vec<Option<std::num::NonZeroUsize>>,
@@ -82,6 +83,7 @@ struct World<'a> {
 impl<'a> World<'a> {
     fn new(index: &'a Index, first: usize) -> Self {
         Self {
+            composition: Default::default(),
             first,
             current: None,
             parents: vec![],

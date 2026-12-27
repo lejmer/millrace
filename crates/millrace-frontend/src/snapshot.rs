@@ -325,7 +325,7 @@ impl Workspace {
                         .map(|_| vec![])
                         .map_err(Clone::clone)
                 } else if d.kind() == K::Mechanism
-                    || d.kind() == K::Model && d.parts().any(crate::navigation::dynamic_part)
+                    || d.kind() == K::Model && crate::navigation::needs_activation(&index, module, d)
                 {
                     crate::dynamics::check(&index, module, d).map(|_| vec![])
                 } else if d.kind() == K::Model {

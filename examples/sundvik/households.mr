@@ -2,6 +2,7 @@ module households;
 
 using std.finance;
 using contracts;
+using behaviour.consumption;
 
 // A household has one adult, one income contract and one rental contract.
 // The landlord retries an unpaid invoice after the late payroll window.
@@ -53,18 +54,24 @@ export mechanism Budget
                 probability = if cash >= 20000 then 0.65 else 0.25,
             ) independent;
 
-        def desired: Money<SEK> = if extra then 11500 else 8500;
-        def spare: Money<SEK> = if overdue then 0 else cash;
-        def spend = if spare < desired then spare else desired;
+        model consumption: Consumption(
+            cash = cash,
+            overdue = overdue,
+            extra = extra,
+        );
 
-        when (spend > 0)
+        when (consumption.spending > 0)
         {
-            transfer(from = wallet, to = checkout.recipient, amount = spend);
+            transfer(
+                from = wallet,
+                to = checkout.recipient,
+                amount = consumption.spending,
+            );
         }
 
-        when (spend < desired)
+        when (consumption.shortfall > 0)
         {
-            send shortfall = Gap(amount = desired - spend);
+            send shortfall = Gap(amount = consumption.shortfall);
         }
     }
 }

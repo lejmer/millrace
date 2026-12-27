@@ -29,6 +29,7 @@ pub fn form(root: Node<'_>) -> Option<Form> {
             K::Binding if n.child(K::Path).is_some_and(|p| path(p) == "calendar") => return Some(Form::Run),
             K::Record if marker(n, T::Assign) => return Some(Form::Run),
             K::Intervention if marker(n, T::Assign) => return Some(Form::Policy),
+            K::Substitution => return Some(Form::Policy),
             _ => {}
         }
     }
@@ -39,6 +40,7 @@ pub fn form(root: Node<'_>) -> Option<Form> {
 pub struct Definition<'a> {
     pub reference: Node<'a>,
     pub bindings: BTreeMap<String, Value<'a>>,
+    pub substitutions: BTreeMap<String, Node<'a>>,
     pub records: BTreeMap<String, Value<'a>>,
 }
 
@@ -50,6 +52,7 @@ pub fn bind(root: Node<'_>, expected: Form) -> Checked<Definition<'_>> {
     let mut reference = None;
     let mut bindings = BTreeMap::new();
     let mut records = BTreeMap::new();
+    let mut substitutions = BTreeMap::new();
 
     for member in root.parts().filter(|n| !n.kind().token()) {
         let target = member.child(K::Path).ok_or_else(|| issue(member, E::Unsupported))?;
@@ -62,6 +65,19 @@ pub fn bind(root: Node<'_>, expected: Form) -> Checked<Definition<'_>> {
             (Form::Run, K::Binding) => &mut bindings,
             (Form::Run, K::Record) if marker(member, T::Assign) => &mut records,
             (Form::Policy, K::Intervention) if marker(member, T::Assign) => &mut bindings,
+            (Form::Policy, K::Substitution) => {
+                let value = member
+                    .parts()
+                    .filter(|n| n.kind() == K::Path)
+                    .nth(1)
+                    .ok_or_else(|| issue(member, E::Missing))?;
+
+                if substitutions.insert(path(target), value).is_some() {
+                    return Err(issue(target, E::Duplicate));
+                }
+
+                continue;
+            }
             _ => return Err(issue(member, E::Unsupported)),
         };
 
@@ -74,6 +90,7 @@ pub fn bind(root: Node<'_>, expected: Form) -> Checked<Definition<'_>> {
         reference: reference.ok_or_else(|| issue(root, E::Missing))?,
         bindings,
         records,
+        substitutions,
     })
 }
 

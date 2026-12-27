@@ -200,6 +200,14 @@ pub(super) fn write(out: &mut impl Write, ui: &Report, r: &Comparison) -> io::Re
         .changes
         .iter()
         .map(|c| {
+            if let Some(path) = c.path.strip_prefix("/economy/substitutions/") {
+                return vec![
+                    clean(path),
+                    clean(c.baseline.as_str().unwrap_or("—")),
+                    clean(c.alternative.as_str().unwrap_or("—")),
+                ];
+            }
+
             vec![
                 clean(c.path.trim_start_matches("/economy/")),
                 c.baseline.to_string(),
