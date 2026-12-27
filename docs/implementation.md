@@ -10,9 +10,9 @@ composition. The [M7 review](reviews/m7.md) covers interconnected
 economies and resolution changes. The [M8 review](reviews/m8.md) covers
 discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. The [M10 review](reviews/m10.md) and [follow-up](#m10-review-follow-up) cover the simulation host and clients.
 
-**Next is closing the six [M10.5g findings](reviews/m105.md).**
+**Next is [UX1.6](roadmap.md#ux1-toolchain-experience-and-output), research and comparison reports.**
 The UX1.5 evaluation prompted a [review of sustained simulation](reviews/sustained.md).
-Resume UX1.6 after both M10.5 workloads pass.
+Both M10.5 workloads pass. See the [architecture review and fixes](reviews/m105.md).
 Use the [coverage matrix](design/frontend-coverage.md) and
 [frontend plan](design/frontend.md) to compare concrete layouts, work
 and memory costs before choosing implementations.
@@ -37,7 +37,7 @@ both when scope changes. Retain the prototype results as regression controls.
 | [M9](roadmap.md#m9-optimisation-parallelism-and-native-execution) | M4–M7 | Exit demonstration complete | Preserve economics across optimised plans, parallel workers, native kernels and distributed execution |
 | [M10](roadmap.md#m10-simulation-host-tooling-and-visual-authoring) | M7, M8 | Exit demonstration complete | Author and control the same studies through the CLI, host, non-Rust clients and visual editor |
 | [UX1.1–5](roadmap.md#ux1-toolchain-experience-and-output) | M8, M9, M10 | Evaluated | Study, compiler commands and simulation reports |
-| [M10.5](roadmap.md#m105-sustained-economic-simulation) | UX1.5 | M10.5g reviewed, fixes pending | Run and explain a ten-year economy and a heterogeneous stock market |
+| [M10.5](roadmap.md#m105-sustained-economic-simulation) | UX1.5 | Complete, six review findings closed | Run and explain a ten-year economy and a heterogeneous stock market |
 | [UX1.6–9](roadmap.md#ux1-toolchain-experience-and-output) | M10.5 | Planned | Evaluate research, comparisons, navigation and editor workflows |
 | [M11](roadmap.md#m11-integrated-release) | M8, M9, M10, M10.5, UX1 | Planned | Install, exchange, migrate and reproduce complete research programs across supported environments |
 
@@ -161,8 +161,11 @@ cover full recomputation, delayed revisions, entry and exit, denied reads,
 numerical equivalence, disconnects and ten-year output.
 
 **M10.5f complete.** [Integrated runs and paired interventions](benchmarks/sustained.md)
-use [named service selections](design/economies/selection.md). M10.5g
-reviews the architecture and closes findings before UX1.6.
+use [named service selections](design/economies/selection.md).
+
+**M10.5g complete.** [Six findings](reviews/m105.md#closure) led to stricter
+selection and interface checks, sparse staging, bounded scheduling,
+compact messages and automatic daily reconciliation.
 
 ### UX1.5 simulation reports
 

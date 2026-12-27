@@ -5,7 +5,9 @@ The text compiler now binds event handlers, schedules, state, observations,
 UniformOpen, checks and transfers. M10.5d connects existing command
 ports to [typed institutional routes](institutions.md) through the job. M10.5e binds
 [periodic experiments](../language/models.md#m12-periodic-recording)
-to committed resource and state paths. Runtime process and coupling declarations
+to committed resource and state paths. [Named selections](economies/selection.md)
+cover managed books, positions, loan balances and service measures.
+Runtime process and coupling declarations
 use the shared run manifest. See the [review](../reviews/m5.md) for the
 payload boundary and numerical guarantees.
 

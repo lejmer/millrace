@@ -256,7 +256,21 @@ pub(in crate::dynamics) fn materialize(
         for (role, r) in &ir.roles {
             for (port, (arg, _)) in &r.arguments {
                 if let Argument::Fixed(i) = arg {
-                    column(format!("{name}.{role}.{port}"), *i, false)?
+                    let path = format!("{name}.{role}.{port}");
+
+                    // Compression describes storage. Legality of an intervention
+                    // follows the creation expression, even for one member.
+                    let inputs = millrace_dependency_analysis::coefficient::ports(
+                        &config.computation.routines,
+                        config.demands[*i],
+                    )
+                    .ok_or_else(|| Issue::new(owner.site, E::Missing))?;
+
+                    if samples.iter().any(|sample| inputs.binary_search(&sample.port).is_ok()) {
+                        result.sampled_arguments.insert(path.clone());
+                    }
+
+                    column(path, *i, false)?
                 }
             }
         }

@@ -1,4 +1,5 @@
 use millrace::dynamics::{Commit, Progress, Run};
+use millrace_diagnostics::IssueKind;
 use millrace_frontend::{Workspace, dynamics::Simulation};
 use millrace_source::{SourceRevision, SourceSnapshot};
 use serde_json::{Value as Json, json};
@@ -14,7 +15,7 @@ fn market() -> Json {
     serde_json::from_str(include_str!("../../../examples/markets/session.json")).unwrap()
 }
 
-fn compile(module: &str, text: &str, job: Json) -> Option<Simulation> {
+fn compile(module: &str, text: &str, job: Json) -> Result<Simulation, IssueKind> {
     let doc = SourceSnapshot::new(SourceRevision { file: 1, revision: 0 }, format!("{module}.mr"), text).unwrap();
     let site = doc.span(0..6).unwrap();
 
@@ -22,7 +23,7 @@ fn compile(module: &str, text: &str, job: Json) -> Option<Simulation> {
         .update(doc)
         .unwrap()
         .simulation(module, serde_json::from_value(job).unwrap(), site)
-        .ok()
+        .map_err(|issue| issue.kind)
 }
 
 fn control(ceiling: i64, delay: u64) -> Simulation {
@@ -158,8 +159,14 @@ fn restore_family_orders_and_the_open_tape() {
 fn substitution_preserves_exogenous_times_and_marks() {
     let mut history = None;
 
-    for fixed in [false, true] {
+    for (fixed, ceiling, delay) in [false, true]
+        .into_iter()
+        .flat_map(|fixed| [(fixed, 200, 30), (fixed, 100, 30), (fixed, 200, 10800)])
+    {
         let mut job = sectors();
+
+        job["economy"]["services"]["desks"]["line"]["ceiling"] = json!(ceiling);
+        job["economy"]["services"]["books"]["equities"]["settlement_delay"] = json!(delay);
 
         if fixed {
             job["economy"]["substitutions"] = json!({"family.consumer":"FixedBasket"});
@@ -203,7 +210,7 @@ fn selection_rejects_incompatible_providers_and_interventions() {
         let mut job = sectors();
 
         *job["economy"].pointer_mut(path).unwrap() = value;
-        assert!(compile("sectors", SECTORS, job).is_none(), "{path}");
+        assert!(compile("sectors", SECTORS, job).is_err(), "{path}");
     }
 
     for (key, value) in [
@@ -214,6 +221,176 @@ fn selection_rejects_incompatible_providers_and_interventions() {
         let mut job = sectors();
 
         job["economy"][key] = value;
-        assert!(compile("sectors", SECTORS, job).is_none());
+        assert!(compile("sectors", SECTORS, job).is_err());
+    }
+}
+
+#[test]
+fn managed_links_require_an_explicit_consumer_with_or_without_metrics() {
+    let mut job = sectors();
+
+    job["economy"]["services"]["commands"].as_object_mut().unwrap().remove("hiring");
+    assert_eq!(compile("sectors", SECTORS, job.clone()).err(), Some(IssueKind::MissingConsumer));
+    job["economy"].as_object_mut().unwrap().remove("metrics");
+    assert_eq!(compile("sectors", SECTORS, job.clone()).err(), Some(IssueKind::MissingConsumer));
+    job["economy"]["services"]["commands"]["hiring"] = json!({"operation":"Handler"});
+    assert!(compile("sectors", SECTORS, job).is_ok());
+}
+
+#[test]
+fn parameters_follow_dependencies_even_when_a_draw_is_uniform() {
+    let mut job = market();
+    let source = SESSION.replace("count 100000", "count 1");
+    let constant = source.replace("risk = risk,", "risk = 1.0,");
+
+    job["economy"]["parameters"] = json!({"clients.trade.risk":{"Real":1.25}});
+    assert!(compile("session", &constant, job.clone()).is_ok());
+
+    for text in [
+        source.clone(),
+        source.replace("risk = risk,", "risk = risk * 2.0,"),
+        source
+            .replace("count 1;", "count 20;")
+            .replace("probability = 0.4", "probability = 0.0"),
+    ] {
+        let mut baseline = job.clone();
+
+        baseline["economy"]["parameters"] = json!({});
+        assert!(compile("session", &text, baseline).is_ok());
+        assert_eq!(compile("session", &text, job.clone()).err(), Some(IssueKind::SampledParameter));
+    }
+}
+
+#[test]
+fn substitution_checks_published_result_types() {
+    let mut job = sectors();
+
+    job["economy"]["substitutions"] = json!({"family.consumer":"FixedBasket"});
+
+    let source = SECTORS.replace(
+        "out command orders: Purchase;",
+        "out command orders: Purchase;\n    out funds: Money<SEK> = cash;",
+    );
+
+    assert!(compile("sectors", &source, job.clone()).is_ok());
+
+    let mismatch = source.replacen("out funds: Money<SEK> = cash;", "out funds: bool = cash > 0;", 1);
+
+    assert!(compile("sectors", &mismatch, sectors()).is_ok());
+    assert!(compile("sectors", &mismatch, job).is_err());
+}
+
+#[test]
+fn private_metrics_and_independent_daily_accounts() {
+    use millrace::{dynamics::Value, series::Audience};
+    use std::collections::BTreeMap;
+
+    let sim = compile("sectors", SECTORS, sectors()).unwrap();
+    let grid = sim.series.as_ref().unwrap();
+    let account = |name: &str| sim.account_paths.iter().position(|p| p == name).unwrap();
+    let family = account("family.cash");
+    let bank = account("bank.cash");
+    let treasury = account("treasury.cash");
+
+    let pantry = sim
+        .plan
+        .market
+        .positions
+        .iter()
+        .position(|pos| {
+            let instrument = &sim.plan.market.instruments[pos.instrument as usize];
+
+            pos.account as usize == account("firm.cash") && sim.units[instrument.asset as usize] == "sectors.Bread"
+        })
+        .unwrap();
+
+    for request in &grid.specification().requests {
+        assert!(grid.select(&request.name, Audience::Owner).is_ok());
+        assert!(grid.select(&request.name, Audience::Research).is_err());
+
+        assert!(
+            grid.select(&request.name, Audience::Actor(sim.plan.accounts[family].owner))
+                .is_err()
+        );
+    }
+
+    let mut vm = sim.prepare().unwrap();
+    let mut r = Run::new(&sim.plan).unwrap();
+    let mut stream = grid.stream(&r, false).unwrap();
+    let mut batch = Commit::new(true);
+    let mut prior_debt = 0;
+    let mut prior_inventory = 0;
+    let mut flows = BTreeMap::new();
+
+    for day in 1..=3650 {
+        let cash = r.balances().to_vec();
+        let prior_sold = r.market().registers.as_ref().unwrap().production[0].sold;
+
+        flows.clear();
+
+        loop {
+            let progress = r.step_into(day * 86400 - 1, &mut vm, &mut batch).unwrap();
+
+            assert_eq!(r.balances().iter().sum::<i64>(), 10_000_100);
+
+            stream
+                .observe(&r, progress, &batch, &mut |s| {
+                    let name = grid.specification().requests[s.request].name.as_str();
+
+                    let n = match s.value {
+                        Some(Value::Shares { units: n, .. } | Value::Money { minor: n, .. } | Value::Int(n)) => n,
+                        _ => return Ok::<_, ()>(()),
+                    };
+
+                    assert!(flows.insert(name, n).is_none());
+
+                    Ok(())
+                })
+                .unwrap();
+
+            if progress == Progress::Complete {
+                break;
+            }
+        }
+
+        let delta = |i: usize| r.balances()[i] - cash[i];
+        let registers = r.market().registers.as_ref().unwrap();
+        let sold = registers.production[0].sold - prior_sold;
+        let inventory = r.resources().positions[pantry].units;
+        let debt = registers.lines[0].outstanding;
+
+        assert_eq!(flows["wages"], 300 * flows["employment"]);
+        assert_eq!(flows["spending"], 100 * sold);
+        assert_eq!(flows["inventory"], inventory);
+        assert_eq!(flows["arrears"], debt);
+        assert_eq!(flows["savings"], r.balances()[family]);
+        assert_eq!(inventory - prior_inventory, flows["output"] - sold);
+        assert_eq!(delta(family), flows["wages"] + flows["benefits"] - flows["spending"]);
+        assert_eq!(delta(treasury), flows["tax"] - flows["benefits"]);
+        assert_eq!(delta(bank), flows["repayment"] - flows["borrowing"]);
+        assert_eq!(debt - prior_debt, -delta(bank) - flows["loss"]);
+        prior_debt = debt;
+        prior_inventory = inventory;
+    }
+}
+
+#[test]
+fn rust_service_reads_keep_the_requested_operation() {
+    use millrace::dynamics::Fault;
+    use millrace_model_ir::{dynamics::ScenarioIr, economy::Argument};
+    use millrace_symbols::dynamics::{Account, Kind};
+    use millrace_type_checker::economy::service_read;
+
+    let s = ScenarioIr {
+        accounts: vec![Account { owner: 0, unit: 0, opening: 0, delegates: vec![] }],
+        ..ScenarioIr::default()
+    };
+
+    for (arg, kind) in [
+        (Argument::Principal("cash".into()), Kind::Shares(1)),
+        (Argument::Inventory("cash".into()), Kind::Money(0)),
+    ] {
+        assert!(matches!(service_read(&s, 0, &arg, kind, 0), Err(Fault::Type)));
+        assert!(matches!(service_read(&s, 0, &arg, kind, 1), Err(Fault::Access)));
     }
 }

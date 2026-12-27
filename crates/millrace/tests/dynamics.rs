@@ -631,3 +631,50 @@ fn names_and_event_coordinates_are_unique_without_reordering_the_plan() {
     s.actors.push("Venue".into());
     assert_eq!(compile_scenario(s).unwrap_err().fault, Fault::Duplicate);
 }
+
+#[test]
+fn institutional_payloads_pack_only_when_lossless() {
+    use millrace::dynamics::Payload;
+
+    let stock = |units| Value::Shares { asset: 9, units };
+    let price = |minor| Value::Price { asset: 9, unit: 2, minor };
+    let serial = Value::Int(1);
+
+    for (inline, fields) in [
+        (true, vec![serial, stock(i64::MAX)]),
+        (true, vec![serial, price(i64::MIN), stock(4)]),
+        (true, vec![serial, stock(i32::MAX.into()), price(i64::MAX)]),
+        (true, vec![serial, Value::Bool(true), stock(10), price(i64::MAX)]),
+        (true, vec![serial, price(-10), price(11), stock(2)]),
+        (false, vec![serial, price(10), price(i64::MAX), stock(1)]),
+        (false, vec![serial, stock(i64::MAX), price(1)]),
+        (
+            false,
+            vec![
+                serial,
+                Value::Bool(false),
+                stock(1),
+                Value::Price { unit: 2, asset: 3, minor: 10 },
+            ],
+        ),
+        (false, vec![Value::Int(i64::MAX), Value::Bool(true), stock(10), price(2)]),
+    ] {
+        let payload = Payload::from_slice(&fields);
+
+        assert_eq!(!matches!(payload, Payload::Fields(_)), inline);
+        assert!(payload.iter().eq(fields.iter().copied()));
+
+        let mut built = Payload::new();
+
+        for &v in &fields {
+            built.push(v);
+        }
+
+        assert_eq!(built, payload);
+
+        let wire = serde_json::to_string(&fields).unwrap();
+
+        assert_eq!(serde_json::to_string(&payload).unwrap(), wire);
+        assert_eq!(serde_json::from_str::<Payload>(&wire).unwrap(), payload);
+    }
+}

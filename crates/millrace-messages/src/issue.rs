@@ -67,6 +67,8 @@ fn title(kind: IssueKind) -> Message<'static> {
         IssueKind::Solver => Message::Solver,
         IssueKind::InvalidUnitPower => Message::InvalidUnitPower,
         IssueKind::LiteralScale => Message::LiteralScale,
+        IssueKind::SampledParameter => Message::SampledParameter,
+        IssueKind::MissingConsumer => Message::MissingConsumer,
         IssueKind::Dynamics(fault, _) => {
             use millrace_diagnostics::dynamics::Fault;
 

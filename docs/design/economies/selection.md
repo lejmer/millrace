@@ -33,15 +33,22 @@ Resolution produces ordinary scenario IR for the shared checker.
   `Hire` or `Purchase` by shop, or a [credit operation](../institutions.md)
   by desk. The receiving handler still runs. Service eligibility,
   holds, quantity, money, title and timing are checked at commit.
-  A valid command may be refused.
+  A valid command may be refused. When services are installed, every
+  live command link requires an entry. Use `{"operation":"Handler"}`
+  with rank zero for a command intentionally handled entirely in source.
+  A missing consumer reports MR-B017 at the source link. Without a
+  services section, source handlers work directly.
 
 ## Arms and measurements
 
 Use `economy.parameters` for constant role parameters, for example
 `{"clients.trade.participation":{"Real":0.5}}`. Preserve the value kind.
+A direct or transitive dependency on a creation sample rules out a
+constant override even when all draws coincide or the roster has one member.
+MR-B016 identifies the argument and its corresponding parameter.
 Use `economy.substitutions` for a compatible alternative visible in the
 original mechanism's module, for example
-`{"family.consumer":"FixedBasket"}`. Keep the same interface, bindings
+`{"family.consumer":"FixedBasket"}`. Keep the same interface (including scalar output types), bindings
 and grants. Each arm starts from its own initial state. Never apply
 another arm's checkpoint or infer response agreement from compatibility.
 
