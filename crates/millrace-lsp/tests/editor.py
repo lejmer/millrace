@@ -40,6 +40,11 @@ try:
     send("initialize", dict(locale="sv-SE"), 1)
     assert receive()["result"]["capabilities"]["positionEncoding"] == "utf-16"
     send("initialized", {})
+    # A rejected open must not leave a phantom document in the editor index.
+    invalid = dict(uri="file:///invalid.mr")
+    send("textDocument/didOpen", dict(textDocument=dict(**invalid, version=1)))
+    send("textDocument/documentSymbol", dict(textDocument=invalid), 41)
+    assert receive()["error"]["code"] == -32602
     uri = "file:///research/rebalancing.mr"
     source = Path("docs/language/examples/rebalancing.mr").read_text(encoding="utf-8")
     send("textDocument/didOpen", dict(textDocument=dict(uri=uri, version=1, text=source)))

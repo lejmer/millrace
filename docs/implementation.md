@@ -10,6 +10,10 @@ composition. The [M7 review](reviews/m7.md) covers interconnected
 economies and resolution changes. The [M8 review](reviews/m8.md) covers
 discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. The [M10 review](reviews/m10.md) and [follow-up](#m10-review-follow-up) cover the simulation host and clients.
 
+**[Pre-M11 architecture review](reviews/pre-m11.md) complete.**
+The dependency checks, evidence corrections and performance measurements
+cover the current implementation. M11 release acceptance remains open.
+
 **[UX1.9 review fixes](reviews/ux19.md#follow-up-verification) complete.**
 Repeat the tasks with users before freezing the affected interfaces in M11.1.
 The UX1.5 evaluation prompted a [review of sustained simulation](reviews/sustained.md).
@@ -170,6 +174,15 @@ use [named service selections](design/economies/selection.md).
 **M10.5g complete.** [Six findings](reviews/m105.md#closure) led to stricter
 selection and interface checks, sparse staging, bounded scheduling,
 compact messages and automatic daily reconciliation.
+
+### Whole-system review before M11
+
+[Review and measurements](reviews/pre-m11.md) cover the Rust workspace,
+editor protocol, Python clients and release workloads. `millrace-studies`
+owns selected activations and study execution. `millrace-experiments`
+projects committed simulation results. The textual frontend uses the
+owners directly. Regression tests cover column aliases, failed solve
+projection, source revisions, simulation discovery and editor overload.
 
 ### UX1.9 usability evaluation and architecture review
 

@@ -83,3 +83,31 @@ fn keyed_by_dependencies() {
     assert!(after.is_err());
     assert!(!Arc::ptr_eq(&before, &after));
 }
+
+#[test]
+fn evidence_stays_with_its_source_revision() {
+    let w = files(&["module a; model A { in x: int; out y: int = x + 1; }"]);
+    let bound = w.model("a", "A", &|| false).unwrap().unwrap();
+    let model = bound.as_ref().as_ref().unwrap();
+    let &id = model.origins.keys().next().unwrap();
+    let site = w.expression_site(model, id).unwrap();
+    let next = w.update(doc(0, 2, "module a;")).unwrap();
+
+    assert!(next.expression_site(model, id).is_none());
+    assert!(next.source_text(site).is_none());
+    assert!(!w.source_text(site).unwrap().is_empty());
+}
+
+#[test]
+fn projected_observations_require_simulation() {
+    use millrace_frontend::navigation::{EntryPoint, entry_point};
+
+    let w = files(&["module a; model A { obs x: int from venue.price; }
+                              model B { obs x: int; }"]);
+
+    let parsed = w.parse(0, &|| false).unwrap().unwrap();
+    let mut entries = parsed.tree.roots().flat_map(|r| r.parts()).filter_map(entry_point);
+
+    assert!(matches!(entries.next(), Some(EntryPoint::Simulation)));
+    assert!(matches!(entries.next(), Some(EntryPoint::Standalone)));
+}

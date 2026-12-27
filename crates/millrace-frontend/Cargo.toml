@@ -19,7 +19,13 @@ millrace-runtime.workspace = true
 millrace-execution-ir.workspace = true
 millrace-model-ir.workspace = true
 millrace-symbols.workspace = true
-millrace = { path = "../millrace" }
+millrace-accounting.workspace = true
+millrace-backend.workspace = true
+millrace-core.workspace = true
+millrace-experiments.workspace = true
+millrace-hypotheses.workspace = true
+millrace-markets.workspace = true
+millrace-studies.workspace = true
 millrace-base.workspace = true
 millrace-compilation.workspace = true
 millrace-source.workspace = true
@@ -38,6 +44,7 @@ serde_json = "1"
 tempfile = "3.27.0"
 
 [dev-dependencies]
+millrace = { path = "../millrace" }
 stats_alloc = "0.1.10"
 
 [build-dependencies]

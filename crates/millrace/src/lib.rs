@@ -30,7 +30,6 @@ pub use millrace_native as native;
 pub use millrace_runtime::{parallel, partitions};
 
 mod research;
-pub mod results;
 
 pub use millrace_accounting::{
     LoanPosition, OpeningBalances, OpeningError, PostingError, SettlementOutcome, SettlementStatus,
@@ -107,23 +106,16 @@ pub use research::{ResearchAttempt, activate_research, capture_observation, capt
 
 pub use millrace_vm::BytecodeBackend;
 
-mod activation;
-
-pub use activation::default_inputs;
-
-mod selection;
-
 pub use millrace_compilation::procedure::{ProcedurePlan, compile_routines};
 pub use millrace_expression_ir::routine::{Data, Routines};
 pub use millrace_model_ir::BoundModel;
 pub use millrace_runtime::Cell;
+pub use millrace_studies::{
+    ActivationWorker, ModelProgram, PreparedActivation, default_inputs, study, value_from_cell,
+};
 pub use millrace_vm::procedure::{Cause as ProcedureCause, Failure as ProcedureFailure, Limits, Machine};
-pub use selection::{ActivationWorker, ModelProgram, PreparedActivation};
 
 pub mod optimization;
-pub mod study;
-
-pub use selection::data as value_from_cell;
 
 pub mod dynamics;
 
@@ -133,4 +125,4 @@ pub mod network;
 
 pub mod inference;
 
-pub use millrace_experiments::{comparison, series};
+pub use millrace_experiments::{comparison, results, series};

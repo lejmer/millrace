@@ -1,10 +1,14 @@
 //! Resolve the manifest against typed source declarations before lowering.
 use crate::{Workspace, procedure};
-use millrace::dynamics::Law;
-use millrace::dynamics::{ActionIr, CallIr, DynamicPlan, EffectIr, Fault, Posting, ReadIr, ScenarioIr, State, Value};
 use millrace_binder::{Index, routine::bind_activation};
 use millrace_compilation::procedure::ProcedurePlan;
+use millrace_diagnostics::dynamics::Fault;
 use millrace_diagnostics::{Issue, IssueKind as E};
+use millrace_execution_ir::dynamics::DynamicPlan;
+use millrace_expression_ir::dynamics::{ActionIr, CallIr, EffectIr, Posting, ReadIr};
+use millrace_model_ir::dynamics::ScenarioIr;
+use millrace_symbols::dynamics::Law;
+use millrace_symbols::dynamics::{State, Value};
 
 pub mod clocks;
 mod columns;
@@ -37,7 +41,7 @@ pub struct Job {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub experiment: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub series: Option<millrace::series::SeriesIr>,
+    pub series: Option<millrace_experiments::series::SeriesIr>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub economy: Option<Selection>,
     pub scenario: ScenarioIr,
@@ -87,7 +91,7 @@ pub struct ContractScope {
 }
 
 pub struct Simulation {
-    pub series: Option<millrace::series::Plan>,
+    pub series: Option<millrace_experiments::series::Plan>,
     /// Obligations by installed kernel. Parallel routes can share a handler.
     pub contracts: Map<u32, ContractScope>,
     pub request_sites: Vec<SourceSpan>,
@@ -200,7 +204,7 @@ pub(crate) fn check(index: &Index, module: &str, d: SyntaxNode<'_>) -> Result<()
 
 use millrace_type_checker::dynamics::boundary_kind;
 
-pub fn diagnostic(site: SourceSpan, f: millrace::dynamics::Failure, running: bool) -> Issue {
+pub fn diagnostic(site: SourceSpan, f: millrace_diagnostics::dynamics::Failure, running: bool) -> Issue {
     let mut info = format!("t=({}, {}), seq={}", f.time.tick, f.time.batch, f.sequence);
 
     if let Some(i) = f.route {
@@ -503,7 +507,7 @@ impl Workspace {
 
         let series = job
             .series
-            .map(|ir| millrace::series::Plan::bind(&plan, ir))
+            .map(|ir| millrace_experiments::series::Plan::bind(&plan, ir))
             .transpose()
             .map_err(err)?;
 
@@ -704,10 +708,12 @@ impl Layout<'_> {
                 || !output.outgoing
                 || route.source != b.actor
                 || route.event != output.event.qualified()
-                || !route
-                    .actions
-                    .iter()
-                    .any(|a| matches!(a.effect, EffectIr::Market(millrace::market::MarketOpIr::Invoke { .. })))
+                || !route.actions.iter().any(|a| {
+                    matches!(
+                        a.effect,
+                        EffectIr::Market(millrace_expression_ir::market::MarketOpIr::Invoke { .. })
+                    )
+                })
             {
                 return Err(Fault::Access);
             }

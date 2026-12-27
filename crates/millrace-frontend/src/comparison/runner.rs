@@ -1,6 +1,6 @@
 //! Both normal and explained comparisons advance exactly the same stream.
 use super::{Aggregation, Commit, Failure, Fault, Progress, Realisation, Run, Simulation, Totals, explain, series};
-use millrace::dynamics::Time;
+use millrace_symbols::dynamics::Time;
 use millrace_vm::dynamics::Machines;
 
 pub(super) struct PathResult {

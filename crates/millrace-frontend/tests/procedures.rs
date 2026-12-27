@@ -556,3 +556,24 @@ fn check_unused_generic_headers() {
         assert!(w.index(&|| false).unwrap().diagnostics.has_errors(), "{form}");
     }
 }
+
+#[test]
+fn failed_scalar_projection_discards_solve_evidence() {
+    use millrace::{BytecodeBackend, ModelProgram};
+
+    let w = files(&[r"module m;
+        func solve(pos a:matrix<rational,1,1>,pos b:vector<rational,1>)->vector<rational,1> = a\b;
+        model M { out x:vector<rational,1> = solve([[1]], [1]); }"]);
+
+    let bound = w.model("m", "M", &|| false).unwrap().unwrap();
+    let model = bound.as_ref().as_ref().unwrap();
+    let site = w.source(1).unwrap().span(0..0).unwrap();
+    let program = ModelProgram::compile(model, &[model.outputs["x"].0], site).unwrap();
+    let prepared = program.prepare(&BytecodeBackend { instruction_limit: 1000 }).unwrap();
+    let mut worker = prepared.worker();
+
+    worker.evaluate_values(&Default::default()).unwrap();
+    assert_eq!(worker.solves().len(), 1);
+    assert!(worker.evaluate(&Default::default()).is_err());
+    assert!(worker.solves().is_empty());
+}

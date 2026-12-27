@@ -86,4 +86,5 @@ if __name__ == "__main__":
             for binary, samples in zip(binaries, runs):
                 elapsed, peak = zip(*samples)
                 print(binary, count, width, "median ms", round(statistics.median(elapsed), 1),
+                      "range ms", (round(min(elapsed), 1), round(max(elapsed), 1)),
                       "max MiB", max(peak) if peak[0] is not None else "unavailable")

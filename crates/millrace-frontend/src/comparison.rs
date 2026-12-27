@@ -9,13 +9,15 @@ use crate::{
     dynamics::{Job, Simulation, diagnostic},
 };
 use explain::Explanation;
-use millrace::{
+use millrace_diagnostics::Issue;
+use millrace_diagnostics::dynamics::{Failure, Fault};
+use millrace_experiments::{
     comparison::{Aggregation, Effect, Paired, Totals, Verdict},
-    dynamics::{Commit, Failure, Fault, Kind, Progress, Realisation, Run},
     series,
 };
-use millrace_diagnostics::Issue;
+use millrace_runtime::dynamics::{Commit, Progress, Run};
 use millrace_source::SourceSpan;
+use millrace_symbols::dynamics::{Kind, Realisation};
 use runner::Runner;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

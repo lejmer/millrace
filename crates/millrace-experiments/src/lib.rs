@@ -1,4 +1,4 @@
-//! One-decision, single-intervention experiments on a shared plan.
+//! Case design, experiments and projections over committed runtime data.
 mod design;
 mod pair;
 
@@ -14,6 +14,8 @@ pub mod network;
 pub mod interventions;
 
 pub mod empirical;
+
+pub mod results;
 
 pub mod series;
 

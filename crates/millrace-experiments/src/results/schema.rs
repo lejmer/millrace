@@ -7,7 +7,7 @@ macro_rules! catalog {
 
         pub fn schemas()->Vec<Schema>{ vec![$($table,)+] }
 
-        pub fn defaults(plan:&crate::dynamics::DynamicPlan)->Vec<String>{
+        pub fn defaults(plan:&millrace_execution_ir::dynamics::DynamicPlan)->Vec<String>{
             let market=&plan.market;
             [$(Table::$tag,)+].into_iter().zip(schemas()).filter_map(|(tag,s)|{
                 let active=match tag {

@@ -1,6 +1,6 @@
 use super::{Backend, Content, E, Issue, Job, Rule, SourceSpan, Threshold, Workspace};
-use millrace::study::{Budget, Finding, run};
 use millrace_source::{SourceRevision, SourceSnapshot};
+use millrace_studies::study::{Budget, Finding, run};
 use std::fmt::Write;
 
 pub(super) fn checked(
@@ -90,15 +90,15 @@ hyp {name}
     let proxy = proxy.as_ref().as_ref().map_err(Clone::clone)?;
     let port = proxy.ports["signal_value"].0;
     let root = proxy.outputs["forecast"].0;
-    let program = millrace::ModelProgram::compile(proxy, &[root], site)?;
+    let program = millrace_studies::ModelProgram::compile(proxy, &[root], site)?;
     let prepared = program.prepare(backend)?;
     let mut worker = prepared.worker();
     let mut row = std::collections::BTreeMap::new();
 
     for &x in &job.domain {
-        row.insert(port, millrace::Cell::Int(x));
+        row.insert(port, millrace_runtime::Cell::Int(x));
 
-        if worker.evaluate(&row)?[&root] != millrace::Cell::Bool(t.predict(x)) {
+        if worker.evaluate(&row)?[&root] != millrace_runtime::Cell::Bool(t.predict(x)) {
             return Err(bad());
         }
     }

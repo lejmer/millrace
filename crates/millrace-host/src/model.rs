@@ -203,7 +203,7 @@ impl Revision {
         let w = &self.workspace;
         let elements = w.elements();
         let keys: HashMap<_, _> = elements.iter().map(|e| (e.label, &e.id)).collect();
-        let text = |span: SourceSpan| &w.source(span.source().file).unwrap().text()[span.range()];
+        let text = |span: SourceSpan| w.source_text(span);
 
         let nodes: Vec<_> = elements
             .iter()
@@ -213,7 +213,7 @@ impl Revision {
                 json!({
                     "identity":self.identities.get(&e.id).unwrap_or(&e.id),
                     "id": e.id, "parent": e.parent, "name": e.name, "role": e.role,
-                    "site": location(w,e.span), "type": e.ty.map(text), "text": text(e.span),
+                    "site": location(w,e.span), "type": e.ty.and_then(text), "text": text(e.span),
                     "dependencies": dependencies
                 })
             })

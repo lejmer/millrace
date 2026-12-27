@@ -468,3 +468,35 @@ fn measure_emission() {
         println!("{label} ns/call {samples:.1?}");
     }
 }
+
+#[test]
+fn single_activation_binds_each_physical_column_once() {
+    use millrace::{BytecodeBackend, Cell};
+    use millrace_runtime::{Activation, SingleError};
+    use std::collections::BTreeMap;
+
+    let mut model = ModelBuilder::new();
+
+    for id in [1, 2] {
+        let binding = InputBinding::column(ColumnId(7), QuantityType::rational(Unit::Scalar));
+
+        model.declare_input(InputId(id), InputIr::Direct(binding)).unwrap();
+    }
+
+    let sum = ExpressionIr::Binary {
+        op: BinaryOperator::Add,
+        left: input(1),
+        right: input(2),
+    };
+
+    let plan = compile(model, &[sum], &[1]);
+    let activation = Activation::prepare(&plan, &BytecodeBackend { instruction_limit: 1000 }).unwrap();
+    let mut worker = activation.worker();
+    let mut args = BTreeMap::from([(InputId(1), Cell::Int(3)), (InputId(2), Cell::Int(4))]);
+
+    assert!(matches!(worker.evaluate(&args), Err(SingleError::Invalid(_))));
+    args.remove(&InputId(2));
+    assert!(matches!(worker.evaluate(&args), Err(SingleError::Missing(InputId(2)))));
+    args.insert(InputId(2), Cell::Ratio(3.into()));
+    assert_eq!(worker.evaluate(&args).unwrap()[&RootId(100)], Cell::Ratio(6.into()));
+}

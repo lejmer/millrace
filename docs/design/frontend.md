@@ -230,6 +230,9 @@ flowchart TD
     LSP --> frontend
     LSP --> messages
     frontend --> compilation
+    frontend --> studies
+    studies --> compilation
+    studies --> experiments
     frontend --> parser
     parser --> syntax
     syntax --> source
@@ -279,6 +282,12 @@ The formatter edits indentation and preserves token boundaries and comments.
 The server serialises edits and publishes versioned diagnostics. Read-only
 requests use frozen snapshots on a bounded worker queue. The client must
 discard stale formatting responses if its buffer changed while waiting.
+Editor and embedded host requests share a 32-job queue. A full queue
+returns JSON-RPC error `-32000` so the reader can still accept cancellation.
+Only an accepted source update registers a document. The stdio reader
+accepts one Content-Length per message, up to 8 KiB of headers including
+the separator and up to 64 MiB of JSON. Missing or ambiguous lengths
+terminate the stream because the next message boundary is unknown.
 
 ## Symbol ownership
 

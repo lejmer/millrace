@@ -3,14 +3,17 @@
 mod generate;
 
 use crate::Workspace;
-use millrace::inference::{
-    Content, Context, Register, Rule,
-    discovery::{Candidate, Discovery, Threshold},
-    empirical::{Dataset, Failure, Score},
-};
-use millrace::{Backend, BoundModel, Cell, ModelProgram, validate_outputs};
+use millrace_assumption_ir::register::{Content, Context, Rule};
+use millrace_assumption_resolver::register::Register;
+use millrace_backend::Backend;
+use millrace_compilation::validate_outputs;
 use millrace_diagnostics::{Issue, IssueKind as E};
+use millrace_experiments::empirical::{Dataset, Failure, Score};
+use millrace_hypotheses::discovery::{Candidate, Discovery, Threshold};
+use millrace_model_ir::BoundModel;
+use millrace_runtime::Cell;
 use millrace_source::SourceSpan;
+use millrace_studies::ModelProgram;
 use millrace_symbols::{Domain, Type};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -115,8 +118,8 @@ fn catalogue(w: &Workspace, m: &BoundModel, job: &mut Job, site: SourceSpan) -> 
         }
 
         let (unit, value) = match value {
-            millrace::ScalarValue::Integer(n) => ("int", Content::Integer(n)),
-            millrace::ScalarValue::Boolean(v) => ("bool", Content::Boolean(v)),
+            millrace_symbols::ScalarValue::Integer(n) => ("int", Content::Integer(n)),
+            millrace_symbols::ScalarValue::Boolean(v) => ("bool", Content::Boolean(v)),
             _ => return Err(Issue::source(site, E::Unsupported, name)),
         };
 
@@ -194,8 +197,8 @@ pub struct Dependencies {
     pub shared_predicates: Vec<String>,
 }
 
-fn dependencies(m: &BoundModel, roots: &[millrace::RootId], site: SourceSpan) -> Result<Dependencies, Issue> {
-    use millrace::OperandIr;
+fn dependencies(m: &BoundModel, roots: &[millrace_core::RootId], site: SourceSpan) -> Result<Dependencies, Issue> {
+    use millrace_expression_ir::OperandIr;
 
     if roots.is_empty() {
         return Ok(Dependencies::default());

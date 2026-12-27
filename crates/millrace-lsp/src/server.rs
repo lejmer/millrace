@@ -8,7 +8,7 @@ use millrace_syntax::{Kind, SyntaxTree};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io;
-use std::sync::mpsc::{SyncSender, sync_channel};
+use std::sync::mpsc::{SyncSender, TrySendError, sync_channel};
 use std::thread;
 
 type Job = Box<dyn FnOnce() -> io::Result<()> + Send>;
@@ -120,6 +120,47 @@ fn error(id: &Value, code: i64, msg: &str) -> io::Result<()> {
 }
 
 impl Server {
+    fn submit(
+        &mut self,
+        id: &Value,
+        run: impl FnOnce(CancellationToken) -> io::Result<()> + Send + 'static,
+    ) -> io::Result<()> {
+        let key = id.to_string();
+
+        if self.pending.contains_key(&key) {
+            return error(id, -32600, "Request ID already in use");
+        }
+
+        match self.enqueue(key, run) {
+            Ok(()) => Ok(()),
+            Err(TrySendError::Full(_)) => error(id, -32000, "Request queue full"),
+            Err(TrySendError::Disconnected(_)) => Err(io::ErrorKind::BrokenPipe.into()),
+        }
+    }
+
+    // Never block the reader behind work it may need to cancel. The pending
+    // table retains a token only until the job finishes or is rejected.
+    fn enqueue(
+        &mut self,
+        key: String,
+        run: impl FnOnce(CancellationToken) -> io::Result<()> + Send + 'static,
+    ) -> Result<(), TrySendError<Job>> {
+        let token = CancellationToken::default();
+        let owner = std::sync::Arc::new(());
+        let pending = (token.clone(), std::sync::Arc::downgrade(&owner));
+
+        let job: Job = Box::new(move || {
+            let _owner = owner;
+
+            run(token)
+        });
+
+        self.queue.as_ref().unwrap().try_send(job)?;
+        self.pending.insert(key, pending);
+
+        Ok(())
+    }
+
     fn replace_document(&mut self, file: u32, next: Workspace) -> io::Result<()> {
         // Use both revisions. A renamed or removed module can lose its
         // incoming edges in the new graph, while new modules gain edges.
@@ -156,6 +197,8 @@ impl Server {
                     .related
                     .iter()
                     .filter_map(|span| {
+                        self.workspace.source_text(*span)?;
+
                         let document = self.workspace.source(span.source().file)?;
 
                         let (uri, _) = self.ids.iter().find(|(_, id)| **id == span.source().file)?;
@@ -216,17 +259,10 @@ impl Server {
             }
             "millrace/host" if !id.is_null() => {
                 if let Some(host) = self.host.clone() {
-                    let token = CancellationToken::default();
-                    let owner = std::sync::Arc::new(());
-
-                    self.pending
-                        .insert(id.to_string(), (token.clone(), std::sync::Arc::downgrade(&owner)));
-
                     let frame = serde_json::to_vec(p)?;
                     let request_id = id.clone();
 
-                    let task: Job = Box::new(move || {
-                        let _owner = owner;
+                    self.submit(id, move |token| {
                         let mut host = host.lock().map_err(|_| io::ErrorKind::BrokenPipe)?;
                         let response = host.cancellable(&frame, token);
 
@@ -235,11 +271,7 @@ impl Server {
                         } else {
                             answer(&request_id, response)
                         }
-                    });
-
-                    if self.queue.as_ref().unwrap().try_send(task).is_err() {
-                        error(id, -32000, "Host queue full")?;
-                    }
+                    })?;
                 } else {
                     error(id, -32600, "Host is closed")?;
                 }
@@ -285,15 +317,20 @@ impl Server {
                     return Ok(true);
                 }
 
-                let file = *self.ids.entry(uri.to_owned()).or_insert_with(|| {
-                    self.next += 1;
+                let existing = self.ids.get(uri).copied();
 
-                    self.next
-                });
+                let Some(file) = existing.or_else(|| self.next.checked_add(1)) else {
+                    return Ok(true);
+                };
 
                 if let Some(source) = update(self.workspace.source(file), file, uri, p)
-                    && let Ok(next) = self.workspace.update(source.clone())
+                    && let Ok(next) = self.workspace.update(source)
                 {
+                    if existing.is_none() {
+                        self.next = file;
+                        self.ids.insert(uri.to_owned(), file);
+                    }
+
                     self.replace_document(file, next)?;
                 }
             }
@@ -321,60 +358,51 @@ impl Server {
 
                 let snapshot = self.workspace.clone();
                 let position = p["position"].clone();
-                let token = CancellationToken::default();
-                let owner = std::sync::Arc::new(());
-
-                self.pending
-                    .insert(id.to_string(), (token.clone(), std::sync::Arc::downgrade(&owner)));
-
-                let id = id.clone();
+                let request = id.clone();
                 let method = method.to_string();
 
-                self.queue
-                    .as_ref()
-                    .unwrap()
-                    .send(Box::new(move || {
-                        let _owner = owner;
+                self.submit(id, move |token| {
+                    let id = request;
 
-                        let Ok(Some(parsed)) = snapshot.parse(file, &token) else {
+                    let Ok(Some(parsed)) = snapshot.parse(file, &token) else {
+                        return error(&id, -32800, "Cancelled");
+                    };
+
+                    let result = if method.ends_with("definition") || method.ends_with("completion") {
+                        let Some(at) = offset(parsed.tree.source(), &position) else {
+                            return error(&id, -32602, "Invalid position");
+                        };
+
+                        let Ok(index) = snapshot.index(&token) else {
                             return error(&id, -32800, "Cancelled");
                         };
 
-                        let result = if method.ends_with("definition") || method.ends_with("completion") {
-                            let Some(at) = offset(parsed.tree.source(), &position) else {
-                                return error(&id, -32602, "Invalid position");
-                            };
-
-                            let Ok(index) = snapshot.index(&token) else {
-                                return error(&id, -32800, "Cancelled");
-                            };
-
-                            if method.ends_with("completion") {
-                                Value::Array(
-                                    index
-                                        .completions(file, at)
-                                        .into_iter()
-                                        .map(|name| json!({ "label": name }))
-                                        .collect(),
-                                )
-                            } else if let Some(dest) = parsed.tree.token_at(at).and_then(|n| index.definition(n.span()))
-                                && let Some(source) = snapshot.source(dest.source().file)
-                            {
-                                json!({ "uri": source.origin(), "range": range(source, dest.range()) })
-                            } else {
-                                Value::Null
-                            }
+                        if method.ends_with("completion") {
+                            Value::Array(
+                                index
+                                    .completions(file, at)
+                                    .into_iter()
+                                    .map(|name| json!({ "label": name }))
+                                    .collect(),
+                            )
+                        } else if let Some(dest) = parsed.tree.token_at(at).and_then(|n| index.definition(n.span()))
+                            && snapshot.source_text(dest).is_some()
+                            && let Some(source) = snapshot.source(dest.source().file)
+                        {
+                            json!({ "uri": source.origin(), "range": range(source, dest.range()) })
                         } else {
-                            present(&parsed.tree, &method, &token)
-                        };
-
-                        if token.cancelled() {
-                            error(&id, -32800, "Cancelled")
-                        } else {
-                            answer(&id, result)
+                            Value::Null
                         }
-                    }))
-                    .map_err(|_| io::ErrorKind::BrokenPipe)?
+                    } else {
+                        present(&parsed.tree, &method, &token)
+                    };
+
+                    if token.cancelled() {
+                        error(&id, -32800, "Cancelled")
+                    } else {
+                        answer(&id, result)
+                    }
+                })?;
             }
             _ if !id.is_null() => error(id, -32601, "Unknown method")?,
             _ => {}
@@ -469,4 +497,35 @@ fn present(tree: &SyntaxTree, method: &str, c: &dyn Cancellation) -> Value {
     }
 
     json!({ "data": data })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cancellation_reaches_the_admitted_job_when_the_queue_is_full() {
+        let mut server = Server::default();
+
+        let (sender, receiver) = sync_channel(1);
+
+        server.queue = Some(sender);
+
+        server
+            .submit(&json!(1), |token| {
+                assert!(token.cancelled());
+
+                Ok(())
+            })
+            .unwrap();
+
+        let rejected = server.enqueue("2".into(), |_| panic!("rejected work executed"));
+
+        assert!(matches!(rejected, Err(TrySendError::Full(_))));
+        assert_eq!(server.pending.len(), 1);
+        server.handle(json!({"method":"$/cancelRequest","params":{"id":1}})).unwrap();
+        receiver.recv().unwrap()().unwrap();
+
+        assert!(receiver.try_recv().is_err());
+    }
 }

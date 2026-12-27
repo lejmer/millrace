@@ -1,11 +1,10 @@
 //! Project authoritative committed facts, without inspecting any report text.
 mod schema;
 
-use crate::{
-    dynamics::{Commit, Outcome, Run, Value},
-    market::{Decision, Refusal, Service},
-};
+use millrace_markets::{Decision, Refusal};
 use millrace_results::{Cell, Cell::*, Sink};
+use millrace_runtime::dynamics::{Commit, Outcome, Run};
+use millrace_symbols::{dynamics::Value, market::Service};
 use schema::Table;
 pub use schema::{defaults, schemas};
 use std::io;
@@ -174,7 +173,7 @@ pub fn committed(out: &mut impl Sink, run: &Run<'_>, commit: &Commit) -> io::Res
 
                 match event.decision {
                     Decision::Institution(r) => {
-                        use crate::market::Endpoint::*;
+                        use millrace_symbols::institutions::Endpoint::*;
 
                         let op = match r.endpoint {
                             Enter(_) => "enter",
@@ -294,7 +293,7 @@ pub fn committed(out: &mut impl Sink, run: &Run<'_>, commit: &Commit) -> io::Res
 }
 
 pub fn sample(out: &mut impl Sink, grid: &crate::series::Plan, s: crate::series::Sample) -> io::Result<()> {
-    use crate::dynamics::Kind;
+    use millrace_symbols::dynamics::Kind;
 
     let [kind, integer, denominator, real, boolean, unit, asset] = match s.value {
         Some(v) => value(v),

@@ -34,8 +34,8 @@ pub enum Finding {
 
 impl Finding {
     /// Classify the conclusion independently of any retained proof prefix.
-    pub fn outcome(&self) -> millrace_protocol::study::Outcome {
-        use millrace_protocol::study::Outcome;
+    pub fn outcome(&self) -> millrace_hypotheses::Outcome {
+        use millrace_hypotheses::Outcome;
 
         match self {
             Self::Empty => Outcome::Empty,
@@ -434,7 +434,7 @@ fn execute(
             &[0.into()]
         };
 
-        'point: for &q in points {
+        'point: for (index, &q) in points.iter().enumerate() {
             if attempted != 0 && attempted.is_multiple_of(256) {
                 observe(Progress::Cases {
                     completed: attempted,
@@ -452,18 +452,23 @@ fn execute(
                 point.insert(axis.id, Cell::Ratio(q));
             }
 
-            let trial = || Trial { inputs: point.clone(), outputs: BTreeMap::new() };
-
-            let mut case = Case {
-                baseline: trial(),
-                treatment: (!cases.treatment.is_empty()).then(|| {
-                    let mut t = trial();
-
-                    t.inputs.extend(&cases.treatment);
-
-                    t
-                }),
+            // Only earlier interval probes need to preserve the point for reuse.
+            let inputs = if index + 1 == points.len() {
+                std::mem::take(&mut point)
+            } else {
+                point.clone()
             };
+
+            let treatment = (!cases.treatment.is_empty()).then(|| {
+                let mut treated = inputs.clone();
+
+                treated.extend(&cases.treatment);
+
+                Trial { inputs: treated, outputs: BTreeMap::new() }
+            });
+
+            let baseline = Trial { inputs, outputs: BTreeMap::new() };
+            let mut case = Case { baseline, treatment };
 
             if !run.evaluate(&mut case, &mut workers)? {
                 report.excluded += 1;

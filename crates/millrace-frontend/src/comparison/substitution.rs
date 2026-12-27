@@ -1,6 +1,6 @@
 //! Evaluate two versions under both policies with identical innovations.
 use super::{Comparison, Experiment, Fault, Issue, Policy, Value, diagnostic};
-use millrace::comparison::{
+use millrace_experiments::comparison::{
     Effect, Verdict,
     accuracy::{Errors, Tolerance},
 };

@@ -76,7 +76,7 @@ the `metadata.series` coverage and definitions when joining runs.
 
 ## Simulation projection
 
-The [catalogue](../../crates/millrace/src/results/schema.rs) defines keys
+The [catalogue](../../crates/millrace-experiments/src/results/schema.rs) defines keys
 and dependencies. Account paths identify named resources when available.
 Use `actors.actor_id`, `routes.route_id` and `accounts.account_id` within
 one pinned plan. The `actors` table includes nullable

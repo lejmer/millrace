@@ -6,24 +6,7 @@ use millrace_symbolic_analysis::{DerivationRule as Rule, DerivationStep, OpenRea
 use millrace_symbols::ScalarValue;
 use serde_json::{Value, json};
 
-#[derive(Clone, Copy, PartialEq, Eq, serde::Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Outcome {
-    Empty,
-    Open,
-    Records,
-    Entailed,
-    Refuted,
-    Derived,
-    Partial,
-    Supports,
-}
-
-impl Outcome {
-    pub fn inconclusive(self) -> bool {
-        matches!(self, Self::Empty | Self::Open | Self::Partial)
-    }
-}
+pub use millrace_hypotheses::Outcome;
 
 fn operand(o: OperandIr) -> Value {
     match o {

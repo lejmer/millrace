@@ -4,7 +4,7 @@ use millrace_backend::{
     Backend, BatchInputs, Column, Destination, EvalError, InputColumn, OutputColumn, PrepareError, PreparedProgram,
     Selection, Target,
 };
-use millrace_core::{InputId, InstanceId, RootId};
+use millrace_core::{InlineIndex, InputId, InstanceId, RootId};
 use millrace_execution_ir::ExecutionPlan;
 use millrace_numerics::Rational;
 use millrace_symbols::{BindingSource, NumberDomain, ScalarValue, ValueType};
@@ -32,6 +32,13 @@ impl From<Cell> for ScalarValue {
 }
 
 impl Cell {
+    fn same_column_value(self, other: Self) -> bool {
+        match (self, other) {
+            (Self::Int(n), Self::Ratio(q)) | (Self::Ratio(q), Self::Int(n)) => q == Rational::from(n),
+            _ => self == other,
+        }
+    }
+
     fn column(&self) -> Column<'_> {
         match self {
             Self::Bool(v) => Column::Boolean(std::slice::from_ref(v)),
@@ -60,6 +67,7 @@ pub enum SingleError {
 pub struct Activation<'a> {
     plan: &'a ExecutionPlan,
     program: Box<dyn PreparedProgram + 'a>,
+    aliases: Box<[(InputId, InputId)]>,
 }
 
 impl<'a> Activation<'a> {
@@ -68,7 +76,22 @@ impl<'a> Activation<'a> {
             .prepare(plan, Target { max_lanes: 1.try_into().unwrap() })
             .map_err(SingleError::Prepare)?;
 
-        Ok(Self { plan, program })
+        // Keep only repeated bindings, in plan order. Each kernel expects
+        // exactly one column per physical source, even for multiple ports.
+        let mut columns = InlineIndex::default();
+        let mut aliases = Vec::new();
+
+        for input in plan.inputs() {
+            if let BindingSource::Column(column) = input.binding.source {
+                if let Some(first) = columns.get(column) {
+                    aliases.push((input.id, first));
+                } else {
+                    columns.insert(column, input.id);
+                }
+            }
+        }
+
+        Ok(Self { plan, program, aliases: aliases.into_boxed_slice() })
     }
 
     pub fn evaluate(&self, args: &BTreeMap<InputId, Cell>) -> Result<BTreeMap<RootId, Cell>, SingleError> {
@@ -79,6 +102,7 @@ impl<'a> Activation<'a> {
         SingleWorker {
             plan: self.plan,
             kernel: self.program.create_worker(),
+            aliases: &self.aliases,
         }
     }
 }
@@ -87,7 +111,11 @@ impl<'a> Activation<'a> {
 pub struct SingleWorker<'a> {
     plan: &'a ExecutionPlan,
     kernel: Box<dyn KernelWorker + 'a>,
+    aliases: &'a [(InputId, InputId)],
 }
+
+// Keep the common multi-output study in stack scratch. Wider selections spill.
+const INLINE_OUTPUTS: usize = 8;
 
 impl SingleWorker<'_> {
     pub fn evaluate(&mut self, args: &BTreeMap<InputId, Cell>) -> Result<BTreeMap<RootId, Cell>, SingleError> {
@@ -100,7 +128,11 @@ impl SingleWorker<'_> {
         Ok(v.as_slice() == [(root, Cell::Bool(true))])
     }
 
-    fn run(&mut self, args: &BTreeMap<InputId, Cell>) -> Result<SmallVec<[(RootId, Cell); 4]>, SingleError> {
+    fn run(
+        &mut self,
+        args: &BTreeMap<InputId, Cell>,
+    ) -> Result<SmallVec<[(RootId, Cell); INLINE_OUTPUTS]>, SingleError> {
+        let mut aliases = self.aliases;
         let mut inputs = SmallVec::<[InputColumn<'_>; 12]>::new();
 
         for input in self.plan.inputs() {
@@ -112,11 +144,21 @@ impl SingleWorker<'_> {
                     .check_value((*v).into())
                     .map_err(|_| SingleError::Invalid(input.id))?;
 
-                inputs.push(InputColumn { id, values: v.column() });
+                if let Some((&(alias, first), rest)) = aliases.split_first()
+                    && alias == input.id
+                {
+                    if !v.same_column_value(args[&first]) {
+                        return Err(SingleError::Invalid(alias));
+                    }
+
+                    aliases = rest;
+                } else {
+                    inputs.push(InputColumn { id, values: v.column() });
+                }
             }
         }
 
-        let mut values: SmallVec<[_; 4]> = self
+        let mut values: SmallVec<[_; INLINE_OUTPUTS]> = self
             .plan
             .outputs()
             .iter()
@@ -133,7 +175,7 @@ impl SingleWorker<'_> {
             })
             .collect();
 
-        let mut outputs: SmallVec<[_; 4]> = values
+        let mut outputs: SmallVec<[_; INLINE_OUTPUTS]> = values
             .iter_mut()
             .map(|(root, value)| OutputColumn { root: *root, values: value.dest() })
             .collect();
