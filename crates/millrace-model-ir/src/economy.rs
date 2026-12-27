@@ -112,6 +112,8 @@ pub enum Argument<T> {
     Handle(String),
     Posted(String),
     Available(String),
+    Inventory(String),
+    Principal(String),
 }
 
 /// Resolved configuration shared by source evaluation and Rust builders.

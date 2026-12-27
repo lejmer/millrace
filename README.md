@@ -8,6 +8,9 @@ or simulate how decisions play out over time.
 Millrace is under development. The [Rust API](crates/millrace) also lets
 you define how a system evolves and run coupled experiments.
 
+[Run a ten-year economy or a trading day with 100,000 clients](examples/README.md#run-the-integrated-economies)
+and [compare the policy experiments](docs/benchmarks/sustained.md).
+
 ## Try the text compiler
 
 How does lot size affect what a fund buys? The

@@ -25,6 +25,7 @@ millrace-hypotheses.workspace = true
 millrace-numerics.workspace = true
 millrace-protocol.workspace = true
 millrace-runtime.workspace = true
+millrace-markets.workspace = true
 millrace-storage.workspace = true
 millrace-symbols.workspace = true
 millrace-model-ir.workspace = true

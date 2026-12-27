@@ -10,7 +10,7 @@ composition. The [M7 review](reviews/m7.md) covers interconnected
 economies and resolution changes. The [M8 review](reviews/m8.md) covers
 discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. The [M10 review](reviews/m10.md) and [follow-up](#m10-review-follow-up) cover the simulation host and clients.
 
-**Next is [M10.5f](design/economies/README.md#implementation-sequence).**
+**Next is [M10.5g](design/economies/README.md#implementation-sequence).**
 The UX1.5 evaluation prompted a [review of sustained simulation](reviews/sustained.md).
 Resume UX1.6 after both M10.5 workloads pass.
 Use the [coverage matrix](design/frontend-coverage.md) and
@@ -37,7 +37,7 @@ both when scope changes. Retain the prototype results as regression controls.
 | [M9](roadmap.md#m9-optimisation-parallelism-and-native-execution) | M4–M7 | Exit demonstration complete | Preserve economics across optimised plans, parallel workers, native kernels and distributed execution |
 | [M10](roadmap.md#m10-simulation-host-tooling-and-visual-authoring) | M7, M8 | Exit demonstration complete | Author and control the same studies through the CLI, host, non-Rust clients and visual editor |
 | [UX1.1–5](roadmap.md#ux1-toolchain-experience-and-output) | M8, M9, M10 | Evaluated | Study, compiler commands and simulation reports |
-| [M10.5](roadmap.md#m105-sustained-economic-simulation) | UX1.5 | M10.5a–e and datasets complete, M10.5f next | Run and explain a ten-year economy and a heterogeneous stock market |
+| [M10.5](roadmap.md#m105-sustained-economic-simulation) | UX1.5 | M10.5a–f and datasets complete, M10.5g next | Run and explain a ten-year economy and a heterogeneous stock market |
 | [UX1.6–9](roadmap.md#ux1-toolchain-experience-and-output) | M10.5 | Planned | Evaluate research, comparisons, navigation and editor workflows |
 | [M11](roadmap.md#m11-integrated-release) | M8, M9, M10, M10.5, UX1 | Planned | Install, exchange, migrate and reproduce complete research programs across supported environments |
 
@@ -160,9 +160,9 @@ authorised windows on demand. [Checks and costs](benchmarks/series.md)
 cover full recomputation, delayed revisions, entry and exit, denied reads,
 numerical equivalence, disconnects and ten-year output.
 
-**M10.5f.** Integrate both written workloads, interventions and sector
-substitutions. Compare paired replications, uncertainty and counterexamples
-under the [roadmap checks](roadmap.md#m105-sustained-economic-simulation).
+**M10.5f complete.** [Integrated runs and paired interventions](benchmarks/sustained.md)
+use [named service selections](design/economies/selection.md). M10.5g
+reviews the architecture and closes findings before UX1.6.
 
 ### UX1.5 simulation reports
 

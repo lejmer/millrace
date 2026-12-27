@@ -32,6 +32,12 @@ pub enum Audience {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum Source {
+    /// Service and traffic counts across all lanes of a route template.
+    Traffic(u32),
+    Accepted(u32),
+    Rejected(u32),
+    Quantity(u32),
+    Amount(u32),
     Balance(u32),
     State(u32),
     Supply(u32),

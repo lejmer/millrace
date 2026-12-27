@@ -10,12 +10,36 @@ pub fn validate(s: &ScenarioIr, f: &FamiliesIr) -> Result<(), Fault> {
             && s.drivers.is_empty()
             && s.claims.is_empty()
             && s.calendars.is_empty()
-            && s.market.venues.is_empty()
-            && s.market.instruments.is_empty()
+            && s.market.quotes.is_empty()
+            && s.market.institutions.desks.is_empty()
+            && s.market.institutions.shops.is_empty()
+            && s.market.venues.len() == s.market.institutions.books.len()
             && s.market.problems.is_empty()
             && s.accounts.iter().all(|a| a.delegates.is_empty()),
         Fault::Incompatible,
     )?;
+
+    // A book has one operator and one ordered publication route per
+    // subscriber. Only the order side of this interface is replicated.
+    let scalar = |i| !f.domains.contains_key(&i);
+
+    for i in &s.market.instruments {
+        require(scalar(i.issuer) && i.price_feed.is_none(), Fault::Incompatible)?;
+    }
+
+    for p in &s.market.positions {
+        require(p.report.is_none() && p.fill.is_none(), Fault::Incompatible)?;
+    }
+
+    for v in &s.market.venues {
+        require(scalar(v.operator), Fault::Incompatible)?;
+    }
+
+    for b in &s.market.institutions.books {
+        for &(route, _) in &b.tape {
+            require(scalar(get(&s.routes, route)?.recipient), Fault::Incompatible)?;
+        }
+    }
 
     let mut total = 0u64;
 
@@ -79,6 +103,21 @@ pub fn validate(s: &ScenarioIr, f: &FamiliesIr) -> Result<(), Fault> {
         require(aligned(r.source, r.recipient), Fault::Access)?;
 
         for action in &r.actions {
+            use millrace_expression_ir::market::MarketOpIr;
+            use millrace_symbols::institutions::Endpoint;
+
+            if matches!(
+                action.effect,
+                EffectIr::Market(
+                    MarketOpIr::Invoke {
+                        endpoint: Endpoint::Ioc(_) | Endpoint::ReplacePair(_),
+                        ..
+                    } | MarketOpIr::Clear { .. }
+                )
+            ) {
+                continue;
+            }
+
             require(
                 !matches!(
                     action.effect,

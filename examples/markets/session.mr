@@ -1,0 +1,170 @@
+module session;
+
+using std.finance;
+
+unit SEK: Currency(2);
+unit ABC: Instrument;
+
+event Pair
+{
+    generation: int;
+    bid: Price<SEK, ABC>;
+    ask: Price<SEK, ABC>;
+    depth: Shares<ABC>;
+}
+
+event Order
+{
+    generation: int;
+    buy: bool;
+    quantity: Shares<ABC>;
+    limit: Price<SEK, ABC>;
+}
+
+event Print
+{
+    serial: int;
+    price: Price<SEK, ABC>;
+    quantity: Shares<ABC>;
+}
+
+mechanism Venue
+{
+    on quote: Pair
+    {
+        def valid = quote.ask > quote.bid;
+        check valid;
+    }
+
+    on order: Order
+    {
+        def valid = order.quantity > 0;
+        check valid;
+    }
+
+    on sale: Print
+    {
+        def valid = sale.price > 0;
+        check valid;
+    }
+}
+
+actor Exchange
+{
+    res cash: Account<SEK> = account(opening = 0);
+    role book: Venue;
+}
+
+mechanism Investor
+    requires(activity >= 0.0, risk > 0.0, participation >= 0.0, participation <= 1.0)
+{
+    param activity: real;
+    param risk: real;
+    param cohort: bool = true;
+    param partial: bool = false;
+    param participation: real = 0.85;
+    in cash: Money<SEK>;
+    in held: Shares<ABC>;
+    out command submit: Order;
+
+    state pace: real = 0.0;
+    state attempts: int = 0;
+
+    at 09:00 { next pace = 1.8; }
+    at 10:00 { next pace = 0.7; }
+    at 15:30 { next pace = 1.5; }
+    at 16:00 { next pace = 0.0; }
+
+    def mark: Price<SEK, ABC> = 100;
+    def wealth = cash + held * mark;
+    def capacity: real = if wealth >= 10000 then 1.0 else 0.5;
+    def fatigue: real = if attempts > 0 then 0.8 else 1.0;
+    def base = if partial && !cohort then 0.0 else activity;
+    def rate = per_second(base * pace * capacity * risk * fatigue);
+
+    process orders: Intensity(rate = rate) independent;
+
+    on arrival from orders
+    {
+        sample side: bool = Bernoulli(probability = 0.5) independent;
+        sample large: bool = Bernoulli(probability = if risk > 1.0 then 0.6 else 0.2) independent;
+        sample participate: bool = Bernoulli(probability = participation) independent;
+
+        def size: Shares<ABC> = if large then (if wealth >= 20000 then 6 else 3) else 1;
+        def limit: Price<SEK, ABC> = if side then 100.03 else 99.97;
+
+        when (participate && (if side then cash >= size * limit else held >= size))
+        {
+            next attempts = attempts + 1;
+            send submit = Order(generation = 1, buy = side, quantity = size, limit = limit);
+        }
+    }
+}
+
+mechanism Dealer
+{
+    in held: Shares<ABC>;
+    out command quotes: Pair;
+
+    every 60 seconds after 0 seconds
+    {
+        def bid: Price<SEK, ABC> = if held > 10000 then 99.97 else 99.98;
+        def ask: Price<SEK, ABC> = if held < 10000 then 100.03 else 100.02;
+
+        send quotes = Pair(generation = 1, bid = bid, ask = ask, depth = 100);
+    }
+}
+
+mechanism Rebalance
+{
+    in held: Shares<ABC>;
+    out command submit: Order;
+
+    at 15:55
+    {
+        def desired: Shares<ABC> = 500;
+
+        when (held < desired)
+        {
+            send submit = Order(generation = 1, buy = true, quantity = desired - held, limit = 100.03);
+        }
+    }
+}
+
+actor Client
+{
+    param activity: real;
+    sample cohort: bool = Bernoulli(probability = 0.5) independent;
+    sample risk: real = Pick(low = 0.5, high = 1.5, probability = 0.4) independent;
+    sample capital: Money<SEK> = Pick(low = 5000, high = 25000, probability = 0.2) independent;
+
+    res cash: Account<SEK> = account(opening = capital);
+    role trade: Investor(activity = activity, risk = risk, cohort = cohort,
+                         cash = available(cash), held = inventory(cash));
+}
+
+actor DealerDesk
+{
+    res cash: Account<SEK> = account(opening = 5000000);
+    role maker: Dealer(held = inventory(cash));
+}
+
+actor Fund
+{
+    res cash: Account<SEK> = account(opening = 100000);
+    role manager: Rebalance(held = inventory(cash));
+    role tactical: Investor(activity = 0.001, risk = 1.0, cash = available(cash), held = inventory(cash));
+}
+
+scenario StockMarket
+{
+    pop clients: Client(activity = 0.000005) count 100000;
+    actor desk: DealerDesk;
+    actor pool: Fund;
+    actor exchange: Exchange;
+
+    link retail: clients.trade.submit -> exchange.book.order delay 200 microseconds;
+    link quotes: desk.maker.quotes -> exchange.book.quote delay 10 microseconds;
+    link fund: pool.manager.submit -> exchange.book.order delay 500 microseconds;
+    link tactical: pool.tactical.submit -> exchange.book.order delay 200 microseconds;
+}

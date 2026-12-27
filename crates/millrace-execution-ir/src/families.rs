@@ -55,6 +55,8 @@ pub struct FamilyPlan {
     pub actors: Axis,
     pub states: Axis,
     pub accounts: Axis,
+    pub positions: Axis,
+    pub mandates: Axis,
     pub routes: Axis,
     pub histories: Axis,
     pub domains: BTreeMap<u32, MemberDomain>,

@@ -1,0 +1,398 @@
+module sectors;
+
+using std.finance;
+
+unit SEK: Currency(2);
+unit ABC: Instrument;
+unit Bread: Instrument;
+
+event Pair
+{
+    generation: int;
+    bid: Price<SEK, ABC>;
+    ask: Price<SEK, ABC>;
+    depth: Shares<ABC>;
+}
+
+event Order
+{
+    generation: int;
+    buy: bool;
+    quantity: Shares<ABC>;
+    limit: Price<SEK, ABC>;
+}
+
+event Print
+{
+    serial: int;
+    price: Price<SEK, ABC>;
+    quantity: Shares<ABC>;
+}
+
+mechanism Venue
+{
+    on quote: Pair
+    {
+        def valid = quote.ask > quote.bid;
+        check valid;
+    }
+
+    on order: Order
+    {
+        def valid = order.quantity > 0;
+        check valid;
+    }
+
+    on sale: Print
+    {
+        def valid = sale.price > 0;
+        check valid;
+    }
+}
+
+actor Exchange
+{
+    res cash: Account<SEK> = account(opening = 0);
+    role book: Venue;
+}
+
+event Conditions
+{
+    stress: bool;
+}
+
+event Credit
+{
+    generation: int;
+    amount: Money<SEK>;
+}
+
+event Claim
+{
+    generation: int;
+    serial: int;
+}
+
+event Shift
+{
+    generation: int;
+    product: Shares<Bread>;
+}
+
+event Purchase
+{
+    generation: int;
+    quantity: Shares<Bread>;
+    limit: Price<SEK, Bread>;
+}
+
+event Address
+{
+    recipient: Account<SEK>;
+}
+
+mechanism Weather
+{
+    param intensity: real;
+    out event bulletin: Conditions;
+
+    process changes: CompoundPoisson(rate = per_second(intensity), high_probability = 0.25) independent;
+
+    on shock from changes
+    {
+        send bulletin = Conditions(stress = shock.high);
+    }
+}
+
+mechanism Funding
+{
+    in cash: Money<SEK>;
+    in stock: Shares<Bread>;
+    in collateral: Shares<ABC>;
+    state stressed: bool = false;
+
+    out command credit: Credit;
+    out command service: Credit;
+    out command hire: Shift;
+    out command trade: Order;
+
+    on notice: Conditions
+    {
+        next stressed = notice.stress;
+    }
+
+    at 06:10
+    {
+        when (collateral > 0 && cash < 3)
+        {
+            send trade = Order(generation = 1, buy = false, quantity = 1, limit = 1);
+        }
+    }
+
+    at 07:00
+    {
+        when (cash < 3 && stock < 6)
+        {
+            def need: Money<SEK> = if cash >= 2 then 1 else 2;
+            send credit = Credit(generation = 1, amount = need);
+        }
+    }
+
+    at 08:00
+    {
+        when (cash >= 3 && stock < 6)
+        {
+            def units: Shares<Bread> = if stressed then 2 else 4;
+            send hire = Shift(generation = 1, product = units);
+        }
+    }
+
+    at 16:00
+    {
+        when (collateral < 10 && cash >= 1)
+        {
+            send trade = Order(generation = 1, buy = true, quantity = 1, limit = 1);
+        }
+    }
+
+    at 20:00
+    {
+        send service = Credit(generation = 1, amount = 0);
+    }
+}
+
+mechanism Workshop
+{
+    on shift: Shift
+    {
+        def valid = shift.product > 0;
+        check valid;
+    }
+
+    on basket: Purchase
+    {
+        def valid = basket.quantity > 0;
+        check valid;
+    }
+}
+
+mechanism Bank
+{
+    in debt: Money<SEK>;
+    state issued: int = 0;
+    state failures: int = 0;
+    out command delinquent: Claim;
+    out command loss: Claim;
+
+    on request: Credit
+    {
+        def valid = request.amount > 0;
+        check valid;
+    }
+
+    on repayment: Credit
+    {
+        def valid = repayment.amount >= 0;
+        check valid;
+    }
+
+    on overdue: Claim
+    {
+        def valid = overdue.serial > 0;
+        check valid;
+    }
+
+    on charge: Claim
+    {
+        def valid = charge.serial > 0;
+        check valid;
+    }
+
+    at 07:30
+    {
+        when (debt > 0)
+        {
+            next issued = issued + 1;
+        }
+    }
+
+    at 21:00
+    {
+        when (debt > 0)
+        {
+            next failures = failures + 1;
+            send delinquent = Claim(generation = 1, serial = issued);
+        }
+    }
+
+    at 01:00
+    {
+        when (debt > 0)
+        {
+            send loss = Claim(generation = 1, serial = issued);
+        }
+    }
+}
+
+mechanism Household
+{
+    in cash: Money<SEK>;
+    out command orders: Purchase;
+    state stressed: bool = false;
+
+    on news: Conditions
+    {
+        next stressed = news.stress;
+    }
+
+    at 12:00
+    {
+        def demand: Shares<Bread> = if stressed then 2 else 4;
+        def units: Shares<Bread> = if cash >= 4 then demand else if cash >= 2 then 2 else 1;
+
+        when (cash >= 1)
+        {
+            send orders = Purchase(generation = 1, quantity = units, limit = 1);
+        }
+    }
+}
+
+mechanism FixedBasket
+{
+    in cash: Money<SEK>;
+    out command orders: Purchase;
+    state reports: int = 0;
+
+    on news: Conditions
+    {
+        next reports = reports + 1;
+    }
+
+    at 12:00
+    {
+        def demand: Shares<Bread> = 4;
+        def units: Shares<Bread> = if cash >= 4 then demand else if cash >= 2 then 2 else 1;
+
+        when (cash >= 1)
+        {
+            send orders = Purchase(generation = 1, quantity = units, limit = 1);
+        }
+    }
+}
+
+mechanism Remit
+{
+    in cash: Money<SEK>;
+    in wallet: Account<SEK>;
+    param one: Money<SEK> = 1;
+    out event first: Address;
+    out event repeat: Address;
+
+    on startDay: Address
+    {
+        send first = Address(recipient = startDay.recipient);
+    }
+
+    on due: Address
+    {
+        when (cash >= one)
+        {
+            transfer(from = wallet, to = due.recipient, amount = one);
+        }
+
+        send repeat = Address(recipient = due.recipient);
+    }
+}
+
+mechanism Liquidity
+{
+    state stressed: bool = false;
+    out command quotes: Pair;
+
+    on news: Conditions
+    {
+        next stressed = news.stress;
+    }
+
+    at 06:00
+    {
+        def bid: Price<SEK, ABC> = if stressed then 2 else 1;
+        send quotes = Pair(generation = 1, bid = bid, ask = 2.01, depth = 1);
+    }
+
+    at 15:30
+    {
+        send quotes = Pair(generation = 1, bid = 0.99, ask = 1, depth = 1);
+    }
+}
+
+actor Firm
+{
+    res cash: Account<SEK> = account(opening = 0);
+    role plan: Funding(cash = available(cash), stock = inventory(cash), collateral = inventory(cash));
+    role bakery: Workshop;
+    role tax: Remit(wallet = cash, cash = available(cash));
+}
+
+actor Worker
+{
+    res cash: Account<SEK> = account(opening = 0);
+    role consumer: Household(cash = available(cash));
+}
+
+actor Lender
+{
+    res cash: Account<SEK> = account(opening = 50000);
+    role desk: Bank(debt = principal(cash));
+}
+
+actor Treasury
+{
+    res cash: Account<SEK> = account(opening = 1);
+    role benefit: Remit(wallet = cash, cash = available(cash));
+}
+
+actor Dealer
+{
+    res cash: Account<SEK> = account(opening = 50000);
+    role maker: Liquidity;
+}
+
+actor Outside
+{
+    param intensity: real;
+    role weather: Weather(intensity = intensity);
+}
+
+scenario Economy
+{
+    actor outside: Outside(intensity = 0.00001);
+    actor firm: Firm;
+    actor family: Worker;
+    actor bank: Lender;
+    actor treasury: Treasury;
+    actor dealer: Dealer;
+    actor exchange: Exchange;
+
+    link firmNews: outside.weather.bulletin -> firm.plan.notice;
+    link familyNews: outside.weather.bulletin -> family.consumer.news delay 30 minutes;
+    link dealerNews: outside.weather.bulletin -> dealer.maker.news delay 5 minutes;
+
+    link loans: firm.plan.credit -> bank.desk.request delay 5 minutes;
+    link repayment: firm.plan.service -> bank.desk.repayment delay 5 minutes;
+    link arrears: bank.desk.delinquent -> bank.desk.overdue;
+    link writeoff: bank.desk.loss -> bank.desk.charge;
+    link hiring: firm.plan.hire -> firm.bakery.shift;
+    link purchases: family.consumer.orders -> firm.bakery.basket delay 10 seconds;
+
+    link sale: firm.plan.trade -> exchange.book.order delay 1 seconds;
+    link quotes: dealer.maker.quotes -> exchange.book.quote delay 1 seconds;
+
+    link collect: firm.tax.first -> firm.tax.due delay 15 hours;
+    link taxes: firm.tax.repeat -> firm.tax.due delay 24 hours;
+    link pay: treasury.benefit.first -> treasury.benefit.due delay 9 hours;
+    link transfers: treasury.benefit.repeat -> treasury.benefit.due delay 24 hours;
+
+    start firm.tax.startDay = Address(recipient = treasury.cash);
+    start treasury.benefit.startDay = Address(recipient = family.cash);
+}

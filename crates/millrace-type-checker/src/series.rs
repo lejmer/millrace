@@ -77,6 +77,38 @@ fn kind(p: &DynamicPlan, r: &Request) -> Result<Kind, Fault> {
     }
 
     Ok(match r.source {
+        Traffic(i) => {
+            p.routes.get(i as usize).ok_or(Fault::Missing)?;
+
+            Kind::Int
+        }
+        Accepted(i) | Rejected(i) | Quantity(i) | Amount(i) => {
+            use millrace_expression_ir::{dynamics::EffectIr, market::MarketOpIr};
+            use millrace_symbols::institutions::Endpoint::*;
+
+            let route = p.routes.get(i as usize).ok_or(Fault::Missing)?;
+
+            let op = route
+                .actions
+                .iter()
+                .find_map(|a| match a.effect {
+                    EffectIr::Market(MarketOpIr::Invoke { endpoint, .. }) => Some(endpoint),
+                    _ => None,
+                })
+                .ok_or(Fault::Type)?;
+
+            match (r.source, op) {
+                (Accepted(_) | Rejected(_), _) => Kind::Int,
+                (Quantity(_), Hire(_) | Purchase(_)) => route.fields[1],
+                (Quantity(_), Ioc(_)) => route.fields[2],
+                (Quantity(_), ReplacePair(_)) => route.fields[3],
+                (Amount(_), Hire(j) | Purchase(j)) => Kind::Money(account(services.shops[j as usize].worker)?.unit),
+                (Amount(_), Borrow(j) | RepayAvailable(j) | WriteOff(j) | Recover(j)) => {
+                    Kind::Money(account(services.desks[j as usize].lender)?.unit)
+                }
+                _ => return Err(Fault::Type),
+            }
+        }
         Balance(i) | Paid(i) | Received(i) => Kind::Money(account(i)?.unit),
         StateMembers { template } => {
             if template as usize >= p.state.len() {

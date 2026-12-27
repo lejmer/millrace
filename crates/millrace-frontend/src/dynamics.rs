@@ -13,6 +13,7 @@ pub mod economy;
 mod observation;
 mod periods;
 pub mod selection;
+pub mod services;
 
 use selection::{Projection, Selection};
 
@@ -258,7 +259,7 @@ impl Workspace {
             .experiment
             .take()
             .map(|name| {
-                if job.series.is_some() {
+                if job.series.is_some() || job.economy.as_ref().is_some_and(|s| s.metrics.is_some()) {
                     return Err(Issue::new(site, E::Duplicate));
                 }
 
@@ -411,7 +412,8 @@ impl Workspace {
             let first_kernel = kernels.len() as u32;
 
             let mut context = Layout {
-                evidence: (job.series.is_some() || projection.experiment.is_some()).then_some((i, n, &mut contracts)),
+                evidence: (job.series.is_some() || projection.experiment.is_some() || projection.metrics.is_some())
+                    .then_some((i, n, &mut contracts)),
                 clocks: &mut projection.clocks,
                 timers: &mut projection.families.clocks,
                 scenario: &mut job.scenario,
@@ -454,7 +456,11 @@ impl Workspace {
             let routes = &mut job.scenario.routes;
 
             routes[id as usize].call = routes[target as usize].call.clone();
-            routes[id as usize].actions = routes[target as usize].actions.clone();
+
+            let mut actions = routes[target as usize].actions.clone();
+
+            actions.append(&mut routes[id as usize].actions);
+            routes[id as usize].actions = actions;
         }
 
         let mut producers = Producers::index(&job.scenario, &job.bindings);
@@ -474,6 +480,14 @@ impl Workspace {
             .map_err(|f| diagnostic(site, f, false))?;
 
         let mut request_sites = vec![];
+
+        if let Some(metrics) = projection.metrics {
+            job.series = Some(
+                metrics
+                    .resolve(&plan, &projection.account_paths, &projection.names)
+                    .map_err(err)?,
+            );
+        }
 
         if let Some(experiment) = projection.experiment {
             request_sites = experiment.targets.iter().map(|t| t.site).collect();

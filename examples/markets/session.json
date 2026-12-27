@@ -1,0 +1,173 @@
+{
+  "scenario": {
+    "revision": 1,
+    "start": 32400000000,
+    "ticks_per_second": 1000000,
+    "batch_limit": 32,
+    "work_limit": 10000000,
+    "realisation": {
+      "seed": 17,
+      "replicate": 0,
+      "group": 0
+    },
+    "actors": [],
+    "routes": [],
+    "retention": {
+      "Required": {
+        "archive": [],
+        "trace": false
+      }
+    }
+  },
+  "economy": {
+    "scenario": "StockMarket",
+    "provider": {
+      "name": "std.finance.Account",
+      "scope": 1,
+      "version": 1,
+      "issues": [
+        {
+          "resource": "clients.cash",
+          "serial": 1,
+          "unit": "session.SEK",
+          "max_opening": 2500000,
+          "from": 0,
+          "until": 4000000000000
+        },
+        {
+          "resource": "desk.cash",
+          "serial": 2,
+          "unit": "session.SEK",
+          "opening": 500000000,
+          "from": 0,
+          "until": 4000000000000
+        },
+        {
+          "resource": "pool.cash",
+          "serial": 3,
+          "unit": "session.SEK",
+          "opening": 10000000,
+          "from": 0,
+          "until": 4000000000000
+        },
+        {
+          "resource": "exchange.cash",
+          "serial": 4,
+          "unit": "session.SEK",
+          "opening": 0,
+          "from": 0,
+          "until": 4000000000000
+        }
+      ]
+    },
+    "services": {
+      "assets": {
+        "session.ABC": {
+          "issuer": "exchange",
+          "currency": "session.SEK",
+          "mark": 10000
+        }
+      },
+      "custody": {
+        "clients": {
+          "account": "clients.cash",
+          "asset": "session.ABC",
+          "opening": 50,
+          "book": "equities"
+        },
+        "desk": {
+          "account": "desk.cash",
+          "asset": "session.ABC",
+          "opening": 10000,
+          "book": "equities"
+        },
+        "pool": {
+          "account": "pool.cash",
+          "asset": "session.ABC",
+          "opening": 0,
+          "book": "equities"
+        }
+      },
+      "books": {
+        "equities": {
+          "operator": "exchange.cash",
+          "asset": "session.ABC",
+          "lottery": 31,
+          "sessions": [
+            [
+              0,
+              57600000000
+            ]
+          ],
+          "settlement_delay": 0,
+          "tape": {
+            "exchange.book.sale": 1000
+          }
+        }
+      },
+      "commands": {
+        "retail": {
+          "operation": {
+            "Ioc": "clients.cash"
+          }
+        },
+        "quotes": {
+          "operation": {
+            "ReplacePair": "desk.cash"
+          }
+        },
+        "fund": {
+          "operation": {
+            "Ioc": "pool.cash"
+          }
+        },
+        "tactical": {
+          "operation": {
+            "Ioc": "pool.cash"
+          }
+        }
+      }
+    },
+    "clocks": {
+      "stop_before": {
+        "desk.maker.every_60000000_after_0": 57600000000
+      }
+    },
+    "metrics": {
+      "arm": "market",
+      "period": 300000000,
+      "requests": {
+        "opportunities": {
+          "Traffic": "clients.trade.orders"
+        },
+        "submissions": {
+          "Traffic": "retail"
+        },
+        "accepted": {
+          "Accepted": "retail"
+        },
+        "refused": {
+          "Rejected": "retail"
+        },
+        "volume": {
+          "Traded": "equities"
+        },
+        "price": {
+          "LastPrice": "exchange.book.sale"
+        },
+        "prints": {
+          "Traffic": "exchange.book.sale"
+        },
+        "held": {
+          "Position": "desk"
+        },
+        "tactical": {
+          "Traffic": "tactical"
+        },
+        "rebalance": {
+          "Traffic": "fund"
+        }
+      }
+    }
+  }
+}

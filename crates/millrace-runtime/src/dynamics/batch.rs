@@ -226,11 +226,26 @@ impl Batch {
 
                 let outcome = match &action.effect {
                     EffectIr::Market(op) => {
-                        self.market.commands.push(millrace_markets::Command {
-                            delivery: e.id,
-                            site: site as u32,
-                            op: crate::market::resolve(*op, read)?,
-                        });
+                        let mut op = crate::market::resolve(*op, read)?;
+
+                        // The sender owns the tickets even when every member
+                        // sends to a single venue handler (recipient lane zero).
+                        if let Some(f) = &plan.families
+                            && let millrace_expression_ir::market::MarketOpIr::Invoke { endpoint, .. } = &mut op
+                        {
+                            use millrace_symbols::institutions::Endpoint;
+
+                            let lane = r.source - f.actors.range(r.body.source).start;
+
+                            match endpoint {
+                                Endpoint::Ioc(i) | Endpoint::ReplacePair(i) => *i = f.mandates.slot(*i, lane),
+                                _ => return Err(Fault::Incompatible),
+                            }
+                        }
+
+                        self.market
+                            .commands
+                            .push(millrace_markets::Command { delivery: e.id, site: site as u32, op });
 
                         continue;
                     }

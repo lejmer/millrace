@@ -17,6 +17,7 @@ pub fn install(plan: DynamicPlan, clocks: Vec<Clock>) -> Result<DynamicPlan, Fau
         templates: vec![],
         states: Default::default(),
         accounts: Default::default(),
+        positions: Default::default(),
         count: 0,
     };
 
@@ -36,6 +37,7 @@ pub fn install(plan: DynamicPlan, clocks: Vec<Clock>) -> Result<DynamicPlan, Fau
 
                 for &i in inputs {
                     let targets = match call.inputs[i].1 {
+                        Some(ReadIr::Inventory(i)) => layout.positions.entry(i).or_default(),
                         Some(ReadIr::State(s)) => layout.states.entry(s).or_default(),
                         Some(ReadIr::Available(a) | ReadIr::Balance(a)) => layout.accounts.entry(a).or_default(),
                         _ => continue,

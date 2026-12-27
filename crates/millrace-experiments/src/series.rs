@@ -16,6 +16,7 @@ pub struct Plan {
     ir: SeriesIr,
     kinds: Vec<Kind>,
     payments: BTreeMap<u32, Vec<usize>>,
+    activity: BTreeMap<u32, Vec<usize>>,
     inboxes: BTreeMap<u32, Vec<usize>>,
 }
 
@@ -28,6 +29,7 @@ impl Plan {
             ir,
             kinds,
             payments: BTreeMap::new(),
+            activity: BTreeMap::new(),
             inboxes: BTreeMap::new(),
         };
 
@@ -35,6 +37,9 @@ impl Plan {
             use Source::*;
 
             match r.source {
+                Traffic(t) | Accepted(t) | Rejected(t) | Quantity(t) | Amount(t) => {
+                    result.activity.entry(t).or_default().push(i)
+                }
                 Paid(a) | Received(a) | Refusals(a) => result.payments.entry(a).or_default().push(i),
                 Deliveries(route) | Observation { route, .. } => result.inboxes.entry(route).or_default().push(i),
                 _ => {}
@@ -279,7 +284,7 @@ impl Stream<'_> {
                     return Err(Fault::Late.into());
                 }
 
-                self.accumulate(c)?;
+                self.accumulate(run, c)?;
 
                 Ok(())
             }
@@ -323,7 +328,48 @@ impl Stream<'_> {
         Ok(())
     }
 
-    fn accumulate(&mut self, c: &Commit) -> Result<(), Fault> {
+    fn accumulate(&mut self, run: &Run<'_>, c: &Commit) -> Result<(), Fault> {
+        if !self.plan.activity.is_empty() {
+            for r in c.records() {
+                let template = run.plan().route(r.route).template;
+
+                let Some(indices) = self.plan.activity.get(&template) else {
+                    continue;
+                };
+
+                let receipt = match r.outcome {
+                    Outcome::Delivery => None,
+                    Outcome::Market(i) => {
+                        let event = c.event(i).ok_or(Fault::Missing)?;
+
+                        let millrace_markets::Decision::Institution(receipt) = &event.decision else {
+                            continue;
+                        };
+
+                        Some(receipt)
+                    }
+                    _ => continue,
+                };
+
+                for &i in indices {
+                    if self.selection.is_some_and(|id| id != i) {
+                        continue;
+                    }
+
+                    let delta = match (self.plan.ir.requests[i].source, receipt) {
+                        (Source::Traffic(_), None) => 1,
+                        (Source::Accepted(_), Some(x)) => i64::from(x.accepted),
+                        (Source::Rejected(_), Some(x)) => i64::from(!x.accepted),
+                        (Source::Quantity(_), Some(x)) if x.accepted => x.quantity,
+                        (Source::Amount(_), Some(x)) if x.accepted => x.amount,
+                        _ => 0,
+                    };
+
+                    self.accumulators[i].total += i128::from(delta);
+                }
+            }
+        }
+
         if self.plan.envelopes() && !c.captures_deliveries() {
             return Err(Fault::Missing);
         }

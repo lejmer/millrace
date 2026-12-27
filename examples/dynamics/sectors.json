@@ -1,0 +1,250 @@
+{
+  "scenario": {
+    "revision": 1,
+    "start": 0,
+    "ticks_per_second": 1,
+    "batch_limit": 32,
+    "work_limit": 10000000,
+    "realisation": {
+      "seed": 17,
+      "replicate": 0,
+      "group": 0
+    },
+    "actors": [],
+    "routes": [],
+    "retention": {
+      "Required": {
+        "archive": [],
+        "trace": false
+      }
+    }
+  },
+  "economy": {
+    "scenario": "Economy",
+    "provider": {
+      "name": "std.finance.Account",
+      "scope": 1,
+      "version": 1,
+      "issues": [
+        {
+          "resource": "firm.cash",
+          "serial": 1,
+          "unit": "sectors.SEK",
+          "opening": 0,
+          "from": 0,
+          "until": 4000000000000
+        },
+        {
+          "resource": "family.cash",
+          "serial": 2,
+          "unit": "sectors.SEK",
+          "opening": 0,
+          "from": 0,
+          "until": 4000000000000
+        },
+        {
+          "resource": "bank.cash",
+          "serial": 3,
+          "unit": "sectors.SEK",
+          "opening": 5000000,
+          "from": 0,
+          "until": 4000000000000
+        },
+        {
+          "resource": "treasury.cash",
+          "serial": 4,
+          "unit": "sectors.SEK",
+          "opening": 100,
+          "from": 0,
+          "until": 4000000000000
+        },
+        {
+          "resource": "exchange.cash",
+          "serial": 5,
+          "unit": "sectors.SEK",
+          "opening": 0,
+          "from": 0,
+          "until": 4000000000000
+        },
+        {
+          "resource": "dealer.cash",
+          "serial": 6,
+          "unit": "sectors.SEK",
+          "opening": 5000000,
+          "from": 0,
+          "until": 4000000000000
+        }
+      ]
+    },
+    "services": {
+      "assets": {
+        "sectors.ABC": {
+          "issuer": "exchange",
+          "currency": "sectors.SEK",
+          "mark": 100
+        },
+        "sectors.Bread": {
+          "issuer": "firm",
+          "currency": "sectors.SEK",
+          "mark": 100
+        }
+      },
+      "custody": {
+        "firm": {
+          "account": "firm.cash",
+          "asset": "sectors.ABC",
+          "opening": 10,
+          "book": "equities"
+        },
+        "dealer": {
+          "account": "dealer.cash",
+          "asset": "sectors.ABC",
+          "opening": 10000,
+          "book": "equities"
+        },
+        "pantry": {
+          "account": "firm.cash",
+          "asset": "sectors.Bread",
+          "opening": 0
+        }
+      },
+      "books": {
+        "equities": {
+          "operator": "exchange.cash",
+          "asset": "sectors.ABC",
+          "lottery": 31,
+          "sessions": [
+            [
+              0,
+              4000000000000
+            ]
+          ],
+          "settlement_delay": 30,
+          "tape": {
+            "exchange.book.sale": 10
+          }
+        }
+      },
+      "commands": {
+        "loans": {
+          "operation": {
+            "Borrow": "line"
+          }
+        },
+        "repayment": {
+          "operation": {
+            "RepayAvailable": "line"
+          }
+        },
+        "arrears": {
+          "operation": {
+            "Default": "line"
+          }
+        },
+        "writeoff": {
+          "operation": {
+            "WriteOff": "line"
+          }
+        },
+        "hiring": {
+          "operation": {
+            "Hire": "bakery"
+          }
+        },
+        "purchases": {
+          "operation": {
+            "Purchase": "bakery"
+          }
+        },
+        "sale": {
+          "operation": {
+            "Ioc": "firm.cash"
+          }
+        },
+        "quotes": {
+          "operation": {
+            "ReplacePair": "dealer.cash"
+          }
+        }
+      },
+      "desks": {
+        "line": {
+          "lender": "bank.cash",
+          "borrower": "firm.cash",
+          "ceiling": 200,
+          "capacity": 1
+        }
+      },
+      "shops": {
+        "bakery": {
+          "position": "pantry",
+          "worker": "family.cash",
+          "wage": 300,
+          "product": 4,
+          "price": 100,
+          "period": 86400
+        }
+      }
+    },
+    "metrics": {
+      "period": 86400,
+      "arm": "base",
+      "requests": {
+        "employment": {
+          "Accepted": "hiring"
+        },
+        "output": {
+          "Quantity": "hiring"
+        },
+        "wages": {
+          "Amount": "hiring"
+        },
+        "spending": {
+          "Amount": "purchases"
+        },
+        "inventory": {
+          "Position": "pantry"
+        },
+        "price": {
+          "LastPrice": "exchange.book.sale"
+        },
+        "defaults": {
+          "Accepted": "arrears"
+        },
+        "arrears": {
+          "Principal": "line"
+        },
+        "loss": {
+          "Amount": "writeoff"
+        },
+        "borrowing": {
+          "Amount": "loans"
+        },
+        "refusals": {
+          "Rejected": "loans"
+        },
+        "repayment": {
+          "Amount": "repayment"
+        },
+        "tax": {
+          "Paid": "firm.cash"
+        },
+        "benefits": {
+          "Paid": "treasury.cash"
+        },
+        "volume": {
+          "Traded": "equities"
+        },
+        "savings": {
+          "Balance": "family.cash"
+        },
+        "orders": {
+          "Traffic": "purchases"
+        },
+        "shocks": {
+          "Traffic": "firmNews"
+        }
+      }
+    }
+  }
+}

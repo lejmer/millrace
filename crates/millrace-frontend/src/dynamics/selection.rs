@@ -22,6 +22,14 @@ pub struct Selection {
     #[serde(default)]
     pub clocks: super::clocks::Settings,
     pub scenario: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub services: Option<super::services::Services>,
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub substitutions: Map<String, String>,
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub parameters: Map<String, Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metrics: Option<super::services::Metrics>,
     #[serde(default)]
     pub rosters: Map<String, Vec<u64>>,
     pub provider: Option<Authority>,
@@ -71,6 +79,8 @@ pub enum Field {
 #[derive(Default)]
 pub(super) struct Projection {
     pub experiment: Option<super::periods::Experiment>,
+    pub metrics: Option<super::services::Metrics>,
+    pub names: super::services::Names,
     pub clocks: super::clocks::Settings,
     pub families: millrace_model_ir::economy::FamiliesIr,
     pub columns: Map<String, Vec<Value>>,
@@ -252,11 +262,32 @@ impl Projection {
 
         job.units.clone_from(&economy.units);
 
+        let mut substitutions = selection.substitutions;
+        let mut parameters = selection.parameters;
+
+        result.metrics = selection.metrics;
+
+        if result.metrics.is_some() && (job.series.is_some() || job.experiment.is_some()) {
+            return Err(Issue::new(site, E::Duplicate));
+        }
+
         let mut sources = Map::new();
+        let mut reads = vec![];
 
         for (i, (owner, o)) in economy.owners.iter().enumerate() {
             for (key, role) in &o.roles {
-                let id = &role.mechanism;
+                let path = format!("{owner}.{key}");
+
+                let replacement = substitutions
+                    .remove(&path)
+                    .map(|name| {
+                        index
+                            .resolve(&role.mechanism.module, &name)
+                            .ok_or_else(|| Issue::source(role.site, E::Unknown, name))
+                    })
+                    .transpose()?;
+
+                let id = replacement.as_ref().unwrap_or(&role.mechanism);
 
                 if let std::collections::btree_map::Entry::Vacant(slot) = result.definitions.entry(id.clone()) {
                     let node = index
@@ -290,6 +321,15 @@ impl Projection {
 
                 let a = &result.definitions[id];
 
+                if replacement.is_some() {
+                    let node = index.node(&role.mechanism).ok_or_else(|| Issue::new(role.site, E::Unknown))?;
+                    let original = bind_activation(index, role.mechanism.clone(), node)?;
+
+                    millrace_type_checker::economy::substitute(&original, a).map_err(|f| {
+                        Issue::new(role.site, E::Dynamics(f, false)).with_related(node.significant_span())
+                    })?;
+                }
+
                 let mut binding = Binding {
                     actor: i as u32,
                     declaration: id.qualified(),
@@ -317,6 +357,26 @@ impl Projection {
 
                     let resource = match arg {
                         Argument::Fixed(_) => None,
+                        Argument::Inventory(n) | Argument::Principal(n) => {
+                            if parameter {
+                                return Err(Issue::new(*origin, E::TypeMismatch));
+                            }
+
+                            let slot = slots
+                                .get(&format!("{owner}.{n}"))
+                                .ok_or_else(|| Issue::new(*origin, E::Inaccessible))?;
+
+                            reads.push((
+                                job.bindings.len(),
+                                port.name.clone(),
+                                *slot,
+                                boundary_kind(&port.ty, &job.units)
+                                    .map_err(|_| Issue::new(*origin, E::TypeMismatch))?,
+                                *origin,
+                            ));
+
+                            continue;
+                        }
                         Argument::Handle(n) | Argument::Posted(n) | Argument::Available(n) => {
                             let slot = *slots
                                 .get(&format!("{owner}.{n}"))
@@ -337,6 +397,23 @@ impl Projection {
                         binding.parameters.insert(port.name.clone(), value);
                     } else {
                         binding.inputs.insert(port.name.clone(), read);
+                    }
+                }
+
+                for port in &a.boundaries {
+                    if matches!(port.role, Role::Parameter) {
+                        let name = format!("{path}.{}", port.name);
+
+                        if let Some(value) = parameters.remove(&name) {
+                            if result.columns.contains_key(&name)
+                                || matches!(value, Value::Account(_))
+                                || value.kind(&[]) != boundary_kind(&port.ty, &job.units).ok()
+                            {
+                                return Err(Issue::new(port.site, E::TypeMismatch));
+                            }
+
+                            binding.parameters.insert(port.name.clone(), value);
+                        }
                     }
                 }
 
@@ -389,6 +466,10 @@ impl Projection {
             }
         }
 
+        if !parameters.is_empty() || !substitutions.is_empty() {
+            return Err(Issue::new(site, E::Unknown));
+        }
+
         let absent = |path: &str| {
             path.split_once('.')
                 .is_some_and(|(owner, _)| economy.counts.get(owner) == Some(&0))
@@ -397,6 +478,8 @@ impl Projection {
         if !economy.counts.values().any(|&count| count == 0) {
             millrace_type_checker::economy::topology(economy, &result.endpoints)?;
         }
+
+        let mut commands = Map::new();
 
         for (name, link) in &economy.links {
             if absent(&link.source) {
@@ -425,6 +508,10 @@ impl Projection {
             } else {
                 u32::try_from(s.routes.len()).map_err(|_| Issue::new(link.site, E::ResourceLimit))?
             };
+
+            if result.endpoints[&link.source].command {
+                commands.insert(name.clone(), (id, link.site));
+            }
 
             let delay = link
                 .delay
@@ -542,6 +629,19 @@ impl Projection {
                 precedence: None,
                 fields,
             });
+        }
+
+        if let Some(services) = selection.services {
+            result.names = services
+                .install(s, &job.units, &slots, &result.routes, &commands)
+                .map_err(|f| Issue::new(site, E::Dynamics(f, false)))?;
+        }
+
+        for (i, port, account, kind, origin) in reads {
+            let read = millrace_type_checker::economy::service_read(s, account, kind, job.bindings[i].actor)
+                .map_err(|f| Issue::new(origin, E::Dynamics(f, false)))?;
+
+            job.bindings[i].inputs.insert(port, read);
         }
 
         result.account_paths.resize_with(slots.len(), String::new);
