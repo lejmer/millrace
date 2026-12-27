@@ -67,6 +67,18 @@ pub enum Endpoint {
 }
 
 impl Endpoint {
+    /// Endpoints whose indices refer to a fixed desk or workshop, even
+    /// when other actors have multiple members in the same economy.
+    pub fn singleton_service(self) -> bool {
+        use Endpoint::*;
+
+        match self {
+            Borrow(_) | RepayAvailable(_) | Refinance(_) | Default(_) | Recover(_) | WriteOff(_) | Hire(_)
+            | Purchase(_) => true,
+            Enter(_) | Exit(_) | Replace(_) | ReplacePair(_) | Ioc(_) => false,
+        }
+    }
+
     pub fn index(self) -> u32 {
         use Endpoint::*;
 

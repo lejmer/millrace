@@ -11,8 +11,6 @@ pub fn validate(s: &ScenarioIr, f: &FamiliesIr) -> Result<(), Fault> {
             && s.claims.is_empty()
             && s.calendars.is_empty()
             && s.market.quotes.is_empty()
-            && s.market.institutions.desks.is_empty()
-            && s.market.institutions.shops.is_empty()
             && s.market.venues.len() == s.market.institutions.books.len()
             && s.market.problems.is_empty()
             && s.accounts.iter().all(|a| a.delegates.is_empty()),
@@ -39,6 +37,22 @@ pub fn validate(s: &ScenarioIr, f: &FamiliesIr) -> Result<(), Fault> {
         for &(route, _) in &b.tape {
             require(scalar(get(&s.routes, route)?.recipient), Fault::Incompatible)?;
         }
+    }
+
+    // A standing offer or a credit agreement names particular legal
+    // parties. Reject population templates even if they have one member.
+    let services = &s.market.institutions;
+    let singleton = |account| require(scalar(get(&s.accounts, account)?.owner), Fault::Incompatible);
+
+    for desk in &services.desks {
+        singleton(desk.lender)?;
+        singleton(get(&services.mandates, desk.borrower)?.account)?;
+    }
+
+    for shop in &services.shops {
+        singleton(shop.worker)?;
+        singleton(get(&services.mandates, shop.producer)?.account)?;
+        singleton(get(&s.market.positions, shop.position)?.account)?;
     }
 
     let mut total = 0u64;
@@ -105,6 +119,13 @@ pub fn validate(s: &ScenarioIr, f: &FamiliesIr) -> Result<(), Fault> {
         for action in &r.actions {
             use millrace_expression_ir::market::MarketOpIr;
             use millrace_symbols::institutions::Endpoint;
+
+            if let EffectIr::Market(MarketOpIr::Invoke { endpoint, .. }) = action.effect
+                && endpoint.singleton_service()
+            {
+                require(scalar(r.source) && scalar(r.recipient), Fault::Incompatible)?;
+                continue;
+            }
 
             if matches!(
                 action.effect,

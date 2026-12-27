@@ -27,7 +27,10 @@ Resolution produces ordinary scenario IR for the shared checker.
   The named profile uses unit tick and lot, zero fees and full reservation.
 - `desks` binds lender and borrower accounts, ceiling and FIFO capacity.
   `shops` binds inventory, worker, wage, maximum product, price and
-  shift period. Use singleton actors for these services.
+  shift period. Use singleton actors for these services. A scenario can
+  also have populations, including trading clients. A lender, borrower,
+  producer or standing worker must remain a singleton even for an unused
+  service or a population of size one. See [Sundvik](../../../examples/sundvik/README.md).
 - `commands` attaches a checked service action to a link from an
   `out command` port. Select `Ioc` or `ReplacePair` by mandate account,
   `Hire` or `Purchase` by shop, or a [credit operation](../institutions.md)

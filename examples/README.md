@@ -4,6 +4,19 @@
 below from the repository root. Choose a new path each time you save a
 file or export a dataset.
 
+## Run a full year with 10,000 residents
+
+[Sundvik](sundvik/README.md) connects payroll, pensions, rent, food production,
+retail, taxes, working capital and a stock exchange on a microsecond grid.
+The Python launcher builds Millrace and writes a new Parquet dataset.
+
+```sh
+python -B examples/sundvik/run.py
+```
+
+Use `--csv --compare 8 -o target/sundvik-policy` to reconcile the individual
+accounts and test a larger payroll facility across paired years.
+
 ## Follow a simulation
 
 Choose the question first. `inspect` can show inputs to a standalone model.

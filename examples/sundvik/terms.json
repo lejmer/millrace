@@ -1,0 +1,447 @@
+{
+  "scenario": {
+    "revision": 1,
+    "start": 0,
+    "ticks_per_second": 1000000,
+    "batch_limit": 32,
+    "work_limit": 50000000,
+    "realisation": {
+      "seed": 17,
+      "replicate": 0,
+      "group": 0
+    },
+    "actors": [],
+    "routes": [],
+    "retention": {
+      "Required": {
+        "archive": [],
+        "trace": false
+      }
+    }
+  },
+  "economy": {
+    "scenario": "Sundvik",
+    "provider": {
+      "name": "std.finance.Account",
+      "scope": 1,
+      "version": 1,
+      "issues": [
+        {
+          "resource": "operators.cash",
+          "serial": 1,
+          "unit": "sundvik.SEK",
+          "max_opening": 2600000,
+          "until": 31536000000000,
+          "from": 0
+        },
+        {
+          "resource": "engineers.cash",
+          "serial": 2,
+          "unit": "sundvik.SEK",
+          "max_opening": 9500000,
+          "until": 31536000000000,
+          "from": 0
+        },
+        {
+          "resource": "clerks.cash",
+          "serial": 3,
+          "unit": "sundvik.SEK",
+          "max_opening": 2600000,
+          "until": 31536000000000,
+          "from": 0
+        },
+        {
+          "resource": "caretakers.cash",
+          "serial": 4,
+          "unit": "sundvik.SEK",
+          "max_opening": 2600000,
+          "until": 31536000000000,
+          "from": 0
+        },
+        {
+          "resource": "nurses.cash",
+          "serial": 5,
+          "unit": "sundvik.SEK",
+          "max_opening": 2600000,
+          "until": 31536000000000,
+          "from": 0
+        },
+        {
+          "resource": "retirees.cash",
+          "serial": 6,
+          "unit": "sundvik.SEK",
+          "max_opening": 2600000,
+          "until": 31536000000000,
+          "from": 0
+        },
+        {
+          "resource": "north.cash",
+          "serial": 7,
+          "unit": "sundvik.SEK",
+          "opening": 1200000000,
+          "until": 31536000000000,
+          "from": 0
+        },
+        {
+          "resource": "coop.cash",
+          "serial": 8,
+          "unit": "sundvik.SEK",
+          "opening": 7600000000,
+          "until": 31536000000000,
+          "from": 0
+        },
+        {
+          "resource": "homes.cash",
+          "serial": 9,
+          "unit": "sundvik.SEK",
+          "opening": 8000000000,
+          "until": 31536000000000,
+          "from": 0
+        },
+        {
+          "resource": "town.cash",
+          "serial": 10,
+          "unit": "sundvik.SEK",
+          "opening": 5800000000,
+          "until": 31536000000000,
+          "from": 0
+        },
+        {
+          "resource": "coastBank.cash",
+          "serial": 11,
+          "unit": "sundvik.SEK",
+          "opening": 12000000000,
+          "until": 31536000000000,
+          "from": 0
+        },
+        {
+          "resource": "unionBank.cash",
+          "serial": 12,
+          "unit": "sundvik.SEK",
+          "opening": 12000000000,
+          "until": 31536000000000,
+          "from": 0
+        },
+        {
+          "resource": "foreign.cash",
+          "serial": 13,
+          "unit": "sundvik.SEK",
+          "opening": 80000000000,
+          "until": 31536000000000,
+          "from": 0
+        },
+        {
+          "resource": "dealer.cash",
+          "serial": 14,
+          "unit": "sundvik.SEK",
+          "opening": 2000000000,
+          "until": 31536000000000,
+          "from": 0
+        },
+        {
+          "resource": "fund.cash",
+          "serial": 15,
+          "unit": "sundvik.SEK",
+          "opening": 500000000,
+          "until": 31536000000000,
+          "from": 0
+        },
+        {
+          "resource": "exchange.cash",
+          "serial": 16,
+          "unit": "sundvik.SEK",
+          "opening": 0,
+          "until": 31536000000000,
+          "from": 0
+        }
+      ]
+    },
+    "services": {
+      "assets": {
+        "sundvik.Basket": {
+          "issuer": "north",
+          "currency": "sundvik.SEK",
+          "mark": 420000
+        },
+        "sundvik.North": {
+          "issuer": "north",
+          "currency": "sundvik.SEK",
+          "mark": 10000
+        }
+      },
+      "custody": {
+        "engineers": {
+          "account": "engineers.cash",
+          "asset": "sundvik.North",
+          "opening": 100,
+          "book": "equities"
+        },
+        "dealer": {
+          "account": "dealer.cash",
+          "asset": "sundvik.North",
+          "opening": 100000,
+          "book": "equities"
+        },
+        "fund": {
+          "account": "fund.cash",
+          "asset": "sundvik.North",
+          "opening": 10000,
+          "book": "equities"
+        },
+        "store": {
+          "account": "north.cash",
+          "asset": "sundvik.Basket",
+          "opening": 0
+        }
+      },
+      "books": {
+        "equities": {
+          "operator": "exchange.cash",
+          "asset": "sundvik.North",
+          "lottery": 31,
+          "sessions": [],
+          "settlement_delay": 900000000,
+          "tape": {
+            "exchange.book.sale": 1000
+          }
+        }
+      },
+      "commands": {
+        "industrial": {
+          "operation": {
+            "Borrow": "northLine"
+          }
+        },
+        "retail": {
+          "operation": {
+            "Borrow": "coopLine"
+          }
+        },
+        "sweepNorth": {
+          "operation": {
+            "RepayAvailable": "northLine"
+          }
+        },
+        "sweepCoop": {
+          "operation": {
+            "RepayAvailable": "coopLine"
+          }
+        },
+        "packing": {
+          "operation": {
+            "Hire": "lots"
+          }
+        },
+        "procurement": {
+          "operation": {
+            "Purchase": "lots"
+          }
+        },
+        "quotes": {
+          "operation": {
+            "ReplacePair": "dealer.cash"
+          }
+        },
+        "householdOrders": {
+          "operation": {
+            "Ioc": "engineers.cash"
+          }
+        },
+        "fundOrders": {
+          "operation": {
+            "Ioc": "fund.cash"
+          }
+        }
+      },
+      "desks": {
+        "northLine": {
+          "lender": "coastBank.cash",
+          "borrower": "north.cash",
+          "ceiling": 3000000000,
+          "capacity": 1
+        },
+        "coopLine": {
+          "lender": "unionBank.cash",
+          "borrower": "coop.cash",
+          "ceiling": 9500000000,
+          "capacity": 1
+        }
+      },
+      "shops": {
+        "lots": {
+          "position": "store",
+          "worker": "coop.cash",
+          "wage": 200000000,
+          "product": 10000,
+          "price": 420000,
+          "period": 86400000000
+        }
+      }
+    },
+    "metrics": {
+      "period": 86400000000,
+      "arm": "base",
+      "requests": {
+        "balance_north": {
+          "Balance": "north.cash"
+        },
+        "balance_coop": {
+          "Balance": "coop.cash"
+        },
+        "balance_homes": {
+          "Balance": "homes.cash"
+        },
+        "balance_town": {
+          "Balance": "town.cash"
+        },
+        "balance_coastBank": {
+          "Balance": "coastBank.cash"
+        },
+        "balance_unionBank": {
+          "Balance": "unionBank.cash"
+        },
+        "balance_foreign": {
+          "Balance": "foreign.cash"
+        },
+        "balance_dealer": {
+          "Balance": "dealer.cash"
+        },
+        "balance_fund": {
+          "Balance": "fund.cash"
+        },
+        "paid_north": {
+          "Paid": "north.cash"
+        },
+        "paid_coop": {
+          "Paid": "coop.cash"
+        },
+        "paid_homes": {
+          "Paid": "homes.cash"
+        },
+        "paid_town": {
+          "Paid": "town.cash"
+        },
+        "paid_foreign": {
+          "Paid": "foreign.cash"
+        },
+        "amount_industrial": {
+          "Amount": "industrial"
+        },
+        "amount_sweepNorth": {
+          "Amount": "sweepNorth"
+        },
+        "amount_retail": {
+          "Amount": "retail"
+        },
+        "amount_sweepCoop": {
+          "Amount": "sweepCoop"
+        },
+        "amount_packing": {
+          "Amount": "packing"
+        },
+        "amount_procurement": {
+          "Amount": "procurement"
+        },
+        "accepted_industrial": {
+          "Accepted": "industrial"
+        },
+        "accepted_retail": {
+          "Accepted": "retail"
+        },
+        "rejected_industrial": {
+          "Rejected": "industrial"
+        },
+        "rejected_retail": {
+          "Rejected": "retail"
+        },
+        "rejected_procurement": {
+          "Rejected": "procurement"
+        },
+        "principal_northLine": {
+          "Principal": "northLine"
+        },
+        "principal_coopLine": {
+          "Principal": "coopLine"
+        },
+        "traffic_deferred": {
+          "Traffic": "deferred"
+        },
+        "traffic_wage_operators": {
+          "Traffic": "wage_operators"
+        },
+        "traffic_late_operators": {
+          "Traffic": "late_operators"
+        },
+        "traffic_late_clerks": {
+          "Traffic": "late_clerks"
+        },
+        "traffic_householdOrders": {
+          "Traffic": "householdOrders"
+        },
+        "traffic_fundOrders": {
+          "Traffic": "fundOrders"
+        },
+        "traffic_tape": {
+          "Traffic": "exchange.book.sale"
+        },
+        "traded_equities": {
+          "Traded": "equities"
+        },
+        "lastprice_tape": {
+          "LastPrice": "exchange.book.sale"
+        },
+        "quantity_packing": {
+          "Quantity": "packing"
+        },
+        "quantity_procurement": {
+          "Quantity": "procurement"
+        },
+        "position_dealer": {
+          "Position": "dealer"
+        },
+        "position_fund": {
+          "Position": "fund"
+        },
+        "position_store": {
+          "Position": "store"
+        },
+        "unpaid_operators": {
+          "Traffic": "unpaid_operators"
+        },
+        "cut_operators": {
+          "Traffic": "cut_operators"
+        },
+        "unpaid_engineers": {
+          "Traffic": "unpaid_engineers"
+        },
+        "cut_engineers": {
+          "Traffic": "cut_engineers"
+        },
+        "unpaid_clerks": {
+          "Traffic": "unpaid_clerks"
+        },
+        "cut_clerks": {
+          "Traffic": "cut_clerks"
+        },
+        "unpaid_caretakers": {
+          "Traffic": "unpaid_caretakers"
+        },
+        "cut_caretakers": {
+          "Traffic": "cut_caretakers"
+        },
+        "unpaid_nurses": {
+          "Traffic": "unpaid_nurses"
+        },
+        "cut_nurses": {
+          "Traffic": "cut_nurses"
+        },
+        "unpaid_retirees": {
+          "Traffic": "unpaid_retirees"
+        },
+        "cut_retirees": {
+          "Traffic": "cut_retirees"
+        }
+      }
+    }
+  }
+}

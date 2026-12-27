@@ -1,0 +1,6 @@
+{
+  "arm": "bridge",
+  "changes": {
+    "/economy/services/desks/northLine/ceiling": 6500000000
+  }
+}
