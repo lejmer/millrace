@@ -316,4 +316,7 @@ pub struct Pairing {
     /// Override the first replicate of both arms.
     #[arg(long, requires = "against")]
     pub first_replicate: Option<u64>,
+    /// Show committed decision differences on the first pair and their sending routes.
+    #[arg(long, requires = "against")]
+    pub explain: bool,
 }

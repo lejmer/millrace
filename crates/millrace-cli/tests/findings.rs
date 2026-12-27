@@ -177,3 +177,45 @@ fn invalid_pairings_never_publish_estimates() {
         assert!(output.stdout.is_empty());
     }
 }
+
+#[test]
+fn explanation_joins_sends_inside_each_run_and_aligns_batches_across_runs() {
+    let compare = |policy: &str, explain: bool| {
+        let mut args = vec![
+            "compare",
+            SECTORS,
+            "--against",
+            policy,
+            "--format",
+            "json",
+            "--replicates",
+            "2",
+        ];
+
+        if explain {
+            args.push("--explain");
+        }
+
+        serde_json::from_str::<serde_json::Value>(&run(&args)).unwrap()
+    };
+
+    let tight = compare(TIGHT, true);
+
+    assert_eq!(tight["comparison"]["metrics"], compare(TIGHT, false)["comparison"]["metrics"]);
+
+    let rows = &tight["comparison"]["explanation"]["differences"];
+
+    assert_eq!(rows[0]["at"]["tick"], 25500);
+    assert_eq!(rows[0]["baseline"]["parent"]["route"], "firm.plan.07:00");
+    assert_eq!(rows[0]["baseline"]["action"]["service"]["accepted"], true);
+    assert_eq!(rows[0]["alternative"]["action"]["service"]["accepted"], false);
+    assert_eq!(rows[1]["route"], "hiring");
+    assert!(rows[1]["alternative"].is_null());
+
+    let slow = compare("examples/dynamics/slow.json", true);
+    let first = &slow["comparison"]["explanation"]["differences"][0];
+
+    assert_eq!(first["at"]["tick"], 22231);
+    assert_eq!(first["baseline"]["action"], "settlement");
+    assert_eq!(first["baseline"]["parent"]["route"], "sale");
+}

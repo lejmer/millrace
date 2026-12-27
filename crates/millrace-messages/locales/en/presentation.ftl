@@ -295,3 +295,16 @@ ui-same-measures = Same measured outcomes
 ui-unchanged-metrics = Unchanged metrics · use -v to include
 ui-manifest-setting = Setting (manifest units)
 ui-study-records = Recorded outcomes
+
+ui-divergence = First observed decision difference
+ui-later-decisions = Other observed differences
+ui-no-divergence = No difference in recorded decisions
+ui-observed-only = Recorded sequence · timing alone does not establish cause
+ui-sent-by = Sending route
+ui-accepted = Accepted
+ui-absent = No action
+ui-order = Order
+ui-service = Service
+ui-decision-limit = First eight differences shown
+
+ui-decision-units = Decision amounts use manifest storage units

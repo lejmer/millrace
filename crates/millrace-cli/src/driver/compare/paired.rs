@@ -62,6 +62,10 @@ pub(super) fn run(
 
     let mut experiment = Experiment::new(w, &module, site, manifest, policy, opts.through)?;
 
+    if opts.explain {
+        experiment.explain_first();
+    }
+
     progress.phase(out, Phase::Comparing, &module)?;
 
     let total = opts.replicates.get();
@@ -146,6 +150,10 @@ pub(super) fn write(out: &mut impl Write, ui: &Report, r: &Comparison) -> io::Re
 
     ui.table(out, &[L::ManifestSetting, L::Baseline, L::Alternative], &changes)?;
 
+    if let Some(log) = &r.explanation {
+        explanation(out, ui, log)?;
+    }
+
     let mut missing = false;
     let mut hidden = 0;
 
@@ -224,4 +232,133 @@ pub(super) fn write(out: &mut impl Write, ui: &Report, r: &Comparison) -> io::Re
     )?;
 
     Ok(())
+}
+
+use millrace::market::{Decision, Endpoint};
+use millrace_frontend::comparison::explain::{Action, Explanation, Fact};
+
+fn action(ui: &Report, fact: Option<&Fact>) -> String {
+    let Some(fact) = fact else {
+        return ui.label(L::Absent);
+    };
+
+    let status = |ok| {
+        ui.label(if ok {
+            L::Accepted
+        } else {
+            L::Rejected
+        })
+    };
+
+    match &fact.action {
+        Action::Service(s) => {
+            let name = match s.endpoint {
+                Endpoint::Borrow(_) => L::Loan,
+                Endpoint::Hire(_) => L::Hire,
+                Endpoint::Purchase(_) => L::Purchase,
+                Endpoint::RepayAvailable(_) => L::Repay,
+                Endpoint::Default(_) => L::Defaulted,
+                Endpoint::Recover(_) => L::Recover,
+                Endpoint::WriteOff(_) => L::WriteOff,
+                Endpoint::Ioc(_) => L::Order,
+                _ => L::Service,
+            };
+
+            format!(
+                "{} · {} · {} {}",
+                ui.label(name),
+                status(s.accepted),
+                ui.label(L::Amount),
+                s.amount
+            )
+        }
+        Action::Payment { amount, accepted, .. } => format!("{} · {amount}", status(*accepted)),
+        Action::Settlement => ui.label(L::Settled),
+        Action::Deferred => ui.label(L::Deferred),
+        Action::Fill => ui.label(L::Filled),
+        Action::Solution { values, .. } => format!(
+            "{} {}",
+            ui.label(L::Solution),
+            values.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")
+        ),
+        Action::Market(d) => match d {
+            Decision::Order { quantity, limit, refusal, .. } => {
+                format!("{} {quantity} @ {limit}", status(refusal.is_none()))
+            }
+            Decision::Mark { price, .. } => format!("{} {price}", ui.label(L::Mark)),
+            Decision::Move { quantity, accepted, .. } => format!("{} {quantity}", status(*accepted)),
+            Decision::Supply { delta, accepted, .. } => format!("{} {delta}", status(*accepted)),
+            Decision::Contract { balance, accepted, .. } => format!("{} {balance}", status(*accepted)),
+            Decision::Shortfall { missing, .. } => format!("{} {missing}", ui.label(L::Shortfall)),
+            Decision::Withdrawal { accepted, .. } => format!("{} · {}", ui.label(L::Withdraw), status(*accepted)),
+            Decision::Conversion { amount, received, .. } => format!("{} {amount}", status(received.is_some())),
+            _ => ui.label(L::Prevented),
+        },
+    }
+}
+
+fn explanation(out: &mut impl Write, ui: &Report, log: &Explanation) -> io::Result<()> {
+    let time = |t: millrace::dynamics::Time| format!("{} / {}", t.tick, t.batch);
+
+    ui.section(out, L::Divergence)?;
+
+    let Some(first) = log.differences.first() else {
+        ui.fields(out, &[(L::Replicate, log.replicate.to_string())])?;
+
+        return ui.verdict(out, None, L::NoDivergence);
+    };
+
+    let mut fields = vec![
+        (L::Replicate, log.replicate.to_string()),
+        (L::TickBatch, time(first.at)),
+        (L::Route, clean(&first.route)),
+    ];
+
+    for (arm, f) in [
+        (L::Baseline, &first.baseline),
+        (L::Alternative, &first.alternative),
+    ] {
+        fields.push((arm, action(ui, f.as_ref())));
+
+        if let Some(parent) = f.as_ref().and_then(|f| f.parent.as_ref()) {
+            fields.push((L::SentBy, format!("{}  ·  {}", clean(&parent.route), time(parent.at))));
+        }
+    }
+
+    ui.fields(out, &fields)?;
+
+    if log.differences.len() > 1 {
+        ui.section(out, L::LaterDecisions)?;
+
+        let rows: Vec<_> = log
+            .differences
+            .iter()
+            .skip(1)
+            .take(if ui.options.verbose > 0 {
+                7
+            } else {
+                3
+            })
+            .map(|d| {
+                vec![
+                    clean(&d.route),
+                    time(d.at),
+                    action(ui, d.baseline.as_ref()),
+                    action(ui, d.alternative.as_ref()),
+                ]
+            })
+            .collect();
+
+        ui.table(out, &[L::Route, L::TickBatch, L::Baseline, L::Alternative], &rows)?;
+
+        if log.differences.len() > 4 && ui.options.verbose == 0 {
+            ui.layout.hint(out, 2, ui.label(L::Preview))?;
+        } else if log.differences.len() == 8 {
+            ui.layout.hint(out, 2, ui.label(L::DecisionLimit))?;
+        }
+    }
+
+    ui.layout.hint(out, 2, ui.label(L::DecisionUnits))?;
+
+    ui.layout.hint(out, 2, ui.label(L::ObservedOnly))
 }

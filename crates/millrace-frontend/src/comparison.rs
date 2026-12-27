@@ -1,9 +1,13 @@
 //! Paired evaluation over one source snapshot. Policy edits can change
 //! parameters or services, never the measuring instrument or random addresses.
+pub mod explain;
+mod runner;
+
 use crate::{
     Workspace,
     dynamics::{Job, Simulation, diagnostic},
 };
+use explain::Explanation;
 use millrace::{
     comparison::{Aggregation, Effect, Paired, Totals, Verdict},
     dynamics::{Commit, Failure, Fault, Kind, Progress, Realisation, Run},
@@ -11,6 +15,7 @@ use millrace::{
 };
 use millrace_diagnostics::Issue;
 use millrace_source::SourceSpan;
+use runner::Runner;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -102,6 +107,7 @@ pub struct Comparison {
     pub pairs: u64,
     pub verdict: Verdict,
     pub metrics: Vec<Metric>,
+    pub explanation: Option<Explanation>,
 }
 
 struct Arm {
@@ -151,44 +157,6 @@ impl Arm {
 
         Ok(())
     }
-}
-
-fn evaluate(sim: &Simulation, r: Realisation, end: u64, modes: Vec<Aggregation>) -> Result<Totals, Failure> {
-    let grid = sim.series.as_ref().ok_or(Fault::Missing)?;
-    let mut vm = sim.prepare()?;
-    let _archive;
-    let mut run = Run::replicate(&sim.plan, &[], r)?;
-
-    if !sim.plan.market.venues.is_empty() {
-        let dir = tempfile::tempdir().map_err(|_| Fault::TradeArchive)?;
-
-        run.archive_trades(&dir.path().join("trades"))
-            .map_err(|_| Fault::TradeArchive)?;
-
-        _archive = dir;
-    }
-
-    let mut stream = grid.stream(&run, false)?;
-    let mut batch = Commit::new(grid.envelopes());
-    let mut totals = Totals::new(modes);
-
-    for _ in 0..sim.plan.work_limit {
-        let step = run.step_into(end, &mut vm, &mut batch)?;
-
-        stream
-            .observe(&run, step, &batch, &mut |s| totals.record(s))
-            .map_err(|e| match e {
-                series::Error::Invalid(f) | series::Error::Sink(f) => f,
-            })?;
-
-        if step == Progress::Complete {
-            run.sync_trades().map_err(|_| Fault::TradeArchive)?;
-
-            return Ok(totals);
-        }
-    }
-
-    Err(Fault::Exhausted.into())
 }
 
 pub struct Experiment<'a> {
@@ -292,12 +260,22 @@ impl<'a> Experiment<'a> {
             ticks_per_second: a.plan.hz,
             period,
             periods: duration / period,
+            explanation: None,
             pairs: 0,
             metrics,
             verdict: Verdict::Inconclusive,
         };
 
         Ok(Self { cx, arms, report, paired })
+    }
+
+    pub fn explain_first(&mut self) {
+        if self.report.pairs == 0 {
+            self.report.explanation = Some(Explanation {
+                replicate: self.report.realisation.replicate,
+                differences: Vec::new(),
+            });
+        }
     }
 
     pub fn next_pair(&mut self) -> Result<(), Issue> {
@@ -311,20 +289,23 @@ impl<'a> Experiment<'a> {
 
         let error = |f| diagnostic(self.cx.site, f, true);
 
-        let trial = |arm: &mut Arm| -> Result<_, Issue> {
+        for arm in &mut self.arms {
             arm.prepare(&self.cx, r)?;
+        }
 
-            evaluate(
-                &arm.simulation,
-                r,
-                rep.through,
-                rep.metrics.iter().map(|m| m.aggregation).collect(),
-            )
-            .map_err(error)
+        let build = |i: usize| {
+            Runner::new(&self.arms[i].simulation, r, rep.metrics.iter().map(|m| m.aggregation).collect()).map_err(error)
         };
 
-        let left = trial(&mut self.arms[0])?;
-        let right = trial(&mut self.arms[1])?;
+        let (left, right) = if let Some(log) = rep.explanation.as_mut().filter(|_| rep.pairs == 0) {
+            runner::explain(build(0)?, build(1)?, rep.through, log).map_err(error)?
+        } else {
+            (
+                build(0)?.finish(rep.through).map_err(error)?,
+                build(1)?.finish(rep.through).map_err(error)?,
+            )
+        };
+
         let mut next = self.paired.clone();
 
         for ((stat, a), b) in next.iter_mut().zip(left.values).zip(right.values) {
