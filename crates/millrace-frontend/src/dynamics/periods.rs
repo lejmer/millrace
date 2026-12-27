@@ -1,7 +1,7 @@
 use super::{DynamicPlan, E, Index, Issue, SourceSpan, SyntaxNode, Workspace};
-use millrace::series::{Audience, Request, SeriesIr, Source};
 use millrace_base::{Cancellation, Cancelled};
 use millrace_binder::series::{Projection, records, resolve};
+use millrace_experiments::series::{Audience, Request, SeriesIr, Source};
 use millrace_symbols::Symbol;
 
 pub(super) struct Target {

@@ -696,10 +696,10 @@ dependencies = [
  "millrace-numerics",
  "millrace-optimizer",
  "millrace-protocol",
- "millrace-results",
  "millrace-runtime",
  "millrace-stochastic",
  "millrace-storage",
+ "millrace-studies",
  "millrace-symbolic-analysis",
  "millrace-symbols",
  "millrace-type-checker",
@@ -927,6 +927,7 @@ name = "millrace-experiments"
 version = "0.1.0"
 dependencies = [
  "bincode",
+ "millrace-accounting",
  "millrace-backend",
  "millrace-compilation",
  "millrace-core",
@@ -939,6 +940,7 @@ dependencies = [
  "millrace-model-ir",
  "millrace-numerics",
  "millrace-protocol",
+ "millrace-results",
  "millrace-runtime",
  "millrace-source",
  "millrace-stochastic",
@@ -1006,21 +1008,28 @@ version = "0.1.0"
 dependencies = [
  "bincode",
  "millrace",
+ "millrace-accounting",
  "millrace-assumption-ir",
  "millrace-assumption-resolver",
+ "millrace-backend",
  "millrace-base",
  "millrace-binder",
  "millrace-compilation",
+ "millrace-core",
  "millrace-dependency-analysis",
  "millrace-diagnostics",
  "millrace-execution-ir",
+ "millrace-experiments",
  "millrace-expression-ir",
+ "millrace-hypotheses",
+ "millrace-markets",
  "millrace-model-ir",
  "millrace-numerics",
  "millrace-parser",
  "millrace-runtime",
  "millrace-source",
  "millrace-stochastic",
+ "millrace-studies",
  "millrace-symbols",
  "millrace-syntax",
  "millrace-type-checker",
@@ -1296,6 +1305,28 @@ dependencies = [
  "millrace-execution-ir",
  "millrace-numerics",
  "millrace-symbols",
+]
+
+[[package]]
+name = "millrace-studies"
+version = "0.1.0"
+dependencies = [
+ "millrace-backend",
+ "millrace-base",
+ "millrace-compilation",
+ "millrace-core",
+ "millrace-diagnostics",
+ "millrace-execution-ir",
+ "millrace-experiments",
+ "millrace-expression-ir",
+ "millrace-hypotheses",
+ "millrace-model-ir",
+ "millrace-numerics",
+ "millrace-runtime",
+ "millrace-symbolic-analysis",
+ "millrace-symbols",
+ "millrace-type-checker",
+ "millrace-vm",
 ]
 
 [[package]]

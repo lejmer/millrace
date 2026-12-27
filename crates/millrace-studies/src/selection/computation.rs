@@ -175,8 +175,16 @@ impl Worker<'_> {
     pub fn evaluate(&mut self, inputs: &BTreeMap<InputId, Cell>) -> Result<BTreeMap<RootId, Cell>, Issue> {
         let site = self.prepared.program.site;
 
-        self.run(|id| inputs.get(&id).copied().map(data))?
+        let result: Result<_, Issue> = self
+            .run(|id| inputs.get(&id).copied().map(data))?
             .map(|(id, v)| Ok((id, cell(&v, site)?)))
-            .collect()
+            .collect();
+
+        // Projection to a scalar is part of the call's success boundary.
+        if result.is_err() {
+            self.machine.evidence.clear();
+        }
+
+        result
     }
 }

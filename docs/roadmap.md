@@ -6,7 +6,8 @@
 
 **Next work — [UX1.9 participant validation](reviews/ux19.md#participant-follow-up).**
 M1–M10.5 have exit demonstrations. The [sustained simulation review](reviews/m105.md)
-records the independent checks and the six fixes.
+records the independent checks and the six fixes. The [whole-system review](reviews/pre-m11.md)
+checks the combined architecture and records the remaining release gates.
 [Edition 1](language/README.md) defines the language target. Use the
 [milestone register](implementation.md#milestones) and reviews for the
 implemented scope, reproduction commands and outstanding limits.

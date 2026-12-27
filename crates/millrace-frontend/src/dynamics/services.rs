@@ -390,9 +390,9 @@ impl Metrics {
         p: &super::DynamicPlan,
         paths: &[String],
         names: &Names,
-    ) -> Result<millrace::series::SeriesIr, Fault> {
+    ) -> Result<millrace_experiments::series::SeriesIr, Fault> {
         use Metric::*;
-        use millrace::series::{Audience, Request, SeriesIr, Source};
+        use millrace_experiments::series::{Audience, Request, SeriesIr, Source};
 
         let routes: Map<_, _> = p.routes.iter().enumerate().map(|(i, r)| (r.name.clone(), i as u32)).collect();
         let accounts: Map<_, _> = paths.iter().enumerate().map(|(i, n)| (n.clone(), i as u32)).collect();

@@ -131,6 +131,10 @@ pub enum EntryPoint {
     Value,
 }
 
+pub(crate) fn dynamic_part(part: SyntaxNode<'_>) -> bool {
+    matches!(part.kind(), K::State | K::Driver) || part.kind() == K::Observation && part.child(K::Path).is_some()
+}
+
 pub fn entry_point(node: SyntaxNode<'_>) -> Option<EntryPoint> {
     if node.child(K::GenericList).is_some() {
         return None;
@@ -140,10 +144,8 @@ pub fn entry_point(node: SyntaxNode<'_>) -> Option<EntryPoint> {
         K::Scenario | K::Actor | K::Mechanism | K::Population => EntryPoint::Simulation,
         K::Model => {
             if node.parts().any(|part| {
-                matches!(
-                    part.kind(),
-                    K::Instance | K::Driver | K::State | K::Trigger | K::Sample | K::Process | K::EventOutput
-                )
+                dynamic_part(part)
+                    || matches!(part.kind(), K::Instance | K::Trigger | K::Sample | K::Process | K::EventOutput)
             }) {
                 EntryPoint::Simulation
             } else {

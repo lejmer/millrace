@@ -212,7 +212,13 @@ impl Run<'_, '_> {
                     workers.kernels[id].insert(activation.worker())
                 };
 
-                trial.outputs.extend(worker.evaluate(&trial.inputs)?);
+                let outputs = worker.evaluate(&trial.inputs)?;
+
+                if trial.outputs.is_empty() {
+                    trial.outputs = outputs;
+                } else {
+                    trial.outputs.extend(outputs);
+                }
             }
 
             match stage.phase {

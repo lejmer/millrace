@@ -9,7 +9,6 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-millrace-results.workspace = true
 millrace-base.workspace = true
 millrace-assumption-solver.workspace = true
 millrace-markets.workspace = true
@@ -33,6 +32,7 @@ millrace-protocol.workspace = true
 millrace-runtime.workspace = true
 millrace-storage.workspace = true
 millrace-symbolic-analysis.workspace = true
+millrace-studies.workspace = true
 millrace-symbols.workspace = true
 millrace-type-checker.workspace = true
 millrace-value-analysis.workspace = true

@@ -115,6 +115,17 @@ impl Workspace {
         Some(&self.files.get(id)?.source)
     }
 
+    /// Resolve a byte range only against the exact snapshot it came from.
+    pub fn source_text(&self, span: millrace_source::SourceSpan) -> Option<&str> {
+        let file = self.source(span.source().file)?;
+
+        if file.revision() != span.source() {
+            return None;
+        }
+
+        file.text().get(span.range())
+    }
+
     pub fn files(&self) -> impl Iterator<Item = (u32, &SourceSnapshot)> {
         self.files.iter().map(|(i, f)| (i, &f.source))
     }
@@ -278,7 +289,7 @@ impl Workspace {
 
             use millrace_syntax::Kind as K;
 
-            let backend = millrace::BytecodeBackend { instruction_limit: 1_000_000 };
+            let backend = millrace_vm::BytecodeBackend { instruction_limit: 1_000_000 };
 
             for d in parsed.tree.roots().flat_map(|r| r.parts()).filter(|n| {
                 matches!(
@@ -312,11 +323,7 @@ impl Workspace {
                         .map(|_| vec![])
                         .map_err(Clone::clone)
                 } else if d.kind() == K::Mechanism
-                    || d.kind() == K::Model
-                        && d.parts().any(|p| {
-                            matches!(p.kind(), K::State | K::Driver)
-                                || p.kind() == K::Observation && p.child(K::Path).is_some()
-                        })
+                    || d.kind() == K::Model && d.parts().any(crate::navigation::dynamic_part)
                 {
                     crate::dynamics::check(&index, module, d).map(|_| vec![])
                 } else if d.kind() == K::Model {
@@ -328,9 +335,9 @@ impl Workspace {
                         let roots: Vec<_> = m.outputs.values().map(|(r, _)| *r).collect();
 
                         if !roots.is_empty() {
-                            let program = millrace::ModelProgram::compile(m, &roots, id.span())?;
+                            let program = millrace_studies::ModelProgram::compile(m, &roots, id.span())?;
 
-                            program.prepare_with_fixed(&backend, &millrace::default_inputs(m)?)?;
+                            program.prepare_with_fixed(&backend, &millrace_studies::default_inputs(m)?)?;
                         }
 
                         Ok(vec![])
@@ -340,7 +347,7 @@ impl Workspace {
                         continue;
                     };
 
-                    result.and_then(|bound| millrace::study::check(bound.model(), &bound.study, &backend))
+                    result.and_then(|bound| millrace_studies::study::check(bound.model(), &bound.study, &backend))
                 };
 
                 match result {
@@ -369,8 +376,9 @@ impl BoundStudy {
 impl Workspace {
     // A derivation can also reference synthetic fixed inputs. They
     // have no user-facing port and must be resolved from the IR.
-    pub fn study_literal(model: &BoundModel, id: millrace::InputId) -> Option<millrace_symbols::ScalarValue> {
-        use millrace::{BindingSource, InputIr};
+    pub fn study_literal(model: &BoundModel, id: millrace_core::InputId) -> Option<millrace_symbols::ScalarValue> {
+        use millrace_model_ir::InputIr;
+        use millrace_symbols::BindingSource;
 
         if let Some(InputIr::Direct(binding)) = model.ir.inputs.get(&id)
             && let BindingSource::Fixed(value) = binding.source
@@ -385,12 +393,12 @@ impl Workspace {
     pub fn expression_site(
         &self,
         model: &BoundModel,
-        id: millrace::ExpressionId,
+        id: millrace_core::ExpressionId,
     ) -> Option<millrace_source::SourceSpan> {
         let origin = *model.origins.get(&id)?;
         let parsed = self.parse(origin.source().file, &|| false).ok()??;
 
-        Some(parsed.tree.expression_span(origin).unwrap_or(origin))
+        parsed.tree.expression_span(origin)
     }
 
     pub fn study(&self, module: &str, name: &str, c: &dyn Cancellation) -> Result<Option<StudyResult>, Cancelled> {

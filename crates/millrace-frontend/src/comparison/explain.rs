@@ -1,10 +1,11 @@
 //! Evidence for the first paired realisation. Delivery ids join a send
 //! to its recipient only within a run. They never align arms.
 use super::runner::Runner;
-use millrace::{
-    dynamics::{Failure, Fault, Outcome, Time},
-    market::{Decision, Receipt},
-};
+use millrace_accounting::institutions::Receipt;
+use millrace_diagnostics::dynamics::{Failure, Fault};
+use millrace_markets::Decision;
+use millrace_runtime::dynamics::Outcome;
+use millrace_symbols::dynamics::Time;
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
 

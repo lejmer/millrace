@@ -16,7 +16,7 @@ pub fn page(d: &Derivation, m: &BoundModel, offset: usize, w: &Workspace, comple
                 |id| {
                     let site = w.expression_site(m, id)?;
 
-                    Some(w.source(site.source().file)?.text()[site.range()].trim())
+                    Some(w.source_text(site)?.trim())
                 },
             )
         })

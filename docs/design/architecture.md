@@ -3,10 +3,10 @@
 **Binding from the first prototype** · [Design axioms](axioms.md) ·
 [Performance rules](performance.md) · [Execution semantics](execution.md)
 
-Millrace is a programming language for economic systems under development
-with a headless Rust engine. Its first frontend is a Rust API. The planned
-textual frontend shares the same semantics. The first execution backend
-is a vectorised bytecode virtual machine (VM).
+Millrace is a programming language for economic systems with a headless
+Rust engine. The Rust API and textual frontend share semantic IR.
+The default backend is a vectorised bytecode virtual machine (VM).
+A linked Rust backend can run supported numerical kernels.
 
 **The model defines the economics. The plan describes the computation.
 A backend evaluates batches. The runtime alone commits economic effects.**
@@ -41,7 +41,7 @@ Distinguish three independent design decisions.
 | Model IR | Economic definitions, inputs, relationships and result uses | Shared model revision |
 | Expression IR | Pure expressions, operand identities and guarded alternatives | Shared model revision |
 | Assumption IR | Named premises, scope, revisions, evidence and admissible variation | Shared model revision |
-| Further semantic domains (planned) | Modules, functions and contracts, mechanism interfaces, scenarios, interventions and research requests | Pinned program and dependency revisions |
+| Additional semantic domains | Modules, functions and contracts, mechanism interfaces, scenarios, interventions and research requests | Pinned program and dependency revisions |
 | Analysis results | Resolved bindings, inferred types, control flow, value facts and proofs | Selected roots and the premises and revisions each result depends on |
 | Execution IR | Typed operations, slots, outputs, scheduling constraints and source mappings | Immutable plan shared across compatible runs and backends |
 | Plan analysis (partly implemented) | Facts about selected operations under specified bindings, guards and execution guarantees | Particular plan revision and supporting assumptions |
@@ -564,6 +564,10 @@ expression and root. The program shares immutable tables across workers.
 The worker validates the views, gathers selected inputs into typed banks
 and widens integer columns bound to rational inputs exactly. It checks
 each distinct column once in plan order. Aliases have identical types.
+The single-activation adapter requires a value per selected input ID.
+It checks each domain, accepts equal integer and rational representations
+for rational ports, and rejects conflicting values for one column before
+dispatch. The prepared activation shares the sparse alias list across workers.
 The same representation serves dense ranges and sparse lists. Copying
 dense columns adds traffic but keeps selection and domain checks outside
 the instruction loops. Separate slots stage all outputs. Success copies
@@ -986,7 +990,7 @@ trust and resource boundaries for this implementation.
 
 [Studio](host.md#study-editor) edits pinned source through Host v1. A
 baseline is a revision identity even if no simulation has run. The Rust
-study facade classifies the finding once for both clients. Partial proof
+study service classifies the finding once for both clients. Partial proof
 steps remain inspectable. Source annotations describe the proof and stay
 outside comparisons of its structure. Studio requests pages, retains
 the active view and formats host evidence. It never replays a kernel,
@@ -1096,7 +1100,7 @@ delegates to Cargo and the ordinary CLI. No product crate links xtask.
 | `millrace-type-checker` | Scalar plan signatures, operator signatures, predicate and guard types, units, access, observation, schedule, ledger and series validation, stable key validation, joint equation dimensions, network wiring, multiplicity, conversions and certified selections |
 | `millrace-value-analysis` | Conservative value facts and access to their operands and premises |
 | `millrace-symbolic-analysis` | Guarded threshold derivation, arithmetic bounds and open predicates over validated semantic selections. Checked rational rewrites and one-sided sensitivities. |
-| `millrace-hypotheses` | Complete threshold partitions, premise status, dense subset classification, resumable minimal support search and deletion witnesses. Wide support search and proof replay. Budgeted threshold discovery, typed multiaxis cuts, ranking and local search cursors. |
+| `millrace-hypotheses` | Study outcome vocabulary. Complete threshold partitions, premise status, dense subset classification, resumable minimal support search and deletion witnesses. Wide support search and proof replay. Budgeted threshold discovery, typed multiaxis cuts, ranking and local search cursors. |
 | `millrace-execution-ir` | Immutable numerical, calendar, occurrence and settlement plans, dense route identity tables, history requirements, integration groups, structural checks, destinations, input contracts and network plans |
 | `millrace-lowering` | Execution lowering of a validated semantic selection, including observation and guard slots, history dependencies, linked process components, hierarchy intervals and population response indexes |
 | `millrace-compilation` | Compilation entry points and pass orchestration, scenario and migration fingerprints, typed memoisation and cancellation |
@@ -1118,7 +1122,8 @@ delegates to Cargo and the ordinary CLI. No product crate links xtask.
 | `millrace-runtime` | [Shared scratch limits, partition scheduling, checkpoint exchange and publication](scaling.md), per-run workers, observation gathering, activation, atomic publication, discrete time, external calendars, conditional notices, guard evaluation and draw requests, fixed and moving calendars, occurrence cursors and residual hazard, cancellation, synchronized component advances, history expiry, checkpoints, [settlement archive cuts and readers](trade-archive.md), live branches, exact recovery, privileged trace and recipient inbox comparisons. [Network](network.md) dispatch, committed edits, stock-flow reconstruction and migration. |
 | `millrace-stochastic` | [Addressed realisations, path refinement, law and integration compatibility and custom process contracts](dynamics.md) |
 | `millrace-expression-evaluator` | Pure, demand-driven evaluation of a plan for one set of bindings, including realised dependencies |
-| `millrace-experiments` | [Passive series plans, reducers and restart state](series.md). Single-decision design checks, dependency and cancellation warnings, paired runs, recorded trials and proof applicability. Streaming stochastic comparisons with paired and independent interventions. Checked period totals, paired errors and substitution criteria. Resolution comparisons, distribution bounds and first trace differences. Bounded multi-arm plan sharing, sampled divergences, vintage joins and holdout scoring for independent decisions or blocks. |
+| `millrace-studies` | Selected scalar and procedure activations, fixed-input obligations, case scheduling, threshold queries, support evidence, retention admission and grid discovery. |
+| `millrace-experiments` | Projection of committed simulation data into typed result tables. [Passive series plans, reducers and restart state](series.md). Single-decision design checks, dependency and cancellation warnings, paired runs, recorded trials and proof applicability. Streaming stochastic comparisons with paired and independent interventions. Checked period totals, paired errors and substitution criteria. Resolution comparisons, distribution bounds and first trace differences. Bounded multi-arm plan sharing, sampled divergences, vintage joins and holdout scoring for independent decisions or blocks. |
 | `millrace-protocol` | Versioned result views, decision explanations, reusable comparison scratch, session-bound research envelopes and versioned JSON export. Host v1 frames, typed commands and Rust client. Shared type, study outcome, scalar and annotated proof encodings and one-shot workflow frames. |
 | `millrace-host` | Session authority, byte admission, command transport, recovery and replay through the versioned protocol |
 | `millrace` | Public Rust API, assembly, examples and integration tests |
@@ -1252,6 +1257,11 @@ names below guide future work. Introduce them with the relevant feature.
 - The binder consumes syntax and constructs symbols and semantic declarations.
   Keep the lexer inside the parser crate. Semantic passes depend on neither
   syntax nor binding. The binder cannot decide economic validity.
+- The [architecture test](../../crates/millrace/tests/architecture.rs)
+  checks transitive workspace dependencies from Cargo metadata, including
+  build dependencies. Run `cargo test --locked -p millrace --test architecture`.
+  Test-only dependencies may assemble the public API. The textual frontend
+  uses the owning crates directly in production.
 - Keep `millrace` focused on re-exports, assembly, examples and integration
   tests. Inner crates never depend on it. Put the model builder in
   `millrace-model` and the compiler entry point in `millrace-compilation`.

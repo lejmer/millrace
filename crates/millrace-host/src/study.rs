@@ -210,9 +210,7 @@ fn context(rev: &Revision, set: &ResultSet) -> Value {
     let m = set.bound.model();
     let s = &set.bound.study;
 
-    let text = |span: millrace_source::SourceSpan| {
-        rev.workspace.source(span.source().file).map(|file| &file.text()[span.range()])
-    };
+    let text = |span: millrace_source::SourceSpan| rev.workspace.source_text(span);
 
     let premises: Value = m
         .premises

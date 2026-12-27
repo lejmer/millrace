@@ -2,16 +2,27 @@
 mod server;
 
 use serde_json::Value;
-use std::io::{self, BufRead, Write};
+use std::io::{self, BufRead, Read, Write};
 
 fn read_message(input: &mut impl BufRead) -> io::Result<Option<Value>> {
+    const HEADER_LIMIT: u64 = 8192;
+
+    let mut headers = (&mut *input).take(HEADER_LIMIT);
     let mut length = None;
 
     loop {
         let mut line = String::new();
 
-        if input.read_line(&mut line)? == 0 {
-            return Ok(None);
+        if headers.read_line(&mut line)? == 0 {
+            return if headers.limit() == HEADER_LIMIT {
+                Ok(None)
+            } else {
+                Err(io::ErrorKind::UnexpectedEof.into())
+            };
+        }
+
+        if !line.ends_with('\n') {
+            return Err(io::ErrorKind::InvalidData.into());
         }
 
         if line.trim().is_empty() {
@@ -21,7 +32,11 @@ fn read_message(input: &mut impl BufRead) -> io::Result<Option<Value>> {
         if let Some((name, n)) = line.split_once(':')
             && name.eq_ignore_ascii_case("content-length")
         {
-            length = n.trim().parse::<usize>().ok()
+            if length.is_some() {
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+
+            length = Some(n.trim().parse::<usize>().map_err(|_| io::ErrorKind::InvalidData)?)
         }
     }
 
@@ -53,4 +68,32 @@ fn main() -> io::Result<()> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn header_budget_resets_at_each_message() {
+        let input = "Content-Length: 2\r\n\r\n{}".repeat(500);
+        let mut reader = input.as_bytes();
+
+        for _ in 0..500 {
+            assert_eq!(read_message(&mut reader).unwrap(), Some(serde_json::json!({})));
+        }
+
+        assert!(read_message(&mut reader).unwrap().is_none());
+    }
+
+    #[test]
+    fn reject_ambiguous_truncated_and_unbounded_headers() {
+        for input in [
+            "Content-Length: 2\r\nContent-Length: 2\r\n\r\n{}".to_owned(),
+            "Content-Length: 2\r\n".to_owned(),
+            "X: header\r\n".repeat(900) + "Content-Length: 2\r\n\r\n{}",
+        ] {
+            assert!(read_message(&mut input.as_bytes()).is_err());
+        }
+    }
 }
