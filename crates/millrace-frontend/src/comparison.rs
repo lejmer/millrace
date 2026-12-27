@@ -202,7 +202,7 @@ impl<'a> Experiment<'a> {
         let period = spec.period;
         let start = a.plan.start;
         let invalid = || Issue::period(site, start, period);
-        let through = through.unwrap_or(start.checked_add(period).and_then(|v| v.checked_sub(1)).ok_or_else(invalid)?);
+        let through = through.or_else(|| a.first_period_end()).ok_or_else(invalid)?;
         let duration = through.checked_sub(start).and_then(|n| n.checked_add(1)).ok_or_else(invalid)?;
 
         if period == 0 || !duration.is_multiple_of(period) || through > 1 << 62 {

@@ -9,7 +9,7 @@ import tkinter as tk
 from unittest.mock import patch
 
 from millrace import Connection, PAGE
-from studio import Studio
+from studio import Studio, simulation_clock
 
 HOST = sys.argv[1] if len(sys.argv) > 1 else "target/release/millrace"
 SOURCE = Path("docs/language/examples/rebalancing.mr")
@@ -176,6 +176,43 @@ def simulation(app, _directory):
     assert json.loads(python)["left"]["explanation"] == app.result
 
 
+def clocks():
+    for name in ("sectors", "funding"):
+        path = Path(f"examples/dynamics/{name}.mr")
+        with Connection(HOST) as client:
+            rev = client.build({path: path.read_text(encoding="utf-8")},
+                               json.loads(path.with_suffix(".json").read_bytes()))["revision"]
+            graph = client.inspect(rev)
+            plan = graph["plan"]
+            if name == "funding":
+                assert simulation_clock(plan, 57720) == 57720
+                for invalid in (None, 12, (1 << 62) + 1):
+                    try:
+                        simulation_clock(plan, invalid)
+                    except ValueError as error:
+                        assert "57300" in str(error)
+                    else:
+                        raise AssertionError(invalid)
+            else:
+                assert simulation_clock(plan, None) == 86399
+                assert simulation_clock(plan, 86400) == 86400
+            root = tk.Tk()
+            root.withdraw()
+            app = Studio(root, client, rev, None if name == "sectors" else plan["start"], graph=graph)
+            try:
+                assert str(app.through) in display(app)
+                action(app, app.simulate)
+                assert app.run.status["tick"] == app.through
+                if name == "sectors":
+                    assert "disabled" in display(app) and "Select a record" not in display(app)
+                    assert app.buttons["Explain record"].instate(["disabled"])
+            finally:
+                app.jobs.close()
+                root.destroy()
+    assert simulation_clock({"start": 32400000000, "hz": 1000000}, 32400000001) == 32400000001
+    print("clocks passed")
+
+
 def exercise(test, directory, source, manifest=None):
     with Connection(HOST) as client:
         rev = client.build({SOURCE: source}, manifest)["revision"]
@@ -191,6 +228,7 @@ def exercise(test, directory, source, manifest=None):
 
 
 if __name__ == "__main__":
+    clocks()
     text = SOURCE.read_text(encoding="utf-8")
     with tempfile.TemporaryDirectory() as folder:
         exercise(source_only, Path(folder), text)

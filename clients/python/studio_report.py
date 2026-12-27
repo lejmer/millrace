@@ -158,7 +158,12 @@ class ReportPane(ttk.Frame):
                 yield "body", "Edit a declaration, apply it, then compare the same study against the baseline."
             if result["simulation"]:
                 yield "section", "Explore a simulation"
-                yield "body", "Simulate, move the timeline and explain a record. Simulate an edit to find the first divergence."
+                plan = result["simulation"]
+                yield "body", f"Ticks {plan['start']}–{result['through']} inclusive · {plan['hz']} Hz"
+                if plan["trace"]:
+                    yield "body", "Simulate, move the timeline and explain a record. Simulate an edit to find the first divergence."
+                else:
+                    yield "hint", "Trace recording is disabled for this job. Compare final summaries."
             if not result["studies"] and not result["simulation"]:
                 yield "body", "Select a declaration to inspect its source and dependencies. No study or simulation is available."
             yield from evidence.diagnostics(result["diagnostics"])

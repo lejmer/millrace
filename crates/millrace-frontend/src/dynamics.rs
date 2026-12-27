@@ -101,6 +101,13 @@ pub struct Simulation {
 }
 
 impl Simulation {
+    /// Inclusive end of the first observation period, when the job has a grid.
+    pub fn first_period_end(&self) -> Option<u64> {
+        let period = self.series.as_ref()?.specification().period;
+
+        self.plan.start.checked_add(period.checked_sub(1)?)
+    }
+
     pub fn prepare(&self) -> Result<Machines<'_>, Fault> {
         Machines::prepare(self.plan.kernel_revision, &self.programs, &self.kernels)
     }

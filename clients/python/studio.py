@@ -11,8 +11,19 @@ from studio_report import ReportPane
 from requests_ui import Requests
 
 
+def simulation_clock(plan, requested):
+    if plan is None:
+        return None
+    through = requested if requested is not None else plan.get("first_period_end")
+    start = plan["start"]
+    if through is None or not start <= through <= 1 << 62:
+        raise ValueError(f"Use --through with an inclusive tick between {start} and {1 << 62} "
+                         f"({plan['hz']} Hz).")
+    return through
+
+
 class Studio:
-    def __init__(self, root, client, revision, through, *, steps=DEFAULT_STEPS, name=None, baseline=None):
+    def __init__(self, root, client, revision, through, *, steps=DEFAULT_STEPS, name=None, baseline=None, graph=None):
         self.steps = steps
         self.base_revision = baseline or revision
         self.buttons = {}
@@ -124,7 +135,7 @@ class Studio:
         tk.Label(root, textvariable=self.message, anchor="w", padx=14, pady=7, background="#d2e7e2",
                  foreground="#133c43").pack(fill="x")
         self.selected = None
-        self.load(revision)
+        self.load(revision, graph=graph)
 
     def busy(self, active, read=False):
         for label, button in self.buttons.items():
@@ -206,6 +217,10 @@ class Studio:
         self.position.set("")
         self.revision = revision
         self.graph = graph if graph is not None else self.client.inspect(revision)
+        plan = self.graph["plan"]
+        self.through = simulation_clock(plan, self.through)
+        if plan:
+            self.buttons["Simulate"].configure(text=f"Simulate to tick {self.through}")
         self.nodes = {e["id"]: e for e in self.graph["elements"]}
         self.dependents = {}
         for key, node in self.nodes.items():
@@ -234,7 +249,7 @@ class Studio:
     def welcome(self):
         self.show({"revision": self.revision, "module": self.graph["module"],
                    "diagnostics": self.graph["diagnostics"], "studies": list(self.studies),
-                   "simulation": self.graph["plan"] is not None}, "ready")
+                   "simulation": self.graph["plan"], "through": self.through}, "ready")
 
     def regroup(self):
         self.tree.delete(*self.tree.get_children())
@@ -392,11 +407,14 @@ class Studio:
         difference = comparison["first"]
         index = difference["index"] if difference else 0
         result = {**comparison, "target": self.run.target, "baseline": self.baseline.target,
-                  "status": self.run.status}
+                  "status": self.run.status, "trace_enabled": self.graph["plan"]["trace"]}
 
         def summary():
             self.show(result, "simulation")
-            if self.run is self.baseline:
+            if not self.run.status["records"]:
+                self.message.set("No activity recorded in this interval." if result["trace_enabled"]
+                                 else "Trace recording is disabled for this job.")
+            elif self.run is self.baseline:
                 self.message.set("Baseline recorded. Choose a record to explain.")
             elif difference:
                 self.message.set(f"First divergence at record {index}")
@@ -629,10 +647,10 @@ def main():
         args.source = Path("docs/language/examples/rebalancing.mr")
         if not args.research and not args.manifest:
             args.manifest = Path("examples/markets/fund.json")
+            if args.through is None:
+                args.through = 12
     if args.through is not None and not args.research:
         args.manifest = args.manifest or args.source.with_suffix(".json")
-    if args.through is None:
-        args.through = 12
 
     with Connection(args.host) as session:
         job = json.loads(args.manifest.read_bytes()) if args.manifest else None
@@ -647,11 +665,13 @@ def main():
             if not report.get("source"):
                 parser.error(f"No hypothesis generated ({report['status']})")
             built = session.build({"generated.mr": report["source"]}, base=built["revision"])
+        graph = session.inspect(built["revision"])
+        args.through = simulation_clock(graph["plan"], args.through)
         root = tk.Tk()
         if args.smoke:
             root.withdraw()
         app = Studio(root, session, built["revision"], args.through,
-                     steps=args.steps, name=args.study, baseline=baseline)
+                     steps=args.steps, name=args.study, baseline=baseline, graph=graph)
         if args.study and args.study not in app.studies:
             parser.error("Unknown study. Available studies: " + ", ".join(app.studies))
         if args.smoke:
