@@ -49,6 +49,8 @@ impl View<'_> {
 
             match x {
                 ReadIr::State(i) => ReadIr::State(f.states.slot(i, lane)),
+                ReadIr::Inventory(i) => ReadIr::Inventory(f.positions.slot(i, lane)),
+                ReadIr::Generation(i) => ReadIr::Generation(f.mandates.slot(i, lane)),
                 ReadIr::Balance(i) => ReadIr::Balance(f.accounts.slot(i, lane)),
                 ReadIr::Available(i) => ReadIr::Available(f.accounts.slot(i, lane)),
                 ReadIr::Literal(Value::Account(i)) => ReadIr::Literal(Value::Account(f.accounts.slot(i, lane))),

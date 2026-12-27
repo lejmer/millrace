@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 pub struct Schedule {
     pub templates: Vec<Template>,
     pub states: BTreeMap<u32, Vec<usize>>,
+    pub positions: BTreeMap<u32, Vec<usize>>,
     pub accounts: BTreeMap<u32, Vec<usize>>,
     pub count: usize,
 }

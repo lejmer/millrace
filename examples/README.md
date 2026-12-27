@@ -6,6 +6,7 @@ file or export a dataset.
 
 | Task | Examples |
 | --- | --- |
+| Run the integrated economies | [Ten years of production and a full trading day](#run-the-integrated-economies) |
 | Check units | [Evaluate a diffusion term](#check-the-units-of-a-diffusion-term) |
 | Test a model | [Compare lot sizes](#compare-lot-sizes), [find a counterexample](#find-a-counterexample), [test a prediction](#discover-and-test-a-prediction) |
 | Simulate a market | [Simulate arrivals](#simulate-order-arrivals), [follow an order](#follow-the-funds-order), [check a funding deadline](#check-a-funding-deadline), [trace a credit shock](#trace-a-credit-shock) |
@@ -426,3 +427,23 @@ and checks their settlement against serial execution. See the
 uneven workloads, resident workers and durable publication. The
 [release measurements](../docs/benchmarks/m9.md) and [review follow-up](../docs/benchmarks/m9-followup.md)
 compare throughput, memory use and transfer size.
+
+## Run the integrated economies
+
+```sh
+target/release/millrace simulate examples/dynamics/sectors.mr --through 315359999 --trade-archive target/sector-trades --save target/sectors.mrc --tables series,institutional_events,payments,trade_events -o target/sectors
+target/release/millrace simulate examples/markets/session.mr --through 57601000000 --trade-archive target/session-trades --save target/session.mrc --tables series,trade_events,institutional_events -o target/session
+```
+
+[Production](dynamics/sectors.mr) uses seconds. Try `--through 86399`
+for one day. The [market](markets/session.mr) uses microseconds, opens
+at 09:00 and allows a second for deliveries after the 16:00 close.
+Read `series.parquet` in each output directory. Stocks are closing
+values. Sum flows such as output and volume over complete periods.
+
+To run a policy arm, copy [sectors.json](dynamics/sectors.json),
+change `economy.services.desks.line.ceiling` to 100 or
+`economy.services.books.equities.settlement_delay` to 10800, label
+`economy.metrics.arm` and supply the copy with `--manifest`.
+Use fresh archive, checkpoint and dataset paths. The
+[paired study](../docs/benchmarks/sustained.md) runs all six arms.

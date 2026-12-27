@@ -147,6 +147,8 @@ fn instantiate(
                 Argument::Handle(n) => Argument::Handle(n.clone()),
                 Argument::Posted(n) => Argument::Posted(n.clone()),
                 Argument::Available(n) => Argument::Available(n.clone()),
+                Argument::Inventory(n) => Argument::Inventory(n.clone()),
+                Argument::Principal(n) => Argument::Principal(n.clone()),
             };
 
             arguments.insert(k.clone(), (input, *origin));

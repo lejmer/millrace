@@ -14,7 +14,8 @@ M10.5d implements [institutional services](../institutions.md) with
 [runnable written controls](../../../examples/README.md#run-a-bakery-and-a-credit-desk).
 M10.5e implements [periodic recording](../series.md) and
 [streaming exports](../../../examples/README.md#export-daily-series).
-Full drafts still need later slices. The [original cash control](../../../examples/dynamics/circulation.mr)
+M10.5f ships [two integrated workloads](selection.md) through named providers.
+The generic imports in the drafts remain illustrative. The [original cash control](../../../examples/dynamics/circulation.mr)
 remains runnable.
 
 [Language rules](semantics.md) · [EBNF changes](syntax.ebnf) ·

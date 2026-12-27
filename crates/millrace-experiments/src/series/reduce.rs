@@ -109,7 +109,8 @@ impl Stream<'_> {
 
                 Some(amount(delta))
             }
-            Paid(_) | Received(_) | Refusals(_) | Deliveries(_) => {
+            Traffic(_) | Accepted(_) | Rejected(_) | Amount(_) | Quantity(_) | Paid(_) | Received(_) | Refusals(_)
+            | Deliveries(_) => {
                 let total = std::mem::take(&mut acc.total);
 
                 Some(amount(i64::try_from(total).map_err(|_| Fault::Balance)?))

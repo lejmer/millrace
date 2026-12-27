@@ -243,6 +243,12 @@ settlement priority. See [the payroll example](examples/owners.mr).
   Only an input may bind `posted(resource)` or `available(resource)`.
   Both read the owner's committed balance on demand. Available cash
   excludes locks. Neither includes provisional postings.
+  An input of type `Shares<A>` may bind `inventory(resource)` to read
+  the owner's committed title for the unique position in A at that
+  account. `principal(resource)` requires `Money<C>` and reads the
+  outstanding principal of the unique credit desk on that account.
+  Require a local account, matching currency for money, and a single
+  compatible provider. These calls use ordinary argument syntax.
 - Select a pinned grant for each requested resource by owner and resource
   name. Require exact agreement on unit and opening, unique serials in
   the selected scope and validity at creation in the half-open interval
@@ -480,7 +486,7 @@ dimension inverse time in seconds. A rate must have this type and be
 finite and nonnegative. It is piecewise constant between commits.
 The transitive inputs of its definition, including both branches of a
 conditional, may read fixed inputs, parameters, local state and authorised
-posted or available balances. A shared population clock requires uniform
+posted or available balances or inventory. A shared population clock requires uniform
 fixed inputs. Reject direct dependence on new random draws, payloads,
 unavailable or continuously varying inputs. To react to news, commit
 the observed change to local state in the receiving handler. An `at`
@@ -545,6 +551,11 @@ using resolved tick counts. Suffix repeated timers with `#2`, `#3`, etc.
 | `scalar` | Default false. True forces separate cursors for comparison. |
 
 ## M11. Institutional commands
+
+For a named selection, bind a command link to its provider in
+[`economy.services`](../design/economies/selection.md). Resolve
+per-member positions and tickets by the sending member. An inventory
+commit invalidates dependent conditional rates on that member.
 
 An external mechanism binding may supply a `requests` map from each
 outgoing command port to one pair of numeric route index and delay in

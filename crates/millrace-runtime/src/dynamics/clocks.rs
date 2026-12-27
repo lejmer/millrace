@@ -306,6 +306,12 @@ impl<'a> Book<'a> {
             self.invalidate(self.layout.accounts.get(&a), lane);
         }
 
+        for slot in batch.ledger.journal.changed_positions() {
+            let (position, lane) = families.map_or((slot, 0), |f| f.positions.locate(slot));
+
+            self.invalidate(self.layout.positions.get(&position), lane);
+        }
+
         self.dirty.sort_unstable();
         self.dirty.dedup();
 

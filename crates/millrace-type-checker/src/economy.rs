@@ -177,3 +177,90 @@ pub fn topology(
 
     Ok(())
 }
+
+/// Resolve only unambiguous uses under the role owner's own authority.
+pub fn service_read(
+    s: &millrace_model_ir::dynamics::ScenarioIr,
+    account: u32,
+    kind: Kind,
+    owner: u32,
+) -> Result<millrace_expression_ir::dynamics::ReadIr, Fault> {
+    use millrace_expression_ir::dynamics::ReadIr;
+
+    let a = s.accounts.get(account as usize).ok_or(Fault::Missing)?;
+
+    if a.owner != owner {
+        return Err(Fault::Access);
+    }
+
+    let m = &s.market;
+    let services = &m.institutions;
+
+    let unique = |slots: &mut dyn Iterator<Item = usize>| {
+        let id = slots.next().ok_or(Fault::Missing)?;
+
+        if slots.next().is_some() {
+            return Err(Fault::Duplicate);
+        }
+
+        u32::try_from(id).map_err(|_| Fault::Exhausted)
+    };
+
+    match kind {
+        Kind::Shares(asset) => {
+            let mut ids = m.positions.iter().enumerate().filter_map(|(i, p)| {
+                (p.account == account && m.instruments.get(p.instrument as usize)?.asset == asset).then_some(i)
+            });
+
+            Ok(ReadIr::Inventory(unique(&mut ids)?))
+        }
+        Kind::Money(unit) if a.unit == unit => {
+            let mut ids = services.desks.iter().enumerate().filter_map(|(i, d)| {
+                (d.lender == account || services.mandates.get(d.borrower as usize)?.account == account).then_some(i)
+            });
+
+            Ok(ReadIr::Principal(unique(&mut ids)?))
+        }
+        _ => Err(Fault::Type),
+    }
+}
+
+/// Check the external interface before resolving the alternative with
+/// the original arguments, links and grants. Private state may differ.
+pub fn substitute(
+    original: &millrace_model_ir::dynamics::ActivationIr,
+    other: &millrace_model_ir::dynamics::ActivationIr,
+) -> Result<(), Fault> {
+    use millrace_model_ir::dynamics::Role;
+    use std::collections::BTreeMap;
+
+    fn inputs(a: &millrace_model_ir::dynamics::ActivationIr) -> BTreeMap<&str, (bool, &Type)> {
+        a.boundaries
+            .iter()
+            .filter(|p| matches!(p.role, Role::Input | Role::Parameter))
+            .map(|p| (p.name.as_str(), (matches!(p.role, Role::Parameter), &p.ty)))
+            .collect()
+    }
+
+    if inputs(original) != inputs(other)
+        || original.endpoints.len() != other.endpoints.len()
+        || original.outputs.keys().ne(other.outputs.keys())
+    {
+        return Err(Fault::Incompatible);
+    }
+
+    for (name, a) in &original.endpoints {
+        let b = other.endpoints.get(name).ok_or(Fault::Incompatible)?;
+
+        if a.event != b.event
+            || a.fields != b.fields
+            || a.outgoing != b.outgoing
+            || a.command != b.command
+            || a.observation != b.observation
+        {
+            return Err(Fault::Incompatible);
+        }
+    }
+
+    Ok(())
+}

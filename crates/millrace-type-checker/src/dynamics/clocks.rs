@@ -44,7 +44,13 @@ pub fn validate(s: &ScenarioIr, f: &FamiliesIr) -> Result<(), Fault> {
                     require(
                         matches!(
                             arg,
-                            Some(ReadIr::State(_) | ReadIr::Balance(_) | ReadIr::Available(_) | ReadIr::Literal(_))
+                            Some(
+                                ReadIr::Inventory(_)
+                                    | ReadIr::State(_)
+                                    | ReadIr::Balance(_)
+                                    | ReadIr::Available(_)
+                                    | ReadIr::Literal(_)
+                            )
                         ),
                         Fault::Access,
                     )?;

@@ -108,6 +108,9 @@ pub fn expand(plan: DynamicPlan, ir: FamiliesIr) -> Result<DynamicPlan, Fault> {
     }
 
     distinct(grants.iter().map(|g| g.serial))?;
+
+    let (positions, mandates) = expand_book(&mut p.market, &p.accounts, &actors, &accounts, &routes, &ir.domains)?;
+
     p.accounts = issued.into();
     p.market.grants = grants.into();
 
@@ -150,6 +153,8 @@ pub fn expand(plan: DynamicPlan, ir: FamiliesIr) -> Result<DynamicPlan, Fault> {
     p.events = events.into();
 
     p.families = Some(Box::new(FamilyPlan {
+        positions,
+        mandates,
         actor_templates,
         route_templates,
         actors,
@@ -165,4 +170,96 @@ pub fn expand(plan: DynamicPlan, ir: FamiliesIr) -> Result<DynamicPlan, Fault> {
     }));
 
     Ok(DynamicPlan::from_lowered(p))
+}
+
+/// The checker restricts this projection to managed books. Policies,
+/// command routes and validation sites remain one per template.
+fn expand_book(
+    m: &mut millrace_execution_ir::market::MarketPlan,
+    templates: &[millrace_symbols::dynamics::Account],
+    actors: &Axis,
+    accounts: &Axis,
+    routes: &Axis,
+    domains: &std::collections::BTreeMap<u32, millrace_symbols::dynamics::MemberDomain>,
+) -> Result<(Axis, Axis), Fault> {
+    use millrace_symbols::market::Side;
+
+    let width = |account| accounts.range(account).len() as u32;
+    let positions = Axis::new(m.positions.iter().map(|p| width(p.account))).ok_or(Fault::Exhausted)?;
+    let mandates = Axis::new(m.institutions.mandates.iter().map(|p| width(p.account))).ok_or(Fault::Exhausted)?;
+
+    let tickets =
+        Axis::new(m.tickets.iter().map(|t| width(m.positions[t.position as usize].account))).ok_or(Fault::Exhausted)?;
+
+    let mut supply = vec![0i64; m.instruments.len()];
+
+    for i in &mut m.instruments {
+        i.issuer = actors.slot(i.issuer, 0);
+    }
+
+    for v in &mut m.venues {
+        v.operator = actors.slot(v.operator, 0);
+        v.fee_account = accounts.slot(v.fee_account, 0);
+        v.clearing_route = routes.slot(v.clearing_route, 0);
+    }
+
+    for b in &mut m.institutions.books {
+        for (r, _) in &mut b.tape {
+            *r = routes.slot(*r, 0);
+        }
+    }
+
+    let mut holdings = Vec::with_capacity(positions.size());
+
+    for p in &m.positions {
+        let issued = p.opening.checked_mul(width(p.account).into()).ok_or(Fault::Balance)?;
+        let total = &mut supply[p.instrument as usize];
+
+        *total = total.checked_add(issued).ok_or(Fault::Balance)?;
+
+        for account in accounts.range(p.account) {
+            holdings.push(millrace_symbols::market::Position { account, ..*p });
+        }
+    }
+
+    let mut orders = Vec::with_capacity(tickets.size());
+
+    m.offsets.fill(0);
+
+    for t in &m.tickets {
+        let account = m.positions[t.position as usize].account;
+        let owner = templates[account as usize].owner;
+        let side = 2 * t.venue as usize + usize::from(t.side == Side::Sell);
+
+        for lane in 0..width(account) {
+            let key = domains.get(&owner).map_or(t.key, |d| keyed(4, t.key, d.key(lane)));
+            let position = positions.slot(t.position, lane);
+
+            orders.push(millrace_symbols::market::Ticket { position, key, ..*t });
+            m.offsets[side + 1] += 1;
+        }
+    }
+
+    distinct(orders.iter().map(|t| t.key))?;
+
+    for i in 1..m.offsets.len() {
+        m.offsets[i] += m.offsets[i - 1];
+    }
+
+    let mut members = Vec::with_capacity(mandates.size());
+
+    for member in &m.institutions.mandates {
+        for lane in 0..width(member.account) {
+            let account = accounts.slot(member.account, lane);
+            let tickets = member.tickets.map(|pair| pair.map(|i| tickets.slot(i, lane)));
+
+            members.push(millrace_symbols::institutions::Mandate { account, tickets, ..*member });
+        }
+    }
+
+    m.institutions.mandates = members;
+    m.positions = holdings.into();
+    m.tickets = orders.into();
+
+    Ok((positions, mandates))
 }

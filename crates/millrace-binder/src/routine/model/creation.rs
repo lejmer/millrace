@@ -213,7 +213,7 @@ pub fn bind_actor<'a>(index: &'a Index, id: Symbol, d: Node<'a>) -> Checked<Acto
                 }
 
                 Argument::Handle(name(e)?.into())
-            } else if let Some((op @ ("posted" | "available"), arg)) =
+            } else if let Some((op @ ("posted" | "available" | "inventory" | "principal"), arg)) =
                 provider_call(index, &id.module, e).filter(|(k, _)| !names.contains(k))
             {
                 let v = expr(arg)?;
@@ -225,14 +225,23 @@ pub fn bind_actor<'a>(index: &'a Index, id: Symbol, d: Node<'a>) -> Checked<Acto
                 let resource = name(v)?;
                 let r = resources.get(resource).ok_or_else(|| issue(v, E::Unknown))?;
 
-                if account_money(&r.account, v)? != ty {
-                    return Err(issue(v, E::TypeMismatch));
-                }
+                if op == "inventory" {
+                    if !matches!(&ty, T::Number(Domain::Int, m) if m.0.len() == 1 && m.0.iter().all(|(u, p)| u.dimension.as_ref() == "std.finance.Instrument" && p.as_integer() == Some(1)))
+                    {
+                        return Err(issue(v, E::TypeMismatch));
+                    }
 
-                if op == "posted" {
-                    Argument::Posted(resource.into())
+                    Argument::Inventory(resource.into())
                 } else {
-                    Argument::Available(resource.into())
+                    if account_money(&r.account, v)? != ty {
+                        return Err(issue(v, E::TypeMismatch));
+                    }
+
+                    match op {
+                        "posted" => Argument::Posted(resource.into()),
+                        "principal" => Argument::Principal(resource.into()),
+                        _ => Argument::Available(resource.into()),
+                    }
                 }
             } else {
                 Argument::Fixed(demands.push(e, ty))

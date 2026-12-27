@@ -933,6 +933,7 @@ dependencies = [
  "millrace-expression-evaluator",
  "millrace-expression-ir",
  "millrace-hypotheses",
+ "millrace-markets",
  "millrace-model-ir",
  "millrace-numerics",
  "millrace-protocol",
