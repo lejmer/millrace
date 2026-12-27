@@ -71,6 +71,7 @@ def walkthrough(folder):
             assert json.loads(machine) == doc and "\x1b" not in text
             # The selected transcripts use single-column characters.
             long = [line for line in text.splitlines() if len(line) > 42]
+            assert not long, long
             print(name, locale, "over 42", len(long), "widest", max(map(len, text.splitlines())))
 
     funding = document(FUNDING)
@@ -127,6 +128,7 @@ def failures(folder):
                  MARKET, ECONOMY, ["research", CREDIT]):
         result, stream = events([*args, "-o", existing])
         print(args[0], "existing directory", result.returncode, "finished", stream[-1]["success"])
+        assert not stream[-1]["success"] and not any(f["event"] == "summary" for f in stream)
         assert result.returncode == 1 and not list(existing.iterdir())
         assert any(json.loads(line).get("code") == "MR-IO001" for line in result.stderr.splitlines())
 

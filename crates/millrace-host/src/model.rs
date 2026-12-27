@@ -331,6 +331,7 @@ impl Revision {
 
             json!({
                 "digest": p.digest, "kernel": p.kernel_revision, "revision": p.revision,
+                "units":s.units, "scales":w.unit_scales(&s.units),
                 "hz": p.hz, "start": p.start, "actors": actors, "links": links,
                 "driver": p.realisation, "trace": p.trace, "first_period_end": s.first_period_end()
             })

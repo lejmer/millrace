@@ -5,6 +5,10 @@ UX1.4 applies them to `check`, `run`, `eval` and `inspect`. UX1.5 adds
 `simulate`. UX1.6 covers research and comparisons. UX1.7 connects the commands.
 UX1.8 [follows a study across Studio and the CLI](host.md#study-editor).
 
+At narrow widths, hints wrap at word boundaries. Simulation and research
+headings move the status onto a separate line when necessary. Identifiers
+and exact quantities remain intact.
+
 ## Help and navigation
 
 Run `millrace --help` for the first check, inspection and model run.

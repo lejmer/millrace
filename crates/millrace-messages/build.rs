@@ -124,6 +124,14 @@ fn main() {
         writeln!(generated, "Catalogue::new({tag:?}, include_str!(\"{tag}.ftl\")),").unwrap();
     }
 
+    generated.push_str("];\nstatic CLIENT_KEYS: &[&str] = &[\n");
+
+    for (key, args) in english {
+        if args.is_empty() && (key.starts_with("ui-") || key.starts_with("studio-")) {
+            writeln!(generated, "{key:?},").unwrap();
+        }
+    }
+
     generated.push_str("];\nmessages! {\n");
 
     for (key, args) in english {
@@ -135,6 +143,12 @@ fn main() {
 
             variant.push(chars.next().expect("empty message name component").to_ascii_uppercase());
             variant.push_str(chars.as_str());
+        }
+
+        // Client-only labels have no typed Rust call sites.
+        if key.starts_with("studio-") {
+            assert!(args.is_empty(), "client labels must be self-contained");
+            continue;
         }
 
         write!(generated, "{variant} {key:?}").unwrap();

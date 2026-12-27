@@ -89,6 +89,13 @@ impl Locale {
         }
     }
 
+    /// Localise static presentation keys once per requesting client.
+    pub fn client_labels(self) -> std::collections::BTreeMap<&'static str, String> {
+        let args = FluentArgs::new();
+
+        CLIENT_KEYS.iter().map(|&key| (key, self.format(key, &args))).collect()
+    }
+
     pub fn tag(self) -> &'static str {
         self.0.tag
     }

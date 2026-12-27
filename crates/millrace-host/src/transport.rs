@@ -59,9 +59,26 @@ pub fn serve(
     memory: usize,
     lag: usize,
     input: impl BufRead + Send + 'static,
+    output: impl Write,
+) -> io::Result<()> {
+    serve_localized(path, bytes, memory, lag, None, input, output)
+}
+
+pub fn serve_localized(
+    path: Option<&Path>,
+    bytes: usize,
+    memory: usize,
+    lag: usize,
+    labels: Option<millrace_messages::Locale>,
+    input: impl BufRead + Send + 'static,
     mut output: impl Write,
 ) -> io::Result<()> {
-    let (mut host, hello) = Host::with_budget(path, bytes, lag, memory)?;
+    let (mut host, mut hello) = Host::with_budget(path, bytes, lag, memory)?;
+
+    if let Some(locale) = labels {
+        host.set_study_locale(locale);
+        hello["labels"] = serde_json::json!(locale.client_labels());
+    }
 
     writeln!(output, "{hello}")?;
     output.flush()?;

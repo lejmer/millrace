@@ -31,6 +31,16 @@ The export contains research data. Choose a private destination.
 
 ## Study editor
 
+Use `python -B clients/python/studio.py --locale sv` for Swedish controls,
+study findings and evidence labels. The default is English. Studio requests
+`host --client-labels` to receive the static Fluent labels once in the
+owner greeting. Other clients keep the original greeting. Wire keys, source
+text and exact values stay unchanged. Some editor messages, system errors
+and implementation names remain in English. Use the same checkout for the
+Python client and host. Inspection exposes unit names and decimal scales
+from the prepared simulation. Amounts without a resolved scale or currency
+(such as a raw order limit) display their storage-unit basis explicitly.
+
 Start with `python -B clients/python/studio.py --study LotSizeEffect`.
 The [walkthrough](../../examples/README.md#inspect-a-run-and-edit-the-model)
 uses the fund and its simulation manifest. Passing `--source FILE` alone

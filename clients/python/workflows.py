@@ -176,10 +176,33 @@ def simulation(app, _directory):
     assert json.loads(python)["left"]["explanation"] == app.result
 
 
+def localized():
+    with Connection(HOST, locale="sv") as client:
+        rev = client.build({SOURCE: SOURCE.read_text(encoding="utf-8")}, json.loads(FUND.read_bytes()))["revision"]
+        root = tk.Tk()
+        root.withdraw()
+        app = Studio(root, client, rev, 12, name=EXPERIMENT)
+        try:
+            assert app.buttons["Run study"]["text"] == "Kör studie"
+            action(app, app.evaluate)
+            report = display(app)
+            assert "Registrerade utfall" in report and "48.00" in report and "buy_shares" in report
+            assert json.loads(display(app, "JSON")) == app.result
+            action(app, app.simulate)
+            action(app, lambda: app.seek(8))
+            assert "2500 lagringsenheter" in display(app)
+            action(app, app.explain)
+            assert "venue_open" in display(app, "Evidence")
+        finally:
+            app.jobs.close()
+            root.destroy()
+    print("localized passed")
+
+
 def clocks():
     for name in ("sectors", "funding"):
         path = Path(f"examples/dynamics/{name}.mr")
-        with Connection(HOST) as client:
+        with Connection(HOST, locale="en") as client:
             rev = client.build({path: path.read_text(encoding="utf-8")},
                                json.loads(path.with_suffix(".json").read_bytes()))["revision"]
             graph = client.inspect(rev)
@@ -214,7 +237,7 @@ def clocks():
 
 
 def exercise(test, directory, source, manifest=None):
-    with Connection(HOST) as client:
+    with Connection(HOST, locale="en") as client:
         rev = client.build({SOURCE: source}, manifest)["revision"]
         root = tk.Tk()
         root.withdraw()
@@ -229,6 +252,7 @@ def exercise(test, directory, source, manifest=None):
 
 if __name__ == "__main__":
     clocks()
+    localized()
     text = SOURCE.read_text(encoding="utf-8")
     with tempfile.TemporaryDirectory() as folder:
         exercise(source_only, Path(folder), text)
