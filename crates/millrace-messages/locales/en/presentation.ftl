@@ -256,3 +256,26 @@ ui-data-missing = Missing observation
 ui-data-revision = Invalid revision
 
 ui-name = Name
+
+ui-comparison = Comparison
+ui-identical = Identical evidence
+ui-different = Different
+ui-incomparable = Incompatible questions or units
+ui-inconclusive = Inconclusive
+ui-alternative = Alternative
+ui-changed = Changed cases
+ui-unchanged = Unchanged
+ui-first-change = First changed case
+ui-by-position = Cases aligned by evaluation order
+ui-assumption-changes = Changes to assumptions and conditions
+ui-same = Same
+ui-result = Result
+
+ui-proof-evidence = Proof evidence
+ui-finding = Finding
+ui-original = Original
+ui-revised = Revised
+ui-baseline-inputs = Baseline inputs
+ui-baseline-outputs = Baseline outputs
+ui-treatment-inputs = Treatment inputs
+ui-treatment-outputs = Treatment outputs

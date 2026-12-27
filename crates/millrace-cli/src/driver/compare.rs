@@ -1,60 +1,87 @@
+mod study;
+
 use super::{Command, Problem, Result, publish};
+use crate::{
+    command::OutputFormat,
+    presentation::{
+        Monitor, Phase,
+        findings::{Report, clean},
+    },
+    report::Renderer,
+};
 use millrace_host::Host;
 use millrace_protocol::host::{Client, Command as Request, Document, VERSION};
 use serde_json::json;
 use std::io::{self, Write};
 
-pub(super) fn execute(cmd: Command, out: &mut impl Write) -> Result<()> {
-    let Command::Compare { dataset, left, right, name, steps, export } = cmd else {
+pub(super) fn execute(cmd: Command, out: &mut impl Write, renderer: &Renderer) -> Result<()> {
+    let Command::Compare { mut presentation, left, right, name, steps, export } = cmd else {
         unreachable!()
     };
 
-    let (mut host, grant) = Host::open(None, 64 << 20, 256)?;
+    if export.is_some() {
+        presentation.format = OutputFormat::Json;
+    }
 
-    let owner = Client::from_grant(grant)?;
-    let mut ask = |cmd: &Request| owner.invoke(cmd, |frame| Ok(host.request(frame)));
-    let mut hashes = Vec::new();
-    let mut revisions = Vec::new();
+    let ui = Report::new(&presentation, renderer);
+    let dataset = &presentation.dataset;
+    let mut monitor = Monitor::new(&presentation, renderer.locale, renderer.color, renderer.format);
 
-    for (base, path) in [&left, &right].into_iter().enumerate() {
-        let text = std::fs::read_to_string(path).map_err(Problem::file(path))?;
+    monitor.start(out, "compare", &clean(&name))?;
 
-        if dataset.destination.is_some() {
-            hashes.push(crate::dataset::digest(text.as_bytes()));
+    monitor.run(out, |progress, mut out| {
+        let (mut host, grant) = Host::open(None, 64 << 20, 256)?;
+
+        let owner = Client::from_grant(grant)?;
+        let mut ask = |cmd: &Request| owner.invoke(cmd, |frame| Ok(host.request(frame)));
+        let mut hashes = Vec::new();
+        let mut revisions = Vec::new();
+
+        for (base, path) in [&left, &right].into_iter().enumerate() {
+            progress.phase(&mut out, Phase::Compiling, &clean(&path.to_string_lossy()))?;
+
+            let text = std::fs::read_to_string(path).map_err(Problem::file(path))?;
+
+            if dataset.destination.is_some() {
+                hashes.push(crate::dataset::digest(text.as_bytes()));
+            }
+
+            let files = vec![Document { uri: path.to_string_lossy().into_owned(), text }];
+
+            revisions.push(ask(&Request::Build { base: base as u32, files, manifest: None })?);
         }
 
-        let files = vec![Document { uri: path.to_string_lossy().into_owned(), text }];
+        progress.phase(&mut out, Phase::Comparing, &clean(&name))?;
 
-        revisions.push(ask(&Request::Build { base: base as u32, files, manifest: None })?);
-    }
+        let comparison = ask(&Request::CompareStudies {
+            left: 1,
+            right: 2,
+            name: name.clone(),
+            steps: steps.get(),
+        })?;
 
-    let comparison = ask(&Request::CompareStudies {
-        left: 1,
-        right: 2,
-        name: name.clone(),
-        steps: steps.get(),
-    })?;
+        let result = json!({
+            "v": VERSION, "name": name, "steps": steps.get(), "revisions": revisions,
+            "left": left, "right": right, "comparison": comparison
+        });
 
-    let result = json!({
-        "v": VERSION, "name": name, "steps": steps.get(), "revisions": revisions,
-        "left": left, "right": right, "comparison": comparison
-    });
+        if dataset.destination.is_some() {
+            progress.phase(&mut out, Phase::Saving, &clean(&name))?;
+            crate::dataset::compare::save(dataset, &result, &hashes)?;
+        }
 
-    if dataset.destination.is_some() {
-        crate::dataset::compare::save(&dataset, &result, &hashes)?;
-    }
+        let emit = |writer: &mut dyn Write| -> io::Result<()> {
+            serde_json::to_writer(&mut *writer, &result).map_err(io::Error::other)?;
 
-    let emit = |writer: &mut dyn Write| -> io::Result<()> {
-        serde_json::to_writer(&mut *writer, &result).map_err(io::Error::other)?;
+            writeln!(writer)
+        };
 
-        writeln!(writer)
-    };
+        if let Some(path) = export {
+            publish(&path, |file| emit(file)).map_err(Problem::file(&path))?;
+        } else {
+            ui.render(&mut out, &result, |mut out| study::write(&mut out, &ui, &result))?;
+        }
 
-    if let Some(path) = export {
-        publish(&path, |file| emit(file)).map_err(Problem::file(&path))?;
-    } else {
-        emit(out)?;
-    }
-
-    Ok(())
+        Ok(())
+    })
 }

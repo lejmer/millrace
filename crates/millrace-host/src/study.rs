@@ -169,6 +169,7 @@ pub fn compare(
     let mut offset = 0;
     let mut first = Value::Null;
     let mut equal_evidence = true;
+    let mut changed = 0usize;
 
     loop {
         if token.cancelled() {
@@ -183,10 +184,14 @@ pub fn compare(
         let cases = x["cases"].as_array().unwrap();
         let other = y["cases"].as_array().unwrap();
 
-        if first.is_null()
-            && let Some(i) = (0..cases.len().max(other.len())).find(|&i| cases.get(i) != other.get(i))
-        {
-            first = json!({"index":offset+i,"left":cases.get(i),"right":other.get(i)});
+        for i in 0..cases.len().max(other.len()) {
+            if cases.get(i) != other.get(i) {
+                changed += 1;
+
+                if first.is_null() {
+                    first = json!({"index":offset+i,"left":cases.get(i),"right":other.get(i)});
+                }
+            }
         }
 
         let last = |v: &Value| {
@@ -199,11 +204,83 @@ pub fn compare(
         offset += PAGE;
 
         if offset as u64 >= last(&x).max(last(&y)) {
+            use millrace::comparison::Verdict;
+
+            let before = context(left, a);
+            let after = context(right, b);
+            let incomplete = |v: &Value| matches!(v["finding"].as_str(), Some("empty" | "partial" | "open"));
+
+            let verdict = if a.bound.study.form != b.bound.study.form
+                || before["signature"] != after["signature"]
+                || before["target"] != after["target"]
+            {
+                Verdict::Incomparable
+            } else if incomplete(&x) || incomplete(&y) {
+                Verdict::Inconclusive
+            } else if changed > 0
+                || before != after
+                || !equal_evidence
+                || x["finding"] != y["finding"]
+                || x["excluded"] != y["excluded"]
+            {
+                Verdict::Different
+            } else {
+                Verdict::Identical
+            };
+
             return Ok(json!({
+                "verdict":verdict,"changed":changed,"left_cases":x["case_count"],"right_cases":y["case_count"],
+                "left_excluded":x["excluded"],"right_excluded":y["excluded"],
+                "left_context":before,"right_context":after,
                 "left": x["finding"], "right": y["finding"], "first": first,
                 "left_diagnostics": x["diagnostics"], "right_diagnostics": y["diagnostics"],
                 "same_evidence": equal_evidence, "same_exclusions": x["excluded"]==y["excluded"]
             }));
         }
     }
+}
+
+fn context(rev: &Revision, set: &ResultSet) -> Value {
+    use millrace::study::Request;
+    use millrace_protocol::schema::ty;
+
+    let m = set.bound.model();
+    let s = &set.bound.study;
+
+    let text = |span: millrace_source::SourceSpan| {
+        rev.workspace.source(span.source().file).map(|file| &file.text()[span.range()])
+    };
+
+    let premises: Value = m
+        .premises
+        .iter()
+        .map(|(name, p)| {
+            (
+                name.clone(),
+                json!({"revision":p.revision,"source":text(p.definition),"origin":p.origin}),
+            )
+        })
+        .collect();
+
+    let inputs: Value = m.ports.iter().map(|(name, (_, t))| (name.clone(), ty(t))).collect();
+    let outputs: Value = m.outputs.iter().map(|(name, (_, t))| (name.clone(), ty(t))).collect();
+
+    let request = match s.request {
+        Request::Record => json!("record"),
+        Request::Supports => json!("supports"),
+        Request::Counterexample => json!("counterexample"),
+        Request::Prove => json!("prove"),
+        Request::Derive(id) => json!({"derive":m.ports.iter().find(|(_, (k,_))|*k==id).map(|(n,_)|n)}),
+    };
+
+    let conditions: Vec<_> = s
+        .filters
+        .iter()
+        .chain(&s.guards)
+        .chain(s.requirements.iter().map(|r| &r.predicate))
+        .map(|t| text(t.site))
+        .collect();
+
+    json!({"premises":premises,"conditions":conditions,"target":s.target.as_ref().and_then(|t|text(t.site)),
+          "signature":{"inputs":inputs,"outputs":outputs,"request":request}})
 }

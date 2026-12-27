@@ -443,3 +443,14 @@ Show the training majority, percentage-point gain, exclusions, sampling design,
 family and first missed prediction. A rejected vintage cannot support a score.
 Use `-v` for the candidate preview and provenance, `--assumptions` for the
 catalogue and `--format json` for the original replayable result.
+
+### Study revisions
+
+`millrace compare original.mr revised.mr LotSizeEffect` compares a study
+by name. Columns are revisions. Each study may itself contain a baseline
+and a treatment. Compare cases in evaluation order and show the first
+difference (one-based in human output, zero-based on the wire). Exclusions
+can shift alignment. Counts cover all pages. Incompatible signatures or
+targets suppress arithmetic. Identical evidence refers to evaluated cases,
+declared premise context and proof evidence, never arbitrary program equivalence.
+`--export path.json` publishes the Host comparison exclusively.

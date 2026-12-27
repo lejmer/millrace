@@ -77,7 +77,8 @@ pub fn save(options: &Options, result: &Value, hashes: &[String]) -> Result<()> 
         "compare",
         "completed",
         json!({
-            "host_version":result["v"],
+            "host_version":result["v"],"verdict":c["verdict"],"changed":c["changed"],
+            "left_context":c["left_context"],"right_context":c["right_context"],
             "steps":result["steps"],
             "revisions":result["revisions"],
             "left":result["left"],

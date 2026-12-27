@@ -10,7 +10,7 @@ composition. The [M7 review](reviews/m7.md) covers interconnected
 economies and resolution changes. The [M8 review](reviews/m8.md) covers
 discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. The [M10 review](reviews/m10.md) and [follow-up](#m10-review-follow-up) cover the simulation host and clients.
 
-**Next is UX1.6c.**
+**Next is UX1.6d.**
 The UX1.5 evaluation prompted a [review of sustained simulation](reviews/sustained.md).
 Both M10.5 workloads pass. See the [architecture review and fixes](reviews/m105.md).
 Use the [coverage matrix](design/frontend-coverage.md) and
@@ -170,6 +170,8 @@ compact messages and automatic daily reconciliation.
 **UX1.6a complete.** [Comparison contract](design/cli.md#research-and-comparison-reports) and shared paired estimators.
 
 **UX1.6b complete.** Research reports separate domain verification, held-out gains, sampling assumptions, uncertainty and counterexamples. Use `--format json` for the replay record and `-v` for candidate details.
+
+**UX1.6c complete.** Host comparison covers all pages and carries type signatures and declared premise context. Revision reports distinguish interventions within a study from changes between modules.
 
 ### UX1.5 simulation reports
 
