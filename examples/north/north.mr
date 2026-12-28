@@ -3,6 +3,7 @@ module north;
 using contracts;
 using markets;
 using std.pricing;
+using std.forecast;
 using payoffs;
 using std.time;
 
@@ -19,6 +20,29 @@ const terms: EuropeanTerms<SEK, North> =
         event_delay = 73 days,
         event_probability = 0.25,
         withheld = [2, 9],
+    };
+
+const schedule: ForecastSchedule =
+    ForecastSchedule
+    {
+        horizons = [
+            horizon(
+                anchor = first + 11 days,
+                decision = decision,
+                outcome = first + 14 days,
+            ),
+            horizon(
+                anchor = first + 14 days,
+                decision = first + 14 days + 1 second,
+                outcome = first + 15 days,
+            ),
+            horizon(
+                anchor = first + 15 days,
+                decision = first + 15 days + 1 second,
+                outcome = first + 16 days,
+            ),
+        ],
+        scored_at = end_date,
     };
 
 scenario Tape

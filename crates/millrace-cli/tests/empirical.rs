@@ -368,3 +368,48 @@ fn calibrated_holdouts_are_scored_before_paired_sampling_and_can_be_replayed() {
         assert!(!run(&args).status.success());
     }
 }
+
+#[test]
+fn written_forecasts_preserve_first_vintage_and_expose_a_miss() {
+    let dir = tempfile::tempdir().unwrap();
+
+    let run = |extra: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_millrace"))
+            .current_dir(dir.path())
+            .arg("study")
+            .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/north/north.mr"))
+            .args([
+                "Valuation",
+                "--estimate",
+                "forecast.history.price",
+                "--score",
+                "future",
+                "--format",
+                "json",
+            ])
+            .args(extra)
+            .output()
+            .unwrap()
+    };
+
+    let result = run(&["-o", "predictions", "--output-format", "csv"]);
+
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+
+    let report: Value = serde_json::from_slice(&result.stdout).unwrap();
+
+    assert_eq!(report["scored"], 3);
+    assert_eq!(report["misses"], 2);
+    assert_eq!(report["purpose"], "holdout");
+
+    assert!(
+        report["mean_squared_error"].as_f64().unwrap() > report["persistence_mean_squared_error"].as_f64().unwrap()
+    );
+
+    let scores = fs::read_to_string(dir.path().join("predictions/scores.csv")).unwrap();
+    let first: f64 = scores.lines().nth(1).unwrap().split(',').nth(4).unwrap().parse().unwrap();
+
+    assert!((first - (102.25f64 / 104.50).ln()).abs() < 1e-14);
+    assert!(!run(&["--as-of", "1036801"]).status.success());
+    assert!(!run(&["--schedule", "terms"]).status.success());
+}

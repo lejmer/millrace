@@ -159,6 +159,12 @@ pub enum Command {
             conflicts_with_all = ["branches", "resume", "save", "assumptions", "explain", "steps"],
         )]
         estimate: Option<String>,
+        /// Score the frozen estimate on a named validation or holdout partition.
+        #[arg(long, requires = "estimate", value_name = "PARTITION")]
+        score: Option<String>,
+        /// ForecastSchedule constant or zero-argument function. Defaults to schedule.
+        #[arg(long, requires = "score")]
+        schedule: Option<String>,
         /// Fit European pricing laws and score the withheld contracts.
         #[arg(
             long,

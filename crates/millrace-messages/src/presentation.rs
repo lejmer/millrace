@@ -15,6 +15,15 @@ macro_rules! labels {
 }
 
 labels! {
+    Forecast => UiForecast,
+    ScoredCases => UiScoredCases,
+    MissingAnchors => UiMissingAnchors,
+    MissingOutcomes => UiMissingOutcomes,
+    ForecastError => UiForecastError,
+    PersistenceError => UiPersistenceError,
+    ForecastMisses => UiForecastMisses,
+    ScoreTime => UiScoreTime,
+    PartialCoverage => UiPartialCoverage,
     ConvergedStarts => UiConvergedStarts,
     Calibration => UiCalibration,
     ValidationSpread => UiValidationSpread,

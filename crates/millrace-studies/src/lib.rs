@@ -3,6 +3,7 @@
 mod activation;
 pub mod calibration;
 pub mod estimation;
+pub mod forecast;
 mod grid;
 pub mod observations;
 mod selection;
