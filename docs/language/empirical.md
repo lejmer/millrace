@@ -305,3 +305,30 @@ with their selected publication and revision, and standardized
 innovations. The source type in the manifest identifies the storage
 scale of member numerators and denominators. The covariance order is
 log drift then volatility. See the [North tutorial](../../examples/north/README.md).
+
+### European option chains
+
+`std.pricing` supplies `EuropeanQuote<C, A>`, `EuropeanChain<C, A>` and
+`EuropeanTerms<C, A>`. Bind one economic tick as a training partition
+and supply a closed terms record. Both currency and underlying must
+match. The host checks the standard module identities before decoding
+terms. A locally substituted standard module is ineligible for this
+operation. The spot must be positive and exact in whole storage units,
+up to 2^53. The terms also declare continuously compounded annual cash
+and dividend rates, an elapsed time to the independent event, its
+pricing probability and a nonempty list of instrument sequence keys
+withheld from every fit. These are explicit inputs to the pricing law.
+The host never substitutes a historical estimate for any of them.
+
+`Training::calibrate` evaluates the named terms, prepares the synchronized
+surface, splits out the named keys and runs the three-law comparison.
+Expiry is the absolute tick in seconds. Time to maturity runs from the
+chosen information cutoff on a fixed 365-day year. Prices including
+the spot share the physical currency scale. A missing key, stale
+expiry, duplicate instrument or inadmissible spread rejects the chain.
+`Valuation::simulate` reuses each selected pair of fitted laws, couples
+their event and Gaussian draws by instrument and returns the analytic
+values alongside paired estimates and standard errors. An unsuccessful
+fit produces no simulated price. The fixture in
+[North](../../examples/north/north.mr) uses a scheduled regime change
+after 73 days, with two contracts reserved for validation.
