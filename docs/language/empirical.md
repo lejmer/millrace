@@ -205,3 +205,35 @@ interval [a, b). Equal endpoints and disjoint windows give an empty view.
 Reversed endpoints fail. Both operations preserve the concrete schema.
 They neither open files nor materialize a table. Only preparation supplies
 a source handle. Views cannot be reconstructed from exported display data.
+
+## E7 Selecting a derived observation
+
+`std.observations` supplies generic `latest`, `asof` and `between`.
+The primitive `last()` selects the greatest eligible key in the window.
+`asof(t)` additionally limits event time to at most `t`. Both return
+`T?` and select the latest eligible revision at the chosen key.
+`required()` on a nullable value is a checked assertion of presence.
+
+```millrace
+func midpoint(pos item: Quote) -> rational
+    = (item.bid + item.ask) / 2;
+
+func prices(pos quotes: view Quotes) -> view dataset<rational>
+    = quotes.map(midpoint);
+
+func price_at(pos quotes: view Quotes, pos cutoff: Instant) -> rational?
+    = prices(quotes).asof(cutoff);
+```
+
+A projection takes a single positional payload. Its result has a new
+structural schema. The original source, availability, order and window
+are preserved. A projection cannot return a view, function or nullable
+payload. The latter would make an absent observation indistinguishable
+from a null projection.
+
+The procedure VM requires a prepared reader for selection. It chooses
+one vintage before running the row and field contracts and then the
+projection chain. No eligible observation means no callbacks. A contract
+failure on the chosen vintage fails evaluation. It never falls back to
+an earlier row. The reader counts inspected candidates against the work
+budget. Both delayed delivery and publication restrict visibility.

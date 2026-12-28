@@ -57,6 +57,9 @@ pub enum Builtin {
     Cos,
     Length,
     Window,
+    Project,
+    AsOf,
+    Last,
     KnownAt,
     Rows,
     Cols,
@@ -79,6 +82,10 @@ impl Builtin {
             Adjoint, Cols, Conj, Cos, Exp, Floor, ImagPart, Inverse, Length, Ln, Neg, Not, Rank, RealPart, Rows, Sqrt,
             ToReal, Transpose, Widen,
         };
+
+        if self == Self::Last {
+            return 1;
+        }
 
         if self == Self::Window {
             return 3;

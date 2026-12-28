@@ -25,6 +25,7 @@ pub struct Fact {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Error {
+    Limit,
     Cancelled,
     Disorder(usize),
     Duplicate(usize),

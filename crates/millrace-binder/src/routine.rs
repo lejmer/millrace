@@ -151,13 +151,20 @@ impl<'a> World<'a> {
             return Err(issue(at, E::ResourceLimit));
         }
 
-        let result = if n.kind() == K::Predicate {
+        let result = if n.kind() == K::Nominal {
+            T::Nominal(symbol.qualified().into(), key.1.clone().into())
+        } else if n.kind() == K::Predicate {
             T::Bool
         } else {
             self.types.resolve(m, type_node(n)?, &env)?
         };
 
         let mut inputs = vec![];
+
+        if n.kind() == K::Nominal {
+            inputs.push(("row".into(), result.clone(), true));
+        }
+
         let mut named = false;
 
         for p in params(n) {
@@ -342,6 +349,12 @@ fn finish_world(mut world: World<'_>, mut ir: Routines) -> Checked<Routines> {
             invariants: Vec::new(),
             annotations: Map::new(),
         };
+
+        if n.kind() == K::Nominal {
+            b.validate_row(n)?;
+            ir.entries.push(b.f);
+            continue;
+        }
 
         b.receiver(n, None)?;
 

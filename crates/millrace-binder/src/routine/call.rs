@@ -471,6 +471,13 @@ impl<'a> Builder<'_, 'a> {
         }
 
         let slots = self.arguments(list, &fields, None)?;
+
+        self.check_fields(inst, &fields, &slots)?;
+
+        Ok(self.emit(list, ty, Op::Record(slots)))
+    }
+
+    pub(super) fn check_fields(&mut self, inst: Instance<'a>, fields: &[Input], slots: &[Slot]) -> Checked<()> {
         let mut scope = LocalScope::default();
 
         for ((k, _, _), &slot) in fields.iter().zip(slots.iter()) {
@@ -493,7 +500,7 @@ impl<'a> Builder<'_, 'a> {
         self.isolated(scope, self.inst.source)?;
         self.inst = old;
 
-        Ok(self.emit(list, ty, Op::Record(slots)))
+        Ok(())
     }
 
     fn grid(&mut self, mode: millrace_numerics::Rounding, list: Node<'a>, want: Option<&T>) -> Checked<Slot> {
