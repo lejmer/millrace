@@ -476,3 +476,32 @@ even though the source published the correction at tick 2. A delivery at
 the exclusive end (tick 6) is excluded. At tick 8 the integral is
 `(2 * 3 + 4 * 5) / 256`. The same publications split a joint run with
 diffusion, compound Poisson, Lévy and history-dependent dynamics.
+
+### Historical membership and vendor identities
+
+A Rust host freezes a sorted list of permanent keys with
+`millrace_data::Registry::freeze`. Assign one `Namespace` per issuing
+authority and nominal kind. Permanent keys must never be reassigned.
+A `Crosswalk` maps each provider's text or integer codes to compact local
+indices in that specific registry. Multiple codes can identify the same
+member. The host resolves codes once on import through `Role::Identity`.
+The capture pins the whole registry and mapping, including unused entries.
+Unknown codes and null keys fail preparation. Supply the rows in order
+of the resolved keys, then event, sequence and revision.
+
+Use `Observation::member` on a permitted row to obtain a portable identity.
+`asof_member` and `window_member` reject incompatible namespaces. A member
+without visible data in the target gives the same answer whether absent
+from that registry or still awaiting delivery. The host keeps the registry
+and its size outside the view. Ordinary numeric entity keys have no shared
+namespace and cannot participate in these joins.
+
+`View::section` selects one latest visible row per entity at the economic
+instant. To account for changing membership, call `membership.panel`
+with the Boolean active column and the measurement view, on a shared tick
+grid. Both use the earlier knowledge boundary. Each active member produces
+a pair of membership evidence and optional measurement evidence. A missing
+quote stays in the population. A delayed delisting changes the population
+only once it is known and effective. Both operations stream results in
+permanent key order with a shared work budget. See the
+[CSV and Parquet example](../../crates/millrace-host/tests/snapshots/identities.rs).

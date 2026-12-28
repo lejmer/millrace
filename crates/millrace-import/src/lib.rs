@@ -1,8 +1,10 @@
 //! Shared physical reader contract. Pin the bytes actually decoded, not a path.
+mod identity;
 mod projection;
 pub mod provider;
 
 pub use bytes::Bytes;
+pub use identity::Crosswalk;
 use millrace_base::{Cancellation, Cancelled};
 use millrace_data::{Snapshot, Source};
 pub use projection::{Batch, Field, Mapping, Role};
@@ -122,10 +124,15 @@ fn projection_hash(mapping: &Mapping, kind: u8, encoding: &[u8]) -> Sha256 {
         h.update(f.name.as_bytes());
         h.update(f.role.signature());
 
-        if let Role::Category { encoding, .. } = &f.role {
+        if let Role::Identity(crosswalk) = &f.role {
+            h.update([3]);
+            h.update(crosswalk.registry.fingerprint());
+        }
+
+        if let Some(encoding) = f.role.encoding() {
             use millrace_symbols::Encoding;
 
-            match encoding.as_ref() {
+            match encoding {
                 Encoding::Text(map) => {
                     h.update([1]);
                     h.update((map.len() as u64).to_le_bytes());
