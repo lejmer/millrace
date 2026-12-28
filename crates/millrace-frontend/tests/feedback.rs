@@ -267,3 +267,53 @@ fn historical_consumers_follow_the_effective_binding() {
         assert_eq!(names, ["code.Credit.ValidReserve"]);
     }
 }
+
+#[test]
+fn metadata_uses_decoded_imports_and_tracks_revisions() {
+    let source = r#"module credit;
+        using labels;
+        model Credit {
+            in funds: int;
+            @origin(label)
+            @rationale("quoted \"note\"")
+            premise Positive = funds > 0;
+            out amount: int = funds;
+        }"#;
+
+    let library = r#"module labels;
+        export const label = desk + "\n" + desk;
+        const desk = "Öst";"#;
+
+    let mut w = workspace(source);
+
+    for (revision, name) in [(0, "Öst"), (1, "West")] {
+        let file = SourceSnapshot::new(SourceRevision { file: 2, revision }, "labels.mr", library.replace("Öst", name))
+            .unwrap();
+
+        w = w.update(file).unwrap();
+
+        let index = w.index(&|| false).unwrap();
+
+        assert!(index.diagnostics.is_empty(), "{:?}", index.diagnostics);
+
+        let model = millrace_frontend::bind_model(&index, "credit", "Credit").unwrap();
+        let metadata = &model.premises["Positive"];
+
+        assert_eq!(metadata.origin.as_ref().unwrap(), &format!("{name}\n{name}"));
+        assert_eq!(metadata.rationale.as_deref(), Some("quoted \"note\""));
+        assert!(millrace_binder::routine::module_roots(&index, "labels").is_empty());
+    }
+}
+
+#[test]
+fn metadata_rejects_cycles_unresolved_labels_and_nontext_values() {
+    for s in [
+        "const a = b; const b = a;",
+        "const a = spelling_error;",
+        "const x: int = 3; const y = x;",
+    ] {
+        let index = workspace(&format!("module m; {s}")).index(&|| false).unwrap();
+
+        assert!(index.diagnostics.has_errors(), "{s}");
+    }
+}

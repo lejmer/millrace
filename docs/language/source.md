@@ -32,7 +32,7 @@ a closed range operator and an integer. A clock token has exactly two
 digits on each side of `:`. Reject hours outside 00–23 or minutes outside
 00–59. Longest match also applies after a type argument. Write `> =`
 with a separator when closing a type before an initializer, since `>=`
-is one token. String tokens occur only in metadata. Escape `\"`, `\\`, `\n`,
+is one token. String tokens denote compile-time text. Escape `\"`, `\\`, `\n`,
 `\r` and `\t` as quote, backslash, LF, CR and tab. All other escapes fail.
 Outside strings, `\` denotes left division and `'` is a postfix operator.
 There are no character literals. `@` starts metadata before a premise
@@ -182,3 +182,17 @@ and left-to-right order within expressions. Check a shared obligation
 once per identical scope. Report the first failing row and use in this
 logical order even under vectorisation or parallelism. No failed batch
 publishes a prefix. Additional diagnostics may follow when independent.
+
+## L6 Compile-time text
+
+A module-level declaration such as `const file = root + "prices.parquet";`
+concatenates string literals and references to other text constants. Resolve
+qualified names and imports as for other module members, including forward
+references. Reject cycles. Decode escapes exactly once, preserve Unicode
+and compare by exact UTF-8 bytes. No runtime strings are allocated.
+
+Origin and rationale metadata accept one literal or a reference to a text
+constant. Reject empty labels. Metadata never establishes a proof or grants
+access to observations. Folded values are limited to 1 MiB per string and
+64 MiB of distinct contents per workspace. Limit recursive resolution
+to 128 active declarations.

@@ -251,6 +251,12 @@ impl Parser<'_> {
         self.expect(TokenKind::RightBrace)
     }
 
+    pub fn text_reference(&mut self) {
+        if !self.eat(TokenKind::String) {
+            self.path()
+        }
+    }
+
     pub fn premise(&mut self) {
         self.start(K::Premise);
 
@@ -260,8 +266,10 @@ impl Parser<'_> {
             self.id();
             self.expect(TokenKind::LeftParen);
 
-            if self.at(TokenKind::String) || self.token().is_integer() {
+            if self.token().is_integer() {
                 self.bump()
+            } else if self.at(TokenKind::String) || self.token().is_identifier() {
+                self.text_reference()
             } else {
                 self.missing(ExpectedSyntax::MetadataLiteral)
             }

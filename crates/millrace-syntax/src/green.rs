@@ -26,6 +26,7 @@ pub enum Kind {
     Quantity,
     CoordinateSpace,
     Point,
+    TextConstant,
     Constant,
     Function,
     Predicate,

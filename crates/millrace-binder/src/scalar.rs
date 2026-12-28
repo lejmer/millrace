@@ -657,17 +657,21 @@ impl<'a> Binder<'a> {
                         .ok_or_else(|| issue(item, E::Domain))?
                 }
                 "origin" | "rationale" => {
-                    let s = item
-                        .child(K::String)
-                        .filter(|s| s.text().len() > 2)
+                    let at = item
+                        .parts()
+                        .find(|p| matches!(p.kind(), K::Path | K::String))
                         .ok_or_else(|| issue(item, E::Domain))?;
 
-                    let raw = &s.text()[1..s.text().len() - 1];
+                    let raw = self.types.index.text_value(self.module, at)?;
+
+                    if raw.is_empty() {
+                        return Err(issue(at, E::Domain));
+                    }
 
                     if tag.text() == "origin" {
-                        p.origin = Some(raw.into())
+                        p.origin = Some(raw.as_ref().into())
                     } else {
-                        p.rationale = Some(raw.into())
+                        p.rationale = Some(raw.as_ref().into())
                     }
                 }
                 _ => return Err(issue(tag, E::Unknown)),

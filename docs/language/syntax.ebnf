@@ -15,6 +15,7 @@ declaration    = [ "export" ]
                  | point
                  | coordinate-space
                  | constant
+                 | text-constant
                  | function
                  | predicate
                  | model
@@ -64,6 +65,9 @@ unit-factor    = ( path [ type-args ] | "1" | "(" unit-product ")" )
 unit-power     = [ "-" ] integer
                | "(" [ "-" ] integer "/" integer ")"
                ;
+
+text-constant  = "const" identifier "=" text-reference { "+" text-reference } ";" ;
+text-reference = string | path ;
 
 constant       = "const" identifier ":" type "=" expression ";" ;
 
@@ -124,7 +128,7 @@ premise        = { metadata } [ category ]
                  "premise" identifier "=" expression ";"
                ;
 
-metadata       = "@" identifier "(" ( string | integer ) ")" ;
+metadata       = "@" identifier "(" ( text-reference | integer ) ")" ;
 
 category       = "initial"
                | "behavioural"

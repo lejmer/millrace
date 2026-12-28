@@ -14,6 +14,7 @@ impl Parser<'_> {
             TokenKind::Alias => K::Alias,
             TokenKind::Type => K::Nominal,
             TokenKind::Opaque => K::Opaque,
+            TokenKind::Const if self.follows_name(TokenKind::Assign) => K::TextConstant,
             TokenKind::Const => K::Constant,
             TokenKind::Func => K::Function,
             TokenKind::Predicate => K::Predicate,
@@ -100,6 +101,16 @@ impl Parser<'_> {
                 }
             }
             K::Event => self.fields(),
+            K::TextConstant => {
+                self.expect(TokenKind::Assign);
+                self.text_reference();
+
+                while self.eat(TokenKind::Plus) {
+                    self.text_reference();
+                }
+
+                self.expect(TokenKind::Semicolon)
+            }
             K::Constant => self.constant_tail(),
             K::Function | K::Predicate => {
                 self.params(true);
