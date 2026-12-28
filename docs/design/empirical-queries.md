@@ -3,10 +3,10 @@
 [Decision record](empirical-language.md) · [Time and clocks](empirical-time.md) ·
 [Provider and replay requirements](empirical-data.md#typed-snapshots-and-bindings)
 
-**Design for implementation.** The information rules, data declarations,
-nullable behaviour and ability to define selection functions are agreed.
-The [open questions](#open-design-questions) separate them from proposed
-query syntax. The examples describe prospective Millrace source.
+**Design for implementation.** The examples describe prospective Millrace
+source. See [views and query composition](#views-and-query-composition)
+for the agreed syntax and [open questions](#open-design-questions) for
+the remaining choices.
 
 ## Schemas and sources
 
@@ -235,56 +235,98 @@ row. Do not silently change floating-point reduction order, overflow,
 diagnostics, provenance or laziness. Measure bounded memory, replay and
 work per event under the [cost checks](empirical-data.md#cost-and-replay).
 
-## Open design questions
+## Views and query composition
 
-Resume here. The following alternatives were discussed without adopting
-the syntax. Settle the first four together before finalising contexts.
-
-1. **View types.** [Bray's `view`](https://github.com/lejmer/bray/blob/develop/docs/language/types/type-forms.md#trait-view-type-form)
-   hides a concrete implementation behind a trait surface. Millrace would
-   restrict observable rows under a typed schema. There is no need for a
-   trait witness or mutable borrow. Compare `View<T>`, `view Quotes<C, A>`
-   and `view D` with `D: dataset<T>`. A named schema preserves time, keys
-   and revision roles. A projection such as `map(quotes, midpoint)` may
-   have no named schema. Decide how to express that result, including
-   whether `view dataset<T>` is needed. Cover rows from simulated order
-   books as well as imported data.
-2. **Anonymous functions.** Examine Bray's syntax and how pure captures
-   affect dependency analysis, visibility, specialisation and costs.
-3. **Collections.** Relate sequences, vectors and matrices to sets, maps,
-   iterators, lazy results and grouped data. Avoid duplicate abstractions.
-   Define ordering, bounded materialisation and lifetime rules.
-4. **Composition.** Compare ordinary calls, pipelines and uniform
-   function call syntax. Resolve parameter association, evaluation order
-   and interaction with nullable presence checks. Example alternatives
-   are `mean(map(filter(recent, valid_quote), midpoint))`,
-   `recent |> filter(valid_quote) |> map(midpoint) |> mean()` and
-   `recent.filter(valid_quote).map(midpoint).mean()`.
-5. **Information contexts.** Specify how the author requests a causal
-   view, retrospective cutoff or evaluation access and how the checker
-   reports a forbidden dependency path. Include rules for same-tick
-   ordering, window endpoints, revised keys and recursive transformations.
-
-**Proposal to test.** Compare these signatures on a named feed and a
-derived projection. Both must propagate absence without revealing whether
-an ineligible record exists. The first retains the schema. The second
-would require a new generic parameter kind and a way to infer an anonymous
-schema for projected rows.
+Use the prefix type form `view Quotes<C, A>` for authorised observations
+of a named schema. Like [Bray's view](https://github.com/lejmer/bray/blob/develop/docs/language/types/type-forms.md#trait-view-type-form),
+it restricts what the caller exposes. Bray hides a concrete implementation
+behind a trait. Millrace limits the rows and metadata a consumer can see.
+The function receives an immutable view with schema, keys and temporal
+roles. It cannot recover an unrestricted dataset. No trait witness,
+inheritance or mutable borrow is required.
 
 ```millrace
 func latest_bid<C: Currency, A: Instrument>(
     pos quotes: view Quotes<C, A>,
 ) -> Price<C, A>?
-    = last(quotes)?.bid;
+    = quotes.last()?.bid;
+```
 
+Here the bid field is required. The lookup can be absent. Use uniform
+function call syntax for composition. The following spellings denote
+the same calls in the same order.
+
+```millrace
+let average = recent.filter(valid_quote).map(midpoint).mean();
+let equivalent = mean(map(filter(recent, valid_quote), midpoint));
+```
+
+Keep ordinary calls available. No pipeline operator is needed. Evaluate
+the receiver once and preserve the ordinary argument order, contracts,
+information restrictions, failure behaviour and logical work charges.
+Dot syntax by itself grants no access to the underlying data.
+
+Use [Bray-style lambdas](https://github.com/lejmer/bray/blob/develop/docs/language/callables/lambda-expressions-and-anonymous-callables.md)
+with an ordinary parameter list, callable body and independent return scope.
+Creating the callable does not run its body. The body can refer to its
+parameters, its own locals and visible declarations under Millrace's purity
+rules. Reject references to enclosing locals and parameters, including
+immutable ones. Pass varying inputs explicitly. Do not construct closures.
+
+```millrace
+let valid_quote = lambda (pos quote: Quote<SEK, North>) -> bool
+{
+    return quote.bid <= quote.ask;
+};
+```
+
+For example, reject a reference to an enclosing function's `max_spread`
+inside this lambda. Tests must also reject reading a hidden clock or model
+input. Bray gives an omitted result the meaning of its `unit` value type.
+Keep result types explicit in examples. Millrace already uses `unit` for
+dimensional units and has no agreed equivalent result rule.
+
+## Open design questions
+
+1. **Iteration and collections.** Millrace already traverses sequences,
+   homogeneous vectors and integer ranges under [F2](../language/functions.md#f2-procedural-bodies).
+   Decide how ordered views and user-defined sources participate without
+   [Bray's iteration traits](https://github.com/lejmer/bray/blob/develop/docs/language/expressions/iteration-source-resolution.md).
+   Specify order, bounded work, termination, repeatability and storage.
+   Consider the role of maps, sets and groups separately.
+2. **Derived views.** A projection such as `quotes.map(midpoint)` has
+   no named price schema. Compare `view D` with `D: dataset<T>` and
+   `view dataset<T>`. Preserve information restrictions. Specify which
+   keys, ordering and temporal roles survive a projection or join.
+3. **Calls.** Resolve field and module name collisions, positional
+   receiver eligibility, lambda result annotations and explicit context
+   parameters for callbacks without captures.
+4. **Information contexts.** Specify how the author requests a causal
+   view, retrospective cutoff or evaluation access and how the checker
+   reports a forbidden dependency path. Include rules for same-tick
+   ordering, window endpoints, revised keys and recursive transformations.
+
+**Proposal to test.** A library adapter such as `unfold(initial, next)`
+could turn explicit state and a pure step function into a lazy source.
+Each step returns `Step<S, T>?` containing an item and successor state.
+Only the outer `none` ends iteration, so a present step can carry an
+absent item. Test early exit, exhaustion, a nonterminating step sequence,
+two independent traversals and a nullable element. Compare against a
+direct loop for allocations and work. A custom type would need an explicit
+adapter instead of gaining iteration through method-name lookup.
+
+For derived schemas, test whether the same function can accept both
+a named feed and a projection. This candidate requires an additional
+generic parameter kind and inference for anonymous schemas.
+
+```millrace
 func latest<T, D: dataset<T>>(
     pos observations: view D,
 ) -> T?
-    = last(observations);
+    = observations.last();
 ```
 
-In the first example the bid field is required. The lookup can be absent.
-For the second, define what establishes the order required by `last`.
+Define what establishes the order required by `last` in both cases.
 
 Then return to [bindings and clocks](empirical-time.md#observation-and-evolution-clocks)
 and the remaining [design sequence](empirical-language.md#design-sequence).
