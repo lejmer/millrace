@@ -1799,3 +1799,31 @@ fn sorting_budget_failure_drops_the_partial_buffer_before_reuse() {
         assert_eq!(vm.evaluate(entry, &[data(2)]).unwrap().to_string(), "2");
     }
 }
+
+#[test]
+fn bulk_membership_preserves_query_order_across_sets_maps_and_removal() {
+    let source = r#"
+        using std.collections;
+        func test(pos keys:[int])->int {
+            let group=Set<int>.empty().insert(3).insert(9).remove(9);
+            let weights=Map<int,bool>.empty().insert(3,false);
+            let a=group.contains_many(keys);
+            let b=weights.contains_many(keys);
+            let mut n=0;
+
+            for i in 0..length(keys) {
+                if a[i] != b[i] || a[i] != (keys[i]==3) {return -1;}
+                if a[i] { n+=1; }
+            }
+
+            return n;
+        }
+        const answer:int=test([3,5,9]);
+    "#;
+
+    assert_eq!(value(source), Ok("1".into()));
+
+    let probes = format!("[{}9,3]", "5,9,3,".repeat(128));
+
+    assert_eq!(value(&source.replace("[3,5,9]", &probes)), Ok("129".into()));
+}

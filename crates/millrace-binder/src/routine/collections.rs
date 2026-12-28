@@ -18,6 +18,7 @@ impl<'a> Builder<'_, 'a> {
             O::Put => C::Put,
             O::Include => C::Include,
             O::Get => C::Get,
+            O::MapProbe | O::SetProbe => C::Probe,
             O::MapKey | O::SetKey => C::KeyAt,
             O::MapValue => C::ValueAt,
             O::MapCount | O::SetCount => C::Count,
@@ -38,6 +39,7 @@ impl<'a> Builder<'_, 'a> {
 
         for (i, expr) in ordered {
             let expected = match op {
+                C::Probe => &T::Sequence(kind.key.clone().into()),
                 C::KeyAt | C::ValueAt => &index,
                 C::Put if i == 1 => kind.value.ok_or_else(|| issue(expr, E::InvalidCall))?,
                 _ => kind.key,

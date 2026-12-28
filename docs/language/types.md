@@ -252,6 +252,7 @@ sums three fills by side. Run it with
 | `values.insert(item)` | Set containing the item |
 | `table.get(item)` | Nullable value, absent for a missing item |
 | `contains(item)` | Membership, including a key bound to an absent value |
+| `contains_many(items)` | Sequence of Boolean results in input order, including repeated and absent keys |
 | `remove(item)` | New collection without that key, unchanged if missing |
 | `count()` | Number of distinct keys |
 | `key_at(index)`, `value_at(index)` | Key or map value at a zero-based rank. Reject an invalid rank |
