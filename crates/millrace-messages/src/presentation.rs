@@ -15,6 +15,10 @@ macro_rules! labels {
 }
 
 labels! {
+    FitObjective => UiFitObjective,
+    FitTrials => UiFitTrials,
+    FitWidth => UiFitWidth,
+    FitCoefficient => UiFitCoefficient,
     ObservationPlan => UiObservationPlan,
     PlanRole => UiPlanRole,
     PlanOnly => UiPlanOnly,

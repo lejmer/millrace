@@ -293,3 +293,42 @@ impl Series {
         ))
     }
 }
+
+impl Series {
+    /// Each point is measured from the declared left edge, independently
+    /// of missing days or the first retained observation.
+    pub fn objective(
+        &self,
+        settings: statistics::Settings,
+        stop: &dyn Cancellation,
+        mut loss: impl FnMut(f64, Rational, Rational) -> Result<f64, Failure>,
+    ) -> Result<ResultSet<statistics::Minimum>, Error> {
+        let selection = &self.identity.selection;
+
+        let minimum = statistics::fit_scalar(settings, self.coefficients.len(), |trial, index| {
+            if stop.cancelled() {
+                return Err(Failure::Cancelled);
+            }
+
+            let (tick, n) = self.coefficients[index];
+
+            let delta = i64::try_from(tick - selection.window.start).map_err(|_| Failure::Resolution)?;
+
+            let elapsed = selection
+                .tick_seconds
+                .checked_mul(delta.into())
+                .map_err(|_| Failure::Resolution)?;
+
+            let observed = Rational::new(n, self.denominator).map_err(|_| Failure::Resolution)?;
+
+            loss(trial, observed, elapsed)
+        })?;
+
+        Ok(ResultSet {
+            source: self.identity.clone(),
+            method: "historical.scalar_golden.1",
+            evaluations: minimum.evaluations,
+            result: minimum,
+        })
+    }
+}

@@ -108,6 +108,12 @@ impl Settings {
     /// Bounded golden section for a strictly unimodal objective. Include
     /// the endpoints so a binding constraint is represented exactly.
     pub fn minimize(self, mut objective: impl FnMut(f64) -> f64) -> Result<Minimum, Failure> {
+        self.try_minimize(|x| Ok(objective(x)))
+    }
+
+    /// Abort a failed or cancelled evaluation without assigning it a
+    /// synthetic loss that could bias the next bracket.
+    pub fn try_minimize(self, mut objective: impl FnMut(f64) -> Result<f64, Failure>) -> Result<Minimum, Failure> {
         self.validate()?;
 
         let (mut a, mut b) = (self.lower, self.upper);
@@ -122,7 +128,7 @@ impl Settings {
 
             n += 1;
 
-            let y = check(objective(x))?;
+            let y = check(objective(x)?)?;
 
             if y < best.0 {
                 best = (y, x)
@@ -263,4 +269,52 @@ pub fn monte_carlo(samples: usize, mut draw: impl FnMut(usize) -> Result<f64, Fa
     let error_estimate = check((squares / (samples - 1) as f64 / samples as f64).sqrt())?;
 
     Ok(Estimate { value, error_estimate, evaluations: samples })
+}
+
+#[derive(Default)]
+struct Sum {
+    total: f64,
+    correction: f64,
+}
+
+impl Sum {
+    fn push(&mut self, value: f64) {
+        let v = value - self.correction;
+        let next = self.total + v;
+
+        self.correction = (next - self.total) - v;
+        self.total = next;
+    }
+}
+
+/// Minimize a sum of losses in observation order. A constant objective
+/// over the entire search is insufficient evidence of an optimum.
+pub fn fit_scalar(
+    settings: Settings,
+    rows: usize,
+    mut loss: impl FnMut(f64, usize) -> Result<f64, Failure>,
+) -> Result<Minimum, Failure> {
+    if rows == 0 {
+        return Err(Failure::Insufficient);
+    }
+
+    let mut largest = f64::NEG_INFINITY;
+
+    let fit = settings.try_minimize(|trial| {
+        let mut sum = Sum::default();
+
+        for row in 0..rows {
+            sum.push(check(loss(trial, row)?)?);
+        }
+
+        largest = largest.max(sum.total);
+
+        Ok(sum.total)
+    })?;
+
+    if largest <= fit.loss {
+        return Err(Failure::NonIdentifiable);
+    }
+
+    Ok(fit)
 }

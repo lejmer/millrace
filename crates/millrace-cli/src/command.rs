@@ -418,6 +418,9 @@ pub struct StudyJob {
             conflicts_with_all = ["branches", "resume", "save", "assumptions", "explain", "steps"],
         )]
     pub estimate: Option<String>,
+    /// Minimize a named ScalarObjective over the selected training series.
+    #[arg(long, requires = "estimate", conflicts_with = "score", value_name = "NAME")]
+    pub objective: Option<String>,
     /// Score the frozen estimate on a named validation or holdout partition.
     #[arg(long, requires = "estimate", value_name = "PARTITION")]
     pub score: Option<String>,

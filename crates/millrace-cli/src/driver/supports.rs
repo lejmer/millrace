@@ -3,6 +3,7 @@
 mod calibration;
 mod estimate;
 mod forecast;
+mod objective;
 
 use super::{Command, Problem, Result, Workspace, backend, entry, hex, load, paths, publish};
 use crate::command::StudyJob;
@@ -216,7 +217,10 @@ fn run(
     let (capture, job) = if let Some(replay) = replay {
         let stored = replay.job().clone();
 
-        if stored.estimate.is_some() && stored.calibrate.is_some() || !(2..=9007199254740992).contains(&stored.paths) {
+        if stored.estimate.is_some() && stored.calibrate.is_some()
+            || stored.objective.is_some() && (stored.estimate.is_none() || stored.score.is_some())
+            || !(2..=9007199254740992).contains(&stored.paths)
+        {
             return Err(Issue::new(study.site, IssueKind::InvalidCall).into());
         }
 
@@ -249,6 +253,7 @@ fn run(
         steps,
         branches,
         estimate,
+        objective,
         score,
         schedule,
         calibrate,
@@ -284,6 +289,8 @@ fn run(
             };
 
             request.calibrate(w, out, progress, &report, config)?;
+        } else if let Some(objective) = objective {
+            request.objective(w, &module, &objective, out, progress, &report)?;
         } else if let Some(outcomes) = score {
             let config = forecast::Options {
                 module: &module,

@@ -157,3 +157,25 @@ changes the file fingerprint. Keep a clean copy if you need later replay.
 Only replay trusted projects. `--embed-inputs` copies each selected file
 in full, including columns and dates outside the query. Review data rights
 and the source text before sharing either kind of archive.
+
+## Fit a loss written in Millrace
+
+```sh
+millrace study examples/north/north.mr Valuation --estimate forecast.history.price --objective downside
+millrace study examples/north/north.mr Valuation --estimate forecast.history.price --objective downside --as-of 1036801
+```
+
+The `downside_loss` function gives three times as much weight to a price
+below the trial level as to one above it. This estimates the 25% expectile
+of the ten closing **levels**, each receiving one observation. Uneven time
+intervals matter for the log-return model. They receive no extra weight
+in this different question.
+
+Prices are divided by a reference of 100 SEK per unit. Multiply the
+estimated ratio by 100 for the corresponding level. An independent
+check sorts the ten prices and gives the lowest four weight three and
+the others weight one. The resulting weighted mean falls between the
+fourth and fifth observations in both vintages, so the weights are
+consistent with the fitted value. The original level is 100.48 SEK.
+After the correction it is 90257/900 SEK. The search bracket is a
+numerical tolerance. It gives no sampling confidence interval.

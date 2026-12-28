@@ -14,6 +14,7 @@ library FORECAST Nominal std.forecast.ForecastSchedule horizons:[Horizon];scored
 library HORIZON Nominal std.forecast.Horizon anchor:Instant;decision:Instant;outcome:Instant;
 library QUOTE Nominal std.pricing.EuropeanQuote <C:Currency,A:Instrument> strike:Price<C,A>;call:bool;expiry:int;bid:rational[C/A];ask:rational[C/A];
 library CHAIN Dataset std.pricing.EuropeanChain <C:Currency,A:Instrument> EuropeanQuote<C,A> key sequence:int;time timestamp:Instant;available published:Instant;revision version:int;
+library OBJECTIVE Nominal std.estimation.ScalarObjective <T,P:ordered_scalar> lower:P;upper:P;tolerance:P;evaluations:int;loss:func(pos trial:P,pos observed:T,pos elapsed:Duration)->real;
 library TERMS Nominal std.pricing.EuropeanTerms <C:Currency,A:Instrument> spot:Price<C,A>;rate:rational;yield_rate:rational;event_delay:Duration;event_probability:rational;withheld:[int];
 library CURRENCY Dimension std.finance.Currency
 library INSTRUMENT Dimension std.finance.Instrument

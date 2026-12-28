@@ -96,7 +96,7 @@ fn save(
     let schemas = vec![
         table!("estimates","Gaussian log increments per second", [fit_id], [], fit_id: U64, observations: U64, elapsed_seconds: F64, log_drift: F64, volatility: F64, log_likelihood: F64),
         table!("covariance","Inverse expected information for log drift and volatility in that order", [fit_id, row_index, column_index], ["estimates"], fit_id: U64, row_index: U64, column_index: U64, value: F64),
-        table!("members","Exact price coefficients in event order", [fit_id, tick], ["estimates"], fit_id: U64, tick: U64, sequence: U64, revision: U64, available: U64, numerator: I64, denominator: I64),
+        membership_schema(),
         table!("innovations","Irregular historical log increments", [fit_id, end_tick], ["estimates"], fit_id: U64, end_tick: U64, seconds: F64, log_return: F64, standardized: F64),
     ];
 
@@ -137,33 +137,7 @@ fn save(
         }
     }
 
-    if data.selected(2) {
-        let mut facts = training.members()?;
-
-        for (tick, value) in series.points() {
-            let fact = facts
-                .next()
-                .filter(|fact| fact.key.event == tick)
-                .ok_or_else(|| invalid.clone())?;
-
-            data.push(
-                2,
-                &[
-                    U64(0),
-                    U64(tick),
-                    U64(fact.key.sequence),
-                    U64(fact.revision.into()),
-                    U64(fact.available.tick),
-                    I64(value.numerator()),
-                    I64(value.denominator()),
-                ],
-            )?;
-        }
-
-        if facts.next().is_some() {
-            return Err(invalid.into());
-        }
-    }
+    membership(data, 2, training, series, &invalid)?;
 
     if data.selected(3) {
         for item in series.innovations(estimate).map_err(|_| invalid.clone())? {
@@ -183,4 +157,46 @@ fn save(
     }
 
     options.finish(output, "study", "estimated", summary)
+}
+
+pub(super) fn membership_schema() -> millrace_results::Schema {
+    table!("members","Exact observation coefficients in event order", [fit_id, tick], ["estimates"], fit_id: U64, tick: U64, sequence: U64, revision: U64, available: U64, numerator: I64, denominator: I64)
+}
+
+pub(super) fn membership(
+    data: &mut millrace_export::Dataset,
+    index: usize,
+    training: &Training<'_>,
+    series: &Series,
+    invalid: &Issue,
+) -> Result<()> {
+    if data.selected(index) {
+        let mut facts = training.members()?;
+
+        for (tick, value) in series.points() {
+            let fact = facts
+                .next()
+                .filter(|fact| fact.key.event == tick)
+                .ok_or_else(|| invalid.clone())?;
+
+            data.push(
+                index,
+                &[
+                    U64(0),
+                    U64(tick),
+                    U64(fact.key.sequence),
+                    U64(fact.revision.into()),
+                    U64(fact.available.tick),
+                    I64(value.numerator()),
+                    I64(value.denominator()),
+                ],
+            )?;
+        }
+
+        if facts.next().is_some() {
+            return Err(invalid.clone().into());
+        }
+    }
+
+    Ok(())
 }

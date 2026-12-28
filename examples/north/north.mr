@@ -3,6 +3,8 @@ module north;
 using contracts;
 using markets;
 using std.pricing;
+using std.estimation;
+using std.finance;
 using std.forecast;
 using payoffs;
 using std.time;
@@ -113,3 +115,28 @@ expt Valuation
 
     record option.intrinsic;
 }
+
+// A downside expectile in units of one reference price. A closing price
+// below the trial level carries three times the weight of one above.
+func downside_loss(
+    pos trial: real,
+    pos observed: Price<SEK, North>,
+    pos elapsed: Duration,
+) -> real
+    requires(elapsed >= 0 seconds)
+{
+    let reference: Price<SEK, North> = 100.00;
+    let deviation = trial - to_real(observed / reference);
+
+    return if deviation > 0.0 then 3.0 * deviation ^ 2 else deviation ^ 2;
+}
+
+const downside: ScalarObjective<Price<SEK, North>, real> =
+    ScalarObjective<Price<SEK, North>, real>
+    {
+        lower = 0.5,
+        upper = 1.5,
+        tolerance = 0.000000001,
+        evaluations = 64,
+        loss = downside_loss,
+    };
