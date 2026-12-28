@@ -91,6 +91,7 @@ fn help_examples_run_in_a_clean_checkout() {
         CREDIT,
         STUDY,
         ALGEBRA,
+        "examples/numerics/volatility.mr",
         "examples/research/credit.json",
         "examples/dynamics/sectors.mr",
         "examples/dynamics/sectors.json",
@@ -136,6 +137,28 @@ fn help_examples_run_in_a_clean_checkout() {
     assert!(text(&invoke(ROOT, &["host", "--help"], 0).stdout).contains("private stdin"));
     assert!(examples(&invoke(ROOT, &["run", "-h"], 0)).next().is_none());
     assert!(text(&invoke(ROOT, &["chek"], 2).stderr).contains("'check'"));
+}
+
+#[test]
+fn numerical_commands_preserve_method_selection() {
+    let file = "examples/numerics/volatility.mr";
+    let check = invoke(ROOT, &["check", file, "-v"], 0);
+    let output = text(&check.stdout);
+
+    assert!(output.lines().any(|line| line.ends_with("volatility.mr quote")));
+    assert!(output.lines().any(|line| line.ends_with("volatility.mr reduced --solve")));
+
+    let dir = tempfile::tempdir().unwrap();
+
+    fs::write(
+        dir.path().join("local.mr"),
+        "module local; type Root { value: real; } const zero: Root = Root { value = 0.0, };",
+    )
+    .unwrap();
+
+    let check = invoke(dir.path(), &["check", "local.mr"], 0);
+
+    assert!(!text(&check.stdout).contains("--solve"));
 }
 
 #[test]

@@ -15,10 +15,10 @@ choose a different one. Keep the same driver when changing the functions.
 
 | Constant | What to check |
 | --- | --- |
-| `area` | Integral of xÂ² from zero to one is 1/3 |
-| `zero` | Positive root of xÂ² âˆ’ 2 is about 1.414214 |
+| `area` | Integral of x² from zero to one is 1/3 |
+| `zero` | Positive root of x² − 2 is about 1.414214 |
 | `minimum` | Quadratic loss reaches zero at 1.25 |
-| `slope` | xÂ² at 3 has value 9 and derivative 6 |
+| `slope` | x² at 3 has value 9 and derivative 6 |
 | `density` | The first sample of the standard normal density is about 0.39894228. The grid repeats after one Fourier period |
 | `heat` | Curvature and the source cancel. The middle node remains 0.25 |
 | `average` | Product of two independent uniform coordinates has expectation 0.25. Assess sampling error across 256 shifts |

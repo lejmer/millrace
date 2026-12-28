@@ -10,7 +10,14 @@ composition. The [M7 review](reviews/m7.md) covers interconnected
 economies and resolution changes. The [M8 review](reviews/m8.md) covers
 discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. The [M10 review](reviews/m10.md) and [follow-up](#m10-review-follow-up) cover the simulation host and clients.
 
-**Active — [M10.7 mathematical computation](design/computation.md).** Track all eleven [exit checks](roadmap.md#m107-mathematical-computation-and-numerical-execution) before M11.
+**Next — [M11 integrated release](roadmap.md#m11-integrated-release).**
+
+**Exit demonstration verified · [M10.7 mathematical computation](design/computation.md).**
+The [architecture review](reviews/m107.md) maps all eleven exit checks to
+controls and records the fixes. Run [written numerical problems](../examples/numerics/README.md)
+and [North](../examples/north/README.md) with the portable evaluator.
+[Measurements](benchmarks/computation.md) cover CPU batches, calibration,
+memory, repeated pricing and the two-clock surface workload.
 
 **Exit demonstration verified · [M10.6 empirical data and hybrid modelling](roadmap.md#m106-empirical-data-and-hybrid-modelling).**
 [Written sources and studies](language/empirical.md) connect Parquet and
@@ -85,7 +92,7 @@ both when scope changes. Retain the prototype results as regression controls.
 | [UX1.8](design/host.md#study-editor) | UX1.7 | Complete | Follow the same question through authoring, evidence and revision comparison |
 | [UX1.9](reviews/ux19.md) | UX1.8 | Fixes verified | Automated walkthrough, design review and six fixes complete. Participant validation remains open. |
 | [M10.6](roadmap.md#m106-empirical-data-and-hybrid-modelling) | M5, M8, M9, M10, M10.5, UX1.1–8 | [Exit demonstration verified](reviews/m106.md) | Reproduce a hybrid pricing study from typed observations through fitting, simulation and holdout tests |
-| [M10.7](design/computation.md) | M9, M10.6 | Active | Reusable checked methods, source pricing and independent numerical verification |
+| [M10.7](design/computation.md) | M9, M10.6 | [Exit demonstration verified](reviews/m107.md) | Reusable checked methods, source pricing and independent numerical verification |
 | [M11](roadmap.md#m11-integrated-release) | M8, M9, M10, M10.5, M10.6, M10.7, UX1 | Planned | Install, exchange, migrate and reproduce complete research programs across supported environments |
 
 These are delivery dependencies. Work on independent foundations can

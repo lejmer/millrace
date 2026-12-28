@@ -4,12 +4,13 @@
 [Language design](design/syntax.md) · [Framework axioms](design/axioms.md) ·
 [Performance](design/performance.md)
 
-**Active — [M10.7 numerical execution](#m107-mathematical-computation-and-numerical-execution).**
+**Next — [M11 integrated release](#m11-integrated-release).**
+Use the [M10.7 review](reviews/m107.md) and [CPU qualification](benchmarks/computation.md) in the freeze decision.
 Carry forward the [M10.6 review](reviews/m106.md), including the exact
 scope of the empirical workflows. [UX1.9 participant validation](reviews/ux19.md#participant-follow-up)
 remains open.
 
-M1–M10.6 have exit demonstrations. The [sustained simulation review](reviews/m105.md)
+M1–M10.7 have exit demonstrations. The [sustained simulation review](reviews/m105.md)
 records the independent checks and the six fixes. The [whole-system review](reviews/pre-m11.md)
 checks the combined architecture and records the remaining release gates.
 [Edition 1](language/README.md) defines the language target. Use the
@@ -335,8 +336,9 @@ and the [cost checks](design/empirical-data.md#cost-and-replay) throughout.
 
 ## M10.7. Mathematical computation and numerical execution
 
-[Design and verification contract](design/computation.md). Qualify the
-numerical path before M11. Each row has an independent failure control.
+[Design and verification contract](design/computation.md) ·
+[Exit review and independent controls](reviews/m107.md) ·
+[Written examples](../examples/numerics/README.md).
 
 | Slice | Capability | Exit check |
 | --- | --- | --- |
@@ -355,7 +357,7 @@ numerical path before M11. Each row has an independent failure control.
 ## M11. Integrated release
 
 Before freezing interfaces, review Edition 1 readiness against the
-specification and real research projects. Include M10.6 evidence for
+specification and real research projects. Include M10.6 and M10.7 evidence for
 expressiveness, scientific correctness, architecture, cost and usability.
 Resolve the remaining feature decisions and repeat participant tasks.
 

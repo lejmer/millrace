@@ -225,7 +225,7 @@ pub enum Dynamics {
         activity: f64,
         scale: f64,
     },
-    /// LÃ©vy triplet under truncation x * 1(|x| <= 1). The small-jump
+    /// Lévy triplet under truncation x * 1(|x| <= 1). The small-jump
     /// variance is per second below cutoff, either omitted or matched by Brownian noise.
     Levy {
         drift: f64,
