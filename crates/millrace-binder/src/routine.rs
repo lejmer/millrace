@@ -7,6 +7,7 @@ mod inference;
 mod library;
 mod matching;
 pub(crate) mod model;
+mod nullable;
 mod sampling;
 
 pub use library::CompiledModule;
@@ -233,7 +234,7 @@ pub fn closed<'a>(index: &'a Index, module: &str, n: Node<'a>, want: Option<&T>)
         world: &mut world,
         members: None,
         guard_base: None,
-        yielding: None,
+        yielding: Vec::new(),
         snapshot_reads: false,
         allow_return: false,
         inst,
@@ -295,7 +296,7 @@ fn finish_world(mut world: World<'_>, mut ir: Routines) -> Checked<Routines> {
             world: &mut world,
             members: None,
             guard_base: None,
-            yielding: None,
+            yielding: Vec::new(),
             snapshot_reads: false,
             allow_return: false,
             inst,
@@ -353,7 +354,7 @@ struct YieldTarget {
 struct Builder<'w, 'a> {
     world: &'w mut World<'a>,
     guard_base: Option<usize>,
-    yielding: Option<YieldTarget>,
+    yielding: Vec<YieldTarget>,
     snapshot_reads: bool,
     allow_return: bool,
     members: Option<&'w millrace_symbols::MemberScope>,
@@ -422,6 +423,14 @@ impl<'a> Builder<'_, 'a> {
     }
 
     fn coerce(&mut self, n: Node<'a>, i: Slot, t: &T) -> Checked<Slot> {
+        if let T::Nullable(inner) = t
+            && !matches!(self.ty(i), T::Nullable(_))
+        {
+            let payload = self.coerce(n, i, inner)?;
+
+            return Ok(self.emit(n, t.clone(), Op::Wrap(payload)));
+        }
+
         if !assignable(t, self.ty(i)) {
             return Err(issue(n, E::TypeMismatch));
         }
@@ -442,9 +451,12 @@ impl<'a> Builder<'_, 'a> {
 
         self.defaults.push(e.span());
 
+        let yielding = std::mem::take(&mut self.yielding);
+
         let result = self.expect(e, ty);
 
         self.defaults.pop();
+        self.yielding = yielding;
 
         result
     }

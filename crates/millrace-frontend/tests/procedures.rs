@@ -948,3 +948,73 @@ fn unused_enum_members_must_be_unique() {
             .any(|e| e.kind == IssueKind::Duplicate)
     );
 }
+
+#[test]
+fn nullable_values_short_circuit_at_the_nearest_result() {
+    let w = files(&[include_str!("../../../docs/language/examples/sides.mr")]);
+
+    assert_eq!(w.evaluate("examples.sides", "missing").unwrap().to_string(), "0");
+    assert_eq!(w.evaluate("examples.sides", "spread").unwrap().to_string(), "1/50");
+
+    let src = r#"
+        func f(pos x:int?) -> int?
+            ensures(result.is_present())
+        {
+            let y:int? =
+            {
+                let z:int = { yield x?; };
+                yield z+1;
+            };
+
+            return match y
+            {
+                case ?v when v>0 {yield v;}
+                case ?_ {yield 0;}
+                case none {yield 42;}
+            };
+        }
+        const answer:int?=f(none);
+    "#;
+
+    assert_eq!(value(src), Ok("42".into()));
+    assert_eq!(value(&src.replace("f(none)", "f(7)")), Ok("8".into()));
+    assert_eq!(value(&src.replace("f(none)", "f(-7)")), Ok("0".into()));
+
+    let propagate = "func f(pos v:rational?)->rational? = v? + 1 / 0; const answer:rational?=f(none);";
+
+    assert_eq!(value(propagate), Ok("none".into()));
+
+    assert_eq!(
+        value(&propagate.replace(" = v?", " ensures(result.is_present()) = v?")),
+        Err(IssueKind::Contract)
+    );
+}
+
+#[test]
+fn nullable_states_require_explicit_handling() {
+    for src in [
+        "const answer:int=none;",
+        "const x:int?=1; const answer:int=x?;",
+        "const x:int?=1; const answer:int=x+1;",
+        "const answer:int?=1?;",
+        "const x:int?=none; const answer:int=match x {case ?v {yield v;}};",
+        "const x:bool?=none; const answer:int=match x {case none {yield 1;} case ?true {yield 0;}};",
+        "const x:int?=1; const answer:bool=x.is_present(1);",
+    ] {
+        assert!(value(src).is_err(), "{src}");
+    }
+
+    assert_eq!(value("const x:int?=none; const answer:bool=x.is_absent();"), Ok("true".into()));
+
+    assert_eq!(
+        value("const x:vector<real, ?>?=none; const answer:bool=x.is_absent();"),
+        Ok("true".into())
+    );
+
+    assert_eq!(
+        value(
+            "func get<T>(pos x:T?,pos fallback:T)->T=match x {case ?v {yield v;} case none {yield fallback;}}; const x:int?=3; const answer:int=get(x,5);"
+        ),
+        Ok("3".into())
+    );
+}

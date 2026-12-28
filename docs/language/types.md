@@ -25,6 +25,24 @@ equality and inequality are defined. Arithmetic, ordering, numeric
 conversions and external codes implied by declaration order are invalid.
 Internal codes have no source meaning.
 
+### Nullable values
+
+`T?` has the states absent and present with payload T. Initialise a
+present value using ordinary assignment to T. The literal `none` needs
+a nullable contextual type. Nested nullable states are invalid, including
+through aliases. In `vector<real, ?>?` the inner question mark indicates
+dynamic extent and the outer one indicates absence. In a callable
+signature a suffix on the result belongs to the result type. Use a
+named callable alias to make the callable itself nullable.
+
+`v.is_present()` and `v.is_absent()` inspect the state. Postfix `v?`
+evaluates v once. A present payload continues as T. Absence immediately
+yields `none` from the nearest enclosing block expression whose nullable
+result is established at that point. When there is no such block it
+returns `none` from a nullable function and checks its postconditions.
+Reject propagation without a boundary. No operation on T implicitly
+extracts a payload. A quantity invariant applies only to present values.
+
 A distinct type wraps any well-formed value type. No implicit construction,
 unwrapping, inheritance, forwarded operators or field flattening occurs.
 Equality and inequality of two values of the same distinct type delegate

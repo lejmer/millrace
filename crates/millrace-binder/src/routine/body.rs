@@ -11,6 +11,7 @@ impl<'a> Builder<'_, 'a> {
 
     fn obligations_at(&mut self, n: Node<'a>, post: bool, mut guard_index: usize) -> Checked<()> {
         let allow_return = std::mem::take(&mut self.allow_return);
+        let yielding = std::mem::take(&mut self.yielding);
 
         for c in n.parts().filter(|x| matches!(x.kind(), K::Guard | K::Contract)) {
             let guard = if c.kind() == K::Guard {
@@ -64,6 +65,7 @@ impl<'a> Builder<'_, 'a> {
         }
 
         self.allow_return = allow_return;
+        self.yielding = yielding;
 
         Ok(())
     }
@@ -99,6 +101,11 @@ impl<'a> Builder<'_, 'a> {
     pub(super) fn finish(&mut self, n: Node<'a>) -> Checked<()> {
         let result = self.f.result.clone();
         let slot = self.expect(n, &result)?;
+
+        self.return_slot(n, slot)
+    }
+
+    pub(super) fn return_slot(&mut self, n: Node<'a>, slot: Slot) -> Checked<()> {
         let source = self.inst.source;
 
         if let Some(t) = source.child(K::Type) {
@@ -128,9 +135,7 @@ impl<'a> Builder<'_, 'a> {
     pub(super) fn block_value(&mut self, n: Node<'a>, want: Option<&T>) -> Checked<Slot> {
         let start = self.f.body.len();
 
-        let outer = self
-            .yielding
-            .replace(super::YieldTarget { expected: want.cloned(), result: None });
+        self.yielding.push(super::YieldTarget { expected: want.cloned(), result: None });
 
         let exits = self.block(n.child(K::Block).ok_or_else(|| issue(n, E::Missing))?)?;
 
@@ -138,11 +143,11 @@ impl<'a> Builder<'_, 'a> {
             return Err(issue(n, E::Missing));
         }
 
-        self.end_block(n, start, outer)
+        self.end_block(n, start)
     }
 
-    pub(super) fn end_block(&mut self, n: Node<'a>, start: usize, outer: Option<super::YieldTarget>) -> Checked<Slot> {
-        let target = std::mem::replace(&mut self.yielding, outer).unwrap();
+    pub(super) fn end_block(&mut self, n: Node<'a>, start: usize) -> Checked<Slot> {
+        let target = self.yielding.pop().unwrap();
 
         let result = target
             .result
@@ -157,7 +162,7 @@ impl<'a> Builder<'_, 'a> {
     }
 
     fn yield_value(&mut self, stmt: Node<'a>) -> Checked<()> {
-        let target = self.yielding.as_ref().ok_or_else(|| issue(stmt, E::Unexpected))?;
+        let target = self.yielding.last().ok_or_else(|| issue(stmt, E::Unexpected))?;
         let dest = target.result;
         let expected = target.expected.clone();
         let e = expr(stmt)?;
@@ -172,10 +177,10 @@ impl<'a> Builder<'_, 'a> {
             let ty = self.ty(value).clone();
             let result = self.slot(ty.clone());
 
-            self.yielding = Some(super::YieldTarget { expected: Some(ty), result: Some(result) });
+            *self.yielding.last_mut().unwrap() = super::YieldTarget { expected: Some(ty), result: Some(result) };
         }
 
-        self.push(stmt, Action::Yield(value));
+        self.push(stmt, Action::Yield(value, 0));
 
         Ok(())
     }

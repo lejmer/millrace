@@ -7,6 +7,7 @@ use std::sync::Arc;
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 pub enum Data {
     Bool(bool),
+    Absent,
     Variant(Arc<millrace_symbols::Variant>),
     Num(Number),
     List(Arc<[Data]>),
@@ -117,6 +118,9 @@ pub enum Operation {
     Field(Slot, usize),
     /// A zero in the nominal coordinate system of the destination.
     Origin,
+    Wrap(Slot),
+    Present(Slot),
+    Payload(Slot),
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
@@ -129,7 +133,7 @@ pub enum Action {
         result: Slot,
         body: Vec<Statement>,
     },
-    Yield(Slot),
+    Yield(Slot, usize),
     If {
         test: Slot,
         yes: Vec<Statement>,
@@ -171,6 +175,7 @@ pub struct Routines {
 impl std::fmt::Display for Data {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::Absent => f.write_str("none"),
             Self::Bool(b) => b.fmt(f),
             Self::Variant(v) => write!(f, "{}.{}", v.owner, v.label),
             Self::Num(n) => n.fmt(f),

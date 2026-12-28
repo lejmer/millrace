@@ -140,6 +140,7 @@ impl Tables {
 
                 return self.output.data.push(1, &row);
             }
+            Data::Absent => row[4] = Text("none"),
             Data::Bool(v) => {
                 row[4] = Text("bool");
                 row[11] = Bool(*v);

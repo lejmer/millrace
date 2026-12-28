@@ -43,6 +43,7 @@ pub(crate) fn requires_routines(index: &Index, id: &Symbol, n: Node<'_>) -> bool
         K::Postfix if e.parts().next().is_some_and(|p| p.token_kind() == Some(super::Token::Origin)) => true,
         // Per-demand checks must execute inside the selected branch.
         K::Definition => e.parts().any(|c| matches!(c.kind(), K::Contract | K::Guard)),
+        K::Type if e.parts().any(|t| t.token_kind() == Some(super::Token::Question)) => true,
         K::Type => e.child(K::Path).is_some_and(|p| {
             matches!(crate::index::path(p).as_str(), "vector" | "matrix" | "real" | "complex")
                 || index
@@ -57,7 +58,7 @@ pub(crate) fn requires_routines(index: &Index, id: &Symbol, n: Node<'_>) -> bool
                         _ => false,
                     })
         }),
-        K::BlockExpression | K::Match => true,
+        K::BlockExpression | K::Match | K::Propagate => true,
         K::Postfix if e.child(K::Initializer).is_some() => true,
         K::Postfix if e.child(K::Arguments).is_some() => {
             let Some(first) = e.parts().next() else {
@@ -573,7 +574,7 @@ impl<'w, 'a> Builder<'w, 'a> {
             invariants: vec![],
             annotations: Map::new(),
             guard_base: None,
-            yielding: None,
+            yielding: Vec::new(),
             snapshot_reads: false,
             allow_return: false,
         }

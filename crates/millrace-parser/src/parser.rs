@@ -285,6 +285,7 @@ impl<'a> Parser<'a> {
                     | LeftBracket
                     | Dot
                     | Transpose
+                    | Question
                     | Comma
                     | Semicolon
                     | RightParen

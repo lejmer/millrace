@@ -54,6 +54,8 @@ pub(crate) fn item(v: &V, i: usize) -> Result<V> {
 
 fn equal(a: &V, b: &V) -> Result<bool> {
     Ok(match (a, b) {
+        (V::Absent, V::Absent) => true,
+        (V::Absent, _) | (_, V::Absent) => false,
         (V::Bool(a), V::Bool(b)) => a == b,
         (V::Variant(a), V::Variant(b)) => a.code == b.code,
         (V::Num(a), V::Num(b)) => a == b,

@@ -159,6 +159,7 @@ pub enum Type {
     Point(Arc<AffinePoint>),
     Axis(Axis),
     Enum(Arc<Enumeration>),
+    Nullable(Arc<Type>),
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -256,6 +257,7 @@ impl Type {
         match self {
             Self::Unit(b) => b.identity.to_string(),
             Self::Nominal(s, _) => s.to_string(),
+            Self::Nullable(inner) => format!("{}?", inner.label()),
             Self::Enum(e) => e.identity.to_string(),
             Self::Number(d, u) if u.0.is_empty() => format!("{d:?}"),
             _ => format!("{self:?}"),

@@ -12,7 +12,7 @@ pub fn lower_procedures(checked: Checked<'_>) -> ProcedurePlan {
         .map(|f| {
             let mut steps = Vec::new();
 
-            lower(&f.body, &mut steps, 0, None, &mut Vec::new());
+            lower(&f.body, &mut steps, 0, &mut Vec::new());
 
             Procedure {
                 name: f.name.clone(),
@@ -36,47 +36,51 @@ pub fn lower_procedures(checked: Checked<'_>) -> ProcedurePlan {
 struct Target {
     slot: usize,
     depth: usize,
+    pending: usize,
 }
 
-fn lower(
-    body: &[Statement],
-    code: &mut Vec<(SourceSpan, Step)>,
-    depth: usize,
-    target: Option<Target>,
-    patches: &mut Vec<(usize, usize)>,
-) {
+fn lower(body: &[Statement], code: &mut Vec<(SourceSpan, Step)>, depth: usize, targets: &mut Vec<Target>) {
     for s in body {
         let at = s.site;
 
         let op = match &s.action {
             Action::Set(dst, expr) => Step::Set(*dst, expr.clone()),
             Action::Block { result, body } => {
-                let base = patches.len();
+                // Thread pending forward branches through their own
+                // instruction slots. Only lexical depth consumes scratch.
+                targets.push(Target { slot: *result, depth, pending: usize::MAX });
+                lower(body, code, depth, targets);
 
-                lower(body, code, depth, Some(Target { slot: *result, depth }), patches);
+                let mut pc = targets.pop().unwrap().pending;
 
-                if patches.len() > base && patches.last() == Some(&(code.len() - 1, 0)) {
-                    patches.pop();
-                    code.pop();
-                }
-
-                for (pc, unwind) in patches.drain(base..) {
-                    code[pc].1 = if unwind == 0 {
-                        Step::Jump(code.len())
-                    } else {
-                        Step::Leave(code.len(), unwind)
+                while pc != usize::MAX {
+                    let Step::Leave(previous, unwind) = code[pc].1 else {
+                        unreachable!()
                     };
+
+                    if pc + 1 == code.len() && unwind == 0 {
+                        code.pop();
+                    } else {
+                        code[pc].1 = if unwind == 0 {
+                            Step::Jump(code.len())
+                        } else {
+                            Step::Leave(code.len(), unwind)
+                        };
+                    }
+
+                    pc = previous;
                 }
 
                 continue;
             }
-            Action::Yield(value) => {
-                let exit = target.expect("checked block boundary");
+            Action::Yield(value, distance) => {
+                let exit = targets.iter_mut().rev().nth(*distance).expect("checked block boundary");
 
                 code.push((at, Step::Set(exit.slot, Operation::Copy(*value))));
-                patches.push((code.len(), depth - exit.depth));
 
-                Step::Jump(0)
+                let link = std::mem::replace(&mut exit.pending, code.len());
+
+                Step::Leave(link, depth - exit.depth)
             }
             Action::Return(slot) => Step::Return(*slot),
             Action::Assert(slot, proof) => Step::Assert(*slot, *proof),
@@ -84,13 +88,13 @@ fn lower(
                 let i = code.len();
 
                 code.push((at, Step::Unless(*test, 0)));
-                lower(yes, code, depth, target, patches);
+                lower(yes, code, depth, targets);
 
                 let j = code.len();
 
                 code.push((at, Step::Jump(0)));
                 code[i].1 = Step::Unless(*test, j + 1);
-                lower(no, code, depth, target, patches);
+                lower(no, code, depth, targets);
                 code[j].1 = Step::Jump(code.len());
                 continue;
             }
@@ -98,7 +102,7 @@ fn lower(
                 let i = code.len();
 
                 code.push((at, Step::Jump(0)));
-                lower(body, code, depth + 1, target, patches);
+                lower(body, code, depth + 1, targets);
                 code.push((at, Step::Advance(i)));
 
                 code[i].1 = Step::Iterate {
