@@ -1,6 +1,6 @@
 //! Fit deterministic pricing laws to a single, synchronized option chain.
 //! Decode and authorize once. Only numerical columns enter each refit.
-use crate::estimation::{Error, Sample};
+use crate::estimation::{Error, Projection, Sample};
 use millrace_base::Cancellation;
 use millrace_core::ColumnId;
 use millrace_data::{Access, Fact, Observation, Snapshot, Time};
@@ -139,10 +139,31 @@ impl Surface {
         access: &dyn Access,
         sample: Sample,
         columns: Columns,
+        terms: (Market, Option<Arc<Curve>>),
+        limit: usize,
+        stop: &dyn Cancellation,
+    ) -> Result<Self, Error> {
+        Self::project(
+            &mut Projection::physical(snapshot, access, columns.strike),
+            sample,
+            columns,
+            terms,
+            limit,
+            stop,
+        )
+    }
+
+    pub fn project(
+        input: &mut Projection<'_>,
+        sample: Sample,
+        columns: Columns,
         (market, curve): (Market, Option<Arc<Curve>>),
         limit: usize,
         stop: &dyn Cancellation,
     ) -> Result<Self, Error> {
+        let snapshot = input.snapshot;
+        let access = input.access;
+
         if let Some(strip) = &curve {
             let at = strip.sample();
 
@@ -193,6 +214,8 @@ impl Surface {
             if quotes.len() >= limit {
                 return Err(Error::Limit);
             }
+
+            input.validate(row)?;
 
             let fact = row.fact();
             let bad = || Error::Invalid(fact.key);

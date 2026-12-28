@@ -98,6 +98,7 @@ impl<'a> Binding<'a> {
 mod reader;
 
 pub use reader::Reader;
+pub(crate) use reader::decode;
 
 pub fn evaluate(
     query: &millrace_model_ir::data::Lookup,

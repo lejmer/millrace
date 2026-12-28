@@ -251,21 +251,8 @@ pub fn bind_routines(index: &Index, roots: &[Symbol]) -> Checked<Routines> {
     finish_world(world, ir)
 }
 
-/// Build a zero-input entry for a closed subexpression of a model.
-/// Dependencies use the same specialisation table and VM as named functions.
-pub fn closed<'a>(index: &'a Index, module: &str, n: Node<'a>, want: Option<&T>) -> Checked<Routines> {
-    expression_with_view(index, module, n, want, None)
-}
-
-pub(crate) fn expression_with_view<'a>(
-    index: &'a Index,
-    module: &str,
-    n: Node<'a>,
-    want: Option<&T>,
-    parameter: Option<(&str, T)>,
-) -> Checked<Routines> {
+fn expression_builder<'w, 'a>(world: &'w mut World<'a>, module: &str, n: Node<'a>) -> Builder<'w, 'a> {
     let symbol = Symbol::local(module, "<expression>");
-    let mut world = World::new(index, 1);
 
     let inst = Instance {
         source: n,
@@ -283,8 +270,8 @@ pub(crate) fn expression_with_view<'a>(
         body: vec![],
     };
 
-    let mut b = Builder {
-        world: &mut world,
+    Builder {
+        world,
         members: None,
         guard_base: None,
         yielding: Vec::new(),
@@ -299,8 +286,53 @@ pub(crate) fn expression_with_view<'a>(
         guards: Vec::new(),
         invariants: Vec::new(),
         annotations: Map::new(),
-    };
+    }
+}
 
+/// Check the same field and quantity contracts as record construction.
+/// Preserve the VM boundary. External records cannot be trusted, so pass
+/// the checked scalar inputs separately, in declared payload order.
+pub(crate) fn row_validator<'a>(index: &'a Index, module: &str, row: &T, at: Node<'a>) -> Checked<Option<Routines>> {
+    let mut world = World::new(index, 1);
+    let mut b = expression_builder(&mut world, module, at);
+
+    let (inst, fields) = b.fields(row, at)?;
+
+    let slots: Vec<_> = fields.iter().map(|(_, ty, _)| b.slot(ty.clone())).collect();
+
+    b.f.callable = true;
+    b.check_fields(inst, &fields, &slots)?;
+
+    if b.f.body.is_empty() {
+        return Ok(None);
+    }
+
+    b.f.parameters = fields.into();
+
+    let pass = b.emit(at, T::Bool, Op::Literal(V::Bool(true)));
+
+    b.push(at, Action::Return(pass));
+
+    let ir = Routines { entries: vec![b.f], ..Default::default() };
+
+    finish_world(world, ir).map(Some)
+}
+
+/// Build a zero-input entry for a closed subexpression of a model.
+/// Dependencies use the same specialisation table and VM as named functions.
+pub fn closed<'a>(index: &'a Index, module: &str, n: Node<'a>, want: Option<&T>) -> Checked<Routines> {
+    expression_with_view(index, module, n, want, None)
+}
+
+pub(crate) fn expression_with_view<'a>(
+    index: &'a Index,
+    module: &str,
+    n: Node<'a>,
+    want: Option<&T>,
+    parameter: Option<(&str, T)>,
+) -> Checked<Routines> {
+    let mut world = World::new(index, 1);
+    let mut b = expression_builder(&mut world, module, n);
     let has_view = parameter.is_some();
 
     let slot = if let Some((name, ty)) = parameter {
