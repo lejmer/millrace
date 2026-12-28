@@ -227,7 +227,7 @@ pub(crate) fn apply(
             }),
             _ => return Err(Fault::Domain),
         }),
-        B::Sqrt | B::Exp | B::Ln | B::Cos => {
+        B::Sqrt | B::Exp | B::Ln | B::Cos | B::Erfc => {
             let N::Real(x) = number(a)? else {
                 return Err(Fault::Domain);
             };
@@ -236,6 +236,7 @@ pub(crate) fn apply(
                 B::Exp => x.exp(),
                 B::Ln => x.ln(),
                 B::Cos => x.cos(),
+                B::Erfc => millrace_numerics::erfc(x),
                 _ => x.sqrt(),
             };
 

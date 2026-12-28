@@ -110,6 +110,7 @@ pub enum Builtin {
     Rank,
     Inverse,
     MatrixPower,
+    Erfc,
 }
 
 impl Builtin {
@@ -146,6 +147,7 @@ impl Builtin {
                 | Exp
                 | Ln
                 | Cos
+                | Self::Erfc
                 | Length
                 | Rows
                 | Cols

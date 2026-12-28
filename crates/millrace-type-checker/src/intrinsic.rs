@@ -307,7 +307,7 @@ pub fn result_type(op: B, args: &[&T], constant: Option<i64>) -> Option<T> {
         {
             a.clone()
         }
-        B::Floor | B::ToReal | B::Widen | B::Sqrt | B::Exp | B::Ln | B::Cos => {
+        B::Floor | B::ToReal | B::Widen | B::Sqrt | B::Exp | B::Ln | B::Cos | B::Erfc => {
             let T::Number(d, u) = a else {
                 return None;
             };
@@ -316,7 +316,7 @@ pub fn result_type(op: B, args: &[&T], constant: Option<i64>) -> Option<T> {
                 B::Floor if matches!(d, D::Int | D::Rational | D::Real) => T::Number(D::Int, u.clone()),
                 B::ToReal if matches!(d, D::Int | D::Rational) => T::Number(D::Real, u.clone()),
                 B::Widen if *d == D::Int => T::Number(D::Rational, u.clone()),
-                B::Exp | B::Ln | B::Cos if *d == D::Real && u.0.is_empty() => a.clone(),
+                B::Exp | B::Ln | B::Cos | B::Erfc if *d == D::Real && u.0.is_empty() => a.clone(),
                 B::Sqrt if *d == D::Real => T::Number(D::Real, u.raised(UnitPower::HALF)?),
                 _ => return None,
             }

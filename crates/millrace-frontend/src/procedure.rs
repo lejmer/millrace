@@ -151,6 +151,40 @@ impl Workspace {
         run(&ir, origin)
     }
 
+    /// Select an open function for repeated typed calls. Keep it separate
+    /// from closed roots, which the VM can evaluate with no arguments.
+    pub fn selected_function(
+        &self,
+        module: &str,
+        name: &str,
+        site: SourceSpan,
+        stop: &dyn Cancellation,
+    ) -> Result<(ProcedurePlan, usize), Issue> {
+        let index = self.index(stop).map_err(|_| Issue::new(site, E::ResourceLimit))?;
+
+        let id = index
+            .resolve(module, name)
+            .ok_or_else(|| Issue::source(site, E::Unknown, name))?;
+
+        let node = index.node(&id).ok_or_else(|| Issue::source(site, E::Unknown, name))?;
+
+        if node.kind() != K::Function {
+            return Err(Issue::source(node.significant_span(), E::InvalidCall, name));
+        }
+
+        let ir = bind_routines(&index, std::slice::from_ref(&id))?;
+        let plan = compile(&ir, node.significant_span())?;
+        let qualified = id.qualified();
+
+        let entry = plan
+            .routines
+            .iter()
+            .position(|f| f.name.as_ref() == qualified)
+            .ok_or_else(|| Issue::new(site, E::InvalidCall))?;
+
+        Ok((plan, entry))
+    }
+
     /// Resolve just the requested closed root and reachable callees.
     /// Returned callable IDs are local to this plan.
     pub fn selected_procedure(

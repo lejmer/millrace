@@ -1,0 +1,106 @@
+//! Scalar specialisation of checked procedures. Operand indices refer
+//! to the inputs followed by single-assignment destinations in order.
+use millrace_source::SourceSpan;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Problem {
+    Unsupported(Option<SourceSpan>),
+    Limit,
+    Shape,
+    Domain(SourceSpan),
+    Contract(SourceSpan),
+    Nondifferentiable(SourceSpan),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Op {
+    Constant(f64),
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Neg,
+    Exp,
+    Ln,
+    Cos,
+    Sqrt,
+    Erfc,
+    Min,
+    Max,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+    Eq,
+    Ne,
+    Assert,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Node {
+    pub op: Op,
+    pub a: usize,
+    pub b: usize,
+    pub site: SourceSpan,
+}
+
+#[derive(Debug)]
+pub struct Kernel {
+    inputs: usize,
+    nodes: Box<[Node]>,
+    masks: Box<[u64]>,
+    output: usize,
+}
+
+impl Kernel {
+    pub fn checked(inputs: usize, nodes: Vec<Node>, output: usize) -> Result<Self, Problem> {
+        if inputs > 64 || nodes.len() > 65536 || output >= inputs + nodes.len() {
+            return Err(Problem::Shape);
+        }
+
+        let mut masks = Vec::with_capacity(inputs + nodes.len());
+
+        masks.extend((0..inputs).map(|i| 1u64 << i));
+
+        for node in &nodes {
+            let mask = if let Op::Constant(x) = node.op {
+                if !x.is_finite() || node.a != 0 || node.b != 0 {
+                    return Err(Problem::Shape);
+                }
+
+                0
+            } else {
+                if node.a >= masks.len() || node.b >= masks.len() {
+                    return Err(Problem::Shape);
+                }
+
+                masks[node.a] | masks[node.b]
+            };
+
+            masks.push(mask);
+        }
+
+        Ok(Self {
+            inputs,
+            nodes: nodes.into(),
+            masks: masks.into(),
+            output,
+        })
+    }
+
+    pub fn nodes(&self) -> &[Node] {
+        &self.nodes
+    }
+
+    pub fn inputs(&self) -> usize {
+        self.inputs
+    }
+
+    pub fn output(&self) -> usize {
+        self.output
+    }
+
+    pub fn dependencies(&self) -> &[u64] {
+        &self.masks
+    }
+}

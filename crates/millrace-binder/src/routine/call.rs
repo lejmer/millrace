@@ -613,6 +613,7 @@ impl<'a> Builder<'_, 'a> {
             "imag_part" => (B::ImagPart, "z", ""),
             "sqrt" => (B::Sqrt, "x", ""),
             "ln" => (B::Ln, "x", ""),
+            "erfc" => (B::Erfc, "x", ""),
             "cos" => (B::Cos, "x", ""),
             "exp" => (B::Exp, "x", ""),
             "rows" => (B::Rows, "A", ""),
@@ -659,7 +660,7 @@ impl<'a> Builder<'_, 'a> {
 
                 Some(T::Number(domain, units.unwrap_or_default()))
             }
-            B::Sqrt | B::Exp | B::Ln | B::Cos => Some(T::number(D::Real)),
+            B::Sqrt | B::Exp | B::Ln | B::Cos | B::Erfc => Some(T::number(D::Real)),
             B::Max | B::Min => ordered.iter().find_map(|(_, e)| self.static_type(*e)).or_else(|| want.cloned()),
             _ => None,
         };
