@@ -1328,3 +1328,53 @@ fn one_box_reversals_keep_source_event_time_and_the_prefix_availability() {
 
     assert!(matches!(empty.evaluate("empirical.renko", "fifth").unwrap(), Data::Absent));
 }
+
+#[test]
+fn explicit_grids_keep_affine_identity_and_round_from_the_anchor() {
+    let source = r#"
+        using std.time;
+        const open: Instant = origin<Instant> - 4 seconds;
+        const t: Instant = open + 5 seconds;
+        const answer: Duration = round(t, 2 seconds, open) - open;
+    "#;
+
+    assert_eq!(value(source), Ok("4".into()));
+
+    assert_eq!(
+        value(&source.replace("round(t, 2 seconds, open)", "ceil(anchor=open, step=2 seconds, x=t)")),
+        Ok("6".into())
+    );
+
+    assert_eq!(
+        value(&source.replace("round(t, 2 seconds, open)", "floor(open, 3 seconds)")),
+        Ok("-2".into())
+    );
+
+    assert_eq!(value("const answer:int=round(-5, 2);"), Ok("-4".into()));
+    assert_eq!(value("const answer:int=round(-7, 2);"), Ok("-8".into()));
+    assert_eq!(value("const answer:int=ceil(-3.21, 1);"), Ok("-3".into()));
+
+    for bad in [
+        "round(t, to_real(2), open)",
+        "ceil(t, 0 seconds)",
+        "floor(t, -1 second)",
+        "round(t, 2 seconds, 1 second)",
+        "ceil(t)",
+        "round(t, open)",
+    ] {
+        assert!(value(&source.replace("round(t, 2 seconds, open)", bad)).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn explicit_quantisation_crosses_numeric_domains_only_through_the_declared_step() {
+    let source = r#"
+        using std.time;
+        const wait_time: real[Second] = 0.00000000025;
+        const answer: Duration = ceil(wait_time, 1 nanosecond);
+    "#;
+
+    assert_eq!(value(source), Ok("1/1000000000".into()));
+    assert_eq!(value(&source.replace("ceil(", "round(")), Ok("0".into()));
+    assert!(value(&source.replace("1 nanosecond", "to_real(1)")).is_err());
+}

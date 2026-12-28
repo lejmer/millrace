@@ -114,7 +114,7 @@ a compatible positive step for grid operations. For affine points the
 default anchor is the point origin. Allow an explicit compatible anchor.
 
 ```millrace
-let delay = ceil(waiting_time, 1 nanosecond);
+let rounded_delay = ceil(waiting_time, 1 nanosecond);
 let price = round(theoretical_price, tick_size);
 let next_bar = ceil(timestamp, 5 minutes, market_open);
 ```

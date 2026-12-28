@@ -1,7 +1,10 @@
 //! Bounded exact primitives shared by execution backends.
 pub use millrace_rational::{ArithmeticError, Rational};
 
+mod grid;
 mod number;
+
+pub use grid::Rounding;
 
 pub use number::{Fault, Number};
 

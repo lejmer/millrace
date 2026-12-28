@@ -153,6 +153,9 @@ pub(crate) fn apply(
             V::Bool(!a)
         }
         B::Floor => V::Num(number(a)?.floor()?),
+        B::Grid(mode) => {
+            V::Num(mode.project(number(a)?, number(b()?)?, args.get(2).copied().map(number).transpose()?)?)
+        }
         B::ToReal => V::Num(number(a)?.to_real()?),
         B::Widen => V::Num(N::Ratio(int(a)?.into())),
         B::Cartesian => V::Num(match (number(a)?, number(b()?)?) {
