@@ -488,3 +488,27 @@ fn enumeration_visits_only_live_coordinates() {
         assert_eq!(mass, Rational::new(1, 16).unwrap());
     });
 }
+
+#[test]
+fn infer_finite_space_from_a_nested_constructor_call() {
+    let source = r#"module exact;
+
+using std.finite;
+
+func average() -> rational = mean(coin(probability = 0.25));
+
+func success() -> real? = log_pmf(outcomes = coin(probability = 0.25), value = 1);
+
+func outside() -> real? = log_pmf(outcomes = coin(probability = 0.25), value = 2);
+"#;
+
+    let w = workspace(source);
+
+    assert_eq!(
+        w.evaluate("exact", "average").unwrap(),
+        Data::Num(Number::Ratio(Rational::new(1, 4).unwrap()))
+    );
+
+    assert_eq!(w.evaluate("exact", "outside").unwrap(), Data::Absent);
+    assert_eq!(w.evaluate("exact", "success").unwrap().to_string(), 0.25_f64.ln().to_string());
+}

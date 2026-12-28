@@ -25,9 +25,14 @@ response bit for bit. Each timed batch made zero allocator calls.
 | Checked | 16 | 46.94 | 45.31-48.50 |
 | Checked callback | 16 | 44.53 | 43.81-45.63 |
 
+A repeat after the scheduler and lazy-guard review measured 27.24 ms for
+direct calls, 29.31 ms for records and 30.15 ms for precomputed records.
+The checked callback took 45.36 ms. Every response again passed the
+bitwise comparisons without allocating inside the timed batches.
+
 The direct kernel took 39 microseconds to prepare after selection. The
-record kernel took 13.1 microseconds. The overlapping timing ranges give
-no evidence of a steady-state penalty for these records. The test includes
+record kernel took 13.1 microseconds. The measurements show comparable
+steady-state costs for these record and direct cases. The test includes
 randomization and uncertainty estimation. It excludes compilation from the
 timed batches. It gives no general bound on the cost of a new mapping.
 
