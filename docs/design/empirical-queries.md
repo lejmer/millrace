@@ -252,16 +252,16 @@ func latest_bid<C: Currency, A: Instrument>(
     = quotes.last()?.bid;
 ```
 
-Here the bid field is required. The lookup can be absent. Use uniform
-function call syntax for composition. The following spellings denote
-the same calls in the same order.
+Here the bid field is required. The lookup can be absent. Compose queries
+with dot calls. The [method design](empirical-language.md#type-names-and-methods)
+supersedes the earlier assumption that an imported free function would
+automatically supply a method. The library surface for views remains open.
 
 ```millrace
 let average = recent.filter(valid_quote).map(midpoint).mean();
-let equivalent = mean(map(filter(recent, valid_quote), midpoint));
 ```
 
-Keep ordinary calls available. No pipeline operator is needed. Evaluate
+Keep ordinary functions available. No pipeline operator is needed. Evaluate
 the receiver once and preserve the ordinary argument order, contracts,
 information restrictions, failure behaviour and logical work charges.
 Dot syntax by itself grants no access to the underlying data.
@@ -280,42 +280,110 @@ let valid_quote = lambda (pos quote: Quote<SEK, North>) -> bool
 };
 ```
 
-For example, reject a reference to an enclosing function's `max_spread`
-inside this lambda. Tests must also reject reading a hidden clock or model
-input. Bray gives an omitted result the meaning of its `unit` value type.
+An enclosing function can pass its local `max_spread` into a lambda.
+Passing a value is distinct from capturing a binding.
+
+```millrace
+let acceptable = lambda (
+    pos quote: Quote<SEK, North>,
+    pos limit: Price<SEK, North>,
+) -> bool
+{
+    return quote.bid <= quote.ask && quote.ask - quote.bid <= limit;
+};
+
+let accepted = acceptable(current_quote, max_spread);
+```
+
+Reject referencing the enclosing `max_spread` directly from the body,
+including an implicit capture of an enclosing method's `self`. A higher
+order operation calling the lambda must also supply both arguments.
+The spelling for forwarding context through operations such as `filter`
+remains open. Tests must also reject reading a hidden clock or model input.
+Bray gives an omitted result the meaning of its `unit` value type.
 Keep result types explicit in examples. Millrace already uses `unit` for
 dimensional units and has no agreed equivalent result rule.
 
+## Functional iteration
+
+Use the standard library's `Iterator<S, T>`, `Step<S, T>` and `unfold`.
+The compiler recognises the canonical iterator declaration as a traversal
+source alongside the [existing F2 sources](../language/functions.md#f2-procedural-bodies).
+Users define the state and a pure stepping function. No inheritance,
+implicit method-name protocol or iteration traits are needed.
+
+```millrace
+type Step<S, T>
+{
+    state: S;
+    item: T;
+}
+
+type Iterator<S, T>
+{
+    initial: S;
+    next: func(pos state: S) -> Step<S, T>?;
+}
+
+func refine(pos state: Duration) -> Step<Duration, Duration>?
+{
+    if state < 1 second / 32
+    {
+        return none;
+    }
+
+    return Step
+    {
+        state = state / 2,
+        item = state,
+    };
+}
+
+let intervals = unfold(1 second, refine);
+```
+
+Each traversal starts from the same immutable initial value with its own
+cursor. Demand one step at a time. The example yields six intervals from
+1 second to 1/32 second inclusive. Only the outer `none` ends iteration.
+A present `Step<S, T?>` can carry an absent item. A custom type supplies
+an explicit adapter. Check independent traversals, nullable elements,
+early termination, exhaustion, and a nonterminating source that exhausts
+the work budget. An exhausted budget is a failure.
+
+An ordered view permits traversal over eligible rows in its established
+order. Conversion to a traversal cannot widen visibility. A bare iterator
+does not establish temporal roles, identity, authorisation or provenance.
+Keep indexed and columnar view plans available until physical planning.
+
+**Shared execution IR.** Reuse the state-transition machinery for
+`unfold` and [observational `scan`](empirical-time.md#observation-and-evolution-clocks).
+The former steps from explicit state until exhaustion. The latter consumes
+visible inputs and can emit zero, one or several results per input. An
+empty emission does not terminate a scan. Preserve demand, validation,
+ordering, dependency tracking, work charges and checkpoint state. Keep
+mutable cursors out of immutable plans. Compare specialisation and fusion
+against a direct loop for allocation and CPU cost.
+
 ## Open design questions
 
-1. **Iteration and collections.** Millrace already traverses sequences,
-   homogeneous vectors and integer ranges under [F2](../language/functions.md#f2-procedural-bodies).
-   Decide how ordered views and user-defined sources participate without
-   [Bray's iteration traits](https://github.com/lejmer/bray/blob/develop/docs/language/expressions/iteration-source-resolution.md).
-   Specify order, bounded work, termination, repeatability and storage.
-   Consider the role of maps, sets and groups separately.
-2. **Derived views.** A projection such as `quotes.map(midpoint)` has
+1. **Methods.** Settle [declaration and lookup](empirical-language.md#type-names-and-methods)
+   for library operations on built-in type forms. Specify lambda result
+   annotations and how callbacks receive extra arguments explicitly.
+2. **Map and set keys.** Decide whether `Map<K, V>`, `Set<K>` and
+   grouping need a new generic bound or can check key eligibility at
+   specialisation. Separate equality and hashing from ordering. Test
+   nominal records, scoped identities, signed zero, absent keys,
+   callable fields and deterministic traversal across restarts.
+3. **Derived views.** A projection such as `quotes.map(midpoint)` has
    no named price schema. Compare `view D` with `D: dataset<T>` and
    `view dataset<T>`. Preserve information restrictions. Specify which
    keys, ordering and temporal roles survive a projection or join.
-3. **Calls.** Resolve field and module name collisions, positional
-   receiver eligibility, lambda result annotations and explicit context
-   parameters for callbacks without captures.
 4. **Information contexts.** Specify how the author requests a causal
    view, retrospective cutoff or evaluation access and how the checker
    reports a forbidden dependency path. Include rules for same-tick
    ordering, window endpoints, revised keys and recursive transformations.
 
-**Proposal to test.** A library adapter such as `unfold(initial, next)`
-could turn explicit state and a pure step function into a lazy source.
-Each step returns `Step<S, T>?` containing an item and successor state.
-Only the outer `none` ends iteration, so a present step can carry an
-absent item. Test early exit, exhaustion, a nonterminating step sequence,
-two independent traversals and a nullable element. Compare against a
-direct loop for allocations and work. A custom type would need an explicit
-adapter instead of gaining iteration through method-name lookup.
-
-For derived schemas, test whether the same function can accept both
+**Proposal to test.** For derived schemas, test whether the same function can accept both
 a named feed and a projection. This candidate requires an additional
 generic parameter kind and inference for anonymous schemas.
 
