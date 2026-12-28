@@ -58,7 +58,7 @@ pub(crate) fn requires_routines(index: &Index, id: &Symbol, n: Node<'_>) -> bool
                         _ => false,
                     })
         }),
-        K::BlockExpression | K::Match | K::Propagate => true,
+        K::BlockExpression | K::Lambda | K::Match | K::Propagate => true,
         K::Postfix if e.child(K::Initializer).is_some() => true,
         K::Postfix if e.child(K::Arguments).is_some() => {
             let Some(first) = e.parts().next() else {

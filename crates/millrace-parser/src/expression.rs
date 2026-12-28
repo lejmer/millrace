@@ -103,6 +103,16 @@ impl Parser<'_> {
         let mut path = named;
 
         match self.token() {
+            TokenKind::Lambda => {
+                self.start(K::Lambda);
+                self.bump();
+                self.params(false);
+                self.expect(TokenKind::Arrow);
+                self.ty();
+                self.contracts(false);
+                self.block();
+                self.end();
+            }
             TokenKind::Match => self.match_value(),
             TokenKind::LeftBrace => {
                 self.start(K::BlockExpression);

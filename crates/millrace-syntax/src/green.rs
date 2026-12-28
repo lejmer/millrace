@@ -37,6 +37,7 @@ pub enum Kind {
     Point,
     Enum,
     Variant,
+    Lambda,
     Match,
     Case,
     Pattern,

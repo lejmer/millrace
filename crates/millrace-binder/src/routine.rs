@@ -107,6 +107,18 @@ impl<'a> World<'a> {
             self.types.parameters(m, n, &mut actuals)?
         };
 
+        self.intern_instance(n, symbol, actuals, env, at)
+    }
+
+    fn intern_instance(
+        &mut self,
+        n: Node<'a>,
+        symbol: Symbol,
+        actuals: Vec<T>,
+        env: Parameters,
+        at: Node<'a>,
+    ) -> Checked<usize> {
+        let m = &symbol.module;
         let key = (symbol.clone(), actuals);
 
         // Polymorphic recursion can expand a single source call into
@@ -351,7 +363,7 @@ fn finish_world(mut world: World<'_>, mut ir: Routines) -> Checked<Routines> {
         }
 
         b.obligations(n, false)?;
-        b.allow_return = matches!(n.kind(), K::Function | K::Method);
+        b.allow_return = matches!(n.kind(), K::Function | K::Method | K::Lambda);
 
         if let Some(block) = n.child(K::Block) {
             if !b.block(block)? {

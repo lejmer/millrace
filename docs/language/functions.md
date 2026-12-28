@@ -42,6 +42,19 @@ draw randomness, schedule work or publish effects. Pass permitted values
 explicitly. A sequence argument is an immutable value. An implementation
 may share its storage without making mutation observable.
 
+### Anonymous functions
+
+A `lambda` is an expression with a callable signature, explicit result,
+optional contracts and a block. Its parameters have no defaults. The
+body has its own return boundary. Creation does not run the body or
+check its preconditions. Indirect calls follow the ordinary call rules.
+
+Resolve names in a fresh value scope rooted at the declaration module.
+Enclosing type parameters remain in scope. Enclosing arguments, locals,
+model ports, the receiver and the surrounding postcondition's `result`
+are unavailable. Supply varying inputs as arguments. A callable needs
+only a routine identity and carries no captured values.
+
 ### Methods
 
 In a record body, declare an instance `func` or a `static func`.

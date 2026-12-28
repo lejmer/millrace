@@ -113,6 +113,7 @@ lexicon! {
     "return" => Return,
     "yield" => Yield,
     "enum" => Enum,
+    "lambda" => Lambda,
     "match" => Match,
     "case" => Case,
     "none" => NoneLiteral,

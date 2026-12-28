@@ -34,6 +34,7 @@ pub enum TokenKind {
     Revision,
     Point,
     Enum,
+    Lambda,
     Match,
     Case,
     Wildcard,
