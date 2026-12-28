@@ -222,13 +222,66 @@ impl<'a> View<'a> {
     }
 
     pub fn exact(self, key: Key) -> Option<Observation<'a>> {
+        let mut work = usize::MAX;
+
+        self.exact_bounded(key, &mut work).expect("a slice fits usize")
+    }
+
+    pub fn exact_bounded(self, key: Key, work: &mut usize) -> Result<Option<Observation<'a>>, Error> {
         let facts = &self.snapshot.facts;
         let end = facts.partition_point(|f| f.key <= key);
 
-        (0..end)
-            .rev()
-            .take_while(|&i| facts[i].key == key)
-            .find_map(|i| self.visible(i))
+        for i in (0..end).rev().take_while(|&i| facts[i].key == key) {
+            *work = work.checked_sub(1).ok_or(Error::Limit)?;
+
+            if let Some(row) = self.visible(i) {
+                return Ok(Some(row));
+            }
+        }
+
+        Ok(None)
+    }
+
+    /// Stream every visible version in logical key and revision order.
+    /// Always recheck the hint against the exact predecessor.
+    pub fn next_version(
+        self,
+        entity: u64,
+        start: u64,
+        end: u64,
+        after: Option<((u64, u64), u32)>,
+        hint: &mut ScanHint,
+        work: &mut usize,
+    ) -> Result<Option<Observation<'a>>, Error> {
+        let facts = &self.snapshot.facts;
+
+        let first = if let Some(((event, sequence), revision)) = after.filter(|((e, _), _)| *e >= start) {
+            let previous = (Key { entity, event, sequence }, revision);
+
+            if hint.0 > 0 && facts.get(hint.0 - 1).is_some_and(|f| (f.key, f.revision) == previous) {
+                hint.0
+            } else {
+                facts.partition_point(|f| (f.key, f.revision) <= previous)
+            }
+        } else {
+            self.lower(entity, start)
+        };
+
+        for (i, fact) in facts.iter().enumerate().skip(first) {
+            if fact.key.entity != entity || fact.key.event > end {
+                break;
+            }
+
+            *work = work.checked_sub(1).ok_or(Error::Limit)?;
+
+            if let Some(row) = self.visible(i) {
+                hint.0 = i + 1;
+
+                return Ok(Some(row));
+            }
+        }
+
+        Ok(None)
     }
 
     /// The latest eligible event, then sequence, then revision. Checking

@@ -34,12 +34,10 @@ export type Observation<T>
     value: T;
 }
 
-func read_row<T, D: dataset<T>>(
-    pos state: view D,
-) -> Step<view D, Observation<T>>?
+func observation_step<T, D: dataset<T>>(
+    pos cursor: view D,
+) -> Step<view D, Observation<T>>
 {
-    let cursor = state.next_row()?;
-
     return Step
     {
         state = cursor,
@@ -51,7 +49,42 @@ func read_row<T, D: dataset<T>>(
     };
 }
 
+func read_row<T, D: dataset<T>>(
+    pos state: view D,
+) -> Step<view D, Observation<T>>?
+    = observation_step<T, D>(state.next_row()?);
+
 export func observations<T, D: dataset<T>>(
     pos source: view D,
 ) -> Iterator<view D, Observation<T>>
     = unfold<view D, Observation<T>>(source, read_row<T, D>);
+
+export func exact<T, D: dataset<T>>(
+    pos source: view D,
+    pos event_time: Instant,
+    pos sequence: int,
+) -> T?
+    requires(sequence >= 0)
+{
+    let row = source.find_row(event_time, sequence)?;
+
+    return row.current();
+}
+
+export func fresh<T, D: dataset<T>>(
+    pos source: view D,
+    pos event_time: Instant,
+    max_age: Duration,
+) -> T?
+    requires(max_age >= 0 seconds)
+    = source.since(event_time - max_age).asof(event_time);
+
+func read_version<T, D: dataset<T>>(
+    pos state: view D,
+) -> Step<view D, Observation<T>>?
+    = observation_step<T, D>(state.next_version()?);
+
+export func revisions<T, D: dataset<T>>(
+    pos source: view D,
+) -> Iterator<view D, Observation<T>>
+    = unfold<view D, Observation<T>>(source, read_version<T, D>);

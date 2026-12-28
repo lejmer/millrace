@@ -709,3 +709,23 @@ appended item against the caller's work limit. Sorting a nonempty result
 of length n additionally costs n times the bit length of n. A failed
 callback, invalid numerical value or exhausted budget publishes no partial
 sequence. Prefer a fold or first match when only a scalar is needed.
+
+### Keyed selections and publication history
+
+`std.observations` supplies these functions on both named and structural
+views. Invoke them from a selector with the authorised view as its first
+argument.
+
+| Expression | Result |
+| --- | --- |
+| `exact(rows, instant, 42)` | Latest visible version at precisely that event instant and sequence 42. A time between grid points has no exact match. |
+| `fresh(rows, instant, max_age = 20 milliseconds)` | Latest eligible event in the closed interval from the stated time minus the age through that time. |
+| `observations(rows)` | One latest eligible version per logical key in economic order. |
+| `revisions(rows)` | Every eligible version in event, sequence and revision order. Each item retains the time of its own delivery. |
+
+Negative ages or sequences violate the precondition. A missing, withheld
+or stale match returns `none`. Use `.required()` for a mandatory lookup.
+A zero age permits any sequence at the exact instant. An enclosing
+half-open window still excludes its right endpoint. These operations
+never change the knowledge boundary. Advancing the revision iterator
+cannot reveal a correction whose delivery is still pending.

@@ -174,7 +174,8 @@ pub fn result_type(op: B, args: &[&T], constant: Option<i64>) -> Option<T> {
         let instant = |t: &&T| millrace_symbols::known::instant(t);
 
         return match op {
-            B::Advance => Some(T::Nullable(a.clone().into())),
+            B::ExactRow if instant(&args[1]) && *args[2] == int => Some(T::Nullable(a.clone().into())),
+            B::Advance | B::NextVersion => Some(T::Nullable(a.clone().into())),
             B::Stamp => Some(T::Nominal(millrace_symbols::known::names::STAMP.into(), Default::default())),
             B::Current => Some(schema.payload.clone()),
             B::Project => {
@@ -193,7 +194,7 @@ pub fn result_type(op: B, args: &[&T], constant: Option<i64>) -> Option<T> {
             B::Last | B::AsOf if args[1..].iter().all(instant) && !matches!(schema.payload, T::Nullable(_)) => {
                 Some(T::Nullable(schema.payload.clone().into()))
             }
-            B::Window | B::KnownAt if args[1..].iter().all(instant) => Some(a.clone()),
+            B::Window | B::KnownAt | B::Since if args[1..].iter().all(instant) => Some(a.clone()),
             _ => None,
         };
     }

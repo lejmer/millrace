@@ -149,10 +149,19 @@ pub(crate) fn apply(
     let b = || args.get(1).copied().ok_or(Fault::Domain);
 
     Ok(match op {
-        B::Collect | B::Sort | B::Project | B::Last | B::AsOf | B::Advance | B::Current | B::Stamp => {
+        B::Collect
+        | B::Sort
+        | B::Project
+        | B::Last
+        | B::AsOf
+        | B::NextVersion
+        | B::ExactRow
+        | B::Advance
+        | B::Current
+        | B::Stamp => {
             return Err(Fault::Domain);
         }
-        B::Window | B::KnownAt => {
+        B::Window | B::KnownAt | B::Since => {
             let V::View(view) = a else {
                 return Err(Fault::Domain);
             };
@@ -162,7 +171,9 @@ pub(crate) fn apply(
                 _ => Err(Fault::Domain),
             };
 
-            let narrowed = if op == B::Window {
+            let narrowed = if op == B::Since {
+                view.since(instant(1)?)
+            } else if op == B::Window {
                 view.window(instant(1)?, instant(2)?).ok_or(Fault::Domain)?
             } else {
                 view.known_at(instant(1)?)
