@@ -200,6 +200,40 @@ realised contrast is conditional on the coupling and the chosen policies.
 
 ## Numerical controls
 
+### Constrained nonlinear fits
+
+`millrace_numerics::statistics::nonlinear` accepts a deterministic
+residual and its Jacobian row in physical parameter order. Divide
+both by the same known noise scale when fitting independent Gaussian
+observations. The cost is the sum of squared residuals. Use an explicit
+start, finite box, positive projected-gradient tolerance and evaluation
+budget. The small-system profile covers 1 through 16 parameters.
+
+Each pass scales the Jacobian by box widths and updates a triangular
+factor with Givens rotations. The damped Gauss–Newton step freezes
+outward components at active bounds, projects the trial onto the box
+and accepts a strict decrease. A pass uses quadratic parameter scratch
+and no per-row allocation in the solver. Each objective call can fail
+or signal cancellation. Repeated passes must see identical data and,
+for simulated objectives, the same pinned draws.
+
+The stopping statistic is the infinity norm of the projected gradient
+of half the cost in box coordinates. A successful result records local
+stationarity. Check multiple starts and residuals before interpreting a
+solution. The Frobenius condition estimate is for the scaled Jacobian.
+Reject unresolved rank, nonfinite arithmetic, stagnation and exhausted
+budgets. The inverse local information uses physical coordinates and
+includes cross terms. Its interpretation as an approximate covariance
+requires the stated noise model and local linearity. Omit it at an
+active constraint. A spread used as a fitting weight alone gives no
+sampling uncertainty guarantee.
+
+```sh
+cargo test --locked -p millrace-numerics --test nonlinear
+```
+
+### Scalar controls
+
 [Statistics](../../crates/millrace-numerics/src/statistics.rs) uses
 finite binary64 values. Pin settings, data, bounds, random addresses and
 the sampling model with each application. See the executable
