@@ -128,7 +128,10 @@ Use a small internal declaration catalogue, following the pattern of
 [Bray's catalogue](https://github.com/lejmer/bray/tree/develop/crates/bray-compiler-known/catalog)
 and [generation check](https://github.com/lejmer/bray/blob/develop/crates/bray-compiler-known/build.rs).
 Do not introduce an `intrinsic` keyword. Keep the catalogue independent
-of ordinary user syntax. Distinguish compiler-supplied declarations from
+of ordinary user syntax. Start from the reusable parts of Bray's manifest,
+declaration reader, generator and freshness checks. Review their dependencies
+before porting. Supply Millrace's own declarations and semantic bindings.
+Distinguish compiler-supplied declarations from
 source declarations recognised by canonical module and symbol identity.
 For example, the compiler supplies `real` and recognises `std.time.Instant`.
 Naming a user type `Instant` must not confer scheduling semantics.
