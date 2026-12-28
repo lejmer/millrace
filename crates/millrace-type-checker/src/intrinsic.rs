@@ -151,6 +151,7 @@ pub fn result_type(op: B, args: &[&T], constant: Option<i64>) -> Option<T> {
 
         return match (op, args) {
             (C::Count, [_]) => Some(int),
+            (C::Probe, [_, T::Sequence(item)]) if item.as_ref() == c.key => Some(T::Sequence(T::Bool.into())),
             (C::KeyAt, [_, i]) if **i == int => Some(c.key.clone()),
             (C::ValueAt, [_, i]) if **i == int => c.value.cloned(),
             (C::Contains, [_, k]) if *k == c.key => Some(T::Bool),

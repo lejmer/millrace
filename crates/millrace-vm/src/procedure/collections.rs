@@ -1,3 +1,6 @@
+mod packed;
+mod probe;
+
 use super::{Cause, Fault, V, int};
 use millrace_expression_ir::routine::{CollectionOp as Op, Entry};
 use millrace_numerics::Number;
@@ -86,6 +89,14 @@ pub(super) fn apply(op: Op, [receiver, key, value]: [&V; 3], work: &mut usize) -
     let V::Collection(table) = receiver else {
         return Err(Cause::Invalid);
     };
+
+    if op == Op::Probe {
+        let V::List(probes) = key else {
+            return Err(Cause::Invalid);
+        };
+
+        return probe::contains(receiver, table, probes, work);
+    }
 
     if op == Op::Count {
         return Ok(V::Num(Number::Int(table.entries.len().try_into().map_err(|_| Cause::Limit)?)));

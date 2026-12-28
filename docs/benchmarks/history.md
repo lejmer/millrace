@@ -49,3 +49,44 @@ I/O. The block index grows by 32 bytes per 256 KiB and Parquet footer
 storage grows with columns and row groups. Very fragmented files can
 therefore cost substantially more than this tape. Use smaller row groups
 if a projected column chunk exceeds the admission bound.
+
+## Batched collection membership
+
+Check logical results and the first failing work limit before treating a
+batch as complete. Compare with repeated scalar membership over the same
+integer keys and input order. Charge one unit per result, one per key
+packed and ordinary lookup costs for scalar probes. Keep batches at or
+above 64 probes and at least twice as many probes as keys on the packed
+path. Limit the temporary table to 262,144 buckets of four full u64 keys
+(10 MiB on the measured host). If a bucket overflows, any miss in it
+falls back to the original persistent index. The receiver is immutable.
+
+```sh
+cargo test --locked --release -p millrace-vm --lib measure_membership -- --ignored --nocapture
+rustc --edition 2024 -O --crate-type lib --emit=llvm-ir,asm crates/millrace-vm/src/procedure/collections/packed.rs --out-dir target
+```
+
+One x86-64 Windows run, Rust 1.100.1, elapsed nanoseconds per input.
+Each measurement includes allocating the Boolean result and, on the
+batch path, rebuilding the scratch index. Inputs repeat a mix of present
+and absent signed integers, with every 67th distinct ordinal replaced by
+a nullable key. The scalar column uses the regular membership operation
+without a Millrace function call per item. These are local observations.
+
+| Distinct input ordinals | Probes | Bucket bytes | Scalar ns | Batch ns |
+| ---: | ---: | ---: | ---: | ---: |
+| 7 | 13 | 0 | 29 | 34 |
+| 32 | 64 | 640 | 28 | 16 |
+| 32 | 4,095 | 640 | 30 | 13 |
+| 1,024 | 2,048 | 20,480 | 77 | 52 |
+| 1,024 | 65,537 | 20,480 | 53 | 38 |
+| 16,384 | 131,073 | 327,680 | 77 | 47 |
+
+The optimized module used four-lane i32 multiplication for the hash
+and two-lane i64 comparisons of the first candidates. Bucket addresses
+are gathered individually. The scalar tail and exact overflow checks
+use the same key identity. Safe Rust allows targets without those
+instructions to use scalar operations. Regression cases cover unaligned
+starts, short tails, zero, nullable keys, collisions, removal, and repeated
+input in both maps and sets. Memory here excludes the caller's existing
+ordered collection and the mandatory output sequence.

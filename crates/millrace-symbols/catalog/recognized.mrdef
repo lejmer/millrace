@@ -40,3 +40,5 @@ library FORWARD_STRIP Dataset std.pricing.ForwardStrip <C:Currency> ForwardRate 
 library HO_LEE Nominal std.pricing.HoLee volatility:rational;
 method Collect ITERATOR materialize std.queries
 method Sort ITERATOR sorted std.queries
+method MapProbe MAP contains_many public +items
+method SetProbe SET contains_many public +items

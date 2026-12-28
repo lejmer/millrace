@@ -45,6 +45,7 @@ pub enum CollectionOp {
     Remove,
     KeyAt,
     ValueAt,
+    Probe,
 }
 
 mod view;
