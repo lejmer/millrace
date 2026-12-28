@@ -9,7 +9,9 @@ earlier language. Code here illustrates the target. Where a rule is settled
 but its spelling is illustrative, preserve the rule. Sections marked
 **Proposal** or **Open** require a decision before promotion.
 
-**Resume with [information contexts](empirical-queries.md#open-design-questions).**
+**Resume with [decision boundaries and sample syntax](empirical-queries.md#open-design-questions).**
+The researcher specifies [sample membership and roles](empirical-queries.md#explicit-research-samples).
+Leave first-class estimation open.
 See [type names and methods](#type-names-and-methods), [views and lambdas](empirical-queries.md#views-and-query-composition),
 [collection keys](empirical-queries.md#collection-keys-and-traversal)
 and [structural dataset types](empirical-queries.md#structural-dataset-types).
