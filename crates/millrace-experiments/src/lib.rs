@@ -20,3 +20,5 @@ pub mod results;
 pub mod series;
 
 pub mod comparison;
+
+pub mod pricing;
