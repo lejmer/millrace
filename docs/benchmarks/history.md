@@ -90,3 +90,50 @@ instructions to use scalar operations. Regression cases cover unaligned
 starts, short tails, zero, nullable keys, collisions, removal, and repeated
 input in both maps and sets. Memory here excludes the caller's existing
 ordered collection and the mandatory output sequence.
+
+## Result buffers and Arrow
+
+Keep the existing typed batches for Parquet export. They provide the
+dense values and definition levels required by that writer. A consumer
+of [Arrow primitive buffers](https://arrow.apache.org/docs/format/Columnar.html#fixed-size-primitive-layout)
+can borrow a contiguous Int64 payload with no missing values for the
+duration of a batch. Do not retain such a borrow across `clear`. With
+gaps, expand into scratch slots and pack one validity bit per row. Keep
+the source batch alive until conversion completes. A retained C stream
+needs its own ownership and release policy.
+
+Run both experiments from the repository root with DuckDB 2.0.1 in the
+Python environment used by [North](../../examples/north/README.md).
+
+```sh
+cargo bench --locked -p millrace-results --bench layout
+python examples/python/north/layout.py
+```
+
+The [Rust probe](../../crates/millrace-results/benches/layout.rs) checks
+every slot of one nullable column, including the final partial byte of
+a 4,095-row batch. Below are 65,536-row results from one optimized run,
+reusing buffers for 128 passes. Bytes count logical payload including
+levels or validity, excluding spare capacity. Build and convert are
+separate elapsed times in ns per input row.
+
+| Missing | Typed bytes | Additional bytes | Build | Convert |
+| ---: | ---: | ---: | ---: | ---: |
+| 0% | 655,360 | 0 | 4.01 | <0.001 |
+| 6.25% | 622,592 | 532,480 | 5.74 | 0.79 |
+| 50% | 393,216 | 532,480 | 4.39 | 0.72 |
+| 100% | 131,072 | 532,480 | 4.94 | 0.71 |
+
+The [Python control](../../examples/python/north/layout.py) performs a
+count and sum on 1,048,576 rows with one thread per connection. It checks
+both against independent integer formulas. Median ns per row over nine
+runs, including creation of the relation and transfer to the second
+connection when using the Arrow C stream, were 1.21 / 4.82, 1.90 / 7.77,
+2.27 / 7.16 and 1.67 / 6.49 respectively for direct / stream access.
+
+These are two different experiments. The first isolates physical layout
+conversion. The second includes execution and interchange in DuckDB.
+Neither measures a full Arrow Rust writer. Keep the Arrow implementation
+dependency outside the compiler and VM. Reconsider a dedicated adapter
+when a consumer can use buffers directly, measuring its own release
+policy, string offsets, Boolean packing and end-to-end throughput.

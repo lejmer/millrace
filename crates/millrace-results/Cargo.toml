@@ -11,3 +11,7 @@ workspace = true
 
 [dependencies]
 serde.workspace = true
+
+[[bench]]
+name = "layout"
+harness = false
