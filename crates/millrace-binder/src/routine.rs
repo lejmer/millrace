@@ -5,6 +5,7 @@ mod call;
 mod collections;
 mod expression;
 mod inference;
+mod information;
 mod iteration;
 mod library;
 mod matching;

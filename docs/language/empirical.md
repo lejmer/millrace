@@ -147,10 +147,48 @@ Check each surviving case before producing results. A mandatory static
 clause needs proof during compilation. Reject unsupported proofs,
 including unresolved conditions at execution.
 
-The current implementation covers direct study predicates over ports and
-the scalar expression graph, with Boolean and elementary comparison
-guards. General procedure bodies, arbitrary observer policies and
-information flow through estimated parameters need separate support.
+### Information clauses in procedures and definitions
+
+Within a function or method a source names a formal input. Within a
+model, actor or mechanism it names an input port. A source reference
+in the allowlist does not read the port. Output and definition clauses
+can follow other definitions back to their original inputs.
+
+```millrace
+func forecast_value(
+    pos use_recent: bool,
+    pos history: real,
+    pos recent: real,
+    pos unseen: real,
+) -> real
+    ensures(depends_only_on(result, use_recent, history, recent))
+    ensures(!depends_on(result, unseen))
+    = if use_recent then recent else history;
+```
+
+Changing the condition to `unseen > 0.0` violates both clauses on every
+path. Changing only the true arm to `unseen` makes the violation depend
+on `use_recent`. Retain a check for that arm unless the active guard
+or a checked requirement already decides it. A helper returning only
+its first argument contributes no dependency from its unused second
+argument. A record field selection follows that field and the choice of
+record. A literal contributes no sources.
+
+The procedure checker accepts a whole `depends_on` or `depends_only_on`
+condition with optional negation. It specializes a bounded analysis at
+each clause, following direct calls, immutable definitions, Boolean
+requirements, branches and early exits. Data never needs an extra
+runtime provenance field. Failed proofs under `static requires`,
+opaque calls, loops in the proof and paths that cannot be distinguished
+safely are rejected. The current bounds are 256 alternatives per step,
+32 nested calls and control scopes, and a shared million-unit proof
+budget for a routine group. These are compiler limits.
+
+Availability and observer checks currently use the study boundary.
+The study checker accepts ports and the scalar expression graph with
+Boolean and elementary comparison guards. Arbitrary observer policies
+and information flow through separately estimated parameters need
+additional evidence.
 
 ## E5 Historical estimators
 

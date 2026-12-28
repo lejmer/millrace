@@ -83,6 +83,7 @@ fn lower(body: &[Statement], code: &mut Vec<(SourceSpan, Step)>, depth: usize, t
                 Step::Leave(link, depth - exit.depth)
             }
             Action::Return(slot) => Step::Return(*slot),
+            Action::Information(_) => unreachable!("checked information obligations"),
             Action::Assert(slot, proof) => Step::Assert(*slot, *proof),
             Action::If { test, yes, no } => {
                 let i = code.len();

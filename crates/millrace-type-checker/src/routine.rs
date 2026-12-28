@@ -1,4 +1,5 @@
 mod collections;
+mod information;
 
 pub use collections::collection_warnings;
 
@@ -9,11 +10,11 @@ use millrace_source::SourceSpan;
 use millrace_symbols::{Domain, Type};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub struct Checked<'a>(pub(crate) &'a Routines);
+pub struct Checked<'a>(std::borrow::Cow<'a, Routines>);
 
 impl<'a> Checked<'a> {
-    pub fn routines(&self) -> &'a Routines {
-        self.0
+    pub fn routines(&self) -> &Routines {
+        &self.0
     }
 }
 
@@ -21,6 +22,8 @@ impl<'a> Checked<'a> {
 pub enum RoutineError {
     Invalid(Option<SourceSpan>),
     Cycle(SourceSpan),
+    Information(SourceSpan),
+    Limit(SourceSpan),
 }
 
 impl RoutineError {
@@ -29,29 +32,39 @@ impl RoutineError {
 
         match self {
             Self::Invalid(at) => Issue::new(at.unwrap_or(site), IssueKind::TypeMismatch),
+            Self::Information(at) => Issue::new(at, IssueKind::Contract),
+            Self::Limit(at) => Issue::new(at, IssueKind::ResourceLimit),
             Self::Cycle(at) => Issue::new(at, IssueKind::Cycle),
         }
     }
 }
 
 pub fn check(p: &Routines, visit: impl FnMut(usize)) -> Result<Checked<'_>, RoutineError> {
-    validate(p).map_err(RoutineError::Invalid)?;
+    let checks = validate(p).map_err(RoutineError::Invalid)?;
 
     if let Some(s) = millrace_dependency_analysis::visit_definitions(p, visit) {
         return Err(RoutineError::Cycle(s.site));
     }
 
-    Ok(Checked(p))
+    information::discharge(p, checks).map(Checked)
 }
 
-fn validate(p: &Routines) -> Result<(), Option<SourceSpan>> {
+#[derive(Default)]
+struct Boundaries {
+    targets: Vec<usize>,
+    information: bool,
+}
+
+fn validate(p: &Routines) -> Result<Vec<usize>, Option<SourceSpan>> {
     for (_, id) in &p.roots {
         if p.entries.get(*id).is_none_or(|f| !f.parameters.is_empty()) {
             return Err(None);
         }
     }
 
-    for f in &p.entries {
+    let mut checks = vec![];
+
+    for (id, f) in p.entries.iter().enumerate() {
         if !f.callable && !f.parameters.is_empty()
             || f.parameters.len() > f.slots.len()
             || !f.parameters.iter().zip(&f.slots).all(|((_, v, _), ty)| v == ty)
@@ -61,12 +74,18 @@ fn validate(p: &Routines) -> Result<(), Option<SourceSpan>> {
 
         let mut init = (0..f.parameters.len()).collect();
 
-        if !block(p, f, &f.body, &mut init, &mut BTreeMap::new(), &mut vec![])? {
+        let mut context = Boundaries::default();
+
+        if !block(p, f, &f.body, &mut init, &mut BTreeMap::new(), &mut context)? {
             return Err(f.body.last().map(|s| s.site));
+        }
+
+        if context.information {
+            checks.push(id);
         }
     }
 
-    Ok(())
+    Ok(checks)
 }
 
 fn block(
@@ -75,7 +94,7 @@ fn block(
     body: &[Statement],
     init: &mut BTreeSet<usize>,
     known: &mut BTreeMap<usize, i64>,
-    targets: &mut Vec<usize>,
+    context: &mut Boundaries,
 ) -> Result<bool, Option<SourceSpan>> {
     let mut returned = false;
 
@@ -208,22 +227,22 @@ fn block(
                 init.insert(*dst);
             }
             Action::Block { result, body } => {
-                if *result >= f.slots.len() || init.contains(result) || targets.contains(result) {
+                if *result >= f.slots.len() || init.contains(result) || context.targets.contains(result) {
                     return Err(error);
                 }
 
-                targets.push(*result);
+                context.targets.push(*result);
 
-                if !block(p, f, body, &mut init.clone(), &mut known.clone(), targets)? {
+                if !block(p, f, body, &mut init.clone(), &mut known.clone(), context)? {
                     return Err(error);
                 }
 
-                targets.pop();
+                context.targets.pop();
                 init.insert(*result);
                 known.remove(result);
             }
             Action::Yield(i, distance) => {
-                let result = *targets.iter().rev().nth(*distance).ok_or(error)?;
+                let result = *context.targets.iter().rev().nth(*distance).ok_or(error)?;
 
                 if f.slots[result] != *read(i)? {
                     return Err(error);
@@ -238,6 +257,29 @@ fn block(
 
                 returned = true;
             }
+            Action::Information(test) => {
+                context.information = true;
+                use millrace_expression_ir::routine::FlowSource;
+                read(&test.value)?;
+
+                if let Some(guard) = test.guard
+                    && read(&guard)? != &Type::Bool
+                {
+                    return Err(error);
+                }
+
+                if test.sources.is_empty()
+                    || (!test.only && test.sources.len() != 1)
+                    || test.sources.iter().any(|source| match source {
+                        FlowSource::Parameter(i) => *i >= f.parameters.len(),
+                        FlowSource::Definition(i) => p.entries.get(*i).is_none_or(|f| {
+                            f.callable || !f.body.iter().any(|s| matches!(s.action, Action::Set(_, Operation::Port(_))))
+                        }),
+                    })
+                {
+                    return Err(error);
+                }
+            }
             Action::Assert(i, _) => {
                 if *read(i)? != Type::Bool {
                     return Err(error);
@@ -250,8 +292,8 @@ fn block(
 
                 let (mut a, mut b) = (init.clone(), init.clone());
 
-                let l = block(p, f, yes, &mut a, &mut known.clone(), targets)?;
-                let r = block(p, f, no, &mut b, &mut known.clone(), targets)?;
+                let l = block(p, f, yes, &mut a, &mut known.clone(), context)?;
+                let r = block(p, f, no, &mut b, &mut known.clone(), context)?;
 
                 returned = l && r;
 
@@ -275,13 +317,13 @@ fn block(
                 let mut local = init.clone();
                 let mut constants = known.clone();
 
-                block(p, f, head, &mut local, &mut constants, targets)?;
+                block(p, f, head, &mut local, &mut constants, context)?;
 
                 if !local.contains(test) || f.slots.get(*test) != Some(&Type::Bool) {
                     return Err(error);
                 }
 
-                block(p, f, tail, &mut local, &mut constants, targets)?;
+                block(p, f, tail, &mut local, &mut constants, context)?;
             }
             Action::For { item, source, end, body, .. } => {
                 if *item >= f.slots.len() {
@@ -311,7 +353,7 @@ fn block(
                 let mut local = init.clone();
 
                 local.insert(*item);
-                block(p, f, body, &mut local, &mut known.clone(), targets)?;
+                block(p, f, body, &mut local, &mut known.clone(), context)?;
             }
         }
     }
