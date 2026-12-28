@@ -1,0 +1,87 @@
+module study;
+
+using finite;
+using std.iteration;
+
+func doubled(pos x: rational) -> rational = x + x;
+
+func separate(pos x: Pair<rational, rational>) -> rational
+    = x.left + x.right;
+
+func shared_variance() -> rational
+{
+    let x = coin(0.25);
+
+    return var(x, doubled);
+}
+
+func independent_variance() -> rational
+{
+    let x = coin(0.25);
+    let joint = product(x, x);
+
+    return var(joint, separate);
+}
+
+func read_split(pos config: rational, pos index: int) -> Atom<rational>
+{
+    return Atom<rational>
+    {
+        value = if index == 0 then 0 else 1,
+        weight = if index == 0 then 1 - config else config / 2,
+    };
+}
+
+func same_law() -> bool
+{
+    let split = Space<rational, rational>
+    {
+        config = 0.25,
+        count = 3,
+        read = read_split,
+    };
+
+    let original = coin(0.25);
+    let other = coin(0.5);
+
+    return equivalent(original, split) && !equivalent(original, other);
+}
+
+func walk(pos previous: rational, pos item: rational) -> Transition<rational, rational>
+{
+    let level = previous + 2 * item - 1;
+
+    return Transition
+    {
+        state = level,
+        emitted = [level],
+    };
+}
+
+func high_water(pos context: rational, pos x: Pair<rational, rational>) -> rational
+{
+    let shocks: [rational] = [x.left, x.right];
+    let inputs = items(shocks);
+    let path = scan(inputs, context, walk);
+
+    let mut peak = context;
+
+    for level in path
+    {
+        if level > peak
+        {
+            peak = level;
+        }
+    }
+
+    return peak;
+}
+
+func expected_peak() -> rational
+{
+    let x = coin(0.25);
+    let joint = product(x, x);
+    let start: rational = 0;
+
+    return expectation(joint, start, high_water);
+}

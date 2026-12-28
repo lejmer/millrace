@@ -12,6 +12,22 @@ generator, read its assumptions, change one rule in source and rerun the
 experiment. The resulting explanation should identify the changed rule
 and the first economic decision it affected.
 
+## Language axiom — a small, composable core
+
+Express a feature with existing declarations, types, contracts and library
+functions first. Before adding syntax or privileged semantics, show a concrete
+program whose meaning, guarantees or required cost cannot be expressed that
+way. Identify what information is missing and where it is still available.
+Prefer the smallest general capability that resolves the problem across
+domains.
+
+Apply the same test to compiler-known operations. A fast implementation can
+specialize an ordinary function while preserving its contracts, diagnostics
+and observable behaviour. A missed optimization alone calls for work on the
+compiler. A library function that receives a realized value, for example,
+cannot reconstruct the random choices that produced it. Pass those choices
+explicitly or explain why the operation needs access to the dependency graph.
+
 ## What belongs to the language
 
 The [graph](graph.md) defines mechanisms, ports, relationships and state

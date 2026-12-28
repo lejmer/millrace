@@ -1,0 +1,169 @@
+module sampling;
+
+using std.finance;
+using std.numerics;
+
+// Each method receives innovations explicitly. The existing numerical
+// host supplies the same two unit coordinates to every implementation.
+export type Transform<P, I, T>
+{
+    config: P;
+    apply: func(pos config: P, pos innovation: I) -> T;
+}
+
+export func draw<P, I, T>(
+    pos source: Transform<P, I, T>,
+    pos innovation: I,
+) -> T
+    = source.apply(source.config, innovation);
+
+func underlying(pos config: real, pos innovation: real) -> real
+    = config * sqrt(innovation);
+
+func payoff(pos price: real, pos strike: real) -> real
+    = max(price - strike, 0.0);
+
+func distribution(pos scale: real) -> Transform<real, real, real>
+{
+    return Transform<real, real, real>
+    {
+        config = scale,
+        apply = underlying,
+    };
+}
+
+// Benchmark input coordinates are open unit uniforms. The first
+// identifies the price shock, the second is a random strike.
+export func direct(pos u: real, pos v: real) -> real
+    = payoff(underlying(1.25, u), v);
+
+func observe<P, I>(
+    pos config: P,
+    pos apply: func(pos config: P, pos innovation: I) -> real,
+    pos innovation: I,
+    pos strike: real,
+) -> real
+    = payoff(apply(config, innovation), strike);
+
+export func callback(pos u: real, pos v: real) -> real
+    = observe<real, real>(1.25, underlying, u, v);
+
+export func wrapped(pos u: real, pos v: real) -> real
+{
+    let source = distribution(1.25);
+
+    return payoff(draw(source, u), v);
+}
+
+const prepared: Transform<real, real, real> = distribution(1.25);
+
+export func reused(pos u: real, pos v: real) -> real
+    = payoff(draw(prepared, u), v);
+
+// Keep both the contract and the higher-order call in this control.
+export func checked_callback(pos u: real, pos v: real) -> real
+    = observe<real, real>(1.25, checked_underlying, u, v);
+
+func checked_underlying(pos config: real, pos innovation: real) -> real
+    = checked_sampler(scale = config, u = innovation);
+
+func experiment(pos response: func(pos u: real, pos v: real) -> real) -> Expectation
+{
+    return Expectation
+    {
+        seed = 42,
+        replications = 256,
+        points = 64,
+        response = response,
+    };
+}
+
+const simple: Expectation = experiment(direct);
+const generic: Expectation = experiment(callback);
+const packaged: Expectation = experiment(wrapped);
+const cached: Expectation = experiment(reused);
+
+export func checked(pos u: real, pos v: real) -> real
+    = payoff(checked_sampler(scale = 1.25, u = u), v);
+
+const matched: Expectation = experiment(checked);
+const higher_order: Expectation = experiment(checked_callback);
+
+// The kernel specializer currently rejects the short-circuit && in
+// std.random.open_unit. Keep both strict bounds as separate obligations.
+func checked_sampler(scale: real, u: real) -> real
+    uses(u = UniformOpen(0.0, 1.0))
+    requires(scale > 0.0, u > 0.0, u < 1.0)
+    = underlying(scale, u);
+
+func mean<P>(pos source: Transform<P, real, real>, pos count: int) -> real
+    requires(count > 0)
+{
+    let mut total: real = 0.0;
+
+    for i in 0..count
+    {
+        let u = (to_real(i) + 0.5) / to_real(count);
+
+        total += draw(source, u);
+    }
+
+    return total / to_real(count);
+}
+
+func first_mean() -> real = mean(prepared, 1024);
+
+func second_mean() -> real
+{
+    let other = distribution(2.5);
+
+    return mean(other, 1024);
+}
+
+model Terminal
+{
+    in u: real;
+    param scale: real;
+
+    out price: real = checked_sampler(scale = scale, u = u);
+    out mean_price: real = 2.0 * scale / 3.0;
+}
+
+mechanism Quotes
+{
+    state price: real = 0.0;
+
+    every 1 seconds after 0 seconds
+    {
+        sample value: real = checked_sampler(scale = 1.25) independent;
+
+        next price = value;
+    }
+}
+
+actor Venue
+{
+    role quotes: Quotes;
+}
+
+scenario Session
+{
+    actor venue: Venue;
+}
+
+unit SEK: Currency(2);
+
+expt Run
+{
+    using Session;
+
+    bind calendar =
+        Calendar(
+            year = 2025,
+            currency = SEK,
+            granularity = 1 seconds,
+            period = 5 seconds,
+            seed = 42,
+            closed = [],
+        );
+}

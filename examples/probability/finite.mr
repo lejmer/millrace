@@ -1,0 +1,169 @@
+module finite;
+
+// A finite probability space plus an observable. Each index denotes
+// one elementary outcome, even when several give the same value.
+export type Atom<T>
+    requires(weight >= 0, weight <= 1)
+{
+    value: T;
+    weight: rational;
+}
+
+export type Space<S, T>
+    requires(count > 0)
+{
+    config: S;
+    count: int;
+    read: func(pos config: S, pos index: int) -> Atom<T>;
+}
+
+export type Pair<A, B>
+{
+    left: A;
+    right: B;
+}
+
+func read_coin(pos config: rational, pos index: int) -> Atom<rational>
+{
+    return Atom<rational>
+    {
+        value = if index == 0 then 0 else 1,
+        weight = if index == 0 then 1 - config else config,
+    };
+}
+
+export func coin(pos p: rational) -> Space<rational, rational>
+    requires(p >= 0, p <= 1)
+{
+    return Space<rational, rational>
+    {
+        config = p,
+        count = 2,
+        read = read_coin,
+    };
+}
+
+export type Product<S, A, R, B>
+{
+    left: Space<S, A>;
+    right: Space<R, B>;
+}
+
+func read_product<S, A, R, B>(
+    pos config: Product<S, A, R, B>,
+    pos index: int,
+) -> Atom<Pair<A, B>>
+{
+    let i = floor(index / config.right.count);
+    let j = index - i * config.right.count;
+
+    let a = config.left.read(config.left.config, i);
+    let b = config.right.read(config.right.config, j);
+
+    return Atom<Pair<A, B>>
+    {
+        value = Pair<A, B>
+        {
+            left = a.value,
+            right = b.value,
+        },
+        weight = a.weight * b.weight,
+    };
+}
+
+export func product<S, A, R, B>(
+    pos left: Space<S, A>,
+    pos right: Space<R, B>,
+) -> Space<Product<S, A, R, B>, Pair<A, B>>
+{
+    return Space<Product<S, A, R, B>, Pair<A, B>>
+    {
+        config = Product<S, A, R, B>
+        {
+            left = left,
+            right = right,
+        },
+        count = left.count * right.count,
+        read = read_product<S, A, R, B>,
+    };
+}
+
+// Explicit context keeps the observable a non-capturing function.
+export func expectation<S, T, C>(
+    pos source: Space<S, T>,
+    pos context: C,
+    pos observe: func(pos context: C, pos x: T) -> rational,
+) -> rational
+{
+    let mut total: rational = 0;
+    let mut mass: rational = 0;
+
+    for i in 0..source.count
+    {
+        let atom = source.read(source.config, i);
+
+        if atom.weight > 0
+        {
+            total += atom.weight * observe(context, atom.value);
+            mass += atom.weight;
+        }
+    }
+
+    return normalized(total, mass);
+}
+
+func normalized(pos total: rational, pos mass: rational) -> rational
+    requires(mass == 1)
+    = total;
+
+func moment<T>(
+    pos context: func(pos x: T) -> rational,
+    pos x: T,
+) -> rational
+    = context(x);
+
+func second<T>(
+    pos context: func(pos x: T) -> rational,
+    pos x: T,
+) -> rational
+{
+    let value = context(x);
+
+    return value * value;
+}
+
+export func var<S, T>(
+    pos source: Space<S, T>,
+    pos observe: func(pos x: T) -> rational,
+) -> rational
+{
+    let mean = expectation(source, observe, moment<T>);
+
+    return expectation(source, observe, second<T>) - mean * mean;
+}
+
+func indicator(pos context: rational, pos x: rational) -> rational
+    = if x == context then 1 else 0;
+
+export func pmf<S>(pos source: Space<S, rational>, pos value: rational) -> rational
+    = expectation(source, value, indicator);
+
+export func equivalent<S, R>(
+    pos left: Space<S, rational>,
+    pos right: Space<R, rational>,
+) -> bool
+{
+    // Both masses are checked by pmf. Agreement on the left support
+    // consumes all the right mass, even with repeated or zero atoms.
+    for i in 0..left.count
+    {
+        let atom = left.read(left.config, i);
+
+        if pmf(left, atom.value) != pmf(right, atom.value)
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
