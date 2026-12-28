@@ -126,4 +126,4 @@ pub mod network;
 
 pub mod inference;
 
-pub use millrace_experiments::{comparison, results, series};
+pub use millrace_experiments::{comparison, pricing, results, series};

@@ -303,6 +303,32 @@ cargo test --locked -p millrace-studies --test calibration
 cargo test --locked -p millrace-host --test snapshots written_chain
 ```
 
+### Paired terminal simulation
+
+Use `millrace::pricing::Experiment` with the same market, contract and
+valuation for both laws. Select common draws explicitly or supply a
+different independent group. For each indexed pair the stochastic driver
+supplies a uniform and a normal in separate domains. In the common
+construction, both models use that uniform to choose a conditional
+branch and the same normal for its terminal innovation. Each law uses
+its own conditional variance and prepaid spot. This is a joint law at
+one expiry.
+
+Subtract alternative minus baseline within each pair. The reported
+standard error uses independent pairs as the sampling unit and covers
+only Monte Carlo noise conditional on the supplied parameters. Compare
+the means with the analytic controls in the same report. Parameter
+uncertainty, misspecification and input errors require separate analysis.
+
+`advance` commits an entire range or none of it. Copy the run to keep
+an in-memory checkpoint. `pair(i)` reconstructs a selected draw from
+the experiment and index without storing prior samples. A partial run
+cannot publish a completed estimate.
+
+```sh
+cargo test --locked -p millrace-experiments --test pricing
+```
+
 ### Scalar controls
 
 [Statistics](../../crates/millrace-numerics/src/statistics.rs) uses
