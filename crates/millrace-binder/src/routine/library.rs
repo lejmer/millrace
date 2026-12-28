@@ -67,7 +67,9 @@ impl CompiledModule {
                     self.relocate(world, inst, source, yes)?;
                     self.relocate(world, inst, source, no)?;
                 }
-                Action::Block { body, .. } | Action::For { body, .. } => self.relocate(world, inst, source, body)?,
+                Action::Block { body, .. } | Action::While { body, .. } | Action::For { body, .. } => {
+                    self.relocate(world, inst, source, body)?
+                }
                 Action::Set(..) | Action::Assert(..) | Action::Yield(..) | Action::Return(_) => {}
             }
         }

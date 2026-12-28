@@ -200,45 +200,7 @@ impl TokenKind {
             Self::Clock => Kind::Clock,
             Self::Invalid => Kind::Invalid,
             Self::Eof => Kind::Trailing,
-            Self::Identifier
-            | Self::Dataset
-            | Self::Mapping
-            | Self::Data
-            | Self::Via
-            | Self::Key
-            | Self::Time
-            | Self::Available
-            | Self::Revision
-            | Self::Origin
-            | Self::Link
-            | Self::Start
-            | Self::Send
-            | Self::Actor
-            | Self::Command
-            | Self::Pop
-            | Self::Count
-            | Self::Sample
-            | Self::Every
-            | Self::Uses
-            | Self::After
-            | Self::Process
-            | Self::Nanosecond
-            | Self::Microsecond
-            | Self::Millisecond
-            | Self::Second
-            | Self::Minute
-            | Self::Hour
-            | Self::Nanoseconds
-            | Self::Microseconds
-            | Self::Milliseconds
-            | Self::Independent
-            | Self::Shared
-            | Self::Res
-            | Self::Role
-            | Self::Initial
-            | Self::Institutional
-            | Self::Behavioural
-            | Self::Observation => Kind::Identifier,
+            kind if kind.is_identifier() => Kind::Identifier,
             Self::RangeInclusive
             | Self::Range
             | Self::Dot
@@ -287,6 +249,8 @@ impl TokenKind {
         matches!(
             self,
             Self::Identifier
+                | Self::State
+                | Self::Next
                 | Self::Dataset
                 | Self::Mapping
                 | Self::Data

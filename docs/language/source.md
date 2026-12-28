@@ -18,7 +18,9 @@ words are exactly the alphabetic terminals of [syntax.ebnf](syntax.ebnf)
 except `initial`, `institutional`, `behavioural`, `observation`, `actor`,
 `res`, `role`, `link`, `start`, `send`, `command`, `pop`, `count`, `sample`, `uses`,
 `independent`, `shared`, `process`, `every`, `after`, `nanoseconds`,
-`microseconds` and `milliseconds`. The first four spell category modifiers
+`microseconds`, `milliseconds`, `nanosecond`, `microsecond`, `millisecond`,
+`second`, `minute`, `hour`, `state`, `next`, `origin`, `dataset`, `mapping`,
+`data`, `via`, `key`, `time`, `available` and `revision`. The first four spell category modifiers
 immediately before `premise`. The others identify declarations, effects,
 innovation bindings, coupling or timing in context. These words are ordinary identifiers elsewhere. `scenario` is reserved in both roles. Thus
 `initial` is a valid parameter, `baseline` cannot be a local and `amount`

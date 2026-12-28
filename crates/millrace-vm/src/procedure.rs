@@ -511,6 +511,13 @@ impl<'p> Machine<'p> {
                         f.pc = j as usize
                     }
                 }
+                I::While(i, j) => {
+                    if yes(i)? {
+                        charge(work)?;
+                    } else {
+                        f.pc = j as usize
+                    }
+                }
                 I::Jump(j) => f.pc = j as usize,
                 I::Leave(j, n) => {
                     let depth = self

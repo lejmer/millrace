@@ -25,6 +25,7 @@ pub fn verify_with_invariants(mut code: Code<'_>, optimize: bool) -> Option<Veri
 
         let valid = |i: u32| (i as usize) < f.slots.len();
         let mut loops = Vec::<(usize, usize)>::new();
+        let mut cycles = Vec::new();
 
         for (pc, ((_, s), op)) in f.steps.iter().zip(ops).enumerate() {
             let jump = |j: u32| pc < (j as usize) && (j as usize) <= ops.len();
@@ -37,6 +38,19 @@ pub fn verify_with_invariants(mut code: Code<'_>, optimize: bool) -> Option<Veri
                     let exited = loops.iter().rev().take_while(|(_, end)| *end <= j as usize).count();
 
                     jump(j) && *to == j as usize && n != 0 && *count == n as usize && *count == exited
+                }
+                (Step::While { head, test, exit }, I::While(i, j)) => {
+                    cycles.push((*head, *exit, loops.len()));
+
+                    *head < pc
+                        && f.steps[*head..pc].iter().all(|(_, op)| matches!(op, Step::Set(..)))
+                        && *test == i as usize
+                        && valid(i)
+                        && jump(j)
+                        && *exit == j as usize
+                }
+                (Step::Resume(head), I::Jump(j)) => {
+                    *head == j as usize && cycles.pop() == Some((*head, pc + 1, loops.len()))
                 }
                 (Step::Jump(a), I::Jump(j)) => jump(j) && *a == j as usize,
                 (Step::Unless(a, b), I::Unless(i, j)) => valid(i) && jump(j) && *a == i as usize && *b == j as usize,
@@ -59,7 +73,7 @@ pub fn verify_with_invariants(mut code: Code<'_>, optimize: bool) -> Option<Veri
             }
         }
 
-        if !loops.is_empty() {
+        if !loops.is_empty() || !cycles.is_empty() {
             return None;
         }
     }

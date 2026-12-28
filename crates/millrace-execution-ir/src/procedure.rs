@@ -38,4 +38,11 @@ pub enum Step {
         exit: usize,
     },
     Advance(usize),
+    /// A counter-free loop. The head computes the condition from local state.
+    While {
+        head: usize,
+        test: Slot,
+        exit: usize,
+    },
+    Resume(usize),
 }

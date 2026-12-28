@@ -4,7 +4,7 @@ use millrace_execution_ir::procedure::{Procedure, Step};
 use millrace_expression_ir::routine::{Builtin, Operation as Op};
 
 pub fn invariants(f: &Procedure, mut found: impl FnMut(usize)) {
-    if !f.steps.iter().any(|(_, s)| matches!(s, Step::Advance(_))) {
+    if !f.steps.iter().any(|(_, s)| matches!(s, Step::Advance(_) | Step::Resume(_))) {
         return;
     }
 
@@ -36,8 +36,8 @@ pub fn invariants(f: &Procedure, mut found: impl FnMut(usize)) {
 
     for (pc, (_, s)) in f.steps.iter().enumerate() {
         match s {
-            Step::Iterate { .. } => depth += 1,
-            Step::Advance(_) => depth = depth.saturating_sub(1),
+            Step::Iterate { .. } | Step::While { .. } => depth += 1,
+            Step::Advance(_) | Step::Resume(_) => depth = depth.saturating_sub(1),
             Step::Set(i, op) if writes[*i] == 1 => {
                 let known = |j: &usize| stable.get(*j) == Some(&true);
 

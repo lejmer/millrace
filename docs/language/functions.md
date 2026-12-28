@@ -101,6 +101,17 @@ descending interval is empty. Termination at the maximum integer must
 not compute its successor. Each iteration binds a fresh immutable name
 and starts a fresh body scope. A failed operation interrupts the call.
 
+A value of the canonical `std.iteration.Iterator<S, T>` is also a
+traversal source. Evaluate the source once and initialise a private
+cursor with its `initial` value. Call `next` with that state. An absent
+step ends the traversal. Otherwise replace the cursor with the returned
+`state`, bind the immutable `item` and execute the body. An absent item
+inside a present step is still an item. Repeat only on normal body exit.
+Count the final call, each successful call and each entered iteration.
+An early return, yield out of the loop or failure must not demand the
+next step. Work exhaustion fails the enclosing operation. An iterator
+with the same field names from another module has no such privilege.
+
 Recursion, including indirect recursion, is permitted in function bodies.
 A run declares a positive maximum call depth and a positive work allowance
 per root evaluation. Count entry to each source callable, including

@@ -4,6 +4,7 @@ mod boundary;
 mod call;
 mod expression;
 mod inference;
+mod iteration;
 mod library;
 mod matching;
 mod methods;

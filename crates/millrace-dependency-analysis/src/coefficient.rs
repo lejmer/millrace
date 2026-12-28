@@ -28,7 +28,9 @@ pub fn ports(ir: &Routines, entry: usize) -> Option<Vec<usize>> {
 
                         blocks.push(no)
                     }
-                    Action::Block { body, .. } | Action::For { body, .. } => blocks.push(body),
+                    Action::Block { body, .. } | Action::While { body, .. } | Action::For { body, .. } => {
+                        blocks.push(body)
+                    }
                     _ => {}
                 }
             }

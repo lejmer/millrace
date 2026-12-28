@@ -28,7 +28,9 @@ pub(super) fn link(world: &mut World<'_>, ir: &mut Routines) {
                     visit(yes, first);
                     visit(no, first);
                 }
-                Action::Block { body, .. } | Action::For { body, .. } => visit(body, first),
+                Action::Block { body, .. } | Action::While { body, .. } | Action::For { body, .. } => {
+                    visit(body, first)
+                }
                 _ => {}
             }
         }

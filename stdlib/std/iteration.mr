@@ -1,0 +1,25 @@
+module std.iteration;
+
+export type Step<S, T>
+{
+    state: S;
+    item: T;
+}
+
+export type Iterator<S, T>
+{
+    initial: S;
+    next: func(pos state: S) -> Step<S, T>?;
+}
+
+export func unfold<S, T>(
+    pos initial: S,
+    pos next: func(pos state: S) -> Step<S, T>?,
+) -> Iterator<S, T>
+{
+    return Iterator<S, T>
+    {
+        initial = initial,
+        next = next,
+    };
+}

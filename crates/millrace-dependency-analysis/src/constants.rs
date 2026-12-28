@@ -18,7 +18,9 @@ pub fn visit_definitions(program: &Routines, mut visit: impl FnMut(usize)) -> Op
                     enqueue(no, pending);
                     enqueue(yes, pending);
                 }
-                Action::Block { body, .. } | Action::For { body, .. } => enqueue(body, pending),
+                Action::Block { body, .. } | Action::While { body, .. } | Action::For { body, .. } => {
+                    enqueue(body, pending)
+                }
                 _ => {}
             }
         }

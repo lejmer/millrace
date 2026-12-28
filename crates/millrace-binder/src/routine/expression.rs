@@ -227,6 +227,12 @@ impl<'a> Builder<'_, 'a> {
         let sym = self.symbol(n, key).ok()?;
         let d = self.world.types.index.node(&sym)?;
 
+        if matches!(d.kind(), K::Function | K::Predicate) && d.child(K::GenericList).is_none() {
+            let i = self.world.instance(sym, Vec::new(), head).ok()?;
+
+            return Some(self.world.entries[i].signature.clone());
+        }
+
         if d.kind() != K::Constant {
             return None;
         }
