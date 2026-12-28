@@ -1263,3 +1263,68 @@ fn iteration_requires_the_canonical_declaration() {
 
     assert_eq!(value(src), Err(IssueKind::TypeMismatch));
 }
+
+#[test]
+fn scan_carries_silent_updates_and_drains_each_emission_before_reading_again() {
+    let source = r#"
+        using std.iteration;
+
+        func combine(pos previous:int, pos item:int)->Transition<int,int>
+            requires(item>=0)
+        {
+            if item==0 {
+                return Transition {state=previous+1,emitted=[]};
+            }
+            return Transition {state=previous+item,emitted=[previous,item]};
+        }
+
+        func observe()->int {
+            let raw:[int]=[0,2,0,4];
+            let events=items(raw);
+            let observations=scan(events,0,combine);
+            let mut answer=0;
+            for x in observations { answer=10*answer+x; }
+            return answer;
+        }
+
+        const answer:int=observe();
+    "#;
+
+    assert_eq!(value(source), Ok("1244".into()));
+    assert_eq!(value(&source.replace("[0,2,0,4]", "[]")), Ok("0".into()));
+
+    let long = source.replace("[0,2,0,4]", &format!("[{}1]", "0,".repeat(350)));
+
+    assert_eq!(value(&long), Ok("3501".into()));
+
+    let invalid = source.replace("[0,2,0,4]", "[0,2,-1]");
+
+    assert_eq!(value(&invalid), Err(IssueKind::Contract));
+
+    let early = invalid.replace("answer=10*answer+x;", "if x==2 {return x;}");
+
+    assert_eq!(value(&early), Ok("2".into()));
+}
+
+#[test]
+fn one_box_reversals_keep_source_event_time_and_the_prefix_availability() {
+    let source = include_str!("../../../examples/empirical/renko.mr");
+    let w = files(&[source]);
+    let read = |name| w.evaluate("empirical.renko", name).unwrap();
+
+    for (name, expected) in [
+        ("first", ["2", "0", "2", "5", "10200"]),
+        ("third", ["2", "2", "2", "5", "10600"]),
+        ("fifth", ["4", "1", "4", "7", "10200"]),
+    ] {
+        let Data::Record(fields) = read(name) else {
+            panic!("missing {name}");
+        };
+
+        assert_eq!(fields.iter().map(ToString::to_string).collect::<Vec<_>>(), expected);
+    }
+
+    let empty = files(&[&source.replace("replay(tape, 4)", "replay(tape, 5)")]);
+
+    assert!(matches!(empty.evaluate("empirical.renko", "fifth").unwrap(), Data::Absent));
+}

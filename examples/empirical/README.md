@@ -79,3 +79,33 @@ row count at one million and the projected cells at ten million. Those
 are input limits. Decoder memory and the retained projection cost extra.
 Use trusted study directories and files. Partition streaming, predicate
 pushdown and live providers remain separate work.
+
+## An observation clock in Millrace
+
+[Renko](renko.mr) uses a one-box reversal rule. The input is a small
+synthetic tape in economic order. A move of SEK 2 completes one box.
+The reference starts at SEK 100 and moves only by whole boxes. A move
+from 100 to 107 crosses 102, 104 and 106, leaving one krona unconsumed.
+The next two trades at 105 and 101 produce two downward boxes in total.
+
+```sh
+cargo run --locked -p millrace-cli -- eval examples/empirical/renko.mr first
+cargo run --locked -p millrace-cli -- eval examples/empirical/renko.mr third
+cargo run --locked -p millrace-cli -- eval examples/empirical/renko.mr fifth
+```
+
+| Output | Trade | Ordinal | Event second | Available second | Close in öre |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| first | 2 | 0 | 2 | 5 | 10200 |
+| third | 2 | 2 | 2 | 5 | 10600 |
+| fifth | 4 | 1 | 4 | 7 | 10200 |
+
+The second trade is published before the first. Its boxes depend on a
+prefix that includes the first trade, so this reconstruction makes them
+available only at second 5. The tape is an already ordered sequence. A
+live consumer must also establish that the prefix is complete.
+
+`items` and `scan` retain the current reference across trades with no
+emission. A crossing yields one compact run. `unfold` expands only as
+many boxes as the consumer requests. The series can serve as observations
+without changing how the underlying market evolves or settles.

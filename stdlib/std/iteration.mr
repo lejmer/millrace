@@ -23,3 +23,146 @@ export func unfold<S, T>(
         next = next,
     };
 }
+
+export type SequenceCursor<T>
+{
+    values: [T];
+    index: int;
+}
+
+func read_sequence<T>(pos state: SequenceCursor<T>) -> Step<SequenceCursor<T>, T>?
+{
+    if state.index == length(state.values)
+    {
+        return none;
+    }
+
+    return Step
+    {
+        state = SequenceCursor<T>
+        {
+            values = state.values,
+            index = state.index + 1,
+        },
+        item = state.values[state.index],
+    };
+}
+
+export func items<T>(pos values: [T]) -> Iterator<SequenceCursor<T>, T>
+{
+    let start = SequenceCursor<T>
+    {
+        values = values,
+        index = 0,
+    };
+
+    return unfold<SequenceCursor<T>, T>(start, read_sequence<T>);
+}
+
+export type Transition<A, B>
+{
+    state: A;
+    emitted: [B];
+}
+
+export type ScanCursor<S, T, A, B>
+{
+    source: Iterator<S, T>;
+    accumulator: A;
+    apply: func(pos previous: A, pos item: T) -> Transition<A, B>;
+    pending: [B];
+    index: int;
+}
+
+// Keep the successor of each input with its item. A silent transition
+// can then continue in a loop without consuming call depth.
+func pull<S, T>(pos state: Iterator<S, T>) -> Step<Iterator<S, T>, Step<S, T>>?
+{
+    let pair = state.next(state.initial)?;
+
+    return Step
+    {
+        state = Iterator<S, T>
+        {
+            initial = pair.state,
+            next = state.next,
+        },
+        item = pair,
+    };
+}
+
+func take_pending<S, T, A, B>(
+    pos cursor: ScanCursor<S, T, A, B>,
+) -> Step<ScanCursor<S, T, A, B>, B>
+{
+    return Step
+    {
+        state = ScanCursor<S, T, A, B>
+        {
+            source = cursor.source,
+            accumulator = cursor.accumulator,
+            apply = cursor.apply,
+            pending = cursor.pending,
+            index = cursor.index + 1,
+        },
+        item = cursor.pending[cursor.index],
+    };
+}
+
+func read_scan<S, T, A, B>(
+    pos state: ScanCursor<S, T, A, B>,
+) -> Step<ScanCursor<S, T, A, B>, B>?
+{
+    if state.index < length(state.pending)
+    {
+        return take_pending<S, T, A, B>(state);
+    }
+
+    let mut previous = state.accumulator;
+    let inputs = unfold<Iterator<S, T>, Step<S, T>>(state.source, pull<S, T>);
+
+    for pair in inputs
+    {
+        let changed = state.apply(previous, pair.item);
+
+        if length(changed.emitted) > 0
+        {
+            let cursor = ScanCursor<S, T, A, B>
+            {
+                source = Iterator<S, T>
+                {
+                    initial = pair.state,
+                    next = state.source.next,
+                },
+                accumulator = changed.state,
+                apply = state.apply,
+                pending = changed.emitted,
+                index = 0,
+            };
+
+            return take_pending<S, T, A, B>(cursor);
+        }
+
+        previous = changed.state;
+    }
+
+    return none;
+}
+
+export func scan<S, T, A, B>(
+    pos source: Iterator<S, T>,
+    pos initial: A,
+    pos apply: func(pos previous: A, pos item: T) -> Transition<A, B>,
+) -> Iterator<ScanCursor<S, T, A, B>, B>
+{
+    let start = ScanCursor<S, T, A, B>
+    {
+        source = source,
+        accumulator = initial,
+        apply = apply,
+        pending = [],
+        index = 0,
+    };
+
+    return unfold<ScanCursor<S, T, A, B>, B>(start, read_scan<S, T, A, B>);
+}
