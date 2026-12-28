@@ -411,3 +411,25 @@ the radius with `effective_sample_size = n² / sum(m_i²)`. The point
 estimate remains per decision. Six observations in each of two groups
 give an effective size of two. Unequal sizes can reduce it further.
 Use descriptive scores only when cross-group independence is uncertain.
+
+### Cross-sectional validation
+
+`Surface::split` takes an explicit set of sequence keys within one
+entity and one economic tick. It rejects missing and repeated keys,
+empty sides and attempts to subdivide an already protected surface.
+Selection follows authorization and vintage resolution. A later
+correction of a withheld quote remains withheld. The two sides share
+the same input fingerprint, market, units and canonical list of
+withheld keys. They have distinct sample purposes.
+
+`Surface::compare` tries three declared starts per pricing law, ranks
+successful starts by training loss, resolves ties by declaration order
+and freezes every choice before scoring validation quotes. Users can
+replace the starts, bounds and work limits in `Design::european`.
+Each start retains its diagnostics or failure. A family without a
+successful fit has no fitted price, no validation residuals and no
+substitute parameters. Cancellation aborts the comparison. A validation
+error divided by the half spread measures quote disagreement. It is not
+a statistical z score. A fixed-chain test perturbs only withheld prices
+and verifies identical selected parameters and predictions for all
+three laws alongside changed residuals.

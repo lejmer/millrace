@@ -180,3 +180,69 @@ fn same_in_sample_price_does_not_identify_a_surface() {
 
     assert!((value(fit.law) - value(alternative)).abs() > 0.25);
 }
+
+#[test]
+fn held_out_strikes_cannot_change_training_or_select_a_start() {
+    let study = |prices: &[i64]| {
+        chain(prices, Purpose::Training, 0)
+            .unwrap()
+            .compare(&[8, 1], Design::european(EVENT), &|| false)
+            .unwrap()
+    };
+
+    let control = study(&REGIME);
+    let mut changed = REGIME;
+
+    changed[1] += 1_000_000;
+    changed[8] -= 1_000_000;
+
+    let altered = study(&changed);
+
+    fn compare<const N: usize>(a: &Evaluation<N>, b: &Evaluation<N>) {
+        let fit = a.best.as_ref().unwrap();
+
+        assert_eq!(fit.fit.parameters, b.best.as_ref().unwrap().fit.parameters);
+        assert_eq!(fit.residuals.len(), 8);
+        assert_eq!(fit.identity.withheld.as_ref(), &[1, 8]);
+        assert_eq!(a.trials.len(), 3);
+        assert_eq!(a.validation.len(), 2);
+
+        for (x, y) in a.validation.iter().zip(&b.validation) {
+            assert_eq!(x.price, y.price);
+            assert!((x.error - y.error).abs() > 0.99);
+        }
+    }
+
+    compare(&control.control, &altered.control);
+    compare(&control.regime, &altered.regime);
+    compare(&control.jump, &altered.jump);
+    assert!(control.regime.validation.iter().all(|res| res.inside));
+    assert!(altered.regime.validation.iter().all(|res| !res.inside));
+    assert!(control.control.validation.iter().any(|res| !res.inside));
+}
+
+#[test]
+fn cross_sectional_membership_is_checked_and_failed_starts_are_visible() {
+    let surface = || chain(&JUMP, Purpose::Training, 0).unwrap();
+
+    for invalid in [&[][..], &[1, 1], &[20], &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]] {
+        assert!(matches!(surface().split(invalid, &|| false), Err(Rejection::Incompatible)));
+    }
+
+    let (train, score) = surface().split(&[2, 5], &|| false).unwrap();
+
+    assert!(matches!(train.split(&[0], &|| false), Err(Rejection::Protected)));
+    assert!(matches!(score.diffusion(0.20, BASE, &|| false), Err(Rejection::Protected)));
+
+    let mut design = Design::european(EVENT);
+
+    design.jump.settings.evaluations = 1;
+
+    let report = surface().compare(&[0, 1], design, &|| false).unwrap();
+
+    assert!(report.jump.best.is_none());
+    assert!(report.jump.trials.iter().all(|trial| trial.outcome.is_err()));
+    assert!(report.jump.validation.is_empty());
+    assert!(report.control.best.is_some());
+    assert!(surface().compare(&[0], design, &|| true).is_err());
+}
