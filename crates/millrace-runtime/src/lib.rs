@@ -28,3 +28,24 @@ pub use single::{Activation, Cell, SingleError, SingleWorker};
 pub mod dynamics;
 
 mod market;
+
+/// Addressing is explicit, so selection order and repeated demands never
+/// affect the primitive returned at a site.
+pub fn model_draw(
+    root: millrace_symbols::dynamics::Realisation,
+    occurrence: u64,
+    draw: millrace_execution_ir::dynamics::DrawPort,
+) -> Option<millrace_expression_ir::routine::Data> {
+    use millrace_numerics::Number;
+    use millrace_symbols::dynamics::Value;
+
+    let stream = millrace_stochastic::Stream::occurrence(root, 0, draw.site, draw.shared);
+
+    let value = match stream.primitive(occurrence, draw.primitive).ok()? {
+        Value::Real(x) => Number::Real(x),
+        Value::Int(i) => Number::Int(i),
+        _ => return None,
+    };
+
+    Some(millrace_expression_ir::routine::Data::Num(value))
+}

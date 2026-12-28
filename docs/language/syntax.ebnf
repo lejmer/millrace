@@ -77,7 +77,17 @@ dataset        = "dataset" identifier [ generics ] ":" type
 data-role      = ( "key" | "time" | "available" | "revision" )
                  identifier ":" type ";" ;
 
-mapping        = "mapping" identifier ":" type column-map ;
+mapping        = "mapping" identifier ":" type
+                 ( column-map
+                 | "->" type "{"
+                   { ( [ "sample" ] path
+                     | "+" | "-" | "*" | "/" | "^" | "@" | "\\" | "'"
+                     | "!" | "==" | "!=" | "<" | ">" | "<=" | ">="
+                     ) ":" path ";"
+                   }
+                   "}"
+                 )
+               ;
 
 column-map     = "{"
                  { identifier ":" ( text-reference [ "via" path ] | [ "-" ] integer ) ";" }
@@ -99,7 +109,8 @@ constant       = "const" identifier ":" type "=" expression ";" ;
 type           = path [ type-args ] [ "[" unit-product "]" ] [ "?" ]
                | "view" path [ type-args ] [ "?" ]
                | "[" type "]" [ "?" ]
-               | "func" "(" [ signature-list ] ")" "->" type
+               | ( "func" | "model" ) "(" [ signature-list ] ")" "->" type
+               | "(" type "," type { "," type } [ "," ] ")" [ "?" ]
                ;
 
 signature-list = signature-item { "," signature-item } [ "," ] ;
@@ -131,7 +142,10 @@ obligation     = ( [ "static" ] "requires" | "ensures" ) "(" expressions ")" ;
 guarded        = "when" "(" expression ")" "{" obligation { obligation } "}" ;
 
 model          = "model" identifier contracts
-                 "{" { member | "next" identifier "=" expression ";" } "}"
+                 "{" { member
+                     | "sample" identifier ":" type "=" path arguments coupling ";"
+                     | "next" identifier "=" expression ";"
+                     } "}"
                ;
 
 member         = port
@@ -152,7 +166,12 @@ port           = "in" identifier ":" type ";"
 
 definition     = "def" identifier [ ":" type ] contracts "=" expression ";" ;
 output         = "out" identifier ":" type contracts [ "=" expression ] ";" ;
-instance       = "model" identifier ":" template ";" ;
+instance       = "model" identifier ":" path
+                 [ "(" [ identifier "=" ( expression | "_" )
+                         { "," identifier "=" ( expression | "_" ) } [ "," ]
+                       ] ")"
+                 ] ";"
+               ;
 
 premise        = { metadata } [ category ]
                  "premise" identifier "=" expression ";"
@@ -205,7 +224,8 @@ unary          = ( "-" | "!" ) unary
 power          = postfix [ "^" unary ] ;
 
 postfix        = primary
-                 { "." identifier
+                 { "." ( identifier | "bind" | "result" )
+                 | "via" path
                  | "[" expression [ "," expression ] "]"
                  | "'"
                  | type-args

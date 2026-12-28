@@ -154,6 +154,8 @@ pub enum Type {
     Vector(Arc<Type>, Axis, bool),
     Matrix(Arc<Type>, Axis, Axis),
     Callable(Inputs, Arc<Type>),
+    Model(Inputs, Arc<Type>),
+    Tuple(Arc<[Type]>),
     Unit(Basis),
     UnitExpression(Measure),
     Point(Arc<AffinePoint>),

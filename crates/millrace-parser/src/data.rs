@@ -2,6 +2,46 @@ use crate::parser::Parser;
 use millrace_syntax::{Kind as K, TokenKind as T};
 
 impl Parser<'_> {
+    pub fn operation_mapping(&mut self) {
+        self.expect(T::LeftBrace);
+
+        while !self.at(T::RightBrace) && !self.eof() {
+            let at = self.cursor;
+
+            self.start(K::OperationMap);
+
+            match self.token() {
+                T::Plus
+                | T::Minus
+                | T::Star
+                | T::Slash
+                | T::Power
+                | T::At
+                | T::Solve
+                | T::Not
+                | T::Less
+                | T::Greater
+                | T::LessEqual
+                | T::GreaterEqual
+                | T::Equal
+                | T::NotEqual
+                | T::Transpose => self.bump(),
+                _ => {
+                    self.eat(T::Sample);
+                    self.path();
+                }
+            }
+
+            self.expect(T::Colon);
+            self.path();
+            self.expect(T::Semicolon);
+            self.end();
+            self.progress(at);
+        }
+
+        self.expect(T::RightBrace)
+    }
+
     pub fn data_fields(&mut self, schema: bool) {
         self.expect(T::LeftBrace);
 

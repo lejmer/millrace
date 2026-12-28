@@ -1,5 +1,5 @@
-//! Inline the straight-line real subset, preserving every check in
-//! evaluation order. Reject data-dependent control flow before execution.
+//! Inline real procedures, known records and lazy Boolean expressions.
+//! Keep checks in evaluation order and reject unrecognised branches.
 use millrace_execution_ir::{
     kernel_math::{Kernel, Node, Op, Problem},
     procedure::{ProcedurePlan, Step},
@@ -15,6 +15,7 @@ enum Binding {
     Function(usize),
     Integer(i64),
     Group(usize, usize),
+    Record(usize),
 }
 
 struct Builder<'a> {
@@ -22,6 +23,7 @@ struct Builder<'a> {
     inputs: usize,
     nodes: Vec<Node>,
     remaining: usize,
+    records: Vec<Vec<Binding>>,
 }
 
 pub fn specialize(plan: &ProcedurePlan, entry: usize) -> Result<Kernel, Problem> {
@@ -89,7 +91,13 @@ pub fn specialize_record(
 }
 
 fn finish(plan: &ProcedurePlan, entry: usize, inputs: usize, args: &[Binding]) -> Result<Kernel, Problem> {
-    let mut builder = Builder { plan, inputs, nodes: vec![], remaining: 262144 };
+    let mut builder = Builder {
+        plan,
+        inputs,
+        nodes: vec![],
+        remaining: 262144,
+        records: vec![],
+    };
 
     let Binding::Value(output) = builder.inline(entry, args, 0)? else {
         return Err(Problem::Shape);
@@ -132,7 +140,27 @@ impl Builder<'_> {
 
         let mut pc = 0;
 
+        // The binder emits one lazy arm and one copy of the test for && and ||.
+        // Each pending join ends immediately after the lazy arm's result copy.
+        let mut joins: Vec<(usize, usize, usize, usize, bool)> = vec![];
+
         while let Some(&(site, ref step)) = f.steps.get(pc) {
+            if let Some(&(stop, end, dst, guard, positive)) = joins.last()
+                && pc == stop
+            {
+                joins.pop();
+
+                let Some(Some(Binding::Value(right))) = slots.get(dst) else {
+                    return Err(Problem::Shape);
+                };
+
+                let result = self.push(site, Op::Join(positive), guard, *right)?;
+
+                slots[dst] = Some(result);
+                pc = end;
+                continue;
+            }
+
             pc += 1;
             self.remaining = self.remaining.checked_sub(1).ok_or(Problem::Limit)?;
 
@@ -150,6 +178,22 @@ impl Builder<'_> {
                     let x = value(*i)?;
 
                     self.push(site, Op::Assert, x, x)?;
+                    continue;
+                }
+                Step::Unless(test, no) if let Some(arm) = lazy_arm(&f.steps, pc, *no, *test) => {
+                    let LazyArm { stop, end, slot, positive } = arm;
+                    let test = value(*test)?;
+
+                    let Binding::Value(guard) = self.push(site, Op::Gate(positive), test, test)? else {
+                        return Err(unsupported);
+                    };
+
+                    joins.push((stop, end, slot, guard, positive));
+
+                    if !positive {
+                        pc = *no
+                    }
+
                     continue;
                 }
                 Step::Unless(test, no) if *no == pc + 3 => {
@@ -185,6 +229,23 @@ impl Builder<'_> {
                 Operation::Literal(Data::Num(Number::Int(n))) => Binding::Integer(*n),
                 Operation::Literal(Data::Callable(id)) => Binding::Function(*id),
                 Operation::Copy(i) => read(*i)?,
+                Operation::Record(items) => {
+                    self.remaining = self.remaining.checked_sub(items.len()).ok_or(Problem::Limit)?;
+
+                    let fields = items.iter().map(|i| read(*i)).collect::<Result<Vec<_>, _>>()?;
+                    let record = self.records.len();
+
+                    self.records.push(fields);
+
+                    Binding::Record(record)
+                }
+                Operation::Field(i, j) if matches!(read(*i)?, Binding::Record(_)) => {
+                    let Binding::Record(record) = read(*i)? else {
+                        return Err(unsupported);
+                    };
+
+                    *self.records[record].get(*j).ok_or(unsupported)?
+                }
                 Operation::Field(i, j) => {
                     let Binding::Group(start, count) = read(*i)? else {
                         return Err(unsupported);
@@ -241,6 +302,7 @@ impl Builder<'_> {
                         B::Max => Op::Max,
                         B::Sqrt => Op::Sqrt,
                         B::Cos => Op::Cos,
+                        B::Sin => Op::Sin,
                         B::Ln => Op::Ln,
                         B::Exp => Op::Exp,
                         B::Erfc => Op::Erfc,
@@ -292,4 +354,55 @@ impl Builder<'_> {
 
         Ok(Binding::Value(product))
     }
+}
+
+struct LazyArm {
+    stop: usize,
+    end: usize,
+    slot: usize,
+    positive: bool,
+}
+
+// A short circuit has exactly one arm that copies the original condition.
+// Inspect the operand too. Both arms can be a single copy.
+fn lazy_arm(steps: &[(SourceSpan, Step)], yes: usize, no: usize, test: usize) -> Option<LazyArm> {
+    let jump = no.checked_sub(1)?;
+
+    let Step::Jump(end) = steps.get(jump)?.1 else {
+        return None;
+    };
+
+    if jump <= yes || end <= no || end > steps.len() {
+        return None;
+    }
+
+    let copy = |i: usize| match steps.get(i)?.1 {
+        Step::Set(slot, Operation::Copy(source)) => Some((slot, source)),
+        _ => None,
+    };
+
+    let (slot, a) = copy(jump - 1)?;
+
+    let (other, b) = copy(end - 1)?;
+
+    if slot != other {
+        return None;
+    }
+
+    let positive = end - no == 1 && b == test;
+
+    if !positive && !(jump - yes == 1 && a == test) {
+        return None;
+    }
+
+    Some(LazyArm {
+        stop: if positive {
+            jump
+        } else {
+            end
+        },
+        end,
+        slot,
+        positive,
+    })
 }

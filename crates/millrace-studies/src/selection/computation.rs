@@ -8,6 +8,7 @@ use millrace_vm::procedure::Image;
 
 pub(super) struct Computation<'a> {
     pub plan: ProcedurePlan,
+    draws: Vec<millrace_execution_ir::dynamics::DrawPort>,
     graph: &'a Graph,
     roots: Vec<(RootId, usize)>,
     site: SourceSpan,
@@ -22,6 +23,8 @@ pub(super) struct Prepared<'a> {
 pub(super) struct Worker<'a> {
     prepared: &'a Prepared<'a>,
     pub(super) machine: Machine<'a>,
+    pub(super) realization: millrace_symbols::dynamics::Realisation,
+    pub(super) occurrence: u64,
     ports: Vec<Option<Data>>,
     entries: Vec<usize>,
     values: Vec<Data>,
@@ -49,7 +52,13 @@ impl<'a> Computation<'a> {
         let invalid = || Issue::new(site, E::TypeMismatch);
         let plan = compile_routines(&graph.routines).map_err(|e| e.diagnostic(site))?;
 
-        if graph.ports.len() != plan.ports.len() || graph.boundaries.len() != plan.ports.len() {
+        let draws = millrace_compilation::procedure::model_draws(graph);
+
+        if graph.ports.len() + draws.len() != plan.ports.len()
+            || graph.boundaries.len() != graph.ports.len()
+            || graph.ports.iter().any(|id| id.0 as usize >= plan.ports.len())
+            || draws.iter().any(|d| d.port >= plan.ports.len())
+        {
             return Err(invalid());
         }
 
@@ -58,7 +67,7 @@ impl<'a> Computation<'a> {
             .map(|r| graph.entries.get(r).map(|id| (*r, *id)).ok_or_else(invalid))
             .collect::<Result<_, _>>()?;
 
-        Ok(Self { plan, graph, roots, site })
+        Ok(Self { plan, graph, roots, site, draws })
     }
 
     fn targets(&self, ports: &[Option<Data>], entries: &mut Vec<usize>) {
@@ -68,8 +77,8 @@ impl<'a> Computation<'a> {
             self.graph
                 .boundaries
                 .iter()
-                .zip(ports)
-                .filter_map(|(&id, v)| v.is_some().then_some(id)),
+                .zip(&self.graph.ports)
+                .filter_map(|(&id, port)| ports[port.0 as usize].is_some().then_some(id)),
         );
 
         entries.push(self.graph.before);
@@ -108,18 +117,36 @@ impl<'a> Computation<'a> {
             .precompute(&self.graph.constants)
             .map_err(|f| failure(f, self.site, true))?;
 
-        let ports: Vec<_> = self.graph.ports.iter().map(|i| fixed.get(i).copied().map(data)).collect();
+        let mut ports = vec![None; self.plan.ports.len()];
+
+        for &id in &self.graph.ports {
+            ports[id.0 as usize] = fixed.get(&id).copied().map(data);
+        }
+
         let mut entries = vec![];
 
         self.targets(&ports, &mut entries);
 
         let mandatory = self.has_static(&entries);
 
-        if mandatory || ports.iter().all(Option::is_some) {
-            image
-                .worker()
-                .activate(&entries, &ports)
-                .map_err(|f| failure(f, self.site, true))?;
+        if mandatory || self.graph.ports.iter().all(|id| ports[id.0 as usize].is_some()) {
+            let mut worker = image.worker();
+
+            if let Err(f) = worker.activate(&entries, &ports) {
+                // A draw is never fabricated during preparation. Check
+                // independent, closed roots even if a sibling needs a draw.
+                if mandatory || !matches!(f.cause, Cause::MissingPort(_)) {
+                    return Err(failure(f, self.site, true));
+                }
+
+                for entry in &entries {
+                    if let Err(f) = worker.activate(std::slice::from_ref(entry), &ports)
+                        && !matches!(f.cause, Cause::MissingPort(_))
+                    {
+                        return Err(failure(f, self.site, true));
+                    }
+                }
+            }
         }
 
         Ok(Prepared { program: self, image, fixed: fixed.clone() })
@@ -132,22 +159,23 @@ impl Prepared<'_> {
             prepared: self,
             machine: self.image.worker(),
             values: vec![],
-            ports: vec![None; self.program.graph.ports.len()],
+            realization: Default::default(),
+            occurrence: 0,
+            ports: vec![None; self.program.plan.ports.len()],
             entries: vec![],
         }
     }
 }
 
 impl Worker<'_> {
-    fn run(
-        &mut self,
-        mut read: impl FnMut(InputId) -> Option<Data>,
-    ) -> Result<impl Iterator<Item = (RootId, Data)> + '_, Issue> {
+    fn bind(&mut self, mut read: impl FnMut(InputId) -> Option<Data>) -> Result<(), Issue> {
         self.machine.evidence.clear();
 
         let p = self.prepared.program;
 
-        for (port, &id) in self.ports.iter_mut().zip(&p.graph.ports) {
+        for &id in &p.graph.ports {
+            let port = &mut self.ports[id.0 as usize];
+
             *port = read(id).or_else(|| p.graph.defaults.get(&id).cloned());
 
             if let Some(&v) = self.prepared.fixed.get(&id)
@@ -159,13 +187,60 @@ impl Worker<'_> {
 
         p.targets(&self.ports, &mut self.entries);
 
-        self.machine
-            .activate_into(&self.entries, &self.ports, &mut self.values)
-            .map_err(|f| failure(f, p.site, false))?;
+        Ok(())
+    }
 
+    fn run(
+        &mut self,
+        read: impl FnMut(InputId) -> Option<Data>,
+    ) -> Result<impl Iterator<Item = (RootId, Data)> + '_, Issue> {
+        self.bind(read)?;
+        self.activate(self.occurrence)?;
+
+        let p = self.prepared.program;
         let start = self.values.len() - 1 - p.roots.len();
 
         Ok(p.roots.iter().map(|x| x.0).zip(self.values.drain(start..)))
+    }
+
+    fn activate(&mut self, occurrence: u64) -> Result<(), Issue> {
+        let p = self.prepared.program;
+
+        self.machine
+            .activate_with(
+                &self.entries,
+                &|i| {
+                    self.ports.get(i)?.clone().or_else(|| {
+                        let j = p.draws.binary_search_by_key(&i, |d| d.port).ok()?;
+
+                        millrace_runtime::model_draw(self.realization, occurrence, p.draws[j])
+                    })
+                },
+                &mut self.values,
+            )
+            .map_err(|f| failure(f, p.site, false))
+    }
+
+    pub(super) fn fold_samples<A>(
+        &mut self,
+        inputs: &BTreeMap<InputId, Data>,
+        occurrences: std::ops::Range<u64>,
+        mut acc: A,
+        mut add: impl FnMut(&mut A, u64, &[Data]) -> Result<(), Issue>,
+    ) -> Result<A, Issue> {
+        self.bind(|id| inputs.get(&id).cloned())?;
+
+        let n = self.prepared.program.roots.len();
+
+        for occurrence in occurrences {
+            self.activate(occurrence)?;
+
+            let start = self.values.len() - 1 - n;
+
+            add(&mut acc, occurrence, &self.values[start..start + n])?;
+        }
+
+        Ok(acc)
     }
 
     pub fn values(&mut self, inputs: &BTreeMap<InputId, Data>) -> Result<BTreeMap<RootId, Data>, Issue> {
@@ -188,3 +263,5 @@ impl Worker<'_> {
         result
     }
 }
+
+mod finite;

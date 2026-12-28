@@ -323,8 +323,8 @@ the support of a value. A predicate cannot select a probability law.
 | `UniformInt(low, high)` | Dimensionless `int`. Require integer bounds with low ≤ high. Draw uniformly over the inclusive interval without modulo bias. |
 
 The normative [std.random source](../../stdlib/std/random.mr) supplies
-`probability`, `open_unit`, `Bernoulli`, `Pareto` and `Normal`. Importing
-`Bernoulli` selects its parameter `p` and named innovation `u`. The built-in
+`probability`, `open_unit`, `bernoulli`, `pareto` and `normal`. Calling
+`bernoulli` selects its parameter `p` and named innovation `u`. The built-in
 form uses `probability` and an anonymous draw. These have different
 replay addresses. The source functions define finite-precision transforms
 of the open grid. No continuous law has infinite support on this grid.

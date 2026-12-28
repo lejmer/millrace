@@ -4,6 +4,7 @@ library SECOND Unit std.time.Second Time
 library DURATION Quantity std.time.Duration rational[Second]
 library INSTANT Point std.time.Instant Duration
 library TIMESTAMP Nominal std.civil.Timestamp year:int;month:int;day:int;hour:int;minute:int;second:rational;zulu:bool;
+library EVIDENCE_STATUS Enum std.probability.EvidenceStatus Equivalent;Different;Consistent;Inconclusive;
 library ZONE_NAME Enum std.zones.ZoneName UTC;Stockholm;Berlin;
 library ITERATOR Nominal std.iteration.Iterator <S,T> initial:S;next:func(pos state:S)->Step<S,T>?;
 library STEP Nominal std.iteration.Step <S,T> state:S;item:T;

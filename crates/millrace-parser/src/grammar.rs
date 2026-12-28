@@ -21,7 +21,11 @@ impl Parser<'_> {
             self.ty();
 
             self.expect(TokenKind::RightBracket)
-        } else if self.eat(TokenKind::Func) {
+        } else if self.eat(TokenKind::LeftParen) {
+            self.ty();
+            self.expect(TokenKind::Comma);
+            self.list(TokenKind::RightParen, false, Self::ty);
+        } else if self.eat(TokenKind::Func) || self.eat(TokenKind::Model) {
             self.params(false);
             self.expect(TokenKind::Arrow);
 

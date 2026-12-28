@@ -7,6 +7,49 @@ from the repository root.
 cargo run --locked --release -p millrace-frontend --example probability
 ```
 
+## M10.8 release run
+
+One Windows x86-64 process, Rust 1.100.1, one worker, seven timed repetitions,
+instrumented allocator. The tables here give the median and the observed
+range on a shared machine. Each of the 64 estimates uses 256 randomized
+shifts of 64 points. Every mean and standard error matched the Rust
+response bit for bit. Each timed batch made zero allocator calls.
+
+| Response | Operations | Median ms per 1,048,576 prices | Range ms |
+| --- | ---: | ---: | ---: |
+| Rust response | - | 12.23 | 11.61-13.50 |
+| Direct | 6 | 29.31 | 28.38-31.30 |
+| Callback | 6 | 28.67 | 28.44-29.17 |
+| Record | 6 | 29.12 | 27.34-29.73 |
+| Precomputed record | 6 | 28.38 | 28.02-28.79 |
+| Checked | 16 | 46.94 | 45.31-48.50 |
+| Checked callback | 16 | 44.53 | 43.81-45.63 |
+
+The direct kernel took 39 microseconds to prepare after selection. The
+record kernel took 13.1 microseconds. The overlapping timing ranges give
+no evidence of a steady-state penalty for these records. The test includes
+randomization and uncertainty estimation. It excludes compilation from the
+timed batches. It gives no general bound on the cost of a new mapping.
+
+| Scalar path | 1,024 points ms | 16,384 ms | 65,536 ms |
+| --- | ---: | ---: | ---: |
+| Direct kernel | 0.016 | 0.212 | 0.953 |
+| Record kernel | 0.015 | 0.241 | 0.993 |
+| Checked kernel | 0.031 | 0.501 | 2.047 |
+| Record VM | 0.495 | 7.147 | 30.149 |
+| Precomputed record VM | 0.387 | 5.708 | 24.159 |
+
+These warmed rows allocated zero bytes per price. Exact shared variance,
+independent variance and mass comparison took 4.07, 16.43 and 15.37
+microseconds per call with no allocations. The iterator walk still used
+64 allocation or reallocation calls and 11,040 allocated bytes per walk.
+These are allocation totals. Peak resident memory was not measured.
+
+## Historical experiment before implementation
+
+The following measurements and rejection cases describe the original
+experiment. The current probe requires the record cases to specialize.
+
 Baseline `0239a5f4` plus this example. Rust 1.100.1, Windows x86-64,
 Intel family 6 model 198 stepping 2, one worker. Three process launches,
 seven repetitions per case. Tables give the median of the three run medians.

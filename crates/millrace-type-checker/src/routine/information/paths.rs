@@ -429,6 +429,11 @@ impl<'a> Probe<'a> {
                 Op::Literal(Data::Callable(i)) => v.known = Known::Callable(*i),
                 _ => {}
             },
+            Op::Interpret { model, .. } => v.marked = slots[*model].marked,
+            Op::Bind { model, values } => {
+                self.charge(values.len())?;
+                v.marked = slots[*model].marked || values.iter().any(|(_, i)| slots[*i].marked);
+            }
             Op::Port(_) => v.marked = self.marked(FlowSource::Definition(id)),
             Op::Copy(i) | Op::Wrap(i) | Op::Payload(i) => v = slots[*i].clone(),
             Op::PerSecond(i) | Op::Present(i) => v.marked = slots[*i].marked,

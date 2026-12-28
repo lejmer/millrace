@@ -124,8 +124,18 @@ impl<'a> Types<'a> {
         if let Some(inner) = n.child(K::Type) {
             let t = self.resolve(m, inner, env)?;
 
+            if n.parts().next().is_some_and(|p| p.token_kind() == Some(Token::LeftParen)) {
+                let items = n
+                    .parts()
+                    .filter(|p| p.kind() == K::Type)
+                    .map(|p| self.resolve(m, p, env))
+                    .collect::<Checked<Vec<_>>>()?;
+
+                return Ok(T::Tuple(items.into()));
+            }
+
             if let Some(list) = n.child(K::Parameters) {
-                let mut params = vec![];
+                let mut params: Vec<(std::sync::Arc<str>, T, bool)> = vec![];
 
                 for param in list.parts().filter(|x| x.kind() == K::Parameter) {
                     let name = param.name().ok_or_else(|| issue(param, E::Missing))?;
@@ -135,6 +145,16 @@ impl<'a> Types<'a> {
                         self.resolve(m, param.child(K::Type).ok_or_else(|| issue(param, E::Missing))?, env)?,
                         param.parts().any(|k| k.token_kind() == Some(Token::Pos)),
                     ))
+                }
+
+                if n.parts().any(|p| p.token_kind() == Some(Token::Model)) {
+                    params.sort_by(|a, b| a.0.cmp(&b.0));
+
+                    if params.iter().any(|p| p.2) || params.windows(2).any(|p| p[0].0 == p[1].0) {
+                        return Err(issue(n, E::InvalidCall));
+                    }
+
+                    return Ok(T::Model(params.into(), t.into()));
                 }
 
                 return Ok(T::Callable(params.into(), t.into()));

@@ -16,6 +16,7 @@ pub struct ScalarProgram<'model> {
 }
 
 pub struct ScalarActivation<'a> {
+    roots: Vec<RootId>,
     model: &'a BoundModel,
     site: SourceSpan,
     outputs: Activation<'a>,
@@ -82,6 +83,7 @@ impl<'model> ScalarProgram<'model> {
         }
 
         Ok(ScalarActivation {
+            roots,
             model: self.model,
             site: self.site,
             outputs,
@@ -94,6 +96,7 @@ impl<'model> ScalarProgram<'model> {
 impl ScalarActivation<'_> {
     pub fn worker(&self) -> ScalarWorker<'_> {
         ScalarWorker {
+            roots: &self.roots,
             model: self.model,
             site: self.site,
             proven: &self.proven,
@@ -104,8 +107,9 @@ impl ScalarActivation<'_> {
 }
 
 pub struct ScalarWorker<'a> {
+    pub(crate) roots: &'a [RootId],
     model: &'a BoundModel,
-    site: SourceSpan,
+    pub(crate) site: SourceSpan,
     proven: &'a BTreeMap<InputId, Cell>,
     outputs: millrace_runtime::SingleWorker<'a>,
     tests: Vec<(&'a Condition, millrace_runtime::SingleWorker<'a>)>,

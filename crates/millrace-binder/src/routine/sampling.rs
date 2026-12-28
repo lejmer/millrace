@@ -330,3 +330,46 @@ fn builtin<'a>(member: Node<'a>, law: &str, ty: &T) -> Checked<BuiltinSignature<
 
     Ok((kind, arguments))
 }
+
+impl<'a> Builder<'_, 'a> {
+    /// Preserve the source sampler and its ordered primitive ports. Only
+    /// the activation supplies the random coordinates.
+    pub(super) fn model_sample(&mut self, site: Node<'a>, ty: T, ir: &mut Routines, address: &str) -> Checked<()> {
+        let mut paths = site.parts().filter(|n| n.kind() == K::Path).map(path);
+        let source = paths.next().ok_or_else(|| issue(site, E::Missing))?;
+        let shared = paths.next();
+        let symbol = self.symbol(site, &source)?;
+
+        let (slot, inputs) = self.sample_call(site, symbol, &ty, &mut ir.ports)?;
+
+        self.f.result = ty;
+        self.push(site, Action::Return(slot));
+
+        let selections = &mut self.world.projections;
+        let entry = ir.entries.len();
+
+        let coordinate = if let Some(group) = &shared {
+            let layout = inputs
+                .iter()
+                .map(|i| (i.name.clone(), matches!(i.primitive, Primitive::Integer(..))))
+                .collect();
+
+            couple(&mut selections.groups, group, layout, site)?;
+
+            *selections.shared.entry(group.clone()).or_insert(entry)
+        } else {
+            entry
+        };
+
+        selections.coordinates.insert(entry, coordinate);
+
+        selections.samples.push(SampleIr {
+            name: address.into(),
+            shared,
+            transform: SampleTransform::Function { entry, inputs },
+            site: site.significant_span(),
+        });
+
+        Ok(())
+    }
+}

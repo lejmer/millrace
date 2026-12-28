@@ -1,4 +1,4 @@
-module finite;
+module std.finite;
 
 // A finite probability space plus an observable. Each index denotes
 // one elementary outcome, even when several give the same value.
@@ -166,4 +166,34 @@ export func equivalent<S, R>(
     }
 
     return true;
+}
+
+export func mean<S>(pos outcomes: Space<S, rational>) -> rational
+    = expectation(outcomes = outcomes, context = 0, observe = identity_value);
+
+func identity_value(context: rational, value: rational) -> rational = value;
+
+export func log_pmf<S>(outcomes: Space<S, rational>, value: rational) -> real?
+{
+    let mass = pmf(outcomes = outcomes, value = value);
+
+    if mass == 0
+    {
+        return none;
+    }
+
+    return ln(to_real(mass));
+}
+
+export func compare<S, R>(
+    left: Space<S, rational>,
+    right: Space<R, rational>,
+) -> EvidenceStatus
+{
+    if equivalent(left = left, right = right)
+    {
+        return EvidenceStatus.Equivalent;
+    }
+
+    return EvidenceStatus.Different;
 }

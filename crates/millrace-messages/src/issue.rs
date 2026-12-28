@@ -77,6 +77,7 @@ fn title(kind: IssueKind) -> Message<'static> {
         IssueKind::RankLoss => Message::RankLoss,
         IssueKind::ApproximateKey => Message::ApproximateKey,
         IssueKind::Solver => Message::Solver,
+        IssueKind::MissingInterpretation => Message::MissingInterpretation,
         IssueKind::KernelUnsupported => Message::KernelUnsupported,
         IssueKind::UnsafeDerivative => Message::UnsafeDerivative,
         IssueKind::NumericalBudget => Message::NumericalBudget,

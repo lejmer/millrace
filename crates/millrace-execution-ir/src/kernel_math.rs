@@ -23,6 +23,7 @@ pub enum Op {
     Exp,
     Ln,
     Cos,
+    Sin,
     Sqrt,
     Erfc,
     Min,
@@ -35,6 +36,10 @@ pub enum Op {
     Ne,
     Assert,
     Indicator,
+    /// Open a short-circuit RHS. Store one if this arm is active.
+    Gate(bool),
+    /// Close the matching arm. The skipped result is the original test.
+    Join(bool),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -50,6 +55,7 @@ pub struct Kernel {
     inputs: usize,
     nodes: Box<[Node]>,
     masks: Box<[u64]>,
+    guards: Box<[u32]>,
     output: usize,
 }
 
@@ -66,7 +72,7 @@ impl Kernel {
         let real = |slot| {
             !matches!(
                 producer(slot),
-                Some(Op::Lt | Op::Le | Op::Gt | Op::Ge | Op::Eq | Op::Ne | Op::Assert)
+                Some(Op::Lt | Op::Le | Op::Gt | Op::Ge | Op::Eq | Op::Ne | Op::Assert | Op::Gate(_) | Op::Join(_))
             )
         };
 
@@ -78,7 +84,34 @@ impl Kernel {
 
         masks.extend((0..inputs).map(|i| 1u64 << i));
 
-        for node in &nodes {
+        let mut guards = Vec::new();
+        let mut stack = vec![];
+
+        // A guarded temporary is only visible inside its arm or at the
+        // corresponding join. Inactive slots may still contain prior values.
+        let mut closed = vec![false; nodes.len()];
+
+        if nodes.iter().any(|n| matches!(n.op, Op::Gate(_))) {
+            guards.resize(nodes.len(), u32::MAX);
+        }
+
+        for (i, node) in nodes.iter().enumerate() {
+            if let Op::Join(positive) = node.op {
+                if stack.pop() != Some((node.a, positive)) {
+                    return Err(Problem::Shape);
+                }
+
+                closed[node.a - inputs] = true;
+            }
+
+            if let Some(&(gate, _)) = stack.last() {
+                guards[i] = gate as u32;
+            }
+
+            if let Op::Gate(positive) = node.op {
+                stack.push((inputs + i, positive));
+            }
+
             let mask = if let Op::Constant(x) = node.op {
                 if !x.is_finite() || node.a != 0 || node.b != 0 {
                     return Err(Problem::Shape);
@@ -90,8 +123,22 @@ impl Kernel {
                     return Err(Problem::Shape);
                 }
 
+                for operand in [node.a, node.b] {
+                    if let Some(&gate) = guards.get(operand.wrapping_sub(inputs))
+                        && gate != u32::MAX
+                        && closed[gate as usize - inputs]
+                        && !(matches!(node.op, Op::Join(_)) && node.b == operand && gate as usize == node.a)
+                    {
+                        return Err(Problem::Shape);
+                    }
+                }
+
                 match node.op {
-                    Op::Assert | Op::Indicator => {
+                    Op::Join(_) if real(node.b) || matches!(producer(node.b), Some(Op::Assert)) => {
+                        return Err(Problem::Shape);
+                    }
+                    Op::Join(_) => {}
+                    Op::Assert | Op::Indicator | Op::Gate(_) => {
                         if node.a != node.b || real(node.a) || matches!(producer(node.a), Some(Op::Assert)) {
                             return Err(Problem::Shape);
                         }
@@ -103,15 +150,26 @@ impl Kernel {
                 masks[node.a] | masks[node.b]
             };
 
-            masks.push(mask);
+            let control = guards.get(i).filter(|g| **g != u32::MAX).map_or(0, |g| masks[*g as usize]);
+
+            masks.push(mask | control);
+        }
+
+        if !stack.is_empty() || guards.get(output.wrapping_sub(inputs)).is_some_and(|g| *g != u32::MAX) {
+            return Err(Problem::Shape);
         }
 
         Ok(Self {
             inputs,
             nodes: nodes.into(),
             masks: masks.into(),
+            guards: guards.into(),
             output,
         })
+    }
+
+    pub fn guard(&self, index: usize) -> Option<usize> {
+        self.guards.get(index).filter(|g| **g != u32::MAX).map(|g| *g as usize)
     }
 
     pub fn nodes(&self) -> &[Node] {

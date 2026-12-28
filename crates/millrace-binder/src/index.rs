@@ -232,6 +232,18 @@ impl Index {
 
         let mut pending = vec![module];
 
+        // Discover implicit prelude consumers only on a provider edit.
+        let (provider, status) = millrace_symbols::known::names::EVIDENCE_STATUS.rsplit_once('.').unwrap();
+
+        if module == provider {
+            pending.extend(
+                self.trees
+                    .iter()
+                    .filter(|(_, t)| t.source().text().contains(status))
+                    .map(|(m, _)| m),
+            );
+        }
+
         while let Some(m) = pending.pop() {
             if !files.insert(self.trees[m].source().revision().file) {
                 continue;
@@ -289,6 +301,14 @@ impl Index {
             if let Some(v) = scope.visible.get(p) {
                 return self.follow(v.clone(), &s[p.len()..]);
             }
+        }
+
+        // A prelude identity resolves to the same declaration as an
+        // explicit import. Ordinary declarations and ambiguities win.
+        let (provider, status) = millrace_symbols::known::names::EVIDENCE_STATUS.rsplit_once('.')?;
+
+        if s == status {
+            return self.modules.get(provider)?.exports.get(s).cloned();
         }
 
         None

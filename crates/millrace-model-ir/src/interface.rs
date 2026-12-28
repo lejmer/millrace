@@ -58,6 +58,8 @@ pub struct ModelUse {
 
 #[derive(Debug, Default)]
 pub struct Computation {
+    /// Model-level samplers. Their hidden innovation ports are never public bindings.
+    pub samples: Vec<crate::economy::SampleIr>,
     pub instances: Map<String, ModelUse>,
     pub constants: Vec<usize>,
     pub routines: millrace_expression_ir::routine::Routines,

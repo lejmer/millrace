@@ -49,27 +49,27 @@ fn evaluate(body: &str) -> Result<String, millrace_diagnostics::IssueKind> {
 
 #[test]
 fn explicit_calls_do_not_consume_randomness() {
-    assert_eq!(evaluate("const answer: bool = Bernoulli(p = 0.75, u = 0.42);").unwrap(), "true");
+    assert_eq!(evaluate("const answer: bool = bernoulli(p = 0.75, u = 0.42);").unwrap(), "true");
 
     assert_eq!(
-        evaluate("const answer: bool = Bernoulli(p = 0.75, u = 0.75);").unwrap(),
+        evaluate("const answer: bool = bernoulli(p = 0.75, u = 0.75);").unwrap(),
         "false"
     );
 
     assert_eq!(
-        evaluate("const answer: real = Pareto(scale = 2.0, shape = 2.0, u = 0.25);")
+        evaluate("const answer: real = pareto(scale = 2.0, shape = 2.0, u = 0.25);")
             .unwrap()
             .parse::<f64>()
             .unwrap(),
         4.
     );
 
-    let normal = evaluate("const answer: real = Normal(mean = 2.0, deviation = 3.0, u = 0.5, v = 0.5);").unwrap();
+    let normal = evaluate("const answer: real = normal(mean = 2.0, deviation = 3.0, u = 0.5, v = 0.5);").unwrap();
 
     assert!((normal.parse::<f64>().unwrap() - (2. - 3. * (2. * 2f64.ln()).sqrt())).abs() < 1e-13);
 
     for args in ["p = 0.5", "p = -0.5, u = 0.5", "p = 0.5, u = 1.0"] {
-        assert!(evaluate(&format!("const answer: bool = Bernoulli({args});")).is_err());
+        assert!(evaluate(&format!("const answer: bool = bernoulli({args});")).is_err());
     }
 }
 
@@ -105,7 +105,7 @@ fn reject_invalid_sample_sites() {
         SOURCE.replace("order_size(large = large)", "order_size(large = 1)"),
         SOURCE.replace("sample size: int", "sample size: real"),
         SOURCE.replace("uses(roll = UniformInt(low = 1, high = 100))", ""),
-        SOURCE.replace("Pareto(scale = 1.0, shape = 2.0)", "Pareto(scale = 1.0, shape = 2.0, u = 0.5)"),
+        SOURCE.replace("pareto(scale = 1.0, shape = 2.0)", "pareto(scale = 1.0, shape = 2.0, u = 0.5)"),
         SOURCE.replace(
             "order_size(large = large) independent",
             "order_size(large = large) shared market",
@@ -246,4 +246,42 @@ fn normal_components_give_the_expected_scale_and_location() {
 
     assert!(sum.abs() < 500.);
     assert!((squares - 10000.).abs() < 750.);
+}
+
+#[test]
+fn nested_model_draws_follow_the_scheduler_and_replay() {
+    let source = SOURCE
+        .replace(
+            "mechanism Trading",
+            r#"model News
+{
+    sample shock: real = normal(mean = 0.0, deviation = 1.0) shared market;
+
+    out value: real = shock;
+}
+
+mechanism Trading"#,
+        )
+        .replace("    param appetite:", "    model announcement: News;\n\n    param appetite:")
+        .replace(
+            "        sample shock: real = normal(mean = 0.0, deviation = 1.0) shared market;",
+            "        def shock = announcement.value;",
+        );
+
+    let sim = compile(&source).unwrap();
+    let mut run = Run::new(&sim.plan).unwrap();
+    let mut other = Run::new(&sim.plan).unwrap();
+    let mut machine = sim.prepare().unwrap();
+
+    run.advance(1000, &mut machine).unwrap();
+
+    let first = run.state()[4];
+
+    assert!(matches!(first, Value::Real(_)));
+    run.advance(5000, &mut machine).unwrap();
+    other.advance(5000, &mut sim.prepare().unwrap()).unwrap();
+
+    assert_ne!(first, run.state()[4]);
+    assert!(run.state()[4..].iter().all(|v| *v == run.state()[4]));
+    assert_eq!(run.state(), other.state());
 }

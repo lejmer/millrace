@@ -40,6 +40,76 @@ before the first instant. No activation, draw, delivery or transition
 can run inside an initializer. A model without transition effects retains
 its initialized state across activations.
 
+### Projections and binding
+
+A nested declaration may bind an `in` or `param` to `_`. This creates an
+open port, even when the port has a default. A required observation can
+never be a hole. An omitted argument still follows the ordinary binding
+rules below. An open output cannot be read as a value.
+
+`x(a)` selects expression a in the scope of x's published outputs and
+visible module symbols. The call site supplies no local captures. Use
+`self(x.a + y.b)` in a model to combine ordinary members in the enclosing
+instance. A selection requires at least one unnamed expression.
+`x(a, b)` preserves expression order and returns a pair. The dependency
+graph includes the selected contracts, conditions and guards. An unused
+sibling contributes no requirements to the selection.
+
+A selection has type `model(inputs) -> T`. Its inputs are precisely the
+open ports reached by the selected computations. Reaching the same port
+twice contributes one input. Distinct reached ports with the same label
+are ambiguous. Bind them separately or give the parent distinct named
+ports. Inputs remain named and their declaration order is irrelevant.
+See [T1](types.md#t1-type-identity).
+
+`p.bind(x = e)` evaluates the supplied arguments and retains their values
+in a new handle. At least one label is required. Each must be an unbound
+input, appear once and have a compatible value. The original p is
+unchanged. A selection of a fixed parameter fixes its argument for that
+binding. A closed selection p admits `p.result`. It evaluates in the
+current activation with the original instance identities, snapshot,
+permissions and obligations. It cannot deliver an event, advance time or
+create a fresh random site. Bare `result` in postconditions is unchanged.
+
+A model may declare `sample shock: real = normal(mean = 0.0, deviation = 1.0) independent;`
+with a visible sampler under [F6](functions.md). Its primitive inputs
+belong to the instance. Inside one occurrence a repeated use, projection
+or rebinding reads the same primitive coordinates. Changing the sampler's
+explicit arguments can change its result. Separate independent instances
+have distinct coordinates. A shared group couples matching named primitive
+components. A sample is demanded lazily under the same guards as its use.
+A failed sampler contract fails that activation.
+
+### Interpreting a selection
+
+`p via M` transforms a selection using an operation mapping
+`mapping M: S -> T { ... }`. The result is a model handle. This form is
+distinct from a column mapping. Require distinct source and target types. Transform occurrences of S in the open
+inputs, output, tuples, sequences, nullable values and function signatures.
+Preserve other types, including distinct units. A bound value of S enters
+through the constant rule. Interpret a function body recursively unless
+its resolved identity has an explicit handler. A named replacement of an
+ordinary helper with explicit contracts is invalid. Handlers execute in their
+own ordinary domain. They must implement any domain restrictions of a
+replacement operation. There is no implicit fallback.
+
+Each row names a source operation and an ordinary function. Match by
+resolved identity, arity, transformed operand types in operand order and
+transformed result. Minus with one operand means negation. `constant: f;`
+requires f from S to T. `sample normal: g;` passes a selection-independent
+coordinate identifier of type int, followed by the transformed explicit
+sampler parameters in formal order. This replaces the sampler call before
+any draw. An identifier denotes a coupled site in this graph revision.
+It is neither the random value nor a portable seed.
+
+Check every reachable operation in the selected graph. Preserve short
+circuits, checks and branch order. A transformed branch condition must
+still be Boolean. An unsupported operation, ambiguous handler, inaccessible
+member or unresolved dependency is an error. A rejected handler contract
+fails the computation. A mapping supplies an authored mathematical claim.
+Typing alone establishes no equality of distributions. See the
+[interpretation examples](../../examples/probability/README.md).
+
 ### Nested models and clocks
 
 A model or mechanism can declare `model x: Q(a = e, b = f);`. The same

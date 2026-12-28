@@ -30,26 +30,11 @@ pub(super) fn lower(
 
         let shape = match &d.kind {
             DemandKind::Sampler { name, shared, inputs } => {
-                use sha2::{Digest, Sha256};
-
                 let id = shared.as_ref().unwrap_or(name);
 
                 let ports = inputs
                     .iter()
-                    .map(|input| {
-                        let hash = Sha256::new()
-                            .chain_update(id.as_bytes())
-                            .chain_update([0])
-                            .chain_update(input.name.as_bytes())
-                            .finalize();
-
-                        millrace_execution_ir::dynamics::DrawPort {
-                            port: input.port,
-                            site: u64::from_le_bytes(hash[..8].try_into().unwrap()),
-                            shared: shared.is_some(),
-                            primitive: input.primitive,
-                        }
-                    })
+                    .map(|input| millrace_compilation::procedure::draw_port(id, shared.is_some(), input))
                     .collect();
 
                 OutputShape::Sampler(ports)
@@ -111,6 +96,7 @@ pub(super) fn lower(
     Ok(Results {
         slots,
         plan: RoutineKernelPlan {
+            draws: millrace_compilation::procedure::model_draws(&a.computation),
             demands,
             program,
             before: Some(before),

@@ -57,6 +57,7 @@ pub fn evaluate(input:&[&[f64]],out:&mut [f64],erfc:fn(f64)->f64)->Result<(),(us
             Exp => format!("{x}.exp()"),
             Ln => format!("{x}.ln()"),
             Cos => format!("{x}.cos()"),
+            Sin => format!("{x}.sin()"),
             Sqrt => format!("{x}.sqrt()"),
             Erfc => format!("erfc({x})"),
             Min => format!("if {x}>{y}{{{y}}}else{{{x}}}"),
@@ -68,7 +69,15 @@ pub fn evaluate(input:&[&[f64]],out:&mut [f64],erfc:fn(f64)->f64)->Result<(),(us
             Gt => format!("f64::from({x}>{y})"),
             Ge => format!("f64::from({x}>={y})"),
             Indicator => x,
+            Gate(yes) => format!("f64::from(({x}==1.)=={yes})"),
+            Join(yes) => format!("if {x}==1.{{{y}}}else{{f64::from({})}}", !yes),
             Assert => format!("if {x}==1.{{1.}}else{{f64::NAN}}"),
+        };
+
+        let expr = if let Some(gate) = plan.guard(i) {
+            format!("if v{gate}[j]==1.{{{expr}}}else{{0.}}")
+        } else {
+            expr
         };
 
         writeln!(source, "let v{dst}:[f64;8]=std::array::from_fn(|j|{expr});").unwrap();

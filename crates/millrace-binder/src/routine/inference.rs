@@ -34,6 +34,22 @@ impl<'a> Inference<'a> {
         if let Some(inner) = pattern.child(K::Type) {
             match actual {
                 T::Sequence(t) => self.offer(inner, t)?,
+                T::Tuple(types) => {
+                    for (p, t) in pattern.parts().filter(|n| n.kind() == K::Type).zip(types.iter()) {
+                        self.offer(p, t)?;
+                    }
+                }
+                T::Model(args, result) => {
+                    for p in params(pattern) {
+                        let key = name(p)?;
+
+                        if let Some((_, t, _)) = args.iter().find(|p| &*p.0 == key) {
+                            self.offer(type_node(p)?, t)?;
+                        }
+                    }
+
+                    self.offer(inner, result)?;
+                }
                 T::Callable(args, result) => {
                     for (p, (_, t, _)) in params(pattern).zip(args.iter()) {
                         self.offer(type_node(p)?, t)?;

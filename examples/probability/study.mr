@@ -1,6 +1,6 @@
 module study;
 
-using finite;
+using std.finite;
 using std.iteration;
 
 func doubled(pos x: rational) -> rational = x + x;

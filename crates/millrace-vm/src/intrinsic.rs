@@ -227,7 +227,7 @@ pub(crate) fn apply(
             }),
             _ => return Err(Fault::Domain),
         }),
-        B::Sqrt | B::Exp | B::Ln | B::Cos | B::Erfc => {
+        B::Sqrt | B::Exp | B::Ln | B::Cos | B::Sin | B::Erfc => {
             let N::Real(x) = number(a)? else {
                 return Err(Fault::Domain);
             };
@@ -236,6 +236,7 @@ pub(crate) fn apply(
                 B::Exp => x.exp(),
                 B::Ln => x.ln(),
                 B::Cos => x.cos(),
+                B::Sin => x.sin(),
                 B::Erfc => millrace_numerics::erfc(x),
                 _ => x.sqrt(),
             };
@@ -341,4 +342,38 @@ pub(crate) fn apply(
             }
         }
     })
+}
+
+pub(crate) fn fourier(value: &V, work: &mut usize) -> Result<V> {
+    let V::List(values) = value else {
+        return Err(Fault::Domain);
+    };
+
+    let n = values.len();
+
+    if n < 2 || !n.is_power_of_two() {
+        return Err(Fault::Domain);
+    }
+
+    let cost = n.checked_mul(n.ilog2() as usize + 2).ok_or(Fault::Limit)?;
+
+    *work = work.checked_sub(cost).ok_or(Fault::Limit)?;
+
+    let mut buffer = Vec::with_capacity(n);
+
+    for value in values.iter() {
+        let N::Complex(x, y) = number(value)? else {
+            return Err(Fault::Domain);
+        };
+
+        buffer.push((x, y));
+    }
+
+    millrace_numerics::statistics::fourier::fft(&mut buffer).map_err(|_| Fault::Accuracy)?;
+
+    if buffer.iter().any(|(x, y)| !x.is_finite() || !y.is_finite()) {
+        return Err(Fault::Domain);
+    }
+
+    Ok(V::List(buffer.into_iter().map(|(x, y)| V::Num(N::Complex(x, y))).collect()))
 }

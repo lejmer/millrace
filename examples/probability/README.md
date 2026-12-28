@@ -1,16 +1,49 @@
-# Probability with ordinary Millrace functions
+# Model computations and probability
 
-This is a design experiment for M10.8. It adds no language features. The
-interesting question is what information a calculation needs before we
-decide which declarations or operations deserve special treatment.
+Select a computation, bind its inputs and choose how to interpret it.
+The same model can supply a simulated value and a calculation on its
+generating graph. See the [language rules](../../docs/language/models.md#projections-and-binding)
+and [release measurements](performance.md).
 
 Build the CLI from the repository root with
 `cargo build --locked --release -p millrace-cli`. Run the following commands
 from the same directory.
 
-## Start with a finite experiment
+## Start with a projection
 
-[finite.mr](finite.mr) describes an outcome by its value and rational weight.
+```sh
+target/release/millrace run examples/probability/calculus.mr Analysis
+target/release/millrace run examples/probability/market.mr Analysis
+target/release/millrace run examples/probability/coins.mr Pair
+```
+
+[calculus.mr](calculus.mr) leaves x open in a nested polynomial.
+`polynomial(value)` selects x squared plus 3x plus 2. Passing that model
+through a function and binding x to 4 gives 30. Applying the authored
+`Differentiation` mapping first, then binding the dual input (4, 1),
+gives the same value and derivative 11. Select `exponential` instead to
+see the missing operation diagnostic. The mapping needs no exponential
+rule while that output stays unused.
+
+[market.mr](market.mr) uses the same standard normal Z in both prices.
+`spread.result` is one realization. `spread via GaussianLaw` follows both
+prices to Z before sampling. The weights on that coordinate subtract,
+so the mean is 20 and the variance is (5 - 3) squared, or 4. With two
+independent coordinates the variance would be 25 + 9 = 34. A quotient
+with a random denominator fails the handler's contract.
+
+[coins.mr](coins.mr) projects an ordered pair across two instances.
+Running the CLI gives a single joint draw. The
+[extraction tests](../../crates/millrace-frontend/tests/projections.rs)
+use `ActivationWorker::fold_finite` on these same outputs. One prefix
+probe plus four intermediate and sixteen terminal probes give exact
+variances 3/4 and 3/8 and covariance 3/8. The budget counts probes.
+Continuous draws and incompatible shared integer supports are errors.
+Use `fold_samples` with an explicit range for a streaming sample instead.
+
+## Compare exact finite measures
+
+[std.finite](../../stdlib/std/finite.mr) describes an outcome by its value and rational weight.
 A `Space<S, T>` pairs a configuration with a function that reads one such
 outcome at a time. [study.mr](study.mr) uses a coin with probability 1/4.
 
@@ -87,71 +120,22 @@ The difference is about 0.46 standard errors. A match for one payoff cannot
 establish equality of laws. Reusing the same implementation on both sides
 only tests execution consistency.
 
-## What this tells us about M10.8
+## Compare implementations
 
-- Start with ordinary functions, explicit state and input distributions.
-  Keep exact finite comparisons separate from evidence about selected
-  observables. A test of a sampler against itself cannot validate its law.
-- M10.8 needs automatic extraction from arbitrary model expressions.
-  The explicit inputs here serve as a reference. A `sample` declaration
-  directly inside a model currently fails with `MR-S003`. This example
-  draws inside a mechanism.
-- Fix general numerical specialization before adding probability-specific
-  operations. `packaged` and `cached` are negative controls for `eval --solve`.
-  Both report `MR-N001` at record construction. Replacing the two separate
-  bounds on U with `std.random.open_unit(u)` also reports `MR-N001` at
-  the short-circuit conjunction. Any optimization must preserve the order
-  and failure sites of guards. The controls retain both strict bounds.
-- The [release measurements](performance.md) show which representations
-  can serve a repeated numerical calculation today.
+```sh
+target/release/millrace eval examples/probability/sampling.mr packaged --solve
+target/release/millrace eval examples/probability/sampling.mr cached --solve
+```
 
-## M10.8 requirements and proposed design
+Both versions specialize to the same six numerical operations as direct
+calls. The checked variants also evaluate the sampler's open-unit predicate
+with short-circuit semantics. Each test uses the same innovation design.
 
-Adopting the library design depends on general compiler improvements in
-M10.8. Specialize known callbacks and immutable records, eliminate transient
-allocations where the value cannot escape, hoist invariant work under the
-original guards and preserve short-circuit evaluation. Qualify the same
-checked workload with records and separate arguments. Compare diagnostics,
-replay, setup cost, steady-state cost and memory before adopting the API.
-
-### Proposal for automatic extraction
-
-Ask the compiler for the computation behind a selected expression in a
-bound experiment. This is a query on semantic IR. A runtime value has
-already lost the information the query needs. No surface syntax is settled.
-
-1. Select one or more typed expression uses together. Resolve instance
-   bindings and retain contracts, guards, units and diagnostic origins.
-   Share the existing arithmetic graph and routine bodies. Keep ordered
-   control flow inside routines, including branches that depend on draws.
-2. Follow inputs to fixed bindings, available observations, state or
-   primitive innovations. Each innovation retains its generating rule
-   and coupling. Identify it by the runtime's logical draw identity,
-   including its occurrence. A repeated use of one draw supplies one
-   coordinate. Two independent draws from the same function supply two.
-   Preserve dependence between distinct coordinates, including joint
-   drivers and conditional sampling.
-3. Produce a typed computation with explicit inputs plus the joint
-   distribution of the unresolved random inputs. Together they describe
-   the output law. Preserve a deterministic result as a point mass. If
-   a required input has neither a value nor a distribution, report the
-   unresolved binding. A sampler contract on a function does not make
-   every explicit argument to that function random.
-4. For a future state, require a starting information set and a target
-   horizon. Retain the transition or simulation plan for random event
-   counts and feedback. Keep the scheduler in control of effects and
-   draw ordering. Never infer a future law from a single executed path.
-   Fixing a known input differs from conditioning on an observed outcome.
-5. Compile the selected computation and requested observable once. Reuse
-   the plan across parameter changes that preserve its structure and
-   guards. Keep compiler metadata out of the per-draw loop. An exact
-   enumeration, analytical reduction and numerical estimate have separate
-   applicability checks and evidence. A failed contract is a failed
-   calculation, never a silently discarded sample.
-
-A first acceptance test should extract the joint law of `X + X` and
-`X + Y` for independent quarter-probability coins X and Y. In addition
-to the variances above, the covariance must be 3/8. Extracting only the
-two marginal laws would lose this test. Then check the same identities
-across a helper call, a guarded branch, a nested instance and successive
-occurrences of one sampling site.
+Use `std.finite.compare` to compare complete finite rational masses.
+`std.probability.approx_equal` checks a numerical tolerance.
+`compare_interval` takes the limits of an independently constructed
+interval for the difference and a practical tolerance. An interval wholly
+inside the tolerance band is Consistent. One wholly outside on either side
+is Different. A partial overlap is Inconclusive. Only exact comparison can
+return Equivalent. Match the observable, units, inputs and horizon and
+record the method, work and interval assumptions alongside the status.

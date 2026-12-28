@@ -1,0 +1,25 @@
+module coins;
+
+// Four equiprobable integers give an exact quarter probability.
+func indicator(pos roll: int) -> int
+    uses(roll = UniformInt(low = 1, high = 4))
+    requires(roll >= 1 && roll <= 4)
+    = if roll == 1 then 1 else 0;
+
+model Coin
+{
+    sample toss: int = indicator() independent;
+
+    out face: int = toss;
+}
+
+model Pair
+{
+    model first: Coin;
+    model second: Coin;
+
+    def pair = self(first.face + first.face, first.face + second.face);
+
+    out repeated: int = pair.result[0];
+    out independent: int = pair.result[1];
+}

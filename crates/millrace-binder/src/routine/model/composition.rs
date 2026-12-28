@@ -15,7 +15,7 @@ pub(in crate::routine) struct Expansion {
 
 // Child routines are discovered during binding. Keep global callable IDs
 // disjoint from local entries until the size of the activation is known.
-pub(super) const EXTERNAL: usize = 1 << (usize::BITS - 1);
+pub(in crate::routine) const EXTERNAL: usize = 1 << (usize::BITS - 1);
 
 pub(super) fn link(world: &mut World<'_>, ir: &mut Routines) {
     fn visit(body: &mut [Statement], first: usize) {
@@ -23,6 +23,9 @@ pub(super) fn link(world: &mut World<'_>, ir: &mut Routines) {
             match &mut statement.action {
                 Action::Set(_, Op::Literal(V::Callable(id)) | Op::Constant(id)) if *id >= EXTERNAL => {
                     *id = first + (*id - EXTERNAL);
+                }
+                Action::Set(_, Op::Literal(V::Callable(id))) if *id >= crate::routine::projection::BASE => {
+                    *id = first - (*id - crate::routine::projection::BASE + 1);
                 }
                 Action::If { yes, no, .. } => {
                     visit(yes, first);
@@ -38,7 +41,7 @@ pub(super) fn link(world: &mut World<'_>, ir: &mut Routines) {
 
     world.first = ir.entries.len();
 
-    if !world.entries.is_empty() {
+    if !world.entries.is_empty() || world.projections.active() {
         for entry in &mut ir.entries {
             visit(&mut entry.body, world.first);
         }
@@ -231,7 +234,22 @@ pub(super) fn install<'a>(
 
         let entry = ir.entries.len();
 
-        if matches!(kind, K::State | K::Driver) {
+        if arg.is_some_and(|a| crate::routine::marker(a, crate::routine::Token::Wildcard)) {
+            if !matches!(kind, K::ParameterPort | K::Input) {
+                return Err(issue(decl, E::Inaccessible));
+            }
+
+            let t = ty.ok_or_else(|| issue(decl, E::Missing))?;
+
+            b.f.parameters = vec![(key.into(), t.clone(), false)].into();
+            b.f.callable = true;
+            b.f.result = t.clone();
+            b.f.slots.push(t);
+            b.quantity(type_node(decl)?, 0)?;
+            b.push(decl, Action::Return(0));
+        } else if kind == K::Sample {
+            b.model_sample(decl, ty.ok_or_else(|| issue(decl, E::Missing))?, ir, &label)?;
+        } else if matches!(kind, K::State | K::Driver) {
             let binding = dynamic.as_deref_mut().ok_or_else(|| issue(site, E::Unsupported))?;
             let ordinal = binding.ports.len();
 
@@ -266,7 +284,10 @@ pub(super) fn install<'a>(
             b.push(e, Action::Return(slot));
         }
 
-        let routine = b.f;
+        let mut routine = b.f;
+
+        world.projections.lift(entry, &mut routine)?;
+        world.projections.remember(entry, &routine);
 
         // A direct binding with identical type and no generated boundary
         // checks is already a memoized demand. Reuse its slot.
@@ -309,7 +330,11 @@ pub(super) fn install<'a>(
             b.f.result = t.clone();
             b.push(site, Action::Return(slot));
             entry = ir.entries.len();
-            ir.entries.push(b.f);
+
+            let mut routine = b.f;
+
+            world.projections.lift(entry, &mut routine)?;
+            ir.entries.push(routine);
         }
 
         world

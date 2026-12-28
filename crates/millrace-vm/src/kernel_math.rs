@@ -57,7 +57,7 @@ impl<'a> Evaluator<'a> {
 
                 self.work += 1;
 
-                execute(&mut self.primal, *node, dst)?;
+                execute(plan, &mut self.primal, *node, dst)?;
             }
         }
 
@@ -70,6 +70,11 @@ impl<'a> Evaluator<'a> {
         use Op::*;
 
         let node = self.plan.nodes()[i];
+
+        if self.plan.guard(i).is_some_and(|g| self.primal[g] == 0.) {
+            return Ok((0., 0.));
+        }
+
         let x = self.primal[node.a];
         let y = self.primal[node.b];
         let z = self.primal[self.plan.inputs() + i];
@@ -83,6 +88,7 @@ impl<'a> Evaluator<'a> {
             Exp => (z, 0.),
             Ln => (1. / x, 0.),
             Cos => (-x.sin(), 0.),
+            Sin => (x.cos(), 0.),
             Sqrt if z > 0. => (0.5 / z, 0.),
             Erfc => (-FRAC_2_SQRT_PI * (-x * x).exp(), 0.),
             Min | Max if x != y => {
@@ -94,7 +100,7 @@ impl<'a> Evaluator<'a> {
             }
             Min | Max | Sqrt | Indicator => return Err(Problem::Nondifferentiable(node.site)),
             // Comparisons feed contracts or explicit indicators.
-            Constant(_) | Lt | Le | Gt | Ge | Eq | Ne | Assert => (0., 0.),
+            Constant(_) | Lt | Le | Gt | Ge | Eq | Ne | Assert | Gate(_) | Join(_) => (0., 0.),
         };
 
         Ok(pair)
@@ -243,7 +249,18 @@ impl<'a> Evaluator<'a> {
 }
 
 #[inline]
-fn execute(primal: &mut [f64], node: millrace_execution_ir::kernel_math::Node, dst: usize) -> Result<(), Problem> {
+fn execute(
+    plan: &Kernel,
+    primal: &mut [f64],
+    node: millrace_execution_ir::kernel_math::Node,
+    dst: usize,
+) -> Result<(), Problem> {
+    if plan.guard(dst - plan.inputs()).is_some_and(|g| primal[g] == 0.) {
+        primal[dst] = 0.;
+
+        return Ok(());
+    }
+
     let x = primal[node.a];
     let y = primal[node.b];
 
@@ -259,6 +276,7 @@ fn execute(primal: &mut [f64], node: millrace_execution_ir::kernel_math::Node, d
         Exp => x.exp(),
         Ln => x.ln(),
         Cos => x.cos(),
+        Sin => x.sin(),
         Sqrt => x.sqrt(),
         Erfc => millrace_numerics::erfc(x),
         Min => {
@@ -282,6 +300,14 @@ fn execute(primal: &mut [f64], node: millrace_execution_ir::kernel_math::Node, d
         Eq => f64::from(x == y),
         Ne => f64::from(x != y),
         Indicator => x,
+        Gate(positive) => f64::from((x == 1.) == positive),
+        Join(positive) => {
+            if x == 1. {
+                y
+            } else {
+                f64::from(!positive)
+            }
+        }
         Assert => {
             if x == 1. {
                 1.
@@ -362,11 +388,11 @@ impl<'a> Repeated<'a> {
             for &i in &self.schedule {
                 let i = i as usize;
 
-                execute(&mut self.primal, self.plan.nodes()[i], inputs + i)?;
+                execute(self.plan, &mut self.primal, self.plan.nodes()[i], inputs + i)?;
             }
         } else {
             for (i, &node) in self.plan.nodes().iter().enumerate() {
-                execute(&mut self.primal, node, inputs + i)?;
+                execute(self.plan, &mut self.primal, node, inputs + i)?;
             }
 
             self.valid = true;

@@ -464,7 +464,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    pub fn list(&mut self, close: TokenKind, empty: bool, item: fn(&mut Self)) {
+    pub fn list(&mut self, close: TokenKind, empty: bool, item: impl Fn(&mut Self)) {
         if empty && self.eat(close) {
             return;
         }

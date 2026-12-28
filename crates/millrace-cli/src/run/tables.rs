@@ -179,6 +179,7 @@ impl Tables {
                 row[4] = Text("bool");
                 row[11] = Bool(*v);
             }
+            Data::Bound(_) => row[4] = Text("model"),
             Data::Callable(i) => {
                 row[4] = Text("callable");
                 row[14] = U64(*i as u64);

@@ -129,18 +129,15 @@ fn batch(label: &str, expected: &[[u64; 2]; 64], mut price: impl FnMut(&[f64]) -
 }
 
 fn finite_cases() {
-    let mut workspace = Workspace::standard();
-    let mut site = None;
+    let source = SourceSnapshot::new(
+        SourceRevision { file: 2, revision: 0 },
+        "study.mr",
+        include_str!("../../../examples/probability/study.mr"),
+    )
+    .unwrap();
 
-    for (file, name, text) in [
-        (1, "finite.mr", include_str!("../../../examples/probability/finite.mr")),
-        (2, "study.mr", include_str!("../../../examples/probability/study.mr")),
-    ] {
-        let source = SourceSnapshot::new(SourceRevision { file, revision: 0 }, name, text).unwrap();
-
-        site = Some(source.span(0..6).unwrap());
-        workspace = workspace.update(source).unwrap();
-    }
+    let site = source.span(0..6).unwrap();
+    let workspace = Workspace::standard().update(source).unwrap();
 
     let ratio = |n, d| Data::Num(Number::Ratio(Rational::new(n, d).unwrap()));
 
@@ -150,7 +147,7 @@ fn finite_cases() {
         ("same_law", Data::Bool(true)),
         ("expected_peak", ratio(5, 16)),
     ] {
-        let (plan, entry) = workspace.selected_function("study", name, site.unwrap(), &|| false).unwrap();
+        let (plan, entry) = workspace.selected_function("study", name, site, &|| false).unwrap();
 
         let mut worker = Image::prepare(&plan, Default::default()).unwrap().worker();
 
@@ -272,10 +269,7 @@ fn main() {
                     measure(&format!("kernel {name}"), points, |u, v| evaluator.value(&[u, v]).unwrap());
                 }
             }
-            Err(error) => {
-                assert!(matches!(name, "wrapped" | "reused"), "{error:?}");
-                println!("{name} specialization rejected {error:?}");
-            }
+            Err(error) => panic!("{name} specialization rejected {error:?}"),
         }
     }
 

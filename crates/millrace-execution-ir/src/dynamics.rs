@@ -138,6 +138,7 @@ impl OutputShape {
 }
 
 pub struct RoutineKernelPlan {
+    pub draws: Vec<DrawPort>,
     pub demands: Vec<Demand>,
     pub program: usize,
     pub before: Option<usize>,

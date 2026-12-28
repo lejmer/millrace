@@ -21,6 +21,14 @@ pub enum Data {
     View(Arc<View>),
     #[serde(skip)]
     Collection(Arc<Collection>),
+    #[serde(skip)]
+    Bound(Arc<BoundSelection>),
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BoundSelection {
+    pub entry: usize,
+    pub arguments: Box<[Option<Data>]>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -111,6 +119,8 @@ pub enum Builtin {
     Inverse,
     MatrixPower,
     Erfc,
+    Sin,
+    Fourier,
 }
 
 impl Builtin {
@@ -147,6 +157,8 @@ impl Builtin {
                 | Exp
                 | Ln
                 | Cos
+                | Self::Sin
+                | Self::Fourier
                 | Self::Erfc
                 | Length
                 | Rows
@@ -173,6 +185,16 @@ pub enum Operation {
     Call {
         callee: Slot,
         arguments: Box<[Slot]>,
+    },
+    /// A finite, pre-specialized dispatch table for a model-valued parameter.
+    Interpret {
+        model: Slot,
+        targets: Arc<[(usize, usize)]>,
+    },
+    /// Attach values in residual parameter order, without activating the selection.
+    Bind {
+        model: Slot,
+        values: Box<[(usize, Slot)]>,
     },
     Constant(usize),
     /// Immutable port in the enclosing model activation.
@@ -266,6 +288,7 @@ pub struct Routines {
 impl std::fmt::Display for Data {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::Bound(_) => f.write_str("<model>"),
             Self::Absent => f.write_str("none"),
             Self::View(_) => f.write_str("<view>"),
             Self::Collection(c) => {

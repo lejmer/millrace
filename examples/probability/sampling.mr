@@ -2,6 +2,7 @@ module sampling;
 
 using std.finance;
 using std.numerics;
+using std.random;
 
 // Each method receives innovations explicitly. The existing numerical
 // host supplies the same two unit coordinates to every implementation.
@@ -89,11 +90,9 @@ export func checked(u: real, v: real) -> real
 const matched: Expectation = experiment(checked);
 const higher_order: Expectation = experiment(checked_callback);
 
-// The kernel specializer currently rejects the short-circuit && in
-// std.random.open_unit. Keep both strict bounds as separate obligations.
 func checked_sampler(scale: real, u: real) -> real
     uses(u = UniformOpen(0.0, 1.0))
-    requires(scale > 0.0, u > 0.0, u < 1.0)
+    requires(scale > 0.0, open_unit(u))
     = underlying(config = scale, innovation = u);
 
 func mean<P>(pos source: Transform<P, real, real>, count: int) -> real
