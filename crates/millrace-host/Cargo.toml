@@ -41,6 +41,10 @@ name = "observation"
 harness = false
 
 [[bench]]
+name = "north"
+harness = false
+
+[[bench]]
 name = "history"
 harness = false
 

@@ -31,14 +31,15 @@ decoder. The entire result snapshot remains live through simulation.
 
 | Groups | File bytes | Generation | Capture and projection | Peak bytes | Retained bytes | 100,000 pairs |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 4 | 16,783,251 | 14 ms | 14 ms | 6,950,912 | 230,888 | 30.4 ms |
-| 256 | 1,074,129,682 | 953 ms | 916 ms | 8,265,728 | 230,888 | 36.4 ms |
-| 2,560 | 10,741,305,875 | 11.03 s | 8.69 s | 17,469,440 | 230,888 | 35.3 ms |
+| 4 | 16,783,251 | 13.5 ms | 13.9 ms | 6,950,912 | 230,888 | 30.6 ms |
+| 256 | 1,074,129,682 | 849 ms | 715 ms | 8,265,728 | 230,888 | 31.6 ms |
+| 2,560 | 10,741,305,875 | 10.74 s | 7.83 s | 17,694,720 | 230,888 | 35.8 ms |
 
 With 335,544,320 rows on disk, the same capture served 1,000, 10,000
-and 100,000 pairs in 0.391, 3.36 and 35.3 ms. No heap allocations
+and 100,000 pairs in 0.845, 3.57 and 35.8 ms. No heap allocations
 occurred between starting advancement and finishing the reductions.
-The copied solver state was 464 bytes throughout. The 100,000-pair
+The copied solver state was 480 bytes throughout. The sealed checkpoint for a single
+paired run uses 88 bytes on disk. The 100,000-pair
 mean alternative minus baseline was 1.7602770555184402 on two runs.
 Changing the history length changes the generated final spot.
 
@@ -137,3 +138,44 @@ Neither measures a full Arrow Rust writer. Keep the Arrow implementation
 dependency outside the compiler and VM. Reconsider a dedicated adapter
 when a consumer can use buffers directly, measuring its own release
 policy, string offsets, Boolean packing and end-to-end throughput.
+
+## North end to end
+
+Run `cargo bench --locked -p millrace-host --bench north` from the
+repository. The bench loads the five written modules that participate
+in Valuation. It retains the old revision while applying a trailing
+newline to the root file, then fits and prices both independently. It
+asserts shared identity on 16 warm queries, checks the number of log
+increments and recovers both regime volatilities within 0.001. The
+allocator counts include the returned objects. Negative retained
+deltas mean a phase released earlier storage.
+
+One optimized Windows run using the allocator above gave the following
+results. These timings include clock and instrumentation costs. The
+cold query starts with a populated source workspace and no study result.
+CSV reads below include file handling, digest, decoding and construction
+of the immutable index. This small control does not time the terminal,
+report rendering or external export.
+
+| Phase | Wall time | Allocations | Retained delta in bytes |
+| --- | ---: | ---: | ---: |
+| Load sources and standard workspace | 669 µs | 374 | 67,064 |
+| Cold study | 3.74 ms | 8,536 | 1,070,688 |
+| Repeat, each | 0.1–0.5 µs | 0 | 0 |
+| Update and rebind | 2.10 ms | 7,721 | 449,189 |
+| Closes | 566 µs | 45 | 2,408 |
+| Select and check | 32 µs | 18 | 1,024 |
+| Historical fit | 16 µs | 11 | 1,472 |
+| Option chain | 334 µs | 57 | 2,808 |
+| Three calibration families | 335 µs | 416 | 6,992 |
+| Four comparisons of 8,192 pairs | 10.12 ms | 1 | 1,120 |
+| Drop study inputs and results | 6 µs | 0 | −15,824 |
+| Release both workspaces and plans | 389 µs | 0 | −1,022,485 |
+
+The six research phases retain 15,824 bytes together, all released by
+the first drop. The second execution has the same six allocation counts.
+A first use can also initialise process-wide library state. The workspace
+release delta alone does not measure a leak. Editing even whitespace
+invalidates a root study because source positions are revision-specific.
+A warm read of the same revision avoids the bind completely. This is
+one fixture, with no assertion on a machine-specific latency threshold.
