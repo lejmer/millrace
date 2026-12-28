@@ -1,5 +1,7 @@
 //! Materialise required observation producers in a private study copy.
 //! Preparation either succeeds in full or exposes no partial input set.
+pub mod pricing;
+
 use crate::snapshots::Format;
 use millrace_base::Cancellation;
 use millrace_data::{Fact, Snapshot, Time};

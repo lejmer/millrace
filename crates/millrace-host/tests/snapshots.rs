@@ -459,3 +459,43 @@ fn written_chain_columns_resolve_by_name_and_refits_need_no_file() {
             .is_err()
     );
 }
+
+#[test]
+fn written_terms_drive_an_authorized_chain_and_paired_simulation() {
+    use millrace_frontend::Workspace;
+    use millrace_host::empirical::Training;
+    use millrace_source::{SourceRevision, SourceSnapshot};
+
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/north");
+    let mut w = Workspace::standard();
+
+    for (i, file) in ["north.mr", "contracts.mr", "markets.mr", "payoffs.mr"].iter().enumerate() {
+        let src = std::fs::read_to_string(root.join(file)).unwrap();
+        let snapshot = SourceSnapshot::new(SourceRevision { file: i as u32 + 1, revision: 0 }, *file, src).unwrap();
+
+        w = w.update(snapshot).unwrap();
+    }
+
+    let job = w.study("north", "Valuation", &|| false).unwrap().unwrap().unwrap();
+    let training = Training::open(&root, &job.study, "surface", "chain", Time::new(1036800, 0), &|| false).unwrap();
+    let result = training.calibrate(&w, "north", "terms", &|| false).unwrap();
+    let params = result.comparison.regime.best.as_ref().unwrap().fit.parameters;
+
+    assert!((params[0] - 0.18).abs() < 0.001);
+    assert!((params[1] - 0.52).abs() < 0.001);
+    assert_eq!(result.market.spot, 10450.);
+    assert_eq!(result.withheld, [2, 9]);
+    assert!(result.simulate(256, 0, &|| true).is_err());
+
+    let first = result.simulate(256, 42, &|| false).unwrap();
+    let replay = result.simulate(256, 42, &|| false).unwrap();
+
+    assert_eq!(first.len(), 4);
+
+    for (a, b) in first.iter().zip(replay) {
+        assert_eq!(a.report.difference.mean, b.report.difference.mean);
+        assert!(a.report.difference.standard_error > 0.);
+    }
+
+    assert!(training.calibrate(&w, "north", "decision", &|| false).is_err());
+}

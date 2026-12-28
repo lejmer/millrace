@@ -1,0 +1,36 @@
+module std.pricing;
+
+using std.finance;
+using std.time;
+
+export type EuropeanQuote<C: Currency, A: Instrument>
+{
+    strike: Price<C, A>;
+    call: bool;
+    expiry: int;
+    bid: rational[C / A];
+    ask: rational[C / A];
+}
+
+export dataset EuropeanChain<C: Currency, A: Instrument>: EuropeanQuote<C, A>
+{
+    key sequence: int;
+    time timestamp: Instant;
+    available published: Instant;
+    revision version: int;
+}
+
+// Continuously compounded ACT/365 fixed rates. The event probability
+// belongs to the pricing measure of the cash numeraire.
+export type EuropeanTerms<C: Currency, A: Instrument>
+    requires(event_delay > 0 seconds)
+    requires(event_probability > 0, event_probability < 1)
+    requires(length(withheld) > 0)
+{
+    spot: Price<C, A>;
+    rate: rational;
+    yield_rate: rational;
+    event_delay: Duration;
+    event_probability: rational;
+    withheld: [int];
+}

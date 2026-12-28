@@ -1,6 +1,8 @@
 module north;
 
+using contracts;
 using markets;
+using std.pricing;
 using payoffs;
 using std.time;
 
@@ -8,11 +10,32 @@ const first: Instant = origin;
 const decision: Instant = first + 12 days;
 const end_date: Instant = decision + 5 days;
 
+const terms: EuropeanTerms<SEK, North> =
+    EuropeanTerms<SEK, North>
+    {
+        spot = 104.50,
+        rate = 0.03,
+        yield_rate = 0.01,
+        event_delay = 73 days,
+        event_probability = 0.25,
+        withheld = [2, 9],
+    };
+
 scenario Tape
 {
     model option: Call;
 
     data closes: Closes = Csv("data/closes.csv") via Exchange;
+
+    data options: EuropeanChain<SEK, North> = Csv("data/chain.csv")
+    {
+        call: "is_call";
+    }
+
+    sample surface
+    {
+        chain: training = options.window(start = decision, end = decision + 1 second);
+    }
 
     sample forecast
         ensures(disjoint(history, future))
