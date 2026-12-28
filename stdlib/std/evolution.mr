@@ -1,0 +1,28 @@
+module std.evolution;
+
+using std.time;
+
+export dim Clock;
+export unit OperationalSecond<C: Clock>: Time;
+
+export qty Elapsed<C: Clock> = rational[OperationalSecond<C>];
+export point ActivityInstant<C: Clock>: Elapsed<C>;
+export qty ActivityRate<C: Clock> = real[OperationalSecond<C> / Second];
+export qty Drift<C: Clock> = real[1 / OperationalSecond<C>];
+export qty Volatility<C: Clock> = real[1 / OperationalSecond<C> ^ (1 / 2)];
+
+export func elapse<C: Clock>(
+    pos start: ActivityInstant<C>,
+    pos amount: Elapsed<C>,
+) -> ActivityInstant<C>
+    requires(amount >= 0)
+    = start + amount;
+
+export type LevyComponent<C: Clock>
+    requires(volatility >= 0, intensity > 0)
+{
+    drift: Drift<C>;
+    volatility: Volatility<C>;
+    intensity: Drift<C>;
+    jump_size: real;
+}

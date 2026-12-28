@@ -171,3 +171,54 @@ func replay(pos trades: [Trade], pos wanted: int) -> Brick?
 export const first: Brick? = replay(tape, 0);
 export const third: Brick? = replay(tape, 2);
 export const fifth: Brick? = replay(tape, 4);
+
+// The simulated feed arrives in order, at the end of each committed
+// interval. Aggregate all boxes for a tick before crossing the host boundary.
+type Summary
+{
+    close: Level;
+    count: int;
+}
+
+func observe_print(
+    pos previous: Level,
+    pos price: Level,
+    pos size: Level,
+    pos at_time: Instant,
+    pos sequence: int,
+) -> Summary
+{
+    let reference = Reference
+    {
+        close = previous,
+        size = size,
+        available = at_time,
+    };
+
+    let print = Trade
+    {
+        sequence = sequence,
+        timestamp = at_time,
+        published = at_time,
+        price = price,
+    };
+
+    let transition = movement(reference, print);
+    let mut count = 0;
+    let mut close = previous;
+
+    for run in transition.emitted
+    {
+        for observation in unfold(run, brick)
+        {
+            count += 1;
+            close = observation.close;
+        }
+    }
+
+    return Summary
+    {
+        close = close,
+        count = count,
+    };
+}
