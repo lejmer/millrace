@@ -9,9 +9,10 @@ earlier language. Code here illustrates the target. Where a rule is settled
 but its spelling is illustrative, preserve the rule. Sections marked
 **Proposal** or **Open** require a decision before promotion.
 
-**Resume with [derived views and information contexts](empirical-queries.md#open-design-questions).**
-See [type names and methods](#type-names-and-methods), [views and lambdas](empirical-queries.md#views-and-query-composition)
-and [collection keys](empirical-queries.md#collection-keys-and-traversal).
+**Resume with [information contexts](empirical-queries.md#open-design-questions).**
+See [type names and methods](#type-names-and-methods), [views and lambdas](empirical-queries.md#views-and-query-composition),
+[collection keys](empirical-queries.md#collection-keys-and-traversal)
+and [structural dataset types](empirical-queries.md#structural-dataset-types).
 Update these notes when a design choice is made.
 Record the reason, an example and a failing case while the context is fresh.
 
@@ -25,7 +26,7 @@ The delivery order M10.6b–l and its acceptance cases still apply.
 | a1 · Language and time | This page and [time](empirical-time.md). Cover general types, exact scheduling, civil dates, financial conventions and their failure modes. |
 | a2 · Schemas and identity | [Data contracts](empirical-queries.md#schemas-and-sources). Include keys, nulls, units, nominal identities and reproducible encodings. |
 | a3 · Sources | Exercise inline and reusable mappings, snapshots, physical overrides, observer permissions and immutable identity domains. |
-| a4 · Queries | Settle view types, callables, collections, composition and access contexts. Specify cardinality, windows, ordering, revisions and derived data. |
+| a4 · Queries | Apply the agreed view types, callables and collections. Specify information contexts, cardinality, windows, ordering, revisions and derived data. |
 | a5 · Bindings and clocks | Connect observed and simulated ports. Work through [observation and evolution clocks](empirical-time.md#observation-and-evolution-clocks) and checkpointed delivery. |
 | a6 · Fitting | Discuss [estimation](empirical-data.md#estimation) and [calibration](empirical-data.md#calibration) separately. Define fitted parameter identity, measures, uncertainty and reuse. |
 | a7 · Experiments | Specify [samples](empirical-data.md#research-samples), ensembles, predictions, validation, holdout isolation and falsification. |
@@ -169,6 +170,7 @@ extending predicate generics beyond their existing capabilities.
 | `Z: complex<D>` | Complex representation with component domain `D`. The type pattern `complex<D>` can also bind `D` directly |
 | `Q: qty` | Quantity type |
 | `P: point`, `P: point<D>` | Affine point, optionally binding its displacement type |
+| `D: dataset<T>` | A named or inferred observation schema with payload `T`. Use `view D` to preserve that schema across parameters and results |
 | `S: space` | Nominal coordinate space |
 | `U: unit` | Normalised unit expression, including products, quotients, rational powers and the dimensionless identity |
 | `C: Currency` | A unit of the declared dimension `Currency` |
