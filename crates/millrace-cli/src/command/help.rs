@@ -34,6 +34,7 @@ Try 'millrace help inspect' to find the binding names.";
 pub const EVAL: &str = "Examples
   millrace eval docs/language/examples/algebra.mr variance
   millrace eval docs/language/examples/algebra.mr estimate --evidence
+  millrace eval examples/numerics/volatility.mr reduced --solve
 
 For a model that takes named inputs, try 'millrace help run'.";
 

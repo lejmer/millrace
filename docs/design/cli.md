@@ -60,6 +60,8 @@ Use `--format json`, `--format jsonl` or `-o DIR` as with `check`.
 
 From the repository root, build with `cargo build --locked --release -p millrace-cli`.
 Use the executable in `target/release` for the following commands.
+For an explicit `std.numerics` result type, `check` suggests `eval --solve`.
+Use `check -v` to see additional candidates in the entry module.
 
 ```sh
 millrace check docs/language/examples/rebalancing.mr

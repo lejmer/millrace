@@ -141,6 +141,9 @@ policy, string offsets, Boolean packing and end-to-end throughput.
 
 ## North end to end
 
+These are historical M10.6 measurements. See the [M10.7 comparison](computation.md#north-from-written-functions)
+for the current source-defined pricing path.
+
 Run `cargo bench --locked -p millrace-host --bench north` from the
 repository. The bench loads the five written modules that participate
 in Valuation. It retains the old revision while applying a trailing

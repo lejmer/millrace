@@ -344,7 +344,7 @@ impl Projection<'_> {
                             format!("{rms:.5}"),
                         ]);
                     } else {
-                        row.extend([ui.label(L::NoFit), "â€”".into(), "â€”".into()]);
+                        row.extend([ui.label(L::NoFit), "—".into(), "—".into()]);
                     }
 
                     row

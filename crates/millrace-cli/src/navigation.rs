@@ -1,4 +1,4 @@
-//! Discover entry points from cached syntax. Never bind or execute a
+//! Discover entry points from cached syntax and the declaration index. Never bind or execute a
 //! declaration merely to print a suggestion.
 use crate::{command::Command, driver::Problem, presentation::layout::Layout};
 use millrace_diagnostics::{Issue, IssueDetail, IssueKind};
@@ -13,6 +13,7 @@ pub(super) enum Action {
     Inspect,
     Study,
     Eval,
+    Solve,
 }
 
 impl Action {
@@ -20,7 +21,7 @@ impl Action {
         match self {
             Self::Inspect => "inspect",
             Self::Study => "study",
-            Self::Eval => "eval",
+            Self::Eval | Self::Solve => "eval",
         }
     }
 
@@ -28,7 +29,7 @@ impl Action {
         match self {
             Self::Inspect => L::AvailableModels,
             Self::Study => L::AvailableStudies,
-            Self::Eval => L::AvailableValues,
+            Self::Eval | Self::Solve => L::AvailableValues,
         }
     }
 
@@ -96,7 +97,13 @@ impl Arguments {
         let command = action.command();
 
         if let (Some(args), Some(name)) = (args, argument(name)) {
-            format!("millrace {command} {} {name}{}", args.file, args.libraries)
+            let option = if action == Action::Solve {
+                " --solve"
+            } else {
+                ""
+            };
+
+            format!("millrace {command} {} {name}{option}{}", args.file, args.libraries)
         } else {
             format!("millrace help {command}")
         }
@@ -106,6 +113,13 @@ impl Arguments {
 pub fn next(w: &Workspace, out: &mut impl Write, layout: Layout, locale: Locale, verbose: bool) -> io::Result<()> {
     let parsed = w.parse(0, &|| false).unwrap().expect("checked entry");
     let args = Arguments::from_workspace(w);
+    let index = w.index(&|| false).expect("checked workspace");
+    let module = index.module_for(0).expect("checked entry");
+
+    let numerical = index
+        .tree("std.numerics")
+        .is_some_and(|tree| w.is_embedded(tree.source().revision().file));
+
     let mut seen = Vec::new();
     let mut more = false;
 
@@ -150,7 +164,19 @@ pub fn next(w: &Workspace, out: &mut impl Write, layout: Layout, locale: Locale,
             suggest("millrace help simulate")?;
         }
 
-        if let Some((action, name)) = Action::target(node, entry) {
+        if let Some((mut action, name)) = Action::target(node, entry) {
+            // Use the indexed, explicit return type. Never evaluate an
+            // initializer or infer a type merely to offer a command.
+            if action == Action::Eval
+                && numerical
+                && let Some(ty) = node.child(millrace_syntax::Kind::Type)
+                && let Some(symbol) = index.resolve(module, ty.text().trim())
+                && symbol.module.as_ref() == "std.numerics"
+                && args.is_some()
+            {
+                action = Action::Solve;
+            }
+
             if !verbose || args.is_none() {
                 if seen.contains(&action) {
                     more = args.is_some();
