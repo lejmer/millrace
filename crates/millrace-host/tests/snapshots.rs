@@ -484,7 +484,16 @@ fn written_terms_drive_an_authorized_chain_and_paired_simulation() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/north");
     let mut w = Workspace::standard();
 
-    for (i, file) in ["north.mr", "contracts.mr", "markets.mr", "payoffs.mr"].iter().enumerate() {
+    for (i, file) in [
+        "north.mr",
+        "contracts.mr",
+        "markets.mr",
+        "payoffs.mr",
+        "processes.mr",
+    ]
+    .iter()
+    .enumerate()
+    {
         let src = std::fs::read_to_string(root.join(file)).unwrap();
         let snapshot = SourceSnapshot::new(SourceRevision { file: i as u32 + 1, revision: 0 }, *file, src).unwrap();
 

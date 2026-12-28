@@ -2,6 +2,7 @@ module north;
 
 using contracts;
 using markets;
+using processes;
 using std.pricing;
 using std.estimation;
 using std.finance;
@@ -10,25 +11,18 @@ using payoffs;
 using std.time;
 
 const first: Instant = origin;
-const decision: Instant = first + 12 days;
+export const decision: Instant = first + 12 days;
 const end_date: Instant = decision + 5 days;
 
 const terms: EuropeanTerms<SEK, North> =
-    EuropeanTerms<SEK, North>
-    {
+    announcement(
         spot = 104.50,
-        rate = 0.03,
-        yield_rate = 0.01,
         event_delay = 73 days,
-        event_probability = 0.25,
+        probability = 0.25,
         withheld = [2, 9],
-    };
+    );
 
-const rate_risk: HoLee =
-    HoLee
-    {
-        volatility = 0.02,
-    };
+const rate_risk: HoLee = short_rate(volatility = 0.02);
 
 const schedule: ForecastSchedule =
     ForecastSchedule
@@ -81,7 +75,7 @@ const checks: ForecastSchedule =
 const trailing: WalkForward = rolling(checks, width = 7 days);
 const cumulative: WalkForward = expanding(checks);
 
-scenario Tape
+export scenario Tape
 {
     model option: Call;
 

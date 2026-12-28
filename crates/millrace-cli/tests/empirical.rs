@@ -581,3 +581,36 @@ fn historical_reference_rates_use_actual_gaps_and_a_separate_batch_release() {
     assert!((drift - 8.427634426059664e-9).abs() < 1e-19);
     assert!((volatility - 7.571648606633967e-6).abs() < 1e-17);
 }
+
+#[test]
+fn comparing_hypotheses_preserves_the_economic_question_and_changes_only_the_vintage() {
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/north/hypotheses.mr");
+
+    let study = |name| {
+        let out = Command::new(env!("CARGO_BIN_EXE_millrace"))
+            .arg("study")
+            .arg(&source)
+            .args([name, "--format", "json"])
+            .output()
+            .unwrap();
+
+        assert!(out.status.success(), "{out:?}");
+
+        serde_json::from_slice::<Value>(&out.stdout).unwrap()
+    };
+
+    let original = study("OriginalFloor");
+    let corrected = study("RevisedFloor");
+    let path = "/metadata/inputs/spot/producer/reading";
+    let first = original.pointer(path).unwrap();
+    let last = corrected.pointer(path).unwrap();
+
+    assert_eq!(original["summary"]["finding"], "entailed");
+    assert_eq!(corrected["summary"]["finding"], "refuted");
+    assert_eq!(first["event"], last["event"]);
+    assert_eq!(first["fingerprint"], last["fingerprint"]);
+    assert_eq!(first["sequence"], last["sequence"]);
+    assert_eq!(first["revision"], 0);
+    assert_eq!(last["revision"], 1);
+    assert_eq!(last["available"], 1036801);
+}

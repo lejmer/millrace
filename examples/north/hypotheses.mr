@@ -1,0 +1,25 @@
+module hypotheses;
+
+using north;
+using std.time;
+
+hyp OriginalFloor
+{
+    using Tape;
+
+    bind option.spot = forecast.history.known_at(decision).asof(decision).required().price;
+
+    expect option.intrinsic >= 4;
+    find counterexample;
+}
+
+hyp RevisedFloor
+{
+    using Tape;
+
+    bind option.spot =
+        forecast.history.known_at(decision + 1 second).asof(decision).required().price;
+
+    expect option.intrinsic >= 4;
+    find counterexample;
+}

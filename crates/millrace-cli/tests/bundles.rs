@@ -38,6 +38,7 @@ fn setup() -> tempfile::TempDir {
         "contracts.mr",
         "markets.mr",
         "payoffs.mr",
+        "processes.mr",
         "north.mr",
         "data/closes.csv",
         "data/chain.csv",
