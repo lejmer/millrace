@@ -266,3 +266,49 @@ and the checkpoint supplies the current level, driver identity and history.
 The host must choose which published series reacts to an intervention.
 A pinned exogenous stream remains fixed across paths. A paired difference
 conditional on that path cannot establish how the publisher would respond.
+
+## Operational clocks
+
+Bind a process in scenario IR with an optional `clock` field. For example
+the following field makes its driver consume 256 ticks per unit of the
+absolute activity level of process 1.
+
+```json
+"clock": { "process": 1, "ticks_per_unit": 256, "quantization": "Exact" }
+```
+
+The same field in Rust is `Some(TimeChange { process: 1, ticks_per_unit:
+256, quantization: Quantization::Exact })`. Omit it for physical time.
+The plan checks actor ownership and joins both processes into a single
+integration group. The source must have a nonnegative initial coordinate.
+A linear rate, nonnegative drift with nonnegative Poisson jumps, gamma
+subordinator or refinable custom law supplies the coordinate. Custom
+proposals must be adapted and monotone. The engine can check decreases
+and finiteness at proposed endpoints. Causality inside a host callback
+is the provider's obligation. Nested time changes and external jumps or
+absolute resets to a clock source are rejected. Use the clock's increment
+law for discontinuities. A rate change committed by an event at tick t
+affects the next physical interval. Negative rates fail before commit.
+
+For a proposed physical interval [a,b], propose all source levels first,
+including the levels of sources declared after their consumers. Convert
+both absolute endpoints to operational ticks using the exact product of
+the binary64 level and the positive integer frequency. Require values
+in [0, 2^62]. `Exact` rejects a fractional product. `Floor` explicitly
+discards its fractional part. For instance the binary64 value nearest
+0.3 times ten is just under three before rounding, so its floor is two.
+An author needing exact decimal tenths can instead supply integer counts.
+
+Apply the declared diffusion, compound Poisson, gamma or Lévy solver
+over the resulting interval, including drift and jump compensation.
+Equal endpoints carry the previous value without a draw. A discontinuity
+consumes the entire operational interval at its physical endpoint. Guards
+sample the accepted physical grid. They cannot see intermediate excursions
+inside a clock jump. A failed trial publishes neither endpoint. Refinement
+uses the same addressed path at the new absolute boundaries. Repeating
+a step schedule from a checkpoint reproduces the original values.
+Changing the step schedule can change numerical error, including the
+effect of a near-boundary quantization. Reuse a driver, shared stream or
+Gaussian factor only with the same clock, frequency and quantization.
+The physical scheduler still orders all deliveries and settlement.
+See [evolution.rs](../../crates/millrace/tests/processes/evolution.rs).

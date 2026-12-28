@@ -1,4 +1,6 @@
 //! Validate all uses, including effects behind statically false guards.
+mod evolution;
+
 use millrace_diagnostics::dynamics::{Failure, Fault};
 use millrace_expression_ir::dynamics::{EffectIr, Posting, ReadIr};
 use millrace_model_ir::dynamics::{Resolution, RouteIr, ScenarioIr};
@@ -457,6 +459,8 @@ pub fn validate_members(
     }
 
     crate::market::validate_market(&s)?;
+
+    evolution::check(&s)?;
 
     let mut keys = BTreeSet::new();
     let mut driver_names = BTreeSet::new();

@@ -156,6 +156,8 @@ pub struct HistoryNeed {
 /// monitors, when present, form one leading synchronous group.
 #[derive(Debug)]
 pub struct IntegrationPlan {
+    /// Empty when no process changes time.
+    pub clock_sources: Box<[bool]>,
     pub members: Box<[usize]>,
     pub groups: Box<[IntegrationGroup]>,
     pub monotone_guards: Box<[usize]>,

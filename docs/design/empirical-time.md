@@ -341,9 +341,9 @@ func movement(
 Specialise transitions and bound buffers without allocating a collection
 on every event. Checkpoint state, pending emissions and stable order.
 
-**Open design and acceptance case.** Specify the process binding syntax,
-solver obligations, interval refinement, jump handling, feedback ordering
-and driver dependence explicitly. Test an activity-driven stochastic
+The [operational clock contract](dynamics.md#operational-clocks) specifies
+the scenario binding, solver obligations, refinement, jumps, feedback
+ordering and driver dependence. Test an activity-driven stochastic
 volatility process observed through Renko. Include a Janiform-style case
 with separate positive and negative operational clocks driving Lévy
 components, event feedback and possible subordinators. Independent

@@ -108,6 +108,7 @@ pub fn funding(delay: u64, batch: u32) -> ScenarioIr {
         integral: Integral::Pathwise,
         driver: None,
         tolerance: 1e-8,
+        clock: None,
         max_step: 600,
         links: vec![],
         guard: Some(Guard {

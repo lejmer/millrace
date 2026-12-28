@@ -1,5 +1,9 @@
 //! Wire-independent identities and physical boundary types for evolving systems.
 pub use crate::payload::Payload;
+
+mod evolution;
+
+pub use evolution::{Quantization, TimeChange};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Default, Debug, Eq, PartialEq, Ord, PartialOrd, Serialize, Deserialize)]
@@ -295,6 +299,8 @@ pub struct JumpBin {
 #[serde(deny_unknown_fields)]
 pub struct Process {
     pub key: u64,
+    #[serde(default)]
+    pub clock: Option<TimeChange>,
     #[serde(default)]
     pub jumps: Vec<JumpBin>,
     pub owner: u32,

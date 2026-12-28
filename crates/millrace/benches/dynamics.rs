@@ -59,6 +59,7 @@ fn independent_rates(n: u64, common: bool) {
             integral: Integral::Pathwise,
             driver: None,
             tolerance: 1e-8,
+            clock: None,
             max_step: if common || key == 0 {
                 1
             } else {

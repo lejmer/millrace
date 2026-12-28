@@ -37,10 +37,21 @@ impl Components {
 pub(super) fn partition_processes(processes: &[Process]) -> IntegrationPlan {
     let n = processes.len();
     let mut components = Components { parent: (0..n).collect(), size: vec![1; n] };
+    let mut clock_sources = vec![];
     let mut grid = None;
     let mut monotone_guards = Vec::new();
 
     for (i, p) in processes.iter().enumerate() {
+        if let Some(clock) = p.clock {
+            components.join(i, clock.process as usize);
+
+            if clock_sources.is_empty() {
+                clock_sources.resize(n, false);
+            }
+
+            clock_sources[clock.process as usize] = true;
+        }
+
         for &(j, _) in &p.links {
             components.join(i, j as usize);
         }
@@ -86,7 +97,14 @@ pub(super) fn partition_processes(processes: &[Process]) -> IntegrationPlan {
 
     let mut members = vec![0; n];
 
-    for (i, p) in processes.iter().enumerate() {
+    // One layer of time change. Propose clock endpoints before all
+    // consumers. Authoring order does not select a different path.
+    let indices = (0..n)
+        .filter(|&i| processes[i].clock.is_none())
+        .chain((0..n).filter(|&i| processes[i].clock.is_some()));
+
+    for i in indices {
+        let p = &processes[i];
         let group = &mut groups[slots[components.root(i)]];
 
         group.max_step = group.max_step.min(p.max_step);
@@ -95,6 +113,7 @@ pub(super) fn partition_processes(processes: &[Process]) -> IntegrationPlan {
     }
 
     IntegrationPlan {
+        clock_sources: clock_sources.into(),
         members: members.into(),
         shortest_step: groups.iter().map(|g| g.max_step).min().unwrap_or(u64::MAX),
         groups: groups.into(),
