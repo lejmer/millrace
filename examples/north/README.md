@@ -124,3 +124,36 @@ The seven-day fit misses the no-change benchmark three times and the
 expanding fit twice. Three synthetic cases cannot establish a reliable
 winner. Fix the method before testing `forecast.future`. That final
 comparison always freezes the fitted law.
+
+## Reproduce the study offline
+
+Use the same Millrace executable for recording and replay. The synthetic
+North fixtures may travel with the study.
+
+```sh
+millrace study examples/north/north.mr Valuation --calibrate surface.chain --seed 19 --bundle chain.mrb --embed-inputs
+millrace study chain.mrb Valuation -o replay
+```
+
+The second command uses the recorded terms, sampling design, seed and
+path count. It needs neither the project nor the CSVs. The archive
+includes the option file. The unrelated close file stays outside it.
+A replay uses virtual source names and preserves the declaration offsets.
+
+For proprietary feeds keep the data local. The default archive records
+the code (including literal paths in the source), job and input
+fingerprints. It requires explicit permission to read an input directory.
+
+```sh
+millrace study examples/north/north.mr Valuation --estimate forecast.history.price --score future --bundle forecast.mrb
+millrace study forecast.mrb Valuation --input-root examples/north
+```
+
+Try that replay against a **copy** of the input directory. Change one
+closing price there and repeat. `MR-D003` identifies the `closes` source
+before the forecast starts. Even a change outside the selected window
+changes the file fingerprint. Keep a clean copy if you need later replay.
+
+Only replay trusted projects. `--embed-inputs` copies each selected file
+in full, including columns and dates outside the query. Review data rights
+and the source text before sharing either kind of archive.

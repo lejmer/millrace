@@ -5,6 +5,7 @@ mod estimate;
 mod forecast;
 
 use super::{Command, Problem, Result, Workspace, backend, entry, hex, load, paths, publish};
+use crate::command::StudyJob;
 use crate::{
     command::OutputFormat,
     presentation::{Count, Monitor, Phase},
@@ -14,8 +15,21 @@ use crate::{
 use millrace::inference::Search;
 use millrace::study::{self, Budget, Finding, Progress, Request};
 use millrace_diagnostics::{DiagnosticCode, Issue, IssueKind};
+use millrace_host::empirical::bundle::{Capture, Replay, Selection};
 use sha2::{Digest, Sha256};
 use std::io::{self, Seek, Write};
+
+impl StudyJob {
+    fn selection(&self) -> Selection<'_> {
+        if let Some(target) = &self.estimate {
+            Selection::Training(target.rsplit_once('.').map_or("", |(id, _)| id))
+        } else if let Some(id) = &self.calibrate {
+            Selection::Training(id)
+        } else {
+            Selection::Bindings
+        }
+    }
+}
 
 struct Projection<'a> {
     root: &'a std::path::Path,
@@ -84,8 +98,11 @@ pub(super) fn execute(
 
     progress.start(out, "study", name)?;
 
-    let atomic_json =
-        presentation.format == OutputFormat::Json && matches!(command, Command::Study { save: Some(_), .. });
+    let atomic_json = presentation.format == OutputFormat::Json
+        && matches!(
+            command,
+            Command::Study { save: Some(_), .. } | Command::Study { bundle: Some(_), .. }
+        );
 
     progress.run(out, |progress, mut out| {
         if !atomic_json {
@@ -113,16 +130,10 @@ fn run(
     let Command::Study {
         input,
         name,
-        steps,
-        branches,
-        estimate,
-        score,
-        schedule,
-        calibrate,
-        terms,
-        paths: samples,
-        seed,
-        as_of,
+        job,
+        bundle,
+        input_root,
+        embed_inputs,
         save,
         resume,
         presentation,
@@ -142,7 +153,50 @@ fn run(
         .unwrap_or_else(|| std::path::Path::new("."))
         .to_path_buf();
 
-    load(w, paths(input))?;
+    let replay = if input.file.extension().is_some_and(|ext| ext == "mrb") {
+        let invalid = || Problem::file(&input.file)(io::ErrorKind::InvalidInput.into());
+
+        if !input.libraries.is_empty()
+            || bundle.is_some()
+            || save.is_some()
+            || resume.is_some()
+            || job.estimate.is_some()
+            || job.calibrate.is_some()
+            || job.branches.is_some()
+            || job.steps.get() != 1024
+        {
+            return Err(invalid());
+        }
+
+        let reader = std::fs::File::open(&input.file).map_err(Problem::file(&input.file))?;
+
+        let (workspace, replay) = Replay::<StudyJob, _>::open(reader, &name).map_err(Problem::file(&input.file))?;
+
+        *w = workspace;
+
+        Some(replay)
+    } else {
+        if input_root.is_some()
+            || bundle
+                .as_ref()
+                .is_some_and(|p| p.extension().is_none_or(|ext| ext != "mrb") || p.exists())
+        {
+            let path = bundle.as_ref().unwrap_or(&input.file);
+
+            return Err(Problem::file(path)(
+                if path.exists() && bundle.is_some() {
+                    io::ErrorKind::AlreadyExists
+                } else {
+                    io::ErrorKind::InvalidInput
+                }
+                .into(),
+            ));
+        }
+
+        load(w, paths(input))?;
+
+        None
+    };
 
     let module = entry(w);
 
@@ -159,6 +213,51 @@ fn run(
     let study = &bound.study;
     let model = bound.model();
 
+    let (capture, job) = if let Some(replay) = replay {
+        let stored = replay.job().clone();
+
+        if stored.estimate.is_some() && stored.calibrate.is_some() || !(2..=9007199254740992).contains(&stored.paths) {
+            return Err(Issue::new(study.site, IssueKind::InvalidCall).into());
+        }
+
+        let (capture, request) = replay.install(study, stored.selection(), input_root.as_deref(), &|| false)?;
+
+        (Some(capture), request)
+    } else {
+        let capture = bundle
+            .as_ref()
+            .map(|_| Capture::new(study, job.selection(), &root, &|| false))
+            .transpose()?;
+
+        (capture, job)
+    };
+
+    let (root, study) = capture.as_ref().map_or((root.as_path(), study), |c| (c.root(), c.study()));
+
+    let finish = |progress: &mut Monitor, out: &mut _| -> Result<()> {
+        if let (Some(path), Some(capture)) = (&bundle, &capture) {
+            progress.phase(out, Phase::Saving, &path.to_string_lossy())?;
+
+            publish(path, |file| capture.write(w, &name, &job, embed_inputs, file, &|| false))
+                .map_err(Problem::file(path))?;
+        }
+
+        Ok(())
+    };
+
+    let StudyJob {
+        steps,
+        branches,
+        estimate,
+        score,
+        schedule,
+        calibrate,
+        terms,
+        paths: samples,
+        seed,
+        as_of,
+    } = job.clone();
+
     if study.request != Request::Supports && (branches.is_some() || resume.is_some() || save.is_some()) {
         return Err(Issue::new(study.site, IssueKind::InvalidCall).into());
     }
@@ -172,7 +271,7 @@ fn run(
     progress.phase(out, Phase::Preparing, &name)?;
 
     if let Some(target) = estimate.as_ref().or(calibrate.as_ref()) {
-        let request = Projection { root: &root, study, name: &name, target, as_of };
+        let request = Projection { root, study, name: &name, target, as_of };
 
         let report = crate::presentation::findings::Report::new(&presentation, renderer);
 
@@ -197,10 +296,12 @@ fn run(
             request.estimate(w, out, progress, &report)?;
         }
 
+        finish(progress, out)?;
+
         return Ok(vec![]);
     }
 
-    let resolved = millrace_host::empirical::prepare(&root, study, &|| false)?;
+    let resolved = millrace_host::empirical::prepare(root, study, &|| false)?;
     let study = resolved.as_ref();
 
     let mut writing = Ok(());
@@ -333,6 +434,8 @@ fn run(
 
     tables.finish(&presentation.dataset, &view, &report.finding, &summary, &report.diagnostics)?;
     output.finish(out, &view, &summary, &report.diagnostics)?;
+
+    finish(progress, out)?;
 
     Ok(report.diagnostics)
 }

@@ -47,6 +47,7 @@ pub enum IssueKind {
     LiteralScale,
     SampledParameter,
     MissingConsumer,
+    InputChanged,
     Dynamics(crate::dynamics::Fault, bool),
     Existing(DiagnosticCode),
 }
@@ -77,6 +78,7 @@ impl IssueKind {
             Self::LiteralScale => "MR-B015",
             Self::SampledParameter => "MR-B016",
             Self::MissingConsumer => "MR-B017",
+            Self::InputChanged => "MR-D003",
             Self::Dynamics(_, true) => "MR-D002",
             Self::Dynamics(_, false) => "MR-D001",
             Self::Existing(c) => c.id(),
@@ -87,7 +89,7 @@ impl IssueKind {
         match self {
             Self::Existing(c) => c.outcome(),
             Self::RankLoss | Self::ApproximateKey => DiagnosticOutcome::Warning,
-            Self::Dynamics(_, true) => DiagnosticOutcome::RuntimeError,
+            Self::InputChanged | Self::Dynamics(_, true) => DiagnosticOutcome::RuntimeError,
             _ => DiagnosticOutcome::CompileTimeError,
         }
     }

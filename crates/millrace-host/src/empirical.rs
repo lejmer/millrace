@@ -1,5 +1,6 @@
 //! Materialise required observation producers in a private study copy.
 //! Preparation either succeeds in full or exposes no partial input set.
+pub mod bundle;
 mod forecast;
 pub mod inspection;
 pub mod pricing;

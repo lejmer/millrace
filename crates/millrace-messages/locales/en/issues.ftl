@@ -32,6 +32,7 @@ sampled-parameter = Cannot override a parameter that depends on a creation sampl
 missing-consumer = Bind this command link to a service or explicitly select Handler
 contract = Contract violation
 ambiguous = Ambiguous name
+input-changed = Input differs from the saved study fingerprint
 inaccessible = Access denied
 invalid-call = Invalid call
 resource-limit = Resource limit exceeded
