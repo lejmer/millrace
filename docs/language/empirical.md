@@ -142,6 +142,12 @@ corresponding negative fact. Unresolved evidence cannot establish it.
 
 Check scalar expression dependencies through the selected arm of a
 conditional. Always include the condition. Resolve fixed guards first.
+A guarded clause may use the facts established by its own guard.
+Study postconditions may also use passed preconditions and `given`
+filters. A conditional precondition counts only when the guard matches
+or is proved active. Never rely on a sibling postcondition, unused
+candidate or an overridden model default. For unresolved choices,
+a source absent from both arms and the guard cannot influence the result.
 Retain pending checks when the choice depends on the run's values.
 Check each surviving case before producing results. A mandatory static
 clause needs proof during compilation. Reject unsupported proofs,

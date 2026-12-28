@@ -2,11 +2,11 @@
 //! cannot be used to establish a negative dependency.
 use super::{BoundModel, Case, Cell, Code, E, InputId, Issue, Producer, Read, Study, cell};
 use millrace_experiments::cases::numeric;
-use millrace_expression_ir::{BinaryOperator, ExpressionIr as Expr, OperandIr as Arg};
+use millrace_expression_ir::{BinaryOperator, Comparison, ExpressionIr as Expr, OperandIr as Arg};
 use millrace_model_ir::{
     InputIr,
     information::{Information, Origin, Restriction},
-    study::{Arm, Term},
+    study::{Arm, Term, Test},
 };
 use millrace_symbols::BindingSource;
 use std::collections::HashSet;
@@ -46,7 +46,8 @@ impl Context<'_> {
                     *treatment
                 }
             }
-            _ => {
+            Some(_) => return None,
+            None => {
                 let InputIr::Direct(binding) = self.model.ir.inputs.get(&id)? else {
                     return None;
                 };
@@ -85,13 +86,7 @@ impl Context<'_> {
         }
     }
 
-    fn enabled(&self, check: &Information) -> Option<bool> {
-        let Some(index) = check.guard else {
-            return Some(true);
-        };
-
-        let guard = *self.study.guards.get(index)?;
-
+    fn test(&self, guard: Test) -> Option<bool> {
         let value = |t: Term| match t.read {
             Read::Fixed(v) => cell(v, guard.site).ok(),
             Read::Port(i) => self.value(i, t.arm),
@@ -104,6 +99,106 @@ impl Context<'_> {
             (Cell::Bool(x), Cell::Bool(y)) => Some(guard.relation.holds(x, y)),
             _ => Some(guard.relation.holds(numeric(a)?, numeric(b)?)),
         }
+    }
+
+    fn enabled(&self, guard: Option<usize>) -> Option<bool> {
+        match guard {
+            Some(i) => self.test(*self.study.guards.get(i)?),
+            None => Some(true),
+        }
+    }
+
+    /// The scheduler evaluates guards first. Only postconditions may rely
+    /// on passed requirements and filters. A sibling postcondition, unused
+    /// premise or candidate hypothesis is never an established fact.
+    fn established(&self, check: &Information) -> impl Iterator<Item = Test> + '_ {
+        let guard = check.guard.and_then(|i| self.study.guards.get(i)).copied();
+        let post = check.post;
+
+        let conditions = self.study.requirements.iter().filter_map(move |o| {
+            if !post || o.post {
+                return None;
+            }
+
+            let same = o
+                .guard
+                .and_then(|i| self.study.guards.get(i))
+                .zip(guard)
+                .is_some_and(|(a, b)| a.left == b.left && a.right == b.right && a.relation == b.relation);
+
+            (same || self.enabled(o.guard) == Some(true)).then_some(o.predicate)
+        });
+
+        guard
+            .into_iter()
+            .chain(conditions)
+            .chain(self.study.filters.iter().copied().filter(move |_| post))
+    }
+
+    fn branch(&self, arg: Arg, check: &Information) -> Option<bool> {
+        let arm = check.term.arm;
+
+        if let Some(Cell::Bool(value)) = self.scalar(arg, arm) {
+            return Some(value);
+        }
+
+        let matches = |a: Arg, t: Term| match (a, t.read) {
+            (Arg::Input(i), Read::Port(j)) => i == j && (t.arm == arm || t.arm == Arm::Shared),
+            (_, Read::Fixed(v)) => self
+                .scalar(a, arm)
+                .and_then(numeric)
+                .zip(cell(v, self.study.site).ok().and_then(numeric))
+                .is_some_and(|(x, y)| x == y),
+            _ => false,
+        };
+
+        self.established(check).find_map(|test| {
+            let Test { left, relation, right, .. } = test;
+
+            match arg {
+                Arg::Input(_) if relation == Comparison::Equal => {
+                    let Read::Fixed(literal) = (if matches(arg, left) {
+                        right
+                    } else if matches(arg, right) {
+                        left
+                    } else {
+                        return None;
+                    })
+                    .read
+                    else {
+                        return None;
+                    };
+
+                    let Cell::Bool(value) = cell(literal, test.site).ok()? else {
+                        return None;
+                    };
+
+                    Some(value)
+                }
+                Arg::Expression(id) => {
+                    let Expr::Binary { op: BinaryOperator::Greater, left: a, right: b } =
+                        *self.model.ir.expressions.get(&id)?
+                    else {
+                        return None;
+                    };
+
+                    let relation = if matches(a, left) && matches(b, right) {
+                        relation
+                    } else if matches(a, right) && matches(b, left) {
+                        relation.reverse()
+                    } else {
+                        return None;
+                    };
+
+                    match relation {
+                        Comparison::Greater => Some(true),
+                        Comparison::AtLeast => None,
+                        _ => Some(false),
+                    }
+                }
+                _ => None,
+            }
+        })
     }
 
     fn matches(&self, id: InputId, origin: Origin) -> bool {
@@ -148,7 +243,7 @@ impl Context<'_> {
         }
     }
 
-    fn enforce(&self, check: &Information, scratch: &mut Scratch) -> Result<bool, Issue> {
+    fn search(&self, check: &Information, scratch: &mut Scratch, possible: bool) -> Result<bool, Issue> {
         let Scratch { pending, visited } = scratch;
 
         pending.clear();
@@ -181,12 +276,14 @@ impl Context<'_> {
 
                     if let Expr::If { guard, when_true, when_false } = op {
                         // Only the active arm contributes. The guard always does.
-                        if let Some(Cell::Bool(b)) = self.scalar(guard, check.term.arm) {
+                        if let Some(b) = self.branch(guard, check) {
                             pending.push(if b {
                                 when_true
                             } else {
                                 when_false
                             });
+                        } else if possible {
+                            pending.extend([when_true, when_false]);
                         } else {
                             unknown = true;
                         }
@@ -200,7 +297,13 @@ impl Context<'_> {
             }
         }
 
-        if witness.is_none() && unknown {
+        // An unresolved branch can still exclude a dependency. Search
+        // both alternatives only when the definite traversal found none.
+        if unknown && witness.is_none() {
+            return self.search(check, scratch, true);
+        }
+
+        if possible && witness.is_some() {
             return Ok(false);
         }
 
@@ -236,10 +339,17 @@ pub(super) fn pending(model: &BoundModel, study: &Study) -> Result<Vec<usize>, I
     let mut deferred = vec![];
 
     for (i, check) in study.information.iter().enumerate() {
-        let proved = match ctx.enabled(check) {
+        if check.post && ctx.established(check).any(|fact| ctx.test(fact) == Some(false)) {
+            // The earlier condition rejects or excludes every case.
+            continue;
+        }
+
+        let proved = match ctx.enabled(check.guard) {
             Some(false) => true,
-            Some(true) => ctx.enforce(check, &mut scratch)?,
-            None => false,
+            Some(true) => ctx.search(check, &mut scratch, false)?,
+            // An unknown guard can make a violation unreachable. A
+            // successful proof under the guard is valid either way.
+            None => ctx.search(check, &mut scratch, false).unwrap_or(false),
         };
 
         if !proved {
@@ -261,7 +371,7 @@ pub(super) fn enforce(
     check: &Information,
     scratch: &mut Scratch,
 ) -> Result<(), Issue> {
-    if !(Context { model, study, case: Some(case) }).enforce(check, scratch)? {
+    if !(Context { model, study, case: Some(case) }).search(check, scratch, false)? {
         return Err(Issue::new(check.site, E::Existing(Code::UnprovenRequirement)));
     }
 

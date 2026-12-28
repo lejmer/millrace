@@ -60,3 +60,81 @@ fn guard_influence_counts_but_a_proved_inactive_operand_does_not() {
         assert_eq!(result.is_ok(), valid, "{to} {:?}", result.err());
     }
 }
+
+#[test]
+fn static_flow_uses_only_conditions_established_for_this_obligation() {
+    let source = r"module m;
+        model Choice {
+            obs hidden: bool;
+            param enabled: bool;
+            out selected: int = if enabled then (if hidden then 2 else 1) else 0;
+        }
+        expt Trial
+            RULE
+        {
+            model choice: Choice;
+            bind choice.hidden = true;
+            domain choice.enabled in { false, true };
+            record choice.selected;
+        }";
+
+    // Ask the IR checker for a proof even for a normal ensures clause.
+    // Success with a residual runtime check would miss this regression.
+    let check = "ensures(!depends_on(choice.selected, choice.hidden))";
+
+    for (rule, valid) in [
+        ("CHECK", false),
+        ("when (choice.hidden) { requires(choice.enabled == false) } CHECK", true),
+        ("requires(choice.enabled == false) CHECK", true),
+        ("when (choice.enabled == false) { CHECK }", true),
+        ("when (choice.enabled == true) { CHECK }", false),
+        (
+            "when (choice.enabled == true) { requires(choice.enabled == false) } CHECK",
+            false,
+        ),
+        ("ensures(choice.enabled == false) CHECK", false),
+        ("ensures(depends_on(choice.selected, choice.enabled))", true),
+        ("ensures(depends_only_on(choice.selected, choice.enabled, choice.hidden))", true),
+    ] {
+        let w = project(&source.replace("RULE", &rule.replace("CHECK", check)));
+        let bound = w.study("m", "Trial", &|| false).unwrap().unwrap().unwrap();
+        let mut study = bound.study.clone();
+
+        study.information[0].mandatory = true;
+
+        let result = millrace_studies::study::check_information(bound.model(), &study);
+
+        assert_eq!(result.is_ok(), valid, "{rule} {:?}", result.err());
+    }
+}
+
+#[test]
+fn filters_narrow_comparisons_and_domains_replace_defaults() {
+    let source = r"module m;
+        model Choice {
+            obs hidden: bool;
+            param score: int = 0;
+            out selected: int = if score > 0 then (if hidden then 2 else 1) else 0;
+        }
+        expt Trial
+            ensures(depends_on(choice.selected, choice.hidden))
+        {
+            model choice: Choice;
+            bind choice.hidden = true;
+            domain choice.score in { 0, 1 };
+            FILTER
+            record choice.selected;
+        }";
+
+    for (filter, valid) in [
+        ("", true),
+        ("given choice.score <= 0;", false),
+        ("given choice.score >= 0;", true),
+        ("given choice.score > 0;", true),
+    ] {
+        let w = project(&source.replace("FILTER", filter));
+        let result = w.study("m", "Trial", &|| false).unwrap().unwrap();
+
+        assert_eq!(result.is_ok(), valid, "{filter} {:?}", result.err());
+    }
+}
