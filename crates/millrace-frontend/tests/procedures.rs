@@ -1594,3 +1594,72 @@ fn routine_information_preserves_nested_choices_and_record_fields() {
         Err(IssueKind::Contract)
     );
 }
+
+#[test]
+fn iterator_queries_are_lazy_and_preserve_order_and_explicit_context() {
+    let source = r#"
+        using std.iteration;
+        using std.queries;
+
+        func above(pos context:int, pos item:int)->bool = item > context;
+        func positive(pos item:int)->bool = item > 0;
+        func square(pos item:int)->int requires(item < 10) = item * item;
+        func reduce(pos previous:int, pos item:int)->int = previous * 10 + item;
+
+        func run()->int {
+            let data:[int]=[-2,1,-1,2,3];
+            let input=items(data);
+            let valid=filter(input, positive);
+            let eligible=filter_with(input,1,above);
+            let squares=map(valid, square);
+            let total=fold(squares,0,reduce);
+
+            return sum(squares) + total + count(valid) + first(valid).required() + last(eligible).required();
+        }
+
+        const answer:int=run();
+    "#;
+
+    assert_eq!(value(source), Ok("170".into()));
+
+    let late = source.replace("2,3]", "2,10]");
+
+    assert_eq!(value(&late), Err(IssueKind::Contract));
+
+    let early = late
+        .replace("let total=fold(squares,0,reduce);", "return first(squares).required();")
+        .replace(
+            "return sum(squares) + total + count(valid) + first(valid).required() + last(eligible).required();",
+            "",
+        );
+
+    assert_eq!(value(&early), Ok("1".into()));
+}
+
+#[test]
+fn ordered_means_preserve_units_absence_and_small_addends() {
+    let exact = r#"
+        using std.iteration;
+        using std.queries;
+        dim Length;
+        unit M: Length;
+
+        func run()->rational[M]? {
+            let data:[rational[M]]=[1,2,3,4];
+            let input=items(data);
+            return mean(input);
+        }
+
+        const answer:rational[M]?=run();
+    "#;
+
+    assert_eq!(value(exact), Ok("5/2".into()));
+    assert_eq!(value(&exact.replace("[1,2,3,4]", "[]")), Ok("none".into()));
+
+    let rounded = exact
+        .replace("rational", "real")
+        .replace("mean(input)", "mean_real(input)")
+        .replace("[1,2,3,4]", "[10000000000000000,3,-10000000000000000]");
+
+    assert_eq!(value(&rounded), Ok("1".into()));
+}
