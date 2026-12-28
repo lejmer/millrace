@@ -49,7 +49,9 @@ model Example
     @revision(1)
     premise Positive = limit > 0;
 
-    def answer = calculation.sum;
+    def answer
+        ensures(result <= LIMIT)
+        = calculation.sum;
 
     out answer: int
         static requires(Positive)

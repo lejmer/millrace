@@ -248,6 +248,7 @@ impl Parser<'_> {
             K::Definition => {
                 self.id();
                 self.annotation();
+                self.contracts(false);
                 self.expect(TokenKind::Assign);
 
                 self.expr()

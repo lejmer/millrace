@@ -6,8 +6,10 @@ use millrace_symbols::LocalScope;
 
 impl<'a> Builder<'_, 'a> {
     pub(super) fn obligations(&mut self, n: Node<'a>, post: bool) -> Checked<()> {
-        let mut guard_index = 0;
+        self.obligations_at(n, post, 0)
+    }
 
+    fn obligations_at(&mut self, n: Node<'a>, post: bool, mut guard_index: usize) -> Checked<()> {
         for c in n.parts().filter(|x| matches!(x.kind(), K::Guard | K::Contract)) {
             let guard = if c.kind() == K::Guard {
                 // F4 samples each guard in the entry environment, even for postconditions.
@@ -57,6 +59,34 @@ impl<'a> Builder<'_, 'a> {
 
                 self.push(c, Action::If { test, yes, no: vec![] })
             }
+        }
+
+        Ok(())
+    }
+
+    /// A named output can share a value with a separately contracted
+    /// definition. Each declaration owns its own entry guard slots.
+    pub(super) fn member_entry(&mut self, decl: Node<'a>, value: Node<'a>) -> Checked<usize> {
+        if value.span() != decl.span() {
+            self.obligations(value, false)?;
+        }
+
+        let offset = self.guards.len();
+
+        self.obligations(decl, false)?;
+
+        Ok(offset)
+    }
+
+    pub(super) fn member_exit(&mut self, decl: Node<'a>, value: Node<'a>, slot: Slot, offset: usize) -> Checked<()> {
+        if matches!(decl.kind(), K::Output | K::Definition) {
+            self.scope.insert("result".into(), LocalSymbol { slot, mutable: false });
+
+            if value.span() != decl.span() {
+                self.obligations(value, true)?;
+            }
+
+            self.obligations_at(decl, true, offset)?;
         }
 
         Ok(())

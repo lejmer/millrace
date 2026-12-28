@@ -342,3 +342,14 @@ fn period_closes_after_all_same_tick_batches() {
 
     assert_eq!(values, [Some(Value::Int(6))]);
 }
+
+#[test]
+fn handler_definition_contract_aborts_before_any_effect() {
+    let source = PAIR.replace("def delta =", "def delta requires(ping.amount > 0) ensures(result < 3) =");
+    let sim = pair(&source);
+    let mut run = Run::new(&sim.plan).unwrap();
+    let before = run.checkpoint().unwrap();
+
+    assert!(run.step(0, &mut sim.prepare().unwrap()).is_err());
+    assert_eq!(run.checkpoint().unwrap(), before);
+}
