@@ -1729,3 +1729,73 @@ fn a_present_group_can_hold_an_absent_accumulator() {
 
     assert_eq!(value(source), Ok("6".into()));
 }
+
+#[test]
+fn nested_materialization_is_explicit_and_never_mutates_the_input() {
+    let source = r#"
+        using std.iteration;
+        using std.queries;
+
+        func ordered(pos item:[int])->[int] {
+            let input=items(item);
+            return sort(input);
+        }
+
+        func run()->int {
+            let data:[[int]]=[[3,1,1],[],[9,-2]];
+            let rows=items(data);
+            let projected=map(rows,ordered);
+            let sorted=collect(projected);
+            return sorted[0][0]*100+sorted[0][1]*10+sorted[2][0]+data[0][0]+length(sorted[1]);
+        }
+        const answer:int=run();
+    "#;
+
+    assert_eq!(value(source), Ok("111".into()));
+    assert_eq!(value(&source.replace("sort(input)", "collect(input)")), Ok("322".into()));
+    assert_eq!(value(&source.replace("sort(input)", "input.sorted()")), Err(IssueKind::Unknown));
+}
+
+#[test]
+fn materialization_distinguishes_end_of_input_from_an_absent_item() {
+    let source = r#"
+        using std.iteration;
+        using std.queries;
+
+        func run()->bool {
+            let data:[int?]=[none,1,none];
+            let seq=items(data);
+            let copy=collect(seq);
+
+            return length(copy)==3 && copy[0].is_absent() && copy[1].required()==1 && copy[2].is_absent();
+        }
+        const answer:bool=run();
+    "#;
+
+    assert_eq!(value(source), Ok("true".into()));
+}
+
+#[test]
+fn sorting_budget_failure_drops_the_partial_buffer_before_reuse() {
+    let w = files(&[r#"module m;
+        using std.iteration;
+        using std.queries;
+        func ordered(pos data:[int])->int {
+            let input=items(data);
+            let output=sort(input);
+            return length(output);
+        }
+    "#]);
+
+    let p = w.procedures("m", &|| false).unwrap().unwrap();
+    let plan = &p.as_ref().as_ref().unwrap().plan;
+    let entry = plan.routines.iter().position(|f| f.name.as_ref() == "m.ordered").unwrap();
+    let mut vm = Machine::prepare(plan, Limits { work: 40, ..Default::default() }).unwrap();
+
+    let data = |n: i64| Data::List((0..n).map(|i| Data::Num(Number::Int(i))).collect());
+
+    for _ in 0..2 {
+        assert!(matches!(vm.evaluate(entry, &[data(10)]).unwrap_err().cause, Cause::Limit));
+        assert_eq!(vm.evaluate(entry, &[data(2)]).unwrap().to_string(), "2");
+    }
+}

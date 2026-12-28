@@ -38,3 +38,5 @@ method SetKey SET key_at public +index
 library FORWARD_RATE Nominal std.pricing.ForwardRate start_tick:int;end_tick:int;basis_points:int;
 library FORWARD_STRIP Dataset std.pricing.ForwardStrip <C:Currency> ForwardRate key sequence:int;time timestamp:Instant;available published:Instant;revision version:int;
 library HO_LEE Nominal std.pricing.HoLee volatility:rational;
+method Collect ITERATOR materialize std.queries
+method Sort ITERATOR sorted std.queries

@@ -1,6 +1,7 @@
 mod collections;
 #[cfg(test)]
 mod invariants;
+mod materialize;
 mod records;
 
 use crate::intrinsic::{apply, int, item, length, number};
@@ -475,6 +476,7 @@ impl<'p> Machine<'p> {
         }
 
         let evidence_remaining = &mut self.evidence_remaining;
+        let mut buffers: Vec<materialize::Buffer> = Vec::new();
 
         self.registers.resize(root.slots.len(), None);
 
@@ -697,7 +699,9 @@ impl<'p> Machine<'p> {
 
                             V::View(view.project(schema.clone(), *id).into())
                         }
-                        Op::Call { .. } | Op::Constant(_) | Op::Apply(B::Last | B::AsOf | B::Current, ..) => {
+                        Op::Call { .. }
+                        | Op::Constant(_)
+                        | Op::Apply(B::Collect | B::Sort | B::Last | B::AsOf | B::Current, ..) => {
                             let mut input = None;
 
                             let (id, params, constant) = match op {
@@ -707,6 +711,44 @@ impl<'p> Machine<'p> {
                                     };
 
                                     (*id, arguments.as_ref(), false)
+                                }
+                                Op::Apply(kind @ (B::Collect | B::Sort), operands, _) => {
+                                    let V::Record(source) = read(operands[0])? else {
+                                        return Err(Cause::Invalid);
+                                    };
+
+                                    let [initial, V::Callable(id)] = source.as_ref() else {
+                                        return Err(Cause::Invalid);
+                                    };
+
+                                    // The stepping routine returns into the destination.
+                                    // Re-enter this instruction until the first absent step.
+                                    if let Some(active) = buffers.last_mut().filter(|b| b.destination == dst) {
+                                        match read(i as usize)? {
+                                            V::Absent => {
+                                                let buffer = buffers.pop().ok_or(Cause::Invalid)?;
+
+                                                self.registers[dst] = Some(buffer.finish(*kind == B::Sort, work)?);
+                                                continue;
+                                            }
+                                            V::Record(step) => {
+                                                let [state, item] = step.as_ref() else {
+                                                    return Err(Cause::Invalid);
+                                                };
+
+                                                active.append(item, work)?;
+                                                input = Some(state.clone());
+                                            }
+                                            _ => return Err(Cause::Invalid),
+                                        }
+                                    } else {
+                                        buffers.push(materialize::Buffer::new(dst));
+                                        input = Some(initial.clone());
+                                    }
+
+                                    f.pc = pc;
+
+                                    (*id, &[][..], false)
                                 }
                                 Op::Apply(B::Last | B::AsOf | B::Current, operands, _) => {
                                     let V::View(view) = read(operands[0])? else {

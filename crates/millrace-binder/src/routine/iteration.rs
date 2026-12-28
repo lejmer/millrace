@@ -3,8 +3,16 @@
 use super::{Action, Builder, Checked, E, K, Node, Op, Slot, T, issue, name};
 use millrace_symbols::known;
 
+struct IteratorParts {
+    start: T,
+    callback: T,
+    output: T,
+    step: T,
+    item_ty: T,
+}
+
 impl<'a> Builder<'_, 'a> {
-    pub(super) fn unfold(&mut self, n: Node<'a>, seq: Slot) -> Checked<()> {
+    fn iterator_parts(&mut self, n: Node<'a>, seq: Slot) -> Checked<IteratorParts> {
         let source = self.ty(seq).clone();
         let invalid = || issue(n, E::TypeMismatch);
 
@@ -37,18 +45,43 @@ impl<'a> Builder<'_, 'a> {
             return Err(invalid());
         }
 
-        let cursor = self.emit(n, start.clone(), Op::Field(seq, 0));
-        let callee = self.emit(n, callback.clone(), Op::Field(seq, 1));
+        Ok(IteratorParts {
+            start: start.clone(),
+            callback: callback.clone(),
+            output: (**output).clone(),
+            step: (**step).clone(),
+            item_ty: item_ty.clone(),
+        })
+    }
+
+    pub(super) fn materialize(&mut self, n: Node<'a>, seq: Slot, sorted: bool) -> Checked<Slot> {
+        self.iterator_parts(n, seq)?;
+
+        let op = if sorted {
+            super::B::Sort
+        } else {
+            super::B::Collect
+        };
+
+        self.apply(n, op, &[seq])
+    }
+
+    pub(super) fn unfold(&mut self, n: Node<'a>, seq: Slot) -> Checked<()> {
+        let invalid = || issue(n, E::TypeMismatch);
+        let IteratorParts { start, callback, output, step, item_ty } = self.iterator_parts(n, seq)?;
+
+        let cursor = self.emit(n, start, Op::Field(seq, 0));
+        let callee = self.emit(n, callback, Op::Field(seq, 1));
         let begin = self.f.body.len();
-        let result = self.emit(n, (**output).clone(), Op::Call { callee, arguments: Box::new([cursor]) });
+        let result = self.emit(n, output, Op::Call { callee, arguments: Box::new([cursor]) });
         let test = self.emit(n, T::Bool, Op::Present(result));
         let prefix = self.f.body.len() - begin;
 
-        let pair = self.emit(n, (**step).clone(), Op::Payload(result));
+        let pair = self.emit(n, step, Op::Payload(result));
 
         self.push(n, Action::Set(cursor, Op::Field(pair, 0)));
 
-        let item = self.emit(n, item_ty.clone(), Op::Field(pair, 1));
+        let item = self.emit(n, item_ty, Op::Field(pair, 1));
 
         self.bind(n, item, false)?;
         self.block(n.child(K::Block).ok_or_else(invalid)?)?;

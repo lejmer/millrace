@@ -91,6 +91,8 @@ pub enum Builtin {
     Current,
     KnownAt,
     Collection(CollectionOp),
+    Collect,
+    Sort,
     Rows,
     Cols,
     Index,
@@ -113,7 +115,10 @@ impl Builtin {
             ToReal, Transpose, Widen,
         };
 
-        if matches!(self, Self::Last | Self::Advance | Self::Stamp | Self::Current) {
+        if matches!(
+            self,
+            Self::Collect | Self::Sort | Self::Last | Self::Advance | Self::Stamp | Self::Current
+        ) {
             return 1;
         }
 

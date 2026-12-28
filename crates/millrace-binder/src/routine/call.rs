@@ -363,6 +363,23 @@ impl<'a> Builder<'_, 'a> {
                 K::Member => {
                     let ty = self.ty(v).clone();
 
+                    use millrace_symbols::known::{self, Operation as O};
+
+                    if known::iteration(&ty).is_some()
+                        && let Some(method) =
+                            known::method(known::names::ITERATOR, name(suffix)?, &self.inst.symbol.module)
+                        && matches!(method.operation, O::Collect | O::Sort)
+                    {
+                        let list = parts
+                            .next()
+                            .filter(|n| n.kind() == K::Arguments)
+                            .ok_or_else(|| issue(suffix, E::InvalidCall))?;
+
+                        order(list, method.parameters)?;
+                        v = self.materialize(list, v, method.operation == O::Sort)?;
+                        continue;
+                    }
+
                     if self.lookup_method(&ty, suffix)?.is_some() {
                         v = self.method_call(&ty, Some(v), suffix, &mut parts)?;
                         continue;

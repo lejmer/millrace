@@ -207,3 +207,9 @@ export func mean_real<S, U: unit>(pos source: Iterator<S, real[U]>) -> real[U]?
 
     return (total + correction) / to_real(n);
 }
+
+export func collect<S, T>(pos source: Iterator<S, T>) -> [T]
+    = source.materialize();
+
+export func sort<S, T: qty>(pos source: Iterator<S, T>) -> [T]
+    = source.sorted();
