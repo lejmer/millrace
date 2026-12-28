@@ -1,6 +1,7 @@
 //! Safe Rust AOT backend. Compile the generated module in the consumer,
 //! then pass its BACKEND to the same runtime as the portable VM.
 mod emit;
+pub mod kernel_math;
 mod prepare;
 mod worker;
 
