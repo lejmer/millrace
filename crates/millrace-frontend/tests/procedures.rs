@@ -1161,7 +1161,7 @@ fn unfold_restarts_and_does_not_read_past_a_return_or_yield() {
 
         func sum()->int
         {
-            let seq=unfold(3,countdown);
+            let seq=unfold(initial = 3, next = countdown);
             let mut total=0;
 
             for x in seq {
@@ -1175,7 +1175,7 @@ fn unfold_restarts_and_does_not_read_past_a_return_or_yield() {
 
         func short()->int
         {
-            let seq=unfold(1,lambda(pos state:int)->Step<int,int>?
+            let seq=unfold(initial = 1, next = lambda(pos state:int)->Step<int,int>?
                 requires(state>0)
             {
                 return Step { state=state-1, item=state };
@@ -1198,7 +1198,11 @@ fn unfold_restarts_and_does_not_read_past_a_return_or_yield() {
     "#;
 
     assert_eq!(value(source), Ok("38".into()));
-    assert_eq!(value(&source.replace("unfold(3,", "unfold(0,")), Ok("2".into()));
+
+    assert_eq!(
+        value(&source.replace("unfold(initial = 3,", "unfold(initial = 0,")),
+        Ok("2".into())
+    );
 
     assert_eq!(
         value(&source.replace("return x+first;", "let unused=x;")),
@@ -1213,7 +1217,7 @@ fn unfold_preserves_absent_items_and_budgets_every_demand() {
 
         func traverse(pos n:int)->int
         {
-            let seq=unfold(n,lambda(pos state:int)->Step<int,int?>?
+            let seq=unfold(initial = n, next = lambda(pos state:int)->Step<int,int?>?
             {
                 if state==0 { return none; }
                 return Step<int,int?> { state=state-1, item=none };
@@ -1269,7 +1273,7 @@ fn scan_carries_silent_updates_and_drains_each_emission_before_reading_again() {
     let source = r#"
         using std.iteration;
 
-        func combine(pos previous:int, pos item:int)->Transition<int,int>
+        func combine(previous:int, item:int)->Transition<int,int>
             requires(item>=0)
         {
             if item==0 {
@@ -1281,7 +1285,7 @@ fn scan_carries_silent_updates_and_drains_each_emission_before_reading_again() {
         func observe()->int {
             let raw:[int]=[0,2,0,4];
             let events=items(raw);
-            let observations=scan(events,0,combine);
+            let observations=scan(events, initial = 0, apply = combine);
             let mut answer=0;
             for x in observations { answer=10*answer+x; }
             return answer;
@@ -1324,7 +1328,7 @@ fn one_box_reversals_keep_source_event_time_and_the_prefix_availability() {
         assert_eq!(fields.iter().map(ToString::to_string).collect::<Vec<_>>(), expected);
     }
 
-    let empty = files(&[&source.replace("replay(tape, 4)", "replay(tape, 5)")]);
+    let empty = files(&[&source.replace("replay(tape, wanted = 4)", "replay(tape, wanted = 5)")]);
 
     assert!(matches!(empty.evaluate("empirical.renko", "fifth").unwrap(), Data::Absent));
 }
@@ -1596,23 +1600,54 @@ fn routine_information_preserves_nested_choices_and_record_fields() {
 }
 
 #[test]
+fn iterator_callbacks_distinguish_same_typed_arguments() {
+    let source = r#"
+        using std.iteration;
+        using std.queries;
+
+        func above(context: int, item: int) -> bool = item > context;
+
+        func run() -> int
+        {
+            let rows = items<int>([1, 2, 3]);
+
+            let selected = filter_with(rows, keep = above, context = 1);
+
+            return sum(selected);
+        }
+
+        const answer: int = run();
+    "#;
+
+    assert_eq!(value(source), Ok("5".into()));
+
+    let positional = source.replace("keep = above, context = 1", "1, above");
+
+    assert!(value(&positional).is_err());
+
+    let wrong_signature = source.replace("context: int, item: int", "pos context: int, pos item: int");
+
+    assert!(value(&wrong_signature).is_err());
+}
+
+#[test]
 fn iterator_queries_are_lazy_and_preserve_order_and_explicit_context() {
     let source = r#"
         using std.iteration;
         using std.queries;
 
-        func above(pos context:int, pos item:int)->bool = item > context;
+        func above(context:int, item:int)->bool = item > context;
         func positive(pos item:int)->bool = item > 0;
         func square(pos item:int)->int requires(item < 10) = item * item;
-        func reduce(pos previous:int, pos item:int)->int = previous * 10 + item;
+        func reduce(previous:int, item:int)->int = previous * 10 + item;
 
         func run()->int {
             let data:[int]=[-2,1,-1,2,3];
             let input=items(data);
-            let valid=filter(input, positive);
-            let eligible=filter_with(input,1,above);
-            let squares=map(valid, square);
-            let total=fold(squares,0,reduce);
+            let valid=filter(input, keep = positive);
+            let eligible=filter_with(input, context = 1, keep = above);
+            let squares=map(valid, apply = square);
+            let total=fold(squares, initial = 0, update = reduce);
 
             return sum(squares) + total + count(valid) + first(valid).required() + last(eligible).required();
         }
@@ -1627,7 +1662,10 @@ fn iterator_queries_are_lazy_and_preserve_order_and_explicit_context() {
     assert_eq!(value(&late), Err(IssueKind::Contract));
 
     let early = late
-        .replace("let total=fold(squares,0,reduce);", "return first(squares).required();")
+        .replace(
+            "let total=fold(squares, initial = 0, update = reduce);",
+            "return first(squares).required();",
+        )
         .replace(
             "return sum(squares) + total + count(valid) + first(valid).required() + last(eligible).required();",
             "",
@@ -1672,7 +1710,7 @@ fn keyed_reductions_and_joins_preserve_first_occurrence_and_left_order() {
         using std.grouping;
 
         func key_of(pos item:int)->int = item;
-        func add(pos previous:int,pos item:int)->int = previous+item;
+        func add(previous:int,item:int)->int = previous+item;
 
         func summarize()->int
         {
@@ -1680,9 +1718,9 @@ fn keyed_reductions_and_joins_preserve_first_occurrence_and_left_order() {
             let keys:[int]=[1,3];
             let rows=items(data);
             let allowed=items(keys);
-            let index=index_by(allowed,key_of);
-            let selected=join(rows,index,key_of);
-            let totals=group_by(rows,key_of,0,add);
+            let index=index_by(allowed, key_of = key_of);
+            let selected=join(rows, index = index, key_of = key_of);
+            let totals=group_by(rows, key_of = key_of, initial = 0, update = add);
             let mut acc=0;
 
             for pair in selected
@@ -1690,7 +1728,7 @@ fn keyed_reductions_and_joins_preserve_first_occurrence_and_left_order() {
                 acc=acc*10+pair.right;
             }
 
-            return acc+totals.value_at(0).value+lag(rows,2).required();
+            return acc+totals.value_at(0).value+lag(rows, offset = 2).required();
         }
 
         const answer:int=summarize();
@@ -1699,9 +1737,21 @@ fn keyed_reductions_and_joins_preserve_first_occurrence_and_left_order() {
     assert_eq!(value(source), Ok("321".into()));
     assert_eq!(value(&source.replace("[1,3]", "[3,1]")), Ok("321".into()));
     assert_eq!(value(&source.replace("[1,3]", "[1,3,1]")), Err(IssueKind::Contract));
-    assert_eq!(value(&source.replace("lag(rows,2)", "lag(rows,-1)")), Err(IssueKind::Contract));
-    assert_eq!(value(&source.replace("lag(rows,2)", "lag(rows,0)")), Ok("321".into()));
-    assert_eq!(value(&source.replace("lag(rows,2)", "lag(rows,1)")), Ok("322".into()));
+
+    assert_eq!(
+        value(&source.replace("lag(rows, offset = 2)", "lag(rows, offset = -1)")),
+        Err(IssueKind::Contract)
+    );
+
+    assert_eq!(
+        value(&source.replace("lag(rows, offset = 2)", "lag(rows, offset = 0)")),
+        Ok("321".into())
+    );
+
+    assert_eq!(
+        value(&source.replace("lag(rows, offset = 2)", "lag(rows, offset = 1)")),
+        Ok("322".into())
+    );
 }
 
 #[test]
@@ -1712,7 +1762,7 @@ fn a_present_group_can_hold_an_absent_accumulator() {
         using std.grouping;
 
         func identity(pos item:int)->int = item;
-        func alternate(pos previous:int?,pos item:int)->int? {
+        func alternate(previous:int?,item:int)->int? {
             if previous.is_present() {return none;}
             return item;
         }
@@ -1720,7 +1770,7 @@ fn a_present_group_can_hold_an_absent_accumulator() {
             let input:[int]=[6,6];
             let rows=items(input);
             let initial:int?=1;
-            let totals=group_by(rows,identity,initial,alternate);
+            let totals=group_by(rows, key_of = identity, initial = initial, update = alternate);
 
             return totals.value_at(0).value;
         }
@@ -1744,7 +1794,7 @@ fn nested_materialization_is_explicit_and_never_mutates_the_input() {
         func run()->int {
             let data:[[int]]=[[3,1,1],[],[9,-2]];
             let rows=items(data);
-            let projected=map(rows,ordered);
+            let projected=map(rows, apply = ordered);
             let sorted=collect(projected);
             return sorted[0][0]*100+sorted[0][1]*10+sorted[2][0]+data[0][0]+length(sorted[1]);
         }

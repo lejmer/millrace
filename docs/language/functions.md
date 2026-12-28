@@ -113,8 +113,8 @@ next step. Work exhaustion fails the enclosing operation. An iterator
 with the same field names from another module has no such privilege.
 
 The [iteration module](../../stdlib/std/iteration.mr) also provides
-`items` for sequences and `scan(source, initial, apply)`. The callback
-takes positional `previous` and `item` arguments. Its `Transition` replaces
+`items` for sequences and `scan(source, initial = seed, apply = step)`.
+The callback takes named `previous` and `item` arguments. Its `Transition` replaces
 the accumulator and supplies an ordered sequence of emissions. Drain
 these before reading the next input. An empty emission continues scanning.
 An exhausted source causes no implicit flush. Each scan traversal starts

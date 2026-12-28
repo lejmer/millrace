@@ -37,7 +37,7 @@ export func utc_rules() -> UtcRules
 
 export type Timestamp
     requires(year >= 1, year <= 9999, month >= 1, month <= 12)
-    requires(day >= 1, day <= month_length(year, month))
+    requires(day >= 1, day <= month_length(year = year, month = month))
     requires(hour >= 0, hour < 24, minute >= 0, minute < 60)
     requires(second >= 0, second < 61)
 {
@@ -51,7 +51,7 @@ export type Timestamp
 }
 
 func day_index(pos stamp: Timestamp) -> int
-    = ordinal(date(stamp.year, stamp.month, stamp.day)) - epoch_day;
+    = ordinal(date(year = stamp.year, month = stamp.month, day = stamp.day)) - epoch_day;
 
 func offset(pos index: int) -> int
     requires(index >= first_day, index <= end_day)
@@ -88,7 +88,7 @@ func valid_utc(pos stamp: Timestamp) -> bool
     return stamp.hour == 23 && stamp.minute == 59 && offset(index + 1) > offset(index);
 }
 
-func elapsed(pos stamp: Timestamp, pos correction: int) -> Duration
+func elapsed(pos stamp: Timestamp, correction: int) -> Duration
 {
     let base: rational = day_index(stamp) * 86400 + stamp.hour * 3600 + stamp.minute * 60 + correction;
 
@@ -97,11 +97,11 @@ func elapsed(pos stamp: Timestamp, pos correction: int) -> Duration
 
 export func utc(pos stamp: Timestamp) -> Instant
     requires(valid_utc(stamp))
-    = origin<Instant> + elapsed(stamp, offset(day_index(stamp)));
+    = origin<Instant> + elapsed(stamp, correction = offset(day_index(stamp)));
 
 export func tai(pos stamp: Timestamp) -> Instant
     requires(!stamp.zulu, stamp.second < 60)
-    = origin<Instant> + elapsed(stamp, 0);
+    = origin<Instant> + elapsed(stamp, correction = 0);
 
 func day_seconds(pos index: int) -> rational
     = index * 86400;
@@ -115,7 +115,7 @@ export func posix(pos elapsed_seconds: rational) -> Instant
     return origin<Instant> + (elapsed_seconds + correction) * 1 second;
 }
 
-func split_time(pos index: int, pos elapsed_seconds: rational, pos zulu: bool) -> Timestamp
+func split_time(index: int, elapsed_seconds: rational, zulu: bool) -> Timestamp
 {
     let d = from_ordinal(epoch_day + index);
     let total_minutes = if elapsed_seconds >= 86400 then 1439 else floor(elapsed_seconds / 60);
@@ -139,7 +139,7 @@ export func to_tai(pos value: Instant) -> Timestamp
     let elapsed_seconds = (value - origin<Instant>) / 1 second;
     let index = floor(elapsed_seconds / 86400);
 
-    return split_time(index, elapsed_seconds - day_seconds(index), false);
+    return split_time(index = index, elapsed_seconds = elapsed_seconds - day_seconds(index), zulu = false);
 }
 
 func midnight(pos index: int) -> rational
@@ -159,7 +159,7 @@ export func to_utc(pos value: Instant) -> Timestamp
     let elapsed_seconds = (value - origin<Instant>) / 1 second;
     let index = civil_day(elapsed_seconds);
 
-    return split_time(index, elapsed_seconds - midnight(index), true);
+    return split_time(index = index, elapsed_seconds = elapsed_seconds - midnight(index), zulu = true);
 }
 
 export func to_posix(pos value: Instant) -> rational

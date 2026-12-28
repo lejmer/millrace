@@ -283,7 +283,7 @@ fn projected_views_only_decode_and_validate_the_visible_vintage() {
             = prices(source).map(double).asof(event_time);
         func at_bid(pos source:view Quotes)->rational
             = latest(source).required().bid;
-        func above(pos context:rational, pos item:Observation<rational>)->bool
+        func above(context:rational, item:Observation<rational>)->bool
             = item.value > context;
         func payload(pos item:Observation<rational>)->rational = item.value;
         func selected(pos source:view Quotes)->rational
@@ -291,8 +291,8 @@ fn projected_views_only_decode_and_validate_the_visible_vintage() {
             let series = prices(source);
             let visible = observations(series);
             let threshold:rational = 100;
-            let filtered = filter_with(visible, threshold, above);
-            let amounts = map(filtered, payload);
+            let filtered = filter_with(visible, context = threshold, keep = above);
+            let amounts = map(filtered, apply = payload);
 
             return sum(amounts);
         }}
@@ -313,9 +313,9 @@ fn projected_views_only_decode_and_validate_the_visible_vintage() {
             return total;
         }}
         func keyed(pos source:view Quotes,pos event_time:Instant)->rational?
-            = exact(source,event_time,42)?.ask;
+            = exact(source, event_time = event_time, sequence = 42)?.ask;
         func recent(pos source:view Quotes,pos event_time:Instant)->rational?
-            = fresh(source,event_time,max_age=2 seconds)?.ask;
+            = fresh(source, event_time = event_time,max_age=2 seconds)?.ask;
         func audit(pos source:view Quotes)->int
         {{
             let mut checksum=0;
@@ -328,7 +328,7 @@ fn projected_views_only_decode_and_validate_the_visible_vintage() {
             return checksum;
         }}
         func via_library(pos source:view Quotes,pos event_time:Instant)->rational?
-            = asof(source,event_time)?.ask;
+            = asof(source, cutoff = event_time)?.ask;
     "#
     ));
 
@@ -550,7 +550,7 @@ fn resampling_and_reconstruction_respect_distinct_knowledge_times() {
         func rebuilt(pos source:view Quotes,pos sample_time:Instant,pos cutoff:Instant)->rational?
         {{
             let series = source.map(midpoint);
-            let result_row = interpolate(series, sample_time, decision=cutoff, max_age=5 seconds, lookahead=6 seconds)?;
+            let result_row = interpolate(series, at_time = sample_time, decision=cutoff, max_age=5 seconds, lookahead=6 seconds)?;
 
             return result_row.value;
         }}
@@ -559,7 +559,7 @@ fn resampling_and_reconstruction_respect_distinct_knowledge_times() {
             let grid = items<Instant>([sample_time]);
             let series = source.map(midpoint);
 
-            for row in resample(series, grid, max_age=5 seconds)
+            for row in resample(series, grid = grid, max_age=5 seconds)
             {{
                 return row.value;
             }}

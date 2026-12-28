@@ -59,9 +59,9 @@ func profile(pos x: real) -> real = x * (1.0 - x);
 
 func boundary(pos t: real) -> real = 0.0;
 
-func two(pos t: real, pos x: real) -> real = 2.0;
+func two(t: real, x: real) -> real = 2.0;
 
-func vanishing(pos t: real, pos x: real) -> real = 0.0;
+func vanishing(t: real, x: real) -> real = 0.0;
 
 const heat: Parabolic = Parabolic
 {
@@ -79,7 +79,7 @@ const heat: Parabolic = Parabolic
     source_term = two,
 };
 
-func product(pos u: real, pos v: real) -> real = u * v;
+func product(u: real, v: real) -> real = u * v;
 
 const average: Expectation = Expectation
 {
@@ -90,7 +90,7 @@ const average: Expectation = Expectation
 };
 
 // The simulated response has mean trial. Fit that mean to 1.2.
-func error_at(pos trial: real, pos u: real, pos z: real) -> real
+func error_at(trial: real, u: real, z: real) -> real
     = trial + 0.1 * z - 1.2;
 
 const fit: NoisyFit = NoisyFit

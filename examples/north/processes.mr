@@ -8,137 +8,164 @@ using std.time;
 
 // Risk-neutral stock and cash legs under the money-market numeraire.
 // The rates experiment adds an independent integrated short-rate shock.
-func prepaid(pos q: PricingInputs) -> real
-    = q.spot * exp(-q.dividend * q.years);
+func prepaid(pos inputs: PricingInputs) -> real
+    = inputs.spot * exp(-inputs.dividend * inputs.years);
 
-func discounted(pos q: PricingInputs) -> real
-    = q.strike * exp(-q.rate * q.years);
+func discounted(pos inputs: PricingInputs) -> real
+    = inputs.strike * exp(-inputs.rate * inputs.years);
 
-func branch(pos q: PricingInputs, pos factor: real, pos variance: real) -> real
+func branch(inputs: PricingInputs, factor: real, variance: real) -> real
     = black(
-        prepaid(q) * factor,
-        discounted(q),
-        sqrt(variance + q.rate_deviation ^ 2),
-        q.side,
+        prepaid = prepaid(inputs) * factor,
+        discounted = discounted(inputs),
+        deviation = sqrt(variance + inputs.rate_deviation ^ 2),
+        side = inputs.side,
     );
 
 // Sampling directly under Q makes dQ/dProposal identically one.
 func risk_neutral(
-    pos p: [real],
-    pos q: PricingInputs,
-    pos u: real,
-    pos z: real,
-    pos r: real,
+    parameters: [real],
+    inputs: PricingInputs,
+    uniform: real,
+    shock: real,
+    rate_shock: real,
 ) -> real
     = 1.0;
 
-func discount_factor(pos q: PricingInputs, pos r: real) -> real
+func discount_factor(inputs: PricingInputs, rate_shock: real) -> real
 {
-    let v = q.rate_deviation;
+    let v = inputs.rate_deviation;
 
-    return exp(-q.rate * q.years - v * (r + 0.5 * v));
+    return exp(-inputs.rate * inputs.years - v * (rate_shock + 0.5 * v));
 }
 
 func cash_discount(
-    pos p: [real],
-    pos q: PricingInputs,
-    pos u: real,
-    pos z: real,
-    pos r: real,
+    parameters: [real],
+    inputs: PricingInputs,
+    uniform: real,
+    shock: real,
+    rate_shock: real,
 ) -> real
-    = discount_factor(q, r);
+    = discount_factor(inputs = inputs, rate_shock = rate_shock);
 
 func terminal(
-    pos q: PricingInputs,
-    pos factor: real,
-    pos variance: real,
-    pos z: real,
-    pos r: real,
+    inputs: PricingInputs,
+    factor: real,
+    variance: real,
+    shock: real,
+    rate_shock: real,
 ) -> real
 {
-    let stock = prepaid(q) * factor * exp(sqrt(variance) * z - 0.5 * variance);
-    let discount = discount_factor(q, r);
+    let stock = prepaid(inputs) * factor * exp(sqrt(variance) * shock - 0.5 * variance);
+    let discount = discount_factor(inputs = inputs, rate_shock = rate_shock);
 
-    return european(stock / discount, q.strike, q.side);
+    return european(underlying = stock / discount, cash = inputs.strike, side = inputs.side);
 }
 
-func diffusion(pos p: [real], pos q: PricingInputs) -> real
-    = branch(q, 1.0, p[0] ^ 2 * q.years);
+func diffusion(parameters: [real], inputs: PricingInputs) -> real
+    = branch(inputs = inputs, factor = 1.0, variance = parameters[0] ^ 2 * inputs.years);
 
 func diffusion_path(
-    pos p: [real],
-    pos q: PricingInputs,
-    pos u: real,
-    pos z: real,
-    pos r: real,
+    parameters: [real],
+    inputs: PricingInputs,
+    uniform: real,
+    shock: real,
+    rate_shock: real,
 ) -> real
-    = terminal(q, 1.0, p[0] ^ 2 * q.years, z, r);
+    = terminal(
+        inputs = inputs,
+        factor = 1.0,
+        variance = parameters[0] ^ 2 * inputs.years,
+        shock = shock,
+        rate_shock = rate_shock,
+    );
 
-func switched(pos p: [real], pos q: PricingInputs) -> real
+func switched(parameters: [real], inputs: PricingInputs) -> real
 {
-    let before = min(q.years, q.event_time);
+    let before = min(inputs.years, inputs.event_time);
 
-    return p[0] ^ 2 * before + p[1] ^ 2 * (q.years - before);
+    return parameters[0] ^ 2 * before + parameters[1] ^ 2 * (inputs.years - before);
 }
 
-func regime(pos p: [real], pos q: PricingInputs) -> real
+func regime(parameters: [real], inputs: PricingInputs) -> real
 {
-    let low = diffusion(p, q);
-    let high = branch(q, 1.0, switched(p, q));
+    let low = diffusion(parameters = parameters, inputs = inputs);
+    let high = branch(
+        inputs = inputs,
+        factor = 1.0,
+        variance = switched(parameters = parameters, inputs = inputs),
+    );
 
-    return (1.0 - q.probability) * low + q.probability * high;
+    return (1.0 - inputs.probability) * low + inputs.probability * high;
 }
 
 func regime_path(
-    pos p: [real],
-    pos q: PricingInputs,
-    pos u: real,
-    pos z: real,
-    pos r: real,
+    parameters: [real],
+    inputs: PricingInputs,
+    uniform: real,
+    shock: real,
+    rate_shock: real,
 ) -> real
 {
-    let active: real = if u < q.probability then 1.0 else 0.0;
-    let variance = (1.0 - active) * p[0] ^ 2 * q.years + active * switched(p, q);
+    let active: real = if uniform < inputs.probability then 1.0 else 0.0;
+    let after_switch = switched(parameters = parameters, inputs = inputs);
+    let variance = (1.0 - active) * parameters[0] ^ 2 * inputs.years + active * after_switch;
 
-    return terminal(q, 1.0, variance, z, r);
+    return terminal(
+        inputs = inputs,
+        factor = 1.0,
+        variance = variance,
+        shock = shock,
+        rate_shock = rate_shock,
+    );
 }
 
-func loss_size(pos p: [real], pos q: PricingInputs) -> real
+func loss_size(parameters: [real], inputs: PricingInputs) -> real
 {
-    let occurred: real = if q.years >= q.event_time then 1.0 else 0.0;
+    let occurred: real = if inputs.years >= inputs.event_time then 1.0 else 0.0;
 
-    return occurred * p[1];
+    return occurred * parameters[1];
 }
 
-func upside(pos loss: real, pos probability: real) -> real
+func upside(loss: real, probability: real) -> real
     = 1.0 + probability * loss / (1.0 - probability);
 
-func jump(pos p: [real], pos q: PricingInputs) -> real
+func jump(parameters: [real], inputs: PricingInputs) -> real
 {
-    let loss = loss_size(p, q);
-    let variance = p[0] ^ 2 * q.years;
-    let good = branch(q, upside(loss, q.probability), variance);
-    let bad = branch(q, 1.0 - loss, variance);
+    let loss = loss_size(parameters = parameters, inputs = inputs);
+    let variance = parameters[0] ^ 2 * inputs.years;
+    let good = branch(
+        inputs = inputs,
+        factor = upside(loss = loss, probability = inputs.probability),
+        variance = variance,
+    );
+    let bad = branch(inputs = inputs, factor = 1.0 - loss, variance = variance);
 
-    return (1.0 - q.probability) * good + q.probability * bad;
+    return (1.0 - inputs.probability) * good + inputs.probability * bad;
 }
 
 func jump_path(
-    pos p: [real],
-    pos q: PricingInputs,
-    pos u: real,
-    pos z: real,
-    pos r: real,
+    parameters: [real],
+    inputs: PricingInputs,
+    uniform: real,
+    shock: real,
+    rate_shock: real,
 ) -> real
 {
-    let bad: real = if u < q.probability then 1.0 else 0.0;
-    let loss = loss_size(p, q);
-    let factor = (1.0 - bad) * upside(loss, q.probability) + bad * (1.0 - loss);
+    let bad: real = if uniform < inputs.probability then 1.0 else 0.0;
+    let loss = loss_size(parameters = parameters, inputs = inputs);
+    let factor = (1.0 - bad) * upside(loss = loss, probability = inputs.probability) + bad * (1.0 - loss);
 
-    return terminal(q, factor, p[0] ^ 2 * q.years, z, r);
+    return terminal(
+        inputs = inputs,
+        factor = factor,
+        variance = parameters[0] ^ 2 * inputs.years,
+        shock = shock,
+        rate_shock = rate_shock,
+    );
 }
 
-func range_of(pos lower: real, pos upper: real) -> ParameterRange
+func range_of(lower: real, upper: real) -> ParameterRange
     = ParameterRange { lower = lower, upper = upper };
 
 // The time of the announcement and its risk-neutral probability are
@@ -162,7 +189,7 @@ export func announcement(
         models = [
             ValuationModel
             {
-                bounds = [range_of(0.01, 1.5)],
+                bounds = [range_of(lower = 0.01, upper = 1.5)],
                 starts = [[0.20], [0.08], [0.60]],
                 tolerance = 0.000001,
                 evaluations = 128,
@@ -173,7 +200,7 @@ export func announcement(
             },
             ValuationModel
             {
-                bounds = [range_of(0.01, 0.32), range_of(0.33, 1.5)],
+                bounds = [range_of(lower = 0.01, upper = 0.32), range_of(lower = 0.33, upper = 1.5)],
                 starts = [[0.20, 0.50], [0.08, 0.36], [0.30, 1.0]],
                 tolerance = 0.000001,
                 evaluations = 128,
@@ -184,7 +211,7 @@ export func announcement(
             },
             ValuationModel
             {
-                bounds = [range_of(0.01, 1.5), range_of(0.001, 0.80)],
+                bounds = [range_of(lower = 0.01, upper = 1.5), range_of(lower = 0.001, upper = 0.80)],
                 starts = [[0.20, 0.20], [0.08, 0.05], [0.35, 0.50]],
                 tolerance = 0.000001,
                 evaluations = 128,

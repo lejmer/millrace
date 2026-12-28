@@ -10,20 +10,20 @@ func separate(pos x: Pair<rational, rational>) -> rational
 
 func shared_variance() -> rational
 {
-    let x = coin(0.25);
+    let x = coin(probability = 0.25);
 
-    return var(x, doubled);
+    return var(outcomes = x, observe = doubled);
 }
 
 func independent_variance() -> rational
 {
-    let x = coin(0.25);
-    let joint = product(x, x);
+    let x = coin(probability = 0.25);
+    let joint = product(left = x, right = x);
 
-    return var(joint, separate);
+    return var(outcomes = joint, observe = separate);
 }
 
-func read_split(pos config: rational, pos index: int) -> Atom<rational>
+func read_split(config: rational, index: int) -> Atom<rational>
 {
     return Atom<rational>
     {
@@ -41,13 +41,13 @@ func same_law() -> bool
         read = read_split,
     };
 
-    let original = coin(0.25);
-    let other = coin(0.5);
+    let original = coin(probability = 0.25);
+    let other = coin(probability = 0.5);
 
-    return equivalent(original, split) && !equivalent(original, other);
+    return equivalent(left = original, right = split) && !equivalent(left = original, right = other);
 }
 
-func walk(pos previous: rational, pos item: rational) -> Transition<rational, rational>
+func walk(previous: rational, item: rational) -> Transition<rational, rational>
 {
     let level = previous + 2 * item - 1;
 
@@ -58,11 +58,11 @@ func walk(pos previous: rational, pos item: rational) -> Transition<rational, ra
     };
 }
 
-func high_water(pos context: rational, pos x: Pair<rational, rational>) -> rational
+func high_water(context: rational, value: Pair<rational, rational>) -> rational
 {
-    let shocks: [rational] = [x.left, x.right];
+    let shocks: [rational] = [value.left, value.right];
     let inputs = items(shocks);
-    let path = scan(inputs, context, walk);
+    let path = scan(inputs, initial = context, apply = walk);
 
     let mut peak = context;
 
@@ -79,9 +79,9 @@ func high_water(pos context: rational, pos x: Pair<rational, rational>) -> ratio
 
 func expected_peak() -> rational
 {
-    let x = coin(0.25);
-    let joint = product(x, x);
+    let x = coin(probability = 0.25);
+    let joint = product(left = x, right = x);
     let start: rational = 0;
 
-    return expectation(joint, start, high_water);
+    return expectation(outcomes = joint, context = start, observe = high_water);
 }

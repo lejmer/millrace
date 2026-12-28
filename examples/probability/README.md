@@ -92,11 +92,10 @@ only tests execution consistency.
 - Start with ordinary functions, explicit state and input distributions.
   Keep exact finite comparisons separate from evidence about selected
   observables. A test of a sampler against itself cannot validate its law.
-- Preserve random identities at sampling sites. For automatic analysis of
-  a model output, the compiler already sees the original dependencies.
-  Decide whether users need that query after trying explicit joint inputs.
-  A `sample` declaration directly inside a model currently fails with
-  `MR-S003`. This example draws inside a mechanism.
+- M10.8 needs automatic extraction from arbitrary model expressions.
+  The explicit inputs here serve as a reference. A `sample` declaration
+  directly inside a model currently fails with `MR-S003`. This example
+  draws inside a mechanism.
 - Fix general numerical specialization before adding probability-specific
   operations. `packaged` and `cached` are negative controls for `eval --solve`.
   Both report `MR-N001` at record construction. Replacing the two separate
@@ -105,3 +104,54 @@ only tests execution consistency.
   and failure sites of guards. The controls retain both strict bounds.
 - The [release measurements](performance.md) show which representations
   can serve a repeated numerical calculation today.
+
+## M10.8 requirements and proposed design
+
+Adopting the library design depends on general compiler improvements in
+M10.8. Specialize known callbacks and immutable records, eliminate transient
+allocations where the value cannot escape, hoist invariant work under the
+original guards and preserve short-circuit evaluation. Qualify the same
+checked workload with records and separate arguments. Compare diagnostics,
+replay, setup cost, steady-state cost and memory before adopting the API.
+
+### Proposal for automatic extraction
+
+Ask the compiler for the computation behind a selected expression in a
+bound experiment. This is a query on semantic IR. A runtime value has
+already lost the information the query needs. No surface syntax is settled.
+
+1. Select one or more typed expression uses together. Resolve instance
+   bindings and retain contracts, guards, units and diagnostic origins.
+   Share the existing arithmetic graph and routine bodies. Keep ordered
+   control flow inside routines, including branches that depend on draws.
+2. Follow inputs to fixed bindings, available observations, state or
+   primitive innovations. Each innovation retains its generating rule
+   and coupling. Identify it by the runtime's logical draw identity,
+   including its occurrence. A repeated use of one draw supplies one
+   coordinate. Two independent draws from the same function supply two.
+   Preserve dependence between distinct coordinates, including joint
+   drivers and conditional sampling.
+3. Produce a typed computation with explicit inputs plus the joint
+   distribution of the unresolved random inputs. Together they describe
+   the output law. Preserve a deterministic result as a point mass. If
+   a required input has neither a value nor a distribution, report the
+   unresolved binding. A sampler contract on a function does not make
+   every explicit argument to that function random.
+4. For a future state, require a starting information set and a target
+   horizon. Retain the transition or simulation plan for random event
+   counts and feedback. Keep the scheduler in control of effects and
+   draw ordering. Never infer a future law from a single executed path.
+   Fixing a known input differs from conditioning on an observed outcome.
+5. Compile the selected computation and requested observable once. Reuse
+   the plan across parameter changes that preserve its structure and
+   guards. Keep compiler metadata out of the per-draw loop. An exact
+   enumeration, analytical reduction and numerical estimate have separate
+   applicability checks and evidence. A failed contract is a failed
+   calculation, never a silently discarded sample.
+
+A first acceptance test should extract the joint law of `X + X` and
+`X + Y` for independent quarter-probability coins X and Y. In addition
+to the variances above, the covariance must be 3/8. Extracting only the
+two marginal laws would lose this test. Then check the same identities
+across a helper call, a guarded branch, a nested instance and successive
+occurrences of one sampling site.

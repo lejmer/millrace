@@ -14,11 +14,11 @@ library FORECAST Nominal std.forecast.ForecastSchedule horizons:[Horizon];scored
 library HORIZON Nominal std.forecast.Horizon anchor:Instant;decision:Instant;outcome:Instant;
 library QUOTE Nominal std.pricing.EuropeanQuote <C:Currency,A:Instrument> strike:Price<C,A>;call:bool;expiry:int;bid:rational[C/A];ask:rational[C/A];
 library CHAIN Dataset std.pricing.EuropeanChain <C:Currency,A:Instrument> EuropeanQuote<C,A> key sequence:int;time timestamp:Instant;available published:Instant;revision version:int;
-library OBJECTIVE Nominal std.estimation.ScalarObjective <T,P:ordered_scalar> lower:P;upper:P;tolerance:P;evaluations:int;loss:func(pos trial:P,pos observed:T,pos elapsed:Duration)->real;
-library TERMS Nominal std.pricing.EuropeanTerms <C:Currency,A:Instrument> spot:Price<C,A>;rate:rational;yield_rate:rational;event_delay:Duration;event_probability:rational;withheld:[int];models:[ValuationModel];residual:func(pos price:real,pos midpoint:real,pos half_spread:real)->real;
+library OBJECTIVE Nominal std.estimation.ScalarObjective <T,P:ordered_scalar> lower:P;upper:P;tolerance:P;evaluations:int;loss:func(trial:P,observed:T,elapsed:Duration)->real;
+library TERMS Nominal std.pricing.EuropeanTerms <C:Currency,A:Instrument> spot:Price<C,A>;rate:rational;yield_rate:rational;event_delay:Duration;event_probability:rational;withheld:[int];models:[ValuationModel];residual:func(price:real,midpoint:real,half_spread:real)->real;
 library PRICING_INPUTS Nominal std.pricing.PricingInputs spot:real;strike:real;side:real;years:real;rate:real;dividend:real;event_time:real;probability:real;rate_deviation:real;
 library PARAMETER_RANGE Nominal std.pricing.ParameterRange lower:real;upper:real;
-library VALUATION_MODEL Nominal std.pricing.ValuationModel bounds:[ParameterRange];starts:[[real]];tolerance:real;evaluations:int;expectation:func(pos p:[real],pos q:PricingInputs)->real;realization:func(pos p:[real],pos q:PricingInputs,pos u:real,pos z:real,pos r:real,)->real;density:func(pos p:[real],pos q:PricingInputs,pos u:real,pos z:real,pos r:real,)->real;discount:func(pos p:[real],pos q:PricingInputs,pos u:real,pos z:real,pos r:real,)->real;
+library VALUATION_MODEL Nominal std.pricing.ValuationModel bounds:[ParameterRange];starts:[[real]];tolerance:real;evaluations:int;expectation:func(parameters:[real],inputs:PricingInputs)->real;realization:func(parameters:[real],inputs:PricingInputs,uniform:real,shock:real,rate_shock:real,)->real;density:func(parameters:[real],inputs:PricingInputs,uniform:real,shock:real,rate_shock:real,)->real;discount:func(parameters:[real],inputs:PricingInputs,uniform:real,shock:real,rate_shock:real,)->real;
 library CURRENCY Dimension std.finance.Currency
 library INSTRUMENT Dimension std.finance.Instrument
 library LOT_COUNT Dimension std.finance.LotCount
@@ -50,6 +50,6 @@ library NUM_ROOT Nominal std.numerics.Root lower:real;upper:real;tolerance:real;
 library NUM_MINIMUM Nominal std.numerics.Minimum lower:real;upper:real;tolerance:real;evaluations:int;objective:func(pos x:real)->real;
 library NUM_DERIVATIVE Nominal std.numerics.Derivative point_value:real;function:func(pos x:real)->real;
 library NUM_SPECTRUM Nominal std.numerics.Spectrum start:real;frequency_step:real;points:int;cosine:func(pos u:real)->real;sine:func(pos u:real)->real;
-library NUM_PARABOLIC Nominal std.numerics.Parabolic start:real;spacing:real;horizon:real;steps:int;nodes:int;terminal:func(pos x:real)->real;left:func(pos t:real)->real;right:func(pos t:real)->real;drift:func(pos t:real,pos x:real)->real;variance:func(pos t:real,pos x:real)->real;killing:func(pos t:real,pos x:real)->real;source_term:func(pos t:real,pos x:real)->real;
-library NUM_EXPECTATION Nominal std.numerics.Expectation seed:int;replications:int;points:int;response:func(pos u:real,pos v:real)->real;
-library NUM_NOISYFIT Nominal std.numerics.NoisyFit seed:int;candidates:[real];first:int;maximum:int;verification:int;width:real;errors:real;residual:func(pos trial:real,pos u:real,pos z:real)->real;
+library NUM_PARABOLIC Nominal std.numerics.Parabolic start:real;spacing:real;horizon:real;steps:int;nodes:int;terminal:func(pos x:real)->real;left:func(pos t:real)->real;right:func(pos t:real)->real;drift:func(t:real,x:real)->real;variance:func(t:real,x:real)->real;killing:func(t:real,x:real)->real;source_term:func(t:real,x:real)->real;
+library NUM_EXPECTATION Nominal std.numerics.Expectation seed:int;replications:int;points:int;response:func(u:real,v:real)->real;
+library NUM_NOISYFIT Nominal std.numerics.NoisyFit seed:int;candidates:[real];first:int;maximum:int;verification:int;width:real;errors:real;residual:func(trial:real,u:real,z:real)->real;

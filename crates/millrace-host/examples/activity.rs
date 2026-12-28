@@ -278,7 +278,7 @@ fn operational_displacements_cannot_cross_nominal_clocks() {
         unit Up: Clock;
         unit Down: Clock;
         func shifted(pos t: ActivityInstant<Up>, pos d: Elapsed<Up>) -> ActivityInstant<Up>
-            = elapse(t,d);
+            = elapse(t, amount = d);
     "#;
 
     for (text, expected) in [

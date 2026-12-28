@@ -51,27 +51,27 @@ export type ValuationModel
     starts: [[real]];
     tolerance: real;
     evaluations: int;
-    expectation: func(pos p: [real], pos q: PricingInputs) -> real;
+    expectation: func(parameters: [real], inputs: PricingInputs) -> real;
     realization: func(
-        pos p: [real],
-        pos q: PricingInputs,
-        pos u: real,
-        pos z: real,
-        pos r: real,
+        parameters: [real],
+        inputs: PricingInputs,
+        uniform: real,
+        shock: real,
+        rate_shock: real,
     ) -> real;
     density: func(
-        pos p: [real],
-        pos q: PricingInputs,
-        pos u: real,
-        pos z: real,
-        pos r: real,
+        parameters: [real],
+        inputs: PricingInputs,
+        uniform: real,
+        shock: real,
+        rate_shock: real,
     ) -> real;
     discount: func(
-        pos p: [real],
-        pos q: PricingInputs,
-        pos u: real,
-        pos z: real,
-        pos r: real,
+        parameters: [real],
+        inputs: PricingInputs,
+        uniform: real,
+        shock: real,
+        rate_shock: real,
     ) -> real;
 }
 
@@ -80,10 +80,10 @@ export func normal_cdf(pos x: real) -> real
 
 // Discounted legs, standard deviation of their log ratio and +1/-1 side.
 export func black(
-    pos prepaid: real,
-    pos discounted: real,
-    pos deviation: real,
-    pos side: real,
+    prepaid: real,
+    discounted: real,
+    deviation: real,
+    side: real,
 ) -> real
     requires(prepaid > 0.0, discounted > 0.0, deviation > 0.0)
     ensures(result >= 0.0)
@@ -111,7 +111,7 @@ export type EuropeanTerms<C: Currency, A: Instrument>
     event_probability: rational;
     withheld: [int];
     models: [ValuationModel];
-    residual: func(pos price: real, pos midpoint: real, pos half_spread: real) -> real;
+    residual: func(price: real, midpoint: real, half_spread: real) -> real;
 }
 
 export type ForwardRate

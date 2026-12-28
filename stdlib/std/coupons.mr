@@ -46,7 +46,7 @@ func backwards(pos stub: Stub) -> bool
 
 // Every roll starts from the original contractual anchor, including
 // the hypothetical coupon date outside a short stub.
-func roll(pos terms: Schedule, pos periods: int) -> Date
+func roll(pos terms: Schedule, periods: int) -> Date
 {
     let first = backwards(terms.stub);
     let anchor = if first then terms.end else terms.start;
@@ -54,9 +54,13 @@ func roll(pos terms: Schedule, pos periods: int) -> Date
     let shift = months(if first then -offset else offset);
     let rolled = add_months(anchor, shift, overflow = MonthOverflow.Clamp);
 
-    if terms.end_of_month && anchor.day == month_length(anchor.year, anchor.month)
+    if terms.end_of_month && anchor.day == month_length(year = anchor.year, month = anchor.month)
     {
-        return date(rolled.year, rolled.month, month_length(rolled.year, rolled.month));
+        return date(
+            year = rolled.year,
+            month = rolled.month,
+            day = month_length(year = rolled.year, month = rolled.month),
+        );
     }
 
     return rolled;
@@ -82,8 +86,8 @@ func coupon(pos state: CouponCursor) -> Step<CouponCursor, Coupon>?
     let first = backwards(terms.stub);
     let i = if first then state.count - state.index else state.index;
     let j = if first then i - 1 else i + 1;
-    let reference_start = roll(terms, i);
-    let reference_end = roll(terms, j);
+    let reference_start = roll(terms, periods = i);
+    let reference_end = roll(terms, periods = j);
     let start = if state.index == 0 then terms.start else reference_start;
     let end = if state.index + 1 == state.count then terms.end else reference_end;
     let irregular = state.irregular && (if first then state.index == 0 else state.index + 1 == state.count);
@@ -139,7 +143,7 @@ export func schedule(
 
     let span = 12 * (end.year - start.year) + end.month - start.month;
     let n = floor(span / period.count);
-    let boundary = ordinal(roll(terms, n));
+    let boundary = ordinal(roll(terms, periods = n));
     let first = backwards(stub);
     let terminal = if first then ordinal(start) else ordinal(end);
     let beyond = if first then boundary < terminal else boundary > terminal;
@@ -156,5 +160,5 @@ export func schedule(
         irregular = irregular,
     };
 
-    return unfold(initial, coupon);
+    return unfold(initial = initial, next = coupon);
 }

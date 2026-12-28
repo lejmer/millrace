@@ -13,8 +13,8 @@ export type Iterator<S, T>
 }
 
 export func unfold<S, T>(
-    pos initial: S,
-    pos next: func(pos state: S) -> Step<S, T>?,
+    initial: S,
+    next: func(pos state: S) -> Step<S, T>?,
 ) -> Iterator<S, T>
 {
     return Iterator<S, T>
@@ -56,7 +56,7 @@ export func items<T>(pos values: [T]) -> Iterator<SequenceCursor<T>, T>
         index = 0,
     };
 
-    return unfold<SequenceCursor<T>, T>(start, read_sequence<T>);
+    return unfold<SequenceCursor<T>, T>(initial = start, next = read_sequence<T>);
 }
 
 export type Transition<A, B>
@@ -69,7 +69,7 @@ export type ScanCursor<S, T, A, B>
 {
     source: Iterator<S, T>;
     accumulator: A;
-    apply: func(pos previous: A, pos item: T) -> Transition<A, B>;
+    apply: func(previous: A, item: T) -> Transition<A, B>;
     pending: [B];
     index: int;
 }
@@ -123,7 +123,7 @@ func read_scan<S, T, A, B>(
 
     for pair in inputs
     {
-        let changed = state.apply(previous, pair.item);
+        let changed = state.apply(previous = previous, item = pair.item);
 
         if length(changed.emitted) > 0
         {
@@ -151,8 +151,8 @@ func read_scan<S, T, A, B>(
 
 export func scan<S, T, A, B>(
     pos source: Iterator<S, T>,
-    pos initial: A,
-    pos apply: func(pos previous: A, pos item: T) -> Transition<A, B>,
+    initial: A,
+    apply: func(previous: A, item: T) -> Transition<A, B>,
 ) -> Iterator<ScanCursor<S, T, A, B>, B>
 {
     let start = ScanCursor<S, T, A, B>
@@ -164,9 +164,9 @@ export func scan<S, T, A, B>(
         index = 0,
     };
 
-    return unfold<ScanCursor<S, T, A, B>, B>(start, read_scan<S, T, A, B>);
+    return unfold<ScanCursor<S, T, A, B>, B>(initial = start, next = read_scan<S, T, A, B>);
 }
 
 // Traverse values together with the state immediately after each item.
 export func steps<S, T>(pos source: Iterator<S, T>) -> Iterator<Iterator<S, T>, Step<S, T>>
-    = unfold<Iterator<S, T>, Step<S, T>>(source, pull<S, T>);
+    = unfold<Iterator<S, T>, Step<S, T>>(initial = source, next = pull<S, T>);

@@ -55,6 +55,27 @@ values can have exact rational or approximate real components. Each
 operator needs a valid signature for those components. A backend's choice
 of register bank or vector width cannot change which programs are legal.
 
+### Parameter names at the call site
+
+Default to named parameters. Read each call with ordinary variables or
+literals and without looking at the declaration. Opt a parameter into
+`pos` only when the function name and position make its role obvious.
+If two arguments could trade places and still type-check with a different
+meaning, give them names. Choose labels that say what the caller supplies.
+
+- Keep familiar unary operations and symmetric pairs concise, such as
+  `months(3)`, `sqrt(x)` and `min(a, b)`.
+- A clear subject can stay positional while options carry their names,
+  as in `lag(rows, offset = 2)` and `filter(rows, keep = eligible)`.
+- Name distinct roles even for a short call, as in
+  `act_360(start = issued, end = due)`. The same rule applies to helpers,
+  lambdas and callbacks such as `update(previous = total, item = amount)`.
+
+This is an API design rule. [F1](../language/functions.md#f1-signatures-and-calls)
+defines how the compiler enforces the declared calling convention. Update
+callable signatures, implementations and examples together. A caller may
+always label a positional parameter when the particular expression needs it.
+
 ### One language across frontends
 
 The [frontend plan](frontend.md) uses immutable source and compilation

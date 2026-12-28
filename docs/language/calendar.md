@@ -5,16 +5,16 @@
 ## Civil dates
 
 Use `std.calendar` for proleptic Gregorian dates in years 1 through 9999.
-Both record construction and `date(year, month, day)` check the month
-and its valid day range. A leap year is divisible by four, excluding
+Both record construction and `date(year = y, month = m, day = d)` check
+the month and its valid day range. A leap year is divisible by four, excluding
 century years unless divisible by 400. A failed check rejects the date.
 `ordinal` counts days from Monday 0001-01-01 at zero. `from_ordinal`
 is its inverse on 0 through 3,652,058 inclusive. `weekday` uses that
 same calendar throughout the supported interval.
 
 `TimeOfDay` holds an hour in 0 through 23, a minute in 0 through 59
-and an exact rational second in [0, 60). `time(hour, minute, second)`
-constructs it. A `DateTime` combines a `date` field with a `time` field.
+and an exact rational second in [0, 60). Use
+`time(hour = h, minute = m, second = s)` to construct it. A `DateTime` combines a `date` field with a `time` field.
 It carries no offset, leap-second convention or time zone. It cannot
 determine a physical instant on its own.
 
@@ -100,6 +100,8 @@ unit in `FinancialTime`. `YearFraction<Y>` is exact. `AnnualRate<Y>`
 and `VarianceRate<Y>` have inverse year units. `Volatility<Y>` has
 inverse square-root year units. Convert a fraction explicitly with
 `to_real` for real-valued arithmetic. The conversion retains its unit.
+All five functions take named endpoints, as in
+`act_360(start = issued, end = due)`.
 
 | Function | Unit | Calculation on an increasing interval |
 | --- | --- | --- |
@@ -166,8 +168,8 @@ const stockholm: TimeZone = timezone("Europe/Stockholm");
 
 const meeting: DateTime = DateTime
 {
-    date = date(2026, 3, 29),
-    time = time(2, 30, 0),
+    date = date(year = 2026, month = 3, day = 29),
+    time = time(hour = 2, minute = 30, second = 0),
 };
 
 const start: ZonedDateTime =

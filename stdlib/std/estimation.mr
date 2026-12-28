@@ -12,5 +12,5 @@ export type ScalarObjective<T, P: ordered_scalar>
     upper: P;
     tolerance: P;
     evaluations: int;
-    loss: func(pos trial: P, pos observed: T, pos elapsed: Duration) -> real;
+    loss: func(trial: P, observed: T, elapsed: Duration) -> real;
 }

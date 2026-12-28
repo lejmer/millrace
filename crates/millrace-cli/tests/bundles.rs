@@ -407,7 +407,7 @@ fn authored_family_beyond_the_reference_set() {
     let extra = r#"
             ValuationModel
             {
-                bounds = [range_of(0.01, 1.5)],
+                bounds = [range_of(lower = 0.01, upper = 1.5)],
                 starts = [[0.20], [0.08]],
                 tolerance = 0.000001,
                 evaluations = 128,
@@ -424,17 +424,23 @@ fn authored_family_beyond_the_reference_set() {
 
     let src = src
         + r#"
-func flat_variance(pos p: [real], pos q: PricingInputs) -> real
-    = branch(q, 1.0, p[0] * q.years);
+func flat_variance(parameters: [real], inputs: PricingInputs) -> real
+    = branch(inputs = inputs, factor = 1.0, variance = parameters[0] * inputs.years);
 
 func variance_path(
-    pos p: [real],
-    pos q: PricingInputs,
-    pos u: real,
-    pos z: real,
-    pos r: real,
+    parameters: [real],
+    inputs: PricingInputs,
+    uniform: real,
+    shock: real,
+    rate_shock: real,
 ) -> real
-    = terminal(q, 1.0, p[0] * q.years, z, r);
+    = terminal(
+        inputs = inputs,
+        factor = 1.0,
+        variance = parameters[0] * inputs.years,
+        shock = shock,
+        rate_shock = rate_shock,
+    );
 "#;
 
     let args = ["--calibrate", "surface.chain", "--paths", "64"];
@@ -453,7 +459,7 @@ func variance_path(
     assert_eq!(result["paired"].as_array().unwrap().len(), 6);
 
     for bad in [
-        src.replace("p[0] * q.years", "p[9] * q.years"),
+        src.replace("parameters[0] * inputs.years", "parameters[9] * inputs.years"),
         src.replace("= 1.0;", "= -1.0;"),
     ] {
         fs::write(&file, bad).unwrap();

@@ -129,9 +129,9 @@ expt Valuation
 // A downside expectile in units of one reference price. A closing price
 // below the trial level carries three times the weight of one above.
 func downside_loss(
-    pos trial: real,
-    pos observed: Price<SEK, North>,
-    pos elapsed: Duration,
+    trial: real,
+    observed: Price<SEK, North>,
+    elapsed: Duration,
 ) -> real
     requires(elapsed >= 0 seconds)
 {

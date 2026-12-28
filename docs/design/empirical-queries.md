@@ -1,6 +1,6 @@
-# M10.6a · Data, visibility and queries
+# M10.6a Â· Data, visibility and queries
 
-[Decision record](empirical-language.md) · [Time and clocks](empirical-time.md) ·
+[Decision record](empirical-language.md) Â· [Time and clocks](empirical-time.md) Â·
 [Provider and replay requirements](empirical-data.md#typed-snapshots-and-bindings)
 
 **Design record.** See the [empirical reference](../language/empirical.md)
@@ -51,7 +51,7 @@ data quotes: Quotes<SEK, North> =
     ask_size: "ask_sz_00";
 }
 
-bind market.quote = asof(quotes.known_at(now), now).required();
+bind market.quote = asof(quotes.known_at(now), cutoff = now).required();
 ```
 
 The source in this example uses receipt at the feed as the earliest
@@ -420,13 +420,13 @@ Passing a value is distinct from capturing a binding.
 ```millrace
 let acceptable = lambda (
     pos quote: Quote<SEK, North>,
-    pos limit: Price<SEK, North>,
+    limit: Price<SEK, North>,
 ) -> bool
 {
     return quote.bid <= quote.ask && quote.ask - quote.bid <= limit;
 };
 
-let accepted = acceptable(current_quote, max_spread);
+let accepted = acceptable(current_quote, limit = max_spread);
 ```
 
 Reject referencing the enclosing `max_spread` directly from the body,
@@ -445,18 +445,18 @@ The enclosing function binds the type parameters. This example works
 with named functions before lambda support.
 
 ```millrace
-func within(pos item: int, pos context: int) -> bool
+func within(item: int, context: int) -> bool
     = item <= context;
 
 func accepts<T, C>(
     pos item: T,
-    pos test: func(pos item: T, pos context: C) -> bool,
-    pos context: C,
+    test: func(item: T, context: C) -> bool,
+    context: C,
 ) -> bool
-    = test(item, context);
+    = test(item = item, context = context);
 ```
 
-`accepts(4, within, 5)` produces true and `accepts(4, within, 3)` false.
+`accepts(4, test = within, context = 5)` produces true and `accepts(4, test = within, context = 3)` false.
 The same callback shape can take a record of settings as `C`. The caller
 supplies one value and the callback receives its fields through that
 parameter. No captured environment or variadic generics are required.
@@ -469,11 +469,11 @@ name. Positional arguments precede named ones. Evaluate supplied arguments
 in source order, even when named arguments reorder the parameters.
 
 Arity, parameter names, positional flags and types must all match,
-including the names of positional parameters. Inside `accepts`, the calls
-`test(item, context)`, `test(item, context = context)` and
-`test(context = context, item = item)` all work. Reject a positional
-argument after a named one. Reject renaming `within`'s second parameter
-to `limit` or removing its `pos` permission when passing it to `accepts`.
+including the names of positional parameters. Inside `accepts`, both
+`test(item = item, context = context)` and
+`test(context = context, item = item)` work. Reject `test(item, context)`.
+Reject renaming `within`'s second parameter to `limit` or adding `pos`
+to its first parameter when passing it to `accepts`.
 
 A unary predicate and a predicate taking an item plus context have
 different signatures.
@@ -520,7 +520,7 @@ func refine(pos state: Duration) -> Step<Duration, Duration>?
     };
 }
 
-let intervals = unfold(1 second, refine);
+let intervals = unfold(initial = 1 second, next = refine);
 ```
 
 Each traversal starts from the same immutable initial value with its own
@@ -614,8 +614,8 @@ match. Schema equality never implies the same source, observer or cutoff.
 ```millrace
 func recent<T, D: dataset<T>>(
     pos observations: view D,
-    pos start: Instant,
-    pos end: Instant,
+    start: Instant,
+    end: Instant,
 ) -> view D
     = observations.window(start = start, end = end);
 
@@ -650,7 +650,7 @@ func midpoint(pos item: Quote<SEK, North>) -> Price<SEK, North>
 
 func price_at(
     pos prices: view dataset<Price<SEK, North>>,
-    pos cutoff: Instant,
+    cutoff: Instant,
 ) -> Price<SEK, North>?
     = prices.asof(cutoff);
 
@@ -661,9 +661,9 @@ func midpoint_prices(
 
 func midpoint_at(
     pos quotes: view Quotes<SEK, North>,
-    pos cutoff: Instant,
+    cutoff: Instant,
 ) -> Price<SEK, North>?
-    = price_at(midpoint_prices(quotes), cutoff);
+    = price_at(midpoint_prices(quotes), cutoff = cutoff);
 ```
 
 The same `price_at` accepts a compatible named price feed. Reject passing

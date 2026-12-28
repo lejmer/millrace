@@ -50,8 +50,8 @@ func read_entry<K, V>(pos state: MapCursor<K, V>) -> Step<MapCursor<K, V>, Entry
 
 export func entries<K, V>(pos table: Map<K, V>) -> Iterator<MapCursor<K, V>, Entry<K, V>>
     = unfold<MapCursor<K, V>, Entry<K, V>>(
-        MapCursor<K, V> { table = table, index = 0 },
-        read_entry<K, V>,
+        initial = MapCursor<K, V> { table = table, index = 0 },
+        next = read_entry<K, V>,
     );
 
 type SetCursor<K>
@@ -80,6 +80,6 @@ func read_member<K>(pos state: SetCursor<K>) -> Step<SetCursor<K>, K>?
 
 export func members<K>(pos values: Set<K>) -> Iterator<SetCursor<K>, K>
     = unfold<SetCursor<K>, K>(
-        SetCursor<K> { members = values, index = 0 },
-        read_member<K>,
+        initial = SetCursor<K> { members = values, index = 0 },
+        next = read_member<K>,
     );

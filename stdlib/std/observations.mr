@@ -8,14 +8,14 @@ export func latest<T, D: dataset<T>>(pos observations: view D) -> T?
 
 export func asof<T, D: dataset<T>>(
     pos observations: view D,
-    pos cutoff: Instant,
+    cutoff: Instant,
 ) -> T?
     = observations.asof(cutoff);
 
 export func between<T, D: dataset<T>>(
     pos observations: view D,
-    pos start: Instant,
-    pos end: Instant,
+    start: Instant,
+    end: Instant,
 ) -> view D
     requires(start <= end)
     = observations.window(start = start, end = end);
@@ -57,12 +57,12 @@ func read_row<T, D: dataset<T>>(
 export func observations<T, D: dataset<T>>(
     pos source: view D,
 ) -> Iterator<view D, Observation<T>>
-    = unfold<view D, Observation<T>>(source, read_row<T, D>);
+    = unfold<view D, Observation<T>>(initial = source, next = read_row<T, D>);
 
 export func exact<T, D: dataset<T>>(
     pos source: view D,
-    pos event_time: Instant,
-    pos sequence: int,
+    event_time: Instant,
+    sequence: int,
 ) -> T?
     requires(sequence >= 0)
 {
@@ -73,7 +73,7 @@ export func exact<T, D: dataset<T>>(
 
 export func fresh<T, D: dataset<T>>(
     pos source: view D,
-    pos event_time: Instant,
+    event_time: Instant,
     max_age: Duration,
 ) -> T?
     requires(max_age >= 0 seconds)
@@ -87,7 +87,7 @@ func read_version<T, D: dataset<T>>(
 export func revisions<T, D: dataset<T>>(
     pos source: view D,
 ) -> Iterator<view D, Observation<T>>
-    = unfold<view D, Observation<T>>(source, read_version<T, D>);
+    = unfold<view D, Observation<T>>(initial = source, next = read_version<T, D>);
 
 export type Resampled<T>
 {
@@ -122,14 +122,14 @@ func read_grid<S, T>(pos state: SamplingCursor<S, T>) -> Step<SamplingCursor<S, 
         item = Resampled
         {
             at_time = pair.item,
-            value = fresh(series, pair.item, max_age = state.max_age),
+            value = fresh(series, event_time = pair.item, max_age = state.max_age),
         },
     };
 }
 
 export func resample<S, T>(
     pos source: view dataset<T>,
-    pos grid: Iterator<S, Instant>,
+    grid: Iterator<S, Instant>,
     max_age: Duration,
 ) -> Iterator<SamplingCursor<S, T>, Resampled<T>>
     requires(max_age >= 0 seconds)
@@ -141,7 +141,7 @@ export func resample<S, T>(
         max_age = max_age,
     };
 
-    return unfold<SamplingCursor<S, T>, Resampled<T>>(cursor, read_grid<S, T>);
+    return unfold<SamplingCursor<S, T>, Resampled<T>>(initial = cursor, next = read_grid<S, T>);
 }
 
 export type Reconstruction<U: unit>
@@ -153,7 +153,7 @@ export type Reconstruction<U: unit>
 
 export func interpolate<U: unit>(
     pos source: view dataset<rational[U]>,
-    pos at_time: Instant,
+    at_time: Instant,
     decision: Instant,
     max_age: Duration,
     lookahead: Duration,

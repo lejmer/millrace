@@ -15,14 +15,14 @@ export qty AnnualRate<Y: FinancialTime> = real[1 / Y];
 export qty Volatility<Y: FinancialTime> = real[1 / Y ^ (1 / 2)];
 export qty VarianceRate<Y: FinancialTime> = real[1 / Y];
 
-export func act_360(pos start: Date, pos end: Date) -> YearFraction<Act360>
+export func act_360(start: Date, end: Date) -> YearFraction<Act360>
 {
     let year: YearFraction<Act360> = 1;
 
     return year * (ordinal(end) - ordinal(start)) / 360;
 }
 
-export func act_365_fixed(pos start: Date, pos end: Date) -> YearFraction<Act365Fixed>
+export func act_365_fixed(start: Date, end: Date) -> YearFraction<Act365Fixed>
 {
     let year: YearFraction<Act365Fixed> = 1;
 
@@ -33,13 +33,13 @@ export func act_365_fixed(pos start: Date, pos end: Date) -> YearFraction<Act365
 // constant work even for very long or reversed accrual intervals.
 func elapsed_fraction(pos d: Date) -> rational
 {
-    let elapsed = ordinal(d) - ordinal(date(d.year, 1, 1));
+    let elapsed = ordinal(d) - ordinal(date(year = d.year, month = 1, day = 1));
     let denominator = if leap_year(d.year) then 366 else 365;
 
     return elapsed / denominator;
 }
 
-export func act_act_isda(pos start: Date, pos end: Date) -> YearFraction<ActActISDA>
+export func act_act_isda(start: Date, end: Date) -> YearFraction<ActActISDA>
 {
     let year: YearFraction<ActActISDA> = 1;
     let years_elapsed: rational = end.year - start.year;
@@ -48,26 +48,26 @@ export func act_act_isda(pos start: Date, pos end: Date) -> YearFraction<ActActI
     return year * elapsed;
 }
 
-func months_between(pos start: Date, pos end: Date) -> int
+func months_between(start: Date, end: Date) -> int
     = 12 * (end.year - start.year) + end.month - start.month;
 
-export func thirty_e_360(pos start: Date, pos end: Date) -> YearFraction<ThirtyE360>
+export func thirty_e_360(start: Date, end: Date) -> YearFraction<ThirtyE360>
 {
     let year: YearFraction<ThirtyE360> = 1;
-    let days = 30 * months_between(start, end) + min(end.day, 30) - min(start.day, 30);
+    let days = 30 * months_between(start = start, end = end) + min(end.day, 30) - min(start.day, 30);
 
     return year * days / 360;
 }
 
 func february_end(pos d: Date) -> bool
-    = d.month == 2 && d.day == month_length(d.year, 2);
+    = d.month == 2 && d.day == month_length(year = d.year, month = 2);
 
 // 30U/360 with the end-of-month convention always active.
-export func thirty_360_us(pos start: Date, pos end: Date) -> YearFraction<Thirty360US>
+export func thirty_360_us(start: Date, end: Date) -> YearFraction<Thirty360US>
 {
     if ordinal(end) < ordinal(start)
     {
-        return -thirty_360_us(end, start);
+        return -thirty_360_us(start = end, end = start);
     }
 
     let year: YearFraction<Thirty360US> = 1;
@@ -75,7 +75,7 @@ export func thirty_360_us(pos start: Date, pos end: Date) -> YearFraction<Thirty
     let first = if february then 30 else min(start.day, 30);
     let adjust = (february && february_end(end)) || (end.day == 31 && first == 30);
     let last = if adjust then 30 else end.day;
-    let days = 30 * months_between(start, end) + last - first;
+    let days = 30 * months_between(start = start, end = end) + last - first;
 
     return year * days / 360;
 }

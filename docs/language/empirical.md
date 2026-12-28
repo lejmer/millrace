@@ -179,10 +179,10 @@ can follow other definitions back to their original inputs.
 
 ```millrace
 func forecast_value(
-    pos use_recent: bool,
-    pos history: real,
-    pos recent: real,
-    pos unseen: real,
+    use_recent: bool,
+    history: real,
+    recent: real,
+    unseen: real,
 ) -> real
     ensures(depends_only_on(result, use_recent, history, recent))
     ensures(!depends_on(result, unseen))
@@ -264,8 +264,8 @@ identify the same schema with the same substitutions.
 ```millrace
 func recent<T, D: dataset<T>>(
     pos source: view D,
-    pos start: Instant,
-    pos end: Instant,
+    start: Instant,
+    end: Instant,
 ) -> view D
     = source.window(start = start, end = end);
 ```
@@ -295,7 +295,7 @@ func midpoint(pos item: Quote) -> rational
 func prices(pos quotes: view Quotes) -> view dataset<rational>
     = quotes.map(midpoint);
 
-func price_at(pos quotes: view Quotes, pos cutoff: Instant) -> rational?
+func price_at(pos quotes: view Quotes, cutoff: Instant) -> rational?
     = prices(quotes).asof(cutoff);
 ```
 
@@ -409,10 +409,11 @@ to additive unit shocks in residual coordinates.
 instrument validation. The side is +1 for calls and -1 for puts.
 Times use ACT/365, rate and dividend are annual continuously compounded
 rates and rate_deviation is the standard deviation of the integrated
-short-rate shock. The expectation receives a parameter list and these
-inputs. The realization, density and discount functions additionally
-receive an open uniform, an independent standard normal and the
-standard normal for the independent rate shock (zero when disabled).
+short-rate shock. The expectation takes named `parameters` and `inputs`.
+Realization, density and discount add `uniform` (an open uniform),
+`shock` (an independent standard normal) and `rate_shock` (the independent
+standard normal for rates, zero when disabled). The residual callback
+uses `price`, `midpoint` and `half_spread` as named parameters.
 The simulation response is the undiscounted payoff times the positive
 numeraire ratio N(0)/N(T) times the nonnegative pricing-to-proposal
 density. The author must establish that weighting is valid and that the
@@ -647,7 +648,8 @@ Use `--estimate sample.partition.column --objective name` to minimize a
 loss over the authorized training rows. The name resolves to a closed
 `std.estimation.ScalarObjective<T, P>`. The host requires the exact input
 type `T` and a real scalar parameter `P`, optionally with units. The
-ordinary noncapturing function receives the trial parameter, one
+ordinary noncapturing function takes named `trial`, `observed` and
+`elapsed` parameters. It receives the trial parameter, one
 observation in its declared type and an exact elapsed duration from the
 left edge of the sample. It returns a finite dimensionless real. The
 function receives no provider handle or holdout. Its own preconditions
@@ -698,32 +700,32 @@ including `observations(source)`. Resolve permissions and revisions
 before filtering. A rejected new version cannot reveal an older one.
 
 ```millrace
-func above(pos context: rational, pos item: Observation<rational>) -> bool
+func above(context: rational, item: Observation<rational>) -> bool
     = item.value > context;
 
 func payload(pos item: Observation<rational>) -> rational
     = item.value;
 
-func total(pos source: view dataset<rational>, pos threshold: rational) -> rational
+func total(pos source: view dataset<rational>, threshold: rational) -> rational
 {
     let rows = observations(source);
-    let selected = filter_with(rows, threshold, above);
-    let values = map(selected, payload);
+    let selected = filter_with(rows, context = threshold, keep = above);
+    let values = map(selected, apply = payload);
 
     return sum(values);
 }
 ```
 
-`filter` and `map` use a positional `item` parameter. `filter_with`
-also passes an explicit `context` first. They read only enough input
+The callbacks for `filter` and `map` take a positional `item`. The
+`filter_with` callback takes named `context` and `item` parameters. They read only enough input
 to produce the requested output. `steps` pairs each item with the
 successor state so a user-defined operator can resume exactly there.
 `first` stops after one result. `last` exhausts the input. Both return
 a nullable item. When absence itself is an item, inspect the nullable
 step directly to distinguish it from exhaustion.
 
-`fold` applies a function of `previous` and `item` in order, starting at
-the supplied accumulator. `count` counts all items including absent
+`fold(rows, initial = seed, update = step)` passes named `previous` and
+`item` arguments to the update function in order. `count` counts all items including absent
 values. `sum` starts at the typed additive zero. Arithmetic failures
 propagate. `mean` uses exact rational quantities. `mean_real` uses
 compensated summation for real quantities. Both retain units and give
@@ -735,19 +737,19 @@ Import `std.grouping` with `std.collections` and `std.iteration`.
 All key comparisons follow [collection equality](types.md). Supply a
 function of one positional `item` for `key_of`.
 
-- `group_by(source, key_of, initial, update)` calls `update(previous, item)`
+- `group_by(source, key_of = key, initial = seed, update = step)` calls `step(previous = state, item = row)`
   in input order. The result is a map in first-key order. Each entry holds
   an `Indexed` record whose `value` is the accumulated result. This keeps
   an absent accumulator distinct from a group with no rows. The initial
   state applies only on the first occurrence of a key.
-- `index_by(source, key_of)` consumes the source once and requires
+- `index_by(source, key_of = key)` consumes the source once and requires
   unique keys. Duplicate keys fail even when the payloads are equal.
-- `join(source, index, key_of)` is a lazy inner join. It preserves left
+- `join(source, index = lookup, key_of = key)` is a lazy inner join. It preserves left
   order and duplicates and pairs each matched left item with the single
   indexed right item. Both `left` and `right` retain their original
   types, including both stamps when joining observations. For an outer
   lookup use `index.get(key)` and handle `none`.
-- `lag(source, offset)` counts backwards from the last item, which has
+- `lag(source, offset = n)` counts backwards from the last item, which has
   offset zero. Retain at most offset plus one items. Reject negative
   offsets and return `none` for insufficient history.
 
@@ -778,8 +780,8 @@ argument.
 
 | Expression | Result |
 | --- | --- |
-| `exact(rows, instant, 42)` | Latest visible version at precisely that event instant and sequence 42. A time between grid points has no exact match. |
-| `fresh(rows, instant, max_age = 20 milliseconds)` | Latest eligible event in the closed interval from the stated time minus the age through that time. |
+| `exact(rows, event_time = instant, sequence = 42)` | Latest visible version at precisely that event instant and sequence 42. A time between grid points has no exact match. |
+| `fresh(rows, event_time = instant, max_age = 20 milliseconds)` | Latest eligible event in the closed interval from the stated time minus the age through that time. |
 | `observations(rows)` | One latest eligible version per logical key in economic order. |
 | `revisions(rows)` | Every eligible version in event, sequence and revision order. Each item retains the time of its own delivery. |
 
@@ -792,7 +794,7 @@ cannot reveal a correction whose delivery is still pending.
 
 ### Resampling and reconstruction
 
-`std.observations.resample(series, grid, max_age = 5 seconds)` accepts
+`std.observations.resample(series, grid = times, max_age = 5 seconds)` accepts
 a structural view and any iterator of instants. It yields one
 `Resampled<T>` per request in supplied order, including duplicates.
 `at_time` is the requested instant. `value` is the last eligible value
@@ -801,7 +803,7 @@ An unavailable or stale result is `none`. Count these before excluding
 them. Each request independently narrows the original view's knowledge
 to the earlier of the existing limit and that instant.
 
-For retrospective analysis, `interpolate(series, t, decision = cutoff,
+For retrospective analysis, `interpolate(series, at_time = t, decision = cutoff,
 max_age = 5 seconds, lookahead = 6 seconds)` requires a rational series,
 nonnegative age, positive lookahead and a decision at or after `t`.
 It scans the visible interval `[t - max_age, t + lookahead)` in key order.
