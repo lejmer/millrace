@@ -1,0 +1,23 @@
+module examples.sides;
+
+export enum Side
+{
+    Buy;
+    Sell;
+}
+
+export func signed(pos side: Side, size: int) -> int
+    requires(size >= 0)
+    = match side
+    {
+        case Side.Buy { yield size; }
+        case Side.Sell { yield -size; }
+    };
+
+const direction: int = signed(Side.Sell, size = 5);
+
+const active: bool = match Side.Buy
+{
+    case Side.Buy when direction > 0 { yield true; }
+    case _ { yield false; }
+};

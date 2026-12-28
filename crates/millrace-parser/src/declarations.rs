@@ -13,6 +13,7 @@ impl Parser<'_> {
             TokenKind::Dataset => K::Dataset,
             TokenKind::Mapping => K::Mapping,
             TokenKind::Point => K::Point,
+            TokenKind::Enum => K::Enum,
             TokenKind::Alias => K::Alias,
             TokenKind::Type => K::Nominal,
             TokenKind::Opaque => K::Opaque,
@@ -71,6 +72,22 @@ impl Parser<'_> {
                 }
 
                 self.expect(TokenKind::Semicolon)
+            }
+            K::Enum => {
+                self.expect(TokenKind::LeftBrace);
+
+                if !self.token().is_identifier() {
+                    self.missing(ExpectedSyntax::Identifier);
+                }
+
+                while self.token().is_identifier() {
+                    self.start(K::Variant);
+                    self.id();
+                    self.expect(TokenKind::Semicolon);
+                    self.end();
+                }
+
+                self.expect(TokenKind::RightBrace)
             }
             K::Point => {
                 self.expect(TokenKind::Colon);

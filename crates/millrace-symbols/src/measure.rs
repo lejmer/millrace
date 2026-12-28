@@ -158,6 +158,21 @@ pub enum Type {
     UnitExpression(Measure),
     Point(Arc<AffinePoint>),
     Axis(Axis),
+    Enum(Arc<Enumeration>),
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Enumeration {
+    pub identity: Arc<str>,
+    pub variants: BTreeMap<Arc<str>, Arc<Variant>>,
+}
+
+/// Shared by all occurrences of the same enum member in a compilation.
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Variant {
+    pub owner: Arc<str>,
+    pub label: Arc<str>,
+    pub code: u32,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -241,6 +256,7 @@ impl Type {
         match self {
             Self::Unit(b) => b.identity.to_string(),
             Self::Nominal(s, _) => s.to_string(),
+            Self::Enum(e) => e.identity.to_string(),
             Self::Number(d, u) if u.0.is_empty() => format!("{d:?}"),
             _ => format!("{self:?}"),
         }

@@ -33,6 +33,10 @@ pub enum TokenKind {
     Available,
     Revision,
     Point,
+    Enum,
+    Match,
+    Case,
+    Wildcard,
     Origin,
     Const,
     Func,
@@ -266,6 +270,7 @@ impl TokenKind {
             | Self::RightParen
             | Self::LeftBracket
             | Self::RightBracket
+            | Self::Wildcard
             | Self::LeftBrace
             | Self::RightBrace
             | Self::At

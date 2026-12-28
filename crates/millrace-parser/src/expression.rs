@@ -103,6 +103,7 @@ impl Parser<'_> {
         let mut path = named;
 
         match self.token() {
+            TokenKind::Match => self.match_value(),
             TokenKind::LeftBrace => {
                 self.start(K::BlockExpression);
                 self.block();
@@ -192,6 +193,41 @@ impl Parser<'_> {
                 _ => break,
             }
         }
+
+        self.end()
+    }
+
+    fn match_value(&mut self) {
+        self.start(K::Match);
+        self.bump();
+        self.header();
+        self.expect(TokenKind::LeftBrace);
+
+        if !self.at(TokenKind::Case) {
+            self.expect(TokenKind::Case);
+        }
+
+        while self.at(TokenKind::Case) {
+            self.start(K::Case);
+            self.bump();
+            self.start(K::Pattern);
+
+            match self.token() {
+                TokenKind::True | TokenKind::False | TokenKind::Wildcard => self.bump(),
+                _ => self.path(),
+            }
+
+            self.end();
+
+            if self.eat(TokenKind::When) {
+                self.header();
+            }
+
+            self.block();
+            self.end();
+        }
+
+        self.expect(TokenKind::RightBrace);
 
         self.end()
     }

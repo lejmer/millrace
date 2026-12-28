@@ -194,6 +194,7 @@ fn conform(t: &Type, v: &V) -> Result<(), Cause> {
         | (Type::Callable(..), V::Callable(_))
         | (Type::Sequence(_), V::List(_))
         | (Type::Nominal(..), V::Record(_)) => true,
+        (Type::Enum(e), V::Variant(v)) => v.owner == e.identity && e.variants.get(&v.label) == Some(v),
         _ => false,
     };
 

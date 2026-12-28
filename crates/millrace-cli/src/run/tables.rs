@@ -51,7 +51,7 @@ impl Tables {
                 column_index], ["bindings"], binding_id: U64, path: Utf8, row_index: U64, column_index: U64,
                 kind: Utf8, integer: I64 true, denominator: I64 true, imaginary_integer: I64 true,
                 imaginary_denominator: I64 true, real: F64 true, imaginary: F64 true, boolean: Bool true,
-                rows: U64 true, columns: U64 true, callable: U64 true),
+                rows: U64 true, columns: U64 true, callable: U64 true, variant: Utf8 true),
         ];
 
         if command == "inspect" {
@@ -127,11 +127,19 @@ impl Tables {
     }
 
     fn node(&mut self, id: u64, path: &mut String, value: &Data) -> io::Result<()> {
-        let mut row = [Null; 15];
+        let mut row = [Null; 16];
 
         row[..4].copy_from_slice(&[U64(id), Text(path), U64(0), U64(0)]);
 
         match value {
+            Data::Variant(v) => {
+                let label = format!("{}.{}", v.owner, v.label);
+
+                row[4] = Text("enum");
+                row[15] = Text(&label);
+
+                return self.output.data.push(1, &row);
+            }
             Data::Bool(v) => {
                 row[4] = Text("bool");
                 row[11] = Bool(*v);

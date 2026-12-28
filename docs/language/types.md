@@ -19,6 +19,12 @@ layout or field list does not make two declarations compatible.
 | `opaque type Handle;` | Only a registered authority for this identity can issue or validate a handle. No source representation or constructor. |
 | `event Payment { ... }` | A nominal payload under M3. Delivery, occurrence and time are separate runtime data. |
 
+An `enum` declares a nonempty closed set of distinct member names.
+Qualify a member with its type, including through an alias. Same-type
+equality and inequality are defined. Arithmetic, ordering, numeric
+conversions and external codes implied by declaration order are invalid.
+Internal codes have no source meaning.
+
 A distinct type wraps any well-formed value type. No implicit construction,
 unwrapping, inheritance, forwarded operators or field flattening occurs.
 Equality and inequality of two values of the same distinct type delegate

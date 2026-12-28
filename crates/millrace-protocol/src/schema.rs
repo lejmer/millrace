@@ -23,6 +23,7 @@ fn exponent(p: UnitPower) -> Value {
 
 pub fn ty(t: &Type) -> Value {
     match t {
+        Type::Enum(e) => json!({"domain":"enum","name":&*e.identity,"members":e.variants.keys().collect::<Vec<_>>()}),
         Type::Bool => json!({"domain":"bool"}),
         Type::Number(domain, measure) => {
             let domain = match domain {

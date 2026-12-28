@@ -133,15 +133,20 @@ impl<'a> Builder<'_, 'a> {
             .replace(super::YieldTarget { expected: want.cloned(), result: None });
 
         let exits = self.block(n.child(K::Block).ok_or_else(|| issue(n, E::Missing))?)?;
-        let target = std::mem::replace(&mut self.yielding, outer).unwrap();
 
         if !exits {
             return Err(issue(n, E::Missing));
         }
 
+        self.end_block(n, start, outer)
+    }
+
+    pub(super) fn end_block(&mut self, n: Node<'a>, start: usize, outer: Option<super::YieldTarget>) -> Checked<Slot> {
+        let target = std::mem::replace(&mut self.yielding, outer).unwrap();
+
         let result = target
             .result
-            .or_else(|| want.map(|t| self.slot(t.clone())))
+            .or_else(|| target.expected.map(|t| self.slot(t)))
             .ok_or_else(|| issue(n, E::Missing))?;
 
         let body = self.f.body.split_off(start);

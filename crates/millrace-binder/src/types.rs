@@ -363,6 +363,27 @@ impl<'a> Types<'a> {
 
                 t
             }
+            K::Enum => {
+                let mut variants = Map::new();
+                let owner: Arc<str> = id.qualified().into();
+
+                for field in n.parts().filter(|v| v.kind() == K::Variant) {
+                    let name = field.name().ok_or_else(|| issue(field, E::Missing))?.text();
+                    let code = u32::try_from(variants.len()).map_err(|_| issue(field, E::ResourceLimit))?;
+
+                    let label: Arc<str> = name.into();
+                    let member = millrace_symbols::Variant { owner: owner.clone(), label: label.clone(), code };
+
+                    if variants.insert(label, Arc::new(member)).is_some() {
+                        return Err(issue(field, E::Duplicate));
+                    }
+                }
+
+                T::Enum(Arc::new(millrace_symbols::Enumeration {
+                    identity: id.qualified().into(),
+                    variants,
+                }))
+            }
             K::Point => {
                 let displacement = self.resolve(m, n.child(K::Type).ok_or_else(|| issue(n, E::Missing))?, &env)?;
 

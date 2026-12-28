@@ -9,7 +9,7 @@ def lexical():
         "source": ("module m;", "module m;\0"), "trivia": ("// Hi", "#"),
         "spacing": ("\n", "\v"), "space": (" ", "\u00a0"), "tab": ("\t", "\v"),
         "line-end": ("\r\n", "\r"), "comment": ("//", "#"), "comment-char": ("€", "\0"),
-        "token": ("x", "_"), "word": ("X9_", "_X"), "letter": ("a", "æ"),
+        "token": ("x", "#"), "word": ("X9_", "_X"), "letter": ("a", "æ"),
         "digit": ("2", "²"), "digits": ("2_3", "2__3"), "clock": ("23:59", "2:03"),
         "integer": ("123", "123_"), "decimal": ("1.2_3", "1."),
         "string": ('"a"', '"a'), "string-char": ("€", "\0"),

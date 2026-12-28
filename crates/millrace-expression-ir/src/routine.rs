@@ -7,6 +7,7 @@ use std::sync::Arc;
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 pub enum Data {
     Bool(bool),
+    Variant(Arc<millrace_symbols::Variant>),
     Num(Number),
     List(Arc<[Data]>),
     Record(Arc<[Data]>),
@@ -171,6 +172,7 @@ impl std::fmt::Display for Data {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Bool(b) => b.fmt(f),
+            Self::Variant(v) => write!(f, "{}.{}", v.owner, v.label),
             Self::Num(n) => n.fmt(f),
             Self::Array(a) => a.fmt(f),
             Self::Callable(i) => write!(f, "<function {i}>"),
