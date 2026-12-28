@@ -276,3 +276,32 @@ the iterator preserves its logical position. A private seek hint makes
 sequential traversal linear, with a binary search after a rewind. Each
 inspected version consumes work budget. Study evidence retains a record
 of each successful read.
+
+### Estimate a declared series from the CLI
+
+```sh
+millrace study examples/north/north.mr Valuation --estimate forecast.history.price --format json -o fit
+```
+
+This mode uses the checked study as the scope for a historical fit.
+It runs only the named training projection. It does not evaluate the
+other study cases or assert their conclusions. Specify a sample,
+partition and numerical payload column in that order. The inclusive
+knowledge cutoff defaults to the last whole tick before the partition
+ends. `--as-of TICK` changes that cutoff without changing membership
+bounds. A late revision never creates an additional return. A realized
+price also needs its economic timestamp at or before the cutoff.
+
+The estimator fits independent Gaussian log increments of positive
+prices with a common per-second drift and variance. It rejects duplicate
+economic times, nonpositive prices, insufficient data and degenerate
+fits. The reported standard errors use inverse expected information
+under that model. They do not account for misspecification, temporal
+dependence or selection.
+
+The terminal report, JSON and JSON Lines summarize the fit.
+`-o DIR` publishes estimates, a 2 by 2 covariance table, exact members
+with their selected publication and revision, and standardized
+innovations. The source type in the manifest identifies the storage
+scale of member numerators and denominators. The covariance order is
+log drift then volatility. See the [North tutorial](../../examples/north/README.md).

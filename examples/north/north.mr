@@ -1,0 +1,34 @@
+module north;
+
+using markets;
+using payoffs;
+using std.time;
+
+const first: Instant = origin;
+const decision: Instant = first + 12 days;
+const end_date: Instant = decision + 5 days;
+
+scenario Tape
+{
+    model option: Call;
+
+    data closes: Closes = Csv("data/closes.csv") via Exchange;
+
+    sample forecast
+        ensures(disjoint(history, future))
+    {
+        history: training = closes.window(start = first, end = decision);
+        future: holdout = closes.window(start = decision, end = end_date);
+    }
+
+    bind option.strike = 100;
+}
+
+expt Valuation
+{
+    using Tape;
+
+    bind option.spot = forecast.history.known_at(decision).asof(decision).required().price;
+
+    record option.intrinsic;
+}

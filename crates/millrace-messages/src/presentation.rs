@@ -15,6 +15,13 @@ macro_rules! labels {
 }
 
 labels! {
+    HistoricalFit => UiHistoricalFit,
+    LogDrift => UiLogDrift,
+    LogVolatility => UiLogVolatility,
+    LogLikelihood => UiLogLikelihood,
+    KnownAt => UiKnownAt,
+    FitWindow => UiFitWindow,
+    FitUncertainty => UiFitUncertainty,
     Formatting => UiFormatting,
     Packaging => UiPackaging,
     Generating => UiGenerating,

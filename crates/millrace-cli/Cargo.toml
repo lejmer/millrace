@@ -42,4 +42,5 @@ name = "millrace"
 path = "src/main.rs"
 
 [dev-dependencies]
+parquet = { version = "57.3.3", default-features = false, features = ["snap"] }
 stats_alloc = "0.1.10"

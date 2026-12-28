@@ -225,6 +225,13 @@ impl<'a> Training<'a> {
         Ok((id, field.site))
     }
 
+    pub fn members(&self) -> Result<impl Iterator<Item = Fact> + '_, Issue> {
+        self.sample
+            .observations(&self.snapshot, &|_, f: Fact| Some(f.available))
+            .map(|rows| rows.map(|row| row.fact()))
+            .map_err(|_| Issue::new(self.partition.site, E::Domain))
+    }
+
     pub fn series(&self, column: &str, stop: &dyn Cancellation) -> Result<millrace::estimation::Series, Issue> {
         use millrace::estimation::Error;
 

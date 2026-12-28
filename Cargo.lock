@@ -851,6 +851,7 @@ dependencies = [
  "millrace-stochastic",
  "millrace-symbols",
  "millrace-syntax",
+ "parquet",
  "serde",
  "serde_json",
  "sha2",

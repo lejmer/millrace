@@ -187,3 +187,96 @@ fn guarded_dependency_is_rechecked_for_each_vintage() {
 
     assert!(revised.status.success(), "{revised:?}");
 }
+
+#[test]
+fn historical_fit_replays_vintages_and_exports_the_same_numeric_evidence() {
+    use parquet::file::reader::{FileReader, SerializedFileReader};
+    use parquet::record::Field;
+
+    let dir = tempfile::tempdir().unwrap();
+
+    let run = |target: &str, extra: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_millrace"))
+            .current_dir(dir.path())
+            .arg("study")
+            .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/north/north.mr"))
+            .args(["Valuation", "--estimate", target, "--format", "json"])
+            .args(extra)
+            .output()
+            .unwrap()
+    };
+
+    let fit = |args: &[&str]| {
+        let output = run("forecast.history.price", args);
+
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+
+    let first = fit(&["-o", "columnar", "--batch-rows", "3"]);
+
+    assert_eq!(first, fit(&["-o", "text", "--output-format", "csv"]));
+    assert_eq!(first["known_at"], 1036799);
+    assert_eq!(first["observations"], 10);
+    assert_eq!(first["increments"], 9);
+    assert!((first["log_drift_per_second"].as_f64().unwrap() - 1.045f64.ln() / 950400.).abs() < 1e-20);
+
+    for table in ["estimates", "covariance", "members", "innovations"] {
+        let file = fs::File::open(dir.path().join(format!("columnar/{table}.parquet"))).unwrap();
+        let parquet = SerializedFileReader::new(file).unwrap();
+        let text = fs::read_to_string(dir.path().join(format!("text/{table}.csv"))).unwrap();
+        let mut lines = text.lines().skip(1);
+
+        for row in parquet.get_row_iter(None).unwrap() {
+            let row = row.unwrap();
+            let mut cells = lines.next().unwrap().split(',');
+
+            for (_, field) in row.get_column_iter() {
+                let v = cells.next().unwrap();
+
+                match field {
+                    Field::Long(x) => assert_eq!(v.parse::<i64>(), Ok(*x)),
+                    Field::ULong(x) => assert_eq!(v.parse::<u64>(), Ok(*x)),
+                    Field::Double(x) => assert_eq!(v.parse::<f64>(), Ok(*x)),
+                    other => panic!("Unexpected column {other:?}"),
+                }
+            }
+
+            assert!(cells.next().is_none());
+        }
+
+        assert!(lines.next().is_none());
+    }
+
+    let updated = fit(&[
+        "--as-of",
+        "1036801",
+        "-o",
+        "later",
+        "--output-format",
+        "csv",
+    ]);
+
+    assert_eq!(first["snapshot_sha256"], updated["snapshot_sha256"]);
+    assert!((updated["log_drift_per_second"].as_f64().unwrap() - 1.01f64.ln() / 950400.).abs() < 1e-20);
+
+    assert!(
+        fs::read_to_string(dir.path().join("later/members.csv"))
+            .unwrap()
+            .contains("950400,10,1,1036801,10100,1")
+    );
+
+    assert_eq!(fit(&[]), first);
+
+    for invalid in [
+        "forecast.future.price",
+        "forecast.history.timestamp",
+        "forecast.price",
+    ] {
+        let output = run(invalid, &["-o", "failed"]);
+
+        assert!(!output.status.success());
+        assert!(!dir.path().join("failed").exists());
+    }
+}

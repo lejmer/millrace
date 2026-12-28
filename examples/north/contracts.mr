@@ -1,0 +1,6 @@
+module contracts;
+
+using std.finance;
+
+export unit SEK: Currency(2);
+export unit North: Instrument;

@@ -66,6 +66,28 @@ pub struct Series {
 }
 
 impl Sample {
+    /// Repeat the exact projection for streaming membership evidence.
+    pub fn observations<'a>(
+        &self,
+        snapshot: &'a Snapshot,
+        access: &'a dyn Access,
+    ) -> Result<impl Iterator<Item = millrace_data::Observation<'a>> + use<'a>, Error> {
+        if self.purpose != Purpose::Training {
+            return Err(Error::Protected);
+        }
+
+        if self.window.is_empty() || self.tick_seconds.numerator() <= 0 {
+            return Err(Error::Alignment);
+        }
+
+        // Even a preannounced observation cannot become a realised return
+        // before the event. Also avoid consulting its delivery policy.
+        let end = self.window.end.min(self.known_at.tick.saturating_add(1));
+        let view = snapshot.view(self.known_at, access);
+
+        Ok(view.window(self.entity, self.window.start.min(end), end)?)
+    }
+
     pub fn prepare(
         &self,
         snapshot: &Snapshot,
@@ -74,13 +96,7 @@ impl Sample {
         limit: usize,
         stop: &dyn Cancellation,
     ) -> Result<Series, Error> {
-        if self.purpose != Purpose::Training {
-            return Err(Error::Protected);
-        }
-
-        if self.window.is_empty() || self.tick_seconds.numerator() <= 0 {
-            return Err(Error::Alignment);
-        }
+        let rows = self.observations(snapshot, access)?;
 
         if stop.cancelled() {
             return Err(Error::Cancelled);
@@ -92,15 +108,10 @@ impl Sample {
             return Err(Error::NonNumeric(column));
         }
 
-        let view = snapshot.view(self.known_at, access);
         let mut coefficients = vec![];
         let mut denominator = 1;
 
-        // Even a preannounced observation cannot become a realised return
-        // before the event. Also avoid consulting its delivery policy.
-        let end = self.window.end.min(self.known_at.tick.saturating_add(1));
-
-        for row in view.window(self.entity, self.window.start.min(end), end)? {
+        for row in rows {
             if stop.cancelled() {
                 return Err(Error::Cancelled);
             }
@@ -240,6 +251,25 @@ impl Series {
             "historical.ols.1",
             Regression { predictor: x.identity.clone(), slope_unit, fit },
         ))
+    }
+
+    /// Recompute innovations lazily from the same exact, ordered projection.
+    /// No O(n) residual buffer is required for streaming table export.
+    pub fn innovations(
+        &self,
+        estimate: &ResultSet<Historical>,
+    ) -> Result<impl ExactSizeIterator<Item = Result<log_returns::Innovation, Failure>> + '_, Error> {
+        if self.identity != estimate.source {
+            return Err(Error::Alignment);
+        }
+
+        let tick = self.identity.selection.tick_seconds;
+        let fit = estimate.result.fit;
+
+        Ok(self
+            .coefficients
+            .windows(2)
+            .map(move |pair| fit.innovation(pair[0], pair[1], tick)))
     }
 
     pub fn log_returns(&self) -> Result<ResultSet<Historical>, Error> {
