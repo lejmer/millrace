@@ -119,6 +119,14 @@ class ReportPane(ttk.Frame):
         detailed = self.view.get() == "Evidence"
         if self.kind == "study":
             yield from evidence.study(t, result, detailed)
+
+            for item in result.get("context", {}).get("observations", []):
+                yield "section", item["source"]
+                yield "field", f"{t['ui-known-at']}\t{item['known_at']}"
+                yield "field", f"{t['ui-observations']}\t{item['reads']}"
+
+                if detailed:
+                    yield "body", bytes(item["snapshot"]).hex()
         elif self.kind == "study_plan":
             yield "title", result["name"]
             yield "hint", t["ui-plan-only"]

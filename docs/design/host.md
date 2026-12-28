@@ -65,6 +65,12 @@ whole periods.
   location to the declaration. The same read is available through
   `millrace/host` with a research grant for the requested revision.
 - **Run study** evaluates the selected experiment, query or hypothesis.
+  When a binding reads a dataset, select the file for each named source.
+  Cancelling selection preserves the current result. The application
+  retains the selected bytes for paging and export of this result. A new
+  evaluation asks for a fresh selection. Try the three experiments in
+  [payoff.mr](../../examples/empirical/payoff.mr) with
+  [prices.csv](../../examples/empirical/data/prices.csv).
   **Report** shows the finding. **Evidence** includes conditions, qualified
   units, premises and witnesses where available. **JSON** previews the
   active page. Diagnostic locations link to the matching source version.
@@ -199,6 +205,7 @@ only its own accounts and incoming routes.
 | `source(revision, file)` | Historical URI, source version and text |
 | `locate(revision, file, line, character)` | The exact use and its bound definition |
 | `study(revision, name, steps, offset=0)` | Revision, step budget, finding, eligible cases, exclusions, evidence, diagnostic outcomes and source site. First page includes study context |
+| `study_inputs(revision, name, steps, inputs, offset=0)` | Owner-only evaluation with explicitly supplied observation bytes. First page adds snapshot identities, knowledge ticks and read counts |
 | `compare_studies(left, right, name, steps)` | Compare the same named study at two revision numbers. Return both findings, first differing case, evidence and exclusion-count equality |
 | `generate(revision, name)` | Editable study source and origin mappings |
 | `research(revision, job)` | M8 discovery report including the generated hypothesis source when available |
@@ -453,6 +460,31 @@ between requests. A page costs one replay and one temporary run plus
 control history references and reducer scratch. A slow client can delay
 commands while the worker is busy. For bulk analysis prefer the
 [single-pass CLI export](series.md).
+
+## Private study inputs
+
+`study_inputs` accepts a sequence of pairs of logical dataset name
+and hexadecimal file contents on the private owner connection. It
+requires each lookup source exactly once. An extra, missing or duplicate
+name fails. A sample with no lookup needs no attachment. The bytes
+supply the declared physical format and pass through the same mapping,
+window planning, decoder, validation, selector and study runner as the
+CLI. Neither the source location nor a filename supplied by the requester
+is opened. Research and actor grants cannot issue this command.
+
+The command does not journal inputs or insert results in the ordinary
+study cache. The first page carries `context.observations`. Each entry
+identifies the port, logical source, knowledge tick, snapshot digest and
+number of reads. For an additional page, submit the same complete inputs.
+The Python client accepts a dictionary of byte strings via `inputs=` on
+`study_page`, `study` and `export_study`. The user controls export. A
+report can contain observed values.
+
+Allow at most eight sources, 32 lookups and 3 MiB in total before hex
+encoding, subject to the 8 MiB transport frame. Divide the allowance of
+32,768 rows and 262,144 cells equally among attached inputs. Charge
+256 MiB of additional preparation allowance. Use CLI studies for large
+captures, pricing, fitting or reproducibility bundles.
 
 ## Offline study capture
 

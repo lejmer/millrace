@@ -424,3 +424,57 @@ fn study_plan_needs_no_provider_and_links_to_its_source() {
     assert!(!result.to_string().contains("prices.csv"));
     assert_eq!(client.send(page(7)).unwrap()["rows"], json!([]));
 }
+
+#[test]
+fn study_inputs_are_request_local_and_replace_neither_the_source_nor_the_cache() {
+    let mut client = Client::open();
+    let source = include_str!("../../../examples/empirical/payoff.mr").replace("data/prices.csv", "../unavailable.csv");
+
+    client
+        .send(json!({"op":"build","files":[{"uri":"payoff.mr","text":source}],"manifest":null,"base":0}))
+        .unwrap();
+
+    let csv = include_str!("../../../examples/empirical/data/prices.csv");
+    let encode = |text: &str| text.as_bytes().iter().map(|b| format!("{b:02x}")).collect::<String>();
+
+    let run =
+        |name: &str, inputs: Value| json!({"op":"study_inputs","name":name,"steps":100,"revision":1,"inputs":inputs});
+
+    let good = json!([["quotes", encode(csv)]]);
+    let initial = client.send(run("Initial", good.clone())).unwrap();
+    let projected = client.send(run("Projected", good.clone())).unwrap();
+    let revised = client.send(run("Revised", good.clone())).unwrap();
+
+    assert_eq!(initial["cases"], projected["cases"]);
+    assert_ne!(initial["cases"], revised["cases"]);
+
+    let evidence = &initial["context"]["observations"][0];
+
+    assert_eq!(evidence["reads"], 1);
+    assert_eq!(evidence["known_at"], 11);
+    assert_eq!(evidence["snapshot"].as_array().unwrap().len(), 32);
+
+    let changed = json!([["quotes", encode(&csv.replace("104.50", "105.50"))]]);
+    let edited = client.send(run("Initial", changed)).unwrap();
+
+    assert_ne!(initial["cases"], edited["cases"]);
+    assert_ne!(evidence["snapshot"], edited["context"]["observations"][0]["snapshot"]);
+
+    for input in [
+        json!([]),
+        json!([["quotes", "0"]]),
+        json!([["quotes", "zz"]]),
+        json!([["other", encode(csv)]]),
+        json!([good[0], good[0]]),
+    ] {
+        assert!(client.send(run("Initial", input)).is_err());
+    }
+
+    assert!(
+        client
+            .send(json!({"op":"study","revision":1,"steps":100,"name":"Initial"}))
+            .is_err()
+    );
+
+    assert_eq!(initial, client.send(run("Initial", good)).unwrap());
+}

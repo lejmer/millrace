@@ -44,6 +44,8 @@ impl Budget {
         use Command::*;
 
         let scratch = match cmd {
+            // Small interactive attachments and transient decoder scratch.
+            StudyInputs { steps, .. } => (256 << 20usize) + STUDY + steps.min(&1_000_000) * 160,
             Study { steps, .. } => STUDY.saturating_add(steps.saturating_mul(160)),
             CompareStudies { steps, .. } => 2 * STUDY + steps.min(&1_000_000).saturating_mul(320),
             StudyPlan { revision, .. } | Inspect { revision } | Generate { revision, .. } => {

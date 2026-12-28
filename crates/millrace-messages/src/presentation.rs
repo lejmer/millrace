@@ -15,6 +15,8 @@ macro_rules! labels {
 }
 
 labels! {
+    ChooseObservations => UiChooseObservations,
+    AttachmentLimit => UiAttachmentLimit,
     RateComparison => UiRateComparison,
     ForwardStrip => UiForwardStrip,
     RateVolatility => UiRateVolatility,
