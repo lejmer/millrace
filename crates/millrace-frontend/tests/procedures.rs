@@ -1081,3 +1081,69 @@ fn instance_methods_bind_receiver_once_and_enforce_exit_checks() {
     assert_eq!(value(&source.replace(".add(3)", ".add(-1)")), Err(IssueKind::Contract));
     assert_eq!(value(&source.replace("n=self.n+by", "n=self.n")), Err(IssueKind::Contract));
 }
+
+#[test]
+fn lambdas_share_types_and_declarations_but_never_capture_values() {
+    let source = r#"
+        const offset:int=2;
+        func unchanged<T>(pos value:T)->T
+        {
+            let identity=lambda(pos x:T)->T { return x; };
+            return identity(value);
+        }
+
+        func call<T>(pos f:func(pos x:int)->T)->T = f(3);
+
+        func run(pos limit:int)->int
+        {
+            let local=2;
+            let bounded=lambda(pos x:int, pos bound:int)->int
+                requires(x<=bound)
+                ensures(result>x)
+            {
+                return x+offset;
+            };
+
+            let never_called=lambda()->int requires(false) { return 0; };
+            let n=call(lambda(pos x:int)->int {return x;});
+
+            return bounded(unchanged(n), limit);
+        }
+
+        const answer:int=if unchanged(true) then run(4) else 0;
+    "#;
+
+    assert_eq!(value(source), Ok("5".into()));
+    assert_eq!(value(&source.replace("run(4)", "run(1)")), Err(IssueKind::Contract));
+    assert_eq!(value(&source.replace("result>x", "result<x")), Err(IssueKind::Contract));
+
+    for name in ["limit", "local", "now"] {
+        let invalid = source.replace("x+offset", &format!("if true then x else {name}"));
+
+        assert!(value(&invalid).is_err(), "{name}");
+    }
+}
+
+#[test]
+fn lambda_has_an_independent_receiver_and_model_scope() {
+    let method = r#"
+        type X {
+            n:int;
+            func read()->int {
+                let read_value=lambda()->int { return self.n; };
+                return read_value();
+            }
+        }
+        const answer:int=X { n=3 }.read();
+    "#;
+
+    assert!(value(method).is_err());
+
+    let w = files(&[r#"module m;
+        model M {
+            obs spot:int;
+            out x:int=lambda()->int {return spot;}();
+        }"#]);
+
+    assert!(w.model("m", "M", &|| false).unwrap().unwrap().is_err());
+}

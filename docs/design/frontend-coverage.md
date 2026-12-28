@@ -61,6 +61,7 @@ analysis, hypotheses or experiments outside the kernel.
 | `program`, `declaration` | Extend. Binder collects module interfaces and exports before bodies. Symbols own named interfaces. | Module revision and declaration ID. Reject duplicate declarations and private type leakage. | M4.3 |
 | `path`, `import` | Extend. Bind module dependencies and qualified names. Study imports instead resolve scenarios. | Segment use and resolved target. Diagnose cycles, ambiguity, inaccessible and missing names. | M4.3, M4.8 |
 | `module-import`, `selection`, `alias` | Extend binder and public interfaces to handle re-exports, qualification, transparent aliases and selected members. | Preserve original IDs across paths. Reject conflicting exports, hidden names and alias cycles. | M4.3 |
+| `lambda` | Specialise the signature in the enclosing type environment. | Check contracts and returns in an independent scope. Reject captures. | M10.6a |
 | `method` | Resolve a method in its nominal owner scope. | Check receiver, static context, defaults and return invariants. | M10.6a |
 | `enumeration`, `match`, `case` | Nominal enum values and ordered guards. | Reject unreachable cases, incompatible identities and incomplete coverage. | M10.6a |
 | `type`, `nominal`, `invariants`, `opaque` | Direct for Boolean and exact scalar quantities. Extend symbols, constructors, invariant uses and provider validation. | Nominal declaration, field, constructor and use IDs. Reject layout cycles, failed invariants and forged handles. | M4.3–7, M6.1 |

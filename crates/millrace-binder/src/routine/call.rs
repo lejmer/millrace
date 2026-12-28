@@ -38,6 +38,16 @@ pub(super) fn order<'a>(list: Node<'a>, labels: &[(&str, bool)]) -> Checked<Vec<
 }
 
 impl<'a> Builder<'_, 'a> {
+    // A lambda has a stable occurrence in its module and shares only the
+    // enclosing type substitution. finish_world gives it a fresh value scope.
+    pub(super) fn lambda(&mut self, head: Node<'a>) -> Checked<usize> {
+        let symbol = Symbol::local(self.inst.symbol.module.clone(), format!("<lambda@{}>", head.range().start));
+        let env = self.inst.env.clone();
+        let actuals = env.values().cloned().collect();
+
+        self.world.intern_instance(head, symbol, actuals, env, head)
+    }
+
     pub(super) fn postfix(&mut self, n: Node<'a>, want: Option<&T>) -> Checked<Slot> {
         let mut parts = n.parts().peekable();
         let head = parts.next().unwrap();
@@ -55,6 +65,13 @@ impl<'a> Builder<'_, 'a> {
                 };
 
                 self.emit(head, t.clone(), Op::Literal(V::Absent))
+            }
+            K::Lambda => {
+                let i = self.lambda(head)?;
+                let id = self.world.first + i;
+                let signature = self.world.entries[i].signature.clone();
+
+                self.emit(head, signature, Op::Literal(V::Callable(id)))
             }
             K::Match => self.match_value(head, hint)?,
             K::BlockExpression => self.block_value(head, hint)?,

@@ -17,6 +17,17 @@ func apply(f: func(pos x: int) -> int, value: int) -> int
     return f(value);
 }
 
+func acceptable(pos value: int, pos limit: int) -> bool
+{
+    let test = lambda (pos x: int, pos maximum: int) -> bool
+        requires(maximum >= 0)
+    {
+        return x >= 0 && x <= maximum;
+    };
+
+    return test(value, limit);
+}
+
 export func capped_sum(pos values: [int]) -> int
     ensures(bounded(result))
 {

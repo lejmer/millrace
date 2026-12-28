@@ -196,7 +196,15 @@ impl<'a> Builder<'_, 'a> {
             return None;
         }
 
-        let key = n.parts().next()?.text();
+        let head = n.parts().next()?;
+
+        if head.kind() == K::Lambda && n.parts().nth(1).is_none() {
+            let i = self.lambda(head).ok()?;
+
+            return Some(self.world.entries[i].signature.clone());
+        }
+
+        let key = head.text();
 
         if let Some(field) = n.parts().nth(1) {
             if field.kind() != K::Member || n.parts().nth(2).is_some() {
