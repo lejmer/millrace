@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+libm = "0.2.16"
 serde.workspace = true
 millrace-rational = { workspace = true, features = ["decimal"] }
 num-traits = "0.2"
