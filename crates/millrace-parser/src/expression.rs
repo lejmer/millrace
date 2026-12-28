@@ -93,6 +93,8 @@ impl Parser<'_> {
     fn postfix(&mut self) {
         self.start(K::Postfix);
 
+        let mut named = self.token().is_identifier();
+
         match self.token() {
             TokenKind::LeftParen => {
                 self.start(K::Group);
@@ -124,6 +126,7 @@ impl Parser<'_> {
         loop {
             match self.token() {
                 TokenKind::Dot => {
+                    named = true;
                     self.start(K::Member);
                     self.bump();
                     self.id();
@@ -131,6 +134,7 @@ impl Parser<'_> {
                     self.end()
                 }
                 TokenKind::LeftBracket => {
+                    named = false;
                     self.start(K::Index);
                     self.bump();
                     self.expr();
@@ -144,19 +148,18 @@ impl Parser<'_> {
                     self.end()
                 }
                 TokenKind::Transpose => {
+                    named = false;
                     self.start(K::Transpose);
                     self.bump();
 
                     self.end()
                 }
-                TokenKind::Specialise => {
-                    self.start(K::Specialise);
-                    self.bump();
-                    self.type_args();
+                TokenKind::Less if named && self.specialise() => named = false,
+                TokenKind::LeftParen => {
+                    named = false;
 
-                    self.end()
+                    self.arguments()
                 }
-                TokenKind::LeftParen => self.arguments(),
                 _ => break,
             }
         }

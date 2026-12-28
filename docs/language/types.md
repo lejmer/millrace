@@ -111,9 +111,12 @@ are no user-defined constraints on operations, traits, higher-kinded
 parameters, implicit dictionaries or overload search. A `requires`
 condition on a value cannot add a type operation.
 
-Type applications use `Pair<real>`. At an expression use `f::<real, 3>(x)`
-or `Pair::<real>(left = x, right = y)` for explicit arguments. This keeps
-`<` and `>` unambiguous in comparisons. A specialisation suffix follows
+Type applications use `Pair<real>`. At an expression use `f<real, 3>(x)`
+or `Pair<real>(left = x, right = y)` for explicit arguments. A complete type argument list
+after a name takes precedence over comparison when followed by a call,
+index, member access, transpose, comma, semicolon, closing delimiter,
+`then`, `else`, equality, inequality or end of input. Otherwise parse
+`<` as comparison. The decision uses tokens alone. A specialisation suffix follows
 a named generic callable or constructor exactly once. It may also name a
 fully specialised function as a value. A bare unapplied generic function
 requires a direct call or a unique expected callable signature.

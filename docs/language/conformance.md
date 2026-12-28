@@ -144,7 +144,7 @@ module controls.forgery;
 using std.finance;
 
 unit SEK: Currency(2);
-const forged: Account<SEK> = Account::<SEK>(1);
+const forged: Account<SEK> = Account<SEK>(1);
 ```
 
 Reject the opaque constructor even with a valid numeric ledger ID.

@@ -182,7 +182,6 @@ lexicon! {
     [b'@', b'='] => AtAssign,
     [b'^', b'='] => PowerAssign,
     [b'\\', b'='] => SolveAssign,
-    [b':', b':'] => Specialise,
     [b'.'] => Dot,
     [b'?'] => Question,
     [b'\''] => Transpose,

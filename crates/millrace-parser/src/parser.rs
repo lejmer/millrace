@@ -251,6 +251,63 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// Parse in place so a successful specialisation needs no second scan.
+    /// Retain the cost of speculative scans and never undo cancellation.
+    pub fn specialise(&mut self) -> bool {
+        use TokenKind::*;
+
+        let second = self.get(1).kind;
+
+        if !(second.is_identifier() || second.is_integer() || matches!(second, LeftBracket | Func | Question)) {
+            return false;
+        }
+
+        // The usual comparison (x < limit) needs no speculative nodes.
+        if (second.is_identifier() || second.is_integer())
+            && !matches!(self.get(2).kind, Less | Greater | Comma | Dot | LeftBracket)
+        {
+            return false;
+        }
+
+        let checkpoint = self.builder.checkpoint();
+
+        let (cursor, look, tokens, errors) = (self.cursor, self.look, self.stats.tokens, self.errors.len());
+
+        self.start(Kind::Specialise);
+        self.type_args();
+        self.end();
+
+        if self.errors.len() == errors
+            && matches!(
+                self.token(),
+                LeftParen
+                    | LeftBracket
+                    | Dot
+                    | Transpose
+                    | Comma
+                    | Semicolon
+                    | RightParen
+                    | RightBracket
+                    | RightBrace
+                    | Then
+                    | Else
+                    | Equal
+                    | NotEqual
+                    | Eof
+            )
+        {
+            return true;
+        }
+
+        self.builder.rewind(checkpoint);
+        self.errors.truncate(errors);
+        self.cursor = cursor;
+        self.look = look;
+        self.stats.tokens = tokens;
+
+        false
+    }
+
     fn trivia(&mut self) {
         let next = self.get(0);
         let end = next.start;

@@ -33,7 +33,7 @@ const price: EnergyPrice<EUR> = 25;
 const revenue: Money<EUR> = production * price;
 const bounds: Range = Range(lower = 0, upper = 1);
 
-const payment: CashFlow<EUR> = CashFlow::<EUR>(
+const payment: CashFlow<EUR> = CashFlow<EUR>(
     amount = revenue,
     likelihood = Probability(0.75),
 );

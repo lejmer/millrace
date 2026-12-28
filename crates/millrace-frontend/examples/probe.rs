@@ -349,7 +349,7 @@ fn semantic_layouts() {
         src.push_str("func identity<T>(pos v:T)->T=v;");
 
         for i in 0..n {
-            write!(src, "const x{i}:int=identity::<int>({i});").unwrap();
+            write!(src, "const x{i}:int=identity<int>({i});").unwrap();
         }
 
         let w = millrace_frontend::Workspace::standard()

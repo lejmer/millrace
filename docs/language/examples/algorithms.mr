@@ -34,15 +34,22 @@ export func capped_sum(pos values: [int]) -> int
     return total;
 }
 
+model Calculation
+{
+    out sum: int = capped_sum([1, 2, 3]);
+}
+
 model Example
 {
+    model calculation: Calculation;
+
     param limit: int = LIMIT;
 
     @origin("Reference range")
     @revision(1)
     premise Positive = limit > 0;
 
-    def answer = capped_sum([1, 2, 3]);
+    def answer = calculation.sum;
 
     out answer: int
         static requires(Positive)
