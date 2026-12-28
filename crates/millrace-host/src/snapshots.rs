@@ -11,6 +11,7 @@ use std::path::Path;
 pub enum Format {
     #[default]
     Parquet,
+    ParquetWindow(millrace_import_parquet::Window),
     Csv(Csv),
 }
 
@@ -48,6 +49,7 @@ impl Format {
             file,
             match self {
                 Self::Parquet => &Parquet,
+                Self::ParquetWindow(window) => window,
                 Self::Csv(csv) => csv,
             },
             mapping,

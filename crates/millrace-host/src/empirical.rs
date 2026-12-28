@@ -64,8 +64,17 @@ fn field(column: &millrace_model_ir::data::Column) -> Result<Field, Issue> {
 }
 
 pub fn load(root: &Path, source: &Source, stop: &dyn Cancellation) -> Result<Snapshot, Issue> {
+    scan(root, source, None, stop)
+}
+
+type Interval = std::ops::Range<u64>;
+
+fn scan(root: &Path, source: &Source, events: Option<Interval>, stop: &dyn Cancellation) -> Result<Snapshot, Issue> {
     let format = match source.provider {
-        Provider::Parquet => Format::Parquet,
+        Provider::Parquet => match events {
+            Some(window) => Format::ParquetWindow(millrace_import_parquet::Window::new(window)),
+            None => Format::Parquet,
+        },
         Provider::Csv => Format::Csv(Default::default()),
     };
 
@@ -96,7 +105,29 @@ pub fn load(root: &Path, source: &Source, stop: &dyn Cancellation) -> Result<Sna
 }
 
 pub fn prepare<'a>(root: &Path, study: &'a Study, stop: &dyn Cancellation) -> Result<Cow<'a, Study>, Issue> {
-    if !study.producers.values().any(|(p, _)| matches!(p, Producer::Observation { .. })) {
+    // Pin each source once. One unrestricted query disables pruning for
+    // all sibling reads. Each view still enforces its own actual bounds.
+    let mut windows = BTreeMap::<SourceSpan, Option<Interval>>::new();
+
+    for (producer, _) in study.producers.values() {
+        let Producer::Observation { query, .. } = producer else {
+            continue;
+        };
+
+        let range = query.partition.as_ref().map(|p| p.start..p.end);
+
+        windows
+            .entry(query.source.site)
+            .and_modify(|prior| {
+                *prior = match (prior.as_ref(), range.as_ref()) {
+                    (Some(a), Some(b)) => Some(a.start.min(b.start)..a.end.max(b.end)),
+                    _ => None,
+                };
+            })
+            .or_insert(range);
+    }
+
+    if windows.is_empty() {
         return Ok(Cow::Borrowed(study));
     }
 
@@ -112,7 +143,9 @@ pub fn prepare<'a>(root: &Path, study: &'a Study, stop: &dyn Cancellation) -> Re
 
         let snapshot = match snapshots.entry(source.site) {
             std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
-            std::collections::btree_map::Entry::Vacant(e) => e.insert(load(root, source, stop)?),
+            std::collections::btree_map::Entry::Vacant(e) => {
+                e.insert(scan(root, source, windows.remove(&source.site).flatten(), stop)?)
+            }
         };
 
         *evidence = Some(millrace::observations::evaluate(query, snapshot, *site)?.into());
@@ -158,9 +191,16 @@ impl<'a> Training<'a> {
             .finalize()
             .into();
 
+        // A later forecast may score other declared partitions of this
+        // sample. Capture their enclosing window in the same transaction.
+        let range = study.samples[sample]
+            .values()
+            .filter(|p| p.source.site == partition.source.site)
+            .fold(partition.start..partition.end, |r, p| r.start.min(p.start)..r.end.max(p.end));
+
         Ok(Self {
             partition,
-            snapshot: load(root, &partition.source, stop)?,
+            snapshot: scan(root, &partition.source, Some(range), stop)?,
             sample: millrace::estimation::Sample {
                 entity: 0,
                 window: partition.start..partition.end,

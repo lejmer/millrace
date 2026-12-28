@@ -387,3 +387,23 @@ row, cell and batch limits. Providers own their internal buffers and
 must honor cancellation while blocked. The repository exercises a test
 database cursor and a disconnecting feed in memory. Production adapters
 are external to these interfaces.
+
+### Parquet window planning
+
+For a partitioned study the host reads the enclosing economic interval
+of all requests for that source once. One unrestricted observation
+disables this optimization. Training includes the other declared
+partitions on that source in the same sample so that scoring can reuse
+the pinned snapshot. Access checks still restrict each actual view.
+
+`millrace_import_parquet::Window` skips a row group only when exact,
+nondeprecated statistics on the nonnegative integer event column prove
+it lies outside the half-open interval. Optional columns require evidence
+of no nulls. Missing statistics fall back to decoding the event column.
+Each candidate group uses one bit per row to apply the actual interval
+before storing payloads. Competing revisions share event time and
+survive together, even across row groups. Never push a payload test
+ahead of vintage selection. Row and cell budgets must fit each candidate
+group as well as the cumulative retained rows. The compressed input
+still uses the capture byte budget. `without_pruning()` exercises the
+same residual selection independent of statistics.
