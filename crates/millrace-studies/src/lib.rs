@@ -5,6 +5,7 @@ pub mod calibration;
 pub mod estimation;
 pub mod forecast;
 mod grid;
+pub mod hybrid;
 pub mod observations;
 mod selection;
 pub mod study;

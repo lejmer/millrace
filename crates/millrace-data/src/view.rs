@@ -214,6 +214,39 @@ impl<'a> View<'a> {
         Ok(None)
     }
 
+    /// Replay each permitted publication, including intermediate revisions,
+    /// in key order. The scheduler subsequently orders them by delivery.
+    /// Bound work even for a long sequence of withheld versions.
+    pub fn publications<E: From<Error>>(
+        self,
+        entity: u64,
+        events: std::ops::Range<u64>,
+        work: &mut usize,
+        stop: &dyn millrace_base::Cancellation,
+        mut emit: impl FnMut(Observation<'a>) -> Result<(), E>,
+    ) -> Result<(), E> {
+        if events.start > events.end {
+            return Err(Error::InvalidWindow.into());
+        }
+
+        let first = self.lower(entity, events.start);
+        let last = self.lower(entity, events.end);
+
+        *work = work.checked_sub(last - first).ok_or(Error::Limit)?;
+
+        for i in first..last {
+            if (i - first).is_multiple_of(4096) && stop.cancelled() {
+                return Err(Error::Cancelled.into());
+            }
+
+            if let Some(obs) = self.visible(i) {
+                emit(obs)?;
+            }
+        }
+
+        Ok(())
+    }
+
     /// Half-open economic interval. Resolve revisions *before* any user
     /// filter. The caller cannot inspect physical offsets or hidden counts.
     pub fn window(self, entity: u64, start: u64, end: u64) -> Result<impl Iterator<Item = Observation<'a>>, Error> {

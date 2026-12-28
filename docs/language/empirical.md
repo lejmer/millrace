@@ -439,3 +439,40 @@ remainder in [0, 1). For example −0.25 has whole seconds −1 and fraction
 3/4. The split exists at conversion boundaries. The projected column
 retains integer ticks. Conversion rejects a negative relative tick,
 a nonintegral tick, an unrepresentable duration or a tick above 2^62.
+
+### Publication streams in dynamic runs
+
+Rust studies pass `millrace::hybrid::Feed` bindings to
+`millrace::hybrid::compile`. Each names one observer's route, entity,
+snapshot, authority revision, delivery policy, source frequency, half-open
+event and delivery intervals, and a typed projection in route field order.
+Compile against the current permissions again before restoring a run.
+The manifest pins the full snapshot, policy, selected intervals and mapping
+even if a particular correction has no effect on a model output.
+
+The feed emits every authorized version, including intermediate corrections.
+Its key identifies a single occurrence through those revisions. Delivery is
+the later of publication and authorized receipt, including batch order.
+A correction can affect subsequent decisions only. The event describes a
+fact already effective at delivery. Represent a future announcement as a
+distinct fact occurring when announced. For latest eligible values instead
+use the view selection operations.
+
+The current adapter takes unordered routes with dimensionless integer,
+Boolean or exact rational fields. Converting a decimal input to a floating
+process rate requires an explicit `approximate` field. Source and scenario
+frequencies must agree. Each required feed must deliver at least once.
+Reject nulls, conflicting static inputs, gaps or overlaps between adjacent
+bindings on a route and exhausted candidate-cell budgets. The dynamic
+checker still enforces the route, ordering, occurrence and write rules.
+A bounded scan prepares one shared schedule. Rejected trials cannot consume
+it. Time integration stops at the next delivery before the handler changes
+a process value or rate.
+
+The executable example in
+[publications.rs](../../crates/millrace/tests/processes/publications.rs)
+uses 256 ticks per second. A rate of 2 changes to 4 at tick 3, batch 1
+even though the source published the correction at tick 2. A delivery at
+the exclusive end (tick 6) is excluded. At tick 8 the integral is
+`(2 * 3 + 4 * 5) / 256`. The same publications split a joint run with
+diffusion, compound Poisson, Lévy and history-dependent dynamics.

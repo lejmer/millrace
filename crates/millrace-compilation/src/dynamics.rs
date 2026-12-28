@@ -10,7 +10,15 @@ pub fn compile_scenario(scenario: ScenarioIr) -> Result<DynamicPlan, Failure> {
     compile_families(scenario, FamiliesIr::default())
 }
 
-pub fn compile_families(mut scenario: ScenarioIr, mut families: FamiliesIr) -> Result<DynamicPlan, Failure> {
+pub fn compile_families(scenario: ScenarioIr, families: FamiliesIr) -> Result<DynamicPlan, Failure> {
+    compile_pinned(scenario, families, &[])
+}
+
+pub fn compile_pinned(
+    mut scenario: ScenarioIr,
+    mut families: FamiliesIr,
+    pins: &[millrace_model_ir::data::StreamPin],
+) -> Result<DynamicPlan, Failure> {
     for p in &mut scenario.processes {
         p.jumps.sort_unstable_by_key(|bin| bin.key);
     }
@@ -36,6 +44,11 @@ pub fn compile_families(mut scenario: ScenarioIr, mut families: FamiliesIr) -> R
     let responses = scenario.network.as_mut().map(|n| std::mem::take(&mut n.responses));
 
     bincode::serialize_into(&mut economic, &scenario).map_err(|_| Fault::Revision)?;
+
+    if !pins.is_empty() {
+        economic.update(b"millrace.publications");
+        bincode::serialize_into(&mut economic, pins).map_err(|_| Fault::Revision)?;
+    }
 
     let specialize = families.sampled || !families.domains.is_empty();
 
