@@ -71,3 +71,61 @@ fn respect_publication_and_cutoff_even_when_adverse_rows_are_on_disk() {
     assert!(!checked.status.success(), "{checked:?}");
     assert!(String::from_utf8_lossy(&checked.stderr).contains("available_at"), "{checked:?}");
 }
+
+#[test]
+fn action_adjustments_are_checked_before_estimation() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/north");
+
+    for file in ["contracts.mr", "actions.mr"] {
+        fs::copy(source.join(file), root.join(file)).unwrap();
+    }
+
+    fs::create_dir(root.join("data")).unwrap();
+
+    let data = include_str!("../../../examples/north/data/marks.csv");
+    let marks = root.join("data/marks.csv");
+
+    fs::write(&marks, data).unwrap();
+
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_millrace"))
+            .current_dir(root)
+            .args(["study", "actions.mr", "Adjusted", "--format", "json"])
+            .args(args)
+            .output()
+            .unwrap()
+    };
+
+    let output = run(&[]);
+    let value: Value = serde_json::from_slice(&output.stdout).unwrap();
+
+    assert_eq!(
+        value["items"][0]["baseline"]["outputs"]["intrinsic"]["ratio"],
+        serde_json::json!([900, 1])
+    );
+
+    for (tick, end) in [("1036799", 210_f64), ("1036801", 203.)] {
+        let fit = run(&["--estimate", "account.history.wealth", "--as-of", tick]);
+
+        assert!(fit.status.success(), "{fit:?}");
+
+        let result: Value = serde_json::from_slice(&fit.stdout).unwrap();
+        let change = result["log_drift_per_second"].as_f64().unwrap() * 950400.;
+
+        assert!((change - (end / 200.).ln()).abs() < 1e-14);
+    }
+
+    for bad in [
+        data.replace("198.54,100.00", "198.54,200.00"),
+        data.replace("205.00", "204.00"),
+    ] {
+        fs::write(&marks, bad).unwrap();
+
+        let failed = run(&["--estimate", "account.history.wealth", "-o", "result"]);
+
+        assert!(!failed.status.success());
+        assert!(!root.join("result").exists());
+    }
+}

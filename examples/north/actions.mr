@@ -1,0 +1,60 @@
+module actions;
+
+using contracts;
+using std.finance;
+using std.time;
+
+// One original share, no reinvestment. Cash includes any dividend
+// receivable at face value from its ex-date until payment.
+type PositionMark
+    requires(shares > 0, cash >= 0)
+    requires(wealth == shares * raw + cash)
+    requires(shares * strike == 200)
+{
+    shares: int;
+    raw: Price<SEK, North>;
+    cash: rational[SEK / North];
+    wealth: Price<SEK, North>;
+    strike: Price<SEK, North>;
+}
+
+dataset Marks: PositionMark
+{
+    key sequence: int;
+    time timestamp: Instant;
+    available published: Instant;
+    revision version: int;
+}
+
+// One original option now delivers two shares at half the strike.
+model Deliverable
+{
+    obs spot: Price<SEK, North>;
+    obs strike: Price<SEK, North>;
+    obs shares: int;
+
+    out intrinsic: rational[SEK / North] =
+        if spot > strike then (spot - strike) * shares else 0;
+}
+
+const first: Instant = origin;
+const decision: Instant = first + 12 days;
+
+expt Adjusted
+    ensures(available_at(option.intrinsic, decision))
+{
+    model option: Deliverable;
+
+    data marks: Marks = Csv("data/marks.csv");
+
+    sample account
+    {
+        history: training = marks.window(start = first, end = decision);
+    }
+
+    bind option.spot = account.history.known_at(decision).asof(decision).required().raw;
+    bind option.strike = account.history.known_at(decision).asof(decision).required().strike;
+    bind option.shares = account.history.known_at(decision).asof(decision).required().shares;
+
+    record option.intrinsic;
+}

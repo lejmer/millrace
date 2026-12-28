@@ -45,13 +45,13 @@ def increments(project: Path, cutoff: int) -> Iterator[tuple[int, float]]:
         previous = value
 
 
-def run(options: Options, module: str, *args: str) -> dict[str, Json]:
+def run(options: Options, module: str, study: str, *args: str) -> dict[str, Json]:
     raw = subprocess.check_output(
         [
             options.millrace,
             "study",
             str(options.project / f"{module}.mr"),
-            "Valuation",
+            study,
             "--format",
             "json",
             *args,
@@ -62,9 +62,10 @@ def run(options: Options, module: str, *args: str) -> dict[str, Json]:
     return result
 
 
-def compare(options: Options, *args: str) -> dict[str, Json]:
-    plain = run(options, "north", *args)
-    binary = run(options, "columnar", *args)
+def compare(options: Options, *args: str, adjusted: bool = False) -> dict[str, Json]:
+    study = "Adjusted" if adjusted else "Valuation"
+    plain = run(options, "actions" if adjusted else "north", study, *args)
+    binary = run(options, "positions" if adjusted else "columnar", study, *args)
 
     if plain.pop("snapshot_sha256") == binary.pop("snapshot_sha256"):
         raise ValueError("CSV and Parquet should have distinct physical fingerprints")
@@ -118,6 +119,22 @@ def main() -> None:
 
     verify(options, DECISION - 1)
     verify(options, DECISION + 1)
+
+    for cutoff, closing in ((DECISION - 1, 210), (DECISION + 1, 203)):
+        result = compare(
+            options,
+            "--estimate",
+            "account.history.wealth",
+            "--as-of",
+            str(cutoff),
+            adjusted=True,
+        )
+        drift = result["log_drift_per_second"]
+        expected = math.log(closing / 200) / (11 * 86_400)
+
+        if not isinstance(drift, float) or not math.isclose(drift, expected, rel_tol=1e-9):
+            raise ValueError(f"incorrect action adjustment at {cutoff}")
+
     compare(options, "--estimate", "forecast.history.price", "--score", "future")
     compare(options, "--calibrate", "surface.chain", "--paths", "128")
     compare(
