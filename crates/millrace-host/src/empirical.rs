@@ -1,5 +1,6 @@
 //! Materialise required observation producers in a private study copy.
 //! Preparation either succeeds in full or exposes no partial input set.
+mod forecast;
 pub mod pricing;
 
 use crate::snapshots::Format;
@@ -169,6 +170,30 @@ impl<'a> Training<'a> {
                 tick_seconds: 1.into(),
             },
         })
+    }
+
+    fn check_libraries(
+        &self,
+        workspace: &millrace_frontend::Workspace,
+        libraries: &[&str],
+        stop: &dyn Cancellation,
+    ) -> Result<(), Issue> {
+        let issue = |kind| Issue::new(self.partition.site, kind);
+        let invalid = || issue(E::TypeMismatch);
+
+        // A local replacement under the same module name may rearrange
+        // fields of identical type. Only decode the shipped record layout.
+        let index = workspace.index(stop).map_err(|_| issue(E::ResourceLimit))?;
+
+        for library in libraries {
+            let tree = index.tree(library).ok_or_else(invalid)?;
+
+            if !workspace.is_embedded(tree.source().revision().file) {
+                return Err(invalid());
+            }
+        }
+
+        Ok(())
     }
 
     pub fn surface(

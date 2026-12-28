@@ -1,0 +1,47 @@
+module std.forecast;
+
+using std.time;
+
+export type Horizon
+    requires(anchor <= decision, decision < outcome)
+{
+    anchor: Instant;
+    decision: Instant;
+    outcome: Instant;
+}
+
+export func horizon(
+    anchor: Instant,
+    decision: Instant,
+    outcome: Instant,
+) -> Horizon
+    = Horizon { anchor = anchor, decision = decision, outcome = outcome };
+
+func ordered(pos horizons: [Horizon], pos cutoff: Instant) -> bool
+{
+    if length(horizons) == 0
+    {
+        return false;
+    }
+
+    let mut previous = horizons[0].anchor;
+
+    for item in horizons
+    {
+        if item.anchor < previous || item.decision > cutoff
+        {
+            return false;
+        }
+
+        previous = item.outcome;
+    }
+
+    return true;
+}
+
+export type ForecastSchedule
+    requires(ordered(horizons, scored_at))
+{
+    horizons: [Horizon];
+    scored_at: Instant;
+}

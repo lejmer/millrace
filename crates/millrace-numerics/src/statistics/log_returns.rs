@@ -24,7 +24,8 @@ pub struct Innovation {
     pub standardized: f64,
 }
 
-fn log_ratio(a: i64, b: i64) -> Result<f64, Failure> {
+/// Log of the price ratio b/a, given positive coefficients at the same scale.
+pub fn log_ratio(a: i64, b: i64) -> Result<f64, Failure> {
     if a <= 0 || b <= 0 {
         return Err(Failure::InvalidSettings);
     }

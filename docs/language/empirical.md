@@ -332,3 +332,28 @@ values alongside paired estimates and standard errors. An unsuccessful
 fit produces no simulated price. The fixture in
 [North](../../examples/north/north.mr) uses a scheduled regime change
 after 73 days, with two contracts reserved for validation.
+
+### Frozen walk-forward forecasts
+
+Use `--estimate SAMPLE.HISTORY.COLUMN --score OUTCOMES` with a
+`std.forecast.ForecastSchedule` named `schedule` or supplied via
+`--schedule NAME`. Both partitions must use the same source. The
+training window must end by the start of validation or holdout.
+Each horizon specifies its exact economic anchor, the decision instant
+and a later outcome. Consecutive return intervals may touch.
+An outcome already visible at the decision fails the study even if
+a correction later supersedes it. The estimation vintage must be
+available by every decision. The checked schedule can also specify a
+scoring instant before the final label is published.
+
+Freeze one fit. For elapsed seconds t from anchor to outcome, predict
+the mean log increment as drift times t. Report process standard deviation
+as volatility times the square root of t and the estimated drift standard
+error times t separately. A later prediction may use a previously
+published outcome as its anchor. Outcomes cannot change fitted parameters.
+Read the selected outcome vintage at the scoring instant and retain the
+anchor vintage known at prediction. Compare squared log errors with the
+zero-increment forecast on the same pairs. Missing anchors and outstanding
+labels are reported separately and never counted as zero errors.
+Zero scored cases have no mean squared error. The report makes no
+independence claim. See [North](../../examples/north/README.md).

@@ -79,3 +79,22 @@ in the manifest is local curvature under the weighting convention.
 An observed spread is not an estimate of measurement variance.
 Two synthetic validation instruments cannot establish a predictive
 advantage in a real market.
+
+## Score a frozen forecast
+
+```sh
+millrace study examples/north/north.mr Valuation --estimate forecast.history.price --score future -o forecast
+```
+
+The `schedule` constant fixes three prediction times and their anchor
+and outcome dates before looking up any outcomes. The first prediction
+uses 104.50, the uncorrected close known at the decision. Scoring uses
+the log ratio of 102.25 to that original anchor. Each of the next two
+predictions explicitly uses a newly published close as its anchor.
+The historical coefficients stay frozen throughout the holdout.
+
+In this fixture the estimated drift loses to predicting no change on
+two of three horizons. Its mean squared log-return error is about
+0.000531 versus 0.000274. Inspect `forecasts.parquet` and
+`scores.parquet` by ordinal. These are descriptive errors. A better
+fit to option prices does not establish a better forecast of returns.

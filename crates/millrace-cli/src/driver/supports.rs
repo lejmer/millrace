@@ -2,6 +2,7 @@
 //! publication. Renderers only receive immutable observations.
 mod calibration;
 mod estimate;
+mod forecast;
 
 use super::{Command, Problem, Result, Workspace, backend, entry, load, paths, publish};
 use crate::{
@@ -127,6 +128,8 @@ fn run(
         steps,
         branches,
         estimate,
+        score,
+        schedule,
         calibrate,
         terms,
         paths: samples,
@@ -194,6 +197,14 @@ fn run(
             };
 
             request.calibrate(w, out, progress, &report, config)?;
+        } else if let Some(outcomes) = score {
+            let config = forecast::Options {
+                module: &module,
+                partition: &outcomes,
+                schedule: schedule.as_deref().unwrap_or("schedule"),
+            };
+
+            request.forecast(w, out, progress, &report, config)?;
         } else {
             request.estimate(w, out, progress, &report)?;
         }
