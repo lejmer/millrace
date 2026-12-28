@@ -22,3 +22,5 @@ pub mod series;
 pub mod comparison;
 
 pub mod pricing;
+
+pub mod estimators;
