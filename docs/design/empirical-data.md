@@ -183,8 +183,10 @@ can respond. Flag unsupported causal conclusions about frozen responses.
 ## Research samples
 
 **M10.6f.** A sample is a reproducible selection over a pinned dataset.
-The author declares the split and roles. Enforce those boundaries
-regardless of how the user implements a statistical procedure.
+The author declares named partitions with explicit, repeatable roles.
+Enforce [information contracts](empirical-queries.md#information-contracts)
+regardless of how the user implements a statistical procedure. Check
+observation overlap, information flow and outcome horizons separately.
 Record membership or a verifiable reconstruction, exclusions by reason,
 observation and label horizons, as-of cutoffs, population, weights and
 split rules. Give estimation history, calibration instruments, validation

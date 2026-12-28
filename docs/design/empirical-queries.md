@@ -209,12 +209,13 @@ remains undecided.
 | Retrospective | Reconstruction under an explicitly chosen knowledge cutoff |
 | Evaluation | Outcomes or withheld targets used to assess a fixed prediction or decision, including quotes already public at valuation |
 
-**Proposed default.** Apply the observer's current knowledge boundary
-when a binding supplies a live decision. Keep reusable models and pure
-functions independent of the experiment's purpose. A study may explicitly
-request a later vintage for a separate retrospective calculation. Report
-it separately and prohibit its use in an earlier causal decision. The
-default and the syntax for declaring these uses still need agreement.
+**Causal default at decisions.** Simulated actors and mechanisms making
+economic decisions use the observer's knowledge at the decision boundary.
+Reusable models take their context from their bindings. Pure functions
+propagate dependencies from their inputs. The same model can reconstruct
+history with a later vintage selected by `known_at`. Report that result
+separately and prohibit it from influencing an earlier causal decision.
+Evaluation requires explicit access to the relevant outcomes.
 
 ### Explicit research samples
 
@@ -223,55 +224,95 @@ The existing draw declaration samples a distribution. A research
 declaration assigns observations to explicitly chosen roles within a
 procedure, fold and claim. Keep the underlying dataset neutral.
 
-**Proposed spelling.** Group related selections in one named declaration.
-The labels below denote roles. The researcher chooses the selections and
-boundaries. For this example the windows include the lower bound and
-exclude the upper bound.
+Group related selections in one named declaration. Each member has the
+form `name: role = selection;`. Names are unique within the declaration.
+Roles can repeat. The researcher chooses the selections and boundaries.
+For this example the windows include the lower bound and exclude the upper
+bound.
 
 ```millrace
 sample forecast
 {
-    training = prices.window(start = first, end = split);
-    validation = prices.window(start = split, end = freeze);
-    holdout = prices.window(start = freeze, end = last);
+    history: training = prices.window(start = first, end = pivot);
+    recent: training = prices.window(start = pivot, end = split);
+    tuning: validation = prices.window(start = split, end = freeze);
+    unseen: holdout = prices.window(start = freeze, end = last);
 }
 ```
 
-Refer to the selections as `forecast.training`, `forecast.validation`
-and `forecast.holdout`. Existing stochastic declarations have a colon
-after the name. The brace distinguishes this proposal without renaming
-the stochastic form. The selection can also use instruments, entities
-or other criteria. No chronological split is imposed.
+Refer to `forecast.history` and `forecast.recent` separately. The shared
+`training` role neither merges them nor establishes disjointness. A role
+is not a member name. Selections can use instruments, entities or other
+criteria. The stochastic declaration still uses `sample name: Type = ...`
+with a coupling rule.
 
-- Check disjointness of protected examples within the declared split.
-  Follow logical identity through revisions, aliases, projections and
-  joins. Two files or two vintages of the same target do not by themselves
-  establish separation. Check label horizons and publication delays as
-  well as selection dates. A January 31 forecast of the next five days
-  cannot train a predictor frozen on February 1 using that outcome.
+| Check | What can go wrong | Required evidence |
+| --- | --- | --- |
+| Observation overlap | Two partitions contain the same protected target under different aliases or revisions. | Compare logical identities through pinned sources, projections, revisions and joins. |
+| Information overlap | Training uses a normaliser fitted on the full dataset, including protected outcomes. | Trace the inputs to preprocessing, selection and prediction, including control flow and membership. |
+| Outcome overlap | A January 31 training example requires five days of returns for a predictor frozen on February 1. | Check label horizons, delivery times and any declared exclusion interval. |
+
+Apply each check to the protected observations and uses within its scope.
+Disjoint row identifiers alone cannot satisfy all three checks.
+
 - Permit shared eligible inputs such as a spot price common to several
   options when withholding particular option quotes. Keep those targets
   out of fitting and selection even when already public. A validation
   outcome can guide selection within the procedure. A protected final
   outcome cannot. A later walk-forward fold may train on earlier
   validation results once available, respecting the final holdout.
-- Require an explicit boundary for the result being evaluated. Check
-  the dependencies of that result, including preprocessing, prior
-  selection, membership, exclusions, branch conditions, negative lookups
-  and cached computations. A mean computed from the full dataset and
-  used to normalise training inputs can leak held-out observations even
-  if the final call receives only training rows.
+- Require an explicit boundary for the result being evaluated. Include
+  exclusions, negative lookups and cached computations in the checks.
 - Reject every statically detectable violation as a compiler error.
   Show the declared restriction and dependency path to the offending
   use. Check actual row overlap and availability during preparation
   when the source supplies the evidence. For dynamic facts enforce the
   rule before the dependent decision or evaluation. Never silently
-  downgrade an invalid independent test to an exploratory finding.
+  downgrade an invalid independent test to an exploratory finding. If
+  neither proof nor a later enforceable check is possible, reject the use.
 
 An authorised exploratory calculation can inspect a later outcome.
 Reusing it to choose a predictor for an independent test on that same
 outcome violates the declared boundary. Disjoint samples alone do not
 prove statistical independence. See the [research controls](empirical-data.md#research-samples).
+
+### Information contracts
+
+Extend the contract system to express restrictions on information flow.
+Keep experiment-specific obligations at the use site so that ordinary
+functions remain reusable. Mandatory decision and sample restrictions
+apply even when an author writes no additional clause.
+
+**Proposal for discussion.** Give a `def` a result contract. Under
+[F4](../language/functions.md#f4-contract-subjects-and-placement) a
+precondition cannot depend on the result it licenses. A postcondition
+can name that result explicitly. The current grammar does not yet admit
+contracts on `def`.
+
+```millrace
+def parameters
+    ensures(!depends_on(result, forecast.unseen))
+    = fit_model(forecast.history, forecast.recent);
+```
+
+Here `fit_model` is an ordinary function. The proposed `depends_on`
+tests transitive information flow from protected observations into the
+result. A reference to the protected selection in this check identifies
+the restriction without reading its payload or granting access to it.
+Compiling this obligation must never require evaluating a forbidden input.
+An absence of evidence cannot establish the negated condition.
+
+For a negative control, select between two fixed parameter sets using
+the sign of the mean return in `forecast.unseen`. Reject the definition
+even though neither parameter set contains a copied holdout value.
+Show the path from the protected return through the mean and branch to
+the selected result. Also test a permitted validation-based choice and
+a later evaluation of the frozen result against `forecast.unseen`.
+
+Use the [existing discharge rules](../language/functions.md#f5-discharge-and-enforcement).
+A postcondition describes the required guarantee. Enforce it as early as
+the evidence allows, before the protected result can affect a consumer.
+Keep semantic dependency identities separate from runtime scalar layout.
 
 ## Query capabilities
 
@@ -638,11 +679,10 @@ the resulting keys, times and order.
 
 ## Open design questions
 
-1. **Information contexts.** Settle the default at decision bindings,
-   the spelling of explicit sample roles and how an author identifies a
-   protected prediction or selection independently of an estimator.
-   Define split scope, repeated folds, embargoes, shared inputs, same-tick
-   rules and window endpoints.
+1. **Information contracts.** Settle the spelling, subjects and proof
+   rules for dependency checks. Define how a claim identifies the frozen
+   result, protected targets and permitted shared inputs. Specify repeated
+   folds, embargoes, same-tick rules and window endpoints.
 2. **Combined observations.** Specify how joins, groups and many-to-one
    aggregates derive keys, time roles, revisions and ordering. Test the
    resulting views against the same access rules as their sources.
