@@ -93,3 +93,51 @@ fn coupling_is_explicit_and_independent_groups_must_differ() {
     assert_eq!(result.baseline.mean, identical.baseline.mean);
     assert!(result.difference.standard_error > 0.);
 }
+
+#[test]
+fn rate_shocks_are_independent_and_checkpoints_bind_every_input() {
+    let mut spec = experiment();
+
+    spec.samples = 32768;
+    spec.baseline = spec.alternative;
+
+    let mut direct = spec.prepare_with_rates(0.06).unwrap();
+    let fixed = spec.prepare().unwrap();
+    let evidence = [18; 32];
+
+    assert_eq!(direct.pair(217).unwrap().baseline, fixed.pair(217).unwrap().baseline);
+
+    direct.advance(217, &|| false).unwrap();
+
+    let bytes = direct.checkpoint(&evidence).unwrap();
+    let mut restart = spec.prepare_with_rates(0.06).unwrap();
+    let mut corrupt = bytes.clone();
+
+    corrupt[12] ^= 1;
+
+    assert!({
+        let mut wrong = fixed;
+        wrong.restore(&evidence, &bytes).is_err()
+    });
+
+    assert!(restart.restore(&evidence, &corrupt).is_err());
+    assert!(restart.restore(&evidence, &bytes[..12]).is_err());
+    assert!(restart.restore(&[19; 32], &bytes).is_err());
+    assert_eq!(restart.completed(), 0);
+
+    restart.restore(&evidence, &bytes).unwrap();
+    assert_eq!(restart.completed(), 217);
+
+    direct.advance(spec.samples, &|| false).unwrap();
+    restart.advance(spec.samples, &|| false).unwrap();
+    assert_eq!(direct.checkpoint(&evidence).unwrap(), restart.checkpoint(&evidence).unwrap());
+
+    let result = direct.finish().unwrap();
+    let expected = result.analytic[1] - result.analytic[0];
+
+    assert!(expected > 0.);
+    assert!((result.difference.mean - expected).abs() < 5. * result.difference.standard_error);
+
+    spec.root.seed += 1;
+    assert!(spec.prepare_with_rates(0.06).unwrap().restore(&evidence, &bytes).is_err());
+}

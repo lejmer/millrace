@@ -1,12 +1,14 @@
 //! Paired terminal European controls. One independent unit is a
 //! two-world draw. Reductions and checkpoints have constant size.
+mod checkpoint;
+
 use crate::dynamics::{Estimate, Moments};
 use millrace_diagnostics::dynamics::{Failure, Fault};
-use millrace_numerics::statistics::pricing::{Contract, Distribution, Law, Market};
+use millrace_numerics::statistics::pricing::{Contract, DiscountRisk, Distribution, Law, Market};
 use millrace_stochastic::{Address, Stream};
 use millrace_symbols::dynamics::Realisation;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize)]
 pub enum Coupling {
     /// Same event threshold and terminal innovation in each law.
     Common,
@@ -15,7 +17,7 @@ pub enum Coupling {
     },
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize)]
 pub struct Experiment {
     pub market: Market,
     pub contract: Contract,
@@ -41,6 +43,7 @@ pub struct Report {
     pub alternative: Estimate,
     pub difference: Estimate,
     pub analytic: [f64; 2],
+    pub rate_volatility: f64,
 }
 
 #[derive(Clone, Copy)]
@@ -50,11 +53,21 @@ pub struct Run {
     alternative: Distribution,
     analytic: [f64; 2],
     stats: [Moments; 3],
+    rate_volatility: f64,
+    rate: DiscountRisk,
     completed: u64,
 }
 
 impl Experiment {
     pub fn prepare(self) -> Result<Run, Failure> {
+        self.prepare_with_rates(0.)
+    }
+
+    /// Replace the alternative's fixed forward path with an independent
+    /// short-rate innovation, holding the initial discount curve fixed.
+    pub fn prepare_with_rates(self, rate_volatility: f64) -> Result<Run, Failure> {
+        let rate = DiscountRisk::ho_lee(self.contract.years, rate_volatility).map_err(|_| Fault::Incompatible)?;
+
         if !(2..=1 << 53).contains(&self.samples) {
             return Err(Fault::Exhausted.into());
         }
@@ -72,7 +85,12 @@ impl Experiment {
 
         let (baseline, a) = price(self.baseline)?;
 
-        let (alternative, b) = price(self.alternative)?;
+        let alternative = self
+            .market
+            .distribution(self.contract, self.alternative)
+            .map_err(|_| Fault::Incompatible)?;
+
+        let b = rate.analytic(alternative).map_err(|_| Fault::Numerical)?.price;
 
         Ok(Run {
             experiment: self,
@@ -80,6 +98,8 @@ impl Experiment {
             alternative,
             analytic: [a, b],
             stats: Default::default(),
+            rate,
+            rate_volatility,
             completed: 0,
         })
     }
@@ -112,10 +132,20 @@ impl Run {
             Coupling::Independent { group } => draw(Realisation { group, ..spec.root }),
         };
 
+        let alternative = if self.rate_volatility == 0. {
+            self.alternative.payoff(v, w)
+        } else {
+            let stream = Stream::occurrence(spec.root, u64::from_le_bytes(*b"ratepath"), spec.key, false);
+            let shock = stream.normal(Address { occurrence: index, purpose: 0 });
+
+            self.rate.payoff(self.alternative, v, w, shock)
+        }
+        .map_err(|_| Fault::Numerical)?;
+
         Ok(Pair {
             index,
             baseline: self.baseline.payoff(u, z).map_err(|_| Fault::Numerical)?,
-            alternative: self.alternative.payoff(v, w).map_err(|_| Fault::Numerical)?,
+            alternative,
         })
     }
 
@@ -159,6 +189,7 @@ impl Run {
             alternative,
             difference,
             analytic: self.analytic,
+            rate_volatility: self.rate_volatility,
         })
     }
 }

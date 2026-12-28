@@ -28,13 +28,21 @@ pub struct Comparison {
     pub refinement_rms: f64,
 }
 
-#[derive(Default, Clone, Copy)]
+#[derive(Default, Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Moments {
     mean: f64,
     squares: f64,
 }
 
 impl Moments {
+    pub(crate) fn valid(self, n: u64) -> bool {
+        self.mean.is_finite()
+            && self.squares.is_finite()
+            && self.squares >= 0.
+            && (n > 0 || self.mean == 0.)
+            && (n > 1 || self.squares == 0.)
+    }
+
     pub(crate) fn push(&mut self, n: f64, x: f64) -> Result<(), Failure> {
         let delta = x - self.mean;
 

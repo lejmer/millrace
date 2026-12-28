@@ -1,0 +1,52 @@
+//! Bind the constant-size online reductions to both the numerical
+//! experiment and the caller's evidence (inputs, policy and revision).
+use super::{Fault, Moments, Run};
+use bincode::Options;
+use sha2::{Digest, Sha256};
+
+type State = (u64, [Moments; 3]);
+
+impl Run {
+    fn seal(&self, evidence: &[u8; 32], state: &[u8]) -> Result<[u8; 32], Fault> {
+        let mut digest = Sha256::new();
+
+        digest.update(b"millrace.pricing.terminal");
+        digest.update(evidence);
+        bincode::serialize_into(&mut digest, &(self.experiment, self.rate_volatility)).map_err(|_| Fault::Revision)?;
+        digest.update(state);
+
+        Ok(digest.finalize().into())
+    }
+
+    pub fn checkpoint(&self, evidence: &[u8; 32]) -> Result<Vec<u8>, Fault> {
+        let mut bytes = bincode::serialize(&(self.completed, self.stats)).map_err(|_| Fault::Checkpoint)?;
+        let seal = self.seal(evidence, &bytes)?;
+
+        bytes.extend_from_slice(&seal);
+
+        Ok(bytes)
+    }
+
+    pub fn restore(&mut self, evidence: &[u8; 32], bytes: &[u8]) -> Result<(), Fault> {
+        let (state, expected) = bytes.split_last_chunk::<32>().ok_or(Fault::Checkpoint)?;
+
+        if self.seal(evidence, state)? != *expected {
+            return Err(Fault::Checkpoint);
+        }
+
+        let (completed, stats): State = bincode::DefaultOptions::new()
+            .with_fixint_encoding()
+            .reject_trailing_bytes()
+            .deserialize(state)
+            .map_err(|_| Fault::Checkpoint)?;
+
+        if completed > self.experiment.samples || !stats.iter().all(|s| s.valid(completed)) {
+            return Err(Fault::Checkpoint);
+        }
+
+        self.completed = completed;
+        self.stats = stats;
+
+        Ok(())
+    }
+}
