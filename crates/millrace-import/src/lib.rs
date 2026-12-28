@@ -1,10 +1,12 @@
 //! Shared physical reader contract. Pin the bytes actually decoded, not a path.
 mod identity;
+mod input;
 mod projection;
 pub mod provider;
 
 pub use bytes::Bytes;
 pub use identity::Crosswalk;
+pub use input::{Cursor, Input, load_indexed};
 use millrace_base::{Cancellation, Cancelled};
 use millrace_data::{Snapshot, Source};
 pub use projection::{Batch, Field, Mapping, Role};
@@ -66,7 +68,7 @@ impl Default for Limits {
 pub trait Reader {
     fn identity(&self) -> Vec<u8>;
 
-    fn decode(&self, input: Bytes, projection: &mut Batch<'_>, stop: &dyn Cancellation) -> Result<(), Error>;
+    fn decode(&self, input: Input, projection: &mut Batch<'_>, stop: &dyn Cancellation) -> Result<(), Error>;
 }
 
 pub fn load(
@@ -104,7 +106,7 @@ pub fn load(
         bytes.extend_from_slice(&scratch[..n]);
     }
 
-    reader.decode(bytes.into(), &mut batch, stop)?;
+    reader.decode(Bytes::from(bytes).into(), &mut batch, stop)?;
 
     batch.finish(h.finalize().into(), stop)
 }

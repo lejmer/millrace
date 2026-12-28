@@ -1,4 +1,4 @@
-use super::{Batch, Bytes, Cancellation, ColumnDescriptor, Error, Physical, Reader, decode};
+use super::{Batch, Cancellation, ColumnDescriptor, Error, Input, Physical, Reader, decode};
 use parquet::file::{metadata::ColumnChunkMetaData, statistics::Statistics};
 use std::ops::Range;
 
@@ -64,7 +64,7 @@ impl Reader for Window {
         id
     }
 
-    fn decode(&self, input: Bytes, projection: &mut Batch<'_>, stop: &dyn Cancellation) -> Result<(), Error> {
+    fn decode(&self, input: Input, projection: &mut Batch<'_>, stop: &dyn Cancellation) -> Result<(), Error> {
         if self.events.start > self.events.end {
             return Err(Error::Schema);
         }

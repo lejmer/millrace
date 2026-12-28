@@ -1,6 +1,6 @@
 //! Explicit UTF-8 dialect. Decimal text never passes through floating point.
 use millrace_base::Cancellation;
-use millrace_import::{Batch, Bytes, Error, Reader, Role};
+use millrace_import::{Batch, Error, Input, Reader, Role};
 
 pub struct Csv {
     pub delimiter: u8,
@@ -30,7 +30,7 @@ impl Reader for Csv {
         id
     }
 
-    fn decode(&self, input: Bytes, projection: &mut Batch<'_>, stop: &dyn Cancellation) -> Result<(), Error> {
+    fn decode(&self, input: Input, projection: &mut Batch<'_>, stop: &dyn Cancellation) -> Result<(), Error> {
         if self.delimiter == self.quote
             || self.quote == self.decimal
             || !matches!(self.decimal, b'.' | b',')
@@ -45,7 +45,7 @@ impl Reader for Csv {
         let mut reader = csv::ReaderBuilder::new()
             .delimiter(self.delimiter)
             .quote(self.quote)
-            .from_reader(input.as_ref());
+            .from_reader(input.reader(0)?);
 
         let header = reader.headers().map_err(|_| Error::Format)?;
         let columns = projection.resolve(&header.iter().collect::<Vec<_>>())?;

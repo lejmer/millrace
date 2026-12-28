@@ -71,9 +71,15 @@ pub fn load(root: &Path, source: &Source, stop: &dyn Cancellation) -> Result<Sna
 type Interval = std::ops::Range<u64>;
 
 fn scan(root: &Path, source: &Source, events: Option<Interval>, stop: &dyn Cancellation) -> Result<Snapshot, Issue> {
+    let mut limits = Limits::default();
+
     let format = match source.provider {
         Provider::Parquet => {
             use millrace_symbols::time::Coordinate;
+
+            // Indexed capture bounds retained file storage independently
+            // of the file length. Keep the existing decoded row/cell limits.
+            limits.bytes = usize::try_from(16_u64 << 30).unwrap_or(usize::MAX);
 
             let clock = crate::snapshots::utc_clock(Coordinate::seconds(0), source.frequency.grid())
                 .map_err(|_| Issue::new(source.site, E::Domain))?;
@@ -96,7 +102,7 @@ fn scan(root: &Path, source: &Source, events: Option<Interval>, stop: &dyn Cance
     };
 
     format
-        .open(root, Path::new(&*source.location), &mapping, Limits::default(), stop)
+        .open(root, Path::new(&*source.location), &mapping, limits, stop)
         .map_err(|e| {
             let field = |i: usize, kind| Issue::new(source.columns.get(i).map_or(source.site, |c| c.site), kind);
 
