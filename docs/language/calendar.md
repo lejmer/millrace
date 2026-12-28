@@ -40,3 +40,82 @@ the optional named argument `overflow` chooses the rule.
 Always compute a recurring schedule's unadjusted dates from its original
 anchor. Clamping twice by one month from 31 January 2025 yields 28 March.
 A single two-month shift from the original anchor yields 31 March.
+
+## Business dates
+
+[std.business](../../stdlib/std/business.mr) uses an inclusive civil
+coverage interval and a list of normal sessions. A session is an
+opening-inclusive, closing-exclusive local interval. For an overnight
+session the end is on the next date. Sessions for one opening date are
+ordered and disjoint. A date is open when at least one session starts on
+it. This definition concerns settlement days, not intraday execution.
+
+Supply weekend weekdays and strictly increasing dated exceptions within
+coverage. Each exception replaces the full session list, including on
+weekends. An empty replacement closes that date. A calendar describes
+one prepared information set. A caller constructing a calendar from an
+announcement feed must first restrict that feed to the relevant observer
+and vintage. A final list of actual closures is unsuitable for an earlier
+participant decision.
+
+`all_open` and `any_open` take a nonempty sequence of calendars. Require
+coverage in every member, including when one answer would determine
+the result. `is_open` queries a date. `next_open` and `previous_open`
+search strictly past the supplied date. `add_business_days` counts only
+open dates in the direction of the signed period, excluding its starting
+date. A zero period preserves the starting date. Exceeding coverage or
+the work limit is a failure.
+
+`following` and `preceding` leave an open date unchanged and otherwise
+search in the named direction. Their modified forms reverse direction
+from the original date if the first candidate changes year or month.
+`unadjusted` preserves the input. Supply a function with the same
+signature for a custom rule.
+
+## Coupon schedules
+
+[std.coupons](../../stdlib/std/coupons.mr) supplies `schedule`. It requires
+an increasing pair of dates and a positive month period. Traverse the
+returned iterator in chronological order. Each boundary comes from its
+contractual anchor. With `end_of_month` enabled, a month-end anchor
+always rolls to month end. Otherwise clamp only when necessary.
+
+A first stub anchors rolls at maturity. A last stub anchors them at
+issuance. An exact division has no stub. A short stub preserves the
+partial interval. A long stub combines it with one adjacent full period
+when present. When no full period fits, keep a single interval.
+The optional `stub` field identifies the requested rule on that interval.
+
+Each coupon preserves both contractual dates and its regular reference
+interval measured from the anchor. Apply `adjustment` to each accrual
+boundary independently. Reject collapsed or reversed accrual dates.
+Apply the payment adjustment to the original contractual end. Its calendar
+and adjustment default to the accrual settings. Compute a fixing or
+settlement from the appropriate field using its own business calendar.
+
+## Accrual bases
+
+[std.accrual](../../stdlib/std/accrual.mr) assigns each basis a distinct
+unit in `FinancialTime`. `YearFraction<Y>` is exact. `AnnualRate<Y>`
+and `VarianceRate<Y>` have inverse year units. `Volatility<Y>` has
+inverse square-root year units. Convert a fraction explicitly with
+`to_real` for real-valued arithmetic. The conversion retains its unit.
+
+| Function | Unit | Calculation on an increasing interval |
+| --- | --- | --- |
+| `act_360` | `Act360` | Elapsed calendar days divided by 360 |
+| `act_365_fixed` | `Act365Fixed` | Elapsed calendar days divided by 365 |
+| `act_act_isda` | `ActActISDA` | Split the half-open interval at January 1 and sum each share of its calendar year |
+| `thirty_e_360` | `ThirtyE360` | Count 30 days per month and cap both day numbers at 30 |
+| `thirty_360_us` | `Thirty360US` | Use the US end-of-month rule below |
+
+For both 30/360 functions use 30 times the signed month distance plus
+the adjusted end day minus the adjusted start day, divided by 360.
+For the US rule, map a February month-end start to 30. When both dates
+end February, also set the end day to 30. Cap the start day at 30.
+Replace an end day of 31 by 30 if the adjusted start day is 30.
+The European rule here has no February exception. Use zero for identical
+dates and negate the forward fraction for reversed dates.
+
+See the [OpenGamma Strata day-count conventions](https://strata.opengamma.io/day_counts/)
+for the distinction between 30U/360 EOM, 30E/360 and 30E/360 ISDA.

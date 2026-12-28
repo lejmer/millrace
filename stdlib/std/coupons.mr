@@ -1,0 +1,160 @@
+module std.coupons;
+
+using std.calendar;
+using std.business;
+using std.iteration;
+
+export enum Stub
+{
+    ShortFirst;
+    ShortLast;
+    LongFirst;
+    LongLast;
+}
+
+export type Coupon
+    requires(ordinal(start) < ordinal(end))
+    requires(ordinal(accrual_start) < ordinal(accrual_end))
+{
+    start: Date;
+    end: Date;
+    accrual_start: Date;
+    accrual_end: Date;
+    reference_start: Date;
+    reference_end: Date;
+    payment: Date;
+    stub: Stub?;
+}
+
+export type Schedule
+    requires(ordinal(start) < ordinal(end))
+    requires(period.count > 0)
+{
+    start: Date;
+    end: Date;
+    period: Months;
+    calendar: CalendarGroup;
+    adjustment: func(pos d: Date, calendar: CalendarGroup) -> Date;
+    payment_calendar: CalendarGroup;
+    payment_adjustment: func(pos d: Date, calendar: CalendarGroup) -> Date;
+    end_of_month: bool;
+    stub: Stub;
+}
+
+func backwards(pos stub: Stub) -> bool
+    = stub == Stub.ShortFirst || stub == Stub.LongFirst;
+
+// Every roll starts from the original contractual anchor, including
+// the hypothetical coupon date outside a short stub.
+func roll(pos terms: Schedule, pos periods: int) -> Date
+{
+    let first = backwards(terms.stub);
+    let anchor = if first then terms.end else terms.start;
+    let offset = periods * terms.period.count;
+    let shift = months(if first then -offset else offset);
+    let rolled = add_months(anchor, shift, overflow = MonthOverflow.Clamp);
+
+    if terms.end_of_month && anchor.day == month_length(anchor.year, anchor.month)
+    {
+        return date(rolled.year, rolled.month, month_length(rolled.year, rolled.month));
+    }
+
+    return rolled;
+}
+
+export type CouponCursor
+    requires(count > 0, index >= 0, index <= count)
+{
+    terms: Schedule;
+    index: int;
+    count: int;
+    irregular: bool;
+}
+
+func coupon(pos state: CouponCursor) -> Step<CouponCursor, Coupon>?
+{
+    if state.index == state.count
+    {
+        return none;
+    }
+
+    let terms = state.terms;
+    let first = backwards(terms.stub);
+    let i = if first then state.count - state.index else state.index;
+    let j = if first then i - 1 else i + 1;
+    let reference_start = roll(terms, i);
+    let reference_end = roll(terms, j);
+    let start = if state.index == 0 then terms.start else reference_start;
+    let end = if state.index + 1 == state.count then terms.end else reference_end;
+    let irregular = state.irregular && (if first then state.index == 0 else state.index + 1 == state.count);
+    let stub: Stub? = if irregular then terms.stub else none;
+
+    return Step
+    {
+        state = CouponCursor
+        {
+            terms = terms,
+            index = state.index + 1,
+            count = state.count,
+            irregular = state.irregular,
+        },
+        item = Coupon
+        {
+            start = start,
+            end = end,
+            accrual_start = terms.adjustment(start, calendar = terms.calendar),
+            accrual_end = terms.adjustment(end, calendar = terms.calendar),
+            reference_start = reference_start,
+            reference_end = reference_end,
+            payment = terms.payment_adjustment(end, calendar = terms.payment_calendar),
+            stub = stub,
+        },
+    };
+}
+
+export func schedule(
+    start: Date,
+    end: Date,
+    period: Months,
+    calendar: CalendarGroup,
+    adjustment: func(pos d: Date, calendar: CalendarGroup) -> Date = unadjusted,
+    payment_calendar: CalendarGroup = calendar,
+    payment_adjustment: func(pos d: Date, calendar: CalendarGroup) -> Date = adjustment,
+    end_of_month: bool = false,
+    stub: Stub = Stub.ShortLast,
+) -> Iterator<CouponCursor, Coupon>
+{
+    let terms = Schedule
+    {
+        start = start,
+        end = end,
+        period = period,
+        calendar = calendar,
+        adjustment = adjustment,
+        payment_calendar = payment_calendar,
+        payment_adjustment = payment_adjustment,
+        end_of_month = end_of_month,
+        stub = stub,
+    };
+
+    let span = 12 * (end.year - start.year) + end.month - start.month;
+    let n = floor(span / period.count);
+    let boundary = ordinal(roll(terms, n));
+    let first = backwards(stub);
+    let terminal = if first then ordinal(start) else ordinal(end);
+    let beyond = if first then boundary < terminal else boundary > terminal;
+    let full = if beyond then n - 1 else n;
+    let irregular = boundary != terminal;
+    let long = stub == Stub.LongFirst || stub == Stub.LongLast;
+    let extra = irregular && (!long || full == 0);
+
+    let initial = CouponCursor
+    {
+        terms = terms,
+        index = 0,
+        count = if extra then full + 1 else full,
+        irregular = irregular,
+    };
+
+    return unfold(initial, coupon);
+}

@@ -1,0 +1,269 @@
+module std.business;
+
+using std.calendar;
+
+func seconds_since_midnight(pos t: TimeOfDay) -> rational
+{
+    let whole: rational = t.hour * 3600 + t.minute * 60;
+
+    return whole + t.second;
+}
+
+export type Session
+    requires(overnight || seconds_since_midnight(start) < seconds_since_midnight(end))
+    requires(!overnight || seconds_since_midnight(start) >= seconds_since_midnight(end))
+{
+    start: TimeOfDay;
+    end: TimeOfDay;
+    overnight: bool;
+}
+
+func valid_sessions(pos entries: [Session]) -> bool
+{
+    let mut previous: rational = 0;
+
+    for entry in entries
+    {
+        if seconds_since_midnight(entry.start) < previous
+        {
+            return false;
+        }
+
+        let end = seconds_since_midnight(entry.end);
+        previous = if entry.overnight then end + 86400 else end;
+    }
+
+    return true;
+}
+
+export type Exception
+    requires(valid_sessions(sessions))
+{
+    date: Date;
+    sessions: [Session];
+}
+
+func ordered(
+    pos exceptions: [Exception],
+    pos first: Date,
+    pos last: Date,
+) -> bool
+{
+    let mut previous = ordinal(first) - 1;
+    let limit = ordinal(last);
+
+    for entry in exceptions
+    {
+        let n = ordinal(entry.date);
+
+        if n <= previous || n > limit
+        {
+            return false;
+        }
+
+        previous = n;
+    }
+
+    return true;
+}
+
+export type BusinessCalendar
+    requires(ordinal(first) <= ordinal(last))
+    requires(ordered(exceptions, first, last))
+    requires(valid_sessions(normal))
+{
+    first: Date;
+    last: Date;
+    weekends: [Weekday];
+    normal: [Session];
+    exceptions: [Exception];
+}
+
+export func business_calendar(
+    first: Date,
+    last: Date,
+    weekends: [Weekday],
+    normal: [Session],
+    exceptions: [Exception] = [],
+) -> BusinessCalendar
+{
+    return BusinessCalendar
+    {
+        first = first,
+        last = last,
+        weekends = weekends,
+        normal = normal,
+        exceptions = exceptions,
+    };
+}
+
+func regular(pos d: Date, pos calendar: BusinessCalendar) -> [Session]
+{
+    let day = weekday(d);
+
+    for closed in calendar.weekends
+    {
+        if day == closed
+        {
+            return [];
+        }
+    }
+
+    return calendar.normal;
+}
+
+// A closed date has no sessions. Exceptions replace the entire list,
+// including weekends that were specifically opened.
+export func sessions(pos d: Date, calendar: BusinessCalendar) -> [Session]
+    requires(ordinal(d) >= ordinal(calendar.first), ordinal(d) <= ordinal(calendar.last))
+{
+    let n = ordinal(d);
+    let mut lo = 0;
+    let mut hi = length(calendar.exceptions);
+
+    // Fewer than 2^22 distinct civil dates exist in the supported range.
+    for i in 0..22
+    {
+        if lo >= hi
+        {
+            return regular(d, calendar);
+        }
+
+        let mid = floor((lo + hi) / 2);
+        let entry = calendar.exceptions[mid];
+        let key = ordinal(entry.date);
+
+        if key == n
+        {
+            return entry.sessions;
+        }
+
+        if key < n
+        {
+            lo = mid + 1;
+        }
+        else
+        {
+            hi = mid;
+        }
+    }
+
+    return regular(d, calendar);
+}
+
+export type CalendarGroup
+    requires(length(members) > 0)
+{
+    members: [BusinessCalendar];
+    every_market: bool;
+}
+
+export func all_open(pos calendars: [BusinessCalendar]) -> CalendarGroup
+    = CalendarGroup { members = calendars, every_market = true };
+
+export func any_open(pos calendars: [BusinessCalendar]) -> CalendarGroup
+    = CalendarGroup { members = calendars, every_market = false };
+
+export func is_open(pos d: Date, calendar: CalendarGroup) -> bool
+{
+    let mut accepted = calendar.every_market;
+
+    for member in calendar.members
+    {
+        let open = length(sessions(d, calendar = member)) > 0;
+
+        if open != calendar.every_market
+        {
+            accepted = open;
+        }
+    }
+
+    return accepted;
+}
+
+func covered(pos d: Date, pos calendar: CalendarGroup) -> bool
+{
+    let n = ordinal(d);
+
+    for member in calendar.members
+    {
+        if n < ordinal(member.first) || n > ordinal(member.last)
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+func reached(pos d: Date, pos remaining: int) -> Date
+    requires(remaining == 0)
+    = d;
+
+export func add_business_days(
+    pos d: Date,
+    pos period: BusinessDays,
+    calendar: CalendarGroup,
+) -> Date
+    requires(covered(d, calendar))
+{
+    let mut remaining = period.count;
+    let direction = if remaining < 0 then -1 else 1;
+    let mut cursor = d;
+
+    if remaining == 0
+    {
+        return cursor;
+    }
+
+    let bounds = calendar.members[0];
+    let span = ordinal(bounds.last) - ordinal(bounds.first);
+
+    for i in 0..span
+    {
+        cursor = add_days(cursor, calendar_days(direction));
+
+        if is_open(cursor, calendar = calendar)
+        {
+            remaining -= direction;
+
+            if remaining == 0
+            {
+                return cursor;
+            }
+        }
+    }
+
+    return reached(cursor, remaining);
+}
+
+export func next_open(pos d: Date, calendar: CalendarGroup) -> Date
+    = add_business_days(d, business_days(1), calendar = calendar);
+
+export func previous_open(pos d: Date, calendar: CalendarGroup) -> Date
+    = add_business_days(d, business_days(-1), calendar = calendar);
+
+export func following(pos d: Date, calendar: CalendarGroup) -> Date
+    = if is_open(d, calendar = calendar) then d else next_open(d, calendar = calendar);
+
+export func preceding(pos d: Date, calendar: CalendarGroup) -> Date
+    = if is_open(d, calendar = calendar) then d else previous_open(d, calendar = calendar);
+
+func same_month(pos a: Date, pos b: Date) -> bool
+    = a.year == b.year && a.month == b.month;
+
+export func modified_following(pos d: Date, calendar: CalendarGroup) -> Date
+{
+    let candidate_date = following(d, calendar = calendar);
+
+    return if same_month(d, candidate_date) then candidate_date else preceding(d, calendar = calendar);
+}
+
+export func modified_preceding(pos d: Date, calendar: CalendarGroup) -> Date
+{
+    let candidate_date = preceding(d, calendar = calendar);
+
+    return if same_month(d, candidate_date) then candidate_date else following(d, calendar = calendar);
+}
+
+export func unadjusted(pos d: Date, calendar: CalendarGroup) -> Date = d;
