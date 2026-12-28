@@ -158,6 +158,15 @@ knowledge is delayed by 5 ms still sees the initial quote. Lagging the
 event cutoff alone cannot implement that delivery rule. Test both cases
 and a delayed delivery at the same tick in a later batch.
 
+Use `known_at` to choose a knowledge cutoff explicitly. For example,
+`inflation.known_at(april_20).asof(january_31)` asks what the observer
+could reconstruct by April 20 about the period ending January 31.
+Resolve the eligible vintage before projecting the value. Preserve the
+knowledge dependency through subsequent computations. A later cutoff
+cannot widen an already restricted view or bypass delivery, permissions
+or sample restrictions. A retrospective reconstruction needs a source
+authorised for the requested cutoff.
+
 Use the [January release control](empirical-data.md#what-a-model-can-know).
 On 31 January no value is visible. After the 14 February release the
 value is 2.3%. After the 14 March revision it is 2.1%. Editing only the
@@ -187,21 +196,82 @@ negative research outcome from an invalid experiment.
 
 ## Research contexts
 
-Enforce the following distinctions through dependency analysis, including
-user functions, fitted parameters, cached transformations and joins.
+The researcher declares the split and the role of each selection.
+The compiler checks dependencies against those declarations. Never guess
+the role from a function name, a statistical operation or a date range.
+This must work even when the entire fitting procedure is an ordinary
+user function. Whether estimation merits its own language construct
+remains undecided.
 
 | Context | Permitted evidence |
 | --- | --- |
 | Causal | Information available to this decision and observer |
 | Retrospective | Reconstruction under an explicitly chosen knowledge cutoff |
-| Evaluation | Outcomes observed after the predictions or decisions being assessed |
+| Evaluation | Outcomes or withheld targets used to assess a fixed prediction or decision, including quotes already public at valuation |
 
-Do not allow a later outcome to flow back into its own prediction,
-calibration or model selection. Separate training, calibration, validation
-and final holdout evidence. Trace derived data and the observations that
-determined membership. Report retrospective reconstructions separately.
-See [research samples](empirical-data.md#research-samples) for acceptance
-checks. The syntax for introducing and propagating contexts remains open.
+**Proposed default.** Apply the observer's current knowledge boundary
+when a binding supplies a live decision. Keep reusable models and pure
+functions independent of the experiment's purpose. A study may explicitly
+request a later vintage for a separate retrospective calculation. Report
+it separately and prohibit its use in an earlier causal decision. The
+default and the syntax for declaring these uses still need agreement.
+
+### Explicit research samples
+
+Use `sample` for empirical selections as well as stochastic draws.
+The existing draw declaration samples a distribution. A research
+declaration assigns observations to explicitly chosen roles within a
+procedure, fold and claim. Keep the underlying dataset neutral.
+
+**Proposed spelling.** Group related selections in one named declaration.
+The labels below denote roles. The researcher chooses the selections and
+boundaries. For this example the windows include the lower bound and
+exclude the upper bound.
+
+```millrace
+sample forecast
+{
+    training = prices.window(start = first, end = split);
+    validation = prices.window(start = split, end = freeze);
+    holdout = prices.window(start = freeze, end = last);
+}
+```
+
+Refer to the selections as `forecast.training`, `forecast.validation`
+and `forecast.holdout`. Existing stochastic declarations have a colon
+after the name. The brace distinguishes this proposal without renaming
+the stochastic form. The selection can also use instruments, entities
+or other criteria. No chronological split is imposed.
+
+- Check disjointness of protected examples within the declared split.
+  Follow logical identity through revisions, aliases, projections and
+  joins. Two files or two vintages of the same target do not by themselves
+  establish separation. Check label horizons and publication delays as
+  well as selection dates. A January 31 forecast of the next five days
+  cannot train a predictor frozen on February 1 using that outcome.
+- Permit shared eligible inputs such as a spot price common to several
+  options when withholding particular option quotes. Keep those targets
+  out of fitting and selection even when already public. A validation
+  outcome can guide selection within the procedure. A protected final
+  outcome cannot. A later walk-forward fold may train on earlier
+  validation results once available, respecting the final holdout.
+- Require an explicit boundary for the result being evaluated. Check
+  the dependencies of that result, including preprocessing, prior
+  selection, membership, exclusions, branch conditions, negative lookups
+  and cached computations. A mean computed from the full dataset and
+  used to normalise training inputs can leak held-out observations even
+  if the final call receives only training rows.
+- Reject every statically detectable violation as a compiler error.
+  Show the declared restriction and dependency path to the offending
+  use. Check actual row overlap and availability during preparation
+  when the source supplies the evidence. For dynamic facts enforce the
+  rule before the dependent decision or evaluation. Never silently
+  downgrade an invalid independent test to an exploratory finding.
+
+An authorised exploratory calculation can inspect a later outcome.
+Reusing it to choose a predictor for an independent test on that same
+outcome violates the declared boundary. Disjoint samples alone do not
+prove statistical independence. See the [research controls](empirical-data.md#research-samples).
 
 ## Query capabilities
 
@@ -568,10 +638,11 @@ the resulting keys, times and order.
 
 ## Open design questions
 
-1. **Information contexts.** Specify how the author requests a causal
-   view, retrospective cutoff or evaluation access and how the checker
-   reports a forbidden dependency path. Include rules for same-tick
-   ordering, window endpoints, revised keys and recursive transformations.
+1. **Information contexts.** Settle the default at decision bindings,
+   the spelling of explicit sample roles and how an author identifies a
+   protected prediction or selection independently of an estimator.
+   Define split scope, repeated folds, embargoes, shared inputs, same-tick
+   rules and window endpoints.
 2. **Combined observations.** Specify how joins, groups and many-to-one
    aggregates derive keys, time roles, revisions and ordering. Test the
    resulting views against the same access rules as their sources.

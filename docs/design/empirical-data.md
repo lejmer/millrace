@@ -44,7 +44,8 @@ conformance suite with its implementation.
 | Research workflow | Name samples, estimates, calibrations, path ensembles, predictions and evaluations. Define signatures, result types, failure states, dependencies and permissible reuse. Reject cycles and test-set feedback. |
 
 Use `dataset` for schemas, `data` for physical sources, `mapping` and
-`via` for external representations and `bind` for model observations.
+`via` for external representations, `bind` for model observations and
+[`sample`](empirical-queries.md#explicit-research-samples) for explicit research selections.
 Evaluate `estimate`, `calibrate`, `simulate` and `validate` as candidate
 spellings. Check whether ordinary functions,
 named bindings and existing study constructs express the same operation
@@ -182,6 +183,8 @@ can respond. Flag unsupported causal conclusions about frozen responses.
 ## Research samples
 
 **M10.6f.** A sample is a reproducible selection over a pinned dataset.
+The author declares the split and roles. Enforce those boundaries
+regardless of how the user implements a statistical procedure.
 Record membership or a verifiable reconstruction, exclusions by reason,
 observation and label horizons, as-of cutoffs, population, weights and
 split rules. Give estimation history, calibration instruments, validation
@@ -199,13 +202,15 @@ outcomes from fitting and selection.
 - Change a future label, a late revision and a future constituent list.
   Earlier estimates, selected models and prices must be invariant.
   Deliberately leak each through an intermediate feature and require a
-  located explanation. Reusing the final test to choose a model invalidates
-  the independent-test claim.
+  located explanation. Reject final-test feedback into model selection
+  for the declared independent test. A statically evident violation is
+  a compiler error. Otherwise fail when the required evidence is available.
 
 ## Estimation
 
 **M10.6g.** Extend the [numerical controls](research.md#numerical-controls)
-to named estimation procedures over typed samples. Start with moments,
+to named estimation procedures over typed samples. Keep this workflow
+independent of the decision on first-class estimation syntax. Start with moments,
 regression and a likelihood fit for irregularly spaced log returns.
 Specify return convention, dividends, split adjustments as known at the
 cutoff, elapsed time basis, objective, units, bounds and sampling assumptions.
