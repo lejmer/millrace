@@ -67,6 +67,7 @@ pub fn evaluate(input:&[&[f64]],out:&mut [f64],erfc:fn(f64)->f64)->Result<(),(us
             Le => format!("f64::from({x}<={y})"),
             Gt => format!("f64::from({x}>{y})"),
             Ge => format!("f64::from({x}>={y})"),
+            Indicator => x,
             Assert => format!("if {x}==1.{{1.}}else{{f64::NAN}}"),
         };
 

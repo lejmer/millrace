@@ -13,6 +13,7 @@ use millrace_numerics::statistics::{
 use millrace_symbols::{Domain, ScalarValue, Type};
 use std::sync::Arc;
 
+pub mod authored;
 mod comparison;
 mod curve;
 
@@ -100,6 +101,7 @@ pub struct Calibration<const N: usize> {
 
 #[derive(Debug)]
 pub enum Rejection {
+    Kernel(millrace_execution_ir::kernel_math::Problem),
     Protected,
     Incompatible,
     Solver(Rejected),
@@ -334,38 +336,7 @@ impl Surface {
                     .distribution(quote.contract, law)?
                     .analytic()?;
 
-                let price = value.price;
-
-                let local_scale = information.and_then(|matrix| {
-                    let g = &value.sensitivities[..N];
-                    let mut variance = 0.0;
-
-                    // Include both off-diagonal terms. A negative result
-                    // from cancellation cannot justify a zero error bar.
-                    for (row, &weight) in matrix.iter().zip(g) {
-                        let product = row.iter().zip(g).map(|(a, b)| a * b).sum::<f64>();
-
-                        variance = weight.mul_add(product, variance);
-                    }
-
-                    (variance.is_finite() && variance >= 0.).then(|| variance.sqrt())
-                });
-
-                let error = price - quote.midpoint();
-                let scaled = error / quote.half_spread();
-
-                if !scaled.is_finite() {
-                    return Err(Failure::NonFinite);
-                }
-
-                Ok(Residual {
-                    quote,
-                    price,
-                    error,
-                    scaled,
-                    inside: (quote.bid..=quote.ask).contains(&price),
-                    local_scale,
-                })
+                Residual::new(quote, value.price, &value.sensitivities[..N], information.map(|m| m.as_slice()))
             })
             .collect()
     }
@@ -457,6 +428,40 @@ impl Surface {
             law,
             fit,
             residuals,
+        })
+    }
+}
+
+impl Residual {
+    fn new<R: AsRef<[f64]>>(quote: Quote, price: f64, g: &[f64], information: Option<&[R]>) -> Result<Self, Failure> {
+        let local_scale = information.and_then(|matrix| {
+            let mut variance = 0.;
+
+            // Include both off-diagonal terms. Negative cancellation
+            // cannot justify a zero sensitivity.
+            for (row, &weight) in matrix.iter().zip(g) {
+                let product = row.as_ref().iter().zip(g).map(|(a, b)| a * b).sum::<f64>();
+
+                variance = weight.mul_add(product, variance);
+            }
+
+            (variance.is_finite() && variance >= 0.).then(|| variance.sqrt())
+        });
+
+        let error = price - quote.midpoint();
+        let scaled = error / quote.half_spread();
+
+        if !scaled.is_finite() {
+            return Err(Failure::NonFinite);
+        }
+
+        Ok(Self {
+            quote,
+            price,
+            error,
+            scaled,
+            inside: (quote.bid..=quote.ask).contains(&price),
+            local_scale,
         })
     }
 }

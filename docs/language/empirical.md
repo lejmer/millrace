@@ -389,7 +389,44 @@ withheld from every fit. These are explicit inputs to the pricing law.
 The host never substitutes a historical estimate for any of them.
 
 `Training::calibrate` evaluates the named terms, prepares the synchronized
-surface, splits out the named keys and runs the three-law comparison.
+surface, splits out the named keys and evaluates the declared models.
+The first model is the control. With one model the paired control is
+its analytic expectation. In the short-rate comparison each model
+provides its own deterministic-rate control.
+
+Each `ValuationModel` supplies bounds, starts, tolerance, evaluation
+budget and ordinary functions. The qualified expectation function
+identifies the model and must be unique within the study. A study admits
+1 to 64 models, each with 1 to 16 parameters, 1 to 128 complete starts
+within finite, strictly ordered bounds and 1 to 100000 evaluations per
+start. Select the least sum of squared authored residuals on training
+quotes only. Bind the shared residual to model price, midpoint and half
+spread. Validation reports the original price error in half spreads even
+when a study changes its training objective. Local sensitivity applies
+to additive unit shocks in residual coordinates.
+
+`PricingInputs` contains real coefficients after scale, currency and
+instrument validation. The side is +1 for calls and -1 for puts.
+Times use ACT/365, rate and dividend are annual continuously compounded
+rates and rate_deviation is the standard deviation of the integrated
+short-rate shock. The expectation receives a parameter list and these
+inputs. The realization, density and discount functions additionally
+receive an open uniform, an independent standard normal and the
+standard normal for the independent rate shock (zero when disabled).
+The simulation response is the undiscounted payoff times the positive
+numeraire ratio N(0)/N(T) times the nonnegative pricing-to-proposal
+density. The author must establish that weighting is valid and that the
+expectation represents this integral. Parameter-dependent sampling
+branches cannot justify a pathwise derivative. The solver differentiates
+the supplied expectation and residual, never the stochastic draw.
+
+Functions must satisfy the [real kernel contract](../design/computation.md#the-real-kernel-interface).
+A literal indicator `if condition then 1.0 else 0.0` is admissible for
+values. Differentiating with respect to an argument of its condition
+is rejected. Parameter indices are zero-based integer constants.
+A failed kernel check aborts the study. A solver start that cannot
+resolve its optimum remains visible among the attempts.
+
 Expiry is an absolute tick on the chain grid. Time to maturity runs from the
 chosen information cutoff on a fixed 365-day year. Prices including
 the spot share the physical currency scale. A missing key, stale

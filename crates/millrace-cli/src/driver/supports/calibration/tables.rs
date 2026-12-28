@@ -29,9 +29,9 @@ pub(super) fn save(
     let data = &mut output.data;
     let c = &v.comparison;
 
-    family(data, "diffusion", &c.control)?;
-    family(data, "regime", &c.regime)?;
-    family(data, "jump", &c.jump)?;
+    for fit in &c.models {
+        family(data, &fit.model.name, fit)?;
+    }
 
     for pair in pairs {
         let r = &pair.report;
@@ -39,7 +39,7 @@ pub(super) fn save(
         data.push(
             3,
             &[
-                Text(pair.family),
+                Text(&pair.family),
                 U64(pair.sequence),
                 F64(r.analytic[0]),
                 F64(r.analytic[1]),
@@ -72,11 +72,8 @@ pub(super) fn save(
     options.finish(output, "study", status, metadata)
 }
 
-fn family<const N: usize>(data: &mut Dataset, name: &str, model: &Evaluation<N>) -> Result<()> {
-    let selected = model
-        .best
-        .as_ref()
-        .and_then(|b| model.trials.iter().position(|t| t.initial == b.initial));
+fn family(data: &mut Dataset, name: &str, model: &Evaluation) -> Result<()> {
+    let selected = model.selected;
 
     for (i, trial) in model.trials.iter().enumerate() {
         let id = U64(i as u64);
@@ -116,10 +113,8 @@ fn family<const N: usize>(data: &mut Dataset, name: &str, model: &Evaluation<N>)
         }
     }
 
-    if let Some(best) = &model.best
-        && data.selected(2)
-    {
-        residuals(data, name, "training", &best.residuals)?;
+    if model.best().is_some() && data.selected(2) {
+        residuals(data, name, "training", &model.training)?;
         residuals(data, name, "validation", &model.validation)?;
     }
 

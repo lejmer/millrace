@@ -55,9 +55,15 @@ fn reverse_replays_partial_blocks() {
 #[test]
 fn refuse_control_flow_and_kinks() {
     assert!(matches!(
-        build("func test(x: real) -> real = if x > 0.0 then 1.0 else 0.0;"),
+        build("func test(x: real) -> real = if x > 0.0 then 2.0 else 0.0;"),
         Err(Problem::Unsupported(_))
     ));
+
+    let indicator = build("func test(x: real) -> real = if x > 0.0 then 1.0 else 0.0;").unwrap();
+    let mut discrete = Evaluator::new(&indicator);
+
+    assert_eq!(discrete.value(&[1.]), Ok(1.));
+    assert!(matches!(discrete.jvp(&[1.], &[1.]), Err(Problem::Nondifferentiable(_))));
 
     let plan = build("func test(x: real) -> real = max(x, 0.0);").unwrap();
     let mut vm = Evaluator::new(&plan);

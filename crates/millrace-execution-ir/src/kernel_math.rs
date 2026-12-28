@@ -34,6 +34,7 @@ pub enum Op {
     Eq,
     Ne,
     Assert,
+    Indicator,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -98,6 +99,17 @@ impl Kernel {
 
     pub fn output(&self) -> usize {
         self.output
+    }
+
+    /// Reject discontinuous dependencies before the first solver trial.
+    pub fn check_derivative(&self, active: u64) -> Result<(), Problem> {
+        for (i, node) in self.nodes.iter().enumerate() {
+            if matches!(node.op, Op::Indicator) && self.masks[self.inputs + i] & active != 0 {
+                return Err(Problem::Nondifferentiable(node.site));
+            }
+        }
+
+        Ok(())
     }
 
     pub fn dependencies(&self) -> &[u64] {

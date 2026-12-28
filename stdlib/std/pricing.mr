@@ -20,6 +20,83 @@ export dataset EuropeanChain<C: Currency, A: Instrument>: EuropeanQuote<C, A>
     revision version: int;
 }
 
+// Dimensionless kernel coordinates after the typed surface has established
+// a common currency, underlying, storage scale and ACT/365 year.
+export type PricingInputs
+{
+    spot: real;
+    strike: real;
+    side: real;
+    years: real;
+    rate: real;
+    dividend: real;
+    event_time: real;
+    probability: real;
+    rate_deviation: real;
+}
+
+export type ParameterRange
+    requires(lower < upper)
+{
+    lower: real;
+    upper: real;
+}
+
+export type ValuationModel
+    requires(length(bounds) > 0, length(bounds) <= 16)
+    requires(length(starts) > 0)
+    requires(tolerance > 0.0, evaluations > 0)
+{
+    bounds: [ParameterRange];
+    starts: [[real]];
+    tolerance: real;
+    evaluations: int;
+    expectation: func(pos p: [real], pos q: PricingInputs) -> real;
+    realization: func(
+        pos p: [real],
+        pos q: PricingInputs,
+        pos u: real,
+        pos z: real,
+        pos r: real,
+    ) -> real;
+    density: func(
+        pos p: [real],
+        pos q: PricingInputs,
+        pos u: real,
+        pos z: real,
+        pos r: real,
+    ) -> real;
+    discount: func(
+        pos p: [real],
+        pos q: PricingInputs,
+        pos u: real,
+        pos z: real,
+        pos r: real,
+    ) -> real;
+}
+
+export func normal_cdf(pos x: real) -> real
+    = 0.5 * erfc(-x / sqrt(2.0));
+
+// Discounted legs, standard deviation of their log ratio and +1/-1 side.
+export func black(
+    pos prepaid: real,
+    pos discounted: real,
+    pos deviation: real,
+    pos side: real,
+) -> real
+    requires(prepaid > 0.0, discounted > 0.0, deviation > 0.0)
+    ensures(result >= 0.0)
+{
+    let d1 = ln(prepaid / discounted) / deviation + 0.5 * deviation;
+    let d2 = d1 - deviation;
+
+    return side * (
+        prepaid * normal_cdf(side * d1)
+        - discounted * normal_cdf(side * d2)
+    );
+}
+
 // Continuously compounded ACT/365 fixed rates. The event probability
 // belongs to the pricing measure of the cash numeraire.
 export type EuropeanTerms<C: Currency, A: Instrument>
@@ -33,6 +110,8 @@ export type EuropeanTerms<C: Currency, A: Instrument>
     event_delay: Duration;
     event_probability: rational;
     withheld: [int];
+    models: [ValuationModel];
+    residual: func(pos price: real, pos midpoint: real, pos half_spread: real) -> real;
 }
 
 export type ForwardRate

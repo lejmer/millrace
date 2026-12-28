@@ -14,6 +14,7 @@ enum Binding {
     Value(usize),
     Function(usize),
     Integer(i64),
+    Group(usize, usize),
 }
 
 struct Builder<'a> {
@@ -34,10 +35,63 @@ pub fn specialize(plan: &ProcedurePlan, entry: usize) -> Result<Kernel, Problem>
         return Err(Problem::Unsupported(f.steps.first().map(|s| s.0)));
     }
 
-    let mut builder = Builder { plan, inputs, nodes: vec![], remaining: 262144 };
     let args = (0..inputs).map(Binding::Value).collect::<Vec<_>>();
 
-    let Binding::Value(output) = builder.inline(entry, &args, 0)? else {
+    finish(plan, entry, inputs, &args)
+}
+
+/// The caller verifies the nominal layout against its pinned catalogue.
+/// Only real fields may be projected. Parameter indices must be constant.
+pub fn specialize_record(
+    plan: &ProcedurePlan,
+    entry: usize,
+    parameters: usize,
+    record: &str,
+    fields: usize,
+) -> Result<Kernel, Problem> {
+    let f = plan.routines.get(entry).ok_or(Problem::Shape)?;
+
+    let [
+        (_, Type::Sequence(element), _),
+        (_, Type::Nominal(id, _), _),
+        rest @ ..,
+    ] = f.parameters.as_ref()
+    else {
+        return Err(Problem::Shape);
+    };
+
+    let real = Type::number(Domain::Real);
+
+    if **element != real
+        || id.as_ref() != record
+        || f.result != real
+        || rest.iter().any(|(_, ty, _)| *ty != real)
+        || parameters == 0
+        || fields == 0
+        || parameters > 64
+        || fields > 64
+        || rest.len() > 64
+        || parameters + fields + rest.len() > 64
+    {
+        return Err(Problem::Shape);
+    }
+
+    let inputs = parameters + fields + rest.len();
+
+    let mut args = vec![
+        Binding::Group(0, parameters),
+        Binding::Group(parameters, fields),
+    ];
+
+    args.extend((parameters + fields..inputs).map(Binding::Value));
+
+    finish(plan, entry, inputs, &args)
+}
+
+fn finish(plan: &ProcedurePlan, entry: usize, inputs: usize, args: &[Binding]) -> Result<Kernel, Problem> {
+    let mut builder = Builder { plan, inputs, nodes: vec![], remaining: 262144 };
+
+    let Binding::Value(output) = builder.inline(entry, args, 0)? else {
         return Err(Problem::Shape);
     };
 
@@ -76,7 +130,10 @@ impl Builder<'_> {
             *slot = Some(*arg)
         }
 
-        for &(site, ref step) in &f.steps {
+        let mut pc = 0;
+
+        while let Some(&(site, ref step)) = f.steps.get(pc) {
+            pc += 1;
             self.remaining = self.remaining.checked_sub(1).ok_or(Problem::Limit)?;
 
             let unsupported = Problem::Unsupported(Some(site));
@@ -95,6 +152,30 @@ impl Builder<'_> {
                     self.push(site, Op::Assert, x, x)?;
                     continue;
                 }
+                Step::Unless(test, no) if *no == pc + 3 => {
+                    // Only the canonical literal indicator is branch-free.
+                    let [
+                        (_, Step::Set(a, Operation::Literal(Data::Num(Number::Real(one))))),
+                        (_, Step::Set(dst, Operation::Copy(x))),
+                        (_, Step::Jump(end)),
+                        (_, Step::Set(b, Operation::Literal(Data::Num(Number::Real(zero))))),
+                        (_, Step::Set(other, Operation::Copy(y))),
+                    ] = f.steps.get(pc..pc + 5).ok_or(unsupported)?
+                    else {
+                        return Err(unsupported);
+                    };
+
+                    if a != x || b != y || dst != other || *end != pc + 5 || *one != 1. || zero.to_bits() != 0 {
+                        return Err(unsupported);
+                    }
+
+                    let src = value(*test)?;
+                    let result = self.push(site, Op::Indicator, src, src)?;
+
+                    *slots.get_mut(*dst).ok_or(Problem::Shape)? = Some(result);
+                    pc += 5;
+                    continue;
+                }
                 Step::Set(i, expr) => (*i, expr),
                 _ => return Err(unsupported),
             };
@@ -104,6 +185,34 @@ impl Builder<'_> {
                 Operation::Literal(Data::Num(Number::Int(n))) => Binding::Integer(*n),
                 Operation::Literal(Data::Callable(id)) => Binding::Function(*id),
                 Operation::Copy(i) => read(*i)?,
+                Operation::Field(i, j) => {
+                    let Binding::Group(start, count) = read(*i)? else {
+                        return Err(unsupported);
+                    };
+
+                    if *j >= count || f.slots.get(dst) != Some(&Type::number(Domain::Real)) {
+                        return Err(unsupported);
+                    }
+
+                    Binding::Value(start + *j)
+                }
+                Operation::Apply(B::Index, ids, _) if ids.len() == 2 => {
+                    let Binding::Group(start, count) = read(ids[0])? else {
+                        return Err(unsupported);
+                    };
+
+                    let Binding::Integer(index) = read(ids[1])? else {
+                        return Err(unsupported);
+                    };
+
+                    let j = usize::try_from(index).map_err(|_| unsupported)?;
+
+                    if j >= count {
+                        return Err(unsupported);
+                    }
+
+                    Binding::Value(start + j)
+                }
                 Operation::Constant(id) => self.inline(*id, &[], depth + 1)?,
                 Operation::Call { callee, arguments } => {
                     let Binding::Function(id) = read(*callee)? else {

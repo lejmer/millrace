@@ -396,3 +396,67 @@ fn validate_only_selected_records_in_fits_objectives_and_forecasts() {
 
     assert!(fit(&["--as-of", "1036801"]).status.success());
 }
+
+#[test]
+fn authored_family_beyond_the_reference_set() {
+    let dir = setup();
+    let root = dir.path();
+    let file = root.join("processes.mr");
+    let text = fs::read_to_string(&file).unwrap().replace("\r\n", "\n");
+
+    let extra = r#"
+            ValuationModel
+            {
+                bounds = [range_of(0.01, 1.5)],
+                starts = [[0.20], [0.08]],
+                tolerance = 0.000001,
+                evaluations = 128,
+                density = risk_neutral,
+                discount = cash_discount,
+                expectation = flat_variance,
+                realization = variance_path,
+            },"#;
+
+    let src = text.replace(
+        "realization = jump_path,\n            },",
+        &format!("realization = jump_path,\n            }},{extra}"),
+    );
+
+    let src = src
+        + r#"
+func flat_variance(pos p: [real], pos q: PricingInputs) -> real
+    = branch(q, 1.0, p[0] * q.years);
+
+func variance_path(
+    pos p: [real],
+    pos q: PricingInputs,
+    pos u: real,
+    pos z: real,
+    pos r: real,
+) -> real
+    = terminal(q, 1.0, p[0] * q.years, z, r);
+"#;
+
+    let args = ["--calibrate", "surface.chain", "--paths", "64"];
+
+    fs::write(&file, &src).unwrap();
+
+    let result = report(run(root, "north.mr", &args));
+    let models = &result["models"];
+
+    assert_eq!(models[3]["family"], "processes.flat_variance");
+
+    let sigma = models[0]["selected"]["parameters"][0].as_f64().unwrap();
+    let variance = models[3]["selected"]["parameters"][0].as_f64().unwrap();
+
+    assert!((sigma.powi(2) - variance).abs() < 1e-7);
+    assert_eq!(result["paired"].as_array().unwrap().len(), 6);
+
+    for bad in [
+        src.replace("p[0] * q.years", "p[9] * q.years"),
+        src.replace("= 1.0;", "= -1.0;"),
+    ] {
+        fs::write(&file, bad).unwrap();
+        assert!(!run(root, "north.mr", &args).status.success());
+    }
+}

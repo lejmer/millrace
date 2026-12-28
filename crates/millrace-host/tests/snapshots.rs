@@ -503,10 +503,40 @@ fn written_terms_drive_an_authorized_chain_and_paired_simulation() {
     let job = w.study("north", "Valuation", &|| false).unwrap().unwrap().unwrap();
     let training = Training::open(&root, &job.study, "surface", "chain", Time::new(1036800, 0), &|| false).unwrap();
     let result = training.calibrate(&w, "north", "terms", &|| false).unwrap();
-    let params = result.comparison.regime.best.as_ref().unwrap().fit.parameters;
+    let params = &result.comparison.models[1].best().unwrap().parameters;
 
     assert!((params[0] - 0.18).abs() < 0.001);
     assert!((params[1] - 0.52).abs() < 0.001);
+
+    // Independent Rust reference formulas on every strike and expiry.
+    use millrace::calibration::Law;
+
+    let event = result.comparison.event;
+
+    for (i, model) in result.comparison.models.iter().enumerate() {
+        let p = &model.best().unwrap().parameters;
+
+        let law = match i {
+            0 => Law::Diffusion { sigma: p[0] },
+            1 => Law::Regime { event, base: p[0], high: p[1] },
+            2 => Law::Jump { event, sigma: p[0], loss: p[1] },
+            _ => unreachable!(),
+        };
+
+        for row in model.training.iter().chain(&model.validation) {
+            let quote = row.quote;
+
+            let reference = quote
+                .market(result.market)
+                .distribution(quote.contract, law)
+                .unwrap()
+                .analytic()
+                .unwrap();
+
+            assert!((reference.price - row.price).abs() < 1e-9);
+        }
+    }
+
     assert_eq!(result.market.spot, 10450.);
     assert_eq!(result.withheld, [2, 9]);
     assert!(result.simulate(256, 0, &|| true).is_err());

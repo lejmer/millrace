@@ -96,7 +96,7 @@ fn main() {
             chain.calibrate(current, "north", "terms", &|| false).unwrap()
         });
 
-        let params = result.comparison.regime.best.as_ref().unwrap().fit.parameters;
+        let params = &result.comparison.models[1].best().unwrap().parameters;
 
         assert!((params[0] - 0.18).abs() < 0.001 && (params[1] - 0.52).abs() < 0.001);
 

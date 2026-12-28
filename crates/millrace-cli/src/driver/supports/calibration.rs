@@ -4,7 +4,7 @@ mod tables;
 use super::{Issue, IssueKind, Monitor, Phase, Projection, Result, Workspace, hex};
 use super::{Problem, publish, revision};
 use crate::{dataset, presentation::findings::Report};
-use millrace::calibration::{Evaluation, Search};
+use millrace::calibration::authored::Evaluation;
 use millrace_host::empirical::pricing::Paths;
 use millrace_host::empirical::pricing::{Simulation, Valuation};
 use millrace_messages::Label as L;
@@ -48,8 +48,7 @@ fn bound(a: Active) -> &'static str {
 }
 
 struct Summary {
-    label: L,
-    family: &'static str,
+    family: String,
     starts: String,
     loss: Option<f64>,
     inside: usize,
@@ -58,20 +57,16 @@ struct Summary {
     details: Value,
 }
 
-fn summarize<const N: usize>(
-    family: &'static str,
-    label: L,
-    parameters: [&str; N],
-    search: Search<N>,
-    fit: &Evaluation<N>,
-) -> Summary {
+fn summarize(fit: &Evaluation) -> Summary {
+    let family = &fit.model.name;
+    let search = &fit.model.search;
     let count = fit.validation.len();
     let inside = fit.validation.iter().filter(|r| r.inside).count();
 
     let rms = (count > 0)
         .then(|| fit.validation.iter().fold(0.0f64, |norm, row| norm.hypot(row.scaled)) / (count as f64).sqrt());
 
-    let loss = fit.best.as_ref().map(|x| x.fit.sum_squares);
+    let loss = fit.best().map(|x| x.sum_squares);
 
     let mut trials = Vec::with_capacity(fit.trials.len());
 
@@ -80,20 +75,15 @@ fn summarize<const N: usize>(
 
         let data = match &trial.outcome {
             Ok(fit) => {
-                let information = fit
-                    .inverse_information
-                    .as_ref()
-                    .map(|matrix| matrix.iter().map(|row| row.as_slice()).collect::<Vec<_>>());
-
                 json!({
                     "initial": initial,
                     "parameters": fit.parameters.as_slice(),
                     "evaluations": fit.evaluations,
-                    "active": fit.active.map(bound).as_slice(),
+                    "active": fit.active.iter().copied().map(bound).collect::<Vec<_>>(),
                     "loss": fit.sum_squares,
                     "gradient": fit.projected_gradient,
                     "condition": fit.condition,
-                    "inverse_information": information,
+                    "inverse_information": fit.inverse_information,
                 })
             }
             Err(e) => json!({
@@ -106,7 +96,7 @@ fn summarize<const N: usize>(
         trials.push(data);
     }
 
-    let selected = fit.best.as_ref().map(|winner| {
+    let selected = fit.best().map(|winner| {
         let scale = fit
             .validation
             .iter()
@@ -115,16 +105,16 @@ fn summarize<const N: usize>(
 
         json!({
             "max_validation_local_scale":scale,
-            "initial":winner.initial.as_slice(),"parameters":winner.fit.parameters.as_slice(),
-            "training_loss":loss,"training":winner.residuals.len(),
+            "initial":fit.trials[fit.selected.unwrap()].initial.as_slice(),"parameters":winner.parameters.as_slice(),
+            "training_loss":loss,"training":fit.training.len(),
             "validation":count,"inside":inside,"scaled_rms":rms,
         })
     });
 
     let details = json!({
-        "family":family,"parameter_names":parameters.as_slice(),
-        "bounds":search.settings.bounds.map(|b|[b.lower,b.upper]).as_slice(),
-        "tolerance":search.settings.tolerance,"budget":search.settings.evaluations,
+        "family":family,"realization":fit.model.path_name,"density":fit.model.density_name,"discount":fit.model.discount_name,
+        "bounds":search.bounds.iter().map(|b|[b.lower,b.upper]).collect::<Vec<_>>(),
+        "tolerance":search.tolerance,"budget":search.evaluations,
         "trials":trials,"selected":selected,
     });
 
@@ -132,8 +122,7 @@ fn summarize<const N: usize>(
     let starts = format!("{converged}/{}", fit.trials.len());
 
     Summary {
-        label,
-        family,
+        family: family.clone(),
         starts,
         loss,
         inside,
@@ -143,21 +132,11 @@ fn summarize<const N: usize>(
     }
 }
 
-fn summaries(v: &Valuation) -> [Summary; 3] {
-    let c = &v.comparison;
-
-    [
-        summarize("diffusion", L::PricingControl, ["sigma"], c.design.control, &c.control),
-        summarize("regime", L::PricingRegime, ["base", "high"], c.design.regime, &c.regime),
-        summarize("jump", L::Jump, ["sigma", "loss"], c.design.jump, &c.jump),
-    ]
-}
-
 fn paired(pair: &Simulation) -> Value {
     let r = &pair.report;
 
     json!({
-        "family":pair.family,"sequence":pair.sequence,"zero_rate":r.experiment.market.rate,
+        "family":pair.family,"sequence":pair.sequence,"zero_rate":pair.rate,
         "analytic_control":r.analytic[0],"analytic_alternative":r.analytic[1],
         "control":r.baseline.mean,"control_error":r.baseline.standard_error,
         "alternative":r.alternative.mean,"alternative_error":r.alternative.standard_error,
@@ -205,7 +184,7 @@ impl Projection<'_> {
             let max = valuation
                 .withheld
                 .len()
-                .saturating_mul(3 * millrace::pricing::Run::CHECKPOINT_BYTES);
+                .saturating_mul(valuation.comparison.models.len() * millrace::pricing::Run::CHECKPOINT_BYTES);
 
             let mut bytes = Vec::new();
 
@@ -257,7 +236,7 @@ impl Projection<'_> {
             return Ok(());
         }
 
-        let results = summaries(&valuation);
+        let results = valuation.comparison.models.iter().map(summarize).collect::<Vec<_>>();
         let complete = results.iter().all(|r| r.loss.is_some());
 
         let status = if complete {
@@ -266,7 +245,7 @@ impl Projection<'_> {
             "incomplete"
         };
 
-        let event = valuation.comparison.design.event;
+        let event = valuation.comparison.event;
         let market = valuation.market;
 
         let millrace_symbols::Type::Number(_, measure) = &valuation.price else {
@@ -292,8 +271,8 @@ impl Projection<'_> {
             "snapshot_sha256":hex(&valuation.snapshot),"policy_sha256":hex(&valuation.policy),
             "sources":dataset::sources(workspace),"price_type":crate::presentation::data::ty(&valuation.price),
             "spot":market.spot,"rate":market.rate,"yield_rate":market.yield_rate,
-            "numeraire":"cash","year_seconds":31536000,"event_years":event.years,"probability":event.probability,
-            "weight":"inverse_half_spread","paths":config.samples,"seed":config.seed,"coupling":"common",
+            "control":valuation.comparison.models[0].model.name,"year_seconds":31536000,"event_years":event.years,"probability":event.probability,
+            "residual":valuation.comparison.residual,"paths":config.samples,"seed":config.seed,"coupling":"common",
             "models":results.iter().map(|r|&r.details).collect::<Vec<_>>(),
         });
 
@@ -356,7 +335,7 @@ impl Projection<'_> {
             let rows = results
                 .iter()
                 .map(|r| {
-                    let mut row = vec![ui.label(r.label), r.starts.clone()];
+                    let mut row = vec![r.family.clone(), r.starts.clone()];
 
                     if let (Some(loss), Some(rms)) = (r.loss, r.rms) {
                         row.extend([
@@ -365,7 +344,7 @@ impl Projection<'_> {
                             format!("{rms:.5}"),
                         ]);
                     } else {
-                        row.extend([ui.label(L::NoFit), "—".into(), "—".into()]);
+                        row.extend([ui.label(L::NoFit), "â€”".into(), "â€”".into()]);
                     }
 
                     row
@@ -401,7 +380,7 @@ impl Projection<'_> {
                         let model = results.iter().find(|row| row.family == p.family).unwrap();
 
                         vec![
-                            ui.label(model.label),
+                            model.family.clone(),
                             p.sequence.to_string(),
                             display(r.analytic[1] - r.analytic[0]),
                             display(r.difference.mean),
