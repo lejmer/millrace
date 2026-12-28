@@ -357,3 +357,33 @@ zero-increment forecast on the same pairs. Missing anchors and outstanding
 labels are reported separately and never counted as zero errors.
 Zero scored cases have no mean squared error. The report makes no
 independence claim. See [North](../../examples/north/README.md).
+
+### Transaction and recording providers
+
+The Rust extension boundary is `millrace_import::provider`.
+Check native ordering, cancellation, consistency, projection, seek
+and replay through `Capabilities` and `Requirements`. Requirements
+apply to the upstream source. Replay of a completed local recording
+does not require native replay at the source.
+
+* Implement `Transaction` to append projected columns from a single
+  database snapshot. Pin provider, transaction and query in the revision.
+  Each call supplies at most the batch row limit and must append the
+  same count to every projected column. A zero count ends the cursor.
+  A changed revision or malformed batch discards the entire projection.
+* Implement `Feed` to receive packets for a finite recording identified
+  by a trusted revision, length and SHA-256 digest. `Capture::record`
+  verifies offsets, prefix bytes, total bytes and content before returning.
+  Reconnects and fully repeated packets consume a shared retry budget.
+  Transport duplicates with identical bytes are harmless. Duplicate
+  **economic rows** are still subject to the normal snapshot checks.
+* Persist the captured bytes and the trusted manifest separately.
+  `Capture::restore` validates the recording before offline replay.
+  `replay` shares the verified buffer and uses the same decoder, mapping,
+  value checks and point-in-time selection as the file path.
+
+Byte limits apply to encoded recordings. Typed projections share the
+row, cell and batch limits. Providers own their internal buffers and
+must honor cancellation while blocked. The repository exercises a test
+database cursor and a disconnecting feed in memory. Production adapters
+are external to these interfaces.

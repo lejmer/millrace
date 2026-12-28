@@ -499,3 +499,6 @@ fn written_terms_drive_an_authorized_chain_and_paired_simulation() {
 
     assert!(training.calibrate(&w, "north", "decision", &|| false).is_err());
 }
+
+#[path = "snapshots/providers.rs"]
+mod providers;
