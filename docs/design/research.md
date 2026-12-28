@@ -35,6 +35,34 @@ There was a valid earlier disclosure, so the join keeps revision 1.
 Set `context.known` to 110 to see the revised reserve of three and the
 new cut of four. That later knowledge also disqualifies this holdout.
 
+### Supply a projected observation file
+
+Use `research --observations <path>` with a `.parquet` or `.csv` file.
+Keep the decision calendar, split, vintage, units, missing policy and proxy
+in the manifest. Set both `dataset.features` and `dataset.labels` to
+empty arrays. Supplying rows twice is an error. For the credit control,
+copy [credit.json](../../examples/research/credit.json) to
+`target/desk.json` and empty those arrays. Then run
+
+```sh
+millrace research examples/research/credit.mr --manifest target/desk.json --observations examples/research/credit.csv --format json
+```
+
+[credit.csv](../../examples/research/credit.csv) lists `feature` before
+`label` in the text column `role`. Within each role sort by integer
+`event` then `revision`. Include integer `available` and a nullable integer
+`value`. Use the job's tick unit. The host pins the projected snapshot
+including raw bytes and mapping in `observations_sha256`. All revisions
+reach the trusted scorer, which applies separate decision, training and
+scoring cutoffs. The CLI regression compares every selected vintage,
+threshold, exclusion and counterexample with the inline control.
+
+The [Sundvik runner](../../examples/python/sundvik/README.md) creates
+this pair directly. Replaying one training year and eight historical
+simulation replicates through both CSV and Parquet retained the cut below
+60, 12 training months and 96 held-out months. Payroll had zero misses.
+Spending had 26. The holdout comprises eight independent blocks.
+
 ## Which assumptions apply
 
 The [register](../../crates/millrace-assumption-resolver/src/register.rs)

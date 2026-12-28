@@ -120,7 +120,14 @@ pub fn catalogue(o: &Options, w: &Workspace, bytes: &[u8], query: &str, rows: &[
     )
 }
 
-pub fn save(o: &Options, w: &Workspace, bytes: &[u8], executable: &str, r: &Report) -> Result<()> {
+pub fn save(
+    o: &Options,
+    w: &Workspace,
+    bytes: &[u8],
+    executable: &str,
+    observations: Option<&str>,
+    r: &Report,
+) -> Result<()> {
     let mut schemas = Vec::from(rules());
 
     schemas.extend([
@@ -262,6 +269,7 @@ pub fn save(o: &Options, w: &Workspace, bytes: &[u8], executable: &str, r: &Repo
         "contract_dependencies":r.contract_dependencies,
         "sources":sources(w),
         "manifest_sha256":digest(bytes),
+        "observations_sha256":observations,
         "executable_sha256":executable
     });
 

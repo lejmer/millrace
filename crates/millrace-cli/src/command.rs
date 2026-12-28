@@ -91,6 +91,9 @@ pub enum Command {
         /// Defaults to the input file with its extension changed to .json.
         #[arg(long)]
         manifest: Option<PathBuf>,
+        /// Load feature and label vintages from Parquet or CSV with empty inline series.
+        #[arg(long, conflicts_with = "assumptions")]
+        observations: Option<PathBuf>,
         /// Create a new editable module when a mechanism is reproduced.
         #[arg(long)]
         emit: Option<PathBuf>,

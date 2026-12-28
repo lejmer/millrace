@@ -55,7 +55,13 @@ years, builds dated observations from their daily series and calls
 thresholds, emits `prediction.mr` in the `payroll` and `spending` folders
 under `target/sundvik-research` and
 checks the generated `AboveCut` and `BelowCut` hypotheses. Keep the
-observations and generated source with the result.
+procedure in `observations.json`, the ordered feature and label vintages
+in `observations.csv` and the generated source with the result. Replay
+the payroll job from the repository root with the same executable.
+
+```sh
+millrace research examples/sundvik/watch.mr --manifest target/sundvik-research/payroll/observations.json --observations target/sundvik-research/payroll/observations.csv
+```
 
 The predictor is North's cash in whole SEK millions at close on the
 20th, before its draw request. Test the same warning against two outcomes.

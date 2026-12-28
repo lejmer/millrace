@@ -229,3 +229,71 @@ fn written_supports_resume_across_processes_only_on_matching_sources() {
     assert!(!stale.status.success() && stale.stdout.is_empty());
     assert!(String::from_utf8_lossy(&stale.stderr).contains("MR-C009"));
 }
+
+#[test]
+fn external_credit_series_reproduce_every_decision_and_pin_the_capture() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("credit.mr");
+    let manifest = dir.path().join("job.json");
+    let csv = dir.path().join("observations.csv");
+
+    std::fs::write(&file, SOURCE).unwrap();
+
+    let rows = include_str!("../../../examples/research/credit.csv");
+
+    std::fs::write(&csv, rows).unwrap();
+
+    let mut job: Value = serde_json::from_str(JOB).unwrap();
+    let original = run(SOURCE, &job);
+
+    let read = || {
+        Command::new(env!("CARGO_BIN_EXE_millrace"))
+            .args(["research", "--format", "json"])
+            .arg(&file)
+            .arg("--manifest")
+            .arg(&manifest)
+            .arg("--observations")
+            .arg(&csv)
+            .output()
+            .unwrap()
+    };
+
+    std::fs::write(&manifest, job.to_string()).unwrap();
+    assert!(!read().status.success());
+
+    job["dataset"]["features"] = json!([]);
+    job["dataset"]["labels"] = json!([]);
+    std::fs::write(&manifest, job.to_string()).unwrap();
+
+    let projected = read();
+
+    assert!(projected.status.success(), "{}", String::from_utf8_lossy(&projected.stderr));
+
+    let report: Value = serde_json::from_slice(&projected.stdout).unwrap();
+
+    for field in [
+        "vintage",
+        "status",
+        "selected",
+        "ranked",
+        "assumptions",
+        "proxy",
+    ] {
+        assert_eq!(report[field], original[field], "{field}");
+    }
+
+    assert_eq!(report["observations_sha256"].as_str().unwrap().len(), 64);
+
+    let changed = rows.replace("feature,24,27,2,", "feature,24,28,2,");
+
+    assert_ne!(changed, rows);
+    std::fs::write(&csv, changed).unwrap();
+
+    let later: Value = serde_json::from_slice(&read().stdout).unwrap();
+
+    assert_ne!(later["observations_sha256"], report["observations_sha256"]);
+    assert_eq!(later["status"], original["status"]);
+
+    std::fs::write(&csv, rows.replace("label,", "unknown,")).unwrap();
+    assert!(!read().status.success());
+}
