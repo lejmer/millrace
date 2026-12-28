@@ -694,3 +694,18 @@ function of one positional `item` for `key_of`.
 These operators run on already authorised iterators. They confer no
 ability to request earlier vintages or grant access to either input.
 Joining two times does not define a new time coordinate.
+
+### Explicit materialisation
+
+`std.queries.collect(source)` drains an iterator into a sequence in
+traversal order. Keep duplicates and absent items. An absent step
+terminates the operation. `sort(source)` accepts ordered numeric
+quantities and returns a stable ascending sequence with the same units.
+Sort after visibility and revision selection. Sorting changes traversal
+order only. It cannot change event, sequence or delivery identities.
+
+Both operations retain the complete output. Charge every step and each
+appended item against the caller's work limit. Sorting a nonempty result
+of length n additionally costs n times the bit length of n. A failed
+callback, invalid numerical value or exhausted budget publishes no partial
+sequence. Prefer a fold or first match when only a scalar is needed.

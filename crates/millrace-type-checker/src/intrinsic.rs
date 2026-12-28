@@ -134,6 +134,16 @@ pub fn result_type(op: B, args: &[&T], constant: Option<i64>) -> Option<T> {
     let int = T::number(D::Int);
     let a = *args.first()?;
 
+    if matches!(op, B::Collect | B::Sort) {
+        let (_, item) = millrace_symbols::known::iteration(a)?;
+
+        if args.len() != 1 || (op == B::Sort && !matches!(item, T::Number(D::Int | D::Rational | D::Real, _))) {
+            return None;
+        }
+
+        return Some(T::Sequence(item.clone().into()));
+    }
+
     if let B::Collection(op) = op {
         use millrace_expression_ir::routine::CollectionOp as C;
 

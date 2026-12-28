@@ -149,7 +149,9 @@ pub(crate) fn apply(
     let b = || args.get(1).copied().ok_or(Fault::Domain);
 
     Ok(match op {
-        B::Project | B::Last | B::AsOf | B::Advance | B::Current | B::Stamp => return Err(Fault::Domain),
+        B::Collect | B::Sort | B::Project | B::Last | B::AsOf | B::Advance | B::Current | B::Stamp => {
+            return Err(Fault::Domain);
+        }
         B::Window | B::KnownAt => {
             let V::View(view) = a else {
                 return Err(Fault::Domain);
