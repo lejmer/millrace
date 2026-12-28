@@ -1219,12 +1219,12 @@ consumer or dependency constraint before splitting another crate.
 
 #### Empirical data and hybrid modelling
 
-[M10.6](empirical-data.md) plans the following boundaries. Add each
-component with its first working consumer and extend the workspace
-dependency tests. Evaluate reuse of the typed result batches before
-committing to a physical representation.
+[M10.6](empirical-data.md) separates capture from consumption. See the
+[architecture review](../reviews/m106.md) for the failure cases at these
+boundaries and the [measurements](../benchmarks/history.md) for shared
+input storage and the result layout comparison.
 
-| Proposed owner | Responsibility |
+| Owner | Responsibility |
 | --- | --- |
 | `millrace-data` | Shared snapshot identities, schema mappings, typed column views, eligibility indexes and batch access contracts where independent consumers need them. |
 | `millrace-import` | Prepare authorised snapshots, validate mapped batches and plan bounded reads against provider capabilities. |
@@ -1241,8 +1241,10 @@ paths without sharing a participant's authority or a run's mutable cursor.
 Extend the existing numerical, experiment, study and result owners for
 fitting, sample selection, validation and evidence. Keep one point-in-time
 selection rule across research and simulation. The CLI and host assemble
-adapters and expose authorised results. Arrow is a candidate representation
-for measured evaluation behind the reader contract.
+adapters and expose authorised results. Keep exact typed columns and
+compact validity masks internally. Borrow compatible buffers at exchange
+boundaries. Result batches that store nulls per cell require conversion
+before exposing a dense array with a separate validity bitmap.
 
 ### Edition 1 types and linear algebra
 

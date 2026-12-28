@@ -3,8 +3,9 @@
 [Decision record](empirical-language.md) · [Data and information](empirical-queries.md) ·
 [Existing execution semantics](execution.md) · [Processes](dynamics.md#processes-and-stochastic-contract)
 
-**Agreed design for implementation.** Examples illustrate the proposed
-library surface. The engine retains one canonical economic timeline for
+**Design record.** See the [calendar reference](../language/calendar.md)
+and [operational clocks](dynamics.md#operational-clocks) for supported
+ranges, policies and interfaces. The engine retains one canonical timeline for
 causality, settlement, information availability, event ordering and replay.
 Individual observations and processes can operate on other coordinates.
 
@@ -76,13 +77,15 @@ Choose the coarsest sufficient exact grid automatically. Permit an explicit
 positive `granularity` in an experiment. Reserve `res` for resources.
 
 ```millrace
-expt MarketSimulation
-{
-    start market_open;
-    end market_close;
-
-    granularity 1 nanosecond;
-}
+bind calendar =
+    Calendar(
+        year = 2025,
+        currency = SEK,
+        granularity = 1 nanosecond,
+        period = 24 hours,
+        seed = 17,
+        closed = [],
+    );
 ```
 
 Include the horizon, scheduled offsets relative to the execution origin,
@@ -194,21 +197,32 @@ An unexpected holiday announcement must respect the same information
 boundary as a revised quote.
 
 ```millrace
-def exchange = business_calendar(
-    weekends = [Weekday.Saturday, Weekday.Sunday],
-    exceptions = holidays,
-);
+let exchange =
+    business_calendar(
+        first = coverage_start,
+        last = coverage_end,
+        weekends = [
+            Weekday.Saturday,
+            Weekday.Sunday,
+        ],
+        normal = regular_sessions,
+        exceptions = holidays,
+    );
 
-def settlement_calendar = all_open([
-    stockholm_exchange,
-    london_exchange,
-]);
+let settlement_calendar =
+    all_open(
+        [
+            exchange,
+            london_exchange,
+        ],
+    );
 
-def settlement = advance(
-    trade_date,
-    business_days(2),
-    calendar = settlement_calendar,
-);
+let settlement =
+    add_business_days(
+        trade_date,
+        business_days(2),
+        calendar = settlement_calendar,
+    );
 ```
 
 `all_open` requires every calendar, `any_open` at least one. Provide
@@ -223,15 +237,16 @@ open date. Check both month and year. Keep genuinely closed policy choices
 as enums. Allow user functions with the same signature.
 
 ```millrace
-def coupons = schedule(
-    start = issuance,
-    end = maturity,
-    period = months(3),
-    calendar = settlement_calendar,
-    adjustment = modified_following,
-    end_of_month = true,
-    stub = Stub.ShortFirst,
-);
+let coupons =
+    schedule(
+        start = issuance,
+        end = maturity,
+        period = months(3),
+        calendar = settlement_calendar,
+        adjustment = modified_following,
+        end_of_month = true,
+        stub = Stub.ShortFirst,
+    );
 ```
 
 Generate contractual boundaries from the anchor. A January 31 monthly

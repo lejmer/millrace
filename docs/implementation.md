@@ -10,7 +10,7 @@ composition. The [M7 review](reviews/m7.md) covers interconnected
 economies and resolution changes. The [M8 review](reviews/m8.md) covers
 discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. The [M10 review](reviews/m10.md) and [follow-up](#m10-review-follow-up) cover the simulation host and clients.
 
-**In progress · [M10.6 empirical data and hybrid modelling](roadmap.md#m106-empirical-data-and-hybrid-modelling).**
+**Exit demonstration verified · [M10.6 empirical data and hybrid modelling](roadmap.md#m106-empirical-data-and-hybrid-modelling).**
 [Written sources and studies](language/empirical.md) connect Parquet and
 CSV to model observations, point-in-time queries and protected samples.
 [North](../examples/north/README.md) exercises historical estimation,
@@ -18,8 +18,10 @@ rolling validation, calibration, paired pricing and holdout scoring.
 [Credit and Sundvik](design/research.md#supply-a-projected-observation-file)
 also accept separate observation files. The
 [history benchmark](benchmarks/history.md) checks 100,000 paired
-simulations from one 10 GiB capture. The [milestone](design/empirical-data.md)
-remains open through integrated examples, qualification and review.
+simulations from one 10 GiB capture. The [M10.6l review](reviews/m106.md)
+records the counterexamples, changes to each owner, clean build, independent
+checks and limits for M11 readiness. Use the [reproduction commands](reviews/m106.md#reproduction)
+to repeat qualification.
 
 **[Model composition](language/models.md#nested-models-and-clocks) before M11.**
 Nested model instances support live arguments, independent study, private
@@ -80,7 +82,7 @@ both when scope changes. Retain the prototype results as regression controls.
 | [UX1.7](design/cli.md#help-and-navigation) | UX1.6 | Complete | Discover commands and declarations, recover from mistakes and verify packages |
 | [UX1.8](design/host.md#study-editor) | UX1.7 | Complete | Follow the same question through authoring, evidence and revision comparison |
 | [UX1.9](reviews/ux19.md) | UX1.8 | Fixes verified | Automated walkthrough, design review and six fixes complete. Participant validation remains open. |
-| [M10.6](roadmap.md#m106-empirical-data-and-hybrid-modelling) | M5, M8, M9, M10, M10.5, UX1.1–8 | In progress | Reproduce a hybrid pricing study from typed observations through fitting, simulation and holdout tests |
+| [M10.6](roadmap.md#m106-empirical-data-and-hybrid-modelling) | M5, M8, M9, M10, M10.5, UX1.1–8 | [Exit demonstration verified](reviews/m106.md) | Reproduce a hybrid pricing study from typed observations through fitting, simulation and holdout tests |
 | [M11](roadmap.md#m11-integrated-release) | M8, M9, M10, M10.5, M10.6, UX1 | Planned | Install, exchange, migrate and reproduce complete research programs across supported environments |
 
 These are delivery dependencies. Work on independent foundations can

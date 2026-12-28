@@ -23,6 +23,7 @@ revision supersede earlier drafts of Edition 1.
 | [Linear systems](solve.md) | `A \ B`, rank, singular systems, least squares, minimum norm and numerical acceptance |
 | [Functions and contracts](functions.md) | Calls, algorithms, predicates, premises, activation, proof, failure and innovation bindings |
 | [Dates and civil periods](calendar.md) | Gregorian arithmetic, weekdays and month boundaries |
+| [Empirical inputs](empirical.md) | Datasets, mappings, causal views, research samples, information contracts, estimation, calibration and replay |
 | [Models and time](models.md) | Ports, results, composition, state, events, drivers and commits |
 | [Simulation experiments](deployments.md) | Annual calendars, account grants, service bindings, measurements and policy arms |
 | [Studies and evidence](studies.md) | Scenarios, experiments, quantification, interventions, derivations, supports and hypotheses |

@@ -3,16 +3,18 @@
 [Delivery plan](empirical-data.md) · [Time and clocks](empirical-time.md) ·
 [Data and information](empirical-queries.md) · [Current reference](../language/README.md)
 
-**Design record, before implementation.** This is the agreed direction for
-Edition 1. The reference, EBNF and executable examples still describe the
-earlier language. Code here illustrates the target. Where a rule is settled
-but its spelling is illustrative, preserve the rule. Sections marked
-**Proposal** or **Open** require a decision before promotion.
+**Design record.** The [language reference](../language/README.md) and
+[grammar](../language/syntax.ebnf) give the implemented spellings.
+This record explains the choices and includes illustrative fragments.
+The [review](../reviews/m106.md) identifies which operations require a
+host, which are library code and which are enforced by the compiler.
 
 **Agreed [information contracts](empirical-queries.md#information-contracts)**
 use guarded dependencies, explicit allowlists and observer-aware cutoffs.
 The researcher specifies [named partitions and roles](empirical-queries.md#explicit-research-samples).
-Leave first-class estimation open.
+Fitting is a study operation over named partitions. The
+[objective](../language/empirical.md#user-defined-scalar-objectives)
+can be a written function. No additional declaration keyword is needed.
 See [type names and methods](#type-names-and-methods), [views and lambdas](empirical-queries.md#views-and-query-composition),
 [collection keys](empirical-queries.md#collection-keys-and-traversal)
 and [structural dataset types](empirical-queries.md#structural-dataset-types).
@@ -169,10 +171,9 @@ identities across frontends, analysis and lowering. Avoid repeated name
 lookups in execution. A catalogue entry confers no user permission to
 replace a built-in or expose an unrestricted view.
 
-Keep extension methods distinct from automatic free-function lookup.
-Specify explicit association, visibility and collision diagnostics for
-cross-module extensions in the grammar draft. In particular, adding
-an import must never silently change which method an existing call uses.
+User methods belong to the nominal owner. Call cross-module helpers as
+ordinary functions. An import cannot add a method to another module's
+type or silently change which method an existing call uses.
 
 ## Generic parameters and numerical domains
 
@@ -222,9 +223,8 @@ func squared_magnitude<D, U: unit>(
 }
 ```
 
-Separate numerical representation from the normalised unit map. Remove
-the [Q2 restriction](../language/quantities.md#q2-quantity-declarations)
-on dimensioned complex values. Both components have the same unit.
+Separate numerical representation from the normalised unit map. For [dimensioned complex values](../language/quantities.md#q2-quantity-declarations),
+use one shared unit map. Both components have the same unit.
 `real_part` and `imag_part` retain it, as does `conj`. Addition and
 subtraction require compatible representations and equal units. Multiply
 and divide unit maps as for ordered quantities. Preserve exact versus
@@ -350,7 +350,8 @@ for Millrace values.
   or propagate `none` to the nearest enclosing nullable result boundary.
   At a function boundary this returns absence. At a nullable block
   expression it yields absence to that block. Reject propagation without
-  a suitable boundary. No forced unwrap or implicit propagation through
+  a suitable boundary. Use the explicit, checked `.required()` for a mandatory value. No
+  implicit propagation through
   member access, arithmetic, indexing, calls or construction.
 - Preserve `vector<real, ?>?` as a nullable vector with dynamic extent.
   Distinguish extent, type suffix, pattern prefix and propagation in the

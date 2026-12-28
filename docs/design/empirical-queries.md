@@ -3,10 +3,11 @@
 [Decision record](empirical-language.md) · [Time and clocks](empirical-time.md) ·
 [Provider and replay requirements](empirical-data.md#typed-snapshots-and-bindings)
 
-**Design for implementation.** The examples describe prospective Millrace
-source. See [views and query composition](#views-and-query-composition)
-for the intended syntax and [evaluation boundaries](#evaluation-boundaries)
-for the interpretation of combined results.
+**Design record.** See the [empirical reference](../language/empirical.md)
+for checked source forms, [evaluation boundaries](#evaluation-boundaries)
+for the interpretation of combined results and the
+[review](../reviews/m106.md) for limits on authored workflows. The
+general examples below include schematic applications of these rules.
 
 ## Schemas and sources
 
@@ -50,7 +51,7 @@ data quotes: Quotes<SEK, North> =
     ask_size: "ask_sz_00";
 }
 
-bind market.quote = asof(quotes, now);
+bind market.quote = asof(quotes.known_at(now), now).required();
 ```
 
 The source in this example uses receipt at the feed as the earliest
@@ -353,7 +354,7 @@ visibility guarantees through arbitrary functions and plans.
 | `count`, `sum`, `mean`, `fold` | Scalar or accumulator results, units, empty-input and numerical rules |
 | `scan`, `collect` | Incremental stateful transformations and explicit materialisation |
 
-**Planning direction.** Represent the logical query and its dependencies
+**Execution.** Represent the logical query and its dependencies
 before selecting physical execution. Keep immutable source snapshots,
 indexes and plans shared. Keep cursors, active windows, scratch space and
 transition state private to the run where necessary. Key reuse by observer,
@@ -599,15 +600,9 @@ source of observations.
 | `view dataset<Price<SEK, North>>` | Any authorised view with that price payload and the capabilities required by its uses |
 | `D: dataset<T>` with `view D` | Bind the concrete schema to `D` and its payload to `T`. Repeated uses of `D` must agree |
 
-Use the following fragment in the M10.6a grammar draft. Add `view-type`
-to the value type alternatives and `dataset-type` to generic parameter
-bounds. A path in the subject position resolves to a named schema or a
-schema parameter.
-
-```ebnf
-dataset-type   = "dataset" "<" type ">" ;
-view-type      = "view" ( dataset-type | path [ type-args ] ) ;
-```
+The [grammar](../language/syntax.ebnf) uses ordinary paths with type
+arguments in a `view`. Resolve the path to a named schema, a schema
+parameter or the structural `dataset<T>` form during binding.
 
 Match the payload using ordinary type identity, including units, nominal
 arguments and nullability. Different schemas can independently satisfy

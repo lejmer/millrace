@@ -4,12 +4,13 @@
 [Implementation status](../implementation.md#milestones) ·
 [Architecture](architecture.md) · [Axioms](axioms.md)
 
-**Planned work.** This document describes what must ship before M10.6
-closes. [Edition 1](../language/README.md) remains the reference for
-currently specified syntax. The existing [Parquet and CSV writers](datasets.md)
-publish results. The [M8 adapter](research.md#discovery-and-empirical-testing)
-scores a binary prediction using a single observed predictor. Keep both
-as regression controls.
+**Acceptance plan.** See the [M10.6l review](../reviews/m106.md)
+for the verified workflows, negative controls and limits of each claim.
+Use the [empirical reference](../language/empirical.md) for syntax and
+the [North walkthrough](../../examples/north/README.md) for a runnable
+study. Retain the [Parquet and CSV writers](datasets.md) and the
+[M8 adapter](research.md#discovery-and-empirical-testing) as regression
+controls.
 
 The central question is what information a particular participant could
 use at a decision. A spot price can come from an observed quote, a model
