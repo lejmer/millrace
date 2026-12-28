@@ -64,3 +64,65 @@ fn refuse_control_flow_and_kinks() {
 
     assert!(matches!(vm.jvp(&[0.], &[1.]), Err(Problem::Nondifferentiable(_))));
 }
+
+#[test]
+fn llvm_batch_preserves_tail_faults_and_primal_bits() {
+    use millrace::native::kernel_math::generate_batch;
+    use std::{fs, process::Command, time::Instant};
+
+    let plan = build("func test(x: real, a: real) -> real requires(x > 0.0) = (a * x + x) ^ 2;").unwrap();
+    let mut vm = Evaluator::new(&plan);
+    let code = generate_batch(&plan).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("batch.rs");
+    let exe = dir.path().join(format!("batch{}", std::env::consts::EXE_SUFFIX));
+
+    let scalar = (1..=19)
+        .map(|i| vm.value(&[i as f64, 1.3]).unwrap().to_bits())
+        .collect::<Vec<_>>();
+
+    let harness = r#"
+fn main(){
+    let mut x:Vec<_>=(1..=19).map(|i|i as f64).collect();
+    let mut out=[0.;19];
+    let a=[1.3;19];
+    let call=|x:&[f64],out:&mut [f64]|evaluate(&[x,&a],out,|_|unreachable!());
+    call(&x,&mut out).unwrap();
+    assert_eq!(out.map(f64::to_bits),EXPECTED);
+    x[10]=-1.;
+    x[13]=f64::MAX;
+    assert_eq!(call(&x,&mut out).unwrap_err().0,10);
+    x[10]=10.;
+    assert_eq!(call(&x,&mut out).unwrap_err().0,13);
+    assert!(call(&x[..12],&mut out).is_err());
+}
+"#
+    .replace("EXPECTED", &format!("{scalar:?}"));
+
+    fs::write(&input, code.source + &harness).unwrap();
+
+    let start = Instant::now();
+
+    let built = Command::new("rustc")
+        .current_dir(dir.path())
+        .args(["--edition=2024", "-O", "--emit=asm,link", "batch.rs"])
+        .output()
+        .unwrap();
+
+    assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
+
+    let asm = fs::read_to_string(dir.path().join("batch.s")).unwrap();
+
+    let packed = asm
+        .lines()
+        .filter(|l| l.contains("mulpd") || l.contains("fmul") && l.contains(".2d"))
+        .count();
+
+    eprintln!(
+        "LLVM build {:?}, {} bytes, {packed} packed multiplies",
+        start.elapsed(),
+        fs::metadata(&exe).unwrap().len()
+    );
+
+    assert!(Command::new(exe).status().unwrap().success());
+}

@@ -93,3 +93,42 @@ Contracts restrict the domain. Derivatives describe the interior formula.
 For a scalar recurrence over N supplied innovations and block width B,
 `recurrence` uses B + ceil(N/B) extra doubles and three linear sweeps.
 The caller owns innovations and may reuse the same schedule across trials.
+
+## Native batches
+
+`millrace::native::kernel_math::generate_batch` accepts a specialised
+kernel up to 1024 operations. Include its generated Rust source in a
+trusted consumer build. Bind `IDENTITY` and `evaluate` using
+`LinkedBatch::bind`. The bound evaluator accepts one equal-length slice
+per input and a provisional output slice. Never publish failed batches.
+Eight-wide groups use the last valid element for unused tail lanes.
+The first failing row and operation select the source error. Rebuild when
+the generated arithmetic changes, including constants. The checked
+portable path remains the default. Compiler vectorisation depends on
+target, expression and Rust optimisation settings.
+
+## Simulation estimators
+
+`millrace::estimators::Design` takes the runtime realisation and a
+stable driver key. Supply a separate key per independent experiment.
+The caller supplies the centred control, fixed coefficient, density
+ratio or conditional mean. Each lattice shift or stratified set is
+one independent unit. Coupled fine and coarse levels telescope, with
+a separate stream per level. Reserve a consecutive key range for levels.
+`surface::simulate` reuses path states across increasing observation
+times. `surface::calls` consumes a sortable terminal scratch slice.
+It integrates weighted survival in O(P log P + K) for P paths and K
+ordered strikes, without a path by strike matrix.
+
+`calibration::Budget::fit` compares 2 to 512 candidate parameter sets.
+Each half of a loss unit supplies the whole weighted residual vector.
+Two independent halves remove the squared-error variance term. Negative
+estimates are possible. Prefixes double to the stated maximum. The
+winner must separate from every competitor in training and again on
+a reserved verification stream. The latter must meet the width target.
+The reported standard errors are diagnostics under independent units.
+No coverage claim follows from stopping at a favourable comparison.
+Require nondegenerate sampling and finite second moments. C candidates and
+R residuals cost O(C squared + R) scratch and O(C squared + C R) reduction
+work per unit, excluding the callback. Use deterministic QR for smooth
+analytic residuals.

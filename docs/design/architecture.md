@@ -1150,7 +1150,7 @@ delegates to Cargo and the ordinary CLI. No product crate links xtask.
 | `millrace-compilation` | Compilation entry points and pass orchestration, scenario and migration fingerprints, typed memoisation and cancellation |
 | `millrace-numerics` | Checked integer, rational, real and complex arithmetic, typed strided arrays, contractions and reusable linear factors with rank and residual certificates. Exact bounded joint search and admissibility tests. Representation admission, bracketed roots, quadrature, Fourier grids, parabolic evolution, constrained estimation, minimisation and Monte Carlo statistics. |
 | `millrace-control-flow` | Procedure write analysis and proofs of demand-preserving loop invariants |
-| `millrace-native` | Bounded Rust source generation, linked scalar kernel validation, binding and private output staging |
+| `millrace-native` | Bounded Rust source generation, LLVM batch specialisation for real kernels, linked scalar kernel validation, binding and private output staging |
 | `millrace-backend` | Preparation and worker contracts, typed borrowed batch views, scratch requirements and kernel errors |
 | `millrace-bytecode` | Typed instructions, physical register layouts, immutable program tables and source maps |
 | `millrace-bytecode-emitter` | Guarded scheduling, typed instruction selection, liveness and physical register allocation |
