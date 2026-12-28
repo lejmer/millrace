@@ -14,6 +14,9 @@ use millrace_symbols::{Domain, ScalarValue, Type};
 use std::sync::Arc;
 
 mod comparison;
+mod curve;
+
+pub use curve::{Curve, Segment};
 
 pub use comparison::{Comparison, Design, Evaluation, Search, Trial};
 
@@ -35,6 +38,7 @@ pub struct Identity {
     pub sample: Sample,
     pub price: Type,
     pub market: Market,
+    pub curve: Option<Arc<Curve>>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -42,11 +46,16 @@ pub struct Quote {
     pub fact: Fact,
     pub available: Time,
     pub contract: Contract,
+    pub rate: f64,
     pub bid: f64,
     pub ask: f64,
 }
 
 impl Quote {
+    pub fn market(self, base: Market) -> Market {
+        Market { rate: self.rate, ..base }
+    }
+
     pub fn midpoint(self) -> f64 {
         self.bid + 0.5 * (self.ask - self.bid)
     }
@@ -122,6 +131,26 @@ impl Surface {
         limit: usize,
         stop: &dyn Cancellation,
     ) -> Result<Self, Error> {
+        Self::prepare_market(snapshot, access, sample, columns, (market, None), limit, stop)
+    }
+
+    pub fn prepare_market(
+        snapshot: &Snapshot,
+        access: &dyn Access,
+        sample: Sample,
+        columns: Columns,
+        (market, curve): (Market, Option<Arc<Curve>>),
+        limit: usize,
+        stop: &dyn Cancellation,
+    ) -> Result<Self, Error> {
+        if let Some(strip) = &curve {
+            let at = strip.sample();
+
+            if at.known_at != sample.known_at || at.tick_seconds != sample.tick_seconds || at.window != sample.window {
+                return Err(Error::Alignment);
+            }
+        }
+
         let c = columns;
         let price_type = snapshot.ty(c.strike)?;
         let integer = Type::number(Domain::Int);
@@ -202,7 +231,13 @@ impl Surface {
             }
 
             let s = market.spot * (-market.yield_rate * years).exp();
-            let k = strike * (-market.rate * years).exp();
+
+            let rate = match &curve {
+                Some(strip) => strip.rate(expiry as u64)?,
+                None => market.rate,
+            };
+
+            let k = strike * (-rate * years).exp();
 
             let (lower, upper) = if call {
                 (s - k, s)
@@ -218,6 +253,7 @@ impl Surface {
                 fact,
                 available: row.available(),
                 contract: Contract { side, strike, years },
+                rate,
                 bid,
                 ask,
             });
@@ -235,6 +271,7 @@ impl Surface {
                 sample,
                 price: price_type.clone(),
                 market,
+                curve,
             }
             .into(),
             quotes,
@@ -257,7 +294,12 @@ impl Surface {
                     return Err(Failure::Cancelled);
                 }
 
-                let price = self.identity.market.distribution(quote.contract, law)?.analytic()?.price;
+                let price = quote
+                    .market(self.identity.market)
+                    .distribution(quote.contract, law)?
+                    .analytic()?
+                    .price;
+
                 let error = price - quote.midpoint();
                 let scaled = error / quote.half_spread();
 
@@ -335,7 +377,12 @@ impl Surface {
                 }
 
                 let quote = self.quotes[i];
-                let value = self.identity.market.distribution(quote.contract, model(x))?.analytic()?;
+
+                let value = quote
+                    .market(self.identity.market)
+                    .distribution(quote.contract, model(x))?
+                    .analytic()?;
+
                 let weight = 1. / quote.half_spread();
 
                 Ok((

@@ -25,7 +25,10 @@ impl StudyJob {
         if let Some(target) = &self.estimate {
             Selection::Training(target.rsplit_once('.').map_or("", |(id, _)| id))
         } else if let Some(id) = &self.calibrate {
-            Selection::Training(id)
+            match &self.rates {
+                Some(curve) => Selection::Market { chain: id, curve },
+                None => Selection::Training(id),
+            }
         } else {
             Selection::Bindings
         }
@@ -135,6 +138,7 @@ fn run(
         bundle,
         input_root,
         embed_inputs,
+        pause_after,
         save,
         resume,
         presentation,
@@ -257,13 +261,22 @@ fn run(
         score,
         schedule,
         calibrate,
+        rates,
+        rate_model,
         terms,
         paths: samples,
         seed,
         as_of,
     } = job.clone();
 
-    if study.request != Request::Supports && (branches.is_some() || resume.is_some() || save.is_some()) {
+    if (study.request != Request::Supports
+        && calibrate.is_none()
+        && (branches.is_some() || resume.is_some() || save.is_some()))
+        || (calibrate.is_some() && (save.is_some() != pause_after.is_some()))
+        || (rates.is_some() && calibrate.is_none())
+        || (rate_model.is_some() && rates.is_none())
+        || pause_after.is_some_and(|n| n == 0 || n >= samples || presentation.dataset.destination.is_some())
+    {
         return Err(Issue::new(study.site, IssueKind::InvalidCall).into());
     }
 
@@ -286,6 +299,11 @@ fn run(
                 terms: terms.as_deref().unwrap_or("terms"),
                 samples,
                 seed,
+                rates: rates.as_deref(),
+                rate_model: rate_model.as_deref(),
+                pause_after,
+                resume: resume.as_deref(),
+                save: save.as_deref(),
             };
 
             request.calibrate(w, out, progress, &report, config)?;

@@ -71,6 +71,10 @@ def compare(options: Options, *args: str) -> dict[str, Json]:
 
     for result in (plain, binary):
         result.pop("sources")
+        curve = result.get("forwards")
+
+        if isinstance(curve, dict):
+            curve.pop("snapshot_sha256")
 
     if plain != binary:
         raise ValueError(f"CSV and Parquet disagree for {args}")
@@ -116,6 +120,17 @@ def main() -> None:
     verify(options, DECISION + 1)
     compare(options, "--estimate", "forecast.history.price", "--score", "future")
     compare(options, "--calibrate", "surface.chain", "--paths", "128")
+    compare(
+        options,
+        "--calibrate",
+        "surface.chain",
+        "--rates",
+        "curve.strip",
+        "--rate-model",
+        "rate_risk",
+        "--paths",
+        "128",
+    )
     print("Both vintages, frozen scores and paired prices agree across encodings.")
 
 

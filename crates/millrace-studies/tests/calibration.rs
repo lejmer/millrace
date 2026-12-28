@@ -246,3 +246,72 @@ fn cross_sectional_membership_is_checked_and_failed_starts_are_visible() {
     assert!(report.control.best.is_some());
     assert!(surface().compare(&[0], design, &|| true).is_err());
 }
+
+#[test]
+fn forward_strip_uses_only_visible_segments_and_never_extrapolates() {
+    let facts = [1, 2, 2]
+        .into_iter()
+        .enumerate()
+        .map(|(i, sequence)| Fact {
+            key: Key { entity: 0, event: 10, sequence },
+            revision: u32::from(i == 2),
+            available: Time::new(
+                if i == 2 {
+                    11
+                } else {
+                    10
+                },
+                0,
+            ),
+        })
+        .collect();
+
+    let column = |id, values| Column {
+        id: ColumnId(id),
+        ty: Type::number(Domain::Int),
+        values: Values::Integer(values),
+        nulls: None,
+    };
+
+    let snapshot = Snapshot::prepare(
+        Source(1),
+        [1; 32],
+        facts,
+        vec![
+            column(0, vec![20, 10, 10]),
+            column(1, vec![40, 20, 20]),
+            column(2, vec![500, -100, 100]),
+        ],
+        &|| false,
+    )
+    .unwrap();
+
+    let sample = Sample {
+        entity: 0,
+        window: 10..11,
+        known_at: Time::new(10, 0),
+        purpose: Purpose::Training,
+        policy: [1; 32],
+        tick_seconds: 1.into(),
+    };
+
+    let prepare = |access: &dyn millrace_data::Access| {
+        Curve::prepare(
+            &snapshot,
+            access,
+            sample.clone(),
+            [ColumnId(0), ColumnId(1), ColumnId(2)],
+            2,
+            &|| false,
+        )
+    };
+
+    let strip = prepare(&|_, f: Fact| Some(f.available)).unwrap();
+
+    assert_eq!(strip.rate(20).unwrap(), -0.01);
+    assert_eq!(strip.rate(30).unwrap(), 0.02);
+    assert_eq!(strip.rate(40).unwrap(), 0.03);
+    assert!(strip.rate(10).is_err());
+    assert!(strip.rate(41).is_err());
+    assert!(prepare(&|_, f: Fact| (f.key.sequence == 1).then_some(f.available)).is_err());
+}

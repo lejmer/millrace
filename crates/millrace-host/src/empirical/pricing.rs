@@ -1,22 +1,25 @@
 //! Bind the written std.pricing terms to a synchronized, authorized
 //! surface. The pricing kernels never see source modules or provider paths.
-use super::{E, Issue, Time, Training};
+use super::{E, Fact, Issue, Limits, Time, Training};
 use millrace::{
     Data,
-    calibration::{Columns, Comparison, Design, Event, Market, Rejection},
-    pricing::{Coupling, Experiment, Report},
+    calibration::{Columns, Comparison, Curve, Design, Event, Market, Rejection},
 };
 use millrace_base::Cancellation;
 use millrace_frontend::Workspace;
 use millrace_numerics::{Number, statistics::Failure};
-use millrace_symbols::{Type, dynamics::Realisation};
+use millrace_symbols::Type;
+use millrace_symbols::known::names;
+use std::sync::Arc;
 
 pub struct Valuation {
+    site: millrace_source::SourceSpan,
     pub snapshot: [u8; 32],
     pub policy: [u8; 32],
     pub cutoff: Time,
     pub price: Type,
     pub market: Market,
+    pub curve: Option<Arc<Curve>>,
     pub withheld: Vec<u64>,
     pub comparison: Comparison,
 }
@@ -39,6 +42,17 @@ impl Training<'_> {
         workspace: &Workspace,
         module: &str,
         terms: &str,
+        stop: &dyn Cancellation,
+    ) -> Result<Valuation, Issue> {
+        self.calibrate_market(workspace, module, terms, None, stop)
+    }
+
+    pub fn calibrate_market(
+        &self,
+        workspace: &Workspace,
+        module: &str,
+        terms: &str,
+        rates: Option<&Training<'_>>,
         stop: &dyn Cancellation,
     ) -> Result<Valuation, Issue> {
         let issue = |kind| Issue::new(self.partition.site, kind);
@@ -100,7 +114,44 @@ impl Training<'_> {
             ask: "ask",
         };
 
-        let surface = self.surface(market, columns, stop)?;
+        let curve = if let Some(strip) = rates {
+            let at = strip.partition.site;
+            let source = &strip.partition.source;
+
+            if source.schema.qualified() != names::FORWARD_STRIP || source.arguments.as_slice() != &args[..1] {
+                return Err(Issue::new(at, E::TypeMismatch));
+            }
+
+            let fields = [
+                strip.column("start_tick")?.0,
+                strip.column("end_tick")?.0,
+                strip.column("basis_points")?.0,
+            ];
+
+            let curve = Curve::prepare(
+                &strip.snapshot,
+                &|_, f: Fact| Some(f.available),
+                strip.sample.clone(),
+                fields,
+                Limits::default().rows,
+                stop,
+            )
+            .map_err(|e| {
+                Issue::new(
+                    at,
+                    match e {
+                        millrace::estimation::Error::Cancelled | millrace::estimation::Error::Limit => E::ResourceLimit,
+                        _ => E::Domain,
+                    },
+                )
+            })?;
+
+            Some(Arc::new(curve))
+        } else {
+            None
+        };
+
+        let surface = self.market_surface(market, columns, curve.clone(), stop)?;
         let identity = surface.identity();
         let price = identity.price.clone();
         let snapshot = identity.fingerprint;
@@ -115,72 +166,40 @@ impl Training<'_> {
         })?;
 
         Ok(Valuation {
+            site: self.partition.site,
             snapshot,
             policy: self.sample.policy,
             cutoff: self.sample.known_at,
             price,
             market,
+            curve,
             withheld,
             comparison,
         })
     }
 }
 
-pub struct Simulation {
-    pub sequence: u64,
-    pub family: &'static str,
-    pub report: Report,
-}
+mod paths;
+
+pub use paths::{Paths, Simulation};
 
 impl Valuation {
-    /// Compare each successful alternative with the control. Couple by
-    /// instrument, so omitting a failed law never changes any other draw.
-    pub fn simulate(&self, samples: u64, seed: u64, stop: &dyn Cancellation) -> Result<Vec<Simulation>, Failure> {
-        if !(2..=1 << 53).contains(&samples) {
-            return Err(Failure::InvalidSettings);
-        }
+    pub fn rate_model(&self, workspace: &Workspace, module: &str, name: &str) -> Result<f64, Issue> {
+        let term = workspace.evaluate_with_evidence(module, name)?;
+        let invalid = || Issue::new(self.site, E::TypeMismatch);
 
-        let mut results = Vec::new();
-
-        let Some(base) = &self.comparison.control.best else {
-            return Ok(results);
+        let (Type::Nominal(id, _), Data::Record(fields)) = (&term.ty, &term.value) else {
+            return Err(invalid());
         };
 
-        for (family, fit) in [
-            ("regime", &self.comparison.regime),
-            ("jump", &self.comparison.jump),
-        ] {
-            let Some(other) = &fit.best else {
-                continue;
-            };
+        let [volatility] = fields.as_ref() else {
+            return Err(invalid());
+        };
 
-            for item in &self.comparison.control.validation {
-                let key = item.quote.fact.key.sequence;
-
-                let spec = Experiment {
-                    market: self.market,
-                    contract: item.quote.contract,
-                    baseline: base.law,
-                    alternative: other.law,
-                    root: Realisation { seed, replicate: 0, group: 0 },
-                    key,
-                    coupling: Coupling::Common,
-                    samples,
-                };
-
-                let mut run = spec.prepare().map_err(|_| Failure::InvalidSettings)?;
-
-                run.advance(samples, &|| stop.cancelled()).map_err(|e| match e.fault {
-                    millrace_diagnostics::dynamics::Fault::Cancellation => Failure::Cancelled,
-                    _ => Failure::NonFinite,
-                })?;
-
-                let report = run.finish().map_err(|_| Failure::NonFinite)?;
-
-                results.push(Simulation { sequence: key, family, report });
-            }
+        if id.as_ref() != names::HO_LEE {
+            return Err(invalid());
         }
 
-        Ok(results)
+        number(volatility).filter(|v| *v >= 0.).ok_or_else(invalid)
     }
 }

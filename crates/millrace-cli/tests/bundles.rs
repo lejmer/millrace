@@ -41,6 +41,7 @@ fn setup() -> tempfile::TempDir {
         "north.mr",
         "data/closes.csv",
         "data/chain.csv",
+        "data/forwards.csv",
     ] {
         fs::copy(source.join(file), dir.path().join(file)).unwrap();
     }
@@ -238,4 +239,90 @@ fn reject_flat_loss_failed_contract_and_work_exhaustion_before_export() {
         assert!(message.contains(code), "{message}");
         assert!(!root.join("fit").exists());
     }
+}
+
+#[test]
+fn forward_path_checkpoint_and_offline_risk_comparison() {
+    let dir = setup();
+    let root = dir.path();
+
+    let args = [
+        "--calibrate",
+        "surface.chain",
+        "--paths",
+        "128",
+        "--rates",
+        "curve.strip",
+        "--rate-model",
+        "rate_risk",
+    ];
+
+    let invoke = |extra: &[&str]| run(root, "north.mr", &[args.as_slice(), extra].concat());
+    let full = report(invoke(&["--bundle", "rates.mrb", "--embed-inputs"]));
+    let paused = report(invoke(&["--pause-after", "19", "--save", "first.bin"]));
+
+    assert_eq!(paused["completed"], 19);
+    assert_eq!(paused["status"], "paused");
+    assert_eq!(full["forwards"]["segments"], 4);
+    assert_eq!(full["paired"].as_array().unwrap().len(), 6);
+
+    for pair in full["paired"].as_array().unwrap() {
+        assert_eq!(pair["zero_rate"], 0.03);
+        assert!(pair["analytic_alternative"].as_f64().unwrap() > pair["analytic_control"].as_f64().unwrap());
+    }
+
+    let resume = ["--resume", "first.bin"];
+
+    let result = report(invoke(&[
+        "--resume",
+        "first.bin",
+        "-o",
+        "check",
+        "--output-format",
+        "csv",
+    ]));
+
+    assert_eq!(result, full);
+
+    let nodes = fs::read_to_string(root.join("check/forwards.csv")).unwrap();
+
+    assert_eq!(nodes.lines().count(), 5);
+    assert!(nodes.lines().last().unwrap().ends_with(",275"));
+
+    assert!(!invoke(&["--resume", "first.bin", "--seed", "2"]).status.success());
+
+    assert!(
+        !invoke(&[
+            "--resume",
+            "first.bin",
+            "--pause-after",
+            "3",
+            "--save",
+            "wrong.bin"
+        ])
+        .status
+        .success()
+    );
+
+    assert!(!root.join("wrong.bin").exists());
+
+    let rates = root.join("data/forwards.csv");
+    let source = fs::read_to_string(&rates).unwrap();
+
+    // A changed but still invisible correction must also invalidate the checkpoint.
+    fs::write(&rates, source.replace(",300", ",301")).unwrap();
+    assert!(!invoke(&resume).status.success());
+    assert_eq!(report(invoke(&[]))["paired"], full["paired"]);
+
+    fs::write(&rates, source.replace(",275", ",175")).unwrap();
+
+    let changed = report(invoke(&[]));
+
+    assert_ne!(changed["models"], full["models"]);
+
+    fs::write(&rates, source.replace("8920800,16804800", "8920801,16804800")).unwrap();
+    assert!(!invoke(&[]).status.success());
+
+    fs::remove_dir_all(root.join("data")).unwrap();
+    assert_eq!(report(run(root, "rates.mrb", &[])), full);
 }

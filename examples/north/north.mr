@@ -24,6 +24,12 @@ const terms: EuropeanTerms<SEK, North> =
         withheld = [2, 9],
     };
 
+const rate_risk: HoLee =
+    HoLee
+    {
+        volatility = 0.02,
+    };
+
 const schedule: ForecastSchedule =
     ForecastSchedule
     {
@@ -84,6 +90,16 @@ scenario Tape
     data options: EuropeanChain<SEK, North> = Csv("data/chain.csv")
     {
         call: "is_call";
+    }
+
+    data forwards: ForwardStrip<SEK> = Csv("data/forwards.csv")
+    {
+        basis_points: "basis_points";
+    }
+
+    sample curve
+    {
+        strip: training = forwards.window(start = decision, end = decision + 1 second);
     }
 
     sample surface

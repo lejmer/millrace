@@ -15,6 +15,9 @@ macro_rules! labels {
 }
 
 labels! {
+    RateComparison => UiRateComparison,
+    ForwardStrip => UiForwardStrip,
+    RateVolatility => UiRateVolatility,
     FitObjective => UiFitObjective,
     FitTrials => UiFitTrials,
     FitWidth => UiFitWidth,

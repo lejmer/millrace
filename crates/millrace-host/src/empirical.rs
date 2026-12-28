@@ -257,6 +257,16 @@ impl<'a> Training<'a> {
         fields: millrace::calibration::Columns<&str>,
         stop: &dyn Cancellation,
     ) -> Result<millrace::calibration::Surface, Issue> {
+        self.market_surface(market, fields, None, stop)
+    }
+
+    fn market_surface(
+        &self,
+        market: millrace::calibration::Market,
+        fields: millrace::calibration::Columns<&str>,
+        curve: Option<std::sync::Arc<millrace::calibration::Curve>>,
+        stop: &dyn Cancellation,
+    ) -> Result<millrace::calibration::Surface, Issue> {
         use millrace::{
             calibration::{Columns, Surface},
             estimation::Error,
@@ -270,12 +280,12 @@ impl<'a> Training<'a> {
             ask: self.column(fields.ask)?.0,
         };
 
-        Surface::prepare(
+        Surface::prepare_market(
             &self.snapshot,
             &|_, f: Fact| Some(f.available),
             self.sample.clone(),
             columns,
-            market,
+            (market, curve),
             Limits::default().rows,
             stop,
         )

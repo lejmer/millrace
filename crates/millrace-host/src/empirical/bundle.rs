@@ -209,6 +209,10 @@ fn copy(mut from: impl Read, mut to: impl Write, len: u64, stop: &dyn Cancellati
 pub enum Selection<'a> {
     Bindings,
     Training(&'a str),
+    Market {
+        chain: &'a str,
+        curve: &'a str,
+    },
 }
 
 impl Selection<'_> {
@@ -222,6 +226,13 @@ impl Selection<'_> {
                     _ => None,
                 })
                 .collect()),
+            Self::Market { chain, curve } => {
+                let mut inputs = Self::Training(chain).required(study)?;
+
+                inputs.extend(Self::Training(curve).required(study)?);
+
+                Ok(inputs)
+            }
             Self::Training(id) => {
                 let missing = || Issue::new(study.site, E::Missing);
 
