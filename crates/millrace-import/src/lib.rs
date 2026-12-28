@@ -87,6 +87,32 @@ pub fn load(
         h.update((f.name.len() as u64).to_le_bytes());
         h.update(f.name.as_bytes());
         h.update(f.role.signature());
+
+        if let Role::Category { encoding, .. } = &f.role {
+            use millrace_symbols::Encoding;
+
+            match encoding.as_ref() {
+                Encoding::Text(map) => {
+                    h.update([1]);
+                    h.update((map.len() as u64).to_le_bytes());
+
+                    for (word, code) in map {
+                        h.update((word.len() as u64).to_le_bytes());
+                        h.update(word.as_bytes());
+                        h.update(code.to_le_bytes());
+                    }
+                }
+                Encoding::Integer(map) => {
+                    h.update([2]);
+                    h.update((map.len() as u64).to_le_bytes());
+
+                    for (number, code) in map {
+                        h.update(number.to_le_bytes());
+                        h.update(code.to_le_bytes());
+                    }
+                }
+            }
+        }
     }
 
     let mut bytes = Vec::new();

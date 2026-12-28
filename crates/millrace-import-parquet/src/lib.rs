@@ -18,6 +18,10 @@ fn validate(c: &ColumnDescriptor, role: &Role) -> bool {
         return false;
     }
 
+    if role.text() {
+        return c.physical_type() == Type::BYTE_ARRAY && c.converted_type() == ConvertedType::UTF8;
+    }
+
     if role.boolean() {
         return c.physical_type() == Type::BOOLEAN && c.logical_type_ref().is_none();
     }
@@ -77,6 +81,7 @@ impl Reader for Parquet {
                     ColumnReader::Int64ColumnReader(c) => sink.read(c, n)?,
                     ColumnReader::Int32ColumnReader(c) => sink.read(c, n)?,
                     ColumnReader::BoolColumnReader(c) => sink.read(c, n)?,
+                    ColumnReader::ByteArrayColumnReader(c) => sink.read(c, n)?,
                     _ => return Err(Error::Field(field)),
                 }
             }
@@ -102,7 +107,7 @@ struct Sink<'a, 'b> {
 impl Sink<'_, '_> {
     fn read<T: DataType>(&mut self, mut reader: ColumnReaderImpl<T>, mut rows: usize) -> Result<(), Error>
     where
-        T::T: Copy + Into<i64>,
+        T::T: Physical,
     {
         let optional = self.desc.max_def_level() != 0;
 
@@ -128,7 +133,7 @@ impl Sink<'_, '_> {
                 return Err(Error::Format);
             }
 
-            let mut numbers = values.iter().copied();
+            let mut numbers = values.iter();
 
             let mut presence = levels.iter();
 
@@ -136,16 +141,10 @@ impl Sink<'_, '_> {
                 let v = if optional && presence.next() == Some(&0) {
                     None
                 } else {
-                    let n: i64 = numbers.next().ok_or(Error::Format)?.into();
-
-                    if bound.is_some_and(|b| n <= -b || n >= b) {
-                        return Err(Error::Field(self.field));
-                    }
-
-                    Some(n)
+                    Some(numbers.next().ok_or(Error::Format)?)
                 };
 
-                self.projection.push(self.field, v)?;
+                T::T::decode(v, self.projection, self.field, bound)?;
             }
 
             if numbers.next().is_some() {
@@ -156,5 +155,45 @@ impl Sink<'_, '_> {
         }
 
         Ok(())
+    }
+}
+
+trait Physical {
+    fn decode(value: Option<&Self>, projection: &mut Batch<'_>, field: usize, bound: Option<i64>) -> Result<(), Error>;
+}
+
+macro_rules! numeric {
+    ($t:ty) => {
+        impl Physical for $t {
+            fn decode(
+                value: Option<&Self>,
+                projection: &mut Batch<'_>,
+                field: usize,
+                bound: Option<i64>,
+            ) -> Result<(), Error> {
+                let n = value.copied().map(i64::from);
+                if n.zip(bound).is_some_and(|(v, b)| v <= -b || v >= b) {
+                    return Err(Error::Field(field));
+                }
+
+                projection.push(field, n)
+            }
+        }
+    };
+}
+
+numeric!(i64);
+
+numeric!(i32);
+
+numeric!(bool);
+
+impl Physical for parquet::data_type::ByteArray {
+    fn decode(value: Option<&Self>, projection: &mut Batch<'_>, field: usize, _: Option<i64>) -> Result<(), Error> {
+        let text = value
+            .map(|v| std::str::from_utf8(v.data()).map_err(|_| Error::Field(field)))
+            .transpose()?;
+
+        projection.push_text(field, text)
     }
 }

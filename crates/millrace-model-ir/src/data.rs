@@ -18,6 +18,7 @@ pub enum Role {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Column {
+    pub encoding: Option<Arc<millrace_symbols::Encoding>>,
     pub name: Arc<str>,
     pub physical: Arc<str>,
     pub role: Role,

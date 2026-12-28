@@ -40,6 +40,24 @@ missing fields, null required values, unordered facts and duplicate keys
 with the same revision. The raw in-memory snapshot API expects values
 in storage units.
 
+### Enum encodings
+
+A mapping whose target is an enum assigns each member exactly one
+distinct external value. Use either nonempty constant strings or signed
+64-bit integer literals throughout a mapping. A dataset column can
+select that encoding with `side: "direction" via Letters;`. The encoding
+must name the same enum identity as the field. Omission, duplicate
+codes, incomplete coverage and a mixed domain are binding errors.
+See [two physical feeds for one enum](examples/sides.mr).
+
+Decode Parquet UTF-8 byte arrays or integer columns and corresponding
+CSV fields during preparation. A nullable field can contain a missing
+value. An unknown code is always an error, even with a member called
+`Unknown`. Fingerprint the entire encoding, including unused codes.
+Use one u32 per row and a shared dictionary for names. The Rust snapshot
+API exposes decoded enum observations through `variant`. The required
+scalar study binding below accepts numerical and Boolean fields.
+
 ## E2 Required scalar observations
 
 The [payoff experiment](../../examples/empirical/payoff.mr) uses a

@@ -10,6 +10,9 @@ pub use quantity::{Currency, NumberDomain, QuantityType, Unit, ValueType};
 
 mod measure;
 
+mod encoding;
+
+pub use encoding::Encoding;
 pub use measure::{AffinePoint, Axis, Basis, CoordinateSpace, Domain, Enumeration, Inputs, Measure, Type, Variant};
 pub use millrace_rational::Rational as UnitPower;
 

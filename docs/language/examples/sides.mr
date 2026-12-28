@@ -1,5 +1,7 @@
 module examples.sides;
 
+using std.time;
+
 export enum Side
 {
     Buy;
@@ -44,3 +46,43 @@ func ratio(pos bid: rational?, pos ask: rational?) -> rational? =
 
 const missing: int = direction_of(none);
 const spread: rational? = ratio(100, 102);
+
+type Trade
+{
+    side: Side?;
+}
+
+dataset Trades: Trade
+{
+    time timestamp: Instant;
+    available published: Instant;
+}
+
+const buy_code = "B";
+
+mapping Letters: Side
+{
+    Buy: buy_code;
+    Sell: "S";
+}
+
+mapping Signs: Side
+{
+    Buy: 1;
+    Sell: -1;
+}
+
+mapping Feed: Trades
+{
+    side: "direction" via Letters;
+}
+
+scenario Tape
+{
+    data trades: Trades = Parquet("trades.parquet") via Feed;
+
+    data archive: Trades = Csv("trades.csv")
+    {
+        side: "sign" via Signs;
+    }
+}

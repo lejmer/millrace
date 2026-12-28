@@ -282,3 +282,93 @@ fn written_sample_reuses_one_snapshot_and_rejects_holdout_before_io() {
     assert!((b.result.fit.drift - 1.03_f64.ln() / 9.).abs() < 1e-14);
     assert!(initial.series("price", &|| false).unwrap().mean().is_ok());
 }
+
+fn directions() -> Vec<u8> {
+    use parquet::data_type::{ByteArray, ByteArrayType};
+
+    let schema = parse_message_type(
+        "message trades {
+        REQUIRED INT64 timestamp;
+        REQUIRED INT64 published;
+        OPTIONAL BINARY direction (UTF8);
+    }",
+    )
+    .unwrap();
+
+    let mut bytes = Vec::new();
+    let mut file = SerializedFileWriter::new(&mut bytes, schema.into(), Default::default()).unwrap();
+    let mut group = file.next_row_group().unwrap();
+
+    for _ in 0..2 {
+        let mut column = group.next_column().unwrap().unwrap();
+
+        column.typed::<Int64Type>().write_batch(&[1, 2, 3], None, None).unwrap();
+        column.close().unwrap();
+    }
+
+    let mut column = group.next_column().unwrap().unwrap();
+
+    column
+        .typed::<ByteArrayType>()
+        .write_batch(&[ByteArray::from("B"), ByteArray::from("S")], Some(&[1, 0, 1]), None)
+        .unwrap();
+
+    column.close().unwrap();
+    group.close().unwrap();
+    file.close().unwrap();
+
+    bytes
+}
+
+#[test]
+fn enum_codes_decode_once_across_sources_and_unknown_values_fail() {
+    use millrace_frontend::Workspace;
+    use millrace_source::{SourceRevision, SourceSnapshot};
+
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path();
+
+    let code = include_str!("../../../docs/language/examples/sides.mr").to_owned()
+        + r#"
+        model M { out x:int=1; }
+        expt ReadTape {
+            using Tape;
+            model m:M;
+            sample splits {
+                a:training=trades.window(start=first,end=last);
+                b:training=archive.window(start=first,end=last);
+            }
+            record m.x;
+        }
+        const first: Instant=origin;
+        const last: Instant=origin<Instant> + 4 seconds;
+    "#;
+
+    let src = SourceSnapshot::new(SourceRevision { file: 1, revision: 0 }, "sides.mr", code).unwrap();
+    let w = Workspace::standard().update(src).unwrap();
+    let study = w.study("examples.sides", "ReadTape", &|| false).unwrap().unwrap().unwrap();
+    let partitions = &study.study.samples["splits"];
+    let open = |key: &str| millrace_host::empirical::load(dir, &partitions[key].source, &|| false);
+
+    let csv = "timestamp,published,sign\n1,1,1\n2,2,\n3,3,-1\n";
+
+    std::fs::write(dir.join("trades.csv"), csv).unwrap();
+    std::fs::write(dir.join("trades.parquet"), directions()).unwrap();
+
+    for key in ["a", "b"] {
+        let snapshot = open(key).unwrap();
+        let column = ColumnId(0);
+        let ty = snapshot.ty(column).unwrap();
+        let access = |_, f: Fact| Some(f.available);
+        let rows = snapshot.view(Time::new(4, 0), &access).window(0, 0, 4).unwrap();
+
+        let decoded = rows
+            .map(|r| r.variant(column, ty).unwrap().map(|m| m.label.as_ref()))
+            .collect::<Vec<_>>();
+
+        assert_eq!(decoded, [Some("Buy"), None, Some("Sell")]);
+    }
+
+    std::fs::write(dir.join("trades.csv"), csv.replace("-1", "0")).unwrap();
+    assert!(open("b").is_err());
+}
