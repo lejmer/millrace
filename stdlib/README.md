@@ -2,14 +2,6 @@
 
 The files here are the normative Edition 1 sources. Import modules by name.
 
-| Module | Exports |
-| --- | --- |
-| [std.finance](std/finance.mr) | Financial dimensions, units, quantities and account handles |
-| [std.random](std/random.mr) | Probability predicates and Bernoulli, Pareto and Normal sampling functions |
-
-The [fund](../docs/language/examples/rebalancing.mr) and [trader](../docs/language/examples/samplers.mr)
-programs show both modules in use.
-
 ## Building
 
 From the repository root, run `cargo xtask stdlib` to build the toolchain
