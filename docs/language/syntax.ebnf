@@ -111,7 +111,7 @@ port           = "in" identifier ":" type ";"
                      [ "from" path [ "delay" duration ] ] ";"
                ;
 
-definition     = "def" identifier [ ":" type ] "=" expression ";" ;
+definition     = "def" identifier [ ":" type ] contracts "=" expression ";" ;
 output         = "out" identifier ":" type contracts [ "=" expression ] ";" ;
 instance       = "model" identifier ":" template ";" ;
 

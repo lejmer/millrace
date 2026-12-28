@@ -245,6 +245,10 @@ impl<'a> Body<'a, '_> {
         let mut b = Builder::definition(self.world, self.scope, members, "<demand>");
         let e = expr(n)?;
 
+        if n.kind() == K::Definition {
+            b.obligations(n, false)?;
+        }
+
         let v = if let Some(t) = want {
             b.expect(e, t)?
         } else {
@@ -252,6 +256,7 @@ impl<'a> Body<'a, '_> {
         };
 
         b.f.result = b.ty(v).clone();
+        b.member_exit(n, n, v, 0)?;
         b.push(e, Action::Return(v));
 
         let id = self.ir.entries.len();

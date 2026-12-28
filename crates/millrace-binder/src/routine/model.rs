@@ -38,6 +38,8 @@ fn references(n: Node<'_>) -> impl Iterator<Item = &str> {
 pub(crate) fn requires_routines(index: &Index, id: &Symbol, n: Node<'_>) -> bool {
     n.descendants().any(|e| match e.kind() {
         K::Sequence | K::Power | K::Specialise => true,
+        // Per-demand checks must execute inside the selected branch.
+        K::Definition => e.parts().any(|c| matches!(c.kind(), K::Contract | K::Guard)),
         K::Type => e.child(K::Path).is_some_and(|p| {
             matches!(crate::index::path(p).as_str(), "vector" | "matrix" | "real" | "complex")
                 || index
@@ -390,7 +392,7 @@ fn bind_inner<'a>(index: &'a Index, id: Symbol, n: Node<'a>, mut target: Target<
         } else {
             let e = expr(d.value)?;
 
-            b.obligations(decl, false)?;
+            let guard_offset = b.member_entry(decl, d.value)?;
 
             let read = if let Some(binding) = &mut dynamic {
                 binding.account_read(&mut b, e, ty.as_ref(), &mut ir)?
@@ -412,13 +414,7 @@ fn bind_inner<'a>(index: &'a Index, id: Symbol, n: Node<'a>, mut target: Target<
 
             b.f.result = b.ty(slot).clone();
 
-            if decl.kind() == K::Output {
-                b.scope
-                    .insert("result".into(), millrace_symbols::LocalSymbol { slot, mutable: false });
-
-                b.obligations(decl, true)?;
-            }
-
+            b.member_exit(decl, d.value, slot, guard_offset)?;
             b.push(e, Action::Return(slot));
 
             if matches!(decl.kind(), K::Output | K::Premise) {

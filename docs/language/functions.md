@@ -121,10 +121,16 @@ A declaration's obligations are inherited by each use in its scope.
 | Subject | Preconditions | Postconditions and `result` |
 | --- | --- | --- |
 | `func` | Parameters and constants | Same environment and the returned value |
+| `def` | Values in scope before evaluating the definition | Same environment and the computed value as `result` |
 | `out` | Declaring instance's available values and premises | Same snapshot and this result use's value |
 | `model` | For every selected activation, on its input snapshot | For each successful selection, over the simultaneous model values. No implicit `result`. |
 | `mechanism` | Trigger, inputs and permitted pre-state | Proposed successful post-state and readable outputs before publication. No implicit `result`. |
 | `scenario`, `expt`, `query`, `hyp` | Each instantiated case in scope | Over completed case values. No implicit `result` and no dependence on the requested conclusion. |
+
+Write clauses between a definition's optional type and its equals sign.
+Check them when the definition is demanded. A separate `out` declaration
+can add obligations. Both sets apply, with each guard sampled once before
+the computation. A definition cannot depend on itself through a clause.
 
 T2 additionally allows construction invariants on distinct types,
 records and quantities. Other declaration forms reject clauses. In a subject without

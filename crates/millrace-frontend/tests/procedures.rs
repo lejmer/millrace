@@ -578,3 +578,52 @@ fn failed_scalar_projection_discards_solve_evidence() {
     assert!(worker.evaluate(&Default::default()).is_err());
     assert!(worker.solves().is_empty());
 }
+
+#[test]
+fn contracts_follow_demand_and_preserve_both_sets_of_guards() {
+    use millrace::{BytecodeBackend, Cell, ModelProgram};
+    use std::collections::BTreeMap;
+
+    let w = files(&[r"module m;
+        model M {
+            obs x: int;
+            def a: int
+                requires(x != 0)
+                when(x > 0) { ensures(result < 5) }
+                = x;
+            out a: int
+                when(x < 0) { ensures(result > -5) };
+            def b ensures(result == 1) = x;
+            out selected: int = if x == 42 then b else a;
+        }"]);
+
+    let bound = w.model("m", "M", &|| false).unwrap().unwrap();
+    let model = bound.as_ref().as_ref().unwrap();
+    let site = w.source(1).unwrap().span(0..0).unwrap();
+    let root = model.outputs["selected"].0;
+    let program = ModelProgram::compile(model, &[root], site).unwrap();
+    let prepared = program.prepare(&BytecodeBackend { instruction_limit: 1000 }).unwrap();
+    let mut worker = prepared.worker();
+
+    for x in [1, 5, 0, -1, -5, 42, 2] {
+        let result = worker.evaluate(&BTreeMap::from([(model.ports["x"].0, Cell::Int(x))]));
+
+        assert_eq!(result.is_ok(), matches!(x, 1 | -1 | 2), "{x} {result:?}");
+    }
+}
+
+#[test]
+fn definition_entry_cannot_read_its_result_or_create_a_dependency_cycle() {
+    for clause in [
+        "requires(result > 0)",
+        "when(result > 0) { ensures(true) }",
+        "requires(other > 0)",
+        "ensures(result + 1)",
+    ] {
+        let w = files(&[&format!(
+            "module m; model M {{ def a {clause} = 1; def other = a; out answer: int = a; }}"
+        )]);
+
+        assert!(w.model("m", "M", &|| false).unwrap().unwrap().is_err(), "{clause}");
+    }
+}

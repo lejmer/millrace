@@ -238,7 +238,7 @@ pub(super) fn install<'a>(
         } else {
             let e = expr(arg.unwrap_or(d.value))?;
 
-            b.obligations(decl, false)?;
+            let guard_offset = b.member_entry(decl, d.value)?;
 
             let slot = if let Some(t) = ty {
                 b.expect(e, &t)?
@@ -255,11 +255,9 @@ pub(super) fn install<'a>(
 
             b.f.result = b.ty(slot).clone();
 
-            if kind == K::Output {
-                b.scope
-                    .insert("result".into(), millrace_symbols::LocalSymbol { slot, mutable: false });
+            b.member_exit(decl, d.value, slot, guard_offset)?;
 
-                b.obligations(decl, true)?;
+            if kind == K::Output {
                 outputs.push(key);
             }
 
