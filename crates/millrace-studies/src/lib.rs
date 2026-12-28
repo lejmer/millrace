@@ -2,6 +2,7 @@
 //! Workers own activation scratch. The runtime owns execution and atomicity.
 mod activation;
 mod grid;
+pub mod observations;
 mod selection;
 pub mod study;
 

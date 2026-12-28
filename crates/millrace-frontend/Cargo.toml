@@ -45,6 +45,7 @@ serde_json = "1"
 tempfile = "3.27.0"
 
 [dev-dependencies]
+millrace-data.workspace = true
 millrace = { path = "../millrace" }
 stats_alloc = "0.1.10"
 

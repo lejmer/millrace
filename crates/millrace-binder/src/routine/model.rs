@@ -374,6 +374,11 @@ fn bind_inner<'a>(index: &'a Index, id: Symbol, n: Node<'a>, mut target: Target<
             ir.ports.push(t.clone());
             data.ports.push(port);
             data.boundaries.push(entry);
+
+            if decl.kind() == K::Observation {
+                model.observations.insert(port);
+            }
+
             model.ports.insert(key.into(), (port, t.clone()));
             model.port_sites.insert(port, decl.name().unwrap().span());
 

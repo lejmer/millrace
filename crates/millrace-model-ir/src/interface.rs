@@ -12,6 +12,8 @@ pub struct BoundModel {
     /// the arithmetic graph for vector execution and symbolic derivation.
     pub computation: Option<Box<Computation>>,
     pub ir: ModelIr,
+    /// Observation ports can be supplied by an experiment's eligible data view.
+    pub observations: std::collections::BTreeSet<InputId>,
     pub port_sites: Map<InputId, SourceSpan>,
     pub ports: Map<String, (InputId, T)>,
     pub outputs: Map<String, (RootId, T)>,

@@ -123,6 +123,11 @@ pub fn bind_model<'a>(
 
                 b.model.ir.inputs.insert(slot, InputIr::Direct(binding));
                 b.model.port_sites.insert(slot, d.name().unwrap().span());
+
+                if d.kind() == K::Observation {
+                    b.model.observations.insert(slot);
+                }
+
                 b.model.ports.insert(key.into(), (slot, ty.clone()));
                 b.values.insert(key, Value(Arg::Input(slot), ty.clone()));
 

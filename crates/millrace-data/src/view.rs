@@ -1,0 +1,134 @@
+use crate::{Error, Fact, Key, Snapshot, Source, Time};
+use millrace_core::ColumnId;
+use millrace_symbols::{ScalarValue, Type};
+
+/// Immutable delivery evidence for a particular observer. None withholds
+/// the row. The source availability remains an unconditional lower bound.
+pub trait Access {
+    fn delivery(&self, source: Source, fact: Fact) -> Option<Time>;
+}
+
+impl<F: Fn(Source, Fact) -> Option<Time>> Access for F {
+    fn delivery(&self, source: Source, fact: Fact) -> Option<Time> {
+        self(source, fact)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct View<'a> {
+    snapshot: &'a Snapshot,
+    cutoff: Time,
+    access: &'a dyn Access,
+}
+
+#[derive(Clone, Copy)]
+pub struct Observation<'a> {
+    snapshot: &'a Snapshot,
+    index: usize,
+    available: Time,
+}
+
+impl Observation<'_> {
+    pub fn source(&self) -> Source {
+        self.snapshot.source
+    }
+
+    pub fn fact(&self) -> Fact {
+        self.snapshot.facts[self.index]
+    }
+
+    pub fn available(&self) -> Time {
+        self.available
+    }
+
+    pub fn value(&self, column: ColumnId, expected: &Type) -> Result<Option<ScalarValue>, Error> {
+        let c = self.snapshot.columns.get(&column).ok_or(Error::MissingColumn(column))?;
+
+        if &c.ty != expected {
+            return Err(Error::InvalidColumn(column));
+        }
+
+        Ok(c.value(self.index))
+    }
+}
+
+impl<'a> View<'a> {
+    pub(crate) fn new(snapshot: &'a Snapshot, cutoff: Time, access: &'a dyn Access) -> Self {
+        Self { snapshot, cutoff, access }
+    }
+
+    pub fn known_at(self, cutoff: Time) -> Self {
+        Self { cutoff: cutoff.min(self.cutoff), ..self }
+    }
+
+    fn visible(self, index: usize) -> Option<Observation<'a>> {
+        let fact = self.snapshot.facts[index];
+
+        if fact.available > self.cutoff {
+            return None;
+        }
+
+        let available = self.access.delivery(self.snapshot.source, fact)?.max(fact.available);
+
+        (available <= self.cutoff).then_some(Observation { snapshot: self.snapshot, index, available })
+    }
+
+    fn lower(self, entity: u64, start: u64) -> usize {
+        self.snapshot
+            .facts
+            .partition_point(|f| (f.key.entity, f.key.event) < (entity, start))
+    }
+
+    pub fn exact(self, key: Key) -> Option<Observation<'a>> {
+        let facts = &self.snapshot.facts;
+        let end = facts.partition_point(|f| f.key <= key);
+
+        (0..end)
+            .rev()
+            .take_while(|&i| facts[i].key == key)
+            .find_map(|i| self.visible(i))
+    }
+
+    /// The latest eligible event, then sequence, then revision. Checking
+    /// freshness after selection prevents fallback to another vintage.
+    pub fn asof(self, entity: u64, event: u64, max_age: Option<u64>) -> Result<Option<Observation<'a>>, Error> {
+        let facts = &self.snapshot.facts;
+        let end = facts.partition_point(|f| (f.key.entity, f.key.event) <= (entity, event));
+
+        let found = (0..end)
+            .rev()
+            .take_while(|&i| facts[i].key.entity == entity)
+            .find_map(|i| self.visible(i));
+
+        if let Some(obs) = found
+            && max_age.is_some_and(|age| event - obs.fact().key.event > age)
+        {
+            return Err(Error::Stale(obs.fact().key));
+        }
+
+        Ok(found)
+    }
+
+    /// Half-open economic interval. Resolve revisions *before* any user
+    /// filter. The caller cannot inspect physical offsets or hidden counts.
+    pub fn window(self, entity: u64, start: u64, end: u64) -> Result<impl Iterator<Item = Observation<'a>>, Error> {
+        if start > end {
+            return Err(Error::InvalidWindow);
+        }
+
+        let from = self.lower(entity, start);
+        let facts = &self.snapshot.facts[from..self.lower(entity, end)];
+        let mut offset = from;
+
+        let mut visible = facts.chunk_by(|a, b| a.key == b.key).filter_map(move |versions| {
+            let first = offset;
+
+            offset += versions.len();
+
+            (first..offset).rev().find_map(|i| self.visible(i))
+        });
+
+        // Iterator size hints must not reveal withheld observations.
+        Ok(std::iter::from_fn(move || visible.next()))
+    }
+}
