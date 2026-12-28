@@ -1,0 +1,173 @@
+module empirical.renko;
+
+using std.iteration;
+using std.finance;
+using std.time;
+
+unit SEK: Currency(2);
+unit North: Instrument;
+
+alias Level = Price<SEK, North>;
+
+type Trade
+{
+    sequence: int;
+    timestamp: Instant;
+    published: Instant;
+    price: Level;
+}
+
+type Reference
+{
+    close: Level;
+    size: Level;
+    available: Instant;
+}
+
+type Crossings
+{
+    trade: Trade;
+    available: Instant;
+    level: Level;
+    change: rational[SEK / North];
+    remaining: int;
+    ordinal: int;
+}
+
+// One-box reversal, anchored to the last completed level.
+// A jump creates a compact run regardless of the number of boxes.
+func movement(
+    pos previous: Reference,
+    pos item: Trade,
+) -> Transition<Reference, Crossings>
+{
+    let distance = item.price - previous.close;
+    let falling = distance < 0;
+    let change = if falling then -previous.size else previous.size;
+    let count = floor(distance / change);
+    let known = if item.published > previous.available then item.published else previous.available;
+
+    let updated = Reference
+    {
+        close = previous.close + count * change,
+        size = previous.size,
+        available = known,
+    };
+
+    if count == 0
+    {
+        return Transition
+        {
+            state = updated,
+            emitted = [],
+        };
+    }
+
+    let run = Crossings
+    {
+        trade = item,
+        available = known,
+        level = previous.close,
+        change = change,
+        remaining = count,
+        ordinal = 0,
+    };
+
+    return Transition
+    {
+        state = updated,
+        emitted = [run],
+    };
+}
+
+type Brick
+{
+    sequence: int;
+    ordinal: int;
+    timestamp: Instant;
+    available: Instant;
+    close: Level;
+}
+
+func brick(pos state: Crossings) -> Step<Crossings, Brick>?
+{
+    if state.remaining == 0
+    {
+        return none;
+    }
+
+    let level = state.level + state.change;
+
+    return Step
+    {
+        state = Crossings
+        {
+            trade = state.trade,
+            available = state.available,
+            level = level,
+            change = state.change,
+            remaining = state.remaining - 1,
+            ordinal = state.ordinal + 1,
+        },
+        item = Brick
+        {
+            sequence = state.trade.sequence,
+            ordinal = state.ordinal,
+            timestamp = state.trade.timestamp,
+            available = state.available,
+            close = level,
+        },
+    };
+}
+
+func trade(pos sequence: int, pos delivery: int, pos price: Level) -> Trade
+{
+    return Trade
+    {
+        sequence = sequence,
+        timestamp = origin<Instant> + sequence * 1 second,
+        published = origin<Instant> + delivery * 1 second,
+        price = price,
+    };
+}
+
+const tape: [Trade] = [
+    trade(1, 5, 101),
+    trade(2, 3, 107),
+    trade(3, 6, 105),
+    trade(4, 7, 101),
+];
+
+func replay(pos trades: [Trade], pos wanted: int) -> Brick?
+    requires(wanted >= 0)
+{
+    let initial = Reference
+    {
+        close = 100,
+        size = 2,
+        available = origin,
+    };
+
+    let inputs = items(trades);
+    let runs = scan(inputs, initial, movement);
+    let mut index = 0;
+
+    for run in runs
+    {
+        for observation in unfold(run, brick)
+        {
+            if index == wanted
+            {
+                return observation;
+            }
+
+            index += 1;
+        }
+    }
+
+    return none;
+}
+
+export const first: Brick? = replay(tape, 0);
+export const third: Brick? = replay(tape, 2);
+export const fifth: Brick? = replay(tape, 4);

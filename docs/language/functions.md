@@ -112,6 +112,15 @@ An early return, yield out of the loop or failure must not demand the
 next step. Work exhaustion fails the enclosing operation. An iterator
 with the same field names from another module has no such privilege.
 
+The [iteration module](../../stdlib/std/iteration.mr) also provides
+`items` for sequences and `scan(source, initial, apply)`. The callback
+takes positional `previous` and `item` arguments. Its `Transition` replaces
+the accumulator and supplies an ordered sequence of emissions. Drain
+these before reading the next input. An empty emission continues scanning.
+An exhausted source causes no implicit flush. Each scan traversal starts
+at the original state. The [observation example](../../examples/empirical/renko.mr)
+carries economic time, publication and source identity explicitly.
+
 Recursion, including indirect recursion, is permitted in function bodies.
 A run declares a positive maximum call depth and a positive work allowance
 per root evaluation. Count entry to each source callable, including
