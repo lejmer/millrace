@@ -9,7 +9,7 @@ impl Parser<'_> {
             TokenKind::Dim => K::Dimension,
             TokenKind::Unit => K::Unit,
             TokenKind::Qty => K::Quantity,
-            TokenKind::Axis => K::Axis,
+            TokenKind::SpaceKeyword => K::CoordinateSpace,
             TokenKind::Alias => K::Alias,
             TokenKind::Type => K::Nominal,
             TokenKind::Opaque => K::Opaque,
@@ -60,10 +60,14 @@ impl Parser<'_> {
 
                 self.expect(TokenKind::Semicolon)
             }
-            K::Axis => {
+            K::CoordinateSpace => {
                 self.expect(TokenKind::Assign);
-                self.expect(TokenKind::LeftBrace);
-                self.list(TokenKind::RightBrace, false, Self::ty);
+
+                if self.eat(TokenKind::LeftBrace) {
+                    self.list(TokenKind::RightBrace, false, Self::ty);
+                } else {
+                    self.expect(TokenKind::Integer);
+                }
 
                 self.expect(TokenKind::Semicolon)
             }

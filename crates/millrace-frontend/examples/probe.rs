@@ -344,7 +344,7 @@ fn semantic_layouts() {
             write!(src, "unit {key}:Instrument;").unwrap();
         }
 
-        write!(src, "axis Basket={{{}}};", labels.join(",")).unwrap();
+        write!(src, "space Basket={{{}}};", labels.join(",")).unwrap();
         src.push_str("func value(pos p:vector<Price<SEK,Basket>,Basket>,pos h:vector<Shares<Basket>,Basket>)->Money<SEK> = p' @ h;");
         src.push_str("func identity<T>(pos v:T)->T=v;");
 

@@ -93,7 +93,7 @@ fn labels_and_invariants() {
 
     let wrong = p.replace(
         "const held: vector<Shares<Basket>, Basket>",
-        "axis Reverse = {B,A}; const held: vector<Shares<Reverse>, Reverse>",
+        "space Reverse = {B,A}; const held: vector<Shares<Reverse>, Reverse>",
     );
 
     assert!(files(&[d, &wrong]).evaluate("research.portfolio", "market_value").is_err());
@@ -412,7 +412,9 @@ fn infer_from_result_peers_constructors_and_callable_signatures() {
             .is_err()
     );
 
-    assert!(value("func id<D:numeric>(pos x:D)->D=x; const answer:complex=id<complex>(cartesian(0,1));").is_err());
+    assert!(
+        value("func id<D:ordered_scalar>(pos x:D)->D=x; const answer:complex=id<complex>(cartesian(0,1));").is_err()
+    );
 }
 
 #[test]
@@ -626,4 +628,95 @@ fn definition_entry_cannot_read_its_result_or_create_a_dependency_cycle() {
 
         assert!(w.model("m", "M", &|| false).unwrap().unwrap().is_err(), "{clause}");
     }
+}
+
+#[test]
+fn nominal_spaces_are_preserved_by_aliases_and_generic_inference() {
+    let source = r"
+        space World = 2;
+        space Local = 2;
+        alias Same = World;
+        func total<S:space>(pos x:vector<int,S>)->int=x[0]+x[1];
+        const a:vector<int,World> = [2,3];
+        const b:vector<int,Same> = [1,2];
+        const answer:int=total(a+b);
+    ";
+
+    assert_eq!(value(source).as_deref(), Ok("8"));
+
+    for other in ["Local", "2"] {
+        assert!(value(&source.replace("int,Same", &format!("int,{other}"))).is_err());
+    }
+
+    let labelled = "dim L; unit A:L; unit B:L; space X={A,B}; space Y={A,B}; const a:vector<int,X> = [1,2]; const answer:vector<int,Y> = a;";
+
+    assert!(value(labelled).is_err());
+    assert!(value("space Zero=0; const answer:vector<int,Zero> = [];").is_err());
+}
+
+#[test]
+fn generic_numeric_families_use_the_representation_and_measure() {
+    let code = "func id<T:scalar>(pos x:T)->T=x; const answer:complex=id<complex>(cartesian(1,2));";
+
+    assert!(value(code).is_ok());
+    assert!(value(&code.replace(":scalar", ":complex")).is_ok());
+    assert!(value(&code.replace(":scalar", ":ordered_scalar")).is_err());
+
+    let quantity = "dim L;unit M:L;func id<T:qty>(pos x:T)->T=x;const n:int[M]=2; const answer:int[M]=id(n);";
+
+    assert!(value(quantity).is_ok());
+    assert!(value(&quantity.replace(":qty", ":scalar")).is_err());
+}
+
+#[test]
+fn infer_normalised_products_and_complex_components() {
+    let source = r"
+        dim Length;
+        dim Time;
+        unit M:Length;
+        unit S:Time;
+        func norm<D,U:unit>(pos z:complex<D>[U])->D[U^2] {
+            let x=real_part(z);
+            let y=imag_part(z);
+            return x*x+y*y;
+        }
+        const v:complex<rational>[M/S] = cartesian(3,4);
+        const answer:rational[M^2/S^2] = norm(v);
+    ";
+
+    assert_eq!(value(source).as_deref(), Ok("25"));
+
+    assert_eq!(
+        value(&source.replace("norm(v)", "norm<rational,unit[M/S]>(v)")).as_deref(),
+        Ok("25")
+    );
+
+    assert!(value(&source.replace("norm(v)", "norm<rational,unit[S/M]>(v)")).is_err());
+    assert!(value(&source.replace("M^2/S^2", "M/S")).is_err());
+    assert!(value(&source.replace("M/S", "1").replace("M^2/S^2", "1")).is_ok());
+}
+
+#[test]
+fn dimensioned_complex_arithmetic_preserves_units() {
+    let source = r"
+        dim Voltage; unit V:Voltage;
+        dim Current; unit A:Current;
+        qty Impedance=complex<rational>[V/A];
+        const v:complex<rational>[V]=cartesian(4,6);
+        const i:complex<rational>[A]=cartesian(2,0);
+        const z:Impedance=v/i;
+        const answer:rational[V/A]=imag_part(conj(z));
+    ";
+
+    assert_eq!(value(source).as_deref(), Ok("-3"));
+    assert!(value(&source.replace("v/i", "v+i")).is_err());
+    assert!(value(&source.replace("rational[V/A]=imag_part(conj(z))", "bool=z<z")).is_err());
+}
+
+#[test]
+fn infer_component_through_a_complex_bound() {
+    let source = "func echo<D,Z:complex<D>>(pos z:Z)->Z=z; const z:complex<rational> = cartesian(3,4); const answer:rational=real_part(echo(z));";
+
+    assert_eq!(value(source).as_deref(), Ok("3"));
+    assert!(value(&source.replace("echo(z)", "echo<real,complex<rational>>(z)")).is_err());
 }

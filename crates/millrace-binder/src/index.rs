@@ -462,24 +462,51 @@ impl Index {
 
             let key = id.text();
 
-            if keys.contains(key) || builtin(key) || key == "numeric" || self.resolve(module, key).is_some() {
+            if keys.contains(key)
+                || builtin(key)
+                || matches!(key, "ordered_scalar" | "scalar")
+                || self.resolve(module, key).is_some()
+            {
                 errors.push(issue(id, E::Duplicate));
             }
 
             let bound = g.child(K::Path);
             let constant = g.parts().any(|n| n.token_kind() == Some(Token::Const));
-            let numeric = bound.is_some_and(|b| path(b) == "numeric");
+            let numeric = bound.is_some_and(|b| matches!(path(b).as_str(), "ordered_scalar" | "scalar" | "complex"));
 
             if let Some(b) = bound {
                 let valid = if constant {
                     path(b) == "int"
                 } else {
                     numeric
+                        || matches!(path(b).as_str(), "space" | "qty" | "unit")
                         || self
                             .resolve(module, &path(b))
                             .and_then(|s| self.node(&s))
                             .is_some_and(|n| n.kind() == K::Dimension)
                 };
+
+                if let Some(args) = g.child(K::TypeArguments) {
+                    let component = args.child(K::Type);
+
+                    let ok = path(b) == "complex"
+                        && args
+                            .parts()
+                            .filter(|n| {
+                                !n.kind().token() || n.kind() == K::Integer || n.token_kind() == Some(Token::Question)
+                            })
+                            .count()
+                            == 1
+                        && component.is_some_and(|ty| {
+                            let key = path(ty);
+
+                            matches!(key.as_str(), "rational" | "real") || keys.contains(key.as_str())
+                        });
+
+                    if !ok {
+                        errors.push(issue(args, E::TypeMismatch));
+                    }
+                }
 
                 if !valid {
                     errors.push(issue(b, E::TypeMismatch));

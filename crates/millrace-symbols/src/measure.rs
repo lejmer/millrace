@@ -112,15 +112,34 @@ pub enum Domain {
 pub enum Axis {
     Size(usize),
     Dynamic,
-    Labels(Arc<[Basis]>),
+    Space(Arc<CoordinateSpace>),
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum CoordinateSpace {
+    Extent(Arc<str>, usize),
+    Labelled(Arc<str>, Arc<[Basis]>),
 }
 
 impl Axis {
+    pub fn labels(&self) -> Option<&[Basis]> {
+        match self {
+            Self::Space(space) => match &**space {
+                CoordinateSpace::Labelled(_, labels) => Some(labels),
+                CoordinateSpace::Extent(..) => None,
+            },
+            _ => None,
+        }
+    }
+
     pub fn size(&self) -> Option<usize> {
         match self {
             Self::Size(n) => Some(*n),
             Self::Dynamic => None,
-            Self::Labels(a) => Some(a.len()),
+            Self::Space(space) => Some(match &**space {
+                CoordinateSpace::Labelled(_, labels) => labels.len(),
+                CoordinateSpace::Extent(_, size) => *size,
+            }),
         }
     }
 }
@@ -136,10 +155,21 @@ pub enum Type {
     Matrix(Arc<Type>, Axis, Axis),
     Callable(Inputs, Arc<Type>),
     Unit(Basis),
+    UnitExpression(Measure),
     Axis(Axis),
 }
 
 impl Type {
+    pub fn unit_expression(measure: Measure) -> Self {
+        if measure.0.len() == 1
+            && let Some((b, &UnitPower::ONE)) = measure.0.first_key_value()
+        {
+            return Self::Unit(b.clone());
+        }
+
+        Self::UnitExpression(measure)
+    }
+
     pub fn rate() -> Self {
         let second = Basis {
             identity: "std.time.second".into(),

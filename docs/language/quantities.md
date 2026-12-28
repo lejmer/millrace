@@ -43,8 +43,11 @@ money when A and B differ. No named declaration is required for a result.
 
 `qty ElectricityPrice<C: Currency> = rational[C / MWh];` names a
 structural numeric quantity. Require a scalar representation resolving to
-`int`, `rational` or `real` with a unit map. Reject a second suffix on an
-already dimensioned representation. Complex components remain dimensionless.
+`int`, `rational`, `real` or a complex domain with a unit map. Reject a
+second suffix on an already dimensioned representation. Both components
+of a complex quantity share one unit. Multiplication and division combine
+their maps under Q1. Addition and subtraction require equal units.
+Ordering remains invalid.
 Generic arguments obey T4. A quantity name is transparent for arithmetic.
 A `type` wrapper adds nominal identity when the same representation
 serves distinct roles.

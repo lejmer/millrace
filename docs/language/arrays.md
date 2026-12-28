@@ -12,7 +12,7 @@ or array is not a numeric element. There is no implicit conversion between
 a sequence, a vector and a one-row or one-column matrix.
 
 An extent is a nonnegative representable integer literal, integer constant
-or constant parameter, a declared axis, or `?` for an unlabelled runtime
+or constant parameter, a declared space, or `?` for an unlabelled runtime
 extent. For example `matrix<real, ?, 3>` has three columns. Require
 each runtime extent and the element count to fit a nonnegative `int`.
 Check size products before allocating. Zero extents are valid. Shape
@@ -35,10 +35,11 @@ No implicit broadcasting, squeezing, padding, transposition or reordering.
 
 ## A2. Labelled axes
 
-`axis Basket = { EquityA, EquityB };` binds a nonempty ordered list
-of distinct concrete unit identities in one dimension. The axis identity
-for compatibility is the ordered tuple of those identities. Aliases
-and independently named identical tuples agree. A reversed tuple, a
+`space Basket = { EquityA, EquityB };` binds a nonempty ordered list
+of distinct concrete unit identities in one dimension. A declaration
+such as `space World = 3;` instead gives a positive fixed extent. Each
+space has its own declaration identity, preserved by aliases. Neither
+matching extents nor identical labels imply compatibility. A reversed tuple, a
 different instrument of the same dimension, or an unlabelled extent of
 the same length does not match. Imported data must supply the declared
 labels in order. A literal in an explicitly labelled context adopts
@@ -57,7 +58,7 @@ using std.finance;
 unit SEK: Currency(2);
 unit A: Instrument;
 unit B: Instrument;
-axis Basket = { A, B };
+space Basket = { A, B };
 
 const prices: vector<Price<SEK, Basket>, Basket> = [25, 30];
 const held: vector<Shares<Basket>, Basket> = [2, 1];

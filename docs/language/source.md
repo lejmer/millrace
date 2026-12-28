@@ -74,7 +74,7 @@ Disambiguate with qualification and an explicit alias. Reject a local
 declaration colliding with an imported short name. There is no `as` form.
 
 `alias` accepts a type expression or a path to any visible module-level
-entity, including a module, dimension, unit, axis, constant, function,
+entity, including a module, dimension, unit, space, constant, function,
 predicate, model, event, mechanism, scenario or study. For a bare path
 the grammar's `type` production is resolved in the target's kind. An
 unapplied generic path forwards its complete parameter list. A type

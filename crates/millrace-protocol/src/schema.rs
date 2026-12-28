@@ -1,10 +1,15 @@
 //! Shared wire representation of semantic types.
-use millrace_symbols::{Axis, Domain, Type, UnitPower};
+use millrace_symbols::{Axis, CoordinateSpace, Domain, Type, UnitPower};
 use serde_json::{Value, json};
 
 fn axis(a: &Axis) -> Value {
     match a {
-        Axis::Labels(labels) => Value::Array(labels.iter().map(|b| json!(&*b.identity)).collect()),
+        Axis::Space(space) => match &**space {
+            CoordinateSpace::Extent(name, size) => json!({"space":name,"size":size}),
+            CoordinateSpace::Labelled(name, labels) => {
+                json!({"space":name,"labels":labels.iter().map(|b| &*b.identity).collect::<Vec<_>>()})
+            }
+        },
         _ => json!(a.size()),
     }
 }
@@ -58,6 +63,9 @@ pub fn ty(t: &Type) -> Value {
                 .collect();
 
             json!({"domain":"callable", "inputs": inputs, "result": ty(result)})
+        }
+        Type::UnitExpression(u) => {
+            json!({"domain":"unit_expression","factors":u.0.iter().map(|(basis,power)|json!({"name":&*basis.identity,"power":exponent(*power)})).collect::<Vec<_>>()})
         }
         Type::Unit(b) => json!({"domain":"unit","name":&*b.identity,"dimension":&*b.dimension,"scale":b.scale}),
         Type::Axis(a) => json!({"domain":"axis","axis":axis(a)}),

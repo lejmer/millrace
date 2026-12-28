@@ -24,7 +24,7 @@ pub use ledger::{ResolvedRequest, ValidatedSettlement, validate_settlement};
 
 mod measure;
 
-pub use measure::{assignable, common_domain, compatible_axis, infer_unit, scalar_result};
+pub use measure::{assignable, common_domain, compatible_axis, infer_measure, infer_unit, scalar_result};
 
 pub mod intrinsic;
 pub mod projection;

@@ -44,7 +44,7 @@ module bad; model M { out x: int = 1 when(true) { requires(true) }; }
 module bad; dim Energy = real;
 module bad; unit MWh;
 module bad; qty Energy = real[MWh /];
-module bad; axis A = {};
+module bad; space A = {};
 module bad; func f(u: real) -> real uses() = u;
 module bad; func f(u: real) -> real uses(u) = u;
 module bad; pred f() = true;

@@ -376,17 +376,30 @@ impl<'a> Builder<'_, 'a> {
         }
 
         let hint = match op {
-            B::Cartesian => Some(T::number(
-                if want.and_then(T::domain) == Some(D::Complex)
-                    || ordered
-                        .iter()
-                        .any(|(_, e)| self.static_type(*e).and_then(|t| t.domain()) == Some(D::Real))
-                {
-                    D::Real
-                } else {
-                    D::Rational
-                },
-            )),
+            B::Cartesian => {
+                let mut domain = D::Rational;
+                let mut units = None;
+
+                if let Some(T::Number(d @ (D::Complex | D::ExactComplex), u)) = want {
+                    if *d == D::Complex {
+                        domain = D::Real;
+                    }
+
+                    units = Some(u.clone());
+                }
+
+                for &(_, e) in &ordered {
+                    if let Some(T::Number(d, u)) = self.static_type(e) {
+                        if d == D::Real {
+                            domain = D::Real;
+                        }
+
+                        units.get_or_insert(u);
+                    }
+                }
+
+                Some(T::Number(domain, units.unwrap_or_default()))
+            }
             B::Sqrt | B::Exp | B::Ln | B::Cos => Some(T::number(D::Real)),
             B::Max | B::Min => ordered.iter().find_map(|(_, e)| self.static_type(*e)).or_else(|| want.cloned()),
             _ => None,

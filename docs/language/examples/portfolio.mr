@@ -10,7 +10,7 @@ alias finance = std.finance;
 unit SEK: Currency(2);
 unit A: Instrument;
 unit B: Instrument;
-axis Basket = { A, B };
+space Basket = { A, B };
 
 const prices: vector<Price<SEK, Basket>, Basket> = [25, 30];
 const held: vector<Shares<Basket>, Basket> = [2, 1];
