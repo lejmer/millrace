@@ -4,11 +4,12 @@
 [Language design](design/syntax.md) · [Framework axioms](design/axioms.md) ·
 [Performance](design/performance.md)
 
-**Next implementation — [M10.6 empirical data and hybrid modelling](#m106-empirical-data-and-hybrid-modelling).**
-[UX1.9 participant validation](reviews/ux19.md#participant-follow-up) remains
-open and can proceed alongside M10.6.
+**Next review — [M11 readiness](#m11-integrated-release).**
+Carry forward the [M10.6 review](reviews/m106.md), including the exact
+scope of the empirical workflows. [UX1.9 participant validation](reviews/ux19.md#participant-follow-up)
+remains open.
 
-M1–M10.5 have exit demonstrations. The [sustained simulation review](reviews/m105.md)
+M1–M10.6 have exit demonstrations. The [sustained simulation review](reviews/m105.md)
 records the independent checks and the six fixes. The [whole-system review](reviews/pre-m11.md)
 checks the combined architecture and records the remaining release gates.
 [Edition 1](language/README.md) defines the language target. Use the
@@ -298,7 +299,7 @@ interfaces of other commands until their respective reviews.
 
 ## M10.6. Empirical data and hybrid modelling
 
-**Planned before the Edition 1 freeze.** [Detailed plan and acceptance
+**[Exit demonstration verified](reviews/m106.md).** [Detailed plan and acceptance
 cases](design/empirical-data.md) · [M10.6a design decisions](design/empirical-language.md) ·
 [Research controls](design/research.md) ·
 [Process contract](design/dynamics.md#processes-and-stochastic-contract)

@@ -108,8 +108,10 @@ Keep it separate from model-visible values.
 
 This static profile supports immediate delivery and exact grid
 timestamps. The in-memory view API also supports delayed delivery, batches
-and explicitly restricted windows. General optional selection, arbitrary
-query pipelines and scheduled re-evaluation need further integration.
+and explicitly restricted windows. [Library selectors](#e7-selecting-a-derived-observation)
+support optional results. A scalar study binding must resolve to a
+present value. Use the [publication adapter](#publication-streams-in-dynamic-runs)
+to deliver successive observations to a running scenario.
 
 ## E3 Research samples
 
