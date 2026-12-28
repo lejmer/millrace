@@ -11,6 +11,11 @@ use parquet::{
     schema::types::ColumnDescriptor,
 };
 
+mod window;
+
+use window::Filter;
+pub use window::Window;
+
 pub struct Parquet;
 
 fn validate(c: &ColumnDescriptor, role: &Role) -> bool {
@@ -46,55 +51,107 @@ impl Reader for Parquet {
     }
 
     fn decode(&self, input: Bytes, projection: &mut Batch<'_>, stop: &dyn Cancellation) -> Result<(), Error> {
-        let file = SerializedFileReader::new(input).map_err(|_| Error::Format)?;
-        let meta = file.metadata().file_metadata();
-        let total = usize::try_from(meta.num_rows()).map_err(|_| Error::Format)?;
+        decode(input, projection, stop, None)
+    }
+}
 
+fn decode(
+    input: Bytes,
+    projection: &mut Batch<'_>,
+    stop: &dyn Cancellation,
+    window: Option<&Window>,
+) -> Result<(), Error> {
+    let file = SerializedFileReader::new(input).map_err(|_| Error::Format)?;
+    let meta = file.metadata().file_metadata();
+    let total = usize::try_from(meta.num_rows()).map_err(|_| Error::Format)?;
+
+    if window.is_none() {
         projection.check_rows(total)?;
+    }
 
-        let schema = meta.schema_descr();
-        let columns = projection.resolve(&schema.columns().iter().map(|c| c.name()).collect::<Vec<_>>())?;
+    let event = projection
+        .fields()
+        .iter()
+        .position(|f| matches!(f.role, Role::Event))
+        .ok_or(Error::Schema)?;
 
-        for (field, &index) in columns.iter().enumerate() {
-            if !validate(&schema.column(index), &projection.fields()[field].role) {
-                return Err(Error::Field(field));
-            }
+    let mut mask = Vec::new();
+
+    let schema = meta.schema_descr();
+    let columns = projection.resolve(&schema.columns().iter().map(|c| c.name()).collect::<Vec<_>>())?;
+
+    for (field, &index) in columns.iter().enumerate() {
+        if !validate(&schema.column(index), &projection.fields()[field].role) {
+            return Err(Error::Field(field));
         }
+    }
 
-        let mut seen = 0usize;
+    let mut seen = 0usize;
 
-        for g in 0..file.num_row_groups() {
-            stop.check()?;
+    for g in 0..file.num_row_groups() {
+        stop.check()?;
 
-            let group = file.get_row_group(g).map_err(|_| Error::Format)?;
-            let n = usize::try_from(group.metadata().num_rows()).map_err(|_| Error::Format)?;
+        let group = file.get_row_group(g).map_err(|_| Error::Format)?;
+        let n = usize::try_from(group.metadata().num_rows()).map_err(|_| Error::Format)?;
 
-            if n > total - seen {
-                return Err(Error::Format);
-            }
-
-            for (field, &index) in columns.iter().enumerate() {
-                let desc = schema.column(index);
-                let mut sink = Sink { projection, field, desc: &desc, stop };
-
-                match group.get_column_reader(index).map_err(|_| Error::Format)? {
-                    ColumnReader::Int64ColumnReader(c) => sink.read(c, n)?,
-                    ColumnReader::Int32ColumnReader(c) => sink.read(c, n)?,
-                    ColumnReader::BoolColumnReader(c) => sink.read(c, n)?,
-                    ColumnReader::ByteArrayColumnReader(c) => sink.read(c, n)?,
-                    _ => return Err(Error::Field(field)),
-                }
-            }
-
-            seen += n;
-        }
-
-        if seen != total {
+        if n > total - seen {
             return Err(Error::Format);
         }
 
-        Ok(())
+        seen += n;
+
+        let selected = window.is_some();
+
+        if let Some(window) = window {
+            let index = columns[event];
+            let desc = schema.column(index);
+
+            if window.excludes(group.metadata().column(index), &desc) {
+                continue;
+            }
+
+            // Account for one candidate group even if few rows survive.
+            projection.check_rows(n)?;
+            mask.clear();
+            mask.try_reserve_exact(n.div_ceil(64)).map_err(|_| Error::Budget)?;
+            mask.resize(n.div_ceil(64), 0u64);
+
+            let mut sink = Sink { projection, field: event, desc: &desc, stop };
+
+            sink.consume(
+                group.get_column_reader(index).map_err(|_| Error::Format)?,
+                n,
+                Filter::Event(window, &mut mask),
+            )?;
+
+            if mask.iter().all(|word| *word == 0) {
+                continue;
+            }
+        }
+
+        for (field, &index) in columns.iter().enumerate() {
+            if selected && field == event {
+                continue;
+            }
+
+            let desc = schema.column(index);
+            let mut sink = Sink { projection, field, desc: &desc, stop };
+
+            let filter = if selected {
+                Filter::Masked(&mask)
+            } else {
+                Filter::All
+            };
+
+            sink.consume(group.get_column_reader(index).map_err(|_| Error::Format)?, n, filter)?;
+        }
     }
+
+    if seen != total {
+        return Err(Error::Format);
+    }
+
+    Ok(())
 }
 
 struct Sink<'a, 'b> {
@@ -105,10 +162,26 @@ struct Sink<'a, 'b> {
 }
 
 impl Sink<'_, '_> {
-    fn read<T: DataType>(&mut self, mut reader: ColumnReaderImpl<T>, mut rows: usize) -> Result<(), Error>
+    fn consume(&mut self, reader: ColumnReader, n: usize, filter: Filter<'_>) -> Result<(), Error> {
+        match reader {
+            ColumnReader::Int64ColumnReader(c) => self.read(c, n, filter),
+            ColumnReader::Int32ColumnReader(c) => self.read(c, n, filter),
+            ColumnReader::BoolColumnReader(c) => self.read(c, n, filter),
+            ColumnReader::ByteArrayColumnReader(c) => self.read(c, n, filter),
+            _ => Err(Error::Field(self.field)),
+        }
+    }
+
+    fn read<T: DataType>(
+        &mut self,
+        mut reader: ColumnReaderImpl<T>,
+        mut rows: usize,
+        mut filter: Filter<'_>,
+    ) -> Result<(), Error>
     where
         T::T: Physical,
     {
+        let mut row = 0;
         let optional = self.desc.max_def_level() != 0;
 
         let bound = (self.desc.converted_type() == ConvertedType::DECIMAL)
@@ -144,7 +217,11 @@ impl Sink<'_, '_> {
                     Some(numbers.next().ok_or(Error::Format)?)
                 };
 
-                T::T::decode(v, self.projection, self.field, bound)?;
+                if filter.keep(row, v, self.field)? {
+                    T::T::decode(v, self.projection, self.field, bound)?;
+                }
+
+                row += 1;
             }
 
             if numbers.next().is_some() {
@@ -159,12 +236,20 @@ impl Sink<'_, '_> {
 }
 
 trait Physical {
+    fn tick(&self) -> Option<u64> {
+        None
+    }
+
     fn decode(value: Option<&Self>, projection: &mut Batch<'_>, field: usize, bound: Option<i64>) -> Result<(), Error>;
 }
 
 macro_rules! numeric {
     ($t:ty) => {
         impl Physical for $t {
+            fn tick(&self) -> Option<u64> {
+                u64::try_from(i64::from(*self)).ok()
+            }
+
             fn decode(
                 value: Option<&Self>,
                 projection: &mut Batch<'_>,

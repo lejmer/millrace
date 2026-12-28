@@ -40,6 +40,12 @@ fn prices() -> Vec<u8> {
 }
 
 fn encode_prices(include_null: bool) -> Vec<u8> {
+    fixture(include_null, true)
+}
+
+fn fixture(include_null: bool, stats: bool) -> Vec<u8> {
+    use parquet::file::properties::{EnabledStatistics, WriterProperties};
+
     let schema = parse_message_type(
         "message prices {
         REQUIRED INT64 tick;
@@ -52,7 +58,16 @@ fn encode_prices(include_null: bool) -> Vec<u8> {
     .unwrap();
 
     let mut bytes = Vec::new();
-    let mut file = SerializedFileWriter::new(&mut bytes, schema.into(), Default::default()).unwrap();
+
+    let properties = WriterProperties::builder()
+        .set_statistics_enabled(if stats {
+            EnabledStatistics::Chunk
+        } else {
+            EnabledStatistics::None
+        })
+        .build();
+
+    let mut file = SerializedFileWriter::new(&mut bytes, schema.into(), properties.into()).unwrap();
 
     for (a, b) in [
         (0, 1),
@@ -502,3 +517,51 @@ fn written_terms_drive_an_authorized_chain_and_paired_simulation() {
 
 #[path = "snapshots/providers.rs"]
 mod providers;
+
+#[test]
+fn event_window_rechecks_rows_and_preserves_every_revision_across_groups() {
+    use millrace_import_parquet::Window;
+
+    for stats in [true, false] {
+        let bytes = fixture(true, stats);
+        let full = load(bytes.as_slice(), &Parquet, &mapping(), Limits::default(), &|| false).unwrap();
+
+        for bounds in [0..10, 10..11, 11..14, 14..15, 10..15, 10..10] {
+            let open = |window: Window, batch| {
+                load(
+                    bytes.as_slice(),
+                    &window,
+                    &mapping(),
+                    Limits { batch, ..Default::default() },
+                    &|| false,
+                )
+                .unwrap()
+            };
+
+            let fast = open(Window::new(bounds.clone()), 1);
+            let slow = open(Window::new(bounds.clone()).without_pruning(), 64);
+
+            assert_eq!(fast.fingerprint(), slow.fingerprint());
+
+            for t in [10, 11, 12, 14] {
+                let expected = full
+                    .view(Time::new(t, 0), &|_, f: Fact| Some(f.available))
+                    .window(0, bounds.start, bounds.end)
+                    .unwrap()
+                    .map(|r| (r.fact().revision, r.value(PRICE, &Type::number(Domain::Rational)).unwrap()))
+                    .collect::<Vec<_>>();
+
+                assert_eq!(read(&fast, t), expected);
+            }
+        }
+
+        let limits = Limits { rows: 1, ..Default::default() };
+        let narrow = load(bytes.as_slice(), &Window::new(0..10), &mapping(), limits, &|| false);
+
+        if stats {
+            assert!(read(&narrow.unwrap(), 20).is_empty());
+        } else {
+            assert!(matches!(narrow, Err(Error::Budget)));
+        }
+    }
+}
