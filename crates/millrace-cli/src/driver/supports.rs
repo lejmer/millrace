@@ -1,5 +1,6 @@
 //! The workflow owns preparation, frontier advancement and checkpoint
 //! publication. Renderers only receive immutable observations.
+mod calibration;
 mod estimate;
 
 use super::{Command, Problem, Result, Workspace, backend, entry, load, paths, publish};
@@ -14,6 +15,56 @@ use millrace::study::{self, Budget, Finding, Progress, Request};
 use millrace_diagnostics::{DiagnosticCode, Issue, IssueKind};
 use sha2::{Digest, Sha256};
 use std::io::{self, Seek, Write};
+
+struct Projection<'a> {
+    root: &'a std::path::Path,
+    study: &'a study::Study,
+    name: &'a str,
+    target: &'a str,
+    as_of: Option<u64>,
+}
+
+fn hex(hash: &[u8; 32]) -> String {
+    use std::fmt::Write;
+
+    let mut result = String::with_capacity(64);
+
+    for byte in hash {
+        write!(result, "{byte:02x}").unwrap();
+    }
+
+    result
+}
+
+impl<'a> Projection<'a> {
+    fn training(
+        &self,
+        selection: &str,
+    ) -> Result<(
+        &'a millrace_model_ir::data::Partition,
+        millrace_host::empirical::Training<'a>,
+        u64,
+    )> {
+        let missing = || Issue::new(self.study.site, IssueKind::Missing);
+
+        let (sample, partition) = selection.split_once('.').ok_or_else(missing)?;
+
+        let selected = self
+            .study
+            .samples
+            .get(sample)
+            .and_then(|s| s.get(partition))
+            .ok_or_else(missing)?;
+
+        let tick = self.as_of.unwrap_or_else(|| selected.end.saturating_sub(1));
+        let cutoff = millrace_symbols::dynamics::Time::new(tick, 0);
+
+        let training =
+            millrace_host::empirical::Training::open(self.root, self.study, sample, partition, cutoff, &|| false)?;
+
+        Ok((selected, training, tick))
+    }
+}
 
 fn revision(w: &Workspace, name: &str) -> [u8; 32] {
     let mut hash = Sha256::new()
@@ -76,6 +127,10 @@ fn run(
         steps,
         branches,
         estimate,
+        calibrate,
+        terms,
+        paths: samples,
+        seed,
         as_of,
         save,
         resume,
@@ -125,18 +180,23 @@ fn run(
 
     progress.phase(out, Phase::Preparing, &name)?;
 
-    if let Some(target) = estimate {
-        let request = estimate::Request {
-            root: &root,
-            study,
-            name: &name,
-            target: &target,
-            as_of,
-        };
+    if let Some(target) = estimate.as_ref().or(calibrate.as_ref()) {
+        let request = Projection { root: &root, study, name: &name, target, as_of };
 
         let report = crate::presentation::findings::Report::new(&presentation, renderer);
 
-        request.run(w, out, progress, &report)?;
+        if calibrate.is_some() {
+            let config = calibration::Options {
+                module: &module,
+                terms: terms.as_deref().unwrap_or("terms"),
+                samples,
+                seed,
+            };
+
+            request.calibrate(w, out, progress, &report, config)?;
+        } else {
+            request.estimate(w, out, progress, &report)?;
+        }
 
         return Ok(vec![]);
     }

@@ -1,39 +1,16 @@
 //! Fit one declared training partition without running unrelated study cases.
+use super::hex;
 use super::{Issue, IssueKind, Monitor, Phase, Result, Workspace};
 use crate::{dataset, presentation::findings::Report};
-use millrace::{
-    estimation::{Historical, ResultSet, Series},
-    study::Study,
-};
+use millrace::estimation::{Historical, ResultSet, Series};
 use millrace_host::empirical::Training;
 use millrace_messages::Label;
 use millrace_results::{Cell::*, table};
-use millrace_symbols::dynamics::Time;
 use serde_json::json;
-use std::{io::Write, path::Path};
+use std::io::Write;
 
-pub(super) struct Request<'a> {
-    pub root: &'a Path,
-    pub study: &'a Study,
-    pub name: &'a str,
-    pub target: &'a str,
-    pub as_of: Option<u64>,
-}
-
-fn hex(hash: &[u8; 32]) -> String {
-    use std::fmt::Write;
-
-    let mut result = String::with_capacity(64);
-
-    for byte in hash {
-        write!(result, "{byte:02x}").unwrap();
-    }
-
-    result
-}
-
-impl Request<'_> {
-    pub(super) fn run(
+impl super::Projection<'_> {
+    pub(super) fn estimate(
         self,
         workspace: &Workspace,
         out: &mut impl Write,
@@ -42,22 +19,11 @@ impl Request<'_> {
     ) -> Result<()> {
         let missing = || Issue::new(self.study.site, IssueKind::Missing);
 
-        let (sample, rest) = self.target.split_once('.').ok_or_else(missing)?;
+        let (selection, column) = self.target.rsplit_once('.').ok_or_else(missing)?;
 
-        let (partition, column) = rest.split_once('.').ok_or_else(missing)?;
+        let (selected, training, tick) = self.training(selection)?;
 
-        let selected = self
-            .study
-            .samples
-            .get(sample)
-            .and_then(|s| s.get(partition))
-            .ok_or_else(missing)?;
-
-        let tick = self.as_of.unwrap_or_else(|| selected.end.saturating_sub(1));
-        let cutoff = Time { tick, batch: 0 };
         let stop = || false;
-
-        let training = Training::open(self.root, self.study, sample, partition, cutoff, &stop)?;
         let series = training.series(column, &stop)?;
 
         progress.phase(out, Phase::Running, self.target)?;

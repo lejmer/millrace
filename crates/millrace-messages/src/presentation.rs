@@ -15,6 +15,21 @@ macro_rules! labels {
 }
 
 labels! {
+    ConvergedStarts => UiConvergedStarts,
+    Calibration => UiCalibration,
+    ValidationSpread => UiValidationSpread,
+    TrainingLoss => UiTrainingLoss,
+    PricingControl => UiPricingControl,
+    PricingRegime => UiPricingRegime,
+    ValidationRms => UiValidationRms,
+    PairedPaths => UiPairedPaths,
+    NoFit => UiNoFit,
+    FitIncomplete => UiFitIncomplete,
+    PricingComparison => UiPricingComparison,
+    ExactPriceDifference => UiExactPriceDifference,
+    EstimatedDifference => UiEstimatedDifference,
+    PairedError => UiPairedError,
+    SequenceKey => UiSequenceKey,
     HistoricalFit => UiHistoricalFit,
     LogDrift => UiLogDrift,
     LogVolatility => UiLogVolatility,

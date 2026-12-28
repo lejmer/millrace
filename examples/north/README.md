@@ -38,3 +38,44 @@ The sample's economic window stays fixed. Trying
 `--estimate forecast.future.price` fails even if the cutoff extends
 past the holdout. This small sample illustrates revision handling.
 Its estimated drift is too uncertain to justify a trading decision.
+
+## Fit the pricing law and inspect a miss
+
+```sh
+millrace study examples/north/north.mr Valuation --calibrate surface.chain -o comparison
+millrace study examples/north/north.mr Valuation --calibrate surface.chain --paths 32768 --seed 19 --format json
+```
+
+The `terms` declaration fixes the spot at 104.50, the cash rate at
+3%, the dividend yield at 1% and the event probability at 25% under
+the cash pricing measure. The annual rates are continuously compounded.
+These explicit inputs remain fixed even if you estimate the corrected
+history. The fixture contains two expiries, five strikes each. It was
+constructed with 18% volatility and a possible switch to 52% after
+73 days. Midpoints are rounded to the nearest öre and the half spread
+is five öre. The regime process has one possible change at a known date.
+
+Sequences 2 and 9 are withheld before fitting. Every law gets three
+starts. The selected start minimizes the sum of squared training errors
+in half spreads. Inspect `starts.parquet` for failures and
+`parameters.parquet` for active constraints. An attempt can run out
+of numerical resolution near the minimum. The tool retains that failure.
+A full family with no successful fit leaves its validation open.
+
+The regime fit recovers about 0.17978 and 0.52063. Both withheld
+predictions lie inside the spread. Diffusion misses sequence 2.
+In `residuals.parquet` that row has a bid of 1390, ask of 1400 and
+price of about 1412.27 in öre, roughly 3.45 half spreads above the
+midpoint. The jump fit approaches its lower loss bound and misses the
+same contract. The terminal table displays monetary differences in SEK
+per North. Exported prices use the declared storage units.
+
+`paired.parquet` compares the discounted terminal payoffs of each
+alternative and diffusion on the same random draws. Compare their
+difference with the difference of the two analytic columns. Changing
+the seed changes the simulation alone. Standard errors describe Monte
+Carlo noise conditional on the fitted parameters. The inverse information
+in the manifest is local curvature under the weighting convention.
+An observed spread is not an estimate of measurement variance.
+Two synthetic validation instruments cannot establish a predictive
+advantage in a real market.
