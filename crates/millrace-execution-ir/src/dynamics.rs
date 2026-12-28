@@ -18,7 +18,7 @@ pub struct DispatchPlan {
 }
 
 #[derive(Debug)]
-pub struct DynamicPlan(DynamicPlanTables);
+pub struct DynamicPlan(DynamicPlanTables, bool);
 
 impl DynamicPlan {
     #[doc(hidden)]
@@ -29,7 +29,19 @@ impl DynamicPlan {
     /// Compiler boundary. Call only with validated, lowered tables.
     #[doc(hidden)]
     pub fn from_lowered(tables: DynamicPlanTables) -> Self {
-        Self(tables)
+        use millrace_expression_ir::dynamics::EffectIr;
+
+        let cancellable = tables.routes.iter().flat_map(|r| r.actions.iter()).any(|a| {
+            matches!(a.effect,EffectIr::Cancel(id) if id < millrace_symbols::dynamics::DeliveryOrigin::GENERATED_START)
+        });
+
+        Self(tables, cancellable)
+    }
+
+    /// Static inputs are already ordered by (time, ID). Only a plan that
+    /// can remove an input by ID requires a mutable per-run copy.
+    pub fn shared_inputs(&self) -> Option<&[Delivery]> {
+        (!self.1).then_some(&self.events)
     }
 }
 

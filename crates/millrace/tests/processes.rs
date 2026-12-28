@@ -799,3 +799,44 @@ fn continuous_crossings_rejoin_recurring_deadlines_and_external_deliveries() {
 
     assert_eq!(run.checkpoint().unwrap(), restored.checkpoint().unwrap());
 }
+
+#[test]
+fn shared_schedule_and_restart_cost_do_not_scale_with_remaining_input_count() {
+    fn plan(count: u64) -> millrace::dynamics::DynamicPlan {
+        let mut s = scene();
+
+        s.routes = vec![route("Tick", vec![])];
+        s.events = (0..count).map(|id| event(id, 0, id / 4)).collect();
+
+        compile_scenario(s).unwrap()
+    }
+
+    let empty = plan(0);
+    let bytes = Run::new(&empty).unwrap().checkpoint().unwrap().len();
+
+    for size in [4, 4096, 65536] {
+        let plan = plan(size);
+        let mut run = Run::new(&plan).unwrap();
+
+        let cut = run.checkpoint_with_budget(bytes, bytes).unwrap();
+
+        assert_eq!(cut.len(), bytes);
+        assert_eq!(run.pending(), size as usize);
+
+        let mut retry = Run::restore(&plan, &cut).unwrap();
+        let rejected = retry.try_step(0, &mut (), |_| Err(Fault::Cancellation));
+
+        assert_eq!(rejected.unwrap_err().fault, Fault::Cancellation);
+        assert_eq!(retry.checkpoint().unwrap(), cut);
+
+        run.advance(0, &mut ()).unwrap();
+        retry.advance(0, &mut ()).unwrap();
+
+        let image = run.checkpoint().unwrap();
+        let restored = Run::restore(&plan, &image).unwrap();
+
+        assert_eq!(restored.pending(), size as usize - 4);
+        assert_eq!(restored.checkpoint().unwrap(), retry.checkpoint().unwrap());
+        assert_eq!(restored.checkpoint().unwrap(), image);
+    }
+}

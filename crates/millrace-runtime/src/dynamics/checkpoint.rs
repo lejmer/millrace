@@ -42,7 +42,7 @@ impl<'a> Run<'a> {
     /// Bound both the output image and the temporary pending-order index.
     /// The caller reserves space before construction of either buffer.
     pub fn checkpoint_with_budget(&self, image_limit: usize, available: usize) -> Result<Vec<u8>, Fault> {
-        let scratch = self.pending().saturating_mul(size_of::<&Delivery>());
+        let scratch = self.queue.pending().len().saturating_mul(size_of::<&Delivery>());
         let limit = available.checked_sub(scratch).ok_or(Fault::Exhausted)?;
 
         if limit < 72 || image_limit < 72 {
@@ -204,9 +204,20 @@ impl<'a> Run<'a> {
             })
         };
 
-        if queue
-            .pending()
-            .any(|e| !valid(e) || e.at.tick < data.tick || Some(e.at) <= data.last)
+        // The manifest authenticates the immutable schedule. A committed
+        // batch consumes all of its inputs together. A prefix consumes none.
+        let schedule = plan.shared_inputs();
+        let inputs = schedule.unwrap_or_default();
+        let cursor = inputs.partition_point(|e| Some(e.at) <= data.last);
+        let inputs = &inputs[cursor..];
+
+        if inputs.first().is_some_and(|e| e.at.tick < data.tick)
+            || queue.pending().any(|e| {
+                !valid(e)
+                    || e.at.tick < data.tick
+                    || Some(e.at) <= data.last
+                    || (schedule.is_some() && e.id < super::DeliveryOrigin::GENERATED_START)
+            })
         {
             return Err(Fault::Checkpoint.into());
         }
@@ -258,6 +269,7 @@ impl<'a> Run<'a> {
             plan,
             data,
             queue,
+            inputs,
             batch: Batch::default(),
             solver,
             due: Vec::new(),
