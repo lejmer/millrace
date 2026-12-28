@@ -9,10 +9,10 @@ earlier language. Code here illustrates the target. Where a rule is settled
 but its spelling is illustrative, preserve the rule. Sections marked
 **Proposal** or **Open** require a decision before promotion.
 
-**Resume with [iteration and collections](empirical-queries.md#open-design-questions).**
-Use [prefix views, capture-free lambdas and dot calls](empirical-queries.md#views-and-query-composition).
-The iteration protocol, types of projected views, call resolution details
-and information contexts still need design work.
+**Resume with [method lookup and collection keys](empirical-queries.md#open-design-questions).**
+See [type names and methods](#type-names-and-methods), [views and lambdas](empirical-queries.md#views-and-query-composition)
+and [functional iteration](empirical-queries.md#functional-iteration).
+Projected view types and information contexts still need design work.
 Update these notes when a design choice is made.
 Record the reason, an example and a failing case while the context is fresh.
 
@@ -73,6 +73,49 @@ func months(pos count: int) -> Months
     };
 }
 ```
+
+## Type names and methods
+
+Use `snake_case` for built-in types and type forms without a library
+declaration, such as `int`, `real`, `complex`, `vector`, `matrix` and
+`view`. Use `PascalCase` for declared types, including `Duration`,
+`Instant`, `Iterator`, `Step`, `Map` and `Set`. A compiler-recognised
+library declaration still follows the declared-type convention. Functions
+and methods such as `unfold` use `snake_case`. Generic parameter bounds
+such as `ordered_scalar` describe categories, not library type names.
+
+**Design direction.** Prefer functions declared inside types to a rule
+that makes every free function with a leading `pos` parameter a method.
+Keep dot calls. Follow [Bray's implicit receiver](https://github.com/lejmer/bray/blob/develop/docs/language/callables/methods.md)
+with one read-only receiver mode. Supply `self` inside the instance method
+and resolve `Self` to the enclosing type with its current generic arguments.
+The author writes only ordinary arguments. Use the same purity,
+contracts and evaluation rules as for functions.
+
+```millrace
+type Interval<T: ordered_scalar>
+    requires(lower <= upper)
+{
+    lower: T;
+    upper: T;
+
+    func contains(pos value: T) -> bool
+        = self.lower <= value && value <= self.upper;
+
+    func overlaps(pos other: Self) -> bool
+        = self.lower <= other.upper && other.lower <= self.upper;
+}
+```
+
+In `Interval<real>`, `overlaps` accepts another `Interval<real>`.
+Reject `Interval<int>` in its place. Keep receiver evaluation single
+and observable values immutable. Passing a small scalar in a register
+or sharing a large immutable buffer must have the same meaning. No
+borrow annotations or observable reference identity are required.
+
+**Open.** Decide how library methods on built-in type forms are declared,
+including `view D`. Resolve field and method collisions, static functions
+and the scope of `Self` outside instance methods before updating F1.
 
 ## Generic parameters and numerical domains
 
