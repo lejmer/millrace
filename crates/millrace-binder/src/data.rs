@@ -7,7 +7,7 @@ use crate::{
 use millrace_core::ColumnId;
 use millrace_diagnostics::{Issue, IssueKind as E};
 use millrace_model_ir::data::{Column, Provider, Role, Source};
-use millrace_symbols::{Domain, Parameters, Symbol, Type};
+use millrace_symbols::{Domain, Encoding, Parameters, Symbol, Type};
 use millrace_syntax::{Kind as K, SyntaxNode as Node, TokenKind as Token};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -67,6 +67,10 @@ impl Schema {
                 .find(|p| matches!(p.kind(), K::Path | K::String))
                 .ok_or_else(|| issue(item, E::Missing))?;
 
+            if item.child(K::Integer).is_some() {
+                return Err(issue(item, E::TypeMismatch));
+            }
+
             let physical = text(index, module, target)?;
 
             if names.insert(name(item)?, (physical, item)).is_some() {
@@ -80,6 +84,43 @@ impl Schema {
             if let Some((physical, site)) = names.remove(&*field.name) {
                 field.physical = physical;
                 field.site = site.significant_span();
+
+                if site.parts().any(|p| p.token_kind() == Some(Token::Via)) {
+                    let path = site
+                        .parts()
+                        .filter(|n| n.kind() == K::Path)
+                        .last()
+                        .ok_or_else(|| issue(site, E::Missing))?;
+
+                    let symbol = reference(index, module, path)?;
+
+                    let decl = index
+                        .node(&symbol)
+                        .filter(|n| n.kind() == K::Mapping)
+                        .ok_or_else(|| issue(path, E::TypeMismatch))?;
+
+                    let (ty, encoding) = encoding(index, &symbol.module, decl)?;
+
+                    let expected = match &field.ty {
+                        Type::Nullable(t) => t.as_ref(),
+                        t => t,
+                    };
+
+                    if expected != &ty {
+                        return Err(issue(path, E::TypeMismatch).with_related(decl.significant_span()));
+                    }
+
+                    field.encoding = Some(encoding.into());
+                }
+            }
+
+            let inner = match &field.ty {
+                Type::Nullable(t) => t.as_ref(),
+                t => t,
+            };
+
+            if field.encoding.is_none() && matches!(inner, Type::Enum(_)) {
+                return Err(Issue::new(field.site, E::Missing));
             }
 
             if let Some(previous) = seen.insert(field.physical.clone(), field.site) {
@@ -135,6 +176,7 @@ fn fields(types: &mut Types<'_>, module: &str, n: Node<'_>, env: &Parameters) ->
         let name: Arc<str> = label.text().into();
 
         columns.push(Column {
+            encoding: None,
             physical: name.clone(),
             name,
             ty,
@@ -156,6 +198,7 @@ fn fields(types: &mut Types<'_>, module: &str, n: Node<'_>, env: &Parameters) ->
         }
 
         columns.push(Column {
+            encoding: None,
             physical: name.clone(),
             name,
             ty,
@@ -222,7 +265,16 @@ pub fn check(index: &Index, module: &str, decl: Node<'_>, evaluate: crate::scala
         K::Dataset if decl.child(K::GenericList).is_none() => {
             fields(&mut types, module, decl, &Parameters::new())?;
         }
-        K::Mapping => Schema::resolve(&mut types, module, decl)?.map(index, module, decl)?,
+        K::Mapping => {
+            let t = child(decl, K::Type)?;
+            let target = reference(index, module, child(t, K::Path)?)?;
+
+            if index.node(&target).is_some_and(|n| n.kind() == K::Dataset) {
+                Schema::resolve(&mut types, module, decl)?.map(index, module, decl)?;
+            } else {
+                encoding(index, module, decl)?;
+            }
+        }
         K::Experiment | K::Scenario => {
             let mut sources = crate::samples::Sources::new();
 
@@ -247,4 +299,69 @@ pub fn check(index: &Index, module: &str, decl: Node<'_>, evaluate: crate::scala
     }
 
     Ok(())
+}
+
+fn encoding(index: &Index, module: &str, decl: Node<'_>) -> Checked<(Type, Encoding)> {
+    let ty = Types::new(index).resolve(module, child(decl, K::Type)?, &Parameters::new())?;
+
+    let Type::Enum(domain) = &ty else {
+        return Err(issue(decl, E::TypeMismatch));
+    };
+
+    let mut keys = BTreeSet::new();
+    let mut numbers = BTreeMap::new();
+    let mut labels = BTreeMap::new();
+
+    for entry in decl.parts().filter(|n| n.kind() == K::ColumnMap) {
+        let key = name(entry)?;
+        let variant = domain.variants.get(key).ok_or_else(|| issue(entry, E::Unknown))?;
+
+        if !keys.insert(key) {
+            return Err(issue(entry, E::Duplicate));
+        }
+
+        if entry.parts().any(|p| p.token_kind() == Some(Token::Via)) {
+            return Err(issue(entry, E::TypeMismatch));
+        }
+
+        let duplicate = if let Some(value) = entry.child(K::Integer) {
+            let mut raw = value.text().replace('_', "");
+
+            if entry.parts().any(|t| t.token_kind() == Some(Token::Minus)) {
+                raw.insert(0, '-');
+            }
+
+            let code = raw.parse::<i64>().map_err(|_| issue(value, E::Domain))?;
+
+            numbers.insert(code, variant.code).is_some()
+        } else {
+            let value = entry
+                .parts()
+                .find(|p| matches!(p.kind(), K::String | K::Path))
+                .ok_or_else(|| issue(entry, E::Missing))?;
+
+            labels.insert(text(index, module, value)?, variant.code).is_some()
+        };
+
+        if duplicate {
+            return Err(issue(entry, E::Duplicate));
+        }
+
+        if !labels.is_empty() && !numbers.is_empty() {
+            return Err(issue(entry, E::TypeMismatch));
+        }
+    }
+
+    if keys.len() != domain.variants.len() {
+        return Err(issue(decl, E::Missing));
+    }
+
+    Ok((
+        ty,
+        if numbers.is_empty() {
+            Encoding::Text(labels)
+        } else {
+            Encoding::Integer(numbers)
+        },
+    ))
 }

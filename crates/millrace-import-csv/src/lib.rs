@@ -61,6 +61,11 @@ impl Reader for Csv {
             for (field, &index) in columns.iter().enumerate() {
                 let text = &record[index];
 
+                if fields[field].role.text() {
+                    projection.push_text(field, (text != self.null).then_some(text))?;
+                    continue;
+                }
+
                 let value = if text == self.null {
                     None
                 } else {

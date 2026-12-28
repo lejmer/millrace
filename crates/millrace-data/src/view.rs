@@ -28,7 +28,7 @@ pub struct Observation<'a> {
     available: Time,
 }
 
-impl Observation<'_> {
+impl<'a> Observation<'a> {
     pub fn source(&self) -> Source {
         self.snapshot.source
     }
@@ -41,10 +41,24 @@ impl Observation<'_> {
         self.available
     }
 
+    pub fn variant(&self, column: ColumnId, expected: &Type) -> Result<Option<&'a millrace_symbols::Variant>, Error> {
+        let c = self.snapshot.columns.get(&column).ok_or(Error::MissingColumn(column))?;
+
+        let crate::Values::Category { codes, members } = &c.values else {
+            return Err(Error::InvalidColumn(column));
+        };
+
+        if &c.ty != expected {
+            return Err(Error::InvalidColumn(column));
+        }
+
+        Ok((!c.absent(self.index)).then(|| members[codes[self.index] as usize].as_ref()))
+    }
+
     pub fn value(&self, column: ColumnId, expected: &Type) -> Result<Option<ScalarValue>, Error> {
         let c = self.snapshot.columns.get(&column).ok_or(Error::MissingColumn(column))?;
 
-        if &c.ty != expected {
+        if &c.ty != expected || matches!(expected, Type::Enum(_)) {
             return Err(Error::InvalidColumn(column));
         }
 

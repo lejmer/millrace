@@ -141,3 +141,29 @@ fn sample_roles_protect_declared_windows_across_aliases() {
 
     assert!(project(&code).diagnostics(1, &|| false).unwrap().has_errors());
 }
+
+#[test]
+fn enum_encodings_are_complete_injective_and_nominal() {
+    let source = include_str!("../../../docs/language/examples/sides.mr");
+    let valid = project(source).diagnostics(1, &|| false).unwrap();
+
+    assert!(!valid.has_errors(), "{valid:?}");
+
+    for (from, to) in [
+        ("Sell: -1;", "Sell: 1;"),
+        ("Sell: -1;", "Sell: 9_223_372_036_854_775_808;"),
+        ("Sell: -1;", "Sell: buy_code;"),
+        ("Sell: -1;", ""),
+        ("Sell: -1;", "Buy: -1;"),
+        ("Sell: -1;", "Other: -1;"),
+        ("Sell: \"S\";", "Sell: \"B\";"),
+        ("via Signs;", ";"),
+        ("via Letters;", "via Feed;"),
+        ("side: Side?;", "side: int?;"),
+        ("mapping Signs: Side", "enum Rival { Buy; Sell; } mapping Signs: Rival"),
+    ] {
+        let w = project(&source.replace(from, to));
+
+        assert!(w.diagnostics(1, &|| false).unwrap().has_errors(), "{from} => {to}");
+    }
+}

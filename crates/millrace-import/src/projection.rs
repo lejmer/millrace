@@ -2,7 +2,7 @@ use crate::{Error, Limits, Source};
 use millrace_base::Cancellation;
 use millrace_core::ColumnId;
 use millrace_data::{Column, Fact, Key, Snapshot, Time, Values};
-use millrace_symbols::{Domain, Type};
+use millrace_symbols::{Domain, Encoding, Type};
 use std::collections::BTreeSet;
 
 pub struct Mapping {
@@ -25,6 +25,12 @@ pub enum Role {
     Revision,
     Available,
     Batch,
+    Category {
+        id: ColumnId,
+        ty: Type,
+        encoding: std::sync::Arc<Encoding>,
+        nullable: bool,
+    },
     Value {
         id: ColumnId,
         ty: Type,
@@ -44,7 +50,7 @@ impl Role {
             Self::Revision => 3,
             Self::Available => 4,
             Self::Batch => 5,
-            Self::Value { id, .. } => {
+            Self::Category { id, .. } | Self::Value { id, .. } => {
                 result[1..].copy_from_slice(&id.0.to_le_bytes());
 
                 6
@@ -52,6 +58,10 @@ impl Role {
         };
 
         result
+    }
+
+    pub fn text(&self) -> bool {
+        matches!(self, Self::Category{encoding,..} if matches!(encoding.as_ref(),Encoding::Text(_)))
     }
 
     pub fn scale(&self) -> Option<u8> {
@@ -94,7 +104,36 @@ impl<'a> Batch<'a> {
                 return Err(Error::Field(i));
             }
 
-            fields.push(if let Role::Value { id, ref ty, scale, nullable } = f.role {
+            fields.push(if let Role::Category { id, ref ty, ref encoding, nullable } = f.role {
+                let Type::Enum(domain) = ty else {
+                    return Err(Error::Field(i));
+                };
+
+                let mut members = domain.variants.values().cloned().collect::<Vec<_>>();
+
+                members.sort_unstable_by_key(|m| m.code);
+
+                let mut codes = match encoding.as_ref() {
+                    Encoding::Text(map) => map.values().copied().collect::<Vec<_>>(),
+                    Encoding::Integer(map) => map.values().copied().collect::<Vec<_>>(),
+                };
+
+                codes.sort_unstable();
+
+                if members.is_empty()
+                    || codes.len() != members.len()
+                    || codes.iter().enumerate().any(|(i, &code)| code as usize != i)
+                {
+                    return Err(Error::Field(i));
+                }
+
+                Some(Column {
+                    id,
+                    ty: ty.clone(),
+                    values: Values::Category { codes: vec![], members },
+                    nulls: nullable.then(Vec::new),
+                })
+            } else if let Role::Value { id, ref ty, scale, nullable } = f.role {
                 let values = match (ty, scale) {
                     (Type::Bool, None) => Values::Boolean(vec![]),
                     (Type::Number(Domain::Int, u), None) => {
@@ -177,7 +216,49 @@ impl<'a> Batch<'a> {
         Ok(())
     }
 
+    pub fn push_text(&mut self, field: usize, value: Option<&str>) -> Result<(), Error> {
+        let Some(Role::Category { encoding, .. }) = self.mapping.fields.get(field).map(|f| &f.role) else {
+            return Err(Error::Field(field));
+        };
+
+        let Encoding::Text(map) = encoding.as_ref() else {
+            return Err(Error::Field(field));
+        };
+
+        let code = value
+            .map(|s| {
+                map.get(s)
+                    .copied()
+                    .map(i64::from)
+                    .ok_or(Error::Value { field, row: self.counts[field] })
+            })
+            .transpose()?;
+
+        self.store(field, code)
+    }
+
     pub fn push(&mut self, field: usize, value: Option<i64>) -> Result<(), Error> {
+        let value = if let Some(Role::Category { encoding, .. }) = self.mapping.fields.get(field).map(|f| &f.role) {
+            let Encoding::Integer(map) = encoding.as_ref() else {
+                return Err(Error::Field(field));
+            };
+
+            value
+                .map(|s| {
+                    map.get(&s)
+                        .copied()
+                        .map(i64::from)
+                        .ok_or(Error::Value { field, row: self.counts[field] })
+                })
+                .transpose()?
+        } else {
+            value
+        };
+
+        self.store(field, value)
+    }
+
+    fn store(&mut self, field: usize, value: Option<i64>) -> Result<(), Error> {
         let row = *self.counts.get(field).ok_or(Error::Field(field))?;
         let invalid = || Error::Value { field, row };
 
@@ -210,6 +291,7 @@ impl<'a> Batch<'a> {
                 .ok_or_else(invalid)?;
 
             match &mut c.values {
+                Values::Category { codes, .. } => codes.push(n as u32),
                 Values::Integer(v) | Values::Decimal { coefficients: v, .. } => v.push(n),
                 Values::Boolean(v) => match n {
                     0 | 1 => v.push(n == 1),
@@ -227,7 +309,7 @@ impl<'a> Batch<'a> {
                 Role::Revision => fact.revision = n.try_into().map_err(|_| invalid())?,
                 Role::Available => fact.available.tick = n,
                 Role::Batch => fact.available.batch = n.try_into().map_err(|_| invalid())?,
-                Role::Value { .. } => return Err(invalid()),
+                Role::Category { .. } | Role::Value { .. } => return Err(invalid()),
             }
         }
 

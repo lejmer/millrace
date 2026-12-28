@@ -23,7 +23,24 @@ fn field(column: &millrace_model_ir::data::Column) -> Result<Field, Issue> {
         Logical::Revision => Role::Revision,
         Logical::Sequence => Role::Sequence,
         Logical::Value(id) => {
-            let scale = match &column.ty {
+            let (ty, nullable) = match &column.ty {
+                Type::Nullable(t) => (t.as_ref(), true),
+                t => (t, false),
+            };
+
+            if let Some(encoding) = &column.encoding {
+                return Ok(Field {
+                    name: column.physical.to_string(),
+                    role: Role::Category {
+                        id,
+                        ty: ty.clone(),
+                        encoding: encoding.clone(),
+                        nullable,
+                    },
+                });
+            }
+
+            let scale = match ty {
                 Type::Bool | Type::Number(Domain::Int, _) => None,
                 Type::Number(Domain::Rational, u) => {
                     let scale = u
@@ -36,14 +53,14 @@ fn field(column: &millrace_model_ir::data::Column) -> Result<Field, Issue> {
                 _ => return Err(Issue::new(column.site, E::Unsupported)),
             };
 
-            Role::Value { id, ty: column.ty.clone(), scale, nullable: false }
+            Role::Value { id, ty: ty.clone(), scale, nullable }
         }
     };
 
     Ok(Field { name: column.physical.to_string(), role })
 }
 
-fn load(root: &Path, source: &Source, stop: &dyn Cancellation) -> Result<Snapshot, Issue> {
+pub fn load(root: &Path, source: &Source, stop: &dyn Cancellation) -> Result<Snapshot, Issue> {
     let format = match source.provider {
         Provider::Parquet => Format::Parquet,
         Provider::Csv => Format::Csv(Default::default()),

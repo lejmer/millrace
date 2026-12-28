@@ -13,6 +13,10 @@ pub enum Values {
         scale: u8,
     },
     Boolean(Vec<bool>),
+    Category {
+        codes: Vec<u32>,
+        members: Vec<std::sync::Arc<millrace_symbols::Variant>>,
+    },
 }
 
 #[derive(Debug)]
@@ -31,6 +35,15 @@ impl Column {
             (Values::Decimal { coefficients, scale }, Type::Number(Domain::Rational, _)) => {
                 *scale <= 18 && coefficients.len() == len
             }
+            (Values::Category { codes, members }, Type::Enum(domain)) => {
+                !members.is_empty()
+                    && members.len() == domain.variants.len()
+                    && codes.len() == len
+                    && members.iter().enumerate().all(|(i, m)| {
+                        m.code as usize == i && m.owner == domain.identity && domain.variants.get(&m.label) == Some(m)
+                    })
+                    && codes.iter().all(|&code| (code as usize) < members.len())
+            }
             (Values::Boolean(v), Type::Bool) => v.len() == len,
             _ => false,
         };
@@ -47,8 +60,12 @@ impl Column {
         Ok(())
     }
 
+    pub(crate) fn absent(&self, i: usize) -> bool {
+        self.nulls.as_ref().is_some_and(|bits| bits[i / 64] & (1 << (i % 64)) != 0)
+    }
+
     pub(crate) fn value(&self, i: usize) -> Option<ScalarValue> {
-        if self.nulls.as_ref().is_some_and(|bits| bits[i / 64] & (1 << (i % 64)) != 0) {
+        if self.absent(i) {
             return None;
         }
 
@@ -59,6 +76,7 @@ impl Column {
                 denominator: 10i64.pow((*scale).into()),
             },
             Values::Boolean(v) => ScalarValue::Boolean(v[i]),
+            Values::Category { .. } => return None,
         })
     }
 
@@ -88,6 +106,15 @@ impl Column {
 
                     for n in chunk {
                         h.update(n.to_le_bytes());
+                    }
+                }
+            }
+            Values::Category { codes, .. } => {
+                for chunk in codes.chunks(4096) {
+                    stop.check()?;
+
+                    for code in chunk {
+                        h.update(code.to_le_bytes());
                     }
                 }
             }

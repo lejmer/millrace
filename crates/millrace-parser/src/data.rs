@@ -27,8 +27,15 @@ impl Parser<'_> {
 
             if schema {
                 self.ty();
+            } else if self.token().is_integer() || self.at(T::Minus) {
+                self.eat(T::Minus);
+                self.expect(T::Integer);
             } else {
                 self.text_reference();
+
+                if self.eat(T::Via) {
+                    self.path();
+                }
             }
 
             self.expect(T::Semicolon);

@@ -79,7 +79,10 @@ data-role      = ( "key" | "time" | "available" | "revision" )
 
 mapping        = "mapping" identifier ":" type column-map ;
 
-column-map     = "{" { identifier ":" text-reference ";" } "}" ;
+column-map     = "{"
+                 { identifier ":" ( text-reference [ "via" path ] | [ "-" ] integer ) ";" }
+                 "}"
+               ;
 
 research-sample = "sample" identifier contracts "{" { partition } "}" ;
 partition       = identifier ":" identifier "=" expression ";" ;
