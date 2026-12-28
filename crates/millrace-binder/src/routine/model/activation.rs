@@ -169,15 +169,7 @@ pub(crate) fn duration(n: Node<'_>, i: usize) -> Checked<millrace_model_ir::dyna
         .nth(1)
         .and_then(|x| x.token_kind());
 
-    let nanos = match unit {
-        Some(Token::Nanoseconds) => 1,
-        Some(Token::Microseconds) => 1_000,
-        Some(Token::Milliseconds) => 1_000_000,
-        Some(Token::Seconds) => 1_000_000_000,
-        Some(Token::Minutes) => 60_000_000_000,
-        Some(Token::Hours) => 3_600_000_000_000,
-        _ => return Err(issue(t, E::Domain)),
-    };
+    let nanos = unit.and_then(Token::nanos_per_unit).ok_or_else(|| issue(t, E::Domain))?;
 
     let amount = t.text().replace('_', "").parse::<u64>().map_err(|_| issue(t, E::Domain))?;
 

@@ -56,7 +56,7 @@ expt Daily
         Calendar(
             year = 2025,
             currency = SEK,
-            hz = 1,
-            period = Hours(24),
+            granularity = 1 second,
+            period = 24 hours,
         );
 }

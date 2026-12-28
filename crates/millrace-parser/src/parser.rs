@@ -350,6 +350,10 @@ impl<'a> Parser<'a> {
         self.get(2).kind == kind
     }
 
+    pub fn next_is_duration_unit(&mut self) -> bool {
+        self.get(1).kind.nanos_per_unit().is_some()
+    }
+
     pub fn next_is(&mut self, kind: TokenKind) -> bool {
         self.get(1).kind == kind
     }

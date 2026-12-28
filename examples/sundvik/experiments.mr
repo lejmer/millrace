@@ -15,8 +15,8 @@ expt Annual
         Calendar(
             year = 2025,
             currency = SEK,
-            hz = 1_000_000,
-            period = Hours(24),
+            granularity = 1 microsecond,
+            period = 24 hours,
             seed = 17,
             closed = [
                 Holiday(month = 1, day = 1),
@@ -59,7 +59,7 @@ expt Annual
             wage = 2_000_000,
             product = 10_000,
             price = 4200,
-            period = Hours(24),
+            period = 24 hours,
         );
 
     bind northLine =
@@ -84,9 +84,9 @@ expt Annual
             asset = North,
             open = 09:00,
             close = 16:30,
-            settlement = Minutes(15),
+            settlement = 15 minutes,
             tape = exchange.book.sale,
-            latency = Milliseconds(1),
+            latency = 1 millisecond,
             lottery = 31,
         );
 
@@ -163,7 +163,7 @@ expt Annual
     bind dealer.maker.refresh =
         TradingDays(
             time = 09:00,
-            interval = Minutes(15),
+            interval = 15 minutes,
             until = 16:30,
         );
 

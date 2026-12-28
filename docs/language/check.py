@@ -12,6 +12,7 @@ CONTEXTUAL = {
     "behavioural", "observation", "command", "pop", "count", "sample", "uses",
     "every", "after", "process", "nanoseconds", "microseconds", "milliseconds",
     "independent", "shared",
+    "nanosecond", "microsecond", "millisecond", "second", "minute", "hour",
 }
 META = re.compile(r'\s*("(?:\\.|[^"\\])*"|\? \[[^\n]*?\] \?|[a-z][a-z-]*|[=;|(){}\[\]])')
 

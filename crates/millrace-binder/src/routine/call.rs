@@ -46,6 +46,26 @@ impl<'a> Builder<'_, 'a> {
         let mut v = match head.kind() {
             K::Group => self.value(expr(head)?, hint)?,
             K::Sequence => self.sequence(head, hint)?,
+            K::DurationLiteral => {
+                use millrace_numerics::Rational;
+
+                let mut parts = head.parts();
+                let amount = parts.next().ok_or_else(|| issue(head, E::Missing))?;
+
+                let nanos = parts
+                    .next()
+                    .and_then(|u| u.token_kind())
+                    .and_then(Token::nanos_per_unit)
+                    .ok_or_else(|| issue(head, E::Domain))?;
+
+                let seconds = Rational::new(nanos as i64, 1_000_000_000).map_err(|_| issue(head, E::Domain))?;
+
+                let value = Rational::from_decimal(amount.text(), 0)
+                    .and_then(|v| v.checked_mul(seconds).ok())
+                    .ok_or_else(|| issue(amount, E::Domain))?;
+
+                self.emit(head, T::duration(), Op::Literal(V::Num(N::Ratio(value))))
+            }
             K::Integer | K::Decimal => self.number(head, hint)?,
             _ if matches!(head.token_kind(), Some(Token::True | Token::False)) => {
                 self.emit(head, T::Bool, Op::Literal(V::Bool(head.token_kind() == Some(Token::True))))

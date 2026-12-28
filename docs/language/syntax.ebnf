@@ -179,6 +179,7 @@ postfix        = primary
                ;
 
 primary        = identifier
+               | duration
                | clock
                | "true"
                | "false"
@@ -273,8 +274,12 @@ field          = identifier ":" type ";" ;
 
 state          = "state" identifier ":" type "=" expression ";" ;
 driver         = "driver" identifier ":" path arguments ";" ;
-duration       = integer ( "nanoseconds" | "microseconds" | "milliseconds"
-                         | "seconds" | "minutes" | "hours" ) ;
+duration       = integer ( "nanosecond"  | "nanoseconds"
+                         | "microsecond" | "microseconds"
+                         | "millisecond" | "milliseconds"
+                         | "second"      | "seconds"
+                         | "minute"      | "minutes"
+                         | "hour"        | "hours" ) ;
 
 mechanism      = "mechanism" identifier contracts "{" { mechanism-item } "}" ;
 

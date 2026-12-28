@@ -80,6 +80,12 @@ pub enum TokenKind {
     Event,
     State,
     Driver,
+    Nanosecond,
+    Microsecond,
+    Millisecond,
+    Second,
+    Minute,
+    Hour,
     Seconds,
     Minutes,
     Hours,
@@ -157,6 +163,18 @@ pub enum TokenKind {
 }
 
 impl TokenKind {
+    pub fn nanos_per_unit(self) -> Option<u64> {
+        Some(match self {
+            Self::Nanosecond | Self::Nanoseconds => 1,
+            Self::Microsecond | Self::Microseconds => 1_000,
+            Self::Millisecond | Self::Milliseconds => 1_000_000,
+            Self::Second | Self::Seconds => 1_000_000_000,
+            Self::Minute | Self::Minutes => 60_000_000_000,
+            Self::Hour | Self::Hours => 3_600_000_000_000,
+            _ => return None,
+        })
+    }
+
     pub fn category(self) -> Kind {
         match self {
             Self::Space => Kind::Space,
@@ -181,6 +199,12 @@ impl TokenKind {
             | Self::Uses
             | Self::After
             | Self::Process
+            | Self::Nanosecond
+            | Self::Microsecond
+            | Self::Millisecond
+            | Self::Second
+            | Self::Minute
+            | Self::Hour
             | Self::Nanoseconds
             | Self::Microseconds
             | Self::Milliseconds
@@ -252,6 +276,12 @@ impl TokenKind {
                 | Self::Uses
                 | Self::After
                 | Self::Process
+                | Self::Nanosecond
+                | Self::Microsecond
+                | Self::Millisecond
+                | Self::Second
+                | Self::Minute
+                | Self::Hour
                 | Self::Nanoseconds
                 | Self::Microseconds
                 | Self::Milliseconds

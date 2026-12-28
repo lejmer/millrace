@@ -34,8 +34,8 @@ expt Annual
         Calendar(
             year = 2025,
             currency = SEK,
-            hz = 1_000_000,
-            period = Hours(24),
+            granularity = 1 microsecond,
+            period = 24 hours,
             seed = 17,
             closed = [Holiday(month = 1, day = 1)],
         );
@@ -66,7 +66,7 @@ ambiguous and incompatible targets before executing either arm.
 
 The constructors below are case-sensitive contextual forms. Fields are
 named unless explicitly positional. Reject unknown, duplicate or omitted
-required fields. Arguments are paths, literals, duration constructors or
+required fields. Arguments are paths, literals, duration expressions or
 the listed nested forms. General expressions and user calls are invalid
 here. Numeric arguments are nonnegative literals. Counts and identifiers
 require integers. Currency amounts use integer or decimal **major** units
@@ -76,8 +76,13 @@ units. Reject overflow or fractional minor units without rounding.
 ## D2. Calendar and schedules
 
 `Calendar` requires `year` (1 through 9999), `currency` (a unit of
-`std.finance.Currency`), `hz` (a positive divisor of 1,000,000,000) and
-`period` (a positive duration dividing the year exactly). Optional `seed`
+`std.finance.Currency`) and `period` (a positive duration dividing the
+year exactly). An optional `granularity` is a positive duration whose
+reciprocal in seconds fits a nonzero unsigned 32-bit integer `hz`.
+By default use the greatest common divisor of one second, the calendar
+period, declared service delays, workshop periods and schedule intervals.
+Additional mechanism requirements must align or preparation fails.
+Optional `seed`
 defaults to zero. Group and replicate start at zero. An external seed or
 replicate selection applies to the whole run, including both arms of a pair.
 
@@ -87,9 +92,11 @@ Each day has 86,400 seconds. The year ends just before tick
 `closed`, an optional list of distinct valid `Holiday(month = m, day = d)`
 values in that year. Its default is empty.
 
-A duration takes one positional integer in `Hours`, `Minutes`, `Seconds`,
-`Milliseconds`, `Microseconds` or `Nanoseconds`. Require an integral
-number of ticks fitting an unsigned 64-bit count. A clock literal
+Duration fields take closed expressions of type `std.time.Duration`.
+Evaluate them once during preparation, including named constants and
+rational subdivisions. Require an exact nonnegative number of ticks up
+to and including 2^62. A granularity of `1 second / 3_000_000_000`
+can represent both 1 nanosecond and 1/60 second. A clock literal
 `HH:MM` as a primary expression is valid only in the clock fields below.
 It denotes UTC hours and minutes on the selected date.
 

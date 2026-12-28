@@ -192,6 +192,10 @@ pub struct Call<'a> {
 }
 
 impl<'a> Call<'a> {
+    pub fn get(&self, field: &str) -> Checked<Value<'a>> {
+        self.fields.get(field).copied().ok_or_else(|| issue(self.site, E::Missing))
+    }
+
     pub fn take(&mut self, field: &str) -> Checked<Value<'a>> {
         self.optional(field).ok_or_else(|| issue(self.site, E::Missing))
     }

@@ -190,12 +190,20 @@ impl Type {
         Self::UnitExpression(measure)
     }
 
-    pub fn rate() -> Self {
-        let second = Basis {
-            identity: "std.time.second".into(),
-            dimension: "Time".into(),
+    fn second() -> Basis {
+        Basis {
+            identity: "std.time.Second".into(),
+            dimension: "std.time.Time".into(),
             scale: 0,
-        };
+        }
+    }
+
+    pub fn duration() -> Self {
+        Self::Number(Domain::Rational, Measure::basis(Self::second()))
+    }
+
+    pub fn rate() -> Self {
+        let second = Self::second();
 
         Self::Number(Domain::Real, Measure(Arc::new(BTreeMap::from([(second, (-1).into())]))))
     }

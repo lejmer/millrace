@@ -19,6 +19,7 @@ pub use scope::{LexicalScope, LocalScope, LocalSymbol};
 pub use scope::{MemberScope, ModuleScopes, Parameters, Scope, Symbol, TypeInstances};
 
 pub mod dynamics;
+pub mod time;
 
 pub mod institutions;
 pub mod market;

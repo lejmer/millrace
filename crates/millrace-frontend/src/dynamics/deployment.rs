@@ -109,7 +109,7 @@ fn bind(index: &Index, root: Node<'_>) -> Checked<Deployment> {
         .ok_or_else(|| error(baseline, E::Missing))?;
 
     let mut job = Job::default();
-    let mut scope = Scope::new(index, module, header, &mut job.scenario)?;
+    let mut scope = Scope::new(index, module, header, &definition, &mut job.scenario)?;
 
     job.economy = Some(scope.selection(definition, arm)?);
 
@@ -159,14 +159,20 @@ struct Scope<'a> {
 }
 
 impl<'a> Scope<'a> {
-    fn new(index: &'a Index, module: &'a str, value: Value<'_>, s: &mut super::ScenarioIr) -> Checked<Self> {
+    fn new<'v>(
+        index: &'a Index,
+        module: &'a str,
+        value: Value<'v>,
+        definition: &deployment::Definition<'v>,
+        s: &mut super::ScenarioIr,
+    ) -> Checked<Self> {
         let mut header = value.call()?;
 
         if header.name != "Calendar" {
             return Err(error(header.site, E::TypeMismatch));
         }
 
-        let calendar = Calendar::new(&mut header)?;
+        let calendar = Calendar::new(index, module, &mut header, definition.bindings.values().copied())?;
         let currency = header.take("currency")?;
         let currency = deployment::unit(index, module, &currency.path()?, currency.0, "std.finance.Currency")?;
         let period = calendar.duration(header.take("period")?)?;
@@ -206,7 +212,7 @@ impl<'a> Scope<'a> {
             provider: None,
         };
 
-        selection.clocks.max_error_ns = Some(u64::from(1_000_000_000 / self.calendar.hz));
+        selection.clocks.max_error_ns = Some(1_000_000_000_u64.div_ceil(u64::from(self.calendar.hz)));
 
         let mut services = Services::default();
         let mut issues = vec![];

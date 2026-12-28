@@ -117,6 +117,13 @@ impl Parser<'_> {
             | TokenKind::False
             | TokenKind::Baseline
             | TokenKind::Treatment => self.bump(),
+            _ if self.token().is_integer() && self.next_is_duration_unit() => {
+                self.start(K::DurationLiteral);
+                self.bump();
+                self.bump();
+
+                self.end()
+            }
             _ if self.token().is_identifier() || self.token().is_integer() || self.at(TokenKind::Decimal) => {
                 self.bump()
             }

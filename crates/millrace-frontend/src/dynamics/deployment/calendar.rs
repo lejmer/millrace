@@ -1,9 +1,28 @@
 //! Compile UTC calendar rules once to replay ticks, never at dispatch.
-use super::{Call, Checked, E, Value, error};
+use super::{Call, Checked, E, Index, Value, error};
 use chrono::{Datelike, NaiveDate};
-use std::collections::BTreeSet;
+use millrace_expression_ir::routine::Data;
+use millrace_numerics::{Number, Rational};
+use millrace_source::SourceSpan;
+use millrace_symbols::{Type, time::Grid};
+use std::collections::{BTreeMap, BTreeSet};
+
+fn elapsed(index: &Index, module: &str, value: Value<'_>) -> Checked<Rational> {
+    let n = value.0;
+    let ir = millrace_binder::routine::closed(index, module, n, None)?;
+
+    if ir.entries[ir.roots[0].1].result == Type::duration()
+        && let Data::Num(Number::Ratio(q)) = crate::procedure::evaluate(&ir, n.significant_span())?
+    {
+        return Ok(q);
+    }
+
+    Err(error(n, E::TypeMismatch))
+}
 
 pub(super) struct Calendar {
+    durations: BTreeMap<SourceSpan, Rational>,
+    grid: Grid,
     pub hz: u32,
     pub end: u64,
     year: i32,
@@ -11,13 +30,55 @@ pub(super) struct Calendar {
 }
 
 impl Calendar {
-    pub fn new(call: &mut Call<'_>) -> Checked<Self> {
+    pub fn new<'a>(
+        index: &Index,
+        module: &str,
+        call: &mut Call<'a>,
+        bindings: impl Iterator<Item = Value<'a>>,
+    ) -> Checked<Self> {
         let site = call.site;
         let invalid = || error(site, E::Domain);
         let year = call.take("year")?.integer::<i32>()?;
-        let hz = call.take("hz")?.integer::<u32>()?;
+        let mut durations = BTreeMap::new();
 
-        if !(1..=9999).contains(&year) || hz == 0 || !1_000_000_000u32.is_multiple_of(hz) {
+        // Evaluate each duration once. Derive alignment only from declared
+        // terms, never from rows, selected deliveries or realised draws.
+        let mut collect = |arg: Value<'_>| -> Checked<()> {
+            durations.insert(arg.0.span(), elapsed(index, module, arg)?);
+
+            Ok(())
+        };
+
+        collect(call.get("period")?)?;
+
+        for binding in bindings {
+            let mut fields = binding.call()?;
+
+            let terms: &[&str] = match fields.name {
+                "Workshop" => &["period"],
+                "OrderBook" => &["settlement", "latency"],
+                "Monthly" | "TradingDays" => &["interval"],
+                _ => continue,
+            };
+
+            for name in terms {
+                if let Some(value) = fields.optional(name) {
+                    collect(value)?;
+                }
+            }
+        }
+
+        // Deployment plans also address whole seconds through their u32
+        // frequency, even if a particular calendar only uses whole days.
+        let grid = if let Some(step) = call.optional("granularity") {
+            Grid::new(elapsed(index, module, step)?).ok_or_else(|| error(step.0, E::Domain))?
+        } else {
+            Grid::infer(durations.values().copied().chain([1.into()])).ok_or_else(invalid)?
+        };
+
+        let hz = grid.ticks(1.into()).and_then(|v| u32::try_from(v).ok()).ok_or_else(invalid)?;
+
+        if !(1..=9999).contains(&year) {
             return Err(invalid());
         }
 
@@ -59,36 +120,13 @@ impl Calendar {
             .map(|d| u64::from(d.ordinal0()) * day_ticks)
             .collect();
 
-        Ok(Self { year, hz, end, trading })
+        Ok(Self { durations, grid, year, hz, end, trading })
     }
 
     pub fn duration(&self, value: Value<'_>) -> Checked<u64> {
-        let mut call = value.call()?;
+        let seconds = *self.durations.get(&value.0.span()).ok_or_else(|| error(value.0, E::Missing))?;
 
-        let nanos: u128 = match call.name {
-            "Hours" => 3_600_000_000_000,
-            "Minutes" => 60_000_000_000,
-            "Seconds" => 1_000_000_000,
-            "Milliseconds" => 1_000_000,
-            "Microseconds" => 1000,
-            "Nanoseconds" => 1,
-            _ => return Err(error(call.site, E::Unknown)),
-        };
-
-        let amount = call.take("")?.integer::<u64>()?;
-
-        call.finish()?;
-
-        // The frequency divides one second exactly. Dividing first also keeps
-        // the largest u64 hour literal within the u128 intermediate.
-        let tick_ns = u128::from(1_000_000_000 / self.hz);
-        let total_ns = u128::from(amount) * nanos;
-
-        if !total_ns.is_multiple_of(tick_ns) {
-            return Err(error(value.0, E::Domain));
-        }
-
-        (total_ns / tick_ns).try_into().map_err(|_| error(value.0, E::Domain))
+        self.grid.ticks(seconds).ok_or_else(|| error(value.0, E::Domain))
     }
 
     fn at(&self, value: Value<'_>) -> Checked<u64> {

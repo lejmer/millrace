@@ -208,7 +208,7 @@ pub fn bind_routines(index: &Index, roots: &[Symbol]) -> Checked<Routines> {
 
 /// Build a zero-input entry for a closed subexpression of a model.
 /// Dependencies use the same specialisation table and VM as named functions.
-pub(crate) fn closed<'a>(index: &'a Index, module: &str, n: Node<'a>, want: Option<&T>) -> Checked<Routines> {
+pub fn closed<'a>(index: &'a Index, module: &str, n: Node<'a>, want: Option<&T>) -> Checked<Routines> {
     let symbol = Symbol::local(module, "<expression>");
     let mut world = World::new(index, 1);
 
