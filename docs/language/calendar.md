@@ -152,3 +152,49 @@ of 86,400 seconds. `to_posix` rejects UTC leap labels since this
 convention has no separate representation for them. The same UTC
 coverage applies to both directions. No conversion consults the
 machine clock, host time zone or network.
+
+## Local schedules
+
+Import `std.zones` alongside `std.calendar`, `std.time` and `std.civil`.
+A zone carries its complete offset table and half-open POSIX coverage.
+The spelling of a zone is a constant decoded by the module's `Names`
+mapping. An unknown spelling fails at binding. No machine clock or
+operating system settings participate.
+
+```millrace
+const stockholm: TimeZone = timezone("Europe/Stockholm");
+
+const meeting: DateTime = DateTime
+{
+    date = date(2026, 3, 29),
+    time = time(2, 30, 0),
+};
+
+const start: ZonedDateTime =
+    resolve(
+        meeting,
+        zone = stockholm,
+        missing = MissingTime.ShiftForward,
+    );
+```
+
+The example resolves to 03:30 local time. At a gap, `ShiftForward` adds
+the actual increase in offset to the requested local reading and
+`ShiftBackward` subtracts it. During a fold, `AmbiguousTime.Earlier`
+chooses the first physical occurrence and `Later` chooses the second.
+Both policies default to rejection. The affected interval includes its
+lower endpoint and excludes its upper endpoint. `local_time(start)`
+returns the resolved label. `add_calendar_days(start, calendar_days(1))`
+resolves the same wall time on the next date with explicit policies for
+that date. The elapsed interval includes offset changes and leap seconds.
+
+`UTC` and `fixed(utc_offset(total))` use the UTC conversion range. Offsets
+are whole seconds east of UTC, strictly within one day. The bundled
+`Europe/Stockholm` and `Europe/Berlin` table pins the
+[IANA Europe rules](https://data.iana.org/time-zones/tzdb/europe)
+for UTC years 1996 through 2026. A custom `TimeZone` supplies
+`first`, `end`, `initial` and increasing `OffsetChange` records with
+POSIX `epoch` seconds and `after_offset`. Changes must be strictly
+internal, change the offset and have disjoint local anomaly intervals.
+Out-of-range instants fail. Local clock labels cannot represent leap
+seconds. Use `to_utc` directly for those instants.
