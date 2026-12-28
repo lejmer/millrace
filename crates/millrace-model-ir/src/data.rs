@@ -55,19 +55,25 @@ impl Source {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Lookup {
     pub partition: Option<Arc<Partition>>,
     pub source: Arc<Source>,
-    pub column: ColumnId,
+    pub column: Option<ColumnId>,
     pub decision: u64,
-    pub event: u64,
+    pub event: Option<u64>,
+    pub selector: millrace_expression_ir::routine::Routines,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Evidence {
     pub value: millrace_symbols::ScalarValue,
     pub fingerprint: [u8; 32],
+    pub observations: Arc<[Vintage]>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Vintage {
     pub event: u64,
     pub sequence: u64,
     pub available: u64,

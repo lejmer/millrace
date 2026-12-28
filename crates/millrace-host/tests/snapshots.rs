@@ -207,7 +207,11 @@ fn written_sources_produce_identical_storage_units_and_vintages() {
 
         std::fs::write(dir.path().join("prices"), bytes).unwrap();
 
-        for (name, version, price) in [("Initial", 0, 10450), ("Revised", 1, 10100)] {
+        for (name, version, price) in [
+            ("Initial", 0, 10450),
+            ("Revised", 1, 10100),
+            ("Projected", 0, 10450),
+        ] {
             let study = w.study("empirical.payoff", name, &|| false).unwrap().unwrap().unwrap();
             let prepared = millrace_host::empirical::prepare(dir.path(), &study.study, &|| false).unwrap();
             let spot = study.model().ports["spot"].0;
@@ -216,7 +220,7 @@ fn written_sources_produce_identical_storage_units_and_vintages() {
                 panic!("expected a prepared observation");
             };
 
-            assert_eq!(r.revision, version);
+            assert_eq!(r.observations[0].revision, version);
             assert_eq!(r.value, ScalarValue::Ratio { numerator: price, denominator: 1 });
         }
     }

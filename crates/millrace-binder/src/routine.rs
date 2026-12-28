@@ -251,6 +251,16 @@ pub fn bind_routines(index: &Index, roots: &[Symbol]) -> Checked<Routines> {
 /// Build a zero-input entry for a closed subexpression of a model.
 /// Dependencies use the same specialisation table and VM as named functions.
 pub fn closed<'a>(index: &'a Index, module: &str, n: Node<'a>, want: Option<&T>) -> Checked<Routines> {
+    expression_with_view(index, module, n, want, None)
+}
+
+pub(crate) fn expression_with_view<'a>(
+    index: &'a Index,
+    module: &str,
+    n: Node<'a>,
+    want: Option<&T>,
+    parameter: Option<(&str, T)>,
+) -> Checked<Routines> {
     let symbol = Symbol::local(module, "<expression>");
     let mut world = World::new(index, 1);
 
@@ -288,7 +298,20 @@ pub fn closed<'a>(index: &'a Index, module: &str, n: Node<'a>, want: Option<&T>)
         annotations: Map::new(),
     };
 
-    let slot = b.value(n, want)?;
+    let has_view = parameter.is_some();
+
+    let slot = if let Some((name, ty)) = parameter {
+        b.f.callable = true;
+        b.f.parameters = vec![(name.into(), ty.clone(), true)].into();
+
+        let slot = b.slot(ty);
+
+        b.scope.insert(name.to_owned(), LocalSymbol { slot, mutable: false });
+
+        b.expect(n, want.ok_or_else(|| issue(n, E::Missing))?)?
+    } else {
+        b.value(n, want)?
+    };
 
     b.f.result = b.ty(slot).clone();
     b.push(n, Action::Return(slot));
@@ -296,7 +319,11 @@ pub fn closed<'a>(index: &'a Index, module: &str, n: Node<'a>, want: Option<&T>)
     let ir = Routines {
         ports: Vec::new(),
         entries: vec![b.f],
-        roots: vec![("<expression>".to_string(), 0)],
+        roots: if has_view {
+            vec![]
+        } else {
+            vec![("<expression>".to_string(), 0)]
+        },
     };
 
     finish_world(world, ir)

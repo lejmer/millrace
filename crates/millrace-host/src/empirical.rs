@@ -6,7 +6,7 @@ use millrace_data::{Fact, Snapshot, Time};
 use millrace_diagnostics::{Issue, IssueKind as E};
 use millrace_import::{Error, Field, Limits, Mapping, Role};
 use millrace_model_ir::{
-    data::{Evidence, Provider, Role as Logical, Source},
+    data::{Provider, Role as Logical, Source},
     study::{Producer, Study},
 };
 use millrace_source::SourceSpan;
@@ -112,39 +112,7 @@ pub fn prepare<'a>(root: &Path, study: &'a Study, stop: &dyn Cancellation) -> Re
             std::collections::btree_map::Entry::Vacant(e) => e.insert(load(root, source, stop)?),
         };
 
-        let delivery = |_, f: Fact| Some(f.available);
-        let view = snapshot.view(Time::new(query.decision, 0), &delivery);
-
-        let (start, end) = query
-            .partition
-            .as_ref()
-            .map_or((0, query.event), |p| (p.start, query.event.min(p.end - 1)));
-
-        let row = view
-            .asof_from(0, start, end, None)
-            .map_err(|_| Issue::new(*site, E::Domain))?
-            .ok_or_else(|| Issue::new(*site, E::Missing).with_related(source.site))?;
-
-        let ty = snapshot.ty(query.column).map_err(|_| Issue::new(*site, E::TypeMismatch))?;
-
-        let value = row
-            .value(query.column, ty)
-            .map_err(|_| Issue::new(*site, E::TypeMismatch))?
-            .ok_or_else(|| Issue::new(*site, E::Missing))?;
-
-        let fact = row.fact();
-
-        *evidence = Some(
-            Evidence {
-                value,
-                fingerprint: snapshot.fingerprint(),
-                event: fact.key.event,
-                sequence: fact.key.sequence,
-                revision: fact.revision,
-                available: row.available().tick,
-            }
-            .into(),
-        );
+        *evidence = Some(millrace::observations::evaluate(query, snapshot, *site)?.into());
     }
 
     Ok(Cow::Owned(resolved))

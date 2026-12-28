@@ -16,7 +16,7 @@ fn producer(p: &Producer) -> Value {
     match p {
         Producer::Observation { query, evidence } => json!({
             "observation": &*query.source.name,
-            "column": query.column.0,
+            "column": query.column.map(|id|id.0),
             "partition":query.partition.as_ref().map(|p|json!({
                 "sample":&*p.sample,
                 "name":&*p.name,
@@ -28,10 +28,16 @@ fn producer(p: &Producer) -> Value {
             "asof":query.event,
             "reading":evidence.as_ref().map(|r|json!({
                 "value": scalar(&r.value),
-                "event":r.event,
-                "sequence":r.sequence,
-                "available":r.available,
-                "revision":r.revision,
+                "event":(r.observations.len()==1).then(||r.observations[0].event),
+                "sequence":(r.observations.len()==1).then(||r.observations[0].sequence),
+                "available":r.observations.iter().map(|o|o.available).max(),
+                "revision":(r.observations.len()==1).then(||r.observations[0].revision),
+                "observations":r.observations.iter().map(|o|json!({
+                    "event":o.event,
+                    "sequence":o.sequence,
+                    "available":o.available,
+                    "revision":o.revision,
+                })).collect::<Vec<_>>(),
                 "fingerprint":r.fingerprint,
             })),
         }),

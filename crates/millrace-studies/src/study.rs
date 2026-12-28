@@ -199,6 +199,12 @@ fn selected<'a>(model: &'a BoundModel, study: &Study) -> Result<Option<ModelProg
 pub fn check(model: &BoundModel, study: &Study, backend: &dyn Backend) -> Result<Vec<Issue>, Issue> {
     information::check(model, study)?;
 
+    for (producer, site) in study.producers.values() {
+        if let Producer::Observation { query, .. } = producer {
+            millrace_type_checker::routine::check(&query.selector, |_| {}).map_err(|e| e.diagnostic(*site))?;
+        }
+    }
+
     let cases = Cases::build(study, Budget::default().cases)?;
 
     let fixed = cases

@@ -67,9 +67,15 @@ single-series as-of query at two closed, exactly representable instants.
 bind option.spot = quotes.known_at(first_release).asof(expiry).required().price;
 ```
 
-The observation port and projected payload field must have identical
-types. Evaluate both instant expressions with the same compiler and
-constant evaluator as other closed expressions. The first is a knowledge
+The observation port constrains the result of the entire binding
+expression. Pass a view narrowed by a closed `known_at` argument to
+an ordinary selector function, or use the direct form above. A binding
+uses one source or sample partition with one initial knowledge limit.
+It may make multiple selections within that limit. The compiled procedure
+checks the row and field contracts before exposing each selected payload.
+The JSON `reading.observations` array records every successful selection
+in evaluation order. An empty array records that no payload was selected.
+For the direct form, evaluate the instant arguments as follows. The first is a knowledge
 cutoff. The second is inclusive economic time. Select the greatest
 eligible economic key and its latest visible revision. A required lookup
 with no eligible fact fails before any case executes. The CLI's JSON

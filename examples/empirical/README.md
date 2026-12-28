@@ -16,6 +16,14 @@ experiments select the quote for second 10. Only the knowledge cutoff
 changes. JSON reports exact ratios in storage units alongside the scale,
 the source fingerprint and the chosen revision.
 
+The `Projected` experiment passes the restricted view into
+`observed_close`. It projects each chosen quote through a normal Millrace
+function. The output and selected revision should match `Initial`.
+
+```sh
+cargo run --locked -p millrace-cli -- study examples/empirical/payoff.mr Projected --format json
+```
+
 ## Batch-level delivery
 
 The [in-memory test](../../crates/millrace-frontend/tests/observations.rs)
