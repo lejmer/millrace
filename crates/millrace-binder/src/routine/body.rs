@@ -118,6 +118,8 @@ impl<'a> Builder<'_, 'a> {
         }) {
             let previous = std::mem::take(&mut self.scope);
 
+            self.receiver(source, None)?;
+
             for (i, p) in params(source).enumerate() {
                 self.bind(p, i, false)?;
             }

@@ -36,7 +36,7 @@ alias          = "alias" identifier [ generics ] "=" type ";" ;
 
 nominal        = "type" identifier [ generics ] invariants
                  ( "=" type ";"
-                 | "{" field { field } "}"
+                 | "{" ( field | method ) { field | method } "}"
                  )
                ;
 
@@ -105,6 +105,10 @@ signature-item = [ "pos" ] identifier ":" type ;
 
 parameters     = "(" [ parameter { "," parameter } [ "," ] ] ")" ;
 parameter      = signature-item [ "=" expression ] ;
+
+method         = [ "static" ] "func" identifier [ generics ] parameters "->" type
+                 contracts ( "=" expression ";" | block )
+               ;
 
 function       = "func" identifier [ generics ] parameters "->" type
                  [ innovations ] contracts

@@ -11,6 +11,22 @@ export type Interval<T>
 {
     lower: T;
     upper: T;
+
+    static func singleton(pos value: T) -> Self
+        ensures(result.lower == value)
+    {
+        return Self
+        {
+            lower = value,
+            upper = value,
+        };
+    }
+
+    func contains(pos value: T) -> bool
+        = self.lower <= value && value <= self.upper;
+
+    func overlaps(pos other: Self) -> bool
+        = self.lower <= other.upper && other.lower <= self.upper;
 }
 
 export type CashFlow<C: Currency>
@@ -38,3 +54,6 @@ const payment: CashFlow<EUR> = CashFlow<EUR>
     amount = revenue,
     likelihood = Probability(0.75),
 };
+
+const single: Range = Interval<rational>.singleton(1);
+const overlap: bool = single.overlaps(bounds);

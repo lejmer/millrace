@@ -42,6 +42,24 @@ draw randomness, schedule work or publish effects. Pass permitted values
 explicitly. A sequence argument is an immutable value. An implementation
 may share its storage without making mutation observable.
 
+### Methods
+
+In a record body, declare an instance `func` or a `static func`.
+Fields and methods share a namespace. A method sees the enclosing
+generic parameters. `Self` names the closed type, including those
+arguments. Method type parameters must use distinct names. Resolve
+the method in its declaration module even when called via an alias.
+
+Evaluate the receiver of `value.method(...)` exactly once before
+ordinary arguments. Bind the read-only local `self` throughout the
+method, including defaults and preconditions and postconditions.
+A static call such as `Interval<int>.singleton(1)` has no receiver.
+Reject a receiver on a static call, a missing receiver on an instance
+call or an explicit parameter named `self`. Methods use ordinary
+positional and named arguments, generic specialisation, purity rules,
+work budgets and postconditions. They do not introduce dynamic dispatch.
+See [declarations](examples/declarations.mr).
+
 ## F2. Procedural bodies
 
 A block executes statements in source order. Each nested block has a new

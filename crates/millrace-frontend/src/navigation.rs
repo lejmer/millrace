@@ -31,6 +31,7 @@ fn role(kind: K) -> Option<&'static str> {
         K::Event => "event",
         K::Alias => "alias",
         K::Nominal => "type",
+        K::Method => "method",
         K::Enum => "enum",
         K::Variant => "variant",
         K::Opaque => "opaque",

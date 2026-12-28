@@ -57,6 +57,8 @@ fn locals<'a>(
     scope
 }
 
+type MethodTable = Map<Arc<str>, (Symbol, usize, usize)>;
+
 #[derive(Default, Debug)]
 pub struct Index {
     pub(crate) text: Map<Symbol, Arc<str>>,
@@ -64,6 +66,7 @@ pub struct Index {
     pub modules: ModuleScopes,
     reverse: Map<String, Vec<String>>,
     declarations: Map<String, Map<Arc<str>, usize>>,
+    methods: Map<Arc<str>, MethodTable>,
     pub diagnostics: DiagnosticBag,
     trees: Map<String, SyntaxTree>,
     links: Map<SourceSpan, SourceSpan>,
@@ -157,6 +160,18 @@ impl Index {
                     }
 
                     ordinals.insert(sym.name.clone(), i);
+
+                    if d.kind() == K::Nominal {
+                        for (offset, method) in n.descendants().enumerate().filter(|(_, p)| p.kind() == K::Method) {
+                            if let Some(label) = method.name() {
+                                let key = Symbol::local(module.clone(), format!("{name}.{}", label.text()));
+                                let members = this.methods.entry(sym.qualified().into()).or_default();
+
+                                members.insert(label.text().into(), (key, i, offset));
+                            }
+                        }
+                    }
+
                     scope.visible.insert(name.into(), sym.clone());
 
                     if exported(n) {
@@ -248,7 +263,19 @@ impl Index {
             return t.roots().next();
         }
 
+        if let Some((owner, label)) = id.name.rsplit_once('.') {
+            let key = format!("{}.{}", id.module, owner);
+
+            let (_, root, offset) = self.methods.get(key.as_str())?.get(label)?;
+
+            return t.roots().nth(*root)?.descendants().nth(*offset);
+        }
+
         declaration(t.roots().nth(*self.declarations.get(&*id.module)?.get(&id.name)?)?)
+    }
+
+    pub(crate) fn method(&self, owner: &str, label: &str) -> Option<&Symbol> {
+        self.methods.get(owner)?.get(label).map(|(symbol, ..)| symbol)
     }
 
     pub fn resolve(&self, m: &str, s: &str) -> Option<Symbol> {
@@ -570,6 +597,7 @@ impl Index {
                             | K::Instance
                             | K::Premise
                             | K::Field
+                            | K::Method
                             | K::Variant
                             | K::Parameter
                             | K::State
