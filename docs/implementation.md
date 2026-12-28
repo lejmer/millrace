@@ -11,7 +11,10 @@ economies and resolution changes. The [M8 review](reviews/m8.md) covers
 discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. The [M10 review](reviews/m10.md) and [follow-up](#m10-review-follow-up) cover the simulation host and clients.
 
 **Next implementation · [M10.6 empirical data and hybrid modelling](roadmap.md#m106-empirical-data-and-hybrid-modelling).**
-All steps a–l are planned. Start with the [language and reference cases](design/empirical-data.md#language-and-reference-cases).
+All steps a–l are planned. M10.6a design is in progress. Read the
+[language decisions](design/empirical-language.md) and resume at the
+[open query questions](design/empirical-queries.md#open-design-questions)
+before completing the [reference cases](design/empirical-data.md#language-and-reference-cases).
 The current Parquet and CSV support writes results. M8's empirical job
 reads a specialised JSON dataset. The new milestone connects typed data
 sources to model observations, estimation, calibration, conditional

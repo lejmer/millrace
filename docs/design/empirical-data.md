@@ -19,6 +19,11 @@ provenance and visibility through every substitution.
 
 ## Language and reference cases
 
+Read the [M10.6a decision record](empirical-language.md), including
+[time and clocks](empirical-time.md) and [data and visibility](empirical-queries.md).
+Continue from the [open design questions](empirical-queries.md#open-design-questions).
+These notes precede the grammar draft and executable reference cases.
+
 **M10.6a.** Start with two hand-checkable studies. The first prices one
 contract at a named instant with a revised quote. The second combines
 observed rates, simulated underlying prices, published economic releases
@@ -33,13 +38,15 @@ conformance suite with its implementation.
 | Concept | Required decision |
 | --- | --- |
 | Dataset declaration | Named reusable, importable schema. Give columns typed identities, units, precision, nullability and key roles. Distinguish an instrument identifier from a quantity of that instrument. |
-| Source binding | A study binds a logical name to a provider, snapshot, schema and explicit column mapping. Allow a location override without changing the model. Pin the resolved contents. |
+| Source binding | An experiment or reusable scenario binds a logical name to a provider, snapshot and schema. Allow matching names, inline overrides and reusable mappings. Pin the resolved contents independently of location. |
 | Observation | A typed selection supplies an existing `obs` port at a decision. Specify cardinality, time basis, observer and missing-value policy. Keep fixed parameters, observed inputs and random drivers distinct. |
 | Derived data | Define typed, deterministic transformations over eligible rows and their availability. Preserve source identities for both successful and excluded rows. |
 | Research workflow | Name samples, estimates, calibrations, path ensembles, predictions and evaluations. Define signatures, result types, failure states, dependencies and permissible reuse. Reject cycles and test-set feedback. |
 
-Evaluate `dataset`, `data`, `estimate`, `calibrate`, `simulate` and
-`validate` as candidate spellings. Check whether ordinary functions,
+Use `dataset` for schemas, `data` for physical sources, `mapping` and
+`via` for external representations and `bind` for model observations.
+Evaluate `estimate`, `calibrate`, `simulate` and `validate` as candidate
+spellings. Check whether ordinary functions,
 named bindings and existing study constructs express the same operation
 before reserving a keyword. Keep the workflow declarative. Reordering
 independent declarations must preserve results. Write the model, study

@@ -299,7 +299,8 @@ interfaces of other commands until their respective reviews.
 ## M10.6. Empirical data and hybrid modelling
 
 **Planned before the Edition 1 freeze.** [Detailed plan and acceptance
-cases](design/empirical-data.md) · [Research controls](design/research.md) ·
+cases](design/empirical-data.md) · [M10.6a design decisions](design/empirical-language.md) ·
+[Research controls](design/research.md) ·
 [Process contract](design/dynamics.md#processes-and-stochastic-contract)
 
 **Exit demonstration.** A researcher starts from historical quotes, an
