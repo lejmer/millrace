@@ -1,6 +1,7 @@
 //! Resolve revisioned source occurrences and construct shared semantic IR.
 mod index;
 mod scalar;
+mod text;
 
 pub use index::Index;
 pub use scalar::{BoundModel, bind_model};

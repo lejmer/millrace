@@ -54,7 +54,7 @@ fn role(kind: K) -> Option<&'static str> {
         K::Field => "field",
         K::Function => "function",
         K::Predicate => "predicate",
-        K::Constant => "constant",
+        K::Constant | K::TextConstant => "constant",
         _ => return None,
     })
 }

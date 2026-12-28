@@ -2,6 +2,9 @@ module examples.algorithms;
 
 export const LIMIT: int = 12;
 
+const directory = "data/";
+const filename = directory + "north.parquet";
+
 predicate bounded(pos x: int, maximum: int = LIMIT) =
     x >= 0 && x <= maximum;
 

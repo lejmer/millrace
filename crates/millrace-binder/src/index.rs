@@ -59,6 +59,7 @@ fn locals<'a>(
 
 #[derive(Default, Debug)]
 pub struct Index {
+    pub(crate) text: Map<Symbol, Arc<str>>,
     pub(crate) library: Map<String, &'static crate::routine::CompiledModule>,
     pub modules: ModuleScopes,
     reverse: Map<String, Vec<String>>,
@@ -200,6 +201,7 @@ impl Index {
         }
 
         this.reverse = clients;
+        this.load_text(&mut errors, stop)?;
         this.local_links(&mut errors, stop)?;
         this.diagnostics = errors.into_iter().collect();
 
