@@ -129,7 +129,6 @@ pub enum TokenKind {
     AtAssign,
     PowerAssign,
     SolveAssign,
-    Specialise,
     Question,
     Transpose,
     Power,
@@ -207,7 +206,6 @@ impl TokenKind {
             | Self::AtAssign
             | Self::PowerAssign
             | Self::SolveAssign
-            | Self::Specialise
             | Self::Question
             | Self::Transpose
             | Self::Power

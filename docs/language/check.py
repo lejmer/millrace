@@ -223,7 +223,7 @@ def check():
     require(tokenize("1..=2// hi\r\n3.2") ==
             [("integer", "1"), ("symbol", "..="), ("integer", "2"), ("decimal", "3.2")],
             "Broken range, comment or decimal boundary")
-    for op in ("\\", "\\=", "@", "@=", "^", "^=", "'", "::", "?"):
+    for op in ("\\", "\\=", "@", "@=", "^", "^=", "'", "?"):
         require(tokenize(op) == [("symbol", op)], f"Incorrect operator boundary {op}")
     require(tokenize("A'==B")[1:3] == [("symbol", "'"), ("symbol", "==")],
             "Transpose consumed equality")

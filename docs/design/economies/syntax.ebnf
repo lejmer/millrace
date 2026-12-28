@@ -51,7 +51,7 @@ mechanism-item = member
 
 process        = "process" identifier ":" law coupling ";" ;
 sample         = "sample" identifier ":" type "=" law coupling ";" ;
-law            = path [ "::" type-args ] arguments ;
+law            = path [ type-args ] arguments ;
 coupling       = "independent" | "shared" path ;
 
 handler        = trigger contracts body ;

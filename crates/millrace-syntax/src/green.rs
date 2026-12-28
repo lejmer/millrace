@@ -176,7 +176,30 @@ pub struct GreenBuilder {
     parent: Option<u32>,
 }
 
+/// A position within the current open parent of a green block.
+pub struct Checkpoint {
+    len: usize,
+    cursor: u32,
+    parent: Option<u32>,
+}
+
 impl GreenBuilder {
+    pub fn checkpoint(&self) -> Checkpoint {
+        Checkpoint {
+            len: self.nodes.len(),
+            cursor: self.cursor,
+            parent: self.parent,
+        }
+    }
+
+    /// Discard completed siblings while preserving the allocated storage.
+    pub fn rewind(&mut self, checkpoint: Checkpoint) {
+        assert_eq!(self.parent, checkpoint.parent);
+        assert!(self.nodes.len() >= checkpoint.len);
+        self.nodes.truncate(checkpoint.len);
+        self.cursor = checkpoint.cursor;
+    }
+
     pub fn start(&mut self, kind: Kind) {
         let i = u32::try_from(self.nodes.len()).expect("syntax block capacity");
 

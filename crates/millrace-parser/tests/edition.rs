@@ -201,5 +201,45 @@ fn every_syntax_production_recovers_after_a_rejected_edit() {
         assert_eq!(restored.tree.blocks(), valid.tree.blocks(), "{row}");
     }
 
-    assert_eq!(covered.len(), 88);
+    assert_eq!(covered.len(), 89);
+}
+
+#[test]
+fn specialisation_uses_syntax_and_rolls_back_comparisons() {
+    for (expression, count) in [
+        ("f<Outer<Inner<int>>>(x)", 1),
+        ("f // trivia\n<[real], 2>(x)", 1),
+        ("(f<int>)", 1),
+        ("x < y", 0),
+        ("x < y.z + 1", 0),
+        ("x < y[0]", 0),
+        ("x < f<int>(y)", 1),
+        ("x < y && z > w", 0),
+    ] {
+        let source = format!("module m; const v: int = {expression};");
+        let p = read(&source);
+
+        assert!(p.diagnostics.is_empty(), "{expression}");
+
+        let actual = p
+            .tree
+            .roots()
+            .flat_map(|r| r.descendants())
+            .filter(|n| n.kind() == Kind::Specialise)
+            .count();
+
+        assert_eq!(actual, count, "{expression}");
+    }
+
+    for expression in [
+        "x < y > z",
+        "x < y < z",
+        "f::<int>(x)",
+        "f<Outer<int>(x",
+        "f<",
+    ] {
+        let p = read(&format!("module m; const v: int = {expression};"));
+
+        assert!(p.diagnostics.has_errors(), "{expression}");
+    }
 }

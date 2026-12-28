@@ -36,8 +36,8 @@ is one token. String tokens occur only in metadata. Escape `\"`, `\\`, `\n`,
 `\r` and `\t` as quote, backslash, LF, CR and tab. All other escapes fail.
 Outside strings, `\` denotes left division and `'` is a postfix operator.
 There are no character literals. `@` starts metadata before a premise
-and denotes contraction in an expression. `::` introduces explicit generic
-arguments on a named callable or constructor. `?` marks a dynamic extent.
+and denotes contraction in an expression. Angle brackets enclose explicit
+generic arguments on a named callable or constructor. `?` marks a dynamic extent.
 For example `A'==B` tokenises as A, transpose, equality and B. The
 backslash assignment token is `\=`. The backslash has no line-continuation
 meaning.

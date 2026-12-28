@@ -43,7 +43,7 @@ const variance: real = portfolio_variance(
 
 const design_ab: matrix<rational, 2, 2> = [[1, 1], [2, 2]];
 const observed: vector<rational, 2> = [1, 3];
-const estimate: vector<rational, 2> = fit::<2, 2>(
+const estimate: vector<rational, 2> = fit<2, 2>(
     design = design_ab,
     observations = observed,
 );

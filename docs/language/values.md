@@ -178,7 +178,7 @@ An implementation may provide libraries without introducing new syntax.
 
 | Tightest first | Grouping |
 | --- | --- |
-| Calls, projections, `::` specialisation, indexing, postfix `'` | Left to right |
+| Calls, projections, generic specialisation, indexing, postfix `'` | Left to right |
 | `^` | Right to left. The right operand admits prefix operators. |
 | Prefix `-` and `!` | Right to left |
 | `*`, `/`, `@`, `\` | Left to right |

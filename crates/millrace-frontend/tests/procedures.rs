@@ -412,7 +412,7 @@ fn infer_from_result_peers_constructors_and_callable_signatures() {
             .is_err()
     );
 
-    assert!(value("func id<D:numeric>(pos x:D)->D=x; const answer:complex=id::<complex>(cartesian(0,1));").is_err());
+    assert!(value("func id<D:numeric>(pos x:D)->D=x; const answer:complex=id<complex>(cartesian(0,1));").is_err());
 }
 
 #[test]
@@ -533,10 +533,11 @@ fn exact_decimal_scale_is_computed_after_unit_normalisation() {
 
 #[test]
 fn recursion_preserves_the_generic_instance() {
-    let s = "func repeat<T>(pos x:T,pos n:int)->int=if n>0 then repeat::<T>(x,n-1) else n;const answer:int=repeat::<int>(1,2);";
+    let s =
+        "func repeat<T>(pos x:T,pos n:int)->int=if n>0 then repeat<T>(x,n-1) else n;const answer:int=repeat<int>(1,2);";
 
     assert_eq!(value(s), Ok("0".into()));
-    assert_eq!(value(&s.replace("repeat::<T>(x", "repeat::<[T]>([x]")), Err(IssueKind::Cycle));
+    assert_eq!(value(&s.replace("repeat<T>(x", "repeat<[T]>([x]")), Err(IssueKind::Cycle));
 }
 
 #[test]
