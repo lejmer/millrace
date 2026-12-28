@@ -202,7 +202,11 @@ pub fn check(model: &BoundModel, study: &Study, backend: &dyn Backend) -> Result
         .map(|(&k, &v)| (k, v))
         .collect();
 
-    if !study.requirements.is_empty()
+    if !study
+        .producers
+        .values()
+        .any(|(p, _)| matches!(p, Producer::Observation { evidence: None, .. }))
+        && !study.requirements.is_empty()
         && cases.count == 1
         && cases.interval.is_none()
         && !matches!(study.request, Request::Derive(_))
@@ -297,6 +301,14 @@ fn execute(
     mut storage: Storage<'_>,
     mut observe: impl FnMut(Progress),
 ) -> Result<Report, Issue> {
+    if let Some((_, site)) = study
+        .producers
+        .values()
+        .find(|(p, _)| matches!(p, Producer::Observation { evidence: None, .. }))
+    {
+        return Err(Issue::new(*site, E::Missing));
+    }
+
     let cases = Cases::build(study, budget.cases)?;
     let compact = matches!(storage, Storage::Frontier) && study.request == Request::Supports;
     let limit = || Issue::new(study.site, E::ResourceLimit);

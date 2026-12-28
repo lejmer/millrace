@@ -24,6 +24,14 @@ pub enum TokenKind {
     Unit,
     Qty,
     SpaceKeyword,
+    Dataset,
+    Mapping,
+    Data,
+    Via,
+    Key,
+    Time,
+    Available,
+    Revision,
     Point,
     Origin,
     Const,
@@ -186,6 +194,14 @@ impl TokenKind {
             Self::Invalid => Kind::Invalid,
             Self::Eof => Kind::Trailing,
             Self::Identifier
+            | Self::Dataset
+            | Self::Mapping
+            | Self::Data
+            | Self::Via
+            | Self::Key
+            | Self::Time
+            | Self::Available
+            | Self::Revision
             | Self::Origin
             | Self::Link
             | Self::Start
@@ -263,6 +279,14 @@ impl TokenKind {
         matches!(
             self,
             Self::Identifier
+                | Self::Dataset
+                | Self::Mapping
+                | Self::Data
+                | Self::Via
+                | Self::Key
+                | Self::Time
+                | Self::Available
+                | Self::Revision
                 | Self::Origin
                 | Self::Link
                 | Self::Start

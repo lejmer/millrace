@@ -36,6 +36,10 @@ fn mapping() -> Mapping {
 }
 
 fn prices() -> Vec<u8> {
+    encode_prices(true)
+}
+
+fn encode_prices(include_null: bool) -> Vec<u8> {
     let schema = parse_message_type(
         "message prices {
         REQUIRED INT64 tick;
@@ -50,7 +54,17 @@ fn prices() -> Vec<u8> {
     let mut bytes = Vec::new();
     let mut file = SerializedFileWriter::new(&mut bytes, schema.into(), Default::default()).unwrap();
 
-    for (a, b) in [(0, 1), (1, 3)] {
+    for (a, b) in [
+        (0, 1),
+        (
+            1,
+            if include_null {
+                3
+            } else {
+                2
+            },
+        ),
+    ] {
         let mut group = file.next_row_group().unwrap();
 
         for data in [[10, 10, 14], [11, 12, 14], [0, 8, 9], [0, 1, 0]] {
@@ -162,4 +176,48 @@ fn precision_and_budget_fail_closed() {
         load(&prices()[..], &Parquet, &mapping(), Limits::default(), &|| true),
         Err(Error::Cancelled)
     ));
+}
+
+#[test]
+fn written_sources_produce_identical_storage_units_and_vintages() {
+    use millrace_frontend::Workspace;
+    use millrace_model_ir::study::Producer;
+    use millrace_source::{SourceRevision, SourceSnapshot};
+
+    let dir = tempfile::tempdir().unwrap();
+
+    let code = include_str!("../../../examples/empirical/payoff.mr")
+        .replace("key sequence: int;", "")
+        .replace("version: int;", "rev: int;")
+        .replace("last_price", "price")
+        .replace("published_tick", "release")
+        .replace("event_tick", "tick")
+        .replace("data/prices.csv", "prices");
+
+    for format in ["Parquet", "Csv"] {
+        let text = code.replace("Csv(", &format!("{format}("));
+        let source = SourceSnapshot::new(SourceRevision { file: 1, revision: 0 }, "study.mr", text).unwrap();
+        let w = Workspace::standard().update(source).unwrap();
+
+        let bytes = if format == "Parquet" {
+            encode_prices(false)
+        } else {
+            CSV.lines().take(3).collect::<Vec<_>>().join("\n").into_bytes()
+        };
+
+        std::fs::write(dir.path().join("prices"), bytes).unwrap();
+
+        for (name, version, price) in [("Initial", 0, 10450), ("Revised", 1, 10100)] {
+            let study = w.study("empirical.payoff", name, &|| false).unwrap().unwrap().unwrap();
+            let prepared = millrace_host::empirical::prepare(dir.path(), &study.study, &|| false).unwrap();
+            let spot = study.model().ports["spot"].0;
+
+            let Producer::Observation { evidence: Some(r), .. } = &prepared.producers[&spot].0 else {
+                panic!("expected a prepared observation");
+            };
+
+            assert_eq!(r.revision, version);
+            assert_eq!(r.value, ScalarValue::Ratio { numerator: price, denominator: 1 });
+        }
+    }
 }

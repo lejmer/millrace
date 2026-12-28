@@ -16,6 +16,8 @@ declaration    = [ "export" ]
                  | coordinate-space
                  | constant
                  | text-constant
+                 | dataset
+                 | mapping
                  | function
                  | predicate
                  | model
@@ -65,6 +67,19 @@ unit-factor    = ( path [ type-args ] | "1" | "(" unit-product ")" )
 unit-power     = [ "-" ] integer
                | "(" [ "-" ] integer "/" integer ")"
                ;
+
+dataset        = "dataset" identifier [ generics ] ":" type
+                 "{" { data-role } "}" ;
+
+data-role      = ( "key" | "time" | "available" | "revision" )
+                 identifier ":" type ";" ;
+
+mapping        = "mapping" identifier ":" type column-map ;
+
+column-map     = "{" { identifier ":" text-reference ";" } "}" ;
+
+data-source    = "data" identifier ":" type "=" path "(" text-reference ")"
+                 ( column-map | [ "via" path ] ";" ) ;
 
 text-constant  = "const" identifier "=" text-reference { "+" text-reference } ";" ;
 text-reference = string | path ;
@@ -216,6 +231,7 @@ template       = path [ arguments ] ;
 
 scenario       = "scenario" identifier contracts
                  "{" { background
+                     | data-source
                      | "actor" identifier ":" template ";"
                      | "pop" identifier ":" template "count" expression ";"
                      | "link" identifier ":" path "->" path [ "delay" duration ] ";"
@@ -239,6 +255,7 @@ study          = ( "query" | "hyp" ) identifier contracts
                ;
 
 expt-item      = study-item
+               | data-source
                | "record" path "=" expression ";"
                | "intervene" path "=" expression ";"
                | "substitute" path "=" path ";"

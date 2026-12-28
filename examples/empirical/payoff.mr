@@ -1,6 +1,7 @@
 module empirical.payoff;
 
 using std.finance;
+using std.time;
 
 unit SEK: Currency(2);
 unit North: Instrument;
@@ -11,4 +12,55 @@ model Call
     param strike: Price<SEK, North>;
 
     out intrinsic: rational[SEK / North] = if spot > strike then spot - strike else 0;
+}
+
+type Quote
+{
+    price: Price<SEK, North>;
+}
+
+dataset Quotes: Quote
+{
+    key sequence: int;
+    time timestamp: Instant;
+    available published: Instant;
+    revision version: int;
+}
+
+mapping Feed: Quotes
+{
+    timestamp: "event_tick";
+    published: "published_tick";
+    price: "last_price";
+}
+
+scenario Expiry
+{
+    model option: Call;
+
+    data quotes: Quotes = Csv("data/prices.csv") via Feed;
+
+    bind option.strike = 100;
+}
+
+const expiry: Instant = origin<Instant> + 10 seconds;
+const first_release: Instant = expiry + 1 second;
+const correction: Instant = expiry + 2 seconds;
+
+expt Initial
+{
+    using Expiry;
+
+    bind option.spot = quotes.known_at(first_release).asof(expiry).required().price;
+
+    record option.intrinsic;
+}
+
+expt Revised
+{
+    using Expiry;
+
+    bind option.spot = quotes.known_at(correction).asof(expiry).required().price;
+
+    record option.intrinsic;
 }

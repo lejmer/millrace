@@ -84,6 +84,14 @@ fn run(
     };
 
     progress.phase(out, Phase::Compiling, &input.file.to_string_lossy())?;
+
+    let root = input
+        .file
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| std::path::Path::new("."))
+        .to_path_buf();
+
     load(w, paths(input))?;
 
     let module = entry(w);
@@ -112,6 +120,9 @@ fn run(
     }
 
     progress.phase(out, Phase::Preparing, &name)?;
+
+    let resolved = millrace_host::empirical::prepare(&root, study, &|| false)?;
+    let study = resolved.as_ref();
 
     let mut writing = Ok(());
 

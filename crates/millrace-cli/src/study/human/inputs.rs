@@ -87,7 +87,8 @@ impl Human {
 
         for (i, (id, ty)) in v.model.ports.values().enumerate() {
             if !self.inputs.labels[i].is_empty()
-                && let Some((Producer::Fixed(x), site)) = v.study.producers.get(id)
+                && let Some((producer, site)) = v.study.producers.get(id)
+                && let Some(x) = producer.resolved_value()
             {
                 if !fixed {
                     self.section(

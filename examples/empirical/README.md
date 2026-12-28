@@ -1,9 +1,25 @@
 # Point-in-time price replay
 
-[Call](payoff.mr) computes the intrinsic value per share at expiry. The
-[study host](../../crates/millrace-frontend/tests/observations.rs) supplies
-a strike of SEK 100 and a single North quote for tick 10. Run from the
+The [written experiments](payoff.mr) value the same call at expiry using
+two vintages of a [small price feed](data/prices.csv). Run from the
 repository root.
+
+```sh
+cargo run --locked -p millrace-cli -- study examples/empirical/payoff.mr Initial
+cargo run --locked -p millrace-cli -- study examples/empirical/payoff.mr Revised --format json
+```
+
+The first release arrives at second 11 with a price of SEK 104.50. At
+second 12 the feed corrects the price to SEK 101.00. With a strike of SEK
+100, the two intrinsic values are SEK 4.50 and SEK 1.00 per share. Both
+experiments select the quote for second 10. Only the knowledge cutoff
+changes. JSON reports exact ratios in storage units alongside the scale,
+the source fingerprint and the chosen revision.
+
+## Batch-level delivery
+
+The [in-memory test](../../crates/millrace-frontend/tests/observations.rs)
+uses the same model with a correction delivered one batch later.
 
 ```sh
 cargo test --locked -p millrace-frontend --test observations

@@ -75,6 +75,7 @@ pub struct Batch<'a> {
     facts: Vec<Fact>,
     fields: Vec<Option<Column>>,
     counts: Vec<usize>,
+    multipliers: Vec<i64>,
 }
 
 impl<'a> Batch<'a> {
@@ -86,6 +87,7 @@ impl<'a> Batch<'a> {
         let mut roles = BTreeSet::new();
         let mut names = BTreeSet::new();
         let mut fields = Vec::new();
+        let mut multipliers = vec![1; mapping.fields.len()];
 
         for (i, f) in mapping.fields.iter().enumerate() {
             if f.name.is_empty() || !names.insert(&f.name) || !roles.insert(f.role.signature()) {
@@ -95,9 +97,25 @@ impl<'a> Batch<'a> {
             fields.push(if let Role::Value { id, ref ty, scale, nullable } = f.role {
                 let values = match (ty, scale) {
                     (Type::Bool, None) => Values::Boolean(vec![]),
-                    (Type::Number(Domain::Int, _), None) => Values::Integer(vec![]),
-                    (Type::Number(Domain::Rational, _), Some(scale @ 0..=18)) => {
-                        Values::Decimal { coefficients: vec![], scale }
+                    (Type::Number(Domain::Int, u), None) => {
+                        let shift = u.scale().filter(|v| (0..=18).contains(v)).ok_or(Error::Field(i))?;
+
+                        multipliers[i] = 10_i64.pow(shift as u32);
+
+                        Values::Integer(vec![])
+                    }
+                    (Type::Number(Domain::Rational, u), Some(scale @ 0..=18)) => {
+                        // Physical decimals are display quantities. Convert once
+                        // into exactly the storage units used by source literals.
+                        let shift = u
+                            .scale()
+                            .and_then(|v| v.checked_sub(i64::from(scale)))
+                            .filter(|v| (-18..=18).contains(v))
+                            .ok_or(Error::Field(i))?;
+
+                        multipliers[i] = 10_i64.pow(shift.max(0) as u32);
+
+                        Values::Decimal { coefficients: vec![], scale: (-shift).max(0) as u8 }
                     }
                     _ => return Err(Error::Field(i)),
                 };
@@ -122,6 +140,7 @@ impl<'a> Batch<'a> {
             limits,
             facts: vec![],
             counts: vec![0; fields.len()],
+            multipliers,
             fields,
         })
     }
@@ -185,7 +204,10 @@ impl<'a> Batch<'a> {
                 return Err(invalid());
             }
 
-            let n = value.unwrap_or_default();
+            let n = value
+                .unwrap_or_default()
+                .checked_mul(self.multipliers[field])
+                .ok_or_else(invalid)?;
 
             match &mut c.values {
                 Values::Integer(v) | Values::Decimal { coefficients: v, .. } => v.push(n),

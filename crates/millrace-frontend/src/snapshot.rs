@@ -294,7 +294,15 @@ impl Workspace {
             for d in parsed.tree.roots().flat_map(|r| r.parts()).filter(|n| {
                 matches!(
                     n.kind(),
-                    K::Actor | K::Scenario | K::Model | K::Mechanism | K::Query | K::Experiment | K::Hypothesis
+                    K::Dataset
+                        | K::Mapping
+                        | K::Actor
+                        | K::Scenario
+                        | K::Model
+                        | K::Mechanism
+                        | K::Query
+                        | K::Experiment
+                        | K::Hypothesis
                 )
             }) {
                 c.check()?;
@@ -302,6 +310,15 @@ impl Workspace {
                 let Some(id) = d.name() else {
                     continue;
                 };
+
+                if let Err(e) = millrace_binder::data::check(&index, module, d) {
+                    errors.push(e);
+                    continue;
+                }
+
+                if matches!(d.kind(), K::Dataset | K::Mapping) {
+                    continue;
+                }
 
                 let result = if d.kind() == K::Actor {
                     self.actor(&index, index.resolve(module, id.text()).unwrap(), c)?

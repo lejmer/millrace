@@ -8,6 +8,10 @@ use std::collections::BTreeMap;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Producer {
     Fixed(Value),
+    Observation {
+        query: std::sync::Arc<crate::data::Lookup>,
+        evidence: Option<std::sync::Arc<crate::data::Evidence>>,
+    },
     Set(Vec<Value>),
     Interval {
         lo: Value,
@@ -18,6 +22,16 @@ pub enum Producer {
         baseline: Value,
         treatment: Value,
     },
+}
+
+impl Producer {
+    pub fn resolved_value(&self) -> Option<&Value> {
+        match self {
+            Self::Fixed(value) => Some(value),
+            Self::Observation { evidence: Some(r), .. } => Some(&r.value),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -86,7 +100,7 @@ pub enum Form {
     Hypothesis,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Study {
     pub form: Form,
     pub declaration: SourceSpan,

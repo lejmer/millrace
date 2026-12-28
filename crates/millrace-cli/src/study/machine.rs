@@ -14,6 +14,20 @@ use std::io::Write;
 
 fn producer(p: &Producer) -> Value {
     match p {
+        Producer::Observation { query, evidence } => json!({
+            "observation": &*query.source.name,
+            "column": query.column.0,
+            "known_at":query.decision,
+            "asof":query.event,
+            "reading":evidence.as_ref().map(|r|json!({
+                "value": scalar(&r.value),
+                "event":r.event,
+                "sequence":r.sequence,
+                "available":r.available,
+                "revision":r.revision,
+                "fingerprint":r.fingerprint,
+            })),
+        }),
         Producer::Fixed(v) => json!({"fixed":scalar(v)}),
         Producer::Intervention { baseline, treatment } => {
             json!({"baseline":scalar(baseline),"treatment":scalar(treatment)})
