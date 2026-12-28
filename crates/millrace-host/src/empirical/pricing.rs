@@ -3,7 +3,10 @@
 use super::{E, Fact, Issue, Limits, Time, Training};
 use millrace::{
     Data,
-    calibration::{Columns, Comparison, Curve, Design, Event, Market, Rejection},
+    calibration::{
+        Columns, Curve, Event, Market, Rejection,
+        authored::{Comparison, Model},
+    },
 };
 use millrace_base::Cancellation;
 use millrace_frontend::Workspace;
@@ -28,6 +31,10 @@ fn number(value: &Data) -> Option<f64> {
     let Data::Num(n) = value else {
         return None;
     };
+
+    if let Number::Real(x) = n {
+        return Some(*x);
+    }
 
     let Number::Real(x) = n.to_real().ok()? else {
         return None;
@@ -60,9 +67,22 @@ impl Training<'_> {
 
         self.check_libraries(workspace, &["std.pricing", "std.finance", "std.time"], stop)?;
 
-        let terms = workspace.evaluate_with_evidence(module, terms)?;
+        let site = self.partition.site;
+        let plan = workspace.selected_procedure(module, terms, site, stop)?;
+        let entry = plan.roots[0].1;
 
-        let (Type::Nominal(name, args), Data::Record(fields)) = (&terms.ty, &terms.value) else {
+        let mut machine = millrace_vm::procedure::Machine::prepare(&plan, Default::default())
+            .ok_or_else(|| issue(E::ResourceLimit))?;
+
+        let value = machine
+            .evaluate(entry, &[])
+            .map_err(|e| millrace_frontend::procedure_failure(e, site))?;
+
+        if machine.evidence.iter().any(|(_, s)| s.warning) {
+            return Err(issue(E::Solver));
+        }
+
+        let (Type::Nominal(name, args), Data::Record(fields)) = (&plan.routines[entry].result, &value) else {
             return Err(invalid());
         };
 
@@ -76,7 +96,17 @@ impl Training<'_> {
             return Err(invalid());
         }
 
-        let [spot, rate, dividend, delay, probability, Data::List(keys)] = fields.as_ref() else {
+        let [
+            spot,
+            rate,
+            dividend,
+            delay,
+            probability,
+            Data::List(keys),
+            Data::List(laws),
+            Data::Callable(residual),
+        ] = fields.as_ref()
+        else {
             return Err(invalid());
         };
 
@@ -151,19 +181,128 @@ impl Training<'_> {
             None
         };
 
+        let unsupported = |error| match error {
+            millrace::Problem::Unsupported(Some(at)) => Issue::new(at, E::InvalidCall),
+            millrace::Problem::Contract(at) => Issue::new(at, E::Contract),
+            millrace::Problem::Domain(at) => Issue::new(at, E::Domain),
+            millrace::Problem::Nondifferentiable(at) => Issue::new(at, E::Solver),
+            millrace::Problem::Limit => issue(E::ResourceLimit),
+            _ => invalid(),
+        };
+
+        let objective = millrace::specialize(&plan, *residual).map_err(unsupported)?;
+        let objective_name = &plan.routines[*residual].name;
+
+        if laws.is_empty() || laws.len() > 64 {
+            return Err(issue(E::ResourceLimit));
+        }
+
+        let mut models = Vec::with_capacity(laws.len());
+
+        for law in laws.iter() {
+            use millrace_numerics::statistics::nonlinear::{Bounds, dynamic::Search};
+
+            let Data::Record(fields) = law else {
+                return Err(invalid());
+            };
+
+            let [
+                Data::List(ranges),
+                Data::List(points),
+                tol,
+                Data::Num(Number::Int(limit)),
+                Data::Callable(exact),
+                Data::Callable(path),
+                Data::Callable(density),
+                Data::Callable(discount),
+            ] = fields.as_ref()
+            else {
+                return Err(invalid());
+            };
+
+            if !(1..=16).contains(&ranges.len()) || !(1..=128).contains(&points.len()) || !(1..=100000).contains(limit)
+            {
+                return Err(issue(E::ResourceLimit));
+            }
+
+            let bounds = ranges
+                .iter()
+                .map(|v| {
+                    let Data::Record(b) = v else {
+                        return Err(invalid());
+                    };
+
+                    let [lo, hi] = b.as_ref() else {
+                        return Err(invalid());
+                    };
+
+                    Ok(Bounds {
+                        lower: number(lo).ok_or_else(invalid)?,
+                        upper: number(hi).ok_or_else(invalid)?,
+                    })
+                })
+                .collect::<Result<Vec<_>, Issue>>()?;
+
+            let starts = points
+                .iter()
+                .map(|v| {
+                    let Data::List(p) = v else {
+                        return Err(invalid());
+                    };
+
+                    if p.len() != bounds.len() {
+                        return Err(invalid());
+                    }
+
+                    p.iter()
+                        .zip(&bounds)
+                        .map(|(x, b)| {
+                            number(x)
+                                .filter(|v| (b.lower..=b.upper).contains(v))
+                                .ok_or_else(|| issue(E::Domain))
+                        })
+                        .collect::<Result<Vec<_>, Issue>>()
+                })
+                .collect::<Result<Vec<_>, Issue>>()?;
+
+            let prepare = |id| {
+                millrace::specialize_record(&plan, id, ranges.len(), names::PRICING_INPUTS, 9).map_err(unsupported)
+            };
+
+            models.push(Model {
+                name: plan.routines[*exact].name.to_string(),
+                path_name: plan.routines[*path].name.to_string(),
+                search: Search {
+                    bounds,
+                    starts,
+                    tolerance: number(tol).ok_or_else(invalid)?,
+                    evaluations: *limit as usize,
+                },
+                expectation: prepare(*exact)?,
+                realization: prepare(*path)?,
+                density_name: plan.routines[*density].name.to_string(),
+                discount_name: plan.routines[*discount].name.to_string(),
+                density: prepare(*density)?,
+                discount: prepare(*discount)?,
+            });
+        }
+
         let surface = self.market_surface(market, columns, curve.clone(), stop)?;
         let identity = surface.identity();
         let price = identity.price.clone();
         let snapshot = identity.fingerprint;
 
-        let comparison = surface.compare(&withheld, Design::european(event), stop).map_err(|e| {
-            issue(match e {
-                Rejection::Score(Failure::Cancelled) => E::ResourceLimit,
-                Rejection::Solver(e) if e.failure == Failure::Cancelled => E::ResourceLimit,
-                Rejection::Incompatible | Rejection::Protected => E::Domain,
-                _ => E::Solver,
-            })
-        })?;
+        let comparison = surface
+            .compare_authored(&withheld, event, models, (objective_name, &objective), stop)
+            .map_err(|e| {
+                issue(match e {
+                    Rejection::Kernel(problem) => return unsupported(problem),
+                    Rejection::Score(Failure::Cancelled) => E::ResourceLimit,
+                    Rejection::Solver(e) if e.failure == Failure::Cancelled => E::ResourceLimit,
+                    Rejection::Incompatible | Rejection::Protected => E::Domain,
+                    _ => E::Solver,
+                })
+            })?;
 
         Ok(Valuation {
             site: self.partition.site,

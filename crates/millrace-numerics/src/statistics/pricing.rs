@@ -263,6 +263,10 @@ pub struct DiscountRisk {
 }
 
 impl DiscountRisk {
+    pub fn deviation(self) -> f64 {
+        self.deviation
+    }
+
     pub fn ho_lee(years: f64, volatility: f64) -> Result<Self, Failure> {
         if !(years.is_finite() && years > 0. && volatility.is_finite() && volatility >= 0.) {
             return Err(Failure::InvalidSettings);

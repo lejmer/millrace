@@ -78,7 +78,7 @@ Use `Workspace::selected_function` and pass its entry to
 real arguments and one dimensionless real result. Perform dimensional
 normalisation at the boundary. Straight-line arithmetic, direct calls,
 constant integer powers, min/max, contracts, sqrt, cos, exp, ln and erfc
-retain their original sites. Unsupported control flow fails preparation.
+retain their original sites. Literal zero/one indicators can be evaluated, with active discontinuities excluded from differentiation. Unsupported control flow fails preparation.
 The general procedure VM remains available for primal evaluation.
 
 `Evaluator::value` compares argument bits. An unchanged call runs no

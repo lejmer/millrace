@@ -55,6 +55,21 @@ millrace study examples/north/north.mr Valuation --calibrate surface.chain -o co
 millrace study examples/north/north.mr Valuation --calibrate surface.chain --paths 32768 --seed 19 --format json
 ```
 
+Start with [processes.mr](processes.mr). Each entry in `models`
+pairs an expectation with an independently evaluated path, a density
+ratio and a discount function. Here the proposal already samples the
+pricing law, so the ratio is one. The path calls the [payoff](payoffs.mr)
+at maturity. The analytic leg calls [black](../../stdlib/std/pricing.mr)
+for each conditional branch. Only the latter enters the fit. Changing
+`--paths` changes the simulation cost and precision alone.
+
+To try a different representation, add a model with a unique expectation
+name. Pass annual variance as its first parameter and use `p[0] * q.years`
+as the integrated variance in both functions. Compare the estimate
+with the square of the diffusion volatility. The CLI
+[test](../../crates/millrace-cli/tests/bundles.rs) runs this experiment
+with two starts alongside the three original models.
+
 The `terms` declaration fixes the spot at 104.50, the cash rate at
 3%, the dividend yield at 1% and the event probability at 25% under
 the cash pricing measure. The annual rates are continuously compounded.

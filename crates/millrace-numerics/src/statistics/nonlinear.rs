@@ -3,6 +3,8 @@
 //! The caller owns the sample, its weights and the model's parameter order.
 use super::{Failure, check};
 
+pub mod dynamic;
+
 #[derive(Clone, Copy, Debug)]
 pub struct Bounds {
     pub lower: f64,

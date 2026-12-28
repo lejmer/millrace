@@ -2,7 +2,8 @@
 //! two-world draw. Reductions and checkpoints have constant size.
 mod checkpoint;
 
-use crate::dynamics::{Estimate, Moments};
+pub use crate::dynamics::Estimate;
+use crate::dynamics::Moments;
 use millrace_diagnostics::dynamics::{Failure, Fault};
 use millrace_numerics::statistics::pricing::{Contract, DiscountRisk, Distribution, Law, Market};
 use millrace_stochastic::{Address, Stream};
@@ -52,10 +53,9 @@ pub struct Run {
     baseline: Distribution,
     alternative: Distribution,
     analytic: [f64; 2],
-    stats: [Moments; 3],
+    reduction: Reduction,
     rate_volatility: f64,
     rate: DiscountRisk,
-    completed: u64,
 }
 
 impl Experiment {
@@ -97,17 +97,16 @@ impl Experiment {
             baseline,
             alternative,
             analytic: [a, b],
-            stats: Default::default(),
+            reduction: Default::default(),
             rate,
             rate_volatility,
-            completed: 0,
         })
     }
 }
 
 impl Run {
     pub fn completed(&self) -> u64 {
-        self.completed
+        self.reduction.completed
     }
 
     /// Reconstruct one pair without advancing or retaining a path.
@@ -118,26 +117,16 @@ impl Run {
             return Err(Fault::Exhausted.into());
         }
 
-        let draw = |root| {
-            let stream = Stream::occurrence(root, u64::from_le_bytes(*b"eurocall"), spec.key, false);
-            let address = Address { occurrence: index, purpose: 0 };
+        let [u, z, shock] = innovations(spec.root, spec.key, index, self.rate_volatility != 0.);
 
-            (stream.open(address), stream.normal(address))
-        };
-
-        let (u, z) = draw(spec.root);
-
-        let (v, w) = match spec.coupling {
-            Coupling::Common => (u, z),
-            Coupling::Independent { group } => draw(Realisation { group, ..spec.root }),
+        let [v, w, _] = match spec.coupling {
+            Coupling::Common => [u, z, shock],
+            Coupling::Independent { group } => innovations(Realisation { group, ..spec.root }, spec.key, index, false),
         };
 
         let alternative = if self.rate_volatility == 0. {
             self.alternative.payoff(v, w)
         } else {
-            let stream = Stream::occurrence(spec.root, u64::from_le_bytes(*b"ratepath"), spec.key, false);
-            let shock = stream.normal(Address { occurrence: index, purpose: 0 });
-
             self.rate.payoff(self.alternative, v, w, shock)
         }
         .map_err(|_| Fault::Numerical)?;
@@ -151,7 +140,62 @@ impl Run {
 
     /// Advance atomically. A copy of Run is a complete in-memory checkpoint.
     pub fn advance(&mut self, until: u64, stop: &dyn Fn() -> bool) -> Result<(), Failure> {
-        if until > self.experiment.samples || until < self.completed {
+        if until > self.experiment.samples {
+            return Err(Fault::Exhausted.into());
+        }
+
+        let mut next = self.reduction;
+
+        next.advance(until, stop, |index| self.pair(index))?;
+        self.reduction = next;
+
+        Ok(())
+    }
+
+    pub fn finish(self) -> Result<Report, Failure> {
+        if self.reduction.completed != self.experiment.samples {
+            return Err(Fault::Unresolved.into());
+        }
+
+        let [baseline, alternative, difference] = self.reduction.estimates()?;
+
+        Ok(Report {
+            experiment: self.experiment,
+            baseline,
+            alternative,
+            difference,
+            analytic: self.analytic,
+            rate_volatility: self.rate_volatility,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct Reduction {
+    completed: u64,
+    stats: [Moments; 3],
+}
+
+impl Reduction {
+    pub fn completed(&self) -> u64 {
+        self.completed
+    }
+
+    pub fn estimates(self) -> Result<[Estimate; 3], Failure> {
+        if self.completed < 2 {
+            return Err(Fault::Unresolved.into());
+        }
+
+        Ok(self.stats.map(|m| m.finish(self.completed as f64)))
+    }
+
+    pub fn advance(
+        &mut self,
+        until: u64,
+        stop: &dyn Fn() -> bool,
+        mut draw: impl FnMut(u64) -> Result<Pair, Failure>,
+    ) -> Result<(), Failure> {
+        if until > 1 << 53 || until < self.completed {
             return Err(Fault::Exhausted.into());
         }
 
@@ -162,7 +206,12 @@ impl Run {
                 return Err(Fault::Cancellation.into());
             }
 
-            let pair = self.pair(index)?;
+            let pair = draw(index)?;
+
+            if pair.index != index {
+                return Err(Fault::Incompatible.into());
+            }
+
             let n = (index + 1) as f64;
 
             stats[0].push(n, pair.baseline)?;
@@ -175,21 +224,17 @@ impl Run {
 
         Ok(())
     }
+}
 
-    pub fn finish(self) -> Result<Report, Failure> {
-        if self.completed != self.experiment.samples {
-            return Err(Fault::Unresolved.into());
-        }
+pub fn innovations(root: Realisation, key: u64, index: u64, rates: bool) -> [f64; 3] {
+    let stream = Stream::occurrence(root, u64::from_le_bytes(*b"eurocall"), key, false);
+    let address = Address { occurrence: index, purpose: 0 };
 
-        let [baseline, alternative, difference] = self.stats.map(|s| s.finish(self.completed as f64));
+    let shock = if rates {
+        Stream::occurrence(root, u64::from_le_bytes(*b"ratepath"), key, false).normal(address)
+    } else {
+        0.
+    };
 
-        Ok(Report {
-            experiment: self.experiment,
-            baseline,
-            alternative,
-            difference,
-            analytic: self.analytic,
-            rate_volatility: self.rate_volatility,
-        })
-    }
+    [stream.open(address), stream.normal(address), shock]
 }

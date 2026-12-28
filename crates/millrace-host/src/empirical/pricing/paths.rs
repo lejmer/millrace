@@ -1,16 +1,59 @@
 //! Reduce one pair of laws at a time. Never retain simulated paths.
 //! The caller owns checkpoint publication and the source revision.
 use super::Valuation;
-use millrace::pricing::{Coupling, Experiment, Report, Run};
+use millrace::pricing::Estimate;
+use millrace::{
+    Evaluator,
+    calibration::authored::Inputs,
+    pricing::{Pair, Reduction, Run, innovations},
+};
 use millrace_base::Cancellation;
 use millrace_diagnostics::dynamics::Fault;
 use millrace_numerics::statistics::Failure;
+use millrace_numerics::statistics::pricing::DiscountRisk;
 use millrace_symbols::dynamics::Realisation;
 use sha2::{Digest, Sha256};
 
+pub struct Report {
+    pub analytic: [f64; 2],
+    pub baseline: Estimate,
+    pub alternative: Estimate,
+    pub difference: Estimate,
+}
+
+struct Payoff<'a> {
+    amount: Evaluator<'a>,
+    density: Evaluator<'a>,
+    discount: Evaluator<'a>,
+}
+
+impl<'a> Payoff<'a> {
+    fn new(model: &'a millrace::calibration::authored::Model) -> Self {
+        Self {
+            amount: Evaluator::new(&model.realization),
+            density: Evaluator::new(&model.density),
+            discount: Evaluator::new(&model.discount),
+        }
+    }
+
+    fn price(&mut self, coordinates: &[f64]) -> Result<f64, Fault> {
+        let density = self.density.value(coordinates).map_err(|_| Fault::Numerical)?;
+        let discount = self.discount.value(coordinates).map_err(|_| Fault::Numerical)?;
+        let amount = self.amount.value(coordinates).map_err(|_| Fault::Numerical)?;
+        let value = amount * discount * density;
+
+        if density < 0. || discount <= 0. || !value.is_finite() {
+            return Err(Fault::Numerical);
+        }
+
+        Ok(value)
+    }
+}
+
 pub struct Simulation {
     pub sequence: u64,
-    pub family: &'static str,
+    pub family: String,
+    pub rate: f64,
     pub report: Report,
 }
 
@@ -70,53 +113,66 @@ impl Paths {
         let mut checkpoint = Vec::new();
         let mut cursor = None;
 
-        // A failed alternative cannot shift the draw addresses of any
-        // other fit. Each instrument has its own occurrence key.
-        for (family, law, validation) in [
-            ("diffusion", c.control.best.as_ref().map(|b| b.law), &c.control.validation),
-            ("regime", c.regime.best.as_ref().map(|b| b.law), &c.regime.validation),
-            ("jump", c.jump.best.as_ref().map(|b| b.law), &c.jump.validation),
-        ] {
-            let Some(alternative) = law else {
+        digest.update(self.samples.to_le_bytes());
+        digest.update(self.seed.to_le_bytes());
+        digest.update(self.rate_volatility.unwrap_or_default().to_le_bytes());
+
+        for (i, current) in c.models.iter().enumerate() {
+            let Some(fit) = current.best() else {
                 continue;
             };
 
-            let baseline = if self.rate_volatility.is_some() {
-                alternative
-            } else if let Some(base) = &c.control.best {
-                if family == "diffusion" {
-                    continue;
-                }
-
-                base.law
+            let baseline = if self.rate_volatility.is_some() || c.models.len() == 1 {
+                current
+            } else if i != 0 {
+                &c.models[0]
             } else {
                 continue;
             };
 
-            let evidence = digest.clone().chain_update(family.as_bytes()).finalize().into();
+            let Some(control) = baseline.best() else {
+                continue;
+            };
 
-            for row in validation {
+            let family = &current.model.name;
+            let mut first = Payoff::new(&baseline.model);
+            let mut second = Payoff::new(&current.model);
+            let mut exact = Evaluator::new(&current.model.expectation);
+            let mut reference = Evaluator::new(&baseline.model.expectation);
+
+            for row in &current.validation {
                 let key = row.quote.fact.key.sequence;
+                let root = Realisation { seed: self.seed, replicate: 0, group: 0 };
 
-                let spec = Experiment {
-                    market: row.quote.market(valuation.market),
-                    contract: row.quote.contract,
-                    baseline,
-                    alternative,
-                    root: Realisation { seed: self.seed, replicate: 0, group: 0 },
-                    key,
-                    coupling: Coupling::Common,
-                    samples: self.samples,
-                };
+                let deviation =
+                    DiscountRisk::ho_lee(row.quote.contract.years, self.rate_volatility.unwrap_or_default())
+                        .map_err(|_| Fault::Numerical)?
+                        .deviation();
 
-                let mut run = spec
-                    .prepare_with_rates(self.rate_volatility.unwrap_or_default())
-                    .map_err(|e| e.fault)?;
+                let mut a = Inputs::new(&control.parameters, valuation.market, c.event, row.quote, 0.)
+                    .map_err(|_| Fault::Incompatible)?;
+
+                let mut b = Inputs::new(&fit.parameters, valuation.market, c.event, row.quote, deviation)
+                    .map_err(|_| Fault::Incompatible)?;
+
+                let analytic = [
+                    reference.value(a.coordinates()).map_err(|_| Fault::Numerical)?,
+                    exact.value(b.coordinates()).map_err(|_| Fault::Numerical)?,
+                ];
+
+                let mut identity = digest.clone().chain_update(key.to_le_bytes()).chain_update(family.as_bytes());
+
+                for x in a.coordinates().iter().chain(b.coordinates()).chain(&analytic) {
+                    identity.update(x.to_le_bytes());
+                }
+
+                let evidence = identity.finalize().into();
+                let mut run = Reduction::default();
 
                 if resume.is_some() {
                     let (saved, tail) = remaining.split_at_checked(Run::CHECKPOINT_BYTES).ok_or(Fault::Checkpoint)?;
 
-                    run.restore(&evidence, saved)?;
+                    run.restore(&evidence, saved, self.samples)?;
 
                     if cursor.replace(run.completed()).is_some_and(|n| n != run.completed()) {
                         return Err(Fault::Checkpoint);
@@ -125,16 +181,35 @@ impl Paths {
                     remaining = tail;
                 }
 
-                run.advance(pause.unwrap_or(self.samples), &|| stop.cancelled())
-                    .map_err(|e| e.fault)?;
+                run.advance(pause.unwrap_or(self.samples), &|| stop.cancelled(), |index| {
+                    let draws = innovations(root, key, index, deviation != 0.);
+
+                    let baseline = if c.models.len() == 1 && self.rate_volatility.is_none() {
+                        analytic[0]
+                    } else {
+                        first.price(a.path([draws[0], draws[1], 0.]))?
+                    };
+
+                    let alternative = second.price(b.path(draws))?;
+
+                    Ok(Pair { index, baseline, alternative })
+                })
+                .map_err(|e| e.fault)?;
 
                 if pause.is_some() {
                     checkpoint.try_reserve(Run::CHECKPOINT_BYTES).map_err(|_| Fault::Exhausted)?;
                     checkpoint.extend_from_slice(&run.checkpoint(&evidence)?);
                 } else {
-                    let report = run.finish().map_err(|e| e.fault)?;
+                    let [baseline, alternative, difference] = run.estimates().map_err(|e| e.fault)?;
 
-                    results.push(Simulation { sequence: key, family, report });
+                    let report = Report { analytic, baseline, alternative, difference };
+
+                    results.push(Simulation {
+                        sequence: key,
+                        family: family.clone(),
+                        rate: row.quote.rate,
+                        report,
+                    });
                 }
             }
         }

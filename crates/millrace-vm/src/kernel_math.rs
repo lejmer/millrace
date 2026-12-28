@@ -94,6 +94,7 @@ impl<'a> Evaluator<'a> {
                     Ge => f64::from(x >= y),
                     Eq => f64::from(x == y),
                     Ne => f64::from(x != y),
+                    Indicator => x,
                     Assert => {
                         if x == 1. {
                             1.
@@ -142,7 +143,7 @@ impl<'a> Evaluator<'a> {
                     (0., 1.)
                 }
             }
-            Min | Max | Sqrt => return Err(Problem::Nondifferentiable(node.site)),
+            Min | Max | Sqrt | Indicator => return Err(Problem::Nondifferentiable(node.site)),
             // Boolean intermediates only reach contract assertions.
             Constant(_) | Lt | Le | Gt | Ge | Eq | Ne | Assert => (0., 0.),
         };
