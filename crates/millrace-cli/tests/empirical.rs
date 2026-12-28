@@ -327,6 +327,7 @@ fn calibrated_holdouts_are_scored_before_paired_sampling_and_can_be_replayed() {
     let alternative = &first["models"][1]["selected"];
 
     assert_eq!(alternative["inside"], 2);
+    assert!(alternative["max_validation_local_scale"].as_f64().unwrap() > 0.);
     assert_eq!(alternative["training"], 8);
     assert_eq!(first["models"][0]["selected"]["inside"], 1);
 

@@ -107,7 +107,14 @@ fn summarize<const N: usize>(
     }
 
     let selected = fit.best.as_ref().map(|winner| {
+        let scale = fit
+            .validation
+            .iter()
+            .try_fold(0_f64, |max, r| Some(max.max(r.local_scale?)))
+            .filter(|_| count != 0);
+
         json!({
+            "max_validation_local_scale":scale,
             "initial":winner.initial.as_slice(),"parameters":winner.fit.parameters.as_slice(),
             "training_loss":loss,"training":winner.residuals.len(),
             "validation":count,"inside":inside,"scaled_rms":rms,

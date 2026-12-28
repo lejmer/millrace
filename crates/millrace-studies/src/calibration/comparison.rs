@@ -114,7 +114,9 @@ fn search<const N: usize>(
 impl<const N: usize> Evaluation<N> {
     fn validate(&mut self, withheld: &Surface, stop: &dyn Cancellation) -> Result<(), Rejection> {
         if let Some(best) = &self.best {
-            self.validation = withheld.score(best.law, stop).map_err(Rejection::Score)?;
+            self.validation = withheld
+                .score_with(best.law, best.fit.inverse_information.as_ref(), stop)
+                .map_err(Rejection::Score)?;
         }
 
         Ok(())

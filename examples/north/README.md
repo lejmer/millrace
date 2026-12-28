@@ -317,3 +317,28 @@ even though the requested column alone looks like a valid positive price.
 The feed must publish the composite no earlier than every contributing
 notice. These row checks establish arithmetic consistency. A vendor's
 claim about announcement dates still needs independent evidence.
+
+## Separate calibration sensitivity from simulation error
+
+Read `residuals.local_scale` in the calibration output. The JSON summary
+gives its maximum over the withheld instruments as
+`max_validation_local_scale` for each selected family. The unit is öre.
+A value of 3 means the largest local price change is approximately 3 öre
+for a perturbation with Euclidean length one in units of training
+half-spreads. Only the eight fitting quotes contribute. The withheld
+contract contributes its terms. Its midpoint cannot affect this scale.
+
+Use the full inverse information matrix, including the covariance between
+regime volatilities. For price gradient **g** and normalized training
+Jacobian **J**, the scale is the square root of
+`gᵀ (Jᵀ J)⁻¹ g`. This is a linearization around the selected interior
+fit. Leave the field empty when the calculation is unavailable, including
+an active bound. The test bumps every training midpoint in both
+directions, independently refits and compares both validation prices.
+
+Interpreting this scale as a statistical standard error would require
+an additional assumption of independent quote errors with standard
+deviations equal to their half-spreads. The fixture makes no such claim.
+Compare `paired.standard_error` separately. More paths can reduce Monte
+Carlo noise without reducing quote sensitivity or disagreement across
+families.
