@@ -101,7 +101,13 @@ impl<'a> Solver<'a> {
             .iter()
             .map(|p| {
                 p.driver
-                    .map(|i| Path::new(&plan.drivers[i as usize], realisation, plan.hz))
+                    .map(|i| {
+                        Path::new(
+                            &plan.drivers[i as usize],
+                            realisation,
+                            p.clock.map_or(plan.hz, |c| c.ticks_per_unit),
+                        )
+                    })
                     .transpose()
                     .map_err(|_| Fault::Incompatible)
             })
@@ -191,6 +197,30 @@ impl<'a> Solver<'a> {
                 self.predicted[i] = x;
                 continue;
             }
+
+            // Clock coordinates are absolute. Refining a trial splits
+            // the same driver interval and never rounds a new duration.
+            let (from, to, h) = if let Some(clock) = p.clock {
+                let source = clock.process as usize;
+                let start = flows[source].value;
+                let end = self.predicted[source];
+
+                if end < start {
+                    return Err(Fault::InvalidTime);
+                }
+
+                let a = clock.coordinate(start).ok_or(Fault::InvalidTime)?;
+                let b = clock.coordinate(end).ok_or(Fault::InvalidTime)?;
+
+                if a == b {
+                    self.predicted[i] = x;
+                    continue;
+                }
+
+                (a, b, (b - a) as f64 / f64::from(clock.ticks_per_unit))
+            } else {
+                (from, to, h)
+            };
 
             let driver = p.driver.map(|d| &plan.drivers[d as usize]);
             let path = self.paths[i];

@@ -16,5 +16,5 @@ pub use millrace_stochastic::{
 pub use millrace_symbols::clocks::{Adapter, Clock, Source as ClockSource};
 pub use millrace_symbols::dynamics::{
     Account, CancellationRule, Claim, Coupling, Delivery, Direction, Driver, Dynamics, Guard, Integral, JumpBin, Kind,
-    Law, Method, Payload, Process, Realisation, State, Time, Value,
+    Law, Method, Payload, Process, Quantization, Realisation, State, Time, TimeChange, Value,
 };

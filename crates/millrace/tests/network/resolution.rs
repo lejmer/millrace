@@ -71,6 +71,7 @@ fn migration_preserves_accepted_bids_loans_clocks_drivers_and_queued_work() {
             integral: Integral::Pathwise,
             driver: None,
             tolerance: 1e-6,
+            clock: None,
             max_step: 128,
             links: vec![],
             jumps: vec![],

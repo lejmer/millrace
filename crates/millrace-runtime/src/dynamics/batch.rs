@@ -358,6 +358,10 @@ impl Batch {
                             old.value + v
                         };
 
+                        if rate && next < 0. && plan.integration.clock_sources.get(*process as usize) == Some(&true) {
+                            return Err(Fault::InvalidTime);
+                        }
+
                         if !next.is_finite() || intensity && next < 0.0 {
                             return Err(Fault::Numerical);
                         }

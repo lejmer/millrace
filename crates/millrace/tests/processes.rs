@@ -31,6 +31,7 @@ fn process(dynamics: Dynamics, method: Method) -> Process {
         integral: Integral::Pathwise,
         driver: None,
         tolerance: 1e-4,
+        clock: None,
         max_step: 256,
         jumps: vec![],
         links: vec![],
@@ -843,3 +844,6 @@ fn shared_schedule_and_restart_cost_do_not_scale_with_remaining_input_count() {
         assert_eq!(restored.checkpoint().unwrap(), image);
     }
 }
+
+#[path = "processes/evolution.rs"]
+mod evolution;
