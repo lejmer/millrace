@@ -1,0 +1,75 @@
+module calculus;
+
+type Dual
+{
+    value: real;
+    derivative: real;
+}
+
+func constant(pos x: real) -> Dual
+{
+    return Dual
+    {
+        value = x,
+        derivative = 0.0,
+    };
+}
+
+func add(left: Dual, right: Dual) -> Dual
+{
+    return Dual
+    {
+        value = left.value + right.value,
+        derivative = left.derivative + right.derivative,
+    };
+}
+
+func multiply(left: Dual, right: Dual) -> Dual
+{
+    return Dual
+    {
+        value = left.value * right.value,
+        derivative = left.derivative * right.value + left.value * right.derivative,
+    };
+}
+
+mapping Differentiation: real -> Dual
+{
+    constant: constant;
+    +: add;
+    *: multiply;
+}
+
+func square(pos x: real) -> real = x * x;
+
+model Polynomial
+{
+    in x: real;
+
+    out value: real = square(x) + 3.0 * x + 2.0;
+    out exponential: real = exp(x);
+}
+
+func at_four(pos computation: model(x: real) -> real) -> real
+    = computation.bind(x = 4.0).result;
+
+model Analysis
+{
+    model polynomial: Polynomial(x = _);
+
+    def curve = polynomial(value);
+    def differentiated = curve via Differentiation;
+
+    def evaluated =
+        differentiated.bind(
+            x = Dual
+            {
+                value = 4.0,
+                derivative = 1.0,
+            },
+        );
+
+    out direct: real = at_four(curve);
+    out value: real = evaluated.result.value;
+    out derivative: real = evaluated.result.derivative;
+}

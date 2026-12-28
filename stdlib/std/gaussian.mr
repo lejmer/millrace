@@ -1,0 +1,190 @@
+module std.gaussian;
+
+using std.collections;
+using std.random;
+
+// Each coefficient multiplies one independent standard normal.
+// Repeated uses of the same coordinate add before squaring.
+export type Gaussian
+{
+    location: real;
+    weights: Map<int, real>;
+}
+
+export func mean(pos distribution: Gaussian) -> real = distribution.location;
+
+func weight(distribution: Gaussian, coordinate: int) -> real =
+    match distribution.weights.get(coordinate)
+    {
+        case ?found { yield found; }
+        case none { yield 0.0; }
+    };
+
+export func covar(left: Gaussian, right: Gaussian) -> real
+{
+    let mut total: real = 0.0;
+
+    for term in entries<int, real>(left.weights)
+    {
+        total += term.value * weight(distribution = right, coordinate = term.item);
+    }
+
+    return total;
+}
+
+export func var(pos distribution: Gaussian) -> real
+    = covar(left = distribution, right = distribution);
+
+export func stdev(pos distribution: Gaussian) -> real = sqrt(var(distribution));
+
+export func corr(left: Gaussian, right: Gaussian) -> real
+    requires(var(left) > 0.0, var(right) > 0.0)
+    = covar(left = left, right = right) / stdev(left) / stdev(right);
+
+func deterministic(pos x: Gaussian) -> bool
+{
+    for term in entries<int, real>(x.weights)
+    {
+        if term.value != 0.0
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+func point_mass(pos x: real) -> Gaussian
+{
+    return Gaussian
+    {
+        location = x,
+        weights = Map<int, real>.empty(),
+    };
+}
+
+func innovation(coordinate: int, centre: Gaussian, scale: Gaussian) -> Gaussian
+    requires(deterministic(scale), scale.location > 0.0)
+{
+    let prior = weight(distribution = centre, coordinate = coordinate);
+
+    return Gaussian
+    {
+        location = centre.location,
+        weights = centre.weights.insert(coordinate, prior + scale.location),
+    };
+}
+
+func combine(left: Gaussian, right: Gaussian, sign: real) -> Gaussian
+{
+    let mut weights = left.weights;
+
+    for term in entries<int, real>(right.weights)
+    {
+        let prior = weight(distribution = left, coordinate = term.item);
+
+        weights = weights.insert(term.item, prior + sign * term.value);
+    }
+
+    return Gaussian
+    {
+        location = left.location + sign * right.location,
+        weights = weights,
+    };
+}
+
+func add(left: Gaussian, right: Gaussian) -> Gaussian
+    = combine(left = left, right = right, sign = 1.0);
+
+func subtract(left: Gaussian, right: Gaussian) -> Gaussian
+    = combine(left = left, right = right, sign = -1.0);
+
+func scale_by(distribution: Gaussian, factor: real) -> Gaussian
+{
+    let mut weights = Map<int, real>.empty();
+
+    for term in entries<int, real>(distribution.weights)
+    {
+        weights = weights.insert(term.item, factor * term.value);
+    }
+
+    return Gaussian
+    {
+        location = factor * distribution.location,
+        weights = weights,
+    };
+}
+
+func negate(pos x: Gaussian) -> Gaussian = scale_by(distribution = x, factor = -1.0);
+
+func multiply(left: Gaussian, right: Gaussian) -> Gaussian
+    requires(deterministic(left) || deterministic(right))
+{
+    if deterministic(left)
+    {
+        return scale_by(distribution = right, factor = left.location);
+    }
+
+    return scale_by(distribution = left, factor = right.location);
+}
+
+func divide(numerator: Gaussian, denominator: Gaussian) -> Gaussian
+    requires(deterministic(denominator), denominator.location != 0.0)
+    = scale_by(distribution = numerator, factor = 1.0 / denominator.location);
+
+export mapping GaussianLaw: real -> Gaussian
+{
+    constant: point_mass;
+    sample normal: innovation;
+    +: add;
+    -: negate;
+    -: subtract;
+    *: multiply;
+    /: divide;
+}
+
+export func log_pdf(distribution: Gaussian, value: real) -> real
+    requires(var(distribution) > 0.0)
+{
+    let sigma = stdev(distribution);
+    let z = (value - mean(distribution)) / sigma;
+
+    return -0.5 * (ln(2.0 * pi) + z * z) - ln(sigma);
+}
+
+export func pdf(distribution: Gaussian, value: real) -> real
+    = exp(log_pdf(distribution = distribution, value = value));
+
+export func cdf(distribution: Gaussian, value: real) -> real
+{
+    if deterministic(distribution)
+    {
+        return if value < distribution.location then 0.0 else 1.0;
+    }
+
+    let z = (value - mean(distribution)) / stdev(distribution);
+
+    return 0.5 * erfc(-z / sqrt(2.0));
+}
+
+export func log_laplace_transform(distribution: Gaussian, argument: real) -> real
+    = -argument * mean(distribution) + 0.5 * argument * argument * var(distribution);
+
+export func laplace_transform(distribution: Gaussian, argument: real) -> real
+    = exp(log_laplace_transform(distribution = distribution, argument = argument));
+
+// Continuous logarithm anchored at zero, with unwrapped phase.
+export func log_cf(distribution: Gaussian, frequency: real) -> complex
+    = cartesian(
+        -0.5 * frequency * frequency * var(distribution),
+        frequency * mean(distribution),
+    );
+
+export func cf(distribution: Gaussian, frequency: real) -> complex
+{
+    let exponent = log_cf(distribution = distribution, frequency = frequency);
+    let radius = exp(real_part(exponent));
+    let phase = imag_part(exponent);
+
+    return cartesian(radius * cos(phase), radius * sin(phase));
+}

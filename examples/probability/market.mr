@@ -1,0 +1,24 @@
+module market;
+
+using std.random;
+using std.gaussian;
+
+model Market
+{
+    sample shock: real = normal(mean = 0.0, deviation = 1.0) independent;
+
+    out domestic: real = 100.0 + 5.0 * shock;
+    out foreign: real = 80.0 + 3.0 * shock;
+}
+
+model Analysis
+{
+    model prices: Market;
+
+    def spread = prices(domestic - foreign);
+    def distribution = spread via GaussianLaw;
+
+    out realized: real = spread.result;
+    out expected: real = mean(distribution.result);
+    out variance: real = var(distribution.result);
+}

@@ -1,0 +1,46 @@
+module std.probability;
+
+export enum EvidenceStatus
+{
+    Equivalent;
+    Different;
+    Consistent;
+    Inconclusive;
+}
+
+func magnitude(pos x: real) -> real = if x < 0.0 then -x else x;
+
+export func approx_equal(
+    left: real,
+    right: real,
+    absolute: real,
+    relative: real,
+) -> bool
+    requires(absolute >= 0.0, relative >= 0.0)
+{
+    let scale = max(magnitude(left), magnitude(right));
+
+    return magnitude(left - right) <= max(absolute, relative * scale);
+}
+
+// An independently computed interval for the difference between two
+// observables. The experiment supplies the coverage and error model.
+export func compare_interval(
+    lower: real,
+    upper: real,
+    tolerance: real,
+) -> EvidenceStatus
+    requires(lower <= upper, tolerance >= 0.0)
+{
+    if lower > tolerance || upper < -tolerance
+    {
+        return EvidenceStatus.Different;
+    }
+
+    if lower >= -tolerance && upper <= tolerance
+    {
+        return EvidenceStatus.Consistent;
+    }
+
+    return EvidenceStatus.Inconclusive;
+}

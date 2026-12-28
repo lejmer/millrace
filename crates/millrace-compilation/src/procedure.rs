@@ -13,3 +13,5 @@ pub fn compile_with_order(ir: &Routines, visit: impl FnMut(usize)) -> Result<Pro
 
     Ok(millrace_lowering::procedure::lower_procedures(checked))
 }
+
+pub use millrace_lowering::procedure::{draw_port, model_draws};

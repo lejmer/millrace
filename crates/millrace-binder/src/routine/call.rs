@@ -157,6 +157,9 @@ impl<'a> Builder<'_, 'a> {
 
                 self.emit(head, T::rate(), Op::PerSecond(value))
             }
+            _ if parts.peek().is_some_and(|p| p.kind() == K::Arguments) && self.projection_scope(head.text()) => {
+                self.project(head, parts.next().unwrap())?
+            }
             _ if self.member(head.text()).is_some() => {
                 let (entry, t) = self.member(head.text()).unwrap().clone();
 
@@ -327,6 +330,20 @@ impl<'a> Builder<'_, 'a> {
 
         while let Some(suffix) = parts.next() {
             v = match suffix.kind() {
+                K::Interpret => self.interpret(suffix, v)?,
+                K::Member if matches!(self.ty(v), T::Model(..)) => {
+                    if super::marker(suffix, Token::Bind) {
+                        let list = parts
+                            .next_if(|p| p.kind() == K::Arguments)
+                            .ok_or_else(|| issue(suffix, E::InvalidCall))?;
+
+                        self.bind_selection(list, v)?
+                    } else if super::marker(suffix, Token::Result) {
+                        self.demand(suffix, v)?
+                    } else {
+                        return Err(issue(suffix, E::Unknown));
+                    }
+                }
                 K::Propagate => self.propagate(suffix, v)?,
                 K::Member if millrace_symbols::known::collection(self.ty(v)).is_some() => {
                     let list = parts
@@ -358,7 +375,23 @@ impl<'a> Builder<'_, 'a> {
                         operands.push(self.expect(i, &T::number(D::Int))?)
                     }
 
-                    self.apply(suffix, B::Index, &operands)?
+                    if let T::Tuple(types) = self.ty(v) {
+                        let [_, i] = operands.as_slice() else {
+                            return Err(issue(suffix, E::InvalidCall));
+                        };
+
+                        let field = self
+                            .known
+                            .get(i)
+                            .and_then(|i| usize::try_from(*i).ok())
+                            .ok_or_else(|| issue(suffix, E::Domain))?;
+
+                        let t = types.get(field).ok_or_else(|| issue(suffix, E::Domain))?.clone();
+
+                        self.emit(suffix, t, Op::Field(v, field))
+                    } else {
+                        self.apply(suffix, B::Index, &operands)?
+                    }
                 }
                 K::Member => {
                     let ty = self.ty(v).clone();
@@ -615,6 +648,8 @@ impl<'a> Builder<'_, 'a> {
             "ln" => (B::Ln, "x", ""),
             "erfc" => (B::Erfc, "x", ""),
             "cos" => (B::Cos, "x", ""),
+            "sin" => (B::Sin, "x", ""),
+            "radix_two_fft" => (B::Fourier, "values", ""),
             "exp" => (B::Exp, "x", ""),
             "rows" => (B::Rows, "A", ""),
             "cols" => (B::Cols, "A", ""),
@@ -660,7 +695,7 @@ impl<'a> Builder<'_, 'a> {
 
                 Some(T::Number(domain, units.unwrap_or_default()))
             }
-            B::Sqrt | B::Exp | B::Ln | B::Cos | B::Erfc => Some(T::number(D::Real)),
+            B::Sqrt | B::Exp | B::Ln | B::Cos | B::Sin | B::Erfc => Some(T::number(D::Real)),
             B::Max | B::Min => ordered.iter().find_map(|(_, e)| self.static_type(*e)).or_else(|| want.cloned()),
             _ => None,
         };

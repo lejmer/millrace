@@ -1,5 +1,8 @@
 mod collections;
 mod information;
+pub mod inputs;
+pub mod interpretation;
+pub mod selections;
 
 pub use collections::collection_warnings;
 
@@ -118,7 +121,7 @@ fn block(
                     Operation::Present(i) => *t == Type::Bool && matches!(read(i)?, Type::Nullable(_)),
                     Operation::Payload(i) => matches!(read(i)?,Type::Nullable(inner) if **inner==*t),
                     Operation::Origin => matches!(t,Type::Point(p) if p.displacement.displacement()),
-                    Operation::Port(i) => f.parameters.is_empty() && p.ports.get(*i) == Some(t),
+                    Operation::Port(i) => p.ports.get(*i) == Some(t),
                     Operation::PerSecond(i) => t == &Type::rate() && read(i)? == &Type::number(Domain::Real),
                     Operation::Copy(i) => crate::assignable(t, read(i)?),
                     Operation::Constant(i) => p.entries.get(*i).is_some_and(|r| !r.callable && &r.result == t),
@@ -127,7 +130,7 @@ fn block(
                             return Err(error);
                         };
 
-                        let Type::Callable(ps, out) = t else {
+                        let (Type::Callable(ps, out) | Type::Model(ps, out)) = t else {
                             return Err(error);
                         };
 
@@ -145,8 +148,74 @@ fn block(
                         matches!(t, Type::Number(d, _) if *d == n.domain())
                     }
                     Operation::Literal(_) => false,
+                    Operation::Interpret { model, targets } => {
+                        let (Type::Model(inputs, source), Type::Model(outputs, result)) = (read(model)?, t) else {
+                            return Err(error);
+                        };
+
+                        if inputs.len() != outputs.len() || targets.windows(2).any(|p| p[0].0 >= p[1].0) {
+                            return Err(error);
+                        }
+
+                        for &(from, to) in targets.iter() {
+                            let a = p.entries.get(from).ok_or(error)?;
+                            let b = p.entries.get(to).ok_or(error)?;
+
+                            if !a.callable
+                                || !b.callable
+                                || a.result != **source
+                                || b.result != **result
+                                || a.parameters.len() != b.parameters.len()
+                            {
+                                return Err(error);
+                            }
+
+                            let mut free = 0;
+
+                            for (left, right) in a.parameters.iter().zip(b.parameters.iter()) {
+                                if inputs.get(free) == Some(left) && outputs.get(free) == Some(right) {
+                                    free += 1;
+                                } else if left != right {
+                                    return Err(error);
+                                }
+                            }
+
+                            if free != inputs.len() {
+                                return Err(error);
+                            }
+                        }
+
+                        true
+                    }
+                    Operation::Bind { model, values } => {
+                        let (Type::Model(params, result), Type::Model(rest, out)) = (read(model)?, t) else {
+                            return Err(error);
+                        };
+
+                        let mut supplied = BTreeSet::new();
+
+                        if values.windows(2).any(|pair| pair[0].0 >= pair[1].0) {
+                            return Err(error);
+                        }
+
+                        for (i, slot) in values {
+                            if !supplied.insert(*i) || !crate::assignable(&params.get(*i).ok_or(error)?.1, read(slot)?)
+                            {
+                                return Err(error);
+                            }
+                        }
+
+                        result == out
+                            && !values.is_empty()
+                            && params
+                                .iter()
+                                .enumerate()
+                                .filter(|(i, _)| !supplied.contains(i))
+                                .map(|(_, x)| x)
+                                .eq(rest.iter())
+                    }
                     Operation::Call { callee, arguments } => {
-                        let Type::Callable(params, result) = read(callee)? else {
+                        let (Type::Callable(params, result) | Type::Model(params, result)) = read(callee)? else {
                             return Err(error);
                         };
 
@@ -168,10 +237,16 @@ fn block(
 
                         *t == result && *d == t.storage_domain()
                     }
+                    Operation::Field(i, j) if matches!(read(i)?, Type::Tuple(_)) => {
+                        matches!(read(i)?,Type::Tuple(items) if items.get(*j)==Some(t))
+                    }
                     Operation::Field(i, _) => {
                         let receiver = read(i)?;
 
                         matches!(receiver, Type::Nominal(..)) && millrace_symbols::known::collection(receiver).is_none()
+                    }
+                    Operation::Record(items) if matches!(t, Type::Tuple(_)) => {
+                        matches!(t,Type::Tuple(types) if types.len()==items.len() && items.iter().zip(types.iter()).all(|(i,ty)|read(i)==Ok(ty)))
                     }
                     Operation::Record(items) => {
                         for i in items {

@@ -17,7 +17,7 @@ export func horizon(
 ) -> Horizon
     = Horizon { anchor = anchor, decision = decision, outcome = outcome };
 
-func ordered(pos horizons: [Horizon], pos cutoff: Instant) -> bool
+func ordered(pos horizons: [Horizon], cutoff: Instant) -> bool
 {
     if length(horizons) == 0
     {
@@ -40,7 +40,7 @@ func ordered(pos horizons: [Horizon], pos cutoff: Instant) -> bool
 }
 
 export type ForecastSchedule
-    requires(ordered(horizons, scored_at))
+    requires(ordered(horizons, cutoff = scored_at))
 {
     horizons: [Horizon];
     scored_at: Instant;

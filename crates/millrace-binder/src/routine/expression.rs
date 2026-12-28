@@ -216,6 +216,12 @@ impl<'a> Builder<'_, 'a> {
                 .map(|(_, ty)| ty.clone());
         }
 
+        self.head_type(n, head)
+    }
+
+    pub(super) fn head_type(&mut self, n: Node<'a>, head: Node<'a>) -> Option<T> {
+        let key = head.text();
+
         if let Some(local) = self.scope.get(key) {
             return Some(self.ty(local.slot).clone());
         }

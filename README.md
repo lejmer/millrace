@@ -20,6 +20,10 @@ whose state advances on a survey clock.
 [Run a ten-year economy or a trading day with 100,000 clients](examples/README.md#run-the-integrated-economies)
 and [compare the policy experiments](docs/benchmarks/sustained.md).
 
+[Select a model computation](examples/probability/README.md), bind open inputs
+and interpret the same graph as a derivative or a Gaussian law. The examples
+compare shared and independent draws and include an exact finite reference.
+
 ## Learn the CLI
 
 After [building the CLI](#try-the-text-compiler), run these from the repository root.

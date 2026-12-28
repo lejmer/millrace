@@ -29,18 +29,18 @@ func read_map<S, T, U>(pos state: ProjectionCursor<S, T, U>) -> Step<ProjectionC
 
 export func map<S, T, U>(
     pos source: Iterator<S, T>,
-    pos apply: func(pos item: T) -> U,
+    apply: func(pos item: T) -> U,
 ) -> Iterator<ProjectionCursor<S, T, U>, U>
     = unfold<ProjectionCursor<S, T, U>, U>(
-        ProjectionCursor<S, T, U> { source = source, apply = apply },
-        read_map<S, T, U>,
+        initial = ProjectionCursor<S, T, U> { source = source, apply = apply },
+        next = read_map<S, T, U>,
     );
 
 export type FilterCursor<S, T, C>
 {
     source: Iterator<S, T>;
     context: C;
-    keep: func(pos context: C, pos item: T) -> bool;
+    keep: func(context: C, item: T) -> bool;
 }
 
 func read_filter<S, T, C>(pos state: FilterCursor<S, T, C>) -> Step<FilterCursor<S, T, C>, T>?
@@ -49,7 +49,7 @@ func read_filter<S, T, C>(pos state: FilterCursor<S, T, C>) -> Step<FilterCursor
 
     for pair in inputs
     {
-        if state.keep(state.context, pair.item)
+        if state.keep(context = state.context, item = pair.item)
         {
             return Step
             {
@@ -73,25 +73,25 @@ func read_filter<S, T, C>(pos state: FilterCursor<S, T, C>) -> Step<FilterCursor
 
 export func filter_with<S, T, C>(
     pos source: Iterator<S, T>,
-    pos context: C,
-    pos keep: func(pos context: C, pos item: T) -> bool,
+    context: C,
+    keep: func(context: C, item: T) -> bool,
 ) -> Iterator<FilterCursor<S, T, C>, T>
     = unfold<FilterCursor<S, T, C>, T>(
-        FilterCursor<S, T, C> { source = source, context = context, keep = keep },
-        read_filter<S, T, C>,
+        initial = FilterCursor<S, T, C> { source = source, context = context, keep = keep },
+        next = read_filter<S, T, C>,
     );
 
 export func fold<S, T, A>(
     pos source: Iterator<S, T>,
-    pos initial: A,
-    pos update: func(pos previous: A, pos item: T) -> A,
+    initial: A,
+    update: func(previous: A, item: T) -> A,
 ) -> A
 {
     let mut total = initial;
 
     for item in source
     {
-        total = update(total, item);
+        total = update(previous = total, item = item);
     }
 
     return total;
@@ -128,17 +128,17 @@ export func last<S, T>(pos source: Iterator<S, T>) -> T?
     return final_item;
 }
 
-func apply_test<T>(pos context: func(pos item: T) -> bool, pos item: T) -> bool
+func apply_test<T>(context: func(pos item: T) -> bool, item: T) -> bool
     = context(item);
 
 export func filter<S, T>(
     pos source: Iterator<S, T>,
-    pos keep: func(pos item: T) -> bool,
+    keep: func(pos item: T) -> bool,
 ) -> Iterator<FilterCursor<S, T, func(pos item: T) -> bool>, T>
     = filter_with<S, T, func(pos item: T) -> bool>(
         source,
-        keep,
-        apply_test<T>,
+        context = keep,
+        keep = apply_test<T>,
     );
 
 export func sum<S, T: qty>(pos source: Iterator<S, T>) -> T

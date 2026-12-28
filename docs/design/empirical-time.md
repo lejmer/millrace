@@ -159,8 +159,8 @@ const stockholm = timezone("Europe/Stockholm");
 
 const local_opening = DateTime
 {
-    date = date(2026, 1, 5),
-    time = time(9, 0, 0),
+    date = date(year = 2026, month = 1, day = 5),
+    time = time(hour = 9, minute = 0, second = 0),
 };
 
 const opening = resolve(

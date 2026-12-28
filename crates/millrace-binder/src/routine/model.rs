@@ -34,12 +34,39 @@ fn references(n: Node<'_>) -> impl Iterator<Item = &str> {
         .map(|x| x.text())
 }
 
+// A projection's first argument list uses the child's published names.
+// Later suffixes such as .bind(x = local) use the parent scope again.
+// Descendants are in source order. Skip the child range only once.
+fn scoped_references<'a, 'b>(n: Node<'a>, children: &'b BTreeSet<&'a str>) -> impl Iterator<Item = &'a str> + 'b
+where
+    'a: 'b,
+{
+    let mut resume = 0;
+
+    std::iter::once(n).chain(n.descendants()).filter_map(move |p| {
+        if p.kind() != K::Postfix || p.span().range().start < resume {
+            return None;
+        }
+
+        let mut parts = p.parts();
+        let head = parts.next()?.text();
+
+        if children.contains(head)
+            && let Some(args) = parts.next().filter(|a| a.kind() == K::Arguments)
+        {
+            resume = args.span().range().end;
+        }
+
+        Some(head)
+    })
+}
+
 /// Keep the exact, analysable arithmetic graph when it can represent every operation.
 pub(crate) fn requires_routines(index: &Index, id: &Symbol, n: Node<'_>) -> bool {
     let mut types = crate::types::Types::new(index);
 
     n.descendants().any(|e| match e.kind() {
-        K::DurationLiteral | K::Sequence | K::Power | K::Specialise => true,
+        K::Sample | K::Interpret | K::DurationLiteral | K::Sequence | K::Power | K::Specialise => true,
         K::Postfix if e.parts().next().is_some_and(|p| p.token_kind() == Some(super::Token::Origin)) => true,
         // Per-demand checks must execute inside the selected branch.
         K::Definition => e.parts().any(|c| matches!(c.kind(), K::Contract | K::Guard)),
@@ -137,6 +164,11 @@ fn ordered<'a>(n: Node<'a>, dynamic: bool) -> Checked<Vec<(&'a str, Definition<'
     let mut users = Map::<_, Vec<_>>::new();
     let mut ready = BTreeSet::new();
 
+    let children = defs
+        .iter()
+        .filter_map(|(&k, d)| (d.decl.kind() == K::Instance).then_some(k))
+        .collect();
+
     for (&key, d) in &defs {
         let mut count = 0usize;
 
@@ -146,7 +178,7 @@ fn ordered<'a>(n: Node<'a>, dynamic: bool) -> Checked<Vec<(&'a str, Definition<'
             continue;
         }
 
-        for dependency in references(d.value).chain(
+        for dependency in scoped_references(d.value, &children).chain(
             (d.value.span() != d.decl.span())
                 .then_some(d.decl)
                 .into_iter()
@@ -316,7 +348,9 @@ fn bind_inner<'a>(index: &'a Index, id: Symbol, n: Node<'a>, mut target: Target<
     let guards: Vec<_> = n.parts().filter(|x| x.kind() == K::Guard).collect();
     let scope = scope(n, id);
 
-    let composed = order.iter().any(|(_, d)| d.decl.kind() == K::Instance)
+    let composed = n.descendants().any(|d| {
+        d.kind() == K::Sample || d.kind() == K::Postfix && d.parts().next().is_some_and(|p| p.text() == "self")
+    }) || order.iter().any(|(_, d)| d.decl.kind() == K::Instance)
         || dynamic.is_some() && n.descendants().any(|d| d.kind() == K::Instance);
 
     let defaults = order
@@ -378,6 +412,8 @@ fn bind_inner<'a>(index: &'a Index, id: Symbol, n: Node<'a>, mut target: Target<
             )
         {
             binding.port(&mut b, decl, ty, &mut ir)?;
+        } else if decl.kind() == K::Sample && n.kind() == K::Model {
+            b.model_sample(decl, ty.ok_or_else(|| issue(decl, E::Missing))?, &mut ir, key)?;
         } else if matches!(decl.kind(), K::Input | K::Observation | K::ParameterPort | K::Sample) {
             if decl.kind() != K::Sample && decl.child(K::Path).is_some() {
                 return Err(issue(decl, E::Inaccessible));
@@ -446,6 +482,7 @@ fn bind_inner<'a>(index: &'a Index, id: Symbol, n: Node<'a>, mut target: Target<
 
         let routine = b.f;
 
+        world.projections.remember(entry, &routine);
         members.insert(key.to_owned(), (entry, routine.result.clone()));
         ir.entries.push(routine);
     }
@@ -513,10 +550,13 @@ fn bind_inner<'a>(index: &'a Index, id: Symbol, n: Node<'a>, mut target: Target<
     }
 
     if composed {
+        world.projections.install(&mut ir);
         composition::link(&mut world, &mut ir);
     }
 
     data.instances = std::mem::take(&mut world.composition.instances);
+    data.samples = std::mem::take(&mut world.projections.samples);
+
     data.routines = finish_world(world, ir)?;
 
     if let Target::Dynamic(binding) = target {

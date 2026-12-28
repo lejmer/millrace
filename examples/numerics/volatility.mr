@@ -6,7 +6,7 @@ using std.numerics;
 // The planted price is 100 * (2 * Phi(0.1) - 1).
 const quote: real = 7.965567455405804;
 
-func plain(pos trial: real, pos u: real, pos z: real) -> real
+func plain(trial: real, u: real, z: real) -> real
 {
     let stock = exp(trial * z - trial ^ 2 * 0.5) * 100.0;
 
@@ -14,7 +14,7 @@ func plain(pos trial: real, pos u: real, pos z: real) -> real
 }
 
 // Both subtracted terms have expectation zero for every trial.
-func controlled(pos trial: real, pos u: real, pos z: real) -> real
+func controlled(trial: real, u: real, z: real) -> real
 {
     let positive = max(z, 0.0);
     let above: real = if z > 0.0 then 1.0 else 0.0;
@@ -22,11 +22,11 @@ func controlled(pos trial: real, pos u: real, pos z: real) -> real
     let first = trial * (positive - 0.3989422804014327);
     let second = trial ^ 2 * 0.5 * (positive ^ 2 - above);
 
-    return plain(trial, u, z) - (first + second) * 100.0;
+    return plain(trial = trial, u = u, z = z) - (first + second) * 100.0;
 }
 
 func comparison(
-    pos residual: func(pos trial: real, pos u: real, pos z: real) -> real,
+    pos residual: func(trial: real, u: real, z: real) -> real,
 ) -> NoisyFit
 {
     return NoisyFit

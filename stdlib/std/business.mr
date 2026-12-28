@@ -45,8 +45,8 @@ export type Exception
 
 func ordered(
     pos exceptions: [Exception],
-    pos first: Date,
-    pos last: Date,
+    first: Date,
+    last: Date,
 ) -> bool
 {
     let mut previous = ordinal(first) - 1;
@@ -69,7 +69,7 @@ func ordered(
 
 export type BusinessCalendar
     requires(ordinal(first) <= ordinal(last))
-    requires(ordered(exceptions, first, last))
+    requires(ordered(exceptions, first = first, last = last))
     requires(valid_sessions(normal))
 {
     first: Date;
@@ -97,7 +97,7 @@ export func business_calendar(
     };
 }
 
-func regular(pos d: Date, pos calendar: BusinessCalendar) -> [Session]
+func regular(pos d: Date, calendar: BusinessCalendar) -> [Session]
 {
     let day = weekday(d);
 
@@ -126,7 +126,7 @@ export func sessions(pos d: Date, calendar: BusinessCalendar) -> [Session]
     {
         if lo >= hi
         {
-            return regular(d, calendar);
+            return regular(d, calendar = calendar);
         }
 
         let mid = floor((lo + hi) / 2);
@@ -148,7 +148,7 @@ export func sessions(pos d: Date, calendar: BusinessCalendar) -> [Session]
         }
     }
 
-    return regular(d, calendar);
+    return regular(d, calendar = calendar);
 }
 
 export type CalendarGroup
@@ -181,7 +181,7 @@ export func is_open(pos d: Date, calendar: CalendarGroup) -> bool
     return accepted;
 }
 
-func covered(pos d: Date, pos calendar: CalendarGroup) -> bool
+func covered(pos d: Date, calendar: CalendarGroup) -> bool
 {
     let n = ordinal(d);
 
@@ -196,7 +196,7 @@ func covered(pos d: Date, pos calendar: CalendarGroup) -> bool
     return true;
 }
 
-func reached(pos d: Date, pos remaining: int) -> Date
+func reached(pos d: Date, remaining: int) -> Date
     requires(remaining == 0)
     = d;
 
@@ -205,7 +205,7 @@ export func add_business_days(
     pos period: BusinessDays,
     calendar: CalendarGroup,
 ) -> Date
-    requires(covered(d, calendar))
+    requires(covered(d, calendar = calendar))
 {
     let mut remaining = period.count;
     let direction = if remaining < 0 then -1 else 1;
@@ -234,7 +234,7 @@ export func add_business_days(
         }
     }
 
-    return reached(cursor, remaining);
+    return reached(cursor, remaining = remaining);
 }
 
 export func next_open(pos d: Date, calendar: CalendarGroup) -> Date

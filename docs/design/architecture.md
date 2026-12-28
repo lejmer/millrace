@@ -1042,6 +1042,19 @@ The `ModelProgram` facade exposes both plan types. Only a scalar plan may
 be submitted to the affine analyser. The first general computation backend
 is the procedure VM. It runs one activation at a time.
 
+### Model selections and interpretations
+
+[Model handles](interpretations.md) are indices into immutable routines plus
+any supplied arguments. Symbols own the structural signatures. The binder
+resolves the instance scope and ordinary handler identities. The type
+checker propagates open ports and possible targets, specializes the
+reachable semantic routines and checks the resulting program. Lowering
+assigns addressed draw ports. The runtime owns replay and the scheduler.
+The VM can request a primitive by port. It cannot choose a stream.
+Studies own bounded finite enumeration and streaming sample folds.
+Domain handlers remain Millrace library functions. The optimizer handles
+records, known calls and short circuits before repeated numerical execution.
+
 ## AR08. Rust workspace boundaries
 
 Each component below owns its implementation from the first milestone

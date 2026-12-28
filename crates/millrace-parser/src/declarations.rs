@@ -131,7 +131,13 @@ impl Parser<'_> {
                 self.expect(TokenKind::Colon);
                 self.ty();
 
-                self.data_fields(kind == K::Dataset)
+                if kind == K::Mapping && self.eat(TokenKind::Arrow) {
+                    self.ty();
+
+                    self.operation_mapping()
+                } else {
+                    self.data_fields(kind == K::Dataset)
+                }
             }
             K::Event => self.fields(false),
             K::TextConstant => {
@@ -222,7 +228,7 @@ impl Parser<'_> {
             TokenKind::Actor if parent == K::Scenario => K::Owner,
             TokenKind::Pop if parent == K::Scenario => K::Population,
             TokenKind::Process if parent == K::Mechanism => K::Process,
-            TokenKind::Sample if actor || parent == K::Effects => K::Sample,
+            TokenKind::Sample if actor || matches!(parent, K::Effects | K::Model) => K::Sample,
             TokenKind::Role if actor => K::Role,
             TokenKind::Res if actor => K::Resource,
             TokenKind::Out
@@ -370,7 +376,7 @@ impl Parser<'_> {
                 if kind == K::Driver
                     || kind == K::Instance && (model || parent == K::Effects) && self.at(TokenKind::LeftParen)
                 {
-                    self.arguments()
+                    self.argument_list(kind == K::Instance)
                 }
             }
             K::Input | K::ParameterPort | K::Observation | K::Output => {

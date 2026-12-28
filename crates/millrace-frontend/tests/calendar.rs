@@ -8,7 +8,19 @@ use millrace_vm::procedure::{Limits, Machine};
 
 fn evaluate(expression: &str, ty: &str) -> Result<String, IssueKind> {
     let program = format!(
-        "module m; using std.calendar; using std.time; using std.civil; using std.zones; using std.accrual; using std.business; using std.coupons; const answer:{ty} = {expression};"
+        r#"
+        module m;
+
+        using std.calendar;
+        using std.time;
+        using std.civil;
+        using std.zones;
+        using std.accrual;
+        using std.business;
+        using std.coupons;
+
+        const answer: {ty} = {expression};
+        "#
     );
 
     let source = SourceSnapshot::new(SourceRevision { file: 1, revision: 0 }, "m.mr", program).unwrap();
@@ -22,8 +34,13 @@ fn gregorian_conversion_matches_independent_dates() {
     let source = SourceSnapshot::new(
         SourceRevision { file: 1, revision: 0 },
         "check.mr",
-        "module m; using std.calendar;
-        func roundtrip(pos n:int)->int = ordinal(from_ordinal(n));",
+        r#"
+        module m;
+
+        using std.calendar;
+
+        func roundtrip(pos n: int) -> int = ordinal(from_ordinal(n));
+        "#,
     )
     .unwrap();
 
@@ -58,21 +75,64 @@ fn gregorian_conversion_matches_independent_dates() {
 }
 
 #[test]
+fn calendar_components_and_accrual_endpoints_require_labels() {
+    assert_eq!(
+        evaluate("date(day = 5, year = 2026, month = 3)", "Date").unwrap(),
+        "(2026, 3, 5)"
+    );
+
+    assert!(evaluate("date(2026, 3, 5)", "Date").is_err());
+
+    let period = r#"{
+        let first = date(year = 2024, month = 1, day = 1);
+        let last = add_days(first, calendar_days(180));
+        yield act_360(end = last, start = first);
+    }"#;
+
+    assert_eq!(evaluate(period, "YearFraction<Act360>").unwrap(), "1/2");
+
+    assert!(
+        evaluate(
+            &period.replace("end = last, start = first", "last, first"),
+            "YearFraction<Act360>"
+        )
+        .is_err()
+    );
+}
+
+#[test]
 fn civil_periods_cannot_silently_affect_elapsed_time() {
-    let shift = "add_months(date(2025,1,31),months(1)";
+    let shift = "add_months(date(year = 2025, month = 1, day = 31), months(1)";
     let date = |s: &str| evaluate(s, "Date");
 
     assert_eq!(date(&format!("{shift})")), Err(IssueKind::Contract));
 
     for (policy, expected) in [("Clamp", "(2025, 2, 28)"), ("Carry", "(2025, 3, 3)")] {
-        assert_eq!(date(&format!("{shift},overflow=MonthOverflow.{policy})")).unwrap(), expected);
+        assert_eq!(date(&format!("{shift}, overflow = MonthOverflow.{policy})")).unwrap(), expected);
     }
 
-    assert_eq!(date("add_days(date(2000,3,1),calendar_days(-1))").unwrap(), "(2000, 2, 29)");
-    assert_eq!(date("add_months(date(2026,1,1),months(-1))").unwrap(), "(2025, 12, 1)");
-    assert_eq!(date("date(1900,2,29)"), Err(IssueKind::Contract));
-    assert_eq!(evaluate("time(24,0,0)", "TimeOfDay"), Err(IssueKind::Contract));
-    assert_eq!(evaluate("weekday(date(1970,1,1))==Weekday.Thursday", "bool").unwrap(), "true");
+    assert_eq!(
+        date("add_days(date(year = 2000, month = 3, day = 1), calendar_days(-1))").unwrap(),
+        "(2000, 2, 29)"
+    );
+
+    assert_eq!(
+        date("add_months(date(year = 2026, month = 1, day = 1), months(-1))").unwrap(),
+        "(2025, 12, 1)"
+    );
+
+    assert_eq!(date("date(year = 1900, month = 2, day = 29)"), Err(IssueKind::Contract));
+
+    assert_eq!(
+        evaluate("time(hour = 24, minute = 0, second = 0)", "TimeOfDay"),
+        Err(IssueKind::Contract)
+    );
+
+    assert_eq!(
+        evaluate("weekday(date(year = 1970, month = 1, day = 1)) == Weekday.Thursday", "bool").unwrap(),
+        "true"
+    );
+
     assert_eq!(evaluate("1 day + 2 days == 72 hours", "bool").unwrap(), "true");
     assert!(evaluate("origin<Instant> + months(1)", "Instant").is_err());
 }
@@ -80,16 +140,17 @@ fn civil_periods_cannot_silently_affect_elapsed_time() {
 #[test]
 fn accrual_uses_the_declared_basis_and_handles_year_and_month_boundaries() {
     for (function, basis, start, end, expected) in [
-        ("act_360", "Act360", "2024,2,28", "2024,3,1", "1/180"),
-        ("act_365_fixed", "Act365Fixed", "2024,2,28", "2024,3,1", "2/365"),
-        ("act_act_isda", "ActActISDA", "2023,12,31", "2024,1,2", "731/133590"),
-        ("act_act_isda", "ActActISDA", "2019,1,1", "2021,1,1", "2"),
-        ("thirty_360_us", "Thirty360US", "2024,2,29", "2024,3,31", "1/12"),
-        ("thirty_e_360", "ThirtyE360", "2024,2,29", "2024,3,31", "31/360"),
-        ("thirty_360_us", "Thirty360US", "2024,2,29", "2025,2,28", "1"),
+        ("act_360", "Act360", (2024, 2, 28), (2024, 3, 1), "1/180"),
+        ("act_365_fixed", "Act365Fixed", (2024, 2, 28), (2024, 3, 1), "2/365"),
+        ("act_act_isda", "ActActISDA", (2023, 12, 31), (2024, 1, 2), "731/133590"),
+        ("act_act_isda", "ActActISDA", (2019, 1, 1), (2021, 1, 1), "2"),
+        ("thirty_360_us", "Thirty360US", (2024, 2, 29), (2024, 3, 31), "1/12"),
+        ("thirty_e_360", "ThirtyE360", (2024, 2, 29), (2024, 3, 31), "31/360"),
+        ("thirty_360_us", "Thirty360US", (2024, 2, 29), (2025, 2, 28), "1"),
     ] {
         let ty = format!("YearFraction<{basis}>");
-        let call = |a, b| evaluate(&format!("{function}(date({a}),date({b}))"), &ty);
+        let civil = |(year, month, day)| format!("date(year = {year}, month = {month}, day = {day})");
+        let call = |a, b| evaluate(&format!("{function}(start = {}, end = {})", civil(a), civil(b)), &ty);
 
         assert_eq!(call(start, end).unwrap(), expected);
         assert_eq!(call(end, start).unwrap(), format!("-{expected}"));
@@ -101,9 +162,13 @@ fn accrual_uses_the_declared_basis_and_handles_year_and_month_boundaries() {
 fn rates_cancel_only_their_own_accrual_basis() {
     let valid = r#"
     {
-        let rate:AnnualRate<Act360> = 0.05;
-        let accrual=act_360(date(2024,1,1),date(2024,12,26));
-        yield rate*to_real(accrual);
+        let rate: AnnualRate<Act360> = 0.05;
+        let accrual = act_360(
+            start = date(year = 2024, month = 1, day = 1),
+            end = date(year = 2024, month = 12, day = 26),
+        );
+
+        yield rate * to_real(accrual);
     }"#;
 
     assert_eq!(evaluate(valid, "real").unwrap(), "0.05");
@@ -115,44 +180,97 @@ fn rates_cancel_only_their_own_accrual_basis() {
 fn settlement_calendars_compose_exceptions_and_never_search_beyond_coverage() {
     let source = r#"
     {
-        let session=Session {start=time(9,0,0),end=time(17,0,0),overnight=false};
-        let short=Session {start=time(9,0,0),end=time(13,0,0),overnight=false};
-        let weekends=[Weekday.Saturday,Weekday.Sunday];
-        let closed=Exception {date=date(2025,9,1),sessions=[]};
-        let saturday=Exception {date=date(2025,9,6),sessions=[short]};
-        let first=date(2025,8,1);
-        let last=date(2025,9,30);
-        let a=business_calendar(first=first,last=last,weekends=weekends,normal=[session],exceptions=[closed,saturday]);
-        let b=business_calendar(first=first,last=last,weekends=weekends,normal=[session]);
-        let both=all_open([a,b]);
-        let either=any_open([a,b]);
-        let friday=date(2025,8,29);
+        let session = Session
+        {
+            start = time(hour = 9, minute = 0, second = 0),
+            end = time(hour = 17, minute = 0, second = 0),
+            overnight = false,
+        };
+
+        let short = Session
+        {
+            start = time(hour = 9, minute = 0, second = 0),
+            end = time(hour = 13, minute = 0, second = 0),
+            overnight = false,
+        };
+
+        let weekends = [Weekday.Saturday, Weekday.Sunday];
+
+        let closed = Exception
+        {
+            date = date(year = 2025, month = 9, day = 1),
+            sessions = [],
+        };
+
+        let saturday = Exception
+        {
+            date = date(year = 2025, month = 9, day = 6),
+            sessions = [short],
+        };
+
+        let first = date(year = 2025, month = 8, day = 1);
+        let last = date(year = 2025, month = 9, day = 30);
+
+        let a = business_calendar(
+            first = first,
+            last = last,
+            weekends = weekends,
+            normal = [session],
+            exceptions = [closed, saturday],
+        );
+
+        let b = business_calendar(
+            first = first,
+            last = last,
+            weekends = weekends,
+            normal = [session],
+        );
+
+        let both = all_open([a, b]);
+        let either = any_open([a, b]);
+        let friday = date(year = 2025, month = 8, day = 29);
+
         yield QUERY;
     }"#;
 
     for (query, expected) in [
-        ("next_open(friday,calendar=both)", "(2025, 9, 2)"),
-        ("next_open(friday,calendar=either)", "(2025, 9, 1)"),
-        ("add_business_days(friday,business_days(2),calendar=both)", "(2025, 9, 3)"),
-        ("previous_open(date(2025,9,2),calendar=both)", "(2025, 8, 29)"),
-        ("modified_following(date(2025,8,31),calendar=both)", "(2025, 8, 29)"),
-        ("modified_preceding(date(2025,9,1),calendar=both)", "(2025, 9, 2)"),
-        ("following(date(2025,9,6),calendar=either)", "(2025, 9, 6)"),
+        ("next_open(friday, calendar = both)", "(2025, 9, 2)"),
+        ("next_open(friday, calendar = either)", "(2025, 9, 1)"),
+        ("add_business_days(friday, business_days(2), calendar = both)", "(2025, 9, 3)"),
+        (
+            "previous_open(date(year = 2025, month = 9, day = 2), calendar = both)",
+            "(2025, 8, 29)",
+        ),
+        (
+            "modified_following(date(year = 2025, month = 8, day = 31), calendar = both)",
+            "(2025, 8, 29)",
+        ),
+        (
+            "modified_preceding(date(year = 2025, month = 9, day = 1), calendar = both)",
+            "(2025, 9, 2)",
+        ),
+        (
+            "following(date(year = 2025, month = 9, day = 6), calendar = either)",
+            "(2025, 9, 6)",
+        ),
     ] {
         assert_eq!(evaluate(&source.replace("QUERY", query), "Date").unwrap(), expected);
     }
 
-    let short = source.replace("QUERY", "sessions(date(2025,9,6),calendar=a)[0].end.hour");
+    let short = source.replace(
+        "QUERY",
+        "sessions(date(year = 2025, month = 9, day = 6), calendar = a)[0].end.hour",
+    );
 
     assert_eq!(evaluate(&short, "int").unwrap(), "13");
 
     assert_eq!(
-        evaluate(&source.replace("QUERY", "next_open(last,calendar=both)"), "Date"),
+        evaluate(&source.replace("QUERY", "next_open(last, calendar = both)"), "Date"),
         Err(IssueKind::Contract)
     );
 
     assert_eq!(
-        evaluate(&short.replace("[closed,saturday]", "[closed,closed]"), "int"),
+        evaluate(&short.replace("[closed, saturday]", "[closed, closed]"), "int"),
         Err(IssueKind::Contract)
     );
 }
@@ -161,26 +279,37 @@ fn settlement_calendars_compose_exceptions_and_never_search_beyond_coverage() {
 fn coupon_dates_keep_their_anchor_and_separate_payment_and_stub_rules() {
     let source = r#"
     {
-        let session=Session {start=time(9,0,0),end=time(17,0,0),overnight=false};
-        let venue=business_calendar(
-            first=date(2025,1,1),
-            last=date(2025,12,31),
-            weekends=[Weekday.Saturday,Weekday.Sunday],
-            normal=[session],
+        let session = Session
+        {
+            start = time(hour = 9, minute = 0, second = 0),
+            end = time(hour = 17, minute = 0, second = 0),
+            overnight = false,
+        };
+
+        let venue = business_calendar(
+            first = date(year = 2025, month = 1, day = 1),
+            last = date(year = 2025, month = 12, day = 31),
+            weekends = [Weekday.Saturday, Weekday.Sunday],
+            normal = [session],
         );
-        let coupons=schedule(
-            start=date(2025,1,31),
-            end=date(2025,5,15),
-            period=months(1),
-            calendar=all_open([venue]),
-            payment_adjustment=following,
-            end_of_month=true,
-            stub=Stub.ShortLast,
+
+        let coupons = schedule(
+            start = date(year = 2025, month = 1, day = 31),
+            end = date(year = 2025, month = 5, day = 15),
+            period = months(1),
+            calendar = all_open([venue]),
+            payment_adjustment = following,
+            end_of_month = true,
+            stub = Stub.ShortLast,
         );
-        let mut total=0;
-        for c in coupons {
-            total=total*100+c.end.day;
+
+        let mut total = 0;
+
+        for c in coupons
+        {
+            total = total * 100 + c.end.day;
         }
+
         yield total;
     }"#;
 
@@ -197,8 +326,15 @@ fn coupon_dates_keep_their_anchor_and_separate_payment_and_stub_rules() {
 
     let inspect = |stub: &str, field: &str| {
         let expression = source.replace("ShortLast", stub).replace(
-            "total=total*100+c.end.day;",
-            &format!("if c.stub.is_present() {{total=c.{field}.day;}}"),
+            "total = total * 100 + c.end.day;",
+            &format!(
+                r#"
+                if c.stub.is_present()
+                {{
+                    total = c.{field}.day;
+                }}
+                "#
+            ),
         );
 
         evaluate(&expression, "int").unwrap()
@@ -246,8 +382,15 @@ fn utc_leap_labels_are_distinct_exact_instants() {
 
 #[test]
 fn zones_resolve_discontinuities_and_preserve_wall_time() {
-    let local =
-        |month, day, hour| format!("DateTime {{ date = date(2026, {month}, {day}), time = time({hour}, 30, 1 / 2) }}");
+    let local = |month, day, hour| {
+        format!(
+            "DateTime
+            {{
+                date = date(year = 2026, month = {month}, day = {day}),
+                time = time(hour = {hour}, minute = 30, second = 1 / 2),
+            }}"
+        )
+    };
 
     let zone = r#"timezone("Europe/Stockholm")"#;
     let spring = format!("resolve({}, zone = {zone}", local(3, 29, 2));
@@ -281,7 +424,14 @@ fn zones_resolve_discontinuities_and_preserve_wall_time() {
 
     assert!(
         evaluate(
-            r#"resolve(DateTime { date = date(1994, 1, 1), time = time(12, 0, 0) }, zone = timezone("Europe/Berlin"))"#,
+            r#"resolve(
+                DateTime
+                {
+                    date = date(year = 1994, month = 1, day = 1),
+                    time = time(hour = 12, minute = 0, second = 0),
+                },
+                zone = timezone("Europe/Berlin"),
+            )"#,
             "ZonedDateTime"
         )
         .is_err()
@@ -294,10 +444,21 @@ fn zones_accept_custom_offsets_and_reject_overlapping_changes() {
     let transition = entry(1704067200, 1800);
 
     let zone = format!(
-        "TimeZone {{ first = 1704000000, end = 1704200000, initial = utc_offset(0), entries = [{transition}] }}"
+        "TimeZone
+        {{
+            first = 1704000000,
+            end = 1704200000,
+            initial = utc_offset(0),
+            entries = [{transition}],
+        }}"
     );
 
-    let local = "DateTime { date = date(2024, 1, 1), time = time(0, 10, 0) }";
+    let local = "DateTime
+    {
+        date = date(year = 2024, month = 1, day = 1),
+        time = time(hour = 0, minute = 10, second = 0),
+    }";
+
     let resolved = format!("resolve({local}, zone = {zone}, missing = MissingTime.ShiftForward)");
 
     assert_eq!(evaluate(&format!("local_time({resolved}).time.minute"), "int"), Ok("40".into()));

@@ -158,11 +158,22 @@ impl Parser<'_> {
 
         loop {
             match self.token() {
+                TokenKind::Via => {
+                    self.start(K::Interpret);
+                    self.bump();
+                    self.path();
+                    self.end();
+                    path = false;
+                    named = false;
+                }
                 TokenKind::Dot => {
                     named = true;
                     self.start(K::Member);
                     self.bump();
-                    self.id();
+
+                    if !self.eat(TokenKind::Bind) && !self.eat(TokenKind::Result) {
+                        self.id();
+                    }
 
                     self.end()
                 }
@@ -270,6 +281,10 @@ impl Parser<'_> {
     }
 
     pub fn arguments(&mut self) {
+        self.argument_list(false)
+    }
+
+    pub fn argument_list(&mut self, holes: bool) {
         self.start(K::Arguments);
         self.expect(TokenKind::LeftParen);
 
@@ -279,7 +294,12 @@ impl Parser<'_> {
             if p.token().is_identifier() && p.next_is(TokenKind::Assign) {
                 p.bump();
 
-                p.bump()
+                p.bump();
+
+                if holes && p.eat(TokenKind::Wildcard) {
+                    p.end();
+                    return;
+                }
             }
 
             p.expr();

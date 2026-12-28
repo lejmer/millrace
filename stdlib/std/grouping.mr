@@ -6,9 +6,9 @@ using std.iteration;
 // Retain one running accumulator per key in first-occurrence order.
 export func group_by<S, T, K, A>(
     pos source: Iterator<S, T>,
-    pos key_of: func(pos item: T) -> K,
-    pos initial: A,
-    pos update: func(pos previous: A, pos item: T) -> A,
+    key_of: func(pos item: T) -> K,
+    initial: A,
+    update: func(previous: A, item: T) -> A,
 ) -> Map<K, Indexed<A>>
 {
     let mut groups = Map<K, Indexed<A>>.empty();
@@ -22,7 +22,7 @@ export func group_by<S, T, K, A>(
             case none { yield initial; }
         };
 
-        groups = groups.insert(key, Indexed<A> { value = update(previous, item) });
+        groups = groups.insert(key, Indexed<A> { value = update(previous = previous, item = item) });
     }
 
     return groups;
@@ -35,22 +35,22 @@ export type Indexed<T>
 
 func unique<K, T>(
     pos entries: Map<K, Indexed<T>>,
-    pos key: K,
-    pos item: T,
+    key: K,
+    item: T,
 ) -> Map<K, Indexed<T>>
     requires(!entries.contains(key))
     = entries.insert(key, Indexed<T> { value = item });
 
 export func index_by<S, T, K>(
     pos source: Iterator<S, T>,
-    pos key_of: func(pos item: T) -> K,
+    key_of: func(pos item: T) -> K,
 ) -> Map<K, Indexed<T>>
 {
     let mut index = Map<K, Indexed<T>>.empty();
 
     for item in source
     {
-        index = unique<K, T>(index, key_of(item), item);
+        index = unique<K, T>(index, key = key_of(item), item = item);
     }
 
     return index;
@@ -107,20 +107,20 @@ func read_join<S, L, K, R>(
 
 export func join<S, L, K, R>(
     pos source: Iterator<S, L>,
-    pos index: Map<K, Indexed<R>>,
-    pos key_of: func(pos item: L) -> K,
+    index: Map<K, Indexed<R>>,
+    key_of: func(pos item: L) -> K,
 ) -> Iterator<JoinCursor<S, L, K, R>, Joined<L, R>>
     = unfold<JoinCursor<S, L, K, R>, Joined<L, R>>(
-        JoinCursor<S, L, K, R>
+        initial = JoinCursor<S, L, K, R>
         {
             source = source,
             index = index,
             key_of = key_of,
         },
-        read_join<S, L, K, R>,
+        next = read_join<S, L, K, R>,
     );
 
-export func lag<S, T>(pos source: Iterator<S, T>, pos offset: int) -> T?
+export func lag<S, T>(pos source: Iterator<S, T>, offset: int) -> T?
     requires(offset >= 0)
 {
     let mut recent = Map<int, T>.empty();

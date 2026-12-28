@@ -90,6 +90,7 @@ impl Serialize for ValueRef<'_> {
             Data::Bool(v) => map.serialize_entry("bool", v)?,
             Data::List(items) => map.serialize_entry("list", &Fields(items))?,
             Data::Record(items) => map.serialize_entry("record", &Fields(items))?,
+            Data::Bound(_) => map.serialize_entry("model", &true)?,
             Data::Callable(_) => map.serialize_entry("callable", &true)?,
             Data::Array(a) => {
                 #[derive(Serialize)]

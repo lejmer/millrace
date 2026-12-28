@@ -87,6 +87,73 @@ impl PreparedActivation<'_> {
 }
 
 impl ActivationWorker<'_> {
+    /// A replay point stays fixed across demands until the caller changes it.
+    pub fn set_realisation(&mut self, root: millrace_symbols::dynamics::Realisation, occurrence: u64) {
+        if let Kernel::Computed(worker) = &mut self.0 {
+            worker.realization = root;
+            worker.occurrence = occurrence;
+        }
+    }
+
+    /// Replay a bounded range of occurrences of the configured realization.
+    /// The callback sees all selected roots together. Its borrowed row is
+    /// valid for this call only. The worker's current occurrence is unchanged.
+    pub fn fold_samples<A>(
+        &mut self,
+        inputs: &BTreeMap<InputId, Data>,
+        occurrences: std::ops::Range<u64>,
+        mut initial: A,
+        mut add: impl FnMut(&mut A, u64, &[Data]) -> Result<(), Issue>,
+    ) -> Result<A, Issue> {
+        if occurrences.is_empty() {
+            return Ok(initial);
+        }
+
+        match &mut self.0 {
+            Kernel::Computed(worker) => worker.fold_samples(inputs, occurrences, initial, add),
+            Kernel::Scalar(worker) => {
+                let values = worker.values(inputs)?;
+                let row = worker.roots.iter().map(|root| values[root].clone()).collect::<Vec<_>>();
+
+                for occurrence in occurrences {
+                    add(&mut initial, occurrence, &row)?;
+                }
+
+                Ok(initial)
+            }
+        }
+    }
+
+    /// Fold the exact joint measure in selected-root order. A failure drops
+    /// the accumulator. The budget counts activations, including branch probes.
+    pub fn fold_finite<A>(
+        &mut self,
+        inputs: &BTreeMap<InputId, Data>,
+        budget: usize,
+        initial: A,
+        mut add: impl FnMut(&mut A, &[Data], millrace_numerics::Rational) -> Result<(), Issue>,
+    ) -> Result<A, Issue> {
+        match &mut self.0 {
+            Kernel::Computed(worker) => worker.fold_finite(inputs, budget, initial, add),
+            Kernel::Scalar(worker) => {
+                if budget == 0 {
+                    return Err(Issue::new(worker.site, IssueKind::ResourceLimit));
+                }
+
+                let values = worker.values(inputs)?;
+                let mut acc = initial;
+
+                add(
+                    &mut acc,
+                    &worker.roots.iter().map(|root| values[root].clone()).collect::<Vec<_>>(),
+                    millrace_numerics::Rational::ONE,
+                )?;
+
+                Ok(acc)
+            }
+        }
+    }
+
     /// Solve evidence for the last successful call. A failed call clears the buffer.
     pub fn solves(&self) -> &[(SourceSpan, millrace_numerics::Solution)] {
         match &self.0 {

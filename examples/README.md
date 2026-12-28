@@ -105,6 +105,12 @@ The Brownian increment `dw` is 0.75 in square-root years. Volatility
 approximately 0.15. Try replacing `sigma * dw` with `sigma * dt` in a
 copy. The remaining half power of time causes a compile-time type error.
 
+## Compare probability calculations
+
+The [probability experiment](probability/README.md) compares shared and
+independent draws, computes a path maximum exactly and prices the same
+payoff through several execution paths. It includes a release benchmark.
+
 ## Studies and predictions
 
 ### Compare lot sizes

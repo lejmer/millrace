@@ -575,6 +575,15 @@ impl Layout<'_> {
         let endpoint = |port: &str| format!("{}.{}.{port}", owner, self.role.unwrap_or_default());
 
         for p in &a.boundaries {
+            // Nested model samples reserve private draw ports interleaved
+            // with these public boundaries. Keep the original slot numbers
+            // so that a later state, trigger or input reads its own value.
+            let gap = a.computation.routines.ports.get(inputs.len()..p.first).ok_or(Fault::Kernel)?;
+
+            for ty in gap {
+                inputs.push((boundary_kind(ty, self.units)?, None));
+            }
+
             let fields = p
                 .fields
                 .iter()

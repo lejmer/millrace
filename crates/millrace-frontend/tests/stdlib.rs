@@ -40,9 +40,9 @@ fn shared_images_match_cold_parses_and_keep_workspace_locations() {
 #[test]
 fn precompiled_and_source_routines_have_the_same_reachable_ir() {
     let text = "module client; using std.random;
-        const x: bool = Bernoulli(p = 0.4, u = 0.2);
-        const y: real = Normal(mean = 1.0, deviation = 3.0, u = 0.5, v = 0.9);
-        const z: real = Pareto(scale = 2.0, shape = 4.0, u = 0.2);";
+        const x: bool = bernoulli(p = 0.4, u = 0.2);
+        const y: real = normal(mean = 1.0, deviation = 3.0, u = 0.5, v = 0.9);
+        const z: real = pareto(scale = 2.0, shape = 4.0, u = 0.2);";
 
     let w = Workspace::default().update(source(0, 0, text)).unwrap();
     let embedded = w.with_standard_library(0).unwrap();

@@ -11,6 +11,14 @@ nominal. Their identity is the defining module and declaration identity
 with its pinned revision and normalised arguments. Sharing a spelling,
 layout or field list does not make two declarations compatible.
 
+Model signatures `model(x: real, y: int) -> real` are structural.
+Compare input names and types as a set and compare result types exactly.
+Reject duplicate labels and `pos`. A model and a function are distinct
+even when all arguments agree. A tuple type `(A, B)` has at least two
+ordered components. Index with a zero-based constant integer in range.
+Projection preserves tuple nesting and the distinction between an
+unbound selection and its result.
+
 | Declaration | Construction and access |
 | --- | --- |
 | `alias Weight = rational;` | Interchangeable with the target. An alias of a constructor forwards that constructor. |

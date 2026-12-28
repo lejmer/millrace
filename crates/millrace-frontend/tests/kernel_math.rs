@@ -76,7 +76,15 @@ fn llvm_batch_preserves_tail_faults_and_primal_bits() {
     use millrace::native::kernel_math::generate_batch;
     use std::{fs, process::Command, time::Instant};
 
-    let plan = build("func test(x: real, a: real) -> real requires(x > 0.0) = (a * x + x) ^ 2;").unwrap();
+    let plan = build(
+        r"
+        func test(x: real, a: real) -> real
+            requires(x > 0.0 && (x == 1.0 || ln(x - 1.0) >= 0.0))
+            = (a * x + x) ^ 2;
+    ",
+    )
+    .unwrap();
+
     let mut vm = Evaluator::new(&plan);
     let code = generate_batch(&plan).unwrap();
     let dir = tempfile::tempdir().unwrap();
@@ -168,4 +176,34 @@ fn raw_comparisons_cannot_bypass_indicator_checks() {
     let checked = Kernel::checked(2, vec![test, indicator], 3).unwrap();
 
     assert!(matches!(checked.check_derivative(1), Err(Problem::Nondifferentiable(_))));
+}
+
+#[test]
+fn lazy_guards_survive_specialization_and_reuse() {
+    let plan = build(
+        r"
+        func test(x: real) -> real
+            requires(x == 0.0 || (x > 0.0 && ln(x) >= 0.0))
+            = x * x;
+    ",
+    )
+    .unwrap();
+
+    let mut vm = Evaluator::new(&plan);
+    let mut repeated = millrace::Repeated::new(&plan, 1).unwrap();
+
+    repeated.bind(&[]).unwrap();
+
+    for x in [0., 1., -1., 2., 0., 0.5, 4.] {
+        let result = vm.value(&[x]);
+
+        assert_eq!(result, repeated.value(&[x]));
+
+        if x == 0. || x >= 1. {
+            assert_eq!(result, Ok(x * x));
+            assert_eq!(vm.jvp(&[x], &[1.]), Ok((x * x, 2. * x)));
+        } else {
+            assert!(matches!(result, Err(Problem::Contract(_))));
+        }
+    }
 }

@@ -18,14 +18,14 @@ export enum MonthOverflow
     Carry;
 }
 
-func multiple(pos n: int, pos divisor: int) -> bool
+func multiple(pos n: int, divisor: int) -> bool
     = floor(n / divisor) * divisor == n;
 
 export func leap_year(pos year: int) -> bool
     requires(year >= 1, year <= 9999)
-    = multiple(year, 4) && (!multiple(year, 100) || multiple(year, 400));
+    = multiple(year, divisor = 4) && (!multiple(year, divisor = 100) || multiple(year, divisor = 400));
 
-export func month_length(pos year: int, pos month: int) -> int
+export func month_length(year: int, month: int) -> int
     requires(year >= 1, year <= 9999, month >= 1, month <= 12)
 {
     if month == 2
@@ -44,14 +44,14 @@ export func month_length(pos year: int, pos month: int) -> int
 export type Date
     requires(year >= 1, year <= 9999)
     requires(month >= 1, month <= 12)
-    requires(day >= 1, day <= month_length(year, month))
+    requires(day >= 1, day <= month_length(year = year, month = month))
 {
     year: int;
     month: int;
     day: int;
 }
 
-export func date(pos year: int, pos month: int, pos day: int) -> Date
+export func date(year: int, month: int, day: int) -> Date
     = Date { year = year, month = month, day = day };
 
 export type TimeOfDay
@@ -64,7 +64,7 @@ export type TimeOfDay
     second: rational;
 }
 
-export func time(pos hour: int, pos minute: int, pos second: rational) -> TimeOfDay
+export func time(hour: int, minute: int, second: rational) -> TimeOfDay
     = TimeOfDay { hour = hour, minute = minute, second = second };
 
 export type DateTime
@@ -131,13 +131,18 @@ export func from_ordinal(pos n: int) -> Date
 
     if day < march
     {
-        return if day < 31 then date(year, 1, day + 1) else date(year, 2, day - 30);
+        if day < 31
+        {
+            return date(year = year, month = 1, day = day + 1);
+        }
+
+        return date(year = year, month = 2, day = day - 30);
     }
 
     let offset = day - march;
     let m = floor((5 * offset + 2) / 153);
 
-    return date(year, m + 3, offset - floor((153 * m + 2) / 5) + 1);
+    return date(year = year, month = m + 3, day = offset - floor((153 * m + 2) / 5) + 1);
 }
 
 export func weekday(pos d: Date) -> Weekday
@@ -168,14 +173,14 @@ export func add_months(
     let index = 12 * (d.year - 1) + d.month - 1 + period.count;
     let y = floor(index / 12);
     let month = index - 12 * y + 1;
-    let limit = month_length(y + 1, month);
+    let limit = month_length(year = y + 1, month = month);
 
     if d.day <= limit || overflow == MonthOverflow.Reject
     {
-        return date(y + 1, month, d.day);
+        return date(year = y + 1, month = month, day = d.day);
     }
 
-    let last = date(y + 1, month, limit);
+    let last = date(year = y + 1, month = month, day = limit);
 
     return if overflow == MonthOverflow.Clamp then last else add_days(last, calendar_days(d.day - limit));
 }

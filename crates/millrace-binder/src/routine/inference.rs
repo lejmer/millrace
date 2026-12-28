@@ -34,6 +34,22 @@ impl<'a> Inference<'a> {
         if let Some(inner) = pattern.child(K::Type) {
             match actual {
                 T::Sequence(t) => self.offer(inner, t)?,
+                T::Tuple(types) => {
+                    for (p, t) in pattern.parts().filter(|n| n.kind() == K::Type).zip(types.iter()) {
+                        self.offer(p, t)?;
+                    }
+                }
+                T::Model(args, result) => {
+                    for p in params(pattern) {
+                        let key = name(p)?;
+
+                        if let Some((_, t, _)) = args.iter().find(|p| &*p.0 == key) {
+                            self.offer(type_node(p)?, t)?;
+                        }
+                    }
+
+                    self.offer(inner, result)?;
+                }
                 T::Callable(args, result) => {
                     for (p, (_, t, _)) in params(pattern).zip(args.iter()) {
                         self.offer(type_node(p)?, t)?;
@@ -247,6 +263,25 @@ impl<'a> Builder<'_, 'a> {
     /// A sum of typed vectors in the same space preserves the full
     /// element and space identity. Never speculate about literal operands.
     fn argument_evidence(&mut self, n: Node<'a>) -> Option<T> {
+        // The declared result of a direct, monomorphic call is already
+        // known. Do not execute it or infer a nested generic call twice.
+        if n.kind() == K::Postfix
+            && n.parts().nth(1).is_some_and(|p| p.kind() == K::Arguments)
+            && n.parts().nth(2).is_none()
+        {
+            let head = n.parts().next()?;
+
+            if self.projection_scope(head.text()) {
+                return None;
+            }
+
+            let T::Callable(_, result) = self.head_type(n, head)? else {
+                return None;
+            };
+
+            return Some((*result).clone());
+        }
+
         if n.kind() != K::Sum {
             return self.static_type(n);
         }

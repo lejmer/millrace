@@ -12,6 +12,7 @@ mod matching;
 mod methods;
 pub(crate) mod model;
 mod nullable;
+pub(crate) mod projection;
 mod sampling;
 mod timestamp;
 mod views;
@@ -78,6 +79,7 @@ struct Instance<'a> {
 }
 
 struct World<'a> {
+    projections: projection::Selections,
     composition: model::composition::Expansion,
     first: usize,
     current: Option<usize>,
@@ -91,6 +93,7 @@ struct World<'a> {
 impl<'a> World<'a> {
     fn new(index: &'a Index, first: usize) -> Self {
         Self {
+            projections: Default::default(),
             composition: Default::default(),
             first,
             current: None,
@@ -452,6 +455,8 @@ fn finish_world(mut world: World<'_>, mut ir: Routines) -> Checked<Routines> {
 
         ir.entries.push(b.f)
     }
+
+    world.projections.interpret(&mut ir, world.first)?;
 
     Ok(ir)
 }

@@ -63,7 +63,8 @@ pub fn ty(t: &Type) -> Value {
             json!({"domain":"nominal","name":&**id,"arguments":args.iter().map(ty).collect::<Vec<_>>()})
         }
         Type::Pattern(fields) => json!({"domain":"pattern","fields":fields.iter().map(ty).collect::<Vec<_>>()}),
-        Type::Callable(inputs, result) => {
+        Type::Tuple(fields) => json!({"domain":"tuple","fields":fields.iter().map(ty).collect::<Vec<_>>()}),
+        Type::Model(inputs, result) | Type::Callable(inputs, result) => {
             let inputs: Vec<_> = inputs
                 .iter()
                 .map(|(name, t, pos)| {
@@ -73,7 +74,7 @@ pub fn ty(t: &Type) -> Value {
                 })
                 .collect();
 
-            json!({"domain":"callable", "inputs": inputs, "result": ty(result)})
+            json!({"domain":if matches!(t,Type::Model(..)){"model"}else{"callable"}, "inputs": inputs, "result": ty(result)})
         }
         Type::UnitExpression(u) => {
             json!({"domain":"unit_expression","factors":u.0.iter().map(|(basis,power)|json!({"name":&*basis.identity,"power":exponent(*power)})).collect::<Vec<_>>()})

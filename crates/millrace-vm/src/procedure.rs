@@ -199,6 +199,8 @@ fn conform(t: &Type, v: &V) -> Result<(), Cause> {
             millrace_symbols::known::collection(t).is_some_and(|kind| kind.value.is_some() == c.map)
         }
         (Type::Bool, V::Bool(_))
+        | (Type::Tuple(_), V::Record(_))
+        | (Type::Model(..), V::Callable(_) | V::Bound(_))
         | (Type::Callable(..), V::Callable(_))
         | (Type::Sequence(_), V::List(_))
         | (Type::Nominal(..), V::Record(_)) => true,
@@ -231,6 +233,7 @@ fn external(plan: &ProcedurePlan, t: &Type, v: &V, depth: usize) -> Result<(), C
                 external(plan, item, value, depth - 1)?;
             }
         }
+        (Type::Model(..), _) | (_, V::Bound(_)) => return Err(Cause::Invalid),
         (Type::Callable(inputs, out), V::Callable(id)) => {
             let callee = plan.routines.get(*id).ok_or(Cause::Invalid)?;
 
@@ -350,13 +353,22 @@ impl<'p> Machine<'p> {
         ports: &[Option<V>],
         values: &mut Vec<V>,
     ) -> Result<(), Failure> {
+        self.activate_with(entries, &|i| ports.get(i).cloned().flatten(), values)
+    }
+
+    pub fn activate_with(
+        &mut self,
+        entries: &[usize],
+        ports: &dyn Fn(usize) -> Option<V>,
+        values: &mut Vec<V>,
+    ) -> Result<(), Failure> {
         self.reset();
         values.clear();
 
         let mut remaining = self.limits.work;
 
         for &id in entries {
-            match self.demand(id, &|i| ports.get(i).cloned().flatten(), &mut remaining) {
+            match self.demand(id, ports, &mut remaining) {
                 Ok(v) => values.push(v),
                 Err(failure) => {
                     values.clear();
@@ -372,7 +384,6 @@ impl<'p> Machine<'p> {
 
     pub(crate) fn begin_demands(&mut self) -> usize {
         self.reset();
-        self.records.get_or_insert_default();
 
         self.limits.work
     }
@@ -715,19 +726,69 @@ impl<'p> Machine<'p> {
 
                             V::View(view.project(schema.clone(), *id).into())
                         }
+                        Op::Interpret { model, targets } => {
+                            let lookup = |id| {
+                                targets
+                                    .binary_search_by_key(&id, |p| p.0)
+                                    .map(|i| targets[i].1)
+                                    .map_err(|_| Cause::Invalid)
+                            };
+
+                            match read(*model)? {
+                                V::Callable(id) => V::Callable(lookup(*id)?),
+                                V::Bound(original) => {
+                                    let mut selected = (**original).clone();
+
+                                    selected.entry = lookup(original.entry)?;
+
+                                    V::Bound(selected.into())
+                                }
+                                _ => return Err(Cause::Invalid),
+                            }
+                        }
+                        Op::Bind { model, values } => {
+                            use millrace_expression_ir::routine::BoundSelection;
+
+                            let mut bound = match read(*model)? {
+                                V::Callable(id) => {
+                                    let arity = code.plan.routines.get(*id).ok_or(Cause::Invalid)?.parameters.len();
+
+                                    BoundSelection { entry: *id, arguments: vec![None; arity].into() }
+                                }
+                                V::Bound(b) => (**b).clone(),
+                                _ => return Err(Cause::Invalid),
+                            };
+
+                            let mut supplied = values.iter().peekable();
+
+                            for (open, value) in bound.arguments.iter_mut().filter(|v| v.is_none()).enumerate() {
+                                if let Some((_, slot)) = supplied.next_if(|(i, _)| *i == open) {
+                                    *value = Some(read(*slot)?.clone());
+                                }
+                            }
+
+                            if supplied.next().is_some() {
+                                return Err(Cause::Invalid);
+                            }
+
+                            V::Bound(bound.into())
+                        }
                         Op::Call { .. }
                         | Op::Constant(_)
                         | Op::Apply(B::Collect | B::Sort | B::Last | B::AsOf | B::Current, ..) => {
                             let mut input = None;
+                            let mut bound = None;
 
                             let (id, params, constant) = match op {
-                                Op::Call { callee, arguments } => {
-                                    let V::Callable(id) = read(*callee)? else {
-                                        return Err(Cause::Invalid);
-                                    };
+                                Op::Call { callee, arguments } => match read(*callee)? {
+                                    V::Callable(id) => (*id, arguments.as_ref(), false),
+                                    V::Bound(b) if arguments.is_empty() => {
+                                        bound = Some(b.clone());
 
-                                    (*id, arguments.as_ref(), false)
-                                }
+                                        (b.entry, &[][..], false)
+                                    }
+                                    _ => return Err(Cause::Invalid),
+                                },
                                 Op::Apply(kind @ (B::Collect | B::Sort), operands, _) => {
                                     let V::Record(source) = read(operands[0])? else {
                                         return Err(Cause::Invalid);
@@ -844,7 +905,11 @@ impl<'p> Machine<'p> {
 
                             let next = code.plan.routines.get(id).ok_or(Cause::Invalid)?;
 
-                            if next.parameters.len() != params.len() + usize::from(input.is_some()) {
+                            if next.parameters.len()
+                                != params.len()
+                                    + usize::from(input.is_some())
+                                    + bound.as_ref().map_or(0, |b| b.arguments.len())
+                            {
                                 return Err(Cause::Invalid);
                             }
 
@@ -867,6 +932,15 @@ impl<'p> Machine<'p> {
 
                             if next.slots.len() > self.limits.registers - base {
                                 return Err(Cause::Limit);
+                            }
+
+                            if let Some(b) = bound {
+                                for (i, value) in b.arguments.iter().enumerate() {
+                                    let v = value.as_ref().ok_or(Cause::Invalid)?;
+
+                                    conform(&next.slots[i], v)?;
+                                    self.registers.push(Some(v.clone()));
+                                }
                             }
 
                             for (index, param) in params.iter().enumerate() {
@@ -910,7 +984,7 @@ impl<'p> Machine<'p> {
                                     .into(),
                                 )
                             } else {
-                                records::build(self.records.as_deref_mut(), slots, reg)?
+                                records::build(Some(self.records.get_or_insert_default()), slots, reg)?
                             }
                         }
                         Op::Sequence(slots) => {
@@ -932,6 +1006,7 @@ impl<'p> Machine<'p> {
 
                             fields.get(*index).cloned().ok_or(Cause::Invalid)?
                         }
+                        Op::Apply(B::Fourier, a, _) => crate::intrinsic::fourier(read(a[0])?, work)?,
                         Op::Apply(B::Collection(op), a, _) => {
                             let mut args = [&V::Absent; 3];
 

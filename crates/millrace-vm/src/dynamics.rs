@@ -64,6 +64,25 @@ impl<'a> Machines<'a> {
         kernels: &'a [RoutineKernelPlan],
     ) -> Result<Self, Fault> {
         if kernels.iter().any(|k| {
+            let Some(program) = programs.get(k.program) else {
+                return true;
+            };
+
+            if k.draws.windows(2).any(|w| w[0].port >= w[1].port)
+                || k.draws.iter().any(|d| {
+                    use millrace_symbols::{Domain, Type, clocks::Primitive};
+
+                    let domain = match d.primitive {
+                        Primitive::Integer(..) => Domain::Int,
+                        Primitive::Open | Primitive::Interval(..) => Domain::Real,
+                    };
+
+                    program.ports.get(d.port) != Some(&Type::number(domain))
+                })
+            {
+                return true;
+            }
+
             let mut slot = 0;
 
             for d in &k.demands {
@@ -90,7 +109,7 @@ impl<'a> Machines<'a> {
                 slot += width;
             }
 
-            k.program >= programs.len() || slot != k.outputs.len()
+            slot != k.outputs.len()
         }) {
             return Err(Fault::Kernel);
         }
@@ -129,7 +148,15 @@ impl Machines<'_> {
                     return Some(value.clone());
                 }
 
-                match (inputs.read)(i) {
+                let read = if let Ok(j) = k.draws.binary_search_by_key(&i, |d| d.port) {
+                    let d = k.draws[j];
+
+                    (inputs.draw)(d.site, d.shared, d.primitive)
+                } else {
+                    (inputs.read)(i)
+                };
+
+                match read {
                     Ok(v) => Some(internal(v)),
                     Err(e) => {
                         fault.set(Some(e));

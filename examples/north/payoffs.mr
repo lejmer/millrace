@@ -5,10 +5,10 @@ using std.finance;
 using std.pricing;
 
 // Both legs are expressed in the same numeraire.
-export func european(pos underlying: real, pos cash: real, pos side: real) -> real
+export func european(underlying: real, cash: real, side: real) -> real
     = max(side * (underlying - cash), 0.0);
 
-export func spread_error(pos price: real, pos midpoint: real, pos half_spread: real) -> real
+export func spread_error(price: real, midpoint: real, half_spread: real) -> real
     requires(half_spread > 0.0)
     = (price - midpoint) / half_spread;
 

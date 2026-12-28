@@ -113,8 +113,8 @@ next step. Work exhaustion fails the enclosing operation. An iterator
 with the same field names from another module has no such privilege.
 
 The [iteration module](../../stdlib/std/iteration.mr) also provides
-`items` for sequences and `scan(source, initial, apply)`. The callback
-takes positional `previous` and `item` arguments. Its `Transition` replaces
+`items` for sequences and `scan(source, initial = seed, apply = step)`.
+The callback takes named `previous` and `item` arguments. Its `Transition` replaces
 the accumulator and supplies an ordered sequence of emissions. Drain
 these before reading the next input. An empty emission continues scanning.
 An exhausted source causes no implicit flush. Each scan traversal starts
@@ -323,8 +323,8 @@ the support of a value. A predicate cannot select a probability law.
 | `UniformInt(low, high)` | Dimensionless `int`. Require integer bounds with low ≤ high. Draw uniformly over the inclusive interval without modulo bias. |
 
 The normative [std.random source](../../stdlib/std/random.mr) supplies
-`probability`, `open_unit`, `Bernoulli`, `Pareto` and `Normal`. Importing
-`Bernoulli` selects its parameter `p` and named innovation `u`. The built-in
+`probability`, `open_unit`, `bernoulli`, `pareto` and `normal`. Calling
+`bernoulli` selects its parameter `p` and named innovation `u`. The built-in
 form uses `probability` and an anonymous draw. These have different
 replay addresses. The source functions define finite-precision transforms
 of the open grid. No continuous law has infinite support on this grid.

@@ -32,6 +32,8 @@ pub enum Kind {
     DataRole,
     Mapping,
     ColumnMap,
+    OperationMap,
+    Interpret,
     Data,
     Provider,
     Point,

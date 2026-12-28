@@ -4,13 +4,15 @@
 [Language design](design/syntax.md) · [Framework axioms](design/axioms.md) ·
 [Performance](design/performance.md)
 
-**Next — [M11 integrated release](#m11-integrated-release).**
+**Exit demonstration verified — [M10.8 model values and interpretations](design/interpretations.md).**
+
+**Then — [M11 integrated release](#m11-integrated-release).**
 Use the [M10.7 review](reviews/m107.md) and [CPU qualification](benchmarks/computation.md) in the freeze decision.
 Carry forward the [M10.6 review](reviews/m106.md), including the exact
 scope of the empirical workflows. [UX1.9 participant validation](reviews/ux19.md#participant-follow-up)
 remains open.
 
-M1–M10.7 have exit demonstrations. The [sustained simulation review](reviews/m105.md)
+M1–M10.8 have exit demonstrations. The [sustained simulation review](reviews/m105.md)
 records the independent checks and the six fixes. The [whole-system review](reviews/pre-m11.md)
 checks the combined architecture and records the remaining release gates.
 [Edition 1](language/README.md) defines the language target. Use the
@@ -354,10 +356,23 @@ and the [cost checks](design/empirical-data.md#cost-and-replay) throughout.
 | j | North in source | Fit the protected chain, compare held-out prices and simulation with independent controls |
 | k | Janiform-scale benchmark and architectural review | Measure cold and warm work, memory and replay, resolve review findings |
 
+## M10.8. Model computations and probability
+
+[Decisions](design/interpretations.md) and [review](reviews/m108.md).
+
+| Slice | Capability | Exit check |
+| --- | --- | --- |
+| a | Model signatures, projection, binding and demand | Partially apply an instance and preserve the identities of joint outputs |
+| b | Sampled models | Match shared coordinates, replay and scheduler occurrences |
+| c | Typed operation mappings | Specialize an authored dual algebra with no rule for an unused operation |
+| d | Exact measures and statistical evidence | Enumerate the dependent pair, compare rational masses and replay estimates |
+| e | Affine Gaussian interpretation | Distinguish shared and independent spreads and reject a random denominator |
+| f | General compiler performance | Match the guarded VM and native paths and specialize record callbacks without per-price allocation |
+
 ## M11. Integrated release
 
 Before freezing interfaces, review Edition 1 readiness against the
-specification and real research projects. Include M10.6 and M10.7 evidence for
+specification and real research projects. Include M10.6 through M10.8 evidence for
 expressiveness, scientific correctness, architecture, cost and usability.
 Resolve the remaining feature decisions and repeat participant tasks.
 

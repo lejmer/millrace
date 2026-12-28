@@ -118,6 +118,7 @@ impl Settings {
                                 .ok_or(Fault::Kernel)?;
 
                         m.kernels.push(RoutineKernelPlan {
+                            draws: millrace_compilation::procedure::model_draws(&m.activation.computation),
                             program: m.program,
                             before: None,
                             after: m.activation.computation.after,

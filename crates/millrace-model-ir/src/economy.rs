@@ -26,6 +26,7 @@ pub struct CreationIr {
 }
 
 /// Entries into the creation program, in dependency order.
+#[derive(Debug)]
 pub struct SampleIr {
     pub name: String,
     pub shared: Option<String>,
@@ -35,6 +36,7 @@ pub struct SampleIr {
 
 pub use millrace_symbols::clocks::CreationLaw;
 
+#[derive(Debug)]
 pub enum SampleTransform {
     Builtin {
         law: CreationLaw,

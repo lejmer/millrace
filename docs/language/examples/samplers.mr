@@ -23,8 +23,8 @@ mechanism Trading
 
     every 1 seconds after 0 seconds
     {
-        sample shock: real = Normal(mean = 0.0, deviation = 1.0) shared market;
-        sample large: bool = Bernoulli(p = if shock > 0.0 then 0.2 else 0.05) independent;
+        sample shock: real = normal(mean = 0.0, deviation = 1.0) shared market;
+        sample large: bool = bernoulli(p = if shock > 0.0 then 0.2 else 0.05) independent;
         sample size: int = order_size(large = large) independent;
 
         next lots = if appetite > 2.0 then 2 * size else size;
@@ -34,7 +34,7 @@ mechanism Trading
 
 actor Trader
 {
-    sample risk: real = Pareto(scale = 1.0, shape = 2.0) independent;
+    sample risk: real = pareto(scale = 1.0, shape = 2.0) independent;
     role trading: Trading(appetite = risk);
 }
 

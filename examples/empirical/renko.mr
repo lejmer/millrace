@@ -37,8 +37,8 @@ type Crossings
 // One-box reversal, anchored to the last completed level.
 // A jump creates a compact run regardless of the number of boxes.
 func movement(
-    pos previous: Reference,
-    pos item: Trade,
+    previous: Reference,
+    item: Trade,
 ) -> Transition<Reference, Crossings>
 {
     let distance = item.price - previous.close;
@@ -120,7 +120,7 @@ func brick(pos state: Crossings) -> Step<Crossings, Brick>?
     };
 }
 
-func trade(pos sequence: int, pos delivery: int, pos price: Level) -> Trade
+func trade(sequence: int, delivery: int, price: Level) -> Trade
 {
     return Trade
     {
@@ -132,13 +132,13 @@ func trade(pos sequence: int, pos delivery: int, pos price: Level) -> Trade
 }
 
 const tape: [Trade] = [
-    trade(1, 5, 101),
-    trade(2, 3, 107),
-    trade(3, 6, 105),
-    trade(4, 7, 101),
+    trade(sequence = 1, delivery = 5, price = 101),
+    trade(sequence = 2, delivery = 3, price = 107),
+    trade(sequence = 3, delivery = 6, price = 105),
+    trade(sequence = 4, delivery = 7, price = 101),
 ];
 
-func replay(pos trades: [Trade], pos wanted: int) -> Brick?
+func replay(pos trades: [Trade], wanted: int) -> Brick?
     requires(wanted >= 0)
 {
     let initial = Reference
@@ -149,12 +149,12 @@ func replay(pos trades: [Trade], pos wanted: int) -> Brick?
     };
 
     let inputs = items(trades);
-    let runs = scan(inputs, initial, movement);
+    let runs = scan(inputs, initial = initial, apply = movement);
     let mut index = 0;
 
     for run in runs
     {
-        for observation in unfold(run, brick)
+        for observation in unfold(initial = run, next = brick)
         {
             if index == wanted
             {
@@ -168,9 +168,9 @@ func replay(pos trades: [Trade], pos wanted: int) -> Brick?
     return none;
 }
 
-export const first: Brick? = replay(tape, 0);
-export const third: Brick? = replay(tape, 2);
-export const fifth: Brick? = replay(tape, 4);
+export const first: Brick? = replay(tape, wanted = 0);
+export const third: Brick? = replay(tape, wanted = 2);
+export const fifth: Brick? = replay(tape, wanted = 4);
 
 // The simulated feed arrives in order, at the end of each committed
 // interval. Aggregate all boxes for a tick before crossing the host boundary.
@@ -181,11 +181,11 @@ type Summary
 }
 
 func observe_print(
-    pos previous: Level,
-    pos price: Level,
-    pos size: Level,
-    pos at_time: Instant,
-    pos sequence: int,
+    previous: Level,
+    price: Level,
+    size: Level,
+    at_time: Instant,
+    sequence: int,
 ) -> Summary
 {
     let reference = Reference
@@ -203,13 +203,13 @@ func observe_print(
         price = price,
     };
 
-    let transition = movement(reference, print);
+    let transition = movement(previous = reference, item = print);
     let mut count = 0;
     let mut close = previous;
 
     for run in transition.emitted
     {
-        for observation in unfold(run, brick)
+        for observation in unfold(initial = run, next = brick)
         {
             count += 1;
             close = observation.close;

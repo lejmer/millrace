@@ -1,0 +1,7 @@
+module std.fourier;
+
+// Unnormalised forward transform on a uniform grid of radix-two length.
+export func fourier_transform(pos values: [complex]) -> [complex]
+    = radix_two_fft(values);
+
+export func fft(pos values: [complex]) -> [complex] = fourier_transform(values);

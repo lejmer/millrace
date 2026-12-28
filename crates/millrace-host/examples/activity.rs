@@ -273,12 +273,16 @@ fn restored_observations_preserve_every_crossing() {
 
 #[test]
 fn operational_displacements_cannot_cross_nominal_clocks() {
-    let code = r#"module clocks;
+    let code = r#"
+        module clocks;
+
         using std.evolution;
+
         unit Up: Clock;
         unit Down: Clock;
+
         func shifted(pos t: ActivityInstant<Up>, pos d: Elapsed<Up>) -> ActivityInstant<Up>
-            = elapse(t,d);
+            = elapse(t, amount = d);
     "#;
 
     for (text, expected) in [

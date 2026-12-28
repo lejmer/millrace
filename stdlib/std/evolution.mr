@@ -13,7 +13,7 @@ export qty Volatility<C: Clock> = real[1 / OperationalSecond<C> ^ (1 / 2)];
 
 export func elapse<C: Clock>(
     pos start: ActivityInstant<C>,
-    pos amount: Elapsed<C>,
+    amount: Elapsed<C>,
 ) -> ActivityInstant<C>
     requires(amount >= 0)
     = start + amount;

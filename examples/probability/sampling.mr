@@ -1,0 +1,168 @@
+module sampling;
+
+using std.finance;
+using std.numerics;
+using std.random;
+
+// Each method receives innovations explicitly. The existing numerical
+// host supplies the same two unit coordinates to every implementation.
+export type Transform<P, I, T>
+{
+    config: P;
+    apply: func(config: P, innovation: I) -> T;
+}
+
+export func draw<P, I, T>(
+    source: Transform<P, I, T>,
+    innovation: I,
+) -> T
+    = source.apply(config = source.config, innovation = innovation);
+
+func underlying(config: real, innovation: real) -> real
+    = config * sqrt(innovation);
+
+func payoff(price: real, strike: real) -> real
+    = max(price - strike, 0.0);
+
+func distribution(scale: real) -> Transform<real, real, real>
+{
+    return Transform<real, real, real>
+    {
+        config = scale,
+        apply = underlying,
+    };
+}
+
+// Benchmark input coordinates are open unit uniforms. The first
+// identifies the price shock, the second is a random strike.
+export func direct(u: real, v: real) -> real
+    = payoff(price = underlying(config = 1.25, innovation = u), strike = v);
+
+func observe<P, I>(
+    config: P,
+    apply: func(config: P, innovation: I) -> real,
+    innovation: I,
+    strike: real,
+) -> real
+    = payoff(price = apply(config = config, innovation = innovation), strike = strike);
+
+export func callback(u: real, v: real) -> real
+    = observe<real, real>(config = 1.25, apply = underlying, innovation = u, strike = v);
+
+export func wrapped(u: real, v: real) -> real
+{
+    let source = distribution(scale = 1.25);
+
+    return payoff(price = draw(source = source, innovation = u), strike = v);
+}
+
+const prepared: Transform<real, real, real> = distribution(scale = 1.25);
+
+export func reused(u: real, v: real) -> real
+    = payoff(price = draw(source = prepared, innovation = u), strike = v);
+
+// Keep both the contract and the higher-order call in this control.
+export func checked_callback(u: real, v: real) -> real
+    = observe<real, real>(config = 1.25, apply = checked_underlying, innovation = u, strike = v);
+
+func checked_underlying(config: real, innovation: real) -> real
+    = checked_sampler(scale = config, u = innovation);
+
+func experiment(pos response: func(u: real, v: real) -> real) -> Expectation
+{
+    return Expectation
+    {
+        seed = 42,
+        replications = 256,
+        points = 64,
+        response = response,
+    };
+}
+
+const simple: Expectation = experiment(direct);
+const generic: Expectation = experiment(callback);
+const packaged: Expectation = experiment(wrapped);
+const cached: Expectation = experiment(reused);
+
+export func checked(u: real, v: real) -> real
+    = payoff(price = checked_sampler(scale = 1.25, u = u), strike = v);
+
+const matched: Expectation = experiment(checked);
+const higher_order: Expectation = experiment(checked_callback);
+
+func checked_sampler(scale: real, u: real) -> real
+    uses(u = UniformOpen(0.0, 1.0))
+    requires(scale > 0.0, open_unit(u))
+    = underlying(config = scale, innovation = u);
+
+func mean<P>(pos source: Transform<P, real, real>, count: int) -> real
+    requires(count > 0)
+{
+    let mut total: real = 0.0;
+
+    for i in 0..count
+    {
+        let u = (to_real(i) + 0.5) / to_real(count);
+
+        total += draw(source = source, innovation = u);
+    }
+
+    return total / to_real(count);
+}
+
+func first_mean() -> real = mean(prepared, count = 1024);
+
+func second_mean() -> real
+{
+    let other = distribution(scale = 2.5);
+
+    return mean(other, count = 1024);
+}
+
+model Terminal
+{
+    in u: real;
+    param scale: real;
+
+    out price: real = checked_sampler(scale = scale, u = u);
+    out mean_price: real = 2.0 * scale / 3.0;
+}
+
+mechanism Quotes
+{
+    state price: real = 0.0;
+
+    every 1 seconds after 0 seconds
+    {
+        sample value: real = checked_sampler(scale = 1.25) independent;
+
+        next price = value;
+    }
+}
+
+actor Venue
+{
+    role quotes: Quotes;
+}
+
+scenario Session
+{
+    actor venue: Venue;
+}
+
+unit SEK: Currency(2);
+
+expt Run
+{
+    using Session;
+
+    bind calendar =
+        Calendar(
+            year = 2025,
+            currency = SEK,
+            granularity = 1 seconds,
+            period = 5 seconds,
+            seed = 42,
+            closed = [],
+        );
+}

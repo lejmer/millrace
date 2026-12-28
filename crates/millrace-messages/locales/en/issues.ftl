@@ -38,6 +38,7 @@ invalid-call = Invalid call
 resource-limit = Resource limit exceeded
 approximate-key = Floating-point keys use exact equality. Consider rounding to a measurement grid before grouping.
 rank-loss = Rank deficient matrix
+missing-interpretation = The selected interpretation has no matching handler for this operation
 kernel-unsupported = This operation cannot be specialised for numerical evaluation
 unsafe-derivative = The requested derivative crosses a discrete choice or is undefined here
 numerical-budget = The evaluation budget ran out before convergence

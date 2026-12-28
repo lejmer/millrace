@@ -299,6 +299,9 @@ pub fn check(index: &Index, module: &str, decl: Node<'_>, evaluate: crate::scala
         K::Dataset if decl.child(K::GenericList).is_none() => {
             fields(&mut types, module, decl, &Parameters::new())?;
         }
+        K::Mapping if decl.parts().filter(|p| p.kind() == K::Type).count() == 2 => {
+            crate::routine::projection::validate(index, module, decl)?;
+        }
         K::Mapping => {
             let t = child(decl, K::Type)?;
             let target = reference(index, module, child(t, K::Path)?)?;

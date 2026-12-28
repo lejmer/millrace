@@ -1,0 +1,199 @@
+module std.finite;
+
+// A finite probability space plus an observable. Each index denotes
+// one elementary outcome, even when several give the same value.
+export type Atom<T>
+    requires(weight >= 0, weight <= 1)
+{
+    value: T;
+    weight: rational;
+}
+
+export type Space<S, T>
+    requires(count > 0)
+{
+    config: S;
+    count: int;
+    read: func(config: S, index: int) -> Atom<T>;
+}
+
+export type Pair<A, B>
+{
+    left: A;
+    right: B;
+}
+
+func read_coin(config: rational, index: int) -> Atom<rational>
+{
+    return Atom<rational>
+    {
+        value = if index == 0 then 0 else 1,
+        weight = if index == 0 then 1 - config else config,
+    };
+}
+
+export func coin(probability: rational) -> Space<rational, rational>
+    requires(probability >= 0, probability <= 1)
+{
+    return Space<rational, rational>
+    {
+        config = probability,
+        count = 2,
+        read = read_coin,
+    };
+}
+
+export type Product<S, A, R, B>
+{
+    left: Space<S, A>;
+    right: Space<R, B>;
+}
+
+func read_product<S, A, R, B>(
+    config: Product<S, A, R, B>,
+    index: int,
+) -> Atom<Pair<A, B>>
+{
+    let i = floor(index / config.right.count);
+    let j = index - i * config.right.count;
+
+    let a = config.left.read(config = config.left.config, index = i);
+    let b = config.right.read(config = config.right.config, index = j);
+
+    return Atom<Pair<A, B>>
+    {
+        value = Pair<A, B>
+        {
+            left = a.value,
+            right = b.value,
+        },
+        weight = a.weight * b.weight,
+    };
+}
+
+export func product<S, A, R, B>(
+    left: Space<S, A>,
+    right: Space<R, B>,
+) -> Space<Product<S, A, R, B>, Pair<A, B>>
+{
+    return Space<Product<S, A, R, B>, Pair<A, B>>
+    {
+        config = Product<S, A, R, B>
+        {
+            left = left,
+            right = right,
+        },
+        count = left.count * right.count,
+        read = read_product<S, A, R, B>,
+    };
+}
+
+// Explicit context keeps the observable a non-capturing function.
+export func expectation<S, T, C>(
+    outcomes: Space<S, T>,
+    context: C,
+    observe: func(context: C, value: T) -> rational,
+) -> rational
+{
+    let mut total: rational = 0;
+    let mut mass: rational = 0;
+
+    for i in 0..outcomes.count
+    {
+        let atom = outcomes.read(config = outcomes.config, index = i);
+
+        if atom.weight > 0
+        {
+            total += atom.weight * observe(context = context, value = atom.value);
+            mass += atom.weight;
+        }
+    }
+
+    return normalized(total = total, mass = mass);
+}
+
+func normalized(total: rational, mass: rational) -> rational
+    requires(mass == 1)
+    = total;
+
+func moment<T>(
+    context: func(pos x: T) -> rational,
+    value: T,
+) -> rational
+    = context(value);
+
+func second<T>(
+    context: func(pos x: T) -> rational,
+    value: T,
+) -> rational
+{
+    let observed = context(value);
+
+    return observed * observed;
+}
+
+export func var<S, T>(
+    outcomes: Space<S, T>,
+    observe: func(pos x: T) -> rational,
+) -> rational
+{
+    let mean = expectation(outcomes = outcomes, context = observe, observe = moment<T>);
+
+    return expectation(outcomes = outcomes, context = observe, observe = second<T>) - mean * mean;
+}
+
+func indicator(context: rational, value: rational) -> rational
+    = if value == context then 1 else 0;
+
+export func pmf<S>(outcomes: Space<S, rational>, value: rational) -> rational
+    = expectation(outcomes = outcomes, context = value, observe = indicator);
+
+export func equivalent<S, R>(
+    left: Space<S, rational>,
+    right: Space<R, rational>,
+) -> bool
+{
+    // Both masses are checked by pmf. Agreement on the left support
+    // consumes all the right mass, even with repeated or zero atoms.
+    for i in 0..left.count
+    {
+        let atom = left.read(config = left.config, index = i);
+
+        if pmf(outcomes = left, value = atom.value) != pmf(outcomes = right, value = atom.value)
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+export func mean<S>(pos outcomes: Space<S, rational>) -> rational
+    = expectation(outcomes = outcomes, context = 0, observe = identity_value);
+
+func identity_value(context: rational, value: rational) -> rational = value;
+
+export func log_pmf<S>(outcomes: Space<S, rational>, value: rational) -> real?
+{
+    let mass = pmf(outcomes = outcomes, value = value);
+
+    if mass == 0
+    {
+        return none;
+    }
+
+    return ln(to_real(mass));
+}
+
+export func compare<S, R>(
+    left: Space<S, rational>,
+    right: Space<R, rational>,
+) -> EvidenceStatus
+{
+    if equivalent(left = left, right = right)
+    {
+        return EvidenceStatus.Equivalent;
+    }
+
+    return EvidenceStatus.Different;
+}
