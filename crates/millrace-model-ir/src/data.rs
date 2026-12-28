@@ -40,6 +40,7 @@ pub struct Source {
     pub row: Type,
     pub columns: Vec<Column>,
     pub provider: Provider,
+    pub frequency: millrace_symbols::time::Frequency,
     pub location: Arc<str>,
     pub site: SourceSpan,
 }
@@ -110,11 +111,19 @@ pub struct Partition {
 }
 
 impl Partition {
+    pub fn interval(&self) -> Option<std::ops::Range<millrace_symbols::time::Rational>> {
+        let clock = self.source.frequency;
+
+        Some(clock.elapsed(self.start)?..clock.elapsed(self.end)?)
+    }
+
     /// Compare logical targets, ignoring the provider, vintage and file path.
     pub fn overlaps(&self, other: &Self) -> bool {
         self.source.schema == other.source.schema
             && self.source.arguments == other.source.arguments
-            && self.start < other.end
-            && other.start < self.end
+            && match (self.interval(), other.interval()) {
+                (Some(a), Some(b)) => a.start < b.end && b.start < a.end,
+                _ => true,
+            }
     }
 }

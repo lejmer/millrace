@@ -10,12 +10,12 @@ use millrace_model_ir::data::Partition;
 use millrace_numerics::Number;
 use millrace_symbols::Type;
 
-fn tick(value: &Data) -> Option<u64> {
+fn tick(value: &Data, grid: millrace_symbols::time::Grid) -> Option<u64> {
     let Data::Num(Number::Ratio(q)) = value else {
         return None;
     };
 
-    u64::try_from(q.as_integer()?).ok()
+    grid.ticks(*q)
 }
 
 impl Training<'_> {
@@ -61,7 +61,7 @@ impl Training<'_> {
             .try_reserve_exact(entries.len())
             .map_err(|_| invalid(E::ResourceLimit))?;
 
-        let exact = |v: &Data| tick(v).ok_or_else(|| invalid(E::Domain));
+        let exact = |v: &Data| tick(v, outcomes.source.frequency.grid()).ok_or_else(|| invalid(E::Domain));
 
         for row in entries.iter() {
             if stop.cancelled() {

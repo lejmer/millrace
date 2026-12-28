@@ -14,7 +14,7 @@ pub enum Origin {
 pub enum Restriction {
     Depends(Origin),
     Only(Vec<Origin>),
-    Available(u64),
+    Available(millrace_symbols::time::Rational),
 }
 
 #[derive(Clone, Debug)]

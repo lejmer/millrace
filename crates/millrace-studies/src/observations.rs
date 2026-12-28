@@ -108,22 +108,27 @@ pub fn evaluate(
     use millrace_diagnostics::IssueKind as E;
     use millrace_expression_ir::routine::Data;
     use millrace_model_ir::data::{Evidence, Vintage};
-    use millrace_numerics::{Number, Rational};
+    use millrace_numerics::Number;
     use millrace_symbols::ScalarValue as V;
 
     let plan = compile_routines(&query.selector).map_err(|e| e.diagnostic(site))?;
     let mut vm = Machine::prepare(&plan, Limits::default()).ok_or_else(|| Issue::new(site, E::ResourceLimit))?;
     let delivery = |_, f: Fact| Some(f.available);
 
-    let mut reader = Reader::new(&query.source, snapshot, &delivery, 0, 1.into(), Time::new(query.decision, 0))
-        .map_err(|_| Issue::new(site, E::TypeMismatch))?;
+    let mut reader = Reader::new(
+        &query.source,
+        snapshot,
+        &delivery,
+        0,
+        query.source.frequency.grid().step(),
+        Time::new(query.decision, 0),
+    )
+    .map_err(|_| Issue::new(site, E::TypeMismatch))?;
 
     if let Some(partition) = &query.partition {
-        let at = |t| i64::try_from(t).map(Rational::from).map_err(|_| Issue::new(site, E::Domain));
+        let at = partition.interval().ok_or_else(|| Issue::new(site, E::Domain))?;
 
-        reader = reader
-            .restrict(at(partition.start)?, at(partition.end)?)
-            .ok_or_else(|| Issue::new(site, E::Domain))?;
+        reader = reader.restrict(at.start, at.end).ok_or_else(|| Issue::new(site, E::Domain))?;
     }
 
     let result = vm

@@ -413,3 +413,43 @@ fn written_forecasts_preserve_first_vintage_and_expose_a_miss() {
     assert!(!run(&["--as-of", "1036801"]).status.success());
     assert!(!run(&["--schedule", "terms"]).status.success());
 }
+
+#[test]
+fn corrections_one_nanosecond_apart_retain_their_own_cutoffs() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("payoff.mr");
+
+    let source = STUDY
+        .replace(r#"Csv("data/prices.csv")"#, r#"Csv("prices.csv", granularity = 1 nanosecond)"#)
+        .replace(" second", " nanosecond");
+
+    fs::write(&file, source).unwrap();
+    fs::write(dir.path().join("prices.csv"), CSV).unwrap();
+
+    for (name, amount, tick) in [
+        ("Initial", 450, 11),
+        ("Projected", 450, 11),
+        ("Revised", 100, 12),
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_millrace"))
+            .arg("study")
+            .arg(&file)
+            .args([name, "--format", "json"])
+            .output()
+            .unwrap();
+
+        assert!(out.status.success(), "{out:?}");
+
+        let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+        let data = &report["metadata"]["inputs"]["spot"]["producer"];
+
+        assert_eq!(
+            report.pointer("/items/0/baseline/outputs/intrinsic/ratio"),
+            Some(&json!([amount, 1]))
+        );
+
+        assert_eq!(data["ticks_per_second"], 1_000_000_000);
+        assert_eq!(data["known_at"], tick);
+        assert_eq!(data["reading"]["observations"][0]["revision"], tick - 11);
+    }
+}

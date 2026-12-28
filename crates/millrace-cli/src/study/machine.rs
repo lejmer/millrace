@@ -24,6 +24,7 @@ fn producer(p: &Producer) -> Value {
                 "start":p.start,
                 "end":p.end,
             })),
+            "ticks_per_second":query.source.frequency.hz(),
             "known_at":query.decision,
             "asof":query.event,
             "reading":evidence.as_ref().map(|r|json!({

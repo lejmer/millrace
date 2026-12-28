@@ -139,7 +139,11 @@ impl Context<'_> {
             }
             Restriction::Available(t) => {
                 // Absence of a newer visible vintage is itself information.
-                matches!(self.study.producers.get(&id),Some((Producer::Observation{query,..},_)) if query.decision>*t)
+                let Some((Producer::Observation { query, .. }, _)) = self.study.producers.get(&id) else {
+                    return false;
+                };
+
+                query.source.frequency.elapsed(query.decision).is_none_or(|at| at > *t)
             }
         }
     }

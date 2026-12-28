@@ -5,7 +5,7 @@ use millrace_model_ir::data::{Lookup, Role, Source};
 use std::sync::Arc;
 
 impl<'a> Scope<'a, '_> {
-    fn cutoff(&self, args: Node<'a>) -> Checked<u64> {
+    fn cutoff(&self, source: &Source, args: Node<'a>) -> Checked<u64> {
         let mut arguments = args.parts().filter(|n| n.kind() == K::Argument);
 
         let a = arguments
@@ -24,7 +24,7 @@ impl<'a> Scope<'a, '_> {
             module: self.module,
             evaluate: self.evaluate,
         }
-        .instant(at)
+        .tick(source, at)
     }
 
     pub(super) fn observation(
@@ -84,7 +84,7 @@ impl<'a> Scope<'a, '_> {
                 .filter(|p| p.kind() == K::Arguments)
                 .ok_or_else(|| issue(member, E::Missing))?;
 
-            let decision = self.cutoff(arguments)?;
+            let decision = self.cutoff(source, arguments)?;
 
             if let Some((_, _, prior, at, _, _)) = &selected {
                 if &label != prior || decision != *at {
@@ -103,7 +103,7 @@ impl<'a> Scope<'a, '_> {
                 && name(m)? == "asof"
                 && let Some(args) = parts.next().filter(|p| p.kind() == K::Arguments)
             {
-                event = self.cutoff(args).ok();
+                event = self.cutoff(source, args).ok();
 
                 if let Some(last) = parts.last().filter(|p| p.kind() == K::Member) {
                     let field = name(last)?;

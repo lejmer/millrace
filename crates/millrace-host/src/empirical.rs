@@ -72,9 +72,9 @@ type Interval = std::ops::Range<u64>;
 fn scan(root: &Path, source: &Source, events: Option<Interval>, stop: &dyn Cancellation) -> Result<Snapshot, Issue> {
     let format = match source.provider {
         Provider::Parquet => {
-            use millrace_symbols::time::{Coordinate, Grid};
+            use millrace_symbols::time::Coordinate;
 
-            let clock = crate::snapshots::utc_clock(Coordinate::seconds(0), Grid::new(1.into()).unwrap())
+            let clock = crate::snapshots::utc_clock(Coordinate::seconds(0), source.frequency.grid())
                 .map_err(|_| Issue::new(source.site, E::Domain))?;
 
             Format::Timed(clock.reader(events.map(millrace_import_parquet::Window::new)))
@@ -83,7 +83,8 @@ fn scan(root: &Path, source: &Source, events: Option<Interval>, stop: &dyn Cance
     };
 
     let context = Sha256::new()
-        .chain_update(b"millrace.epoch-seconds.tai")
+        .chain_update(b"millrace.epoch-ticks.tai")
+        .chain_update(source.frequency.hz().to_le_bytes())
         .chain_update(source.schema.qualified().as_bytes())
         .finalize();
 
@@ -211,7 +212,7 @@ impl<'a> Training<'a> {
                 known_at,
                 purpose: partition.purpose,
                 policy,
-                tick_seconds: 1.into(),
+                tick_seconds: partition.source.frequency.grid().step(),
             },
         })
     }

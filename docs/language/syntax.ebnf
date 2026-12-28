@@ -87,7 +87,8 @@ column-map     = "{"
 research-sample = "sample" identifier contracts "{" { partition } "}" ;
 partition       = identifier ":" identifier "=" expression ";" ;
 
-data-source    = "data" identifier ":" type "=" path "(" text-reference ")"
+data-source    = "data" identifier ":" type "=" path "(" text-reference
+                 [ "," [ identifier "=" expression [ "," ] ] ] ")"
                  ( column-map | [ "via" path ] ";" ) ;
 
 text-constant  = "const" identifier "=" text-reference { "+" text-reference } ";" ;

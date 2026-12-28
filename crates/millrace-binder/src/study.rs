@@ -294,7 +294,7 @@ impl<'a> Expanded<'a> {
 
         for (owner, n) in &self.items {
             if n.kind() == K::Data {
-                let source = crate::data::bind(index, &owner.module, *n)?;
+                let source = crate::data::bind(index, &owner.module, *n, evaluate)?;
 
                 if sources.insert(source.name.clone(), std::sync::Arc::new(source)).is_some() {
                     return Err(issue(*n, E::Duplicate));

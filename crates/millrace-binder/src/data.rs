@@ -210,7 +210,37 @@ fn fields(types: &mut Types<'_>, module: &str, n: Node<'_>, env: &Parameters) ->
     Ok((row, columns))
 }
 
-pub fn bind(index: &Index, module: &str, n: Node<'_>) -> Checked<Source> {
+fn frequency(
+    index: &Index,
+    module: &str,
+    source: Node<'_>,
+    evaluate: crate::scalar::Evaluate,
+) -> Checked<millrace_symbols::time::Frequency> {
+    use millrace_expression_ir::routine::Data;
+    use millrace_numerics::Number;
+    use millrace_symbols::time::Frequency;
+
+    let Some(arg) = source.child(K::Argument) else {
+        return Ok(Frequency::SECOND);
+    };
+
+    if name(arg)? != "granularity" {
+        return Err(issue(arg, E::InvalidCall));
+    }
+
+    let at = crate::routine::expr(arg)?;
+    let ir = crate::routine::closed(index, module, at, None)?;
+
+    if ir.entries[ir.roots[0].1].result == Type::duration()
+        && let Data::Num(Number::Ratio(q)) = evaluate(&ir, at.significant_span())?
+    {
+        return Frequency::from_step(q).ok_or_else(|| issue(at, E::Domain));
+    }
+
+    Err(issue(at, E::TypeMismatch))
+}
+
+pub fn bind(index: &Index, module: &str, n: Node<'_>, evaluate: crate::scalar::Evaluate) -> Checked<Source> {
     let mut types = Types::new(index);
     let mut schema = Schema::resolve(&mut types, module, n)?;
     let source = child(n, K::Provider)?;
@@ -253,6 +283,7 @@ pub fn bind(index: &Index, module: &str, n: Node<'_>) -> Checked<Source> {
         row: schema.row,
         columns: schema.columns,
         provider,
+        frequency: frequency(index, module, source, evaluate)?,
         location: text(index, module, location)?,
         site: n.significant_span(),
     })
@@ -279,7 +310,7 @@ pub fn check(index: &Index, module: &str, decl: Node<'_>, evaluate: crate::scala
             let mut sources = crate::samples::Sources::new();
 
             for d in decl.parts().filter(|d| d.kind() == K::Data) {
-                let source = bind(index, module, d)?;
+                let source = bind(index, module, d, evaluate)?;
 
                 if sources.insert(source.name.clone(), Arc::new(source)).is_some() {
                     return Err(issue(d, E::Duplicate));
