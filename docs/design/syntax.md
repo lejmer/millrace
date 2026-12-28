@@ -192,7 +192,7 @@ type Interval<T>
 }
 
 const p: Probability = Probability(0.75);
-const range: Interval<int> = Interval(lower = 1, upper = 3);
+const range: Interval<int> = Interval { lower = 1, upper = 3 };
 ```
 
 `Return` and `rational` are interchangeable. `Probability` is distinct.

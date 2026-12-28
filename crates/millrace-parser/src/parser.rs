@@ -281,6 +281,7 @@ impl<'a> Parser<'a> {
             && matches!(
                 self.token(),
                 LeftParen
+                    | LeftBrace
                     | LeftBracket
                     | Dot
                     | Transpose

@@ -57,6 +57,7 @@ pub(crate) fn requires_routines(index: &Index, id: &Symbol, n: Node<'_>) -> bool
                         _ => false,
                     })
         }),
+        K::Postfix if e.child(K::Initializer).is_some() => true,
         K::Postfix if e.child(K::Arguments).is_some() => {
             let Some(first) = e.parts().next() else {
                 return false;

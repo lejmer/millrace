@@ -96,7 +96,7 @@ mechanism Investor
         when (participate && (if side then cash >= size * limit else held >= size))
         {
             next attempts = attempts + 1;
-            send submit = Order(generation = 1, buy = side, quantity = size, limit = limit);
+            send submit = Order { generation = 1, buy = side, quantity = size, limit = limit };
         }
     }
 }
@@ -111,7 +111,7 @@ mechanism Dealer
         def bid: Price<SEK, ABC> = if held > 10000 then 99.97 else 99.98;
         def ask: Price<SEK, ABC> = if held < 10000 then 100.03 else 100.02;
 
-        send quotes = Pair(generation = 1, bid = bid, ask = ask, depth = 100);
+        send quotes = Pair { generation = 1, bid = bid, ask = ask, depth = 100 };
     }
 }
 
@@ -126,7 +126,7 @@ mechanism Rebalance
 
         when (held < desired)
         {
-            send submit = Order(generation = 1, buy = true, quantity = desired - held, limit = 100.03);
+            send submit = Order { generation = 1, buy = true, quantity = desired - held, limit = 100.03 };
         }
     }
 }

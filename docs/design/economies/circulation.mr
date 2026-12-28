@@ -28,7 +28,7 @@ mechanism Payer
 
         next attempts = attempts + 1;
         transfer(from = turn.payer, to = turn.payee, amount = amount);
-        send handoff = Turn(payer = turn.payee, payee = turn.payer);
+        send handoff = Turn { payer = turn.payee, payee = turn.payer };
     }
 }
 
@@ -50,7 +50,7 @@ scenario Circulation
     link spending: firm.pay.handoff -> family.pay.turn delay 12 hours;
     link wage: family.pay.handoff -> firm.pay.turn delay 12 hours;
 
-    start firm.pay.turn = Turn(payer = firm.cash, payee = family.cash);
+    start firm.pay.turn = Turn { payer = firm.cash, payee = family.cash };
 }
 
 expt SpendingThreshold

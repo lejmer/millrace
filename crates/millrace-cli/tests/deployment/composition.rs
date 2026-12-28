@@ -248,8 +248,8 @@ export scenario Town
     actor buyer: Firm;
     actor seller: Firm;
 
-    start buyer.pay.bill = Bill(destination = seller.cash);
-    start seller.pay.bill = Bill(destination = buyer.cash);
+    start buyer.pay.bill = Bill { destination = seller.cash };
+    start seller.pay.bill = Bill { destination = buyer.cash };
 }
 "#;
 

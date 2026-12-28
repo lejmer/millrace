@@ -125,7 +125,16 @@ impl<'a> Builder<'_, 'a> {
                 }
 
                 let actuals = parts.next_if(|x| x.kind() == K::Specialise);
-                let call = parts.next_if(|x| x.kind() == K::Arguments);
+                let call = parts.next_if(|x| matches!(x.kind(), K::Arguments | K::Initializer));
+
+                if let Some(list) = call.filter(|c| c.kind() == K::Initializer)
+                    && !symbol
+                        .as_ref()
+                        .and_then(|s| self.world.types.index.node(s))
+                        .is_some_and(|node| matches!(node.kind(), K::Nominal | K::Event | K::Alias))
+                {
+                    return Err(issue(list, E::InvalidCall));
+                }
 
                 if let Some(s) = symbol {
                     let node = self.world.types.index.node(&s).ok_or_else(|| issue(head, E::Unknown))?;
@@ -174,6 +183,10 @@ impl<'a> Builder<'_, 'a> {
                             let ty = self.world.types.instantiate(&s, types.clone(), head)?;
 
                             if matches!(ty, T::Number(..)) {
+                                if list.kind() != K::Arguments {
+                                    return Err(issue(list, E::InvalidCall));
+                                }
+
                                 let slot = self.arguments(list, &[("value".into(), ty, true)], None)?[0];
 
                                 self.check_quantity(s, types, slot)?;
@@ -353,6 +366,10 @@ impl<'a> Builder<'_, 'a> {
 
     fn construct(&mut self, ty: T, list: Node<'a>) -> Checked<Slot> {
         let (inst, fields) = self.fields(&ty, list)?;
+
+        if (inst.source.child(K::Type).is_none()) != (list.kind() == K::Initializer) {
+            return Err(issue(list, E::InvalidCall));
+        }
 
         let slots = self.arguments(list, &fields, None)?;
         let mut scope = LocalScope::default();

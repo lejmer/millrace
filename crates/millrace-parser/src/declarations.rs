@@ -447,7 +447,7 @@ impl Parser<'_> {
                 } else {
                     self.expr();
 
-                    self.range()
+                    self.range::<true>()
                 }
             }
             K::Substitution => {

@@ -19,7 +19,7 @@ mechanism Counter {
         when (ping.amount > 0) {
             next counter = delta;
             def delta = ping.amount + counter;
-            send reply = Pong(amount = delta);
+            send reply = Pong { amount = delta };
         }
         when (ping.amount < 0) {
             when (1 / counter > 0) { next counter = -1; }
@@ -35,7 +35,7 @@ actor Node { role count: Counter; }
 scenario Circulation {
     actor node: Node;
     link answer: node.count.reply -> node.count.pong;
-    start node.count.ping = Ping(amount = 3);
+    start node.count.ping = Ping { amount = 3 };
 }
 "#;
 
@@ -161,7 +161,7 @@ fn check_nominal_fields_direction_local_scope_and_unguarded_duplicates() {
         ("node.count.ping = Ping", "node.count.ping = Pong"),
         (
             "node.count.ping = Ping",
-            "node.count.ping = Ping(amount = 1); start node.count.ping = Ping",
+            "node.count.ping = Ping { amount = 1 }; start node.count.ping = Ping",
         ),
         ("send reply = Pong", "send reply = Ping"),
         ("send reply = Pong", "send pong = Pong"),
@@ -194,7 +194,7 @@ fn dormant_observations_can_be_missing_and_active_ones_see_committed_envelopes()
 
     let sim = pair(&source.replace(
         "actor node: Node;",
-        "actor node: Node; start node.count.latest = Ping(amount = 7);",
+        "actor node: Node; start node.count.latest = Ping { amount = 7 };",
     ));
 
     let mut r = Run::new(&sim.plan).unwrap();

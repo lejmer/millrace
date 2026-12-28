@@ -132,7 +132,7 @@ fn rejects_bad_domains_joins_commands_and_draws() {
     for (from, to) in [
         ("count 2", "count -1"),
         ("out event ring", "out command ring"),
-        ("send assign =", "send assign = Shift(duration = 1); send assign ="),
+        ("send assign =", "send assign = Shift { duration = 1 }; send assign ="),
         (
             "link announce:",
             "link twice: workers.schedule.assign -> workers.clock.shift; link announce:",
@@ -161,7 +161,7 @@ fn rejects_bad_domains_joins_commands_and_draws() {
 fn dependent_creation_and_distinct_targeted_ingress() {
     let source = SOURCE
         .replace("count 12", "count 2")
-        .replace("start factory.bell.open = Shift(duration = 8);", "")
+        .replace("start factory.bell.open = Shift { duration = 8 };", "")
         .replace("extra = if busy then overtime else 0", "extra = premium")
         .replace(
             "sample overtime:",
@@ -218,7 +218,7 @@ actor Bank { res cash: Account<SEK> = account(opening = 0); }
 scenario Shifts {
     actor bank: Bank;
     pop clients: Client count 20;
-    start clients.pay.fee = Pay(payer = clients.cash, payee = bank.cash);
+    start clients.pay.fee = Pay { payer = clients.cash, payee = bank.cash };
 }"#;
 
 fn fees(max: i64) -> Job {

@@ -47,14 +47,14 @@ mechanism Manager
     {
         when (cash < 3)
         {
-            send credit = Advance(generation = generation, amount = 3);
+            send credit = Advance { generation = generation, amount = 3 };
         }
     }
 
     at 08:00
     {
         def units: Shares<Bread> = if stressed then 2 else 4;
-        send work = Shift(generation = generation, product = units);
+        send work = Shift { generation = generation, product = units };
     }
 
     at 15:00
@@ -67,7 +67,7 @@ mechanism Manager
 
     at 17:00
     {
-        send service = Repayment(generation = generation, reserve = 1);
+        send service = Repayment { generation = generation, reserve = 1 };
     }
 }
 
@@ -79,7 +79,7 @@ mechanism Consumer
     at 12:00
     {
         def units: Shares<Bread> = if stressed then 2 else 4;
-        send orders = Purchase(generation = 1, quantity = units, limit = 1);
+        send orders = Purchase { generation = 1, quantity = units, limit = 1 };
     }
 }
 

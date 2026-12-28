@@ -5,10 +5,16 @@ use millrace_syntax::TokenKind;
 
 impl Parser<'_> {
     pub fn expr(&mut self) {
-        self.nested(Self::expression)
+        self.nested(Self::expression::<true>)
     }
 
-    fn expression(&mut self) {
+    // In a control-flow header a bare brace opens the statement body.
+    // Parentheses, indexing and argument lists delimit ordinary expressions.
+    fn header(&mut self) {
+        self.nested(Self::expression::<false>)
+    }
+
+    fn expression<const INITIALIZER: bool>(&mut self) {
         if self.at(TokenKind::If) {
             self.start(K::Conditional);
             self.bump();
@@ -16,15 +22,15 @@ impl Parser<'_> {
             self.expect(TokenKind::Then);
             self.expr();
             self.expect(TokenKind::Else);
-            self.expr();
+            self.nested(Self::expression::<INITIALIZER>);
 
             self.end()
         } else {
-            self.infix(0)
+            self.infix::<INITIALIZER>(0)
         }
     }
 
-    fn infix(&mut self, level: usize) {
+    fn infix<const INITIALIZER: bool>(&mut self, level: usize) {
         const LEVELS: [(K, &[TokenKind]); 5] = [
             (K::Or, &[TokenKind::Or]),
             (K::And, &[TokenKind::And]),
@@ -52,16 +58,16 @@ impl Parser<'_> {
         ];
 
         let Some(&(kind, ops)) = LEVELS.get(level) else {
-            self.prefix();
+            self.prefix::<INITIALIZER>();
             return;
         };
 
         self.start(kind);
-        self.infix(level + 1);
+        self.infix::<INITIALIZER>(level + 1);
 
         while ops.contains(&self.token()) {
             self.bump();
-            self.infix(level + 1);
+            self.infix::<INITIALIZER>(level + 1);
 
             if kind == K::Compare {
                 break;
@@ -71,29 +77,30 @@ impl Parser<'_> {
         self.end();
     }
 
-    fn prefix(&mut self) {
+    fn prefix<const INITIALIZER: bool>(&mut self) {
         if matches!(self.token(), TokenKind::Minus | TokenKind::Not) {
             self.start(K::Unary);
             self.bump();
-            self.nested(Self::prefix);
+            self.nested(Self::prefix::<INITIALIZER>);
 
             self.end()
         } else {
             self.start(K::Power);
-            self.postfix();
+            self.postfix(INITIALIZER);
 
             if self.eat(TokenKind::Power) {
-                self.nested(Self::prefix)
+                self.nested(Self::prefix::<INITIALIZER>)
             }
 
             self.end()
         }
     }
 
-    fn postfix(&mut self) {
+    fn postfix(&mut self, initializer: bool) {
         self.start(K::Postfix);
 
         let mut named = self.token().is_identifier();
+        let mut path = named;
 
         match self.token() {
             TokenKind::LeftParen => {
@@ -141,6 +148,7 @@ impl Parser<'_> {
                     self.end()
                 }
                 TokenKind::LeftBracket => {
+                    path = false;
                     named = false;
                     self.start(K::Index);
                     self.bump();
@@ -155,6 +163,7 @@ impl Parser<'_> {
                     self.end()
                 }
                 TokenKind::Transpose => {
+                    path = false;
                     named = false;
                     self.start(K::Transpose);
                     self.bump();
@@ -162,7 +171,14 @@ impl Parser<'_> {
                     self.end()
                 }
                 TokenKind::Less if named && self.specialise() => named = false,
+                TokenKind::LeftBrace if initializer && path => {
+                    path = false;
+                    named = false;
+
+                    self.initializer()
+                }
                 TokenKind::LeftParen => {
+                    path = false;
                     named = false;
 
                     self.arguments()
@@ -170,6 +186,22 @@ impl Parser<'_> {
                 _ => break,
             }
         }
+
+        self.end()
+    }
+
+    fn initializer(&mut self) {
+        self.start(K::Initializer);
+        self.bump();
+
+        self.list(TokenKind::RightBrace, true, |p| {
+            p.start(K::Argument);
+            p.id();
+            p.expect(TokenKind::Assign);
+            p.expr();
+
+            p.end()
+        });
 
         self.end()
     }
@@ -195,14 +227,14 @@ impl Parser<'_> {
         self.end()
     }
 
-    pub fn range(&mut self) {
+    pub fn range<const INITIALIZER: bool>(&mut self) {
         self.start(K::Range);
 
         if !self.eat(TokenKind::Range) {
             self.expect(TokenKind::RangeInclusive)
         }
 
-        self.expr();
+        self.nested(Self::expression::<INITIALIZER>);
 
         self.end()
     }
@@ -245,10 +277,10 @@ impl Parser<'_> {
                     self.bump();
                     self.id();
                     self.expect(TokenKind::In);
-                    self.expr();
+                    self.header();
 
                     if matches!(self.token(), TokenKind::Range | TokenKind::RangeInclusive) {
-                        self.range()
+                        self.range::<false>()
                     }
 
                     self.block();
@@ -294,7 +326,7 @@ impl Parser<'_> {
     fn branch(&mut self) {
         self.start(K::If);
         self.bump();
-        self.expr();
+        self.header();
         self.block();
 
         if self.eat(TokenKind::Else) {
