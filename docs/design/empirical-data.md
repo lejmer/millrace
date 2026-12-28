@@ -21,8 +21,8 @@ provenance and visibility through every substitution.
 
 Read the [M10.6a decision record](empirical-language.md), including
 [time and clocks](empirical-time.md) and [data and visibility](empirical-queries.md).
-Continue from the [open design questions](empirical-queries.md#open-design-questions).
-These notes precede the grammar draft and executable reference cases.
+See [evaluation boundaries](empirical-queries.md#evaluation-boundaries)
+and the [executable reference cases](../language/empirical.md).
 
 **M10.6a.** Start with two hand-checkable studies. The first prices one
 contract at a named instant with a revised quote. The second combines

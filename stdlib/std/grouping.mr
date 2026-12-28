@@ -1,0 +1,141 @@
+module std.grouping;
+
+using std.collections;
+using std.iteration;
+
+// Retain one running accumulator per key in first-occurrence order.
+export func group_by<S, T, K, A>(
+    pos source: Iterator<S, T>,
+    pos key_of: func(pos item: T) -> K,
+    pos initial: A,
+    pos update: func(pos previous: A, pos item: T) -> A,
+) -> Map<K, Indexed<A>>
+{
+    let mut groups = Map<K, Indexed<A>>.empty();
+
+    for item in source
+    {
+        let key = key_of(item);
+        let previous = match groups.get(key)
+        {
+            case ?found { yield found.value; }
+            case none { yield initial; }
+        };
+
+        groups = groups.insert(key, Indexed<A> { value = update(previous, item) });
+    }
+
+    return groups;
+}
+
+export type Indexed<T>
+{
+    value: T;
+}
+
+func unique<K, T>(
+    pos entries: Map<K, Indexed<T>>,
+    pos key: K,
+    pos item: T,
+) -> Map<K, Indexed<T>>
+    requires(!entries.contains(key))
+    = entries.insert(key, Indexed<T> { value = item });
+
+export func index_by<S, T, K>(
+    pos source: Iterator<S, T>,
+    pos key_of: func(pos item: T) -> K,
+) -> Map<K, Indexed<T>>
+{
+    let mut index = Map<K, Indexed<T>>.empty();
+
+    for item in source
+    {
+        index = unique<K, T>(index, key_of(item), item);
+    }
+
+    return index;
+}
+
+export type Joined<L, R>
+{
+    left: L;
+    right: R;
+}
+
+export type JoinCursor<S, L, K, R>
+{
+    source: Iterator<S, L>;
+    index: Map<K, Indexed<R>>;
+    key_of: func(pos item: L) -> K;
+}
+
+func read_join<S, L, K, R>(
+    pos state: JoinCursor<S, L, K, R>,
+) -> Step<JoinCursor<S, L, K, R>, Joined<L, R>>?
+{
+    let inputs = steps<S, L>(state.source);
+
+    for pair in inputs
+    {
+        let right = state.index.get(state.key_of(pair.item));
+
+        if right.is_present()
+        {
+            return Step
+            {
+                state = JoinCursor
+                {
+                    source = Iterator
+                    {
+                        initial = pair.state,
+                        next = state.source.next,
+                    },
+                    index = state.index,
+                    key_of = state.key_of,
+                },
+                item = Joined
+                {
+                    left = pair.item,
+                    right = right.required().value,
+                },
+            };
+        }
+    }
+
+    return none;
+}
+
+export func join<S, L, K, R>(
+    pos source: Iterator<S, L>,
+    pos index: Map<K, Indexed<R>>,
+    pos key_of: func(pos item: L) -> K,
+) -> Iterator<JoinCursor<S, L, K, R>, Joined<L, R>>
+    = unfold<JoinCursor<S, L, K, R>, Joined<L, R>>(
+        JoinCursor<S, L, K, R>
+        {
+            source = source,
+            index = index,
+            key_of = key_of,
+        },
+        read_join<S, L, K, R>,
+    );
+
+export func lag<S, T>(pos source: Iterator<S, T>, pos offset: int) -> T?
+    requires(offset >= 0)
+{
+    let mut recent = Map<int, T>.empty();
+    let mut n = 0;
+
+    for item in source
+    {
+        if n > offset
+        {
+            recent = recent.remove(n - offset - 1);
+        }
+
+        recent = recent.insert(n, item);
+        n += 1;
+    }
+
+    return recent.get(n - offset - 1);
+}

@@ -668,3 +668,29 @@ values. `sum` starts at the typed additive zero. Arithmetic failures
 propagate. `mean` uses exact rational quantities. `mean_real` uses
 compensated summation for real quantities. Both retain units and give
 `none` on empty input. Each new traversal starts at the initial state.
+
+### Grouping and indexed joins
+
+Import `std.grouping` with `std.collections` and `std.iteration`.
+All key comparisons follow [collection equality](types.md). Supply a
+function of one positional `item` for `key_of`.
+
+- `group_by(source, key_of, initial, update)` calls `update(previous, item)`
+  in input order. The result is a map in first-key order. Each entry holds
+  an `Indexed` record whose `value` is the accumulated result. This keeps
+  an absent accumulator distinct from a group with no rows. The initial
+  state applies only on the first occurrence of a key.
+- `index_by(source, key_of)` consumes the source once and requires
+  unique keys. Duplicate keys fail even when the payloads are equal.
+- `join(source, index, key_of)` is a lazy inner join. It preserves left
+  order and duplicates and pairs each matched left item with the single
+  indexed right item. Both `left` and `right` retain their original
+  types, including both stamps when joining observations. For an outer
+  lookup use `index.get(key)` and handle `none`.
+- `lag(source, offset)` counts backwards from the last item, which has
+  offset zero. Retain at most offset plus one items. Reject negative
+  offsets and return `none` for insufficient history.
+
+These operators run on already authorised iterators. They confer no
+ability to request earlier vintages or grant access to either input.
+Joining two times does not define a new time coordinate.

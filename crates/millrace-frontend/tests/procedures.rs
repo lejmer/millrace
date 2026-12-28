@@ -1663,3 +1663,69 @@ fn ordered_means_preserve_units_absence_and_small_addends() {
 
     assert_eq!(value(&rounded), Ok("1".into()));
 }
+
+#[test]
+fn keyed_reductions_and_joins_preserve_first_occurrence_and_left_order() {
+    let source = r#"
+        using std.iteration;
+        using std.collections;
+        using std.grouping;
+
+        func key_of(pos item:int)->int = item;
+        func add(pos previous:int,pos item:int)->int = previous+item;
+
+        func summarize()->int
+        {
+            let data:[int]=[3,1,2,3,2];
+            let keys:[int]=[1,3];
+            let rows=items(data);
+            let allowed=items(keys);
+            let index=index_by(allowed,key_of);
+            let selected=join(rows,index,key_of);
+            let totals=group_by(rows,key_of,0,add);
+            let mut acc=0;
+
+            for pair in selected
+            {
+                acc=acc*10+pair.right;
+            }
+
+            return acc+totals.value_at(0).value+lag(rows,2).required();
+        }
+
+        const answer:int=summarize();
+    "#;
+
+    assert_eq!(value(source), Ok("321".into()));
+    assert_eq!(value(&source.replace("[1,3]", "[3,1]")), Ok("321".into()));
+    assert_eq!(value(&source.replace("[1,3]", "[1,3,1]")), Err(IssueKind::Contract));
+    assert_eq!(value(&source.replace("lag(rows,2)", "lag(rows,-1)")), Err(IssueKind::Contract));
+    assert_eq!(value(&source.replace("lag(rows,2)", "lag(rows,0)")), Ok("321".into()));
+    assert_eq!(value(&source.replace("lag(rows,2)", "lag(rows,1)")), Ok("322".into()));
+}
+
+#[test]
+fn a_present_group_can_hold_an_absent_accumulator() {
+    let source = r#"
+        using std.iteration;
+        using std.collections;
+        using std.grouping;
+
+        func identity(pos item:int)->int = item;
+        func alternate(pos previous:int?,pos item:int)->int? {
+            if previous.is_present() {return none;}
+            return item;
+        }
+        func grouped()->int? {
+            let input:[int]=[6,6];
+            let rows=items(input);
+            let initial:int?=1;
+            let totals=group_by(rows,identity,initial,alternate);
+
+            return totals.value_at(0).value;
+        }
+        const answer:int?=grouped();
+    "#;
+
+    assert_eq!(value(source), Ok("6".into()));
+}

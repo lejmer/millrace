@@ -5,8 +5,8 @@
 
 **Design for implementation.** The examples describe prospective Millrace
 source. See [views and query composition](#views-and-query-composition)
-for the agreed syntax and [open questions](#open-design-questions) for
-the remaining choices.
+for the intended syntax and [evaluation boundaries](#evaluation-boundaries)
+for the interpretation of combined results.
 
 ## Schemas and sources
 
@@ -699,15 +699,32 @@ midpoint on demand. A second table and a copy of every timestamp are
 unnecessary. A many-to-one aggregate or a join needs its own rules for
 the resulting keys, times and order.
 
-## Open design questions
+## Evaluation boundaries
 
-1. **Evaluation boundaries.** Define how a claim identifies the frozen
-   result, protected targets and permitted shared inputs. Specify repeated
-   folds, embargoes, same-tick rules and window endpoints.
-2. **Combined observations.** Specify how joins, groups and many-to-one
-   aggregates derive keys, time roles, revisions and ordering. Test the
-   resulting views against the same access rules as their sources.
+The declared fit or scoring procedure identifies the protected result.
+A snapshot, role and selection alone cannot identify a claim. Bind the
+frozen parameter values, permitted inputs, selection policy, cutoff and
+scoring targets together. Keep the validation path separate from final
+holdout scoring. A positive gap ends the eligible economic window earlier.
+It never makes an unpublished label known. At the same tick, delivery
+batch and the declared information boundary decide eligibility.
+See [walk-forward validation](../language/empirical.md#walk-forward-validation)
+for the endpoint rules and repeated folds.
 
-Then return to [bindings and clocks](empirical-time.md#observation-and-evolution-clocks)
-and the remaining [design sequence](empirical-language.md#design-sequence).
-Discuss estimation, calibration and validation before implementing them.
+## Combined observations
+
+Preserve the two keys and both stamps through an indexed join. The left
+input establishes traversal order. Require a unique right key, including
+an absent key, after visible revision selection. Reject ambiguity before
+exposing a partial index. Keep groups in first-key order, folding each
+stream in source order. The [standard library](../language/empirical.md#grouping-and-indexed-joins)
+returns ordinary iterators and immutable collections.
+
+A joined or aggregated result cannot inherit an arbitrary member's
+timestamp, revision or permissions. Its earliest availability includes
+all contributing deliveries and the evidence establishing membership,
+including negative reads and closure of a window. An aggregate available
+as of one cutoff cannot be replayed as of an earlier cutoff merely by
+changing its label. Require explicit roles and a revision policy when
+publishing a combined result as a new physical dataset. Retain original
+lineage in any protected use.
