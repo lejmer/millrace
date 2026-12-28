@@ -3,33 +3,33 @@
 //! explicitly. No physical drift enters any of these valuations.
 use crate::statistics::{Failure, check};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
 pub enum Side {
     Call,
     Put,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize)]
 pub struct Contract {
     pub side: Side,
     pub strike: f64,
     pub years: f64,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize)]
 pub struct Market {
     pub spot: f64,
     pub rate: f64,
     pub yield_rate: f64,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize)]
 pub struct Event {
     pub years: f64,
     pub probability: f64,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize)]
 pub enum Law {
     Diffusion {
         sigma: f64,
@@ -223,6 +223,10 @@ impl Distribution {
     /// The caller supplies one independent uniform and one standard
     /// normal. Reusing the pair across laws defines explicit coupling.
     pub fn payoff(self, u: f64, z: f64) -> Result<f64, Failure> {
+        self.payoff_with_discount(u, z, 1.)
+    }
+
+    fn payoff_with_discount(self, u: f64, z: f64, factor: f64) -> Result<f64, Failure> {
         if !(0.0..1.0).contains(&u) || !z.is_finite() {
             return Err(Failure::InvalidSettings);
         }
@@ -235,11 +239,75 @@ impl Distribution {
 
         let v = branch.deviation;
         let terminal = check(branch.prepaid * check(v * (z - 0.5 * v))?.exp())?;
-        let spread = terminal - self.discounted_strike;
+        let strike = check(self.discounted_strike * factor)?;
+
+        if strike <= 0. {
+            return Err(Failure::Resolution);
+        }
+
+        let spread = terminal - strike;
 
         Ok(match self.side {
             Side::Call => spread.max(0.),
             Side::Put => (-spread).max(0.),
         })
+    }
+}
+
+/// Independent Ho–Lee short-rate innovation under the cash numeraire.
+/// The deterministic shift fits the observed discount at each expiry.
+/// For a European payoff only the integral up to maturity is needed.
+#[derive(Clone, Copy, Debug)]
+pub struct DiscountRisk {
+    deviation: f64,
+}
+
+impl DiscountRisk {
+    pub fn ho_lee(years: f64, volatility: f64) -> Result<Self, Failure> {
+        if !(years.is_finite() && years > 0. && volatility.is_finite() && volatility >= 0.) {
+            return Err(Failure::InvalidSettings);
+        }
+
+        // Var[integral W(t) dt] = T^3 / 3.
+        let deviation = check(volatility * years * (years / 3.).sqrt())?;
+
+        if volatility > 0. && deviation == 0. {
+            return Err(Failure::Resolution);
+        }
+
+        Ok(Self { deviation })
+    }
+
+    /// The discounted stock cancels the money-market account. Only
+    /// the discounted strike changes, by a mean-one lognormal factor.
+    pub fn factor(self, normal: f64) -> Result<f64, Failure> {
+        let v = self.deviation;
+        let factor = check(check(-v * (normal + 0.5 * v))?.exp())?;
+
+        if factor == 0. {
+            return Err(Failure::Resolution);
+        }
+
+        Ok(factor)
+    }
+
+    pub fn payoff(self, distribution: Distribution, u: f64, equity: f64, rate: f64) -> Result<f64, Failure> {
+        distribution.payoff_with_discount(u, equity, self.factor(rate)?)
+    }
+
+    /// Independent lognormal legs give the sum of variances in the
+    /// ratio. Apply the chain rule to the existing equity sensitivities.
+    pub fn analytic(self, mut distribution: Distribution) -> Result<Value, Failure> {
+        for branch in [&mut distribution.low, &mut distribution.high] {
+            let combined = check(branch.deviation.hypot(self.deviation))?;
+
+            for derivative in &mut branch.dv {
+                *derivative *= branch.deviation / combined;
+            }
+
+            branch.deviation = combined;
+        }
+
+        distribution.analytic()
     }
 }

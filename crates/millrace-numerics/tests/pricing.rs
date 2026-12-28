@@ -94,3 +94,41 @@ fn reject_invalid_laws_and_draws() {
     assert!(law.payoff(1., 0.).is_err());
     assert!(law.payoff(0., f64::INFINITY).is_err());
 }
+
+#[test]
+fn stochastic_discounting_preserves_the_curve_and_prices_both_legs() {
+    use millrace_numerics::statistics::pricing::DiscountRisk;
+
+    let contract = Contract { years: 2., ..CALL };
+    let risk = DiscountRisk::ho_lee(contract.years, 0.06).unwrap();
+    let mut discount = 0.;
+    let mut value = 0.;
+
+    // Integrate over the independent rate innovation, using fixed-rate
+    // calls with the corresponding present value of the strike.
+    for i in -900..=900 {
+        let z = f64::from(i) / 100.;
+        let weight = (-0.5 * z * z).exp() / (2. * std::f64::consts::PI).sqrt() / 100.;
+        let factor = risk.factor(z).unwrap();
+        let scenario = Contract { strike: contract.strike * factor, ..contract };
+
+        discount += weight * factor;
+        value += weight * price(scenario, regime(0.18, 0.52));
+    }
+
+    let analytic = |side| {
+        let distribution = MARKET.distribution(Contract { side, ..contract }, regime(0.18, 0.52)).unwrap();
+
+        risk.analytic(distribution).unwrap().price
+    };
+
+    let call = analytic(Side::Call);
+    let put = analytic(Side::Put);
+
+    assert!((discount - 1.).abs() < 1e-13);
+    assert!((call - value).abs() < 1e-11);
+    assert!((call - put - MARKET.spot + contract.strike * (-0.1_f64).exp()).abs() < 1e-11);
+    assert!(DiscountRisk::ho_lee(0., 0.1).is_err());
+    assert!(DiscountRisk::ho_lee(1., -0.1).is_err());
+    assert!(risk.factor(f64::NAN).is_err());
+}

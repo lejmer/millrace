@@ -461,3 +461,30 @@ error divided by the half spread measures quote disagreement. It is not
 a statistical z score. A fixed-chain test perturbs only withheld prices
 and verifies identical selected parameters and predictions for all
 three laws alongside changed residuals.
+
+### Short-rate sensitivity of a European price
+
+`Experiment::prepare_with_rates` changes the alternative's discounting
+under the cash numeraire. The equity innovation, event and short-rate
+innovation are independent within each law. The common coupling only
+shares equity and event draws between worlds. Give the worlds identical
+equity laws to isolate interest-rate risk.
+
+Let the short rate follow the initial instantaneous forward rate plus
+`η²t²/2 + ηW(t)`. Time uses elapsed 365-day years. At expiry T the
+integrated Gaussian shock has variance `v² = η²T³/3`. The random
+discount factor is the observed bond price times `exp(-vZ - v²/2)`.
+Its expectation is the observed bond price, even at nonzero η.
+The discounted equity price cancels the money-market accumulation.
+Only the discounted strike changes. The independent lognormal ratio
+therefore adds v² to each branch's log variance for the analytic
+control. Integrating fixed-rate prices over Z independently checks this
+calculation. This terminal control needs no time stepping. It cannot
+answer questions about intervening barrier hits or correlated drivers.
+
+An 88-byte checkpoint stores the next pair index, three pairs of
+binary64 online moments and a SHA-256 seal over the experiment,
+rate volatility, application-supplied evidence digest and reduction.
+Resume reconstructs the distributions and draw addresses. Trusted
+checkpoint files only. A digest detects accidental changes and
+incompatible plans and supplies no authentication.
