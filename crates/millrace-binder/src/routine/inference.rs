@@ -55,6 +55,7 @@ impl<'a> Inference<'a> {
 
         if generics(self.decl).any(|g| name(g).ok() == Some(&key)) {
             let value = match actual {
+                T::View(schema) if marker(pattern, Token::View) => T::Schema(schema.clone()),
                 T::Number(d, _) if pattern.child(K::UnitProduct).is_some() => T::number(*d),
                 _ => actual.clone(),
             };
@@ -100,6 +101,12 @@ impl<'a> Inference<'a> {
                 next(&T::Axis(a.clone()))?;
                 next(&T::Axis(b.clone()))?;
             }
+            T::View(schema) if key == "dataset" => next(&schema.payload)?,
+            T::View(schema) | T::Schema(schema) => {
+                for t in schema.arguments.iter() {
+                    next(t)?;
+                }
+            }
             T::Point(point) => {
                 for t in point.arguments.iter() {
                     next(t)?;
@@ -137,7 +144,10 @@ impl<'a> Inference<'a> {
 
                 if self.bindings.contains_key(key)
                     || marker(g, Token::Const)
-                    || matches!(path(bound).as_str(), "ordered_scalar" | "scalar" | "complex" | "qty" | "space")
+                    || matches!(
+                        path(bound).as_str(),
+                        "ordered_scalar" | "scalar" | "complex" | "qty" | "space" | "dataset"
+                    )
                 {
                     continue;
                 }
@@ -188,6 +198,11 @@ impl<'a> Inference<'a> {
     fn finish(mut self, types: &mut Types<'a>, module: &str) -> Checked<Vec<T>> {
         for parameter in generics(self.decl) {
             if let Some(component) = parameter.child(K::TypeArguments).and_then(|list| list.child(K::Type)) {
+                if let Some(T::Schema(schema)) = self.bindings.get(name(parameter)?).cloned() {
+                    self.offer(component, &schema.payload)?;
+                    continue;
+                }
+
                 if let Some(T::Point(point)) = self.bindings.get(name(parameter)?).cloned() {
                     self.offer(component, &point.displacement)?;
                     continue;
@@ -318,7 +333,19 @@ impl<'a> Builder<'_, 'a> {
                 };
 
                 if decl.kind() == K::Function {
-                    evidence.offer(type_node(decl)?, result)?;
+                    let output = type_node(decl)?;
+
+                    // Erasing a named schema at the use site cannot replace an
+                    // already inferred dataset parameter inside the callee.
+                    let erased = matches!(result, T::View(s) if s.identity.is_none())
+                        && marker(output, Token::View)
+                        && output
+                            .child(K::Path)
+                            .is_some_and(|p| matches!(evidence.bindings.get(&path(p)), Some(T::Schema(_))));
+
+                    if !erased {
+                        evidence.offer(output, result)?;
+                    }
                 }
             } else if let T::Nominal(key, ts) = expected
                 && **key == symbol.qualified()

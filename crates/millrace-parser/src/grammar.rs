@@ -11,7 +11,13 @@ impl Parser<'_> {
     fn type_body(&mut self) {
         self.start(K::Type);
 
-        if self.eat(TokenKind::LeftBracket) {
+        if self.eat(TokenKind::View) {
+            self.path();
+
+            if self.at(TokenKind::Less) {
+                self.type_args()
+            }
+        } else if self.eat(TokenKind::LeftBracket) {
             self.ty();
 
             self.expect(TokenKind::RightBracket)

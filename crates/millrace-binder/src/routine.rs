@@ -11,6 +11,7 @@ mod methods;
 pub(crate) mod model;
 mod nullable;
 mod sampling;
+mod views;
 
 pub use library::CompiledModule;
 

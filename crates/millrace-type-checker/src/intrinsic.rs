@@ -134,6 +134,15 @@ pub fn result_type(op: B, args: &[&T], constant: Option<i64>) -> Option<T> {
     let int = T::number(D::Int);
     let a = *args.first()?;
 
+    if matches!(op, B::Window | B::KnownAt) {
+        return (matches!(a, T::View(_))
+            && args.len() == op.arity()
+            && args[1..].iter().all(
+                |t| matches!(t,T::Point(p) if &*p.identity=="std.time.Instant" && p.displacement==T::duration()),
+            ))
+        .then(|| a.clone());
+    }
+
     if let B::Grid(_) = op {
         if !(2..=3).contains(&args.len()) {
             return None;

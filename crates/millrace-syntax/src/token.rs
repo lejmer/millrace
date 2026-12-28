@@ -25,6 +25,7 @@ pub enum TokenKind {
     Qty,
     SpaceKeyword,
     Dataset,
+    View,
     Mapping,
     Data,
     Via,

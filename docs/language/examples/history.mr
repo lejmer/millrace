@@ -16,6 +16,12 @@ dataset Quotes: Quote
     revision version: int;
 }
 
+func keep<T, D: dataset<T>>(pos source: view D) -> view D
+    = source;
+
+func shared(pos source: view Quotes) -> view dataset<Quote>
+    = keep(source);
+
 const bid_column = "bid_px_" + "00";
 
 mapping Feed: Quotes

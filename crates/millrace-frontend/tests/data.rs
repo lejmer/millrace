@@ -73,6 +73,8 @@ fn mapping_is_bound_to_a_schema_specialisation() {
         .replace("type Quote", "type Quote<T>")
         .replace("bid: rational", "bid: T")
         .replace("dataset Quotes: Quote", "dataset Quotes<T>: Quote<T>")
+        .replace("view Quotes", "view Quotes<int>")
+        .replace("view dataset<Quote>", "view dataset<Quote<int>>")
         .replace("Feed: Quotes", "Feed: Quotes<int>")
         .replace("quotes: Quotes", "quotes: Quotes<int>");
 
@@ -165,5 +167,93 @@ fn enum_encodings_are_complete_injective_and_nominal() {
         let w = project(&source.replace(from, to));
 
         assert!(w.diagnostics(1, &|| false).unwrap().has_errors(), "{from} => {to}");
+    }
+}
+
+#[test]
+fn views_preserve_authority_while_erasing_only_the_schema_name() {
+    use millrace_expression_ir::routine::{Data, View};
+    use millrace_symbols::Type;
+    use millrace_vm::procedure::{Limits, Machine};
+
+    let w = project(&format!(
+        r#"{SOURCE}
+        func recent<T, D: dataset<T>>(pos source:view D)->view D
+            = source.window(start=first,end=split).known_at(last);
+        func limit(pos source:view Quotes)->view dataset<Quote>
+            = shared(recent(source));
+    "#
+    ));
+
+    let p = w.procedures("research.history", &|| false).unwrap().unwrap();
+    let plan = &p.as_ref().as_ref().unwrap().plan;
+
+    let (entry, routine) = plan
+        .routines
+        .iter()
+        .enumerate()
+        .find(|(_, f)| f.name.as_ref() == "research.history.limit")
+        .unwrap();
+
+    let Type::View(schema) = &routine.parameters[0].1 else {
+        panic!()
+    };
+
+    let raw = View::new(schema.clone(), 42, 3600.into());
+    let restricted = raw.window(10.into(), 100000.into()).unwrap();
+    let mut vm = Machine::prepare(plan, Limits::default()).unwrap();
+
+    let Data::View(selected) = vm.evaluate(entry, &[Data::View(restricted.into())]).unwrap() else {
+        panic!()
+    };
+
+    assert_eq!(selected.source(), 42);
+    assert_eq!(selected.schema(), schema.as_ref());
+    assert_eq!(selected.decision(), 3600.into());
+    assert_eq!(selected.bounds(), (Some(10.into()), Some(86400.into())));
+    assert_eq!(raw.bounds(), (None, None));
+
+    let mut other = (**schema).clone();
+
+    other.identity = Some("research.history.Other".into());
+
+    let wrong = View::new(other.into(), 42, 3600.into());
+
+    assert!(vm.evaluate(entry, &[Data::View(wrong.into())]).is_err());
+}
+
+#[test]
+fn schema_arguments_and_payloads_constrain_independently() {
+    let source = format!(
+        r#"{SOURCE}
+        dataset Other:Quote {{ time stamp:Instant; available release:Instant; }}
+        func first_view<T,D:dataset<T>>(pos a:view D,pos b:view D)->view D = a;
+        func erase<T>(pos x:view dataset<T>)->view dataset<T> = x;
+        func use_feed(pos x:view Quotes,pos y:view Other)->view dataset<Quote> = erase(first_view(x,x));
+    "#
+    );
+
+    let valid = |text: &str| {
+        project(text)
+            .procedures("research.history", &|| false)
+            .unwrap()
+            .unwrap()
+            .is_ok()
+    };
+
+    assert!(valid(&source));
+    assert!(valid(&source.replace("first_view(x,x)", "y")));
+    assert!(valid(&source.replace("first_view(x,x)", "first_view<Quote,Quotes>(x,x)")));
+
+    for bad in [
+        source.replace("first_view(x,x)", "first_view(x,y)"),
+        source.replace("first_view(x,x)", "first_view<Quote,Other>(x,x)"),
+        source.replace("erase(first_view(x,x))", "erase([x])"),
+        source.replace("view dataset<Quote>", "view dataset<int>"),
+        source.replace("x:view Quotes", "x:Quotes"),
+        source.replace("x:view Quotes", "x:view Quote"),
+        source.replace("view D = a", "view D = a.known_at(1 second)"),
+    ] {
+        assert!(!valid(&bad), "{bad}");
     }
 }

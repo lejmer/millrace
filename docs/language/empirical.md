@@ -175,3 +175,33 @@ makes no corporate action adjustments. Units are per second for log drift
 and per square root second for volatility. These estimates do not select
 a pricing law, a numeraire or a risk premium. A failed fit has no usable
 parameter result. Custom Rust objectives can iterate the exact points.
+
+## E6 View parameters
+
+A dataset declaration names an observation schema. It does not construct
+a runtime value. A `view Quotes` parameter requires that named schema
+and its exact type arguments. A `view dataset<Quote>` parameter accepts
+any authorized view with that exact payload. Neither accepts a sequence.
+The structural conversion can erase a schema constraint but cannot
+assert one. A `D: dataset<T>` argument denotes a schema whose payload
+is `T`. Use `view D` for its values. Repeated occurrences of `D` must
+identify the same schema with the same substitutions.
+
+```millrace
+func recent<T, D: dataset<T>>(
+    pos source: view D,
+    pos start: Instant,
+    pos end: Instant,
+) -> view D
+    = source.window(start = start, end = end);
+```
+
+A view retains its original source handle, observer constraints and
+knowledge boundary through function calls and conversions. A structural
+conversion does not copy rows or replace the underlying schema.
+`known_at(cutoff)` narrows knowledge to the earlier boundary.
+`window(start = a, end = b)` intersects economic time with the half-open
+interval [a, b). Equal endpoints and disjoint windows give an empty view.
+Reversed endpoints fail. Both operations preserve the concrete schema.
+They neither open files nor materialize a table. Only preparation supplies
+a source handle. Views cannot be reconstructed from exported display data.

@@ -13,7 +13,9 @@ mod measure;
 mod encoding;
 
 pub use encoding::Encoding;
-pub use measure::{AffinePoint, Axis, Basis, CoordinateSpace, Domain, Enumeration, Inputs, Measure, Type, Variant};
+pub use measure::{
+    AffinePoint, Axis, Basis, CoordinateSpace, Domain, Enumeration, Inputs, Measure, Schema, Type, Variant,
+};
 pub use millrace_rational::Rational as UnitPower;
 
 mod scope;

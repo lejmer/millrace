@@ -307,6 +307,14 @@ impl<'a> Builder<'_, 'a> {
         while let Some(suffix) = parts.next() {
             v = match suffix.kind() {
                 K::Propagate => self.propagate(suffix, v)?,
+                K::Member if matches!(self.ty(v), T::View(_)) => {
+                    let list = parts
+                        .next()
+                        .filter(|n| n.kind() == K::Arguments)
+                        .ok_or_else(|| issue(suffix, E::InvalidCall))?;
+
+                    self.view_method(suffix, list, v)?
+                }
                 K::Member if matches!(self.ty(v), T::Nullable(_)) => {
                     let list = parts.next().ok_or_else(|| issue(suffix, E::InvalidCall))?;
 
