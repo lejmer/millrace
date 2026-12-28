@@ -107,3 +107,44 @@ fn asof_cannot_fall_back_to_a_quote_outside_the_partition() {
 
     assert!(!run("history").status.success());
 }
+
+#[test]
+fn guarded_dependency_is_rechecked_for_each_vintage() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("payoff.mr");
+    let feed = dir.path().join("data/prices.csv");
+
+    fs::create_dir(dir.path().join("data")).unwrap();
+    fs::write(&feed, CSV).unwrap();
+
+    let code = STUDY
+        .replace("param strike:", "param bonus: Price<SEK, North>; param strike:")
+        .replace("then spot - strike", "then bonus")
+        .replace("bind option.strike = 100;", "bind option.bonus = 5; bind option.strike = 103;")
+        .replace(
+            "expt Initial",
+            "expt Initial ensures(!depends_on(option.intrinsic, option.bonus))",
+        )
+        .replace(
+            "expt Revised",
+            "expt Revised ensures(!depends_on(option.intrinsic, option.bonus))",
+        );
+
+    fs::write(&file, code).unwrap();
+
+    let run = |name: &str| {
+        Command::new(env!("CARGO_BIN_EXE_millrace"))
+            .arg("study")
+            .arg(&file)
+            .args([name, "--format", "json"])
+            .output()
+            .unwrap()
+    };
+
+    // The correction takes the observation below the threshold.
+    assert!(!run("Initial").status.success());
+
+    let revised = run("Revised");
+
+    assert!(revised.status.success(), "{revised:?}");
+}

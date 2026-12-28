@@ -15,6 +15,7 @@ use millrace_symbols::{Domain, ScalarValue as V, Symbol, Type as T};
 use millrace_syntax::{Kind as K, SyntaxNode as Node, TokenKind as Token};
 use std::collections::{BTreeMap as Map, BTreeSet as Set};
 
+mod information;
 mod observations;
 
 type Checked<T> = Result<T, Issue>;
@@ -281,6 +282,7 @@ impl<'a> Expanded<'a> {
         let mut filters = vec![];
         let mut guards = vec![];
         let mut requirements = vec![];
+        let mut information = vec![];
         let mut candidates = vec![];
         let mut producers = Map::new();
         let mut sources = Map::new();
@@ -373,6 +375,11 @@ impl<'a> Expanded<'a> {
                         .chain(guard.is_none().then_some(n))
                     {
                         for e in clause.parts().filter(|x| is_expr(*x)) {
+                            if let Some(check) = scope.information(e, clause, guard, &sources, &samples)? {
+                                information.push(check);
+                                continue;
+                            }
+
                             requirements.push(Obligation {
                                 guard,
                                 predicate: scope.test(e)?,
@@ -511,6 +518,7 @@ impl<'a> Expanded<'a> {
             filters,
             guards,
             requirements,
+            information,
             candidates,
             producers,
             request,

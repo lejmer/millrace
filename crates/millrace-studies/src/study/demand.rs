@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 enum Phase {
     Sample(usize, Test),
     Check(Obligation),
+    Information(usize),
     Filter(Test),
     Result,
 }
@@ -22,6 +23,8 @@ struct Stage {
 }
 
 pub(super) struct Schedule<'a> {
+    model: &'a BoundModel,
+    study: &'a Study,
     stages: Vec<Stage>,
     programs: Vec<(ModelProgram<'a>, Arm)>,
     backend: &'a dyn Backend,
@@ -46,13 +49,15 @@ impl<'a> Schedule<'a> {
 pub(super) struct Workers<'w> {
     kernels: Vec<Option<ActivationWorker<'w>>>,
     guards: Vec<bool>,
+    flow: super::information::Scratch,
 }
 
 pub(super) fn compile<'a>(
     model: &'a BoundModel,
-    study: &Study,
+    study: &'a Study,
     cases: &'a Cases,
     backend: &'a dyn Backend,
+    pending: &[usize],
 ) -> Result<Schedule<'a>, Issue> {
     let conditions = |post| {
         study
@@ -63,14 +68,24 @@ pub(super) fn compile<'a>(
             .map(Phase::Check)
     };
 
+    let restrictions = |post| {
+        pending
+            .iter()
+            .copied()
+            .filter(move |&i| study.information[i].post == post)
+            .map(Phase::Information)
+    };
+
     let phases = study
         .guards
         .iter()
         .copied()
         .enumerate()
         .map(|(i, t)| Phase::Sample(i, t))
+        .chain(restrictions(false))
         .chain(conditions(false))
         .chain(study.filters.iter().copied().map(Phase::Filter))
+        .chain(restrictions(true))
         .chain([Phase::Result])
         .chain(conditions(true));
 
@@ -86,6 +101,7 @@ pub(super) fn compile<'a>(
 
             match phase {
                 Phase::Sample(_, t) | Phase::Filter(t) => add(t),
+                Phase::Information(_) => {}
                 Phase::Check(o) => add(o.predicate),
                 Phase::Result => {
                     if let Some(t) = study.target {
@@ -159,7 +175,15 @@ pub(super) fn compile<'a>(
         .map(|(&k, &v)| (k, v))
         .collect();
 
-    Ok(Schedule { stages, programs, backend, cases, fixed })
+    Ok(Schedule {
+        model,
+        study,
+        stages,
+        programs,
+        backend,
+        cases,
+        fixed,
+    })
 }
 
 impl Run<'_, '_> {
@@ -167,6 +191,7 @@ impl Run<'_, '_> {
         Workers {
             kernels: self.cache.iter().map(|_| None).collect(),
             guards: vec![false; guards],
+            flow: Default::default(),
         }
     }
 
@@ -223,6 +248,13 @@ impl Run<'_, '_> {
 
             match stage.phase {
                 Phase::Sample(i, t) => guards[i] = case.test(t)?,
+                Phase::Information(i) => {
+                    let check = &s.study.information[i];
+
+                    if check.guard.is_none_or(|g| guards[g]) {
+                        super::information::enforce(s.model, s.study, case, check, &mut workers.flow)?;
+                    }
+                }
                 Phase::Check(o) => {
                     if o.mandatory && (s.cases.interval.is_some() || s.cases.count != 1) {
                         return Err(Issue::new(o.predicate.site, E::Existing(Code::UnprovenRequirement)));
