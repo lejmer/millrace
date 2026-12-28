@@ -2,7 +2,7 @@
 //! or cutoff further but cannot change the authorised observer or entity.
 use millrace_core::ColumnId;
 use millrace_data::{Access, Fact, Observation, Snapshot, Time};
-use millrace_expression_ir::routine::{Data, View};
+use millrace_expression_ir::routine::{Cursor, Data, View};
 use millrace_model_ir::data::{Role, Source};
 use millrace_numerics::{Number, Rational};
 use millrace_symbols::{ScalarValue, Type};
@@ -17,6 +17,7 @@ pub struct Reader<'a> {
     grant: View,
     fields: Vec<(ColumnId, &'a Type)>,
     pub reads: Vec<(Fact, Time)>,
+    hint: millrace_data::ScanHint,
 }
 
 impl<'a> Reader<'a> {
@@ -63,6 +64,7 @@ impl<'a> Reader<'a> {
             grant,
             fields,
             reads: Vec::new(),
+            hint: Default::default(),
         })
     }
 
@@ -92,6 +94,40 @@ impl<'a> Reader<'a> {
 
 impl Observations for Reader<'_> {
     fn select(&mut self, view: &View, cutoff: Option<Rational>, work: &mut usize) -> Result<Option<Data>, Cause> {
+        Ok(self.read(view, cutoff, work, false)?.map(|(_, data)| data))
+    }
+
+    fn advance(&mut self, view: &View, work: &mut usize) -> Result<Option<Cursor>, Cause> {
+        let Some((row, payload)) = self.read(view, None, work, true)? else {
+            return Ok(None);
+        };
+
+        let fact = row.fact();
+
+        let instant = |tick| {
+            Rational::from(i64::try_from(tick).map_err(|_| Cause::Invalid)?)
+                .checked_mul(self.tick)
+                .map_err(|_| Cause::Invalid)
+        };
+
+        Ok(Some(Cursor {
+            key: (fact.key.event, fact.key.sequence),
+            event: instant(fact.key.event)?,
+            available: instant(row.available().tick)?,
+            revision: fact.revision,
+            payload,
+        }))
+    }
+}
+
+impl<'a> Reader<'a> {
+    fn read(
+        &mut self,
+        view: &View,
+        cutoff: Option<Rational>,
+        work: &mut usize,
+        next: bool,
+    ) -> Result<Option<(Observation<'a>, Data)>, Cause> {
         if view.source() != self.grant.source() || view.original() != self.grant.original() {
             return Err(Cause::Invalid);
         }
@@ -122,10 +158,20 @@ impl Observations for Reader<'_> {
 
         let rows = self.snapshot.view(decision, self.access);
 
-        let Some(row) = rows
-            .asof_bounded(self.entity, first as u64, last as u64, None, work)
-            .map_err(|_| Cause::Limit)?
-        else {
+        let candidate = if next {
+            rows.next_bounded(
+                self.entity,
+                first as u64,
+                last as u64,
+                view.cursor().map(|pos| pos.key),
+                &mut self.hint,
+                work,
+            )
+        } else {
+            rows.asof_bounded(self.entity, first as u64, last as u64, None, work)
+        };
+
+        let Some(row) = candidate.map_err(|_| Cause::Limit)? else {
             return Ok(None);
         };
 
@@ -139,7 +185,7 @@ impl Observations for Reader<'_> {
 
         self.reads.push((row.fact(), row.available()));
 
-        Ok(Some(Data::Record(fields.into())))
+        Ok(Some((row, Data::Record(fields.into()))))
     }
 }
 

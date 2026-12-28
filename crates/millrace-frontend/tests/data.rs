@@ -280,6 +280,22 @@ fn projected_views_only_decode_and_validate_the_visible_vintage() {
             = prices(source).map(double).asof(event_time);
         func at_bid(pos source:view Quotes)->rational
             = latest(source).required().bid;
+        func collect_prices(pos source:view Quotes)->rational
+        {{
+            let series = prices(source);
+            let mut total:rational = 0;
+
+            for row in observations(series)
+            {{
+                if row.stamp.delivery_time < row.stamp.event_time
+                {{
+                    return -1;
+                }}
+                total += row.value;
+            }}
+
+            return total;
+        }}
         func via_library(pos source:view Quotes,pos event_time:Instant)->rational?
             = asof(source,event_time)?.ask;
     "#
@@ -343,6 +359,12 @@ fn projected_views_only_decode_and_validate_the_visible_vintage() {
             (Data::Num(Number::Ratio(q)), Some(n)) => assert_eq!(q, Rational::from(n)),
             other => panic!("{other:?}"),
         }
+
+        let actual = vm
+            .evaluate_with_views(entry("collect_prices"), &args[..1], Some(&mut reader))
+            .unwrap();
+
+        assert!(matches!(actual,Data::Num(Number::Ratio(q)) if q==Rational::from(want.unwrap_or(0)/2)));
 
         let bid = vm.evaluate_with_views(entry("at_bid"), &args[..1], Some(&mut reader));
 

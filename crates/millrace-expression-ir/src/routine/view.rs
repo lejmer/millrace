@@ -5,7 +5,17 @@ use millrace_symbols::Schema;
 use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq)]
+pub struct Cursor {
+    pub key: (u64, u64),
+    pub event: Rational,
+    pub available: Rational,
+    pub revision: u32,
+    pub payload: super::Data,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct View {
+    cursor: Option<Arc<Cursor>>,
     schema: Arc<Schema>,
     original: Arc<Schema>,
     projections: Arc<[usize]>,
@@ -18,6 +28,7 @@ pub struct View {
 impl View {
     pub fn new(schema: Arc<Schema>, source: usize, decision: Rational) -> Self {
         Self {
+            cursor: None,
             original: schema.clone(),
             schema,
             source,
@@ -47,6 +58,14 @@ impl View {
         &self.projections
     }
 
+    pub fn cursor(&self) -> Option<&Cursor> {
+        self.cursor.as_deref()
+    }
+
+    pub fn positioned(&self, cursor: Cursor) -> Self {
+        Self { cursor: Some(cursor.into()), ..self.clone() }
+    }
+
     pub fn schema(&self) -> &Schema {
         &self.schema
     }
@@ -65,6 +84,7 @@ impl View {
 
     pub fn known_at(&self, cutoff: Rational) -> Self {
         Self {
+            cursor: None,
             decision: cutoff.min(self.decision),
             ..self.clone()
         }
@@ -79,6 +99,7 @@ impl View {
         let hi = self.end.map_or(end, |s| s.min(end));
 
         Some(Self {
+            cursor: None,
             start: Some(lo),
             end: Some(hi.max(lo)),
             ..self.clone()

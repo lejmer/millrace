@@ -47,6 +47,9 @@ impl<'a> Builder<'_, 'a> {
     pub(super) fn view_method(&mut self, member: Node<'a>, list: Node<'a>, view: Slot) -> Checked<Slot> {
         let (op, labels): (B, &[(&str, bool)]) = match name(member)? {
             "known_at" => (B::KnownAt, &[("cutoff", true)]),
+            "next_row" if &*self.inst.symbol.module == "std.observations" => (B::Advance, &[]),
+            "stamp" if &*self.inst.symbol.module == "std.observations" => (B::Stamp, &[]),
+            "current" if &*self.inst.symbol.module == "std.observations" => (B::Current, &[]),
             "last" => (B::Last, &[]),
             "asof" => (B::AsOf, &[("cutoff", true)]),
             "map" => (B::Project, &[("transform", true)]),
@@ -62,7 +65,7 @@ impl<'a> Builder<'_, 'a> {
 
         // Validate an imported row after choosing its vintage, before
         // either exposing it or invoking the first user-provided map.
-        let view = if matches!(op, B::Project | B::Last | B::AsOf) {
+        let view = if matches!(op, B::Project | B::Last | B::AsOf | B::Current) {
             self.checked_rows(member, view)?
         } else {
             view
@@ -74,6 +77,28 @@ impl<'a> Builder<'_, 'a> {
             slots[i + 1] = self.value(e, None)?;
         }
 
-        self.apply(list, op, &slots[..op.arity()])
+        let result = self.apply(list, op, &slots[..op.arity()])?;
+
+        if op == B::Stamp {
+            // The VM packs the canonical metadata record in declaration
+            // order. Refuse an incompatible standard library replacement.
+            let (inst, fields) = self.fields(&self.ty(result).clone(), member)?;
+
+            let instant =
+                |ty: &T| matches!(ty,T::Point(p) if &*p.identity=="std.time.Instant" && p.displacement==T::duration());
+
+            let int = T::number(millrace_symbols::Domain::Int);
+
+            if inst.source.child(K::Contract).is_some()
+                || inst.source.child(K::Guard).is_some()
+                || !matches!(fields.as_slice(),[(a,t,_),(b,u,_),(c,v,_),(d,w,_)]
+                    if &**a=="event_time" && instant(t) && &**b=="delivery_time" && instant(u)
+                    && &**c=="sequence" && v==&int && &**d=="revision" && w==&int)
+            {
+                return Err(issue(member, E::TypeMismatch));
+            }
+        }
+
+        Ok(result)
     }
 }

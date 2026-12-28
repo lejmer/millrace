@@ -1,6 +1,7 @@
 module std.observations;
 
 using std.time;
+using std.iteration;
 
 export func latest<T, D: dataset<T>>(pos observations: view D) -> T?
     = observations.last();
@@ -18,3 +19,39 @@ export func between<T, D: dataset<T>>(
 ) -> view D
     requires(start <= end)
     = observations.window(start = start, end = end);
+
+export type Stamp
+{
+    event_time: Instant;
+    delivery_time: Instant;
+    sequence: int;
+    revision: int;
+}
+
+export type Observation<T>
+{
+    stamp: Stamp;
+    value: T;
+}
+
+func read_row<T, D: dataset<T>>(
+    pos state: view D,
+) -> Step<view D, Observation<T>>?
+{
+    let cursor = state.next_row()?;
+
+    return Step
+    {
+        state = cursor,
+        item = Observation<T>
+        {
+            stamp = cursor.stamp(),
+            value = cursor.current(),
+        },
+    };
+}
+
+export func observations<T, D: dataset<T>>(
+    pos source: view D,
+) -> Iterator<view D, Observation<T>>
+    = unfold<view D, Observation<T>>(source, read_row<T, D>);
