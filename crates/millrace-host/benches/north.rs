@@ -100,6 +100,11 @@ fn main() {
 
         assert!((params[0] - 0.18).abs() < 0.001 && (params[1] - 0.52).abs() < 0.001);
 
+        let small = measure(i, "price_1024", || result.simulate(1024, 42, &|| false).unwrap());
+
+        assert_eq!(small.len(), 4);
+        drop(small);
+
         let pairs = measure(i, "price", || result.simulate(8192, 42, &|| false).unwrap());
 
         assert_eq!(pairs.len(), 4);

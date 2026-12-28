@@ -2,6 +2,7 @@
 mod audit;
 mod book;
 mod budget;
+pub mod computation;
 pub mod empirical;
 mod model;
 mod run;

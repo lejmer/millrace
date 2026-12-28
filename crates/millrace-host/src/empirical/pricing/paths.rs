@@ -3,7 +3,7 @@
 use super::Valuation;
 use millrace::pricing::Estimate;
 use millrace::{
-    Evaluator,
+    Evaluator, Repeated,
     calibration::authored::Inputs,
     pricing::{Pair, Reduction, Run, innovations},
 };
@@ -22,18 +22,26 @@ pub struct Report {
 }
 
 struct Payoff<'a> {
-    amount: Evaluator<'a>,
-    density: Evaluator<'a>,
-    discount: Evaluator<'a>,
+    amount: Repeated<'a>,
+    density: Repeated<'a>,
+    discount: Repeated<'a>,
 }
 
 impl<'a> Payoff<'a> {
-    fn new(model: &'a millrace::calibration::authored::Model) -> Self {
-        Self {
-            amount: Evaluator::new(&model.realization),
-            density: Evaluator::new(&model.density),
-            discount: Evaluator::new(&model.discount),
+    fn new(model: &'a millrace::calibration::authored::Model) -> Result<Self, Fault> {
+        Ok(Self {
+            amount: Repeated::new(&model.realization, 3).map_err(|_| Fault::Incompatible)?,
+            density: Repeated::new(&model.density, 3).map_err(|_| Fault::Incompatible)?,
+            discount: Repeated::new(&model.discount, 3).map_err(|_| Fault::Incompatible)?,
+        })
+    }
+
+    fn bind(&mut self, input: &Inputs) -> Result<(), Fault> {
+        for operation in [&mut self.amount, &mut self.density, &mut self.discount] {
+            operation.bind(input.coordinates()).map_err(|_| Fault::Incompatible)?;
         }
+
+        Ok(())
     }
 
     fn price(&mut self, coordinates: &[f64]) -> Result<f64, Fault> {
@@ -135,8 +143,8 @@ impl Paths {
             };
 
             let family = &current.model.name;
-            let mut first = Payoff::new(&baseline.model);
-            let mut second = Payoff::new(&current.model);
+            let mut first = Payoff::new(&baseline.model)?;
+            let mut second = Payoff::new(&current.model)?;
             let mut exact = Evaluator::new(&current.model.expectation);
             let mut reference = Evaluator::new(&baseline.model.expectation);
 
@@ -149,11 +157,14 @@ impl Paths {
                         .map_err(|_| Fault::Numerical)?
                         .deviation();
 
-                let mut a = Inputs::new(&control.parameters, valuation.market, c.event, row.quote, 0.)
+                let a = Inputs::new(&control.parameters, valuation.market, c.event, row.quote, 0.)
                     .map_err(|_| Fault::Incompatible)?;
 
-                let mut b = Inputs::new(&fit.parameters, valuation.market, c.event, row.quote, deviation)
+                let b = Inputs::new(&fit.parameters, valuation.market, c.event, row.quote, deviation)
                     .map_err(|_| Fault::Incompatible)?;
+
+                first.bind(&a)?;
+                second.bind(&b)?;
 
                 let analytic = [
                     reference.value(a.coordinates()).map_err(|_| Fault::Numerical)?,
@@ -187,10 +198,10 @@ impl Paths {
                     let baseline = if c.models.len() == 1 && self.rate_volatility.is_none() {
                         analytic[0]
                     } else {
-                        first.price(a.path([draws[0], draws[1], 0.]))?
+                        first.price(&[draws[0], draws[1], 0.])?
                     };
 
-                    let alternative = second.price(b.path(draws))?;
+                    let alternative = second.price(&draws)?;
 
                     Ok(Pair { index, baseline, alternative })
                 })

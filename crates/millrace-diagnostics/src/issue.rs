@@ -43,6 +43,12 @@ pub enum IssueKind {
     RankLoss,
     ApproximateKey,
     Solver,
+    KernelUnsupported,
+    UnsafeDerivative,
+    NumericalBudget,
+    NumericalSettings,
+    NumericalResolution,
+    RootBracket,
     InvalidUnitPower,
     LiteralScale,
     SampledParameter,
@@ -76,6 +82,12 @@ impl IssueKind {
             Self::RankLoss => "MR-W003",
             Self::ApproximateKey => "MR-W004",
             Self::Solver => "MR-B013",
+            Self::KernelUnsupported => "MR-N001",
+            Self::UnsafeDerivative => "MR-N002",
+            Self::NumericalBudget => "MR-N003",
+            Self::NumericalSettings => "MR-N004",
+            Self::NumericalResolution => "MR-N005",
+            Self::RootBracket => "MR-N006",
             Self::InvalidUnitPower => "MR-B014",
             Self::LiteralScale => "MR-B015",
             Self::SampledParameter => "MR-B016",
@@ -93,9 +105,14 @@ impl IssueKind {
         match self {
             Self::Existing(c) => c.outcome(),
             Self::RankLoss | Self::ApproximateKey => DiagnosticOutcome::Warning,
-            Self::InputChanged | Self::MalformedRecord | Self::InvalidObservation | Self::Dynamics(_, true) => {
-                DiagnosticOutcome::RuntimeError
-            }
+            Self::NumericalBudget
+            | Self::NumericalResolution
+            | Self::RootBracket
+            | Self::NumericalSettings
+            | Self::InputChanged
+            | Self::MalformedRecord
+            | Self::InvalidObservation
+            | Self::Dynamics(_, true) => DiagnosticOutcome::RuntimeError,
             _ => DiagnosticOutcome::CompileTimeError,
         }
     }

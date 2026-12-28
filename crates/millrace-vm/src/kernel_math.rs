@@ -57,58 +57,7 @@ impl<'a> Evaluator<'a> {
 
                 self.work += 1;
 
-                let x = self.primal[node.a];
-                let y = self.primal[node.b];
-
-                use Op::*;
-
-                let z = match node.op {
-                    Constant(v) => v,
-                    Add => x + y,
-                    Sub => x - y,
-                    Mul => x * y,
-                    Div => x / y,
-                    Neg => -x,
-                    Exp => x.exp(),
-                    Ln => x.ln(),
-                    Cos => x.cos(),
-                    Sqrt => x.sqrt(),
-                    Erfc => millrace_numerics::erfc(x),
-                    Min => {
-                        if x > y {
-                            y
-                        } else {
-                            x
-                        }
-                    }
-                    Max => {
-                        if x < y {
-                            y
-                        } else {
-                            x
-                        }
-                    }
-                    Lt => f64::from(x < y),
-                    Le => f64::from(x <= y),
-                    Gt => f64::from(x > y),
-                    Ge => f64::from(x >= y),
-                    Eq => f64::from(x == y),
-                    Ne => f64::from(x != y),
-                    Indicator => x,
-                    Assert => {
-                        if x == 1. {
-                            1.
-                        } else {
-                            return Err(Problem::Contract(node.site));
-                        }
-                    }
-                };
-
-                if !z.is_finite() {
-                    return Err(Problem::Domain(node.site));
-                }
-
-                self.primal[dst] = z;
+                execute(&mut self.primal, *node, dst)?;
             }
         }
 
@@ -144,7 +93,7 @@ impl<'a> Evaluator<'a> {
                 }
             }
             Min | Max | Sqrt | Indicator => return Err(Problem::Nondifferentiable(node.site)),
-            // Boolean intermediates only reach contract assertions.
+            // Comparisons feed contracts or explicit indicators.
             Constant(_) | Lt | Le | Gt | Ge | Eq | Ne | Assert => (0., 0.),
         };
 
@@ -290,5 +239,139 @@ impl<'a> Evaluator<'a> {
         }
 
         Ok((terminal, gradient))
+    }
+}
+
+#[inline]
+fn execute(primal: &mut [f64], node: millrace_execution_ir::kernel_math::Node, dst: usize) -> Result<(), Problem> {
+    let x = primal[node.a];
+    let y = primal[node.b];
+
+    use Op::*;
+
+    let z = match node.op {
+        Constant(v) => v,
+        Add => x + y,
+        Sub => x - y,
+        Mul => x * y,
+        Div => x / y,
+        Neg => -x,
+        Exp => x.exp(),
+        Ln => x.ln(),
+        Cos => x.cos(),
+        Sqrt => x.sqrt(),
+        Erfc => millrace_numerics::erfc(x),
+        Min => {
+            if x > y {
+                y
+            } else {
+                x
+            }
+        }
+        Max => {
+            if x < y {
+                y
+            } else {
+                x
+            }
+        }
+        Lt => f64::from(x < y),
+        Le => f64::from(x <= y),
+        Gt => f64::from(x > y),
+        Ge => f64::from(x >= y),
+        Eq => f64::from(x == y),
+        Ne => f64::from(x != y),
+        Indicator => x,
+        Assert => {
+            if x == 1. {
+                1.
+            } else {
+                return Err(Problem::Contract(node.site));
+            }
+        }
+    };
+
+    if !z.is_finite() {
+        return Err(Problem::Domain(node.site));
+    }
+
+    primal[dst] = z;
+
+    Ok(())
+}
+
+/// Evaluate a fixed prefix with a small varying suffix. The first
+/// successful call checks all nodes in source order. Afterwards only
+/// nodes depending on the suffix need to be visited.
+pub struct Repeated<'a> {
+    plan: &'a Kernel,
+    primal: Vec<f64>,
+    schedule: Vec<u16>,
+    fixed: usize,
+    valid: bool,
+    bound: bool,
+}
+
+impl<'a> Repeated<'a> {
+    pub fn new(plan: &'a Kernel, varying: usize) -> Result<Self, Problem> {
+        let fixed = plan.inputs().checked_sub(varying).ok_or(Problem::Shape)?;
+        let mask = u64::MAX.checked_shl(fixed as u32).unwrap_or(0);
+        let dynamic = &plan.dependencies()[plan.inputs()..];
+        let mut schedule = Vec::with_capacity(dynamic.iter().filter(|&&m| m & mask != 0).count());
+
+        for (i, &m) in dynamic.iter().enumerate() {
+            if m & mask != 0 {
+                schedule.push(i as u16)
+            }
+        }
+
+        Ok(Self {
+            plan,
+            primal: vec![0.; plan.dependencies().len()],
+            schedule,
+            fixed,
+            valid: false,
+            bound: false,
+        })
+    }
+
+    pub fn bind(&mut self, prefix: &[f64]) -> Result<(), Problem> {
+        self.valid = false;
+        self.bound = false;
+
+        if prefix.len() != self.fixed || prefix.iter().any(|x| !x.is_finite()) {
+            return Err(Problem::Shape);
+        }
+
+        self.primal[..self.fixed].copy_from_slice(prefix);
+        self.bound = true;
+
+        Ok(())
+    }
+
+    pub fn value(&mut self, suffix: &[f64]) -> Result<f64, Problem> {
+        let inputs = self.plan.inputs();
+
+        if !self.bound || suffix.len() != inputs - self.fixed || suffix.iter().any(|x| !x.is_finite()) {
+            return Err(Problem::Shape);
+        }
+
+        self.primal[self.fixed..inputs].copy_from_slice(suffix);
+
+        if self.valid {
+            for &i in &self.schedule {
+                let i = i as usize;
+
+                execute(&mut self.primal, self.plan.nodes()[i], inputs + i)?;
+            }
+        } else {
+            for (i, &node) in self.plan.nodes().iter().enumerate() {
+                execute(&mut self.primal, node, inputs + i)?;
+            }
+
+            self.valid = true;
+        }
+
+        Ok(self.primal[self.plan.output()])
     }
 }

@@ -77,25 +77,51 @@ impl<'a> Report<'a> {
         title: L,
         target: Target<'_>,
     ) -> crate::driver::Result<()> {
-        self.tables = super::tables::Tables::open(self.options, self.w, command, target)?;
-        self.begin_report(out, command, title, target)?;
+        self.begin_problem(out, command, title, target, None)
+    }
+
+    pub(super) fn begin_problem(
+        &mut self,
+        out: &mut impl Write,
+        command: &'static str,
+        title: L,
+        target: Target<'_>,
+        problem: Option<&str>,
+    ) -> crate::driver::Result<()> {
+        self.tables = super::tables::Tables::open(self.options, self.w, command, target, problem)?;
+        self.begin_report(out, command, title, target, problem)?;
 
         Ok(())
     }
 
-    fn begin_report(&self, out: &mut impl Write, command: &str, title: L, target: Target<'_>) -> io::Result<()> {
+    fn begin_report(
+        &self,
+        out: &mut impl Write,
+        command: &str,
+        title: L,
+        target: Target<'_>,
+        problem: Option<&str>,
+    ) -> io::Result<()> {
         let source = self.location(target.site);
 
         if let Some(stream) = &self.stream {
-            stream.begin(
-                out,
-                command,
-                &json!({"module":target.module,"name":target.name,"source":source}),
-            )
+            let mut metadata = json!({"module":target.module,"name":target.name,"source":source});
+
+            if let Some(method) = problem {
+                metadata["problem"] = json!(method)
+            }
+
+            stream.begin(out, command, &metadata)
         } else if !self.quiet {
             let paint = self.layout.paint;
 
-            writeln!(out, "{}  {}", paint.header(self.locale.label(title)), paint.name(target.name))?;
+            write!(out, "{}  {}", paint.header(self.locale.label(title)), paint.name(target.name))?;
+
+            if let Some(method) = problem {
+                write!(out, "  {}  {}", paint.symbol("·"), paint.name(method))?
+            }
+
+            writeln!(out)?;
 
             if 7 + target.module.width() + source.to_string().width() <= self.layout.width {
                 writeln!(

@@ -2,7 +2,7 @@
 //! Each callback sees explicit addresses and can reject a failed evaluation.
 use crate::dynamics::{Estimate, Moments};
 use millrace_numerics::statistics::Failure;
-use millrace_stochastic::{Address, Stream};
+pub use millrace_stochastic::{Address, Stream};
 use millrace_symbols::dynamics::Realisation;
 
 pub mod calibration;

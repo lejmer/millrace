@@ -45,3 +45,11 @@ method Collect ITERATOR materialize std.queries
 method Sort ITERATOR sorted std.queries
 method MapProbe MAP contains_many public +items
 method SetProbe SET contains_many public +items
+library NUM_INTEGRAL Nominal std.numerics.Integral lower:real;upper:real;tolerance:real;evaluations:int;integrand:func(pos x:real)->real;
+library NUM_ROOT Nominal std.numerics.Root lower:real;upper:real;tolerance:real;evaluations:int;equation:func(pos x:real)->real;
+library NUM_MINIMUM Nominal std.numerics.Minimum lower:real;upper:real;tolerance:real;evaluations:int;objective:func(pos x:real)->real;
+library NUM_DERIVATIVE Nominal std.numerics.Derivative point_value:real;function:func(pos x:real)->real;
+library NUM_SPECTRUM Nominal std.numerics.Spectrum start:real;frequency_step:real;points:int;cosine:func(pos u:real)->real;sine:func(pos u:real)->real;
+library NUM_PARABOLIC Nominal std.numerics.Parabolic start:real;spacing:real;horizon:real;steps:int;nodes:int;terminal:func(pos x:real)->real;left:func(pos t:real)->real;right:func(pos t:real)->real;drift:func(pos t:real,pos x:real)->real;variance:func(pos t:real,pos x:real)->real;killing:func(pos t:real,pos x:real)->real;source_term:func(pos t:real,pos x:real)->real;
+library NUM_EXPECTATION Nominal std.numerics.Expectation seed:int;replications:int;points:int;response:func(pos u:real,pos v:real)->real;
+library NUM_NOISYFIT Nominal std.numerics.NoisyFit seed:int;candidates:[real];first:int;maximum:int;verification:int;width:real;errors:real;residual:func(pos trial:real,pos u:real,pos z:real)->real;

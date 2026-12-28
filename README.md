@@ -95,6 +95,7 @@ on the same random draws.
 - [Standard library](stdlib/README.md) and [build instructions](docs/xtask.md#build-and-check-the-standard-library)
 - [Command-line guide](docs/design/cli.md) and [language server](docs/design/frontend.md#implemented-interfaces)
 - [Rust examples](crates/millrace/examples) and [Python client](docs/design/host.md)
+- [Numerical methods](examples/numerics/README.md) and [sampling and solver rules](docs/language/numerics.md)
 - [North pricing and forecasting study](examples/north/README.md) and [point-in-time inputs](docs/language/empirical.md)
 - [Empirical design decisions](docs/design/empirical-language.md) and [qualification review](docs/reviews/m106.md)
 - [Implementation status](docs/implementation.md#milestones) and [roadmap](docs/roadmap.md)

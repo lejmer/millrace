@@ -38,6 +38,12 @@ invalid-call = Ogiltigt anrop
 resource-limit = Resursgräns överskriden
 approximate-key = Flyttalsnycklar jämförs exakt. Överväg att avrunda till ett mätsteg före gruppering.
 rank-loss = Rangdefekt matris
+kernel-unsupported = Operationen kan inte specialiseras för numerisk beräkning
+unsafe-derivative = Den begärda derivatan beror på ett diskret val eller är odefinierad här
+numerical-budget = Beräkningsbudgeten tog slut före konvergens
+numerical-settings = Kontrollera metodens gränser, rutnät och samplingsinställningar
+numerical-resolution = Flyttalsprecisionen räcker inte för beräkningen
+root-bracket = Funktionen måste byta tecken över intervallet eller vara noll i en ändpunkt
 solver = Lösaren kunde inte verifiera ett resultat
 
 invalid-selection = Ogiltigt urval

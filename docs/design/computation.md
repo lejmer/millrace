@@ -9,6 +9,12 @@ Neither a similar signature nor a good fit establishes equivalence. Name
 the premises supporting the representation and retain the chosen method,
 budgets, convergence evidence, data vintage and stream assignment.
 
+Run the [written examples](../../examples/numerics/README.md) through
+`eval --solve`. The [method contracts](../language/numerics.md) specify
+which settings, outputs and failure modes apply. The selected record
+fixes one method. Rust consumers can use `Target::select` for several
+representations with explicit identity and premise checks.
+
 ## Choosing work
 
 Prefer a supplied analytic value when admissible. A characteristic function
@@ -80,6 +86,15 @@ normalisation at the boundary. Straight-line arithmetic, direct calls,
 constant integer powers, min/max, contracts, sqrt, cos, exp, ln and erfc
 retain their original sites. Literal zero/one indicators can be evaluated, with active discontinuities excluded from differentiation. Unsupported control flow fails preparation.
 The general procedure VM remains available for primal evaluation.
+
+`Repeated` compiles the operation indices affected by a changing suffix.
+Bind the fixed prefix before each series. The first call evaluates the
+whole kernel, then each draw executes only the scheduled operations.
+A failed bind invalidates the previous prefix. A failed draw publishes
+nothing and the next valid draw recomputes the full varying suffix.
+For repeated inversion, `Grid::prepare` stores phase factors and roots
+of unity at a cost of 24 bytes per frequency. Changing the grid needs a
+new plan. The caller budgets sample and output arrays separately.
 
 `Evaluator::value` compares argument bits. An unchanged call runs no
 operations. A changed call scans the masks and evaluates only affected
