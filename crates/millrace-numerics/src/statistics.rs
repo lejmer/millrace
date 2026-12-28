@@ -1,6 +1,9 @@
 //! Bounded numerical methods. No global random state or implicit missing values.
+pub mod computation;
+pub mod fourier;
 pub mod log_returns;
 pub mod nonlinear;
+pub mod parabolic;
 pub mod pricing;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,6 +57,10 @@ impl Settings {
     /// Nested composite trapezoids with Simpson extrapolation. Assumes
     /// a smooth integrand. The reported difference is not a rigorous bound.
     pub fn integrate(self, mut f: impl FnMut(f64) -> f64) -> Result<Estimate, Failure> {
+        self.try_integrate(|x| Ok(f(x)))
+    }
+
+    pub fn try_integrate(self, mut f: impl FnMut(f64) -> Result<f64, Failure>) -> Result<Estimate, Failure> {
         self.validate()?;
 
         if self.evaluations < 3 {
@@ -61,7 +68,7 @@ impl Settings {
         }
 
         let width = self.upper - self.lower;
-        let mut trap = check(width * (check(f(self.lower))? * 0.5 + check(f(self.upper))? * 0.5))?;
+        let mut trap = check(width * (check(f(self.lower)?)? * 0.5 + check(f(self.upper)?)? * 0.5))?;
         let mut n = 1usize;
         let mut last = None;
 
@@ -77,7 +84,7 @@ impl Settings {
                     return Err(Failure::Resolution);
                 }
 
-                let term = check(f(x))? - compensation;
+                let term = check(f(x)?)? - compensation;
                 let next = sum + term;
 
                 compensation = (next - sum) - term;
