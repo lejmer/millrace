@@ -1,6 +1,10 @@
 //! Materialise required observation producers in a private study copy.
 //! Preparation either succeeds in full or exposes no partial input set.
+mod attachments;
 pub mod bundle;
+
+pub(crate) use attachments::attached;
+
 mod forecast;
 pub mod inspection;
 pub mod objective;
@@ -74,6 +78,16 @@ pub fn load(root: &Path, source: &Source, stop: &dyn Cancellation) -> Result<Sna
 type Interval = std::ops::Range<u64>;
 
 fn scan(root: &Path, source: &Source, events: Option<Interval>, stop: &dyn Cancellation) -> Result<Snapshot, Issue> {
+    decode(source, events, |format, mapping, limits| {
+        format.open(root, Path::new(&*source.location), mapping, limits, stop)
+    })
+}
+
+fn decode(
+    source: &Source,
+    events: Option<Interval>,
+    read: impl FnOnce(&Format, &Mapping, Limits) -> Result<Snapshot, Error>,
+) -> Result<Snapshot, Issue> {
     let mut limits = Limits::default();
 
     let format = match source.provider {
@@ -104,32 +118,37 @@ fn scan(root: &Path, source: &Source, events: Option<Interval>, stop: &dyn Cance
         fields: source.columns.iter().map(field).collect::<Result<_, _>>()?,
     };
 
-    format
-        .open(root, Path::new(&*source.location), &mapping, limits, stop)
-        .map_err(|e| {
-            let field = |i: usize, kind| Issue::new(source.columns.get(i).map_or(source.site, |c| c.site), kind);
+    read(&format, &mapping, limits).map_err(|e| {
+        let field = |i: usize, kind| Issue::new(source.columns.get(i).map_or(source.site, |c| c.site), kind);
 
-            match e {
-                Error::Field(i) => field(i, E::TypeMismatch),
-                Error::Malformed { record, column } => Issue::malformed(source.site, record, column),
-                Error::Value { field: i, row } => {
-                    let site = source.columns.get(i).map_or(source.site, |c| c.site);
-                    let issue = Issue::observation(site, row);
+        match e {
+            Error::Field(i) => field(i, E::TypeMismatch),
+            Error::Malformed { record, column } => Issue::malformed(source.site, record, column),
+            Error::Value { field: i, row } => {
+                let site = source.columns.get(i).map_or(source.site, |c| c.site);
+                let issue = Issue::observation(site, row);
 
-                    if site == source.site {
-                        issue
-                    } else {
-                        issue.with_related(source.site)
-                    }
+                if site == source.site {
+                    issue
+                } else {
+                    issue.with_related(source.site)
                 }
-                Error::Budget | Error::Cancelled => Issue::new(source.site, E::ResourceLimit),
-                Error::Location | Error::Io(_) => Issue::source(source.site, E::Inaccessible, source.location.as_ref()),
-                _ => Issue::new(source.site, E::Domain),
             }
-        })
+            Error::Budget | Error::Cancelled => Issue::new(source.site, E::ResourceLimit),
+            Error::Location | Error::Io(_) => Issue::source(source.site, E::Inaccessible, source.location.as_ref()),
+            _ => Issue::new(source.site, E::Domain),
+        }
+    })
 }
 
 pub fn prepare<'a>(root: &Path, study: &'a Study, stop: &dyn Cancellation) -> Result<Cow<'a, Study>, Issue> {
+    resolve(study, |source, events| scan(root, source, events, stop))
+}
+
+fn resolve(
+    study: &Study,
+    mut read: impl FnMut(&Source, Option<Interval>) -> Result<Snapshot, Issue>,
+) -> Result<Cow<'_, Study>, Issue> {
     // Pin each source once. One unrestricted query disables pruning for
     // all sibling reads. Each view still enforces its own actual bounds.
     let mut windows = BTreeMap::<SourceSpan, Option<Interval>>::new();
@@ -169,7 +188,7 @@ pub fn prepare<'a>(root: &Path, study: &'a Study, stop: &dyn Cancellation) -> Re
         let snapshot = match snapshots.entry(source.site) {
             std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
             std::collections::btree_map::Entry::Vacant(e) => {
-                e.insert(scan(root, source, windows.remove(&source.site).flatten(), stop)?)
+                e.insert(read(source, windows.remove(&source.site).flatten())?)
             }
         };
 

@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 
-from millrace import Connection, HostError, export
+from millrace import Connection, HostError, export, read_attachments
 
 HOST = sys.argv[1] if len(sys.argv) > 1 else "target/release/millrace"
 SOURCE = Path("docs/language/examples/rebalancing.mr")
@@ -34,6 +34,10 @@ def permissions(owner, run, branch):
         owner.call("grant", target=target)
     participant = owner.grant(target, actor=0)
     researcher = owner.grant(target, actor=None)
+
+    with rejected("denied"):
+        researcher.study_page(target["revision"], "Initial", inputs={"quotes": b"private"})
+
     frame = participant.watch(target)
     assert set(frame["state"]) == {"actor", "accounts", "name", "member_key", "routes", "tick"}
     assert frame["state"]["member_key"] is None
@@ -299,7 +303,31 @@ def identities():
             assert owner.inspect(rev)["elements"][0]["identity"] == old
 
 
+def empirical_study() -> None:
+    source = Path("examples/empirical/payoff.mr")
+    files = {"quotes": source.parent / "data/prices.csv"}
+
+    with Connection(HOST, locale="sv") as owner, tempfile.TemporaryDirectory() as directory:
+        revision = owner.build({source: source.read_text(encoding="utf-8")})["revision"]
+        before = owner.call("list")["audit"]
+
+        assert owner.study_sources(revision, "Initial") == {"quotes": "csv"}
+
+        inputs = read_attachments(files, owner.labels["ui-attachment-limit"])
+        initial = owner.study(revision, "Initial", inputs=inputs)
+        revised = owner.study(revision, "Revised", inputs=inputs)
+        path = Path(directory) / "study.json"
+
+        owner.export_study(path, revision, "Initial", inputs=inputs)
+
+        assert initial == json.loads(path.read_bytes())
+        assert initial["cases"] != revised["cases"]
+        assert initial["context"]["observations"][0]["known_at"] == 11
+        assert owner.call("list")["audit"] == before
+
+
 if __name__ == "__main__":
+    empirical_study()
     with tempfile.TemporaryDirectory() as directory:
         simulation(Path(directory) / "study.log")
         interventions()

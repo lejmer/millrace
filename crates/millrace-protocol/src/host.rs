@@ -98,6 +98,14 @@ pub enum Command {
         #[serde(default)]
         offset: usize,
     },
+    StudyInputs {
+        revision: u32,
+        name: String,
+        steps: usize,
+        #[serde(default)]
+        offset: usize,
+        inputs: Vec<(String, String)>,
+    },
     CompareStudies {
         left: u32,
         right: u32,

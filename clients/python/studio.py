@@ -7,7 +7,16 @@ import tkinter as tk
 from tkinter import filedialog, ttk
 from typing import Optional
 
-from millrace import DEFAULT_STEPS, PAGE, Connection, HostError, export, report_failure, write_new
+from millrace import (
+    DEFAULT_STEPS,
+    PAGE,
+    Connection,
+    HostError,
+    export,
+    read_attachments,
+    report_failure,
+    write_new,
+)
 from studio_report import ReportPane
 from requests_ui import Requests
 
@@ -42,6 +51,7 @@ class Studio:
         self.through = through
         self.baseline = self.run = self.timer = None
         self.result = {}
+        self.inputs: dict[str, bytes] = {}
         self.mode = tk.StringVar(value="Declaration")
         self.study = tk.StringVar(value=name or "")
         self.speed = tk.StringVar(value="4")
@@ -212,7 +222,7 @@ class Studio:
 
     def error(self, kind, error, trace):
         self.stop()
-        if not isinstance(error, (HostError, OSError, ConnectionError)):
+        if not isinstance(error, (HostError, OSError, ConnectionError, ValueError)):
             raise error.with_traceback(trace)
         if isinstance(error, FileExistsError):
             self.message.set("Choose a new destination. The existing file is unchanged.")
@@ -507,26 +517,69 @@ class Studio:
             phase=self.labels["ui-observation-plan"],
         )
 
-    def evaluate(self):
-        if self.ready() and self.study.get():
-            self.study_page(0, self.study.get())
+    def evaluate(self) -> None:
+        if not self.ready() or not self.study.get():
+            return
 
-    def study_page(self, offset, name=None):
+        revision, name = self.revision, self.study.get()
+
+        def choose(sources: dict[str, str]) -> None:
+            if self.revision != revision or self.study.get() != name:
+                return
+
+            files: dict[str, Path] = {}
+
+            for source, provider in sources.items():
+                path = filedialog.askopenfilename(
+                    title=f"{self.labels['ui-choose-observations']} · {source}",
+                    filetypes=[(provider.upper(), f"*.{provider}")],
+                )
+
+                if not path:
+                    return
+
+                files[source] = Path(path)
+
+            self.study_page(0, name, files)
+
+        self.jobs.submit(
+            lambda: self.client.study_sources(revision, name),
+            choose,
+            phase=self.labels["ui-observation-plan"],
+        )
+
+    def study_page(
+        self,
+        offset: int,
+        name: Optional[str] = None,
+        files: Optional[dict[str, Path]] = None,
+    ) -> None:
         if not self.ready():
             return
+
         paging = name is None
         name = name or self.result["name"]
         revision, steps = self.revision, self.steps
         context = self.result.get("context") if paging else None
+        retained = self.inputs if paging else {}
 
-        def done(page):
+        def run() -> tuple[dict, dict[str, bytes]]:
+            inputs = read_attachments(files, self.labels["ui-attachment-limit"]) if files else retained
+            page = self.client.study_page(revision, name, steps, offset, inputs=inputs)
+
+            return page, inputs
+
+        def done(result: tuple[dict, dict[str, bytes]]) -> None:
+            page, inputs = result
+
             if context is not None:
                 page["context"] = context
+
             self.show(page, "study", keep_view=paging)
+            self.inputs = inputs
             self.message.set(f"{self.labels['ui-revision']} {revision}   ·   {steps} {self.labels['studio-allowed']}")
 
-        self.jobs.submit(lambda: self.client.study_page(revision, name, steps, offset), done,
-                         phase=f"Evaluating {name}")
+        self.jobs.submit(run, done, phase=f"Evaluating {name}")
 
     def compare_study(self):
         if not self.ready() or not self.study.get() or self.revision == self.base_revision:
@@ -580,6 +633,7 @@ class Studio:
         ttk.Button(window, text="Build as a standalone revision", command=publish).pack()
 
     def show(self, result, kind="explain", **options):
+        self.inputs = {}
         self.result = result
         self.panel.show(result, kind, **options)
         self.busy(False)
@@ -604,11 +658,12 @@ class Studio:
         path = filedialog.asksaveasfilename(confirmoverwrite=False, title="Export to a new file", defaultextension=".json")
         if path:
             result, kind = self.result, self.panel.kind
+            inputs = self.inputs
             revision, steps = self.revision, self.steps
 
             def write():
                 if kind == "study":
-                    self.client.export_study(path, revision, result["name"], steps)
+                    self.client.export_study(path, revision, result["name"], steps, inputs=inputs)
                 else:
                     export(path, result)
 
@@ -721,9 +776,14 @@ def main():
                 print("Study comparison passed")
             elif args.manifest is None:
                 if app.studies:
-                    app.evaluate()
-                    app.jobs.drain()
-                    assert app.result["finding"]
+                    if session.study_sources(app.revision, app.study.get()):
+                        app.inspect_inputs()
+                        app.jobs.drain()
+                        assert app.result["rows"]
+                    else:
+                        app.evaluate()
+                        app.jobs.drain()
+                        assert app.result["finding"]
                 print("Source inspection passed")
             elif args.manifest == Path("examples/markets/fund.json") and args.through == 12:
                 smoke(app)

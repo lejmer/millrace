@@ -23,6 +23,7 @@ pub struct ResultSet {
     pub revision: u32,
     pub name: String,
     pub steps: usize,
+    captures: Option<Value>,
     bound: std::sync::Arc<millrace_frontend::BoundStudy>,
     // Checking a derivation visits every step. Do it once across all pages.
     outcome: Outcome,
@@ -37,6 +38,7 @@ impl Revision {
         steps: usize,
         token: &dyn millrace_base::Cancellation,
         retention: &mut study::Retention,
+        inputs: Option<Vec<(String, String)>>,
     ) -> Reply<ResultSet> {
         if steps > 1_000_000 {
             return Err(fail("limit"));
@@ -52,7 +54,15 @@ impl Revision {
             .map_err(error)?;
 
         let m = bound.model();
-        let result = study::run_metered(m, &bound.study, &VM, Budget { steps, ..Default::default() }, token, retention);
+
+        let (program, captures) = match inputs {
+            Some(parts) => crate::empirical::attached(&bound.study, parts, token).map_err(error)?,
+            None => (std::borrow::Cow::Borrowed(&bound.study), None),
+        };
+
+        let result = study::run_metered(m, &program, &VM, Budget { steps, ..Default::default() }, token, retention);
+
+        drop(program);
 
         if retention.refused() {
             return Err(fail("memory"));
@@ -82,7 +92,15 @@ impl Revision {
             return Err(fail("memory"));
         }
 
-        Ok(ResultSet { revision, name, steps, bound, outcome, report })
+        Ok(ResultSet {
+            revision,
+            name,
+            steps,
+            bound,
+            captures,
+            outcome,
+            report,
+        })
     }
 
     pub fn study_page(&self, results: &ResultSet, offset: usize, locale: millrace_messages::Locale) -> Value {
@@ -122,6 +140,10 @@ impl Revision {
 
         if offset == 0 {
             result["context"] = context(self, results);
+
+            if let Some(inputs) = &results.captures {
+                result["context"]["observations"] = inputs.clone();
+            }
         }
 
         result["evidence"] = evidence;

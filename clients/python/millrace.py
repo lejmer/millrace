@@ -9,11 +9,35 @@ import secrets
 import subprocess
 import sys
 import threading
-from typing import Optional, TypedDict
+from typing import Final, Optional, TypedDict
 
 
 DEFAULT_STEPS = 1024
 PAGE = 256
+ATTACHMENT_BYTES: Final = 3 << 20
+ATTACHMENT_COUNT: Final = 8
+
+
+def read_attachments(files: dict[str, Path], limit_message: str) -> dict[str, bytes]:
+    """Capture only user-selected files and keep their original bytes for paging."""
+    if len(files) > ATTACHMENT_COUNT:
+        raise ValueError(limit_message)
+
+    remaining = ATTACHMENT_BYTES
+    result: dict[str, bytes] = {}
+
+    for name, path in files.items():
+        with path.open("rb") as stream:
+            payload = stream.read(remaining + 1)
+
+        remaining -= len(payload)
+
+        if remaining < 0:
+            raise ValueError(limit_message)
+
+        result[name] = payload
+
+    return result
 
 
 class PlanRow(TypedDict):
@@ -91,7 +115,16 @@ class Connection:
                 self.process.stdin.flush()
 
     def request(self, frame):
-        interruptible = frame["command"]["op"] in {"explain", "study", "compare", "compare_studies", "inspect", "study_plan", "series"}
+        interruptible = frame["command"]["op"] in {
+            "compare",
+            "compare_studies",
+            "explain",
+            "inspect",
+            "series",
+            "study",
+            "study_inputs",
+            "study_plan",
+        }
         if interruptible:
             frame["cancel_key"] = secrets.token_hex(32)
         data = json.dumps(frame, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode()
@@ -167,11 +200,63 @@ class Session:
             offset=offset,
         )
 
-    def study_page(self, revision, name, steps=DEFAULT_STEPS, offset=0):
+    def study_sources(self, revision: int, name: str) -> dict[str, str]:
+        providers: dict[str, str] = {}
+        selected: dict[str, str] = {}
+        offset = 0
+
+        while True:
+            page = self.study_plan(revision, name, offset)
+
+            for row in page["rows"]:
+                source = row["source"]
+
+                if row["role"] == "dataset":
+                    providers[source] = row["details"]["provider"]
+                elif row["role"] == "lookup":
+                    selected[source] = providers[source]
+
+            offset += len(page["rows"])
+
+            if offset >= page["total"]:
+                return selected
+
+            if not page["rows"]:
+                raise ConnectionError("Incomplete observation plan")
+
+    def study_page(
+        self,
+        revision: int,
+        name: str,
+        steps: int = DEFAULT_STEPS,
+        offset: int = 0,
+        *,
+        inputs: Optional[dict[str, bytes]] = None,
+    ) -> dict:
+        if inputs:
+            if len(inputs) > ATTACHMENT_COUNT or sum(map(len, inputs.values())) > ATTACHMENT_BYTES:
+                raise ValueError(self.labels.get("ui-attachment-limit", "Study input limit exceeded"))
+
+            return self.call(
+                "study_inputs",
+                revision=revision,
+                name=name,
+                steps=steps,
+                offset=offset,
+                inputs=[(source, payload.hex()) for source, payload in inputs.items()],
+            )
+
         return self.call("study", revision=revision, name=name, steps=steps, offset=offset)
 
-    def study(self, revision, name, steps=DEFAULT_STEPS):
-        args = dict(revision=revision, name=name, steps=steps)
+    def study(
+        self,
+        revision: int,
+        name: str,
+        steps: int = DEFAULT_STEPS,
+        *,
+        inputs: Optional[dict[str, bytes]] = None,
+    ) -> dict:
+        args = dict(revision=revision, name=name, steps=steps, inputs=inputs)
         report = self.study_page(**args)
         evidence = report["evidence"] or {}
         end = max(report["case_count"], evidence.get("count", 0))
@@ -183,16 +268,24 @@ class Session:
                     evidence[key].extend(page["evidence"][key])
         return report
 
-    def export_study(self, path, revision, name, steps=DEFAULT_STEPS):
+    def export_study(
+        self,
+        path: str | Path,
+        revision: int,
+        name: str,
+        steps: int = DEFAULT_STEPS,
+        *,
+        inputs: Optional[dict[str, bytes]] = None,
+    ) -> None:
         """Write the same document as study(), keeping only a page of rows."""
         def write(out):
-            first = self.study_page(revision, name, steps)
+            first = self.study_page(revision, name, steps, inputs=inputs)
             evidence = first["evidence"] or {}
 
             def array(parent, key, count):
                 out.write("[")
                 for offset in range(0, count, PAGE):
-                    page = first if not offset else self.study_page(revision, name, steps, offset)
+                    page = first if not offset else self.study_page(revision, name, steps, offset, inputs=inputs)
                     values = (page if parent is first else page["evidence"])[key]
                     if len(values) != min(PAGE, count - offset):
                         raise ConnectionError("Incomplete study page")

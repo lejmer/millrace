@@ -260,17 +260,23 @@ impl Host {
                     .is_none_or(|hit| hit.revision != revision || hit.name != name || hit.steps != steps)
                 {
                     self.latest = None;
-                    self.latest = Some(model.evaluate(revision, name, steps, &token, &mut retention)?);
+                    self.latest = Some(model.evaluate(revision, name, steps, &token, &mut retention, None)?);
                 }
 
                 Ok(model.study_page(self.latest.as_ref().unwrap(), offset, self.study_locale))
+            }
+            StudyInputs { revision, name, steps, offset, inputs } => {
+                let model = self.book.model(revision)?;
+                let set = model.evaluate(revision, name, steps, &token, &mut retention, Some(inputs))?;
+
+                Ok(model.study_page(&set, offset, self.study_locale))
             }
             CompareStudies { left, right, name, steps } => {
                 let x = self.book.model(left)?;
                 let y = self.book.model(right)?;
 
-                let a = x.evaluate(left, name.clone(), steps, &token, &mut retention)?;
-                let b = y.evaluate(right, name, steps, &token, &mut retention)?;
+                let a = x.evaluate(left, name.clone(), steps, &token, &mut retention, None)?;
+                let b = y.evaluate(right, name, steps, &token, &mut retention, None)?;
 
                 study::compare(x, &a, y, &b, &token, self.study_locale)
             }

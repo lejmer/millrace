@@ -32,6 +32,14 @@ pub(crate) fn resolve(root: &Path, path: &Path) -> Result<File, Error> {
 }
 
 impl Format {
+    pub(crate) fn reader(&self) -> &dyn millrace_import::Reader {
+        match self {
+            Self::Parquet => &Parquet,
+            Self::Timed(reader) => reader,
+            Self::Csv(csv) => csv,
+        }
+    }
+
     /// Resolve within a trusted study directory, then decode a single
     /// immutable capture. Reopening the same name always repins contents.
     pub fn open(
@@ -51,11 +59,7 @@ impl Format {
             return Err(Error::Budget);
         }
 
-        let reader: &dyn millrace_import::Reader = match self {
-            Self::Parquet => &Parquet,
-            Self::Timed(reader) => reader,
-            Self::Csv(csv) => csv,
-        };
+        let reader = self.reader();
 
         if length > 8 << 20 {
             millrace_import::load_indexed(file, reader, mapping, limits, stop)

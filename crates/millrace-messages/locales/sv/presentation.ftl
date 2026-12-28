@@ -385,3 +385,5 @@ ui-fit-coefficient = Parameter (lagringsenheter)
 ui-rate-comparison = Simulerad ränta minus fast ränta
 ui-forward-strip = Terminsräntor
 ui-rate-volatility = Räntevolatilitet
+ui-choose-observations = Välj observationer
+ui-attachment-limit = Använd kommandoraden för fler än 8 källor eller mer än 3 MiB indata.
