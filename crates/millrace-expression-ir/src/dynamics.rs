@@ -91,6 +91,12 @@ pub enum EffectIr {
         process: u32,
         value: ReadIr,
     },
+    /// Update the observed level through the inclusive handoff tick.
+    Observe {
+        process: u32,
+        value: ReadIr,
+        through: u64,
+    },
     Jump {
         process: u32,
         value: ReadIr,

@@ -7,7 +7,7 @@ pub fn lower_to_dynamic_plan(
     refinement_class: [u8; 32],
     interface: [u8; 32],
 ) -> DynamicPlan {
-    let (s, actor_ids, route_ids) = checked.into_parts();
+    let (s, actor_ids, route_ids, through) = checked.into_parts();
 
     let (trace, needs) = crate::retention::requirements(&s);
 
@@ -51,6 +51,7 @@ pub fn lower_to_dynamic_plan(
         history_needs: needs.into(),
         events: s.events.into(),
         drivers: s.drivers.into(),
+        through: through.into(),
         integration: crate::groups::partition_processes(&s.processes),
         processes: s.processes.into(),
         realisation: s.realisation,

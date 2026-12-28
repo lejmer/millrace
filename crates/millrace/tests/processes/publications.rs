@@ -244,3 +244,112 @@ fn stochastic_and_history_dependent_trials_replay_across_releases() {
 
     assert_eq!(retry.checkpoint().unwrap(), control.checkpoint().unwrap());
 }
+
+fn handoff(through: u64) -> ScenarioIr {
+    let mut s = published();
+
+    s.routes[0].actions[0].effect = EffectIr::Observe { process: 0, value: ReadIr::Field(0), through };
+    s.processes[0].dynamics = Dynamics::Affine { intercept: 1., slope: 0. };
+
+    s
+}
+
+#[test]
+fn observed_levels_are_held_through_the_boundary_then_evolve_once() {
+    let data = prices(400);
+    let columns = fields();
+
+    for through in [3, 4, 8] {
+        let plan = compile(handoff(through), &[source(&data, &columns)], 3, &|| false).unwrap();
+        let mut control = Run::new(&plan).unwrap();
+
+        control.advance(8, &mut ()).unwrap();
+        assert_eq!(control.process(0), Some(4. + (8 - through) as f64 / 256.));
+
+        assert_eq!(
+            control
+                .trace()
+                .iter()
+                .filter(|r| matches!(r.outcome, Outcome::Observed(..)))
+                .count(),
+            2
+        );
+
+        let mut run = Run::new(&plan).unwrap();
+
+        while !run.complete_through(8) {
+            let image = run.checkpoint().unwrap();
+
+            run = Run::restore(&plan, &image).unwrap();
+            run.step(8, &mut ()).unwrap();
+
+            if run.tick() <= through {
+                let latest = if run.last_batch() == Some(Time::new(3, 1)) {
+                    4.
+                } else {
+                    2.
+                };
+
+                assert_eq!(run.process(0), Some(latest));
+                assert_eq!(run.evidence().coordinate_trials, 0);
+            }
+        }
+
+        assert_eq!(control.checkpoint().unwrap(), run.checkpoint().unwrap());
+    }
+
+    assert!(
+        matches!(compile(handoff(2),&[source(&data,&columns)],3,&||false),Err(Rejection::Scenario(f)) if f.fault == Fault::Late)
+    );
+
+    assert_eq!(compile_scenario(handoff(3)).unwrap_err().fault, Fault::Missing);
+}
+
+#[test]
+fn continuation_uses_the_driver_increment_after_the_last_observed_tick() {
+    let data = prices(400);
+    let columns = fields();
+    let mut s = handoff(3);
+
+    let mut p = process(
+        Dynamics::CompoundPoisson { intensity: 7., jump: 1., drift: 0. },
+        Method::Increments,
+    );
+
+    p.driver = Some(0);
+    s.processes[0] = p;
+    s.drivers.push(driver(7, Law::Poisson { mean: 7. }));
+
+    let path = Path::new(&s.drivers[0], s.realisation, 256).unwrap();
+    let expected = path.increment(Increment::Count { intensity: 7. }, 3, 256).unwrap();
+    let plan = compile(s, &[source(&data, &columns)], 3, &|| false).unwrap();
+    let mut run = Run::new(&plan).unwrap();
+
+    run.advance(256, &mut ()).unwrap();
+    assert_eq!(run.process(0), Some(4. + expected));
+}
+
+#[test]
+fn dormant_custom_law_retains_actual_observed_history() {
+    let data = prices(400);
+    let columns = fields();
+    let mut s = handoff(1_000_000_000);
+    let mut p = process(Dynamics::Custom { law: 8, version: 1 }, Delay.interpretation().method);
+
+    p.integral = Integral::Custom(7);
+    p.max_step = 1;
+    s.processes[0] = p;
+    s.work_limit = 10;
+
+    let plan = compile(s, &[source(&data, &columns)], 3, &|| false).unwrap();
+    let mut run = Run::with_laws(&plan, &[&Delay]).unwrap();
+
+    run.advance(1_000_000_000, &mut ()).unwrap();
+    assert_eq!(run.evidence().coordinate_trials, 0);
+
+    let cut = run.checkpoint().unwrap();
+    let mut fork = Run::restore_with_laws(&plan, &cut, &[&Delay]).unwrap();
+
+    fork.advance(1_000_000_001, &mut ()).unwrap();
+    assert_eq!(fork.process(0), Some(8.));
+}

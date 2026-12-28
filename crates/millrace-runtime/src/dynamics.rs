@@ -74,6 +74,7 @@ pub enum Outcome {
     Rate(u32, f64),
     Intensity(u32, f64),
     Jump(u32, f64),
+    Observed(u32, f64),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

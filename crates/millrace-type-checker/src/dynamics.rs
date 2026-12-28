@@ -5,7 +5,12 @@ use millrace_model_ir::dynamics::{Resolution, RouteIr, ScenarioIr};
 use millrace_symbols::dynamics::{Coupling, Delivery, DeliveryOrigin, Kind, Law, Time};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub struct ValidatedScenario(ScenarioIr, Vec<millrace_core::InstanceId>, Vec<millrace_core::InboxId>);
+pub struct ValidatedScenario(
+    ScenarioIr,
+    Vec<millrace_core::InstanceId>,
+    Vec<millrace_core::InboxId>,
+    Vec<u64>,
+);
 
 /// A flat temporary suffices for batch uniqueness. Sorting a copy keeps
 /// authored slots stable and releases the scratch before the next kind.
@@ -40,8 +45,15 @@ fn stable_names<T: Ord + Copy>(
 }
 
 impl ValidatedScenario {
-    pub fn into_parts(self) -> (ScenarioIr, Vec<millrace_core::InstanceId>, Vec<millrace_core::InboxId>) {
-        (self.0, self.1, self.2)
+    pub fn into_parts(
+        self,
+    ) -> (
+        ScenarioIr,
+        Vec<millrace_core::InstanceId>,
+        Vec<millrace_core::InboxId>,
+        Vec<u64>,
+    ) {
+        (self.0, self.1, self.2, self.3)
     }
 }
 
@@ -195,7 +207,9 @@ fn check_route(s: &ScenarioIr, r: &RouteIr) -> Result<(), Fault> {
     for a in &r.actions {
         let destination = match a.effect {
             EffectIr::Send { route, .. } | EffectIr::Transfer { notice: Some((route, _)), .. } => Some(route),
-            EffectIr::Jump { process, .. } => get(&s.processes, process)?.guard.map(|g| g.route),
+            EffectIr::Observe { process, .. } | EffectIr::Jump { process, .. } => {
+                get(&s.processes, process)?.guard.map(|g| g.route)
+            }
             _ => None,
         };
 
@@ -268,6 +282,7 @@ fn check_route(s: &ScenarioIr, r: &RouteIr) -> Result<(), Fault> {
             }
             EffectIr::Rate { process, value }
             | EffectIr::Intensity { process, value }
+            | EffectIr::Observe { process, value, .. }
             | EffectIr::Jump { process, value } => {
                 ty(ReadIr::Process(*process))?;
                 require(ty(*value)? == Kind::Real, Fault::Type)?;
@@ -489,6 +504,8 @@ pub fn validate_members(
 
     let routes = stable_names(s.routes.iter().map(|r| &r.name), millrace_core::InboxId)?;
     let mut schemas = BTreeMap::new();
+    let mut through = Vec::new();
+    let mut observed = BTreeSet::new();
 
     for (i, r) in s.routes.iter().enumerate() {
         if let Some(fields) = schemas.insert(&r.event, &r.fields) {
@@ -496,6 +513,16 @@ pub fn validate_members(
         }
 
         check_route(&s, r).map_err(|fault| Failure { route: Some(i as u32), ..fault.into() })?;
+
+        for action in &r.actions {
+            if let EffectIr::Observe { process, through: end, value } = action.effect {
+                require(action.when.is_none() && matches!(value, ReadIr::Field(_)), Fault::Incompatible)?;
+                require((s.start..=1 << 62).contains(&end), Fault::InvalidTime)?;
+                require(observed.insert(process), Fault::Conflict)?;
+                through.resize(s.processes.len(), s.start);
+                through[process as usize] = end;
+            }
+        }
     }
 
     require(s.events.iter().all(|e| e.id < DeliveryOrigin::CALENDAR_START), Fault::Duplicate)?;
@@ -546,6 +573,17 @@ pub fn validate_members(
         }
 
         for action in &r.actions {
+            match action.effect {
+                EffectIr::Observe { process, through, .. } => {
+                    require(event.at.tick <= through, Fault::Late)?;
+                    observed.remove(&process);
+                }
+                EffectIr::Jump { process, .. } | EffectIr::Rate { process, .. } if !through.is_empty() => {
+                    require(event.at.tick >= through[process as usize], Fault::Conflict)?;
+                }
+                _ => {}
+            }
+
             if action.when.is_none()
                 && let EffectIr::Next { slot, .. } = action.effect
             {
@@ -561,7 +599,9 @@ pub fn validate_members(
         crate::network::validate_network(&s, n)?;
     }
 
-    Ok(ValidatedScenario(s, actors, routes))
+    require(observed.is_empty(), Fault::Missing)?;
+
+    Ok(ValidatedScenario(s, actors, routes, through))
 }
 
 use millrace_symbols::{Domain, Type};

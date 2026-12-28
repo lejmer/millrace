@@ -240,3 +240,29 @@ Neither it nor a local error estimate bounds the total model error.
 See the [benchmark](../benchmarks/m5.md) and [review](../reviews/m5.md).
 
 See [dynamic plan hardening](hardening.md) for identity and replay requirements.
+
+### Observed prefixes and continuation
+
+For an absolute process level use `EffectIr::Observe { process, value,
+through }` on the publication route. The value comes from a real field.
+The process declaration supplies the initial level before the first
+delivery. Use one unconditional observation action per observed coordinate,
+with at least one initial delivery. A level assignment can cross a guard.
+It appears as `observed` in the flows table. A jump still adds a delta.
+
+Hold the committed level between deliveries up to the inclusive tick
+`through`. Other active coordinates can read this level throughout.
+Integrate to that tick, commit deliveries at that tick under normal batch
+ordering, then evolve from the resulting level. A delivery after the
+handoff or an intervening simulated jump or rate write before it fails.
+The ordinary simultaneous-write rule applies at handoff. A hold through
+the requested horizon gives historical replay. The declared law, driver,
+integral and method determine continuation. A time split consumes no
+random draws for a held coordinate. Custom history includes actual
+publications and subsequently accepted evolution steps. It does not grow
+with elapsed dormant ticks. On restart the plan supplies the same boundary
+and the checkpoint supplies the current level, driver identity and history.
+
+The host must choose which published series reacts to an intervention.
+A pinned exogenous stream remains fixed across paths. A paired difference
+conditional on that path cannot establish how the publisher would respond.

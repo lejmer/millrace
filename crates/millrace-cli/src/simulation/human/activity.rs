@@ -159,6 +159,7 @@ impl View<'_> {
             Outcome::Crossing(i) => format!("{} #{i}", self.label(L::Crossing)),
             Outcome::Rate(i, x) => format!("{} #{i} → {x}", self.label(L::Rate)),
             Outcome::Intensity(i, x) => format!("{} #{i} → {x}", self.label(L::Intensity)),
+            Outcome::Observed(i, x) => format!("{} #{i}  {x}", self.label(L::Observed)),
             Outcome::Jump(i, x) => format!("{} #{i}  {x}", self.label(L::Jump)),
         };
 
