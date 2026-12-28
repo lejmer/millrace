@@ -1,0 +1,299 @@
+module std.zones;
+
+using std.calendar;
+using std.civil;
+using std.time;
+
+export enum ZoneName
+{
+    UTC;
+    Stockholm;
+    Berlin;
+}
+
+mapping Names: ZoneName
+{
+    UTC: "UTC";
+    Stockholm: "Europe/Stockholm";
+    Berlin: "Europe/Berlin";
+}
+
+export enum AmbiguousTime
+{
+    Reject;
+    Earlier;
+    Later;
+}
+
+export enum MissingTime
+{
+    Reject;
+    ShiftForward;
+    ShiftBackward;
+}
+
+export type UtcOffset
+    requires(total > -86400, total < 86400)
+{
+    total: int;
+}
+
+export func utc_offset(pos total: int) -> UtcOffset = UtcOffset { total = total };
+
+export type OffsetChange
+{
+    epoch: int;
+    after_offset: UtcOffset;
+}
+
+// Half-open POSIX coverage. The local intervals affected by two changes
+// must be disjoint so a label can have at most two interpretations.
+func valid_table(
+    pos first: int,
+    pos end: int,
+    pos initial: UtcOffset,
+    pos entries: [OffsetChange],
+) -> bool
+{
+    let mut previous = first;
+    let mut prior = initial.total;
+    let mut limit = first + prior;
+
+    for entry in entries
+    {
+        let following = entry.after_offset.total;
+
+        if entry.epoch <= previous || entry.epoch >= end || prior == following
+        {
+            return false;
+        }
+
+        if entry.epoch + following < limit || entry.epoch + prior < limit
+        {
+            return false;
+        }
+
+        limit = entry.epoch + (if prior > following then prior else following);
+        previous = entry.epoch;
+        prior = following;
+    }
+
+    return limit <= end + prior;
+}
+
+export type TimeZone
+    requires(first >= 63072000, end <= 1798761600, first < end)
+    requires(valid_table(first, end, initial, entries))
+{
+    first: int;
+    end: int;
+    initial: UtcOffset;
+    entries: [OffsetChange];
+}
+
+export func fixed(pos offset: UtcOffset) -> TimeZone
+{
+    return TimeZone
+    {
+        first = 63072000,
+        end = 1798761600,
+        initial = offset,
+        entries = [],
+    };
+}
+
+// Europe/Berlin and Europe/Stockholm share the EU rule in 1996..2026.
+// Sunday has ordinal 6 modulo 7, with Monday 0001-01-01 at ordinal 0.
+func transition(pos year: int, pos month: int, pos total: int) -> OffsetChange
+{
+    let end = ordinal(date(year, month, 31)) + 1;
+    let sunday = floor(end / 7) * 7 - 1;
+
+    return OffsetChange
+    {
+        epoch = (sunday - 719162) * 86400 + 3600,
+        after_offset = utc_offset(total),
+    };
+}
+
+const central_europe: TimeZone = TimeZone
+{
+    first = 820454400,
+    end = 1798761600,
+    initial = utc_offset(3600),
+    entries = [
+        transition(1996, 3, 7200), transition(1996, 10, 3600),
+        transition(1997, 3, 7200), transition(1997, 10, 3600),
+        transition(1998, 3, 7200), transition(1998, 10, 3600),
+        transition(1999, 3, 7200), transition(1999, 10, 3600),
+        transition(2000, 3, 7200), transition(2000, 10, 3600),
+        transition(2001, 3, 7200), transition(2001, 10, 3600),
+        transition(2002, 3, 7200), transition(2002, 10, 3600),
+        transition(2003, 3, 7200), transition(2003, 10, 3600),
+        transition(2004, 3, 7200), transition(2004, 10, 3600),
+        transition(2005, 3, 7200), transition(2005, 10, 3600),
+        transition(2006, 3, 7200), transition(2006, 10, 3600),
+        transition(2007, 3, 7200), transition(2007, 10, 3600),
+        transition(2008, 3, 7200), transition(2008, 10, 3600),
+        transition(2009, 3, 7200), transition(2009, 10, 3600),
+        transition(2010, 3, 7200), transition(2010, 10, 3600),
+        transition(2011, 3, 7200), transition(2011, 10, 3600),
+        transition(2012, 3, 7200), transition(2012, 10, 3600),
+        transition(2013, 3, 7200), transition(2013, 10, 3600),
+        transition(2014, 3, 7200), transition(2014, 10, 3600),
+        transition(2015, 3, 7200), transition(2015, 10, 3600),
+        transition(2016, 3, 7200), transition(2016, 10, 3600),
+        transition(2017, 3, 7200), transition(2017, 10, 3600),
+        transition(2018, 3, 7200), transition(2018, 10, 3600),
+        transition(2019, 3, 7200), transition(2019, 10, 3600),
+        transition(2020, 3, 7200), transition(2020, 10, 3600),
+        transition(2021, 3, 7200), transition(2021, 10, 3600),
+        transition(2022, 3, 7200), transition(2022, 10, 3600),
+        transition(2023, 3, 7200), transition(2023, 10, 3600),
+        transition(2024, 3, 7200), transition(2024, 10, 3600),
+        transition(2025, 3, 7200), transition(2025, 10, 3600),
+        transition(2026, 3, 7200), transition(2026, 10, 3600),
+    ],
+};
+
+export func timezone(pos name: ZoneName) -> TimeZone
+{
+    if name == ZoneName.UTC
+    {
+        return fixed(utc_offset(0));
+    }
+
+    return central_europe;
+}
+
+func covers(pos zone: TimeZone, pos epoch: rational) -> bool
+{
+    let first: rational = zone.first;
+    let end: rational = zone.end;
+
+    return epoch >= first && epoch < end;
+}
+
+export type ZonedDateTime
+    requires(covers(zone, to_posix(instant)))
+{
+    instant: Instant;
+    zone: TimeZone;
+}
+
+func offset_at(pos zone: TimeZone, pos epoch: rational) -> rational
+{
+    let mut total = zone.initial.total;
+
+    for entry in zone.entries
+    {
+        let boundary: rational = entry.epoch;
+
+        if epoch < boundary
+        {
+            return total;
+        }
+
+        total = entry.after_offset.total;
+    }
+
+    return total;
+}
+
+export func local_time(pos value: ZonedDateTime) -> DateTime
+{
+    let epoch = to_posix(value.instant);
+    let civil = epoch + offset_at(value.zone, epoch);
+    let day = floor(civil / 86400);
+    let midnight: rational = day * 86400;
+    let total_minutes = floor((civil - midnight) / 60);
+    let whole: rational = total_minutes * 60;
+    let hour_of_day = floor(total_minutes / 60);
+
+    return DateTime
+    {
+        date = from_ordinal(day + 719162),
+        time = time(hour_of_day, total_minutes - hour_of_day * 60, civil - midnight - whole),
+    };
+}
+
+func fold(pos policy: AmbiguousTime, pos prior: int, pos following: int) -> int
+    requires(policy != AmbiguousTime.Reject)
+    = if policy == AmbiguousTime.Earlier then prior else following;
+
+func gap(pos policy: MissingTime, pos prior: int, pos following: int) -> int
+    requires(policy != MissingTime.Reject)
+    = if policy == MissingTime.ShiftForward then prior else following;
+
+func local_offset(
+    pos civil: rational,
+    pos zone: TimeZone,
+    pos ambiguous: AmbiguousTime,
+    pos missing: MissingTime,
+) -> rational
+{
+    let mut prior = zone.initial.total;
+
+    for entry in zone.entries
+    {
+        let following = entry.after_offset.total;
+        let old_limit: rational = entry.epoch + prior;
+        let new_limit: rational = entry.epoch + following;
+
+        if civil < old_limit && civil < new_limit
+        {
+            return prior;
+        }
+
+        if civil < old_limit
+        {
+            return fold(ambiguous, prior, following);
+        }
+
+        if civil < new_limit
+        {
+            return gap(missing, prior, following);
+        }
+
+        prior = following;
+    }
+
+    return prior;
+}
+
+export func resolve(
+    pos local: DateTime,
+    zone: TimeZone,
+    ambiguous: AmbiguousTime = AmbiguousTime.Reject,
+    missing: MissingTime = MissingTime.Reject,
+) -> ZonedDateTime
+{
+    let midnight: rational = (ordinal(local.date) - 719162) * 86400;
+    let whole: rational = local.time.hour * 3600 + local.time.minute * 60;
+    let civil = midnight + whole + local.time.second;
+    let epoch = civil - local_offset(civil, zone, ambiguous, missing);
+
+    return ZonedDateTime
+    {
+        instant = posix(epoch),
+        zone = zone,
+    };
+}
+
+export func add_calendar_days(
+    pos value: ZonedDateTime,
+    pos period: CalendarDays,
+    ambiguous: AmbiguousTime = AmbiguousTime.Reject,
+    missing: MissingTime = MissingTime.Reject,
+) -> ZonedDateTime
+{
+    let local = local_time(value);
+
+    let advanced = DateTime
+    {
+        date = add_days(local.date, period),
+        time = local.time,
+    };
+
+    return resolve(advanced, zone = value.zone, ambiguous = ambiguous, missing = missing);
+}

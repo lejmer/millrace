@@ -301,7 +301,7 @@ pub fn check(index: &Index, module: &str, decl: Node<'_>, evaluate: crate::scala
     Ok(())
 }
 
-fn encoding(index: &Index, module: &str, decl: Node<'_>) -> Checked<(Type, Encoding)> {
+pub(crate) fn encoding(index: &Index, module: &str, decl: Node<'_>) -> Checked<(Type, Encoding)> {
     let ty = Types::new(index).resolve(module, child(decl, K::Type)?, &Parameters::new())?;
 
     let Type::Enum(domain) = &ty else {

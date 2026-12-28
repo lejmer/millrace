@@ -8,7 +8,7 @@ use millrace_vm::procedure::{Limits, Machine};
 
 fn evaluate(expression: &str, ty: &str) -> Result<String, IssueKind> {
     let program = format!(
-        "module m; using std.calendar; using std.time; using std.civil; using std.accrual; using std.business; using std.coupons; const answer:{ty} = {expression};"
+        "module m; using std.calendar; using std.time; using std.civil; using std.zones; using std.accrual; using std.business; using std.coupons; const answer:{ty} = {expression};"
     );
 
     let source = SourceSnapshot::new(SourceRevision { file: 1, revision: 0 }, "m.mr", program).unwrap();
@@ -242,4 +242,67 @@ fn utc_leap_labels_are_distinct_exact_instants() {
     assert!(evaluate(r#"utc("2020-03-01T11:15:00.1234567890Z")"#, "Instant").is_err());
     assert!(evaluate(r#"utc("2018-03-01T11:15:00+01:00")"#, "Instant").is_err());
     assert!(evaluate(r#"to_posix(utc("2016-12-31T23:59:60Z"))"#, "rational").is_err());
+}
+
+#[test]
+fn zones_resolve_discontinuities_and_preserve_wall_time() {
+    let local =
+        |month, day, hour| format!("DateTime {{ date = date(2026, {month}, {day}), time = time({hour}, 30, 1 / 2) }}");
+
+    let zone = r#"timezone("Europe/Stockholm")"#;
+    let spring = format!("resolve({}, zone = {zone}", local(3, 29, 2));
+    let fall = format!("resolve({}, zone = {zone}", local(10, 25, 2));
+
+    for choice in [&spring, &fall] {
+        assert_eq!(evaluate(&format!("{choice}).instant"), "Instant"), Err(IssueKind::Contract));
+    }
+
+    for (prefix, policy, expected) in [
+        (&spring, "missing = MissingTime.ShiftForward", "2026-03-29T01:30:00.5Z"),
+        (&spring, "missing = MissingTime.ShiftBackward", "2026-03-29T00:30:00.5Z"),
+        (&fall, "ambiguous = AmbiguousTime.Earlier", "2026-10-25T00:30:00.5Z"),
+        (&fall, "ambiguous = AmbiguousTime.Later", "2026-10-25T01:30:00.5Z"),
+    ] {
+        let expression = format!(r#"{prefix}, {policy}).instant == utc("{expected}")"#);
+
+        assert_eq!(evaluate(&expression, "bool"), Ok("true".into()), "{expression}");
+    }
+
+    for (month, day, hours) in [(3, 28, 23), (10, 24, 25)] {
+        let before = format!("resolve({}, zone = {zone})", local(month, day, 12));
+
+        let check =
+            format!("add_calendar_days({before}, calendar_days(1)).instant - {before}.instant == {hours} hours");
+
+        assert_eq!(evaluate(&check, "bool"), Ok("true".into()), "{check}");
+    }
+
+    assert!(evaluate(r#"timezone("Europe/Unknown")"#, "TimeZone").is_err());
+
+    assert!(
+        evaluate(
+            r#"resolve(DateTime { date = date(1994, 1, 1), time = time(12, 0, 0) }, zone = timezone("Europe/Berlin"))"#,
+            "ZonedDateTime"
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn zones_accept_custom_offsets_and_reject_overlapping_changes() {
+    let entry = |epoch, total| format!("OffsetChange {{ epoch = {epoch}, after_offset = utc_offset({total}) }}");
+    let transition = entry(1704067200, 1800);
+
+    let zone = format!(
+        "TimeZone {{ first = 1704000000, end = 1704200000, initial = utc_offset(0), entries = [{transition}] }}"
+    );
+
+    let local = "DateTime { date = date(2024, 1, 1), time = time(0, 10, 0) }";
+    let resolved = format!("resolve({local}, zone = {zone}, missing = MissingTime.ShiftForward)");
+
+    assert_eq!(evaluate(&format!("local_time({resolved}).time.minute"), "int"), Ok("40".into()));
+
+    let invalid = zone.replace(&transition, &format!("{transition}, {}", entry(1704067300, 0)));
+
+    assert_eq!(evaluate(&invalid, "TimeZone"), Err(IssueKind::Contract));
 }

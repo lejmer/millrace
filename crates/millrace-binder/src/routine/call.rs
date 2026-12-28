@@ -58,23 +58,10 @@ impl<'a> Builder<'_, 'a> {
             t => t,
         });
 
-        if let Some(ty @ T::Nominal(id, arguments)) = payload_hint
-            && &**id == "std.civil.Timestamp"
-            && arguments.is_empty()
+        if let Some(ty) = payload_hint
+            && let Some(literal) = self.civil_literal(n, head, ty)?
         {
-            if head.kind() == K::String {
-                let text = self.world.types.index.text_value(&self.inst.symbol.module, head)?;
-
-                return self.timestamp(n, ty, &text);
-            }
-
-            if !self.scope.contains_key(head.text())
-                && self.member(head.text()).is_none()
-                && let Ok(symbol) = self.symbol(head, head.text())
-                && let Some(text) = self.world.types.index.text.get(&symbol).cloned()
-            {
-                return self.timestamp(n, ty, &text);
-            }
+            return Ok(literal);
         }
 
         let mut v = match head.kind() {

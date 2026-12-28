@@ -1,6 +1,6 @@
 //! Contextual timestamp literals. The library owns calendar validity
 //! and the time scale. The compiler only unpacks the lexical components.
-use super::{Builder, Checked, D, E, K, N, Node, Op, Slot, T, V, issue};
+use super::{Builder, Checked, D, E, K, N, Node, Op, Slot, Symbol, T, V, issue};
 use millrace_numerics::Rational;
 
 fn digits(s: &str) -> Option<i64> {
@@ -54,7 +54,54 @@ fn parse(s: &str) -> Option<[V; 7]> {
 }
 
 impl<'a> Builder<'_, 'a> {
-    pub(super) fn timestamp(&mut self, site: Node<'a>, ty: &T, text: &str) -> Checked<Slot> {
+    pub(super) fn civil_literal(&mut self, n: Node<'a>, head: Node<'a>, ty: &T) -> Checked<Option<Slot>> {
+        if matches!(ty,T::Nominal(id, args) if &**id == "std.civil.Timestamp" && args.is_empty())
+            || matches!(ty,T::Enum(e) if &*e.identity == "std.zones.ZoneName")
+        {
+            let index = self.world.types.index;
+
+            let text = if head.kind() == K::String {
+                Some(index.text_value(&self.inst.symbol.module, head)?)
+            } else if !self.scope.contains_key(head.text()) && self.member(head.text()).is_none() {
+                self.symbol(head, head.text()).ok().and_then(|s| index.text.get(&s).cloned())
+            } else {
+                None
+            };
+
+            if let Some(text) = text {
+                if let T::Enum(domain) = ty {
+                    let names = Symbol::local("std.zones", "Names");
+                    let decl = index.node(&names).ok_or_else(|| issue(n, E::Missing))?;
+
+                    let (mapped, encoding) = crate::data::encoding(index, &names.module, decl)?;
+
+                    let millrace_symbols::Encoding::Text(labels) = encoding else {
+                        return Err(issue(n, E::TypeMismatch));
+                    };
+
+                    if mapped != *ty {
+                        return Err(issue(n, E::TypeMismatch));
+                    }
+
+                    let code = labels.get(text.as_ref()).ok_or_else(|| issue(n, E::Domain))?;
+
+                    let variant = domain
+                        .variants
+                        .values()
+                        .find(|v| v.code == *code)
+                        .ok_or_else(|| issue(n, E::Domain))?;
+
+                    return Ok(Some(self.emit(n, ty.clone(), Op::Literal(V::Variant(variant.clone())))));
+                }
+
+                return self.timestamp(n, ty, &text).map(Some);
+            }
+        }
+
+        Ok(None)
+    }
+
+    fn timestamp(&mut self, site: Node<'a>, ty: &T, text: &str) -> Checked<Slot> {
         let values = parse(text).ok_or_else(|| issue(site, E::Domain))?;
 
         let (inst, fields) = self.fields(ty, site)?;
