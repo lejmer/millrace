@@ -283,19 +283,41 @@ Keep experiment-specific obligations at the use site so that ordinary
 functions remain reusable. Mandatory decision and sample restrictions
 apply even when an author writes no additional clause.
 
-**Proposal for discussion.** Give a `def` a result contract. Under
+Accept ordinary clauses, including `ensures`, on `def` and research
+`sample` declarations. Make information predicates available on functions,
+methods, definitions, outputs, models, actors, mechanisms, samples and
+studies. Preserve the subject's ordinary scope and phase rules. Under
 [F4](../language/functions.md#f4-contract-subjects-and-placement) a
-precondition cannot depend on the result it licenses. A postcondition
-can name that result explicitly. The current grammar does not yet admit
-contracts on `def`.
+precondition cannot depend on the result it licenses. A definition has
+one `result` in postconditions. A sample has named partitions instead.
+Resolve partition names in sample postconditions, including forward
+references into the body. Check membership only in the authorised scope.
+
+| Predicate | Obligation |
+| --- | --- |
+| `depends_on(value, source)` | A direct or transitive information dependency on the designated source contributes to the value or to the choice of value. |
+| `depends_only_on(value, a, b)` | Every contributing information source is covered by the supplied allowlist. Accept one or more sources. An unused permitted source is harmless. |
+| `disjoint(a, b)` | No protected logical observation belongs to both selections, including aliases and different revisions of one target. |
+| `available_at(value, t)` | All required inputs are available to the current observer by the specified boundary. |
+| `known_by(value, observer, t)` | Check availability, permission and delivery for the named observer at the specified boundary. Grant no additional read access. |
+
+Use compiler-known identities. These are information-flow facts and
+cannot establish statistical independence. A literal adds no observation
+dependency. An allowlist cannot launder an inaccessible source through a
+local alias. Check the dependencies of guards, selection, exclusions
+and membership as well as payloads. Respect proved guards and applicable
+assumptions. Discard infeasible paths and retain conditional obligations
+for unresolved branches. The branch condition itself remains a dependency.
+Do not introduce a separate structural dependency predicate.
 
 ```millrace
 def parameters
     ensures(!depends_on(result, forecast.unseen))
+    ensures(depends_only_on(result, forecast.history, forecast.recent))
     = fit_model(forecast.history, forecast.recent);
 ```
 
-Here `fit_model` is an ordinary function. The proposed `depends_on`
+Here `fit_model` is an ordinary function. The predicate `depends_on`
 tests transitive information flow from protected observations into the
 result. A reference to the protected selection in this check identifies
 the restriction without reading its payload or granting access to it.
@@ -679,8 +701,7 @@ the resulting keys, times and order.
 
 ## Open design questions
 
-1. **Information contracts.** Settle the spelling, subjects and proof
-   rules for dependency checks. Define how a claim identifies the frozen
+1. **Evaluation boundaries.** Define how a claim identifies the frozen
    result, protected targets and permitted shared inputs. Specify repeated
    folds, embargoes, same-tick rules and window endpoints.
 2. **Combined observations.** Specify how joins, groups and many-to-one

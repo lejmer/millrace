@@ -9,7 +9,8 @@ earlier language. Code here illustrates the target. Where a rule is settled
 but its spelling is illustrative, preserve the rule. Sections marked
 **Proposal** or **Open** require a decision before promotion.
 
-**Resume with [information contracts](empirical-queries.md#information-contracts).**
+**Agreed [information contracts](empirical-queries.md#information-contracts)**
+use guarded dependencies, explicit allowlists and observer-aware cutoffs.
 The researcher specifies [named partitions and roles](empirical-queries.md#explicit-research-samples).
 Leave first-class estimation open.
 See [type names and methods](#type-names-and-methods), [views and lambdas](empirical-queries.md#views-and-query-composition),
