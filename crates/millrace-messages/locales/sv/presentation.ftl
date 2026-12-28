@@ -374,3 +374,4 @@ ui-persistence-error = MSE vid oförändrat pris
 ui-forecast-misses = Sämre än oförändrat pris
 ui-score-time = Utvärderad vid tick
 ui-partial-coverage = Delvis täckning
+ui-forecast-refits = Omskattningar vid validering

@@ -374,3 +374,4 @@ ui-persistence-error = No-change MSE
 ui-forecast-misses = Worse than no change
 ui-score-time = Scored at tick
 ui-partial-coverage = Partial coverage
+ui-forecast-refits = Validation refits

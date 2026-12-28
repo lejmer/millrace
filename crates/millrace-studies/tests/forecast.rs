@@ -100,3 +100,55 @@ fn schedules_preserve_missing_cases_and_reject_leaks_or_overlapping_returns() {
     p.training.window.end = 6;
     assert!(matches!(run(&p, &data(112, 100, 6)), Err(Error::Protected)));
 }
+
+#[test]
+fn refits_only_include_released_history_through_the_anchor() {
+    use millrace_studies::forecast::Refit;
+
+    let walk = |p: &Plan, first, late, publication, width, gap, limit| {
+        p.walk_forward(
+            &data(first, late, publication),
+            &|_, f: Fact| Some(f.available),
+            ColumnId(0),
+            Refit { width, gap },
+            limit,
+            &|| false,
+        )
+    };
+
+    let mut p = plan();
+
+    p.outcomes.start = 4;
+    assert!(matches!(walk(&p, 112, 1, 6, None, 0, 20), Err(Error::Protected)));
+    p.purpose = Purpose::Validation;
+
+    let a = walk(&p, 112, 1, 6, None, 0, 10).unwrap();
+    let b = walk(&p, 114, 500, 6, None, 0, 10).unwrap();
+
+    assert_eq!(a.folds[0], b.folds[0]);
+    assert_eq!(a.cases[0], b.cases[0]);
+    assert_eq!(a.folds[1].window, 1..6);
+    assert_eq!(a.folds[1].fit.increments, 3);
+    assert_ne!(a.folds[1].fit, b.folds[1].fit);
+    assert_eq!(a.folds, walk(&p, 112, 999, 6, None, 0, 10).unwrap().folds);
+    assert!(matches!(walk(&p, 112, 1, 6, None, 0, 9), Err(Error::Limit)));
+
+    let delayed = walk(&p, 112, 1, 7, None, 0, 10).unwrap();
+
+    assert_eq!(delayed.folds[0].fit, delayed.folds[1].fit);
+    assert!(delayed.cases[1].prediction.is_none());
+
+    let rolling = walk(&p, 112, 1, 6, Some(4), 0, 10).unwrap();
+
+    assert_eq!(rolling.folds[1].window, 2..6);
+    assert_eq!(rolling.folds[1].fit.increments, 2);
+
+    p.schedule.remove(0);
+
+    let gapped = walk(&p, 112, 1, 6, None, 2, 10).unwrap();
+
+    assert_eq!(gapped.folds[0].window, 1..4);
+    assert_eq!(gapped.folds[0].fit, a.folds[0].fit);
+    p.outcomes.start = 5;
+    assert!(matches!(walk(&p, 112, 1, 6, None, 0, 20), Err(Error::Protected)));
+}

@@ -9,6 +9,7 @@ library ITERATOR Nominal std.iteration.Iterator <S,T> initial:S;next:func(pos st
 library STEP Nominal std.iteration.Step <S,T> state:S;item:T;
 library STAMP Nominal std.observations.Stamp event_time:Instant;delivery_time:Instant;sequence:int;revision:int;
 library OBSERVATION Nominal std.observations.Observation <T> stamp:Stamp;value:T;
+library WALK_FORWARD Nominal std.forecast.WalkForward schedule:ForecastSchedule;width:Duration?;gap:Duration;
 library FORECAST Nominal std.forecast.ForecastSchedule horizons:[Horizon];scored_at:Instant;
 library HORIZON Nominal std.forecast.Horizon anchor:Instant;decision:Instant;outcome:Instant;
 library QUOTE Nominal std.pricing.EuropeanQuote <C:Currency,A:Instrument> strike:Price<C,A>;call:bool;expiry:int;bid:rational[C/A];ask:rational[C/A];

@@ -53,11 +53,59 @@ pub struct Case {
 
 #[derive(Debug)]
 pub struct Report {
+    /// Empty for a frozen law. Otherwise one independently prepared fit
+    /// per validation horizon in schedule order.
+    pub folds: Vec<Fold>,
     pub estimate: ResultSet<Historical>,
     pub cases: Vec<Case>,
     pub purpose: Purpose,
     pub outcomes: Range<u64>,
     pub scored_at: Time,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Refit {
+    /// Trailing width in source ticks. None expands from training start.
+    pub width: Option<u64>,
+    /// Leave this many ticks between the last allowed price and the anchor.
+    pub gap: u64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fold {
+    pub window: Range<u64>,
+    pub known_at: Time,
+    pub fit: millrace_numerics::statistics::log_returns::LogFit,
+}
+
+impl Refit {
+    fn sample(self, plan: &Plan, h: Horizon) -> Result<Sample, Error> {
+        if plan.purpose != Purpose::Validation || plan.training.window.end != plan.outcomes.start {
+            return Err(Error::Protected);
+        }
+
+        let end = h
+            .anchor
+            .checked_sub(self.gap)
+            .and_then(|n| n.checked_add(1))
+            .ok_or(Error::Alignment)?;
+
+        let start = plan
+            .training
+            .window
+            .start
+            .max(self.width.map_or(0, |width| end.saturating_sub(width)));
+
+        if start >= end {
+            return Err(Error::Alignment);
+        }
+
+        Ok(Sample {
+            window: start..end,
+            known_at: h.decision,
+            ..plan.training.clone()
+        })
+    }
 }
 
 struct Reader<'a> {
@@ -135,11 +183,47 @@ impl Plan {
         limit: usize,
         stop: &dyn Cancellation,
     ) -> Result<Report, Error> {
+        self.evaluate(snapshot, access, column, None, limit, stop)
+    }
+
+    /// Refit only on completed history in a declared validation exercise.
+    /// The budget covers the seed fit and all fold membership together.
+    pub fn walk_forward(
+        &self,
+        snapshot: &Snapshot,
+        access: &dyn Access,
+        column: ColumnId,
+        refit: Refit,
+        limit: usize,
+        stop: &dyn Cancellation,
+    ) -> Result<Report, Error> {
+        self.evaluate(snapshot, access, column, Some(refit), limit, stop)
+    }
+
+    fn evaluate(
+        &self,
+        snapshot: &Snapshot,
+        access: &dyn Access,
+        column: ColumnId,
+        refit: Option<Refit>,
+        limit: usize,
+        stop: &dyn Cancellation,
+    ) -> Result<Report, Error> {
         if self.schedule.len() > limit {
             return Err(Error::Limit);
         }
 
         self.validate()?;
+
+        let mut folds = Vec::new();
+
+        if let Some(policy) = refit {
+            for &horizon in &self.schedule {
+                policy.sample(self, horizon)?;
+            }
+
+            folds.try_reserve_exact(self.schedule.len()).map_err(|_| Error::Limit)?;
+        }
 
         let estimate = self.training.prepare(snapshot, access, column, limit, stop)?.log_returns()?;
 
@@ -151,7 +235,7 @@ impl Plan {
             entity: self.training.entity,
         };
 
-        let fit = estimate.result.fit;
+        let mut remaining = limit.checked_sub(estimate.evaluations).ok_or(Error::Limit)?;
         let tick = self.training.tick_seconds;
         let scale = tick.numerator() as f64 / tick.denominator() as f64;
         let mut cases = Vec::new();
@@ -162,6 +246,25 @@ impl Plan {
             if stop.cancelled() {
                 return Err(Error::Cancelled);
             }
+
+            let fit = if let Some(policy) = refit {
+                let sample = policy.sample(self, horizon)?;
+                let fold = sample.prepare(snapshot, access, column, remaining, stop)?.log_returns()?;
+
+                remaining = remaining.checked_sub(fold.evaluations).ok_or(Error::Limit)?;
+
+                let fit = fold.result.fit;
+
+                folds.push(Fold {
+                    window: sample.window,
+                    known_at: sample.known_at,
+                    fit,
+                });
+
+                fit
+            } else {
+                estimate.result.fit
+            };
 
             let mut case = Case { horizon, prediction: None, score: None };
 
@@ -227,6 +330,7 @@ impl Plan {
         }
 
         Ok(Report {
+            folds,
             estimate,
             cases,
             purpose: self.purpose,
