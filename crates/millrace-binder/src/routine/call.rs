@@ -44,6 +44,7 @@ impl<'a> Builder<'_, 'a> {
         let hint = want.filter(|_| parts.peek().is_none());
 
         let mut v = match head.kind() {
+            K::BlockExpression => self.block_value(head, hint)?,
             K::Group => self.value(expr(head)?, hint)?,
             K::Sequence => self.sequence(head, hint)?,
             K::DurationLiteral => {
@@ -70,7 +71,17 @@ impl<'a> Builder<'_, 'a> {
             _ if matches!(head.token_kind(), Some(Token::True | Token::False)) => {
                 self.emit(head, T::Bool, Op::Literal(V::Bool(head.token_kind() == Some(Token::True))))
             }
-            _ if self.scope.contains_key(head.text()) => self.scope[head.text()].slot,
+            _ if self.scope.contains_key(head.text()) => {
+                let local = &self.scope[head.text()];
+                let slot = local.slot;
+
+                // A later operand can contain a block that writes this local.
+                if local.mutable && self.snapshot_reads {
+                    self.emit(head, self.ty(slot).clone(), Op::Copy(slot))
+                } else {
+                    slot
+                }
+            }
             _ if head.text() == "per_second"
                 && self.member(head.text()).is_none()
                 && self.symbol(head, "per_second").is_err() =>

@@ -111,6 +111,7 @@ lexicon! {
     "then" => Then,
     "for" => For,
     "return" => Return,
+    "yield" => Yield,
     "true" => True,
     "false" => False,
     "result" => Result,

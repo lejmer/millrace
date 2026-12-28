@@ -57,6 +57,7 @@ pub(crate) fn requires_routines(index: &Index, id: &Symbol, n: Node<'_>) -> bool
                         _ => false,
                     })
         }),
+        K::BlockExpression => true,
         K::Postfix if e.child(K::Initializer).is_some() => true,
         K::Postfix if e.child(K::Arguments).is_some() => {
             let Some(first) = e.parts().next() else {
@@ -572,6 +573,9 @@ impl<'w, 'a> Builder<'w, 'a> {
             invariants: vec![],
             annotations: Map::new(),
             guard_base: None,
+            yielding: None,
+            snapshot_reads: false,
+            allow_return: false,
         }
     }
 }

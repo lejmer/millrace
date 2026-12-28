@@ -123,6 +123,12 @@ pub enum Action {
     Set(Slot, Operation),
     Assert(Slot, bool),
     Return(Slot),
+    /// A lexical result boundary. All normally completing paths yield.
+    Block {
+        result: Slot,
+        body: Vec<Statement>,
+    },
+    Yield(Slot),
     If {
         test: Slot,
         yes: Vec<Statement>,

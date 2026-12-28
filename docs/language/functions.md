@@ -82,6 +82,28 @@ negative test result. Constant evaluation uses the same rules with the
 compilation budget. Recursive expansion of a contract needed to admit its
 own call is a circular proof and is forbidden.
 
+### Block expressions
+
+Use `{ statements }` anywhere an expression is allowed. A statement
+block following a function signature, condition or loop header remains
+a statement block. A block expression creates a new local scope and
+inherits the surrounding purity and information restrictions.
+
+`yield e;` evaluates e once and exits the nearest enclosing block
+expression, including intervening loops and statement blocks. Reject a
+yield outside such a boundary. Use the expected type if available.
+Otherwise infer the type from the first yield in source order. Each
+other yield must be assignable to that type. All paths must terminate
+by yield or by an allowed return. Apply the same syntactic exit rules
+as for a function body. Reject a block with neither a yield nor an
+expected type.
+
+`return` inside a block expression in a function body exits the
+function and runs its postconditions. A default, contract or constant
+cannot return from a function. Evaluate operands left to right and
+retain the value of an earlier operand if a later block reassigns its
+source local.
+
 ## F3. Premise declarations
 
 A premise is a named Boolean expression with a revision and a category.

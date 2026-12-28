@@ -57,7 +57,7 @@ fn validate(p: &Routines) -> Result<(), Option<SourceSpan>> {
 
         let mut init = (0..f.parameters.len()).collect();
 
-        if !block(p, f, &f.body, &mut init, &mut BTreeMap::new())? {
+        if !block(p, f, &f.body, &mut init, &mut BTreeMap::new(), None)? {
             return Err(f.body.last().map(|s| s.site));
         }
     }
@@ -71,6 +71,7 @@ fn block(
     body: &[Statement],
     init: &mut BTreeSet<usize>,
     known: &mut BTreeMap<usize, i64>,
+    target: Option<usize>,
 ) -> Result<bool, Option<SourceSpan>> {
     let mut returned = false;
 
@@ -190,6 +191,26 @@ fn block(
 
                 init.insert(*dst);
             }
+            Action::Block { result, body } => {
+                if *result >= f.slots.len()
+                    || init.contains(result)
+                    || !block(p, f, body, &mut init.clone(), &mut known.clone(), Some(*result))?
+                {
+                    return Err(error);
+                }
+
+                init.insert(*result);
+                known.remove(result);
+            }
+            Action::Yield(i) => {
+                let result = target.ok_or(error)?;
+
+                if f.slots[result] != *read(i)? {
+                    return Err(error);
+                }
+
+                returned = true;
+            }
             Action::Return(i) => {
                 if !crate::assignable(&f.result, read(i)?) {
                     return Err(error);
@@ -209,8 +230,8 @@ fn block(
 
                 let (mut a, mut b) = (init.clone(), init.clone());
 
-                let l = block(p, f, yes, &mut a, &mut known.clone())?;
-                let r = block(p, f, no, &mut b, &mut known.clone())?;
+                let l = block(p, f, yes, &mut a, &mut known.clone(), target)?;
+                let r = block(p, f, no, &mut b, &mut known.clone(), target)?;
 
                 returned = l && r;
 
@@ -252,7 +273,7 @@ fn block(
                 let mut local = init.clone();
 
                 local.insert(*item);
-                block(p, f, body, &mut local, &mut known.clone())?;
+                block(p, f, body, &mut local, &mut known.clone(), target)?;
             }
         }
     }

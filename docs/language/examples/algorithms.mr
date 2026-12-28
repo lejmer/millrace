@@ -69,3 +69,13 @@ expt Check
     model example: Example;
     record example.answer;
 }
+
+func capped(pos n: int) -> int =
+{
+    if n > LIMIT
+    {
+        yield LIMIT;
+    }
+
+    yield n;
+};
