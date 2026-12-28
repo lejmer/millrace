@@ -221,3 +221,64 @@ fn written_sources_produce_identical_storage_units_and_vintages() {
         }
     }
 }
+
+#[test]
+fn written_sample_reuses_one_snapshot_and_rejects_holdout_before_io() {
+    use millrace_frontend::Workspace;
+    use millrace_host::empirical::Training;
+    use millrace_source::{SourceRevision, SourceSnapshot};
+
+    let dir = tempfile::tempdir().unwrap();
+
+    let code = include_str!("../../../examples/empirical/payoff.mr")
+        .replace("data/prices.csv", "prices")
+        .replace(
+            "bind option.strike",
+            r#"sample forecast
+    {
+        history: training = quotes.window(start = first, end = first_release);
+        unseen: holdout = quotes.window(start = first_release, end = last);
+    }
+
+    bind option.strike"#,
+        )
+        .replace(
+            "const expiry:",
+            "const first: Instant = origin; const last: Instant = origin<Instant> + 20 seconds; const expiry:",
+        );
+
+    let source = SourceSnapshot::new(SourceRevision { file: 1, revision: 0 }, "study.mr", code).unwrap();
+    let w = Workspace::standard().update(source).unwrap();
+    let study = w.study("empirical.payoff", "Initial", &|| false).unwrap().unwrap().unwrap();
+
+    let open = |name, t| {
+        Training::open(
+            dir.path(),
+            &study.study,
+            "forecast",
+            name,
+            millrace_data::Time::new(t, 0),
+            &|| false,
+        )
+    };
+
+    assert!(matches!(open("unseen",11), Err(issue) if issue.kind==millrace_diagnostics::IssueKind::Domain));
+
+    let path = dir.path().join("prices");
+
+    std::fs::write(&path,"event_tick,published_tick,sequence,version,last_price\n1,2,1,0,100\n5,6,2,0,105\n10,11,3,0,102\n10,12,3,1,103\n").unwrap();
+
+    let initial = open("history", 11).unwrap();
+    let revised = open("history", 12).unwrap();
+
+    std::fs::remove_file(path).unwrap();
+
+    let a = initial.series("price", &|| false).unwrap().log_returns().unwrap();
+    let b = revised.series("price", &|| false).unwrap().log_returns().unwrap();
+
+    assert_eq!(a.source.snapshot, b.source.snapshot);
+    assert_ne!(a.source.selection, b.source.selection);
+    assert!((a.result.fit.drift - 1.02_f64.ln() / 9.).abs() < 1e-14);
+    assert!((b.result.fit.drift - 1.03_f64.ln() / 9.).abs() < 1e-14);
+    assert!(initial.series("price", &|| false).unwrap().mean().is_ok());
+}

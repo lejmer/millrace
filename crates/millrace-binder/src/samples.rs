@@ -17,7 +17,9 @@ use std::sync::Arc;
 
 type Checked<T> = Result<T, Issue>;
 type Group = Map<Arc<str>, Arc<Partition>>;
-pub(crate) type Samples = Map<Arc<str>, Group>;
+
+pub(crate) use millrace_model_ir::data::Samples;
+
 pub(crate) type Sources = Map<Arc<str>, Arc<Source>>;
 
 pub(crate) struct Context<'a> {

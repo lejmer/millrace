@@ -132,3 +132,91 @@ pub fn prepare<'a>(root: &Path, study: &'a Study, stop: &dyn Cancellation) -> Re
 
     Ok(Cow::Owned(resolved))
 }
+
+/// A single, immutable training vintage. Opening another column, evaluating
+/// a different objective or changing solver settings never reopens the file.
+pub struct Training<'a> {
+    partition: &'a millrace_model_ir::data::Partition,
+    snapshot: Snapshot,
+    sample: millrace::estimation::Sample,
+}
+
+impl<'a> Training<'a> {
+    pub fn open(
+        root: &Path,
+        study: &'a Study,
+        sample: &str,
+        name: &str,
+        known_at: Time,
+        stop: &dyn Cancellation,
+    ) -> Result<Self, Issue> {
+        use millrace_model_ir::data::Purpose;
+
+        let partition = study
+            .samples
+            .get(sample)
+            .and_then(|group| group.get(name))
+            .ok_or_else(|| Issue::new(study.site, E::Missing))?;
+
+        if partition.purpose != Purpose::Training {
+            return Err(Issue::new(partition.site, E::Domain));
+        }
+
+        let policy = Sha256::new()
+            .chain_update(b"millrace.training.immediate-delivery.epoch-seconds.1")
+            .chain_update(sample.as_bytes())
+            .chain_update([0])
+            .chain_update(name.as_bytes())
+            .finalize()
+            .into();
+
+        Ok(Self {
+            partition,
+            snapshot: load(root, &partition.source, stop)?,
+            sample: millrace::estimation::Sample {
+                entity: 0,
+                window: partition.start..partition.end,
+                known_at,
+                purpose: partition.purpose,
+                policy,
+                tick_seconds: 1.into(),
+            },
+        })
+    }
+
+    pub fn series(&self, column: &str, stop: &dyn Cancellation) -> Result<millrace::estimation::Series, Issue> {
+        use millrace::estimation::Error;
+
+        let field = self
+            .partition
+            .source
+            .columns
+            .iter()
+            .find(|c| c.name.as_ref() == column)
+            .ok_or_else(|| Issue::new(self.partition.site, E::Missing))?;
+
+        let Logical::Value(id) = field.role else {
+            return Err(Issue::new(field.site, E::TypeMismatch));
+        };
+
+        self.sample
+            .prepare(
+                &self.snapshot,
+                &|_, f: Fact| Some(f.available),
+                id,
+                Limits::default().rows,
+                stop,
+            )
+            .map_err(|e| {
+                Issue::new(
+                    field.site,
+                    match e {
+                        Error::Limit | Error::Cancelled => E::ResourceLimit,
+                        Error::NonNumeric(_) => E::TypeMismatch,
+                        _ => E::Domain,
+                    },
+                )
+                .with_related(self.partition.site)
+            })
+    }
+}

@@ -1,4 +1,6 @@
 //! Bounded numerical methods. No global random state or implicit missing values.
+pub mod log_returns;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failure {
     InvalidSettings,
@@ -184,6 +186,14 @@ pub struct Fit {
 /// Two-pass residual check after centred streaming covariance. The usual
 /// slope SE assumes independent homoscedastic residuals and an interior fit.
 pub fn calibrate(data: &[(f64, f64)], bounds: [f64; 2]) -> Result<Fit, Failure> {
+    calibrate_pairs(data.iter().copied(), bounds)
+}
+
+/// Iterate over the same immutable points twice without allocating a row buffer.
+pub fn calibrate_pairs(
+    data: impl ExactSizeIterator<Item = (f64, f64)> + Clone,
+    bounds: [f64; 2],
+) -> Result<Fit, Failure> {
     let [lo, hi] = bounds;
 
     if !(lo < hi && lo.is_finite() && hi.is_finite()) {
@@ -196,7 +206,7 @@ pub fn calibrate(data: &[(f64, f64)], bounds: [f64; 2]) -> Result<Fit, Failure> 
 
     let (mut mx, mut my, mut xx, mut xy) = (0., 0., 0., 0.);
 
-    for (i, &(x, y)) in data.iter().enumerate() {
+    for (i, (x, y)) in data.clone().enumerate() {
         let dx = check(x)? - mx;
         let dy = check(y)? - my;
         let n = (i + 1) as f64;
@@ -214,7 +224,7 @@ pub fn calibrate(data: &[(f64, f64)], bounds: [f64; 2]) -> Result<Fit, Failure> 
     let slope = check(xy / xx)?.clamp(lo, hi);
     let intercept = check((-slope).mul_add(mx, my))?;
     let constrained = slope == lo || slope == hi;
-    let residual_sum = check(data.iter().map(|&(x, y)| (y - slope.mul_add(x, intercept)).powi(2)).sum())?;
+    let residual_sum = check(data.clone().map(|(x, y)| (y - slope.mul_add(x, intercept)).powi(2)).sum())?;
 
     let slope_se = if data.len() > 2 && !constrained {
         Some(check((residual_sum / (data.len() - 2) as f64 / xx).sqrt())?)
