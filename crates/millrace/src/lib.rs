@@ -26,8 +26,11 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
+pub use millrace_execution_ir::kernel_math::{Kernel, Problem};
 pub use millrace_native as native;
+pub use millrace_optimizer::kernel_math::specialize;
 pub use millrace_runtime::{parallel, partitions};
+pub use millrace_vm::kernel_math::Evaluator;
 
 mod research;
 

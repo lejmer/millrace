@@ -160,6 +160,7 @@ V4. A1–A5 define the array built-ins and their labels. S9 defines
 | `sqrt(x)` | Nonnegative real-domain scalar. Correctly rounded square root with each unit power multiplied by `1/2` under Q1. |
 | `exp(x)` | Dimensionless real exponential, correctly rounded to binary64. |
 | `ln(x)` | Natural logarithm of a strictly positive dimensionless real. Return a dimensionless real. |
+| `erfc(x)` | Complementary error function of a dimensionless real, evaluated directly including the positive tail. Return a dimensionless real. |
 | `cos(x)` | Cosine of a dimensionless real in radians. Return a dimensionless real. |
 
 The grid consists of `anchor + k * step` for integer `k`. Require a

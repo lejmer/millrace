@@ -70,3 +70,26 @@ ordinary written functions against independent reference calculations.
 Measure a two-clock Janiform-scale workload, name its simplifications and
 test replay, accuracy and cost at multiple sizes. No claim about a full
 Janiform calibration follows from a component benchmark.
+
+## The real kernel interface
+
+Use `Workspace::selected_function` and pass its entry to
+`millrace::specialize`. The admitted ABI consists of up to 64 dimensionless
+real arguments and one dimensionless real result. Perform dimensional
+normalisation at the boundary. Straight-line arithmetic, direct calls,
+constant integer powers, min/max, contracts, sqrt, cos, exp, ln and erfc
+retain their original sites. Unsupported control flow fails preparation.
+The general procedure VM remains available for primal evaluation.
+
+`Evaluator::value` compares argument bits. An unchanged call runs no
+operations. A changed call scans the masks and evaluates only affected
+nodes. Failure invalidates all cached values. `jvp` takes a direction,
+`vjp` writes derivatives for the requested parameter prefix. Integer
+choices and branch-dependent programs require a different representation.
+At a tie or singular square root affecting an active input differentiation
+fails, even if a surrounding cancellation might remove the kink.
+Contracts restrict the domain. Derivatives describe the interior formula.
+
+For a scalar recurrence over N supplied innovations and block width B,
+`recurrence` uses B + ceil(N/B) extra doubles and three linear sweeps.
+The caller owns innovations and may reuse the same schedule across trials.

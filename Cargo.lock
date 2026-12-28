@@ -1257,6 +1257,7 @@ dependencies = [
  "millrace-expression-evaluator",
  "millrace-expression-ir",
  "millrace-numerics",
+ "millrace-source",
  "millrace-symbols",
  "millrace-type-checker",
 ]

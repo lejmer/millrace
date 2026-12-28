@@ -1145,7 +1145,7 @@ delegates to Cargo and the ordinary CLI. No product crate links xtask.
 | `millrace-value-analysis` | Conservative value facts and access to their operands and premises |
 | `millrace-symbolic-analysis` | Guarded threshold derivation, arithmetic bounds and open predicates over validated semantic selections. Checked rational rewrites and one-sided sensitivities. |
 | `millrace-hypotheses` | Study outcome vocabulary. Complete threshold partitions, premise status, dense subset classification, resumable minimal support search and deletion witnesses. Wide support search and proof replay. Budgeted threshold discovery, typed multiaxis cuts, ranking and local search cursors. |
-| `millrace-execution-ir` | Immutable numerical, calendar, occurrence and settlement plans, dense route identity tables, history requirements, integration groups, structural checks, destinations, input contracts and network plans |
+| `millrace-execution-ir` | Immutable real kernel specialisations with operation sites and dependency masks, numerical, calendar, occurrence and settlement plans, dense route identity tables, history requirements, integration groups, structural checks, destinations, input contracts and network plans |
 | `millrace-lowering` | Execution lowering of a validated semantic selection, including observation and guard slots, history dependencies, linked process components, hierarchy intervals and population response indexes |
 | `millrace-compilation` | Compilation entry points and pass orchestration, scenario and migration fingerprints, typed memoisation and cancellation |
 | `millrace-numerics` | Checked integer, rational, real and complex arithmetic, typed strided arrays, contractions and reusable linear factors with rank and residual certificates. Exact bounded joint search and admissibility tests. Representation admission, bracketed roots, quadrature, Fourier grids, parabolic evolution, constrained estimation, minimisation and Monte Carlo statistics. |
@@ -1155,7 +1155,7 @@ delegates to Cargo and the ordinary CLI. No product crate links xtask.
 | `millrace-bytecode` | Typed instructions, physical register layouts, immutable program tables and source maps |
 | `millrace-bytecode-emitter` | Guarded scheduling, typed instruction selection, liveness and physical register allocation |
 | `millrace-bytecode-verifier` | Register initialisation, bounds, types and control-flow verification |
-| `millrace-vm` | Verified batch kernels and typed procedure images, worker storage, bounded calls, loops, constant evaluation and solve evidence |
+| `millrace-vm` | Demand-sensitive real kernel evaluation, forward and reverse products, verified batch kernels and typed procedure images, worker storage, bounded calls, loops, constant evaluation and solve evidence |
 | `millrace-results` | Typed result schemas and reusable column batches. |
 | `millrace-export` | Dataset projection, selection, writer contracts and publication. |
 | `millrace-export-csv` | CSV encoding of typed result batches. |

@@ -5,3 +5,5 @@ mod rewrite;
 
 pub use proposal::{AffineProposal, Observation, propose_affine};
 pub use rewrite::{VerifiedRewrite, fuse_repeated_steps, verify_rewrite};
+
+pub mod kernel_math;

@@ -1,6 +1,8 @@
 //! Bounded exact primitives shared by execution backends.
 pub use millrace_rational::{ArithmeticError, Rational};
 
+pub use libm::erfc;
+
 mod grid;
 mod number;
 
