@@ -179,3 +179,44 @@ fourth and fifth observations in both vintages, so the weights are
 consistent with the fitted value. The original level is 100.48 SEK.
 After the correction it is 90257/900 SEK. The search bracket is a
 numerical tolerance. It gives no sampling confidence interval.
+
+## Generate and independently check a larger project
+
+The checked-in case needs only Millrace. The optional generator uses
+Python 3.12 or later and DuckDB (tested with 2.0.1). Pick a new directory.
+
+```sh
+python examples/python/north/generate.py north-large --extra-quotes 8192 --extra-strikes 100
+millrace study north-large/columnar.mr Valuation --calibrate surface.chain
+python examples/python/north/verify.py north-large
+```
+
+Omit both counts to reproduce the original CSV records and get equivalent
+Parquet inputs. The generator records the seed, DuckDB version and input
+hashes in `data/generation.json`. It computes the chain independently with
+the complementary error function. Added strikes keep the original two
+holdouts. The verifier compares both encodings including model selection,
+forecast errors and paired estimates. It recomputes drift and variance from
+the CSV using only revisions available at each cutoff.
+
+The larger command produced 73,738 historical records with seed 271828.
+Each extra path starts at a visible close and runs for less than a day.
+The next fixture close resets the level. This exercises import, sorting
+and fitting. Those resets invalidate any claim of recovering the generating
+volatility from this combined history.
+
+## Map a vendor feed
+
+| Input | Preparation and units |
+| --- | --- |
+| Trades or closes | Select one instrument, venue and currency. Map economic time and actual first receipt separately. Keep every revision under the same event and sequence. Convert prices exactly to SEK per unit at scale two or declare a finer scale. |
+| Option chain | Use a synchronized slice at the decision, one sequence per contract. Supply European style, side, strike, absolute expiry tick and bid and ask per underlying unit. Normalize lot sizes and premiums and keep quotes at their actual availability. Exclude stale or crossed quotes under a documented policy. |
+| Rates | Use discount factors observable at the decision in the settlement currency. The constant-rate control uses continuous annual rates on elapsed 365-day years. A single flat rate only describes a flat curve. |
+| Dividends | The example assumes a continuous annual yield. Record the source and vintage of that assumption. Cash dividends require an explicit ex-date, payment date and amount model. |
+| Corporate actions | Preserve instrument identity through renames. Apply splits consistently to prices, strikes, deliverables and multipliers using only notices available at each decision. Keep unadjusted values and the notice history for replay. |
+
+Never transfer the artificial origin or the synthetic publication delay to
+a real feed. Specify the clock, time zone, holidays and availability policy
+at ingestion. Keep licensed files outside the example and use a reference
+bundle when redistribution is restricted. See the [historical FX check](../empirical/rates.md)
+for a separate public-source example.
