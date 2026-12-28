@@ -237,3 +237,47 @@ retains a distinct identity. Import `std.time` to name `Duration` and
 timeline. Its physical origin is 1970-01-01 00:00:00 TAI. A civil day
 or month is not a fixed duration. Scheduling requires exact conversion
 to the execution grid.
+
+## Ordered maps and sets
+
+Import `std.collections` to use `Map<K, V>`, `Set<K>`, `entries` and
+`members`. Start with `Map<Side, int>.empty()` or `Set<int>.empty()`.
+The [fill aggregation example](../../examples/empirical/grouping.mr)
+sums three fills by side. Run it with
+`millrace eval examples/empirical/grouping.mr by_side`.
+
+| Operation | Result |
+| --- | --- |
+| `table.insert(item, value)` | Map with that binding |
+| `values.insert(item)` | Set containing the item |
+| `table.get(item)` | Nullable value, absent for a missing item |
+| `contains(item)` | Membership, including a key bound to an absent value |
+| `remove(item)` | New collection without that key, unchanged if missing |
+| `count()` | Number of distinct keys |
+| `key_at(index)`, `value_at(index)` | Key or map value at a zero-based rank. Reject an invalid rank |
+| `entries(table)`, `members(values)` | Immutable iterator of records with `item` and `value`, or of the set's members |
+
+Each operation leaves its receiver unchanged. Replacement keeps the original
+key and position. Removal and reinsertion appends the key. An absent value
+and a missing item both return `none` from `get` for a nullable value type.
+Use `contains` to distinguish them. Iteration and equality observe insertion
+order. JSON preserves that order as an array of pairs for a map or an
+array of keys for a set. Dataset paths include the rank and `key` or `value`.
+
+Check keys at specialisation. Use exact equality for scalars, points, enums
+and their aggregates, including nullable keys. Check record fields
+recursively. Include shape and logical components in array keys even for
+transposed storage. Both signs of floating zero compare equal. Nonfinite
+components fail. Callables, views, iterators and collections cannot be keys.
+Warning MR-W004 flags floating and complex insertions in checked
+procedures, except direct literals and explicit grid rounding. It leaves
+the result unchanged. Never group using an implicit tolerance. Choose a measurement
+grid for approximate observations.
+
+A compressed radix index maps each hash to insertion positions. Compare
+complete keys even after a hash match. A second index maintains the
+insertion positions and subtree counts. A lookup or update traverses at
+most 16 branches per index plus the cost of the key and any collisions.
+Only the changed paths need copying. Dropping the last version releases
+unreachable branches. Neither iteration order nor exported identity
+depends on the hash implementation.

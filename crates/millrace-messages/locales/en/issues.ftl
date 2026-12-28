@@ -35,6 +35,7 @@ ambiguous = Ambiguous name
 inaccessible = Access denied
 invalid-call = Invalid call
 resource-limit = Resource limit exceeded
+approximate-key = Floating-point keys use exact equality. Consider rounding to a measurement grid before grouping.
 rank-loss = Rank deficient matrix
 solver = Solver could not certify a result
 

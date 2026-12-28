@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+millrace-base.workspace = true
 serde = { workspace = true, features = ["rc"] }
 millrace-numerics.workspace = true
 millrace-source.workspace = true

@@ -141,6 +141,34 @@ impl Tables {
                 return self.output.data.push(1, &row);
             }
             Data::View(_) => row[4] = Text("view"),
+            Data::Collection(c) => {
+                use std::fmt::Write;
+
+                row[4] = Text(if c.map {
+                    "map"
+                } else {
+                    "set"
+                });
+
+                row[12] = U64(c.entries.len() as u64);
+                self.output.data.push(1, &row)?;
+
+                let len = path.len();
+
+                for (i, e) in c.entries.iter().enumerate() {
+                    write!(path, "/{i}/key").unwrap();
+                    self.node(id, path, &e.key)?;
+                    path.truncate(len);
+
+                    if let Some(value) = &e.value {
+                        write!(path, "/{i}/value").unwrap();
+                        self.node(id, path, value)?;
+                        path.truncate(len);
+                    }
+                }
+
+                return Ok(());
+            }
             Data::Absent => row[4] = Text("none"),
             Data::Bool(v) => {
                 row[4] = Text("bool");

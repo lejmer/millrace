@@ -35,6 +35,7 @@ ambiguous = Tvetydigt namn
 inaccessible = Åtkomst nekad
 invalid-call = Ogiltigt anrop
 resource-limit = Resursgräns överskriden
+approximate-key = Flyttalsnycklar jämförs exakt. Överväg att avrunda till ett mätsteg före gruppering.
 rank-loss = Rangdefekt matris
 solver = Lösaren kunde inte verifiera ett resultat
 

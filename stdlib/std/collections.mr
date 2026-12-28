@@ -1,0 +1,85 @@
+module std.collections;
+
+using std.iteration;
+
+export type Map<K, V>
+{
+    static func empty() -> Self
+        = Map<K, V> {};
+}
+
+export type Set<K>
+{
+    static func empty() -> Self
+        = Set<K> {};
+}
+
+export type Entry<K, V>
+{
+    item: K;
+    value: V;
+}
+
+type MapCursor<K, V>
+{
+    table: Map<K, V>;
+    index: int;
+}
+
+func read_entry<K, V>(pos state: MapCursor<K, V>) -> Step<MapCursor<K, V>, Entry<K, V>>?
+{
+    if state.index == state.table.count()
+    {
+        return none;
+    }
+
+    return Step
+    {
+        state = MapCursor
+        {
+            table = state.table,
+            index = state.index + 1,
+        },
+        item = Entry
+        {
+            item = state.table.key_at(state.index),
+            value = state.table.value_at(state.index),
+        },
+    };
+}
+
+export func entries<K, V>(pos table: Map<K, V>) -> Iterator<MapCursor<K, V>, Entry<K, V>>
+    = unfold<MapCursor<K, V>, Entry<K, V>>(
+        MapCursor<K, V> { table = table, index = 0 },
+        read_entry<K, V>,
+    );
+
+type SetCursor<K>
+{
+    members: Set<K>;
+    index: int;
+}
+
+func read_member<K>(pos state: SetCursor<K>) -> Step<SetCursor<K>, K>?
+{
+    if state.index == state.members.count()
+    {
+        return none;
+    }
+
+    return Step
+    {
+        state = SetCursor
+        {
+            members = state.members,
+            index = state.index + 1,
+        },
+        item = state.members.key_at(state.index),
+    };
+}
+
+export func members<K>(pos values: Set<K>) -> Iterator<SetCursor<K>, K>
+    = unfold<SetCursor<K>, K>(
+        SetCursor<K> { members = values, index = 0 },
+        read_member<K>,
+    );

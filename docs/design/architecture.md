@@ -1171,7 +1171,7 @@ delegates to Cargo and the ordinary CLI. No product crate links xtask.
 | `millrace-protocol` | Versioned result views, decision explanations, reusable comparison scratch, session-bound research envelopes and versioned JSON export. Host v1 frames, typed commands and Rust client. Shared type, study outcome, scalar and annotated proof encodings and one-shot workflow frames. |
 | `millrace-host` | Session authority, byte admission, command transport, recovery and replay through the versioned protocol |
 | `millrace` | Public Rust API, assembly, examples and integration tests |
-| `millrace-base` | Read-only cancellation and persistent paged directories. No economic IDs, filesystem or language dependencies. |
+| `millrace-base` | Read-only cancellation, persistent paged directories, compressed radix indexes and persistent insertion order. No economic IDs, filesystem or language dependencies. |
 | `millrace-messages` | [Fluent catalogues](diagnostics.md), locale selection and typed rendering for Rust, CLI and editor clients. Client adapters own layout and protocol fields. |
 | `millrace-syntax` | Lossless immutable green nodes and tokens, trivia, recovery structures and lazy typed red views |
 | `millrace-parser` | On-demand lexer, cursor, recursive descent, recovery and incremental reparsing |

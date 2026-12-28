@@ -134,6 +134,27 @@ pub fn result_type(op: B, args: &[&T], constant: Option<i64>) -> Option<T> {
     let int = T::number(D::Int);
     let a = *args.first()?;
 
+    if let B::Collection(op) = op {
+        use millrace_expression_ir::routine::CollectionOp as C;
+
+        let c = millrace_symbols::known::collection(a)?;
+
+        return match (op, args) {
+            (C::Count, [_]) => Some(int),
+            (C::KeyAt, [_, i]) if **i == int => Some(c.key.clone()),
+            (C::ValueAt, [_, i]) if **i == int => c.value.cloned(),
+            (C::Contains, [_, k]) if *k == c.key => Some(T::Bool),
+            (C::Remove, [_, k]) if *k == c.key => Some(a.clone()),
+            (C::Include, [_, k]) if *k == c.key && c.value.is_none() => Some(a.clone()),
+            (C::Put, [_, k, v]) if *k == c.key && Some(*v) == c.value => Some(a.clone()),
+            (C::Get, [_, k]) if *k == c.key => Some(match c.value? {
+                t @ T::Nullable(_) => t.clone(),
+                t => T::Nullable(t.clone().into()),
+            }),
+            _ => None,
+        };
+    }
+
     if let T::View(schema) = a {
         if args.len() != op.arity() {
             return None;

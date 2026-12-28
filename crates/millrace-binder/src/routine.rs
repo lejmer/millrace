@@ -2,6 +2,7 @@
 mod body;
 mod boundary;
 mod call;
+mod collections;
 mod expression;
 mod inference;
 mod iteration;

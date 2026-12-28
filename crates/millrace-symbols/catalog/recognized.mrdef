@@ -18,3 +18,18 @@ library CURRENCY Dimension std.finance.Currency
 library INSTRUMENT Dimension std.finance.Instrument
 library LOT_COUNT Dimension std.finance.LotCount
 library ACCOUNT Opaque std.finance.Account <C:Currency>
+
+library MAP Nominal std.collections.Map <K,V>
+library SET Nominal std.collections.Set <K>
+method Put MAP insert public +item +value
+method Get MAP get public +item
+method MapContains MAP contains public +item
+method MapRemove MAP remove public +item
+method MapCount MAP count public
+method MapKey MAP key_at public +index
+method MapValue MAP value_at public +index
+method Include SET insert public +item
+method SetContains SET contains public +item
+method SetRemove SET remove public +item
+method SetCount SET count public
+method SetKey SET key_at public +index

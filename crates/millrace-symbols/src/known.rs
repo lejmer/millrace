@@ -53,6 +53,24 @@ pub fn step(t: &Type, state: &Type, item: &Type) -> bool {
         && matches!(args.as_ref(), [s, i] if s == state && i == item))
 }
 
+pub struct Collection<'a> {
+    pub name: &'static str,
+    pub key: &'a Type,
+    pub value: Option<&'a Type>,
+}
+
+pub fn collection(ty: &Type) -> Option<Collection<'_>> {
+    let Type::Nominal(id, args) = ty else {
+        return None;
+    };
+
+    match (id.as_ref(), args.as_ref()) {
+        (names::MAP, [key, value]) => Some(Collection { name: names::MAP, key, value: Some(value) }),
+        (names::SET, [key]) => Some(Collection { name: names::SET, key, value: None }),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

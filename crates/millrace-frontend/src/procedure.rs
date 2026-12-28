@@ -96,7 +96,7 @@ fn check(index: &Index, module: &str) -> Procedures {
     })
     .map_err(|e| e.diagnostic(site))?;
 
-    let mut reports = vec![];
+    let mut reports = millrace_type_checker::routine::collection_warnings(&plan);
 
     if !constants.is_empty() {
         let mut vm = Machine::prepare(&plan, Limits::default()).ok_or_else(|| Issue::new(site, E::ResourceLimit))?;

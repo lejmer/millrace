@@ -41,6 +41,7 @@ pub enum IssueKind {
     InvalidCall,
     ResourceLimit,
     RankLoss,
+    ApproximateKey,
     Solver,
     InvalidUnitPower,
     LiteralScale,
@@ -70,6 +71,7 @@ impl IssueKind {
             Self::InvalidCall => "MR-B011",
             Self::ResourceLimit => "MR-B012",
             Self::RankLoss => "MR-W003",
+            Self::ApproximateKey => "MR-W004",
             Self::Solver => "MR-B013",
             Self::InvalidUnitPower => "MR-B014",
             Self::LiteralScale => "MR-B015",
@@ -84,7 +86,7 @@ impl IssueKind {
     pub fn outcome(self) -> DiagnosticOutcome {
         match self {
             Self::Existing(c) => c.outcome(),
-            Self::RankLoss => DiagnosticOutcome::Warning,
+            Self::RankLoss | Self::ApproximateKey => DiagnosticOutcome::Warning,
             Self::Dynamics(_, true) => DiagnosticOutcome::RuntimeError,
             _ => DiagnosticOutcome::CompileTimeError,
         }

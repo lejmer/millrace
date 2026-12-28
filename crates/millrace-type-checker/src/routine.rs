@@ -1,3 +1,7 @@
+mod collections;
+
+pub use collections::collection_warnings;
+
 use crate::intrinsic::{known_int, result_type};
 use millrace_expression_ir::routine::{Action, Data, Operation, Routine, Routines, Statement};
 use millrace_numerics::{Number, Shape};
@@ -145,13 +149,18 @@ fn block(
 
                         *t == result && *d == t.storage_domain()
                     }
-                    Operation::Field(i, _) => matches!(read(i)?, Type::Nominal(..)),
+                    Operation::Field(i, _) => {
+                        let receiver = read(i)?;
+
+                        matches!(receiver, Type::Nominal(..)) && millrace_symbols::known::collection(receiver).is_none()
+                    }
                     Operation::Record(items) => {
                         for i in items {
                             read(i)?;
                         }
 
                         matches!(t, Type::Nominal(..))
+                            && (items.is_empty() || millrace_symbols::known::collection(t).is_none())
                     }
                     Operation::Sequence(items) => {
                         let Type::Sequence(elem) = t else {
