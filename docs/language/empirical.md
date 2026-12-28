@@ -26,7 +26,14 @@ check the shape of the binding without reading the data. The study host
 resolves the location relative to the entry file directory and rejects
 absolute paths and escapes. One source declaration has one immutable
 snapshot per preparation. CSV uses UTF-8, comma separators, double quotes
-and decimal points. Plain integer timestamps in either format denote nonnegative ticks from
+and decimal points. Quote the entire field and double embedded quotes.
+Only a delimiter or the end of the record may follow a closing quote.
+A quoted field can span lines. Check quoting even for ignored columns.
+The reader limits a logical record to 8 MiB and 65,536 columns. When
+reporting malformed quoting, count records from the header and columns
+in physical order, both from zero.
+
+Plain integer timestamps in either format denote nonnegative ticks from
 the canonical origin. The default step is one second. A provider accepts
 a named, constant Duration after its location, for example
 `Csv("ticks.csv", granularity = 1 nanosecond)`. It must have a positive

@@ -1,4 +1,6 @@
 //! Explicit UTF-8 dialect. Decimal text never passes through floating point.
+mod checked;
+
 use millrace_base::Cancellation;
 use millrace_import::{Batch, Error, Input, Reader, Role};
 
@@ -45,15 +47,19 @@ impl Reader for Csv {
         let mut reader = csv::ReaderBuilder::new()
             .delimiter(self.delimiter)
             .quote(self.quote)
-            .from_reader(input.reader(0)?);
+            .from_reader(checked::Checked::new(input, self, stop)?);
 
-        let header = reader.headers().map_err(|_| Error::Format)?;
+        let header = match reader.headers() {
+            Ok(header) => header,
+            Err(_) => return Err(reader.get_mut().failure()),
+        };
+
         let columns = projection.resolve(&header.iter().collect::<Vec<_>>())?;
         let fields = projection.fields();
         let mut record = csv::StringRecord::new();
         let mut row = 0;
 
-        while reader.read_record(&mut record).map_err(|_| Error::Format)? {
+        while reader.read_record(&mut record).map_err(|_| reader.get_mut().failure())? {
             if row % projection.batch_size() == 0 {
                 stop.check()?;
             }
