@@ -142,6 +142,12 @@ fn production_boundaries() {
     check(&graph, "results", &["runtime", "experiments", "export"]);
     check(&graph, "export", &["runtime", "experiments", "export-csv", "export-parquet"]);
     check(&graph, "data", &["frontend", "parser", "binder", "runtime", "studies", "cli"]);
+    check(&graph, "import", &["import-csv", "import-parquet", "runtime", "frontend"]);
+
+    for name in ["data", "frontend", "runtime", "studies", "backend"] {
+        check(&graph, name, &["import-parquet", "import-csv"]);
+    }
+
     check(&graph, "cli", &["lsp"]);
     check(&graph, "lsp", &["cli"]);
 }
