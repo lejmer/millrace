@@ -39,6 +39,7 @@ pub enum Kind {
     Match,
     Case,
     Pattern,
+    Propagate,
     TextConstant,
     Constant,
     Function,

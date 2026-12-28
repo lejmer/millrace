@@ -43,11 +43,23 @@ impl<'a> Builder<'_, 'a> {
         let head = parts.next().unwrap();
         let hint = want.filter(|_| parts.peek().is_none());
 
+        let payload_hint = hint.map(|ty| match ty {
+            T::Nullable(inner) => inner.as_ref(),
+            t => t,
+        });
+
         let mut v = match head.kind() {
+            _ if head.token_kind() == Some(Token::NoneLiteral) => {
+                let Some(t @ T::Nullable(_)) = hint else {
+                    return Err(issue(head, E::TypeMismatch));
+                };
+
+                self.emit(head, t.clone(), Op::Literal(V::Absent))
+            }
             K::Match => self.match_value(head, hint)?,
             K::BlockExpression => self.block_value(head, hint)?,
             K::Group => self.value(expr(head)?, hint)?,
-            K::Sequence => self.sequence(head, hint)?,
+            K::Sequence => self.sequence(head, payload_hint)?,
             K::DurationLiteral => {
                 use millrace_numerics::Rational;
 
@@ -68,7 +80,7 @@ impl<'a> Builder<'_, 'a> {
 
                 self.emit(head, T::duration(), Op::Literal(V::Num(N::Ratio(value))))
             }
-            K::Integer | K::Decimal => self.number(head, hint)?,
+            K::Integer | K::Decimal => self.number(head, payload_hint)?,
             _ if matches!(head.token_kind(), Some(Token::True | Token::False)) => {
                 self.emit(head, T::Bool, Op::Literal(V::Bool(head.token_kind() == Some(Token::True))))
             }
@@ -254,8 +266,14 @@ impl<'a> Builder<'_, 'a> {
             }
         };
 
-        for suffix in parts {
+        while let Some(suffix) = parts.next() {
             v = match suffix.kind() {
+                K::Propagate => self.propagate(suffix, v)?,
+                K::Member if matches!(self.ty(v), T::Nullable(_)) => {
+                    let list = parts.next().ok_or_else(|| issue(suffix, E::InvalidCall))?;
+
+                    self.nullable_member(suffix, list, v)?
+                }
                 K::Transpose => self.apply(suffix, B::Transpose, &[v])?,
                 K::Arguments => self.invoke(v, suffix, None)?,
                 K::Index => {

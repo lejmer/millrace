@@ -91,7 +91,20 @@ impl<'a> Types<'a> {
 
         self.depth += 1;
 
-        let r = self.inner(m, n, env);
+        let r = self.inner(m, n, env).and_then(|ty| {
+            if !n.parts().any(|part| part.token_kind() == Some(Token::Question)) {
+                return Ok(ty);
+            }
+
+            if matches!(
+                ty,
+                T::Nullable(_) | T::Unit(_) | T::Axis(_) | T::UnitExpression(_) | T::Pattern(_)
+            ) {
+                return Err(issue(n, E::TypeMismatch));
+            }
+
+            Ok(T::Nullable(ty.into()))
+        });
 
         self.depth -= 1;
 

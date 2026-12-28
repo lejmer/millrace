@@ -115,6 +115,7 @@ lexicon! {
     "enum" => Enum,
     "match" => Match,
     "case" => Case,
+    "none" => NoneLiteral,
     "true" => True,
     "false" => False,
     "result" => Result,

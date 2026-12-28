@@ -125,7 +125,8 @@ impl Parser<'_> {
 
                 self.end()
             }
-            TokenKind::Clock
+            TokenKind::NoneLiteral
+            | TokenKind::Clock
             | TokenKind::Result
             | TokenKind::True
             | TokenKind::False
@@ -166,6 +167,14 @@ impl Parser<'_> {
                     }
 
                     self.expect(TokenKind::RightBracket);
+
+                    self.end()
+                }
+                TokenKind::Question => {
+                    path = false;
+                    named = false;
+                    self.start(K::Propagate);
+                    self.bump();
 
                     self.end()
                 }
@@ -211,9 +220,10 @@ impl Parser<'_> {
             self.start(K::Case);
             self.bump();
             self.start(K::Pattern);
+            self.eat(TokenKind::Question);
 
             match self.token() {
-                TokenKind::True | TokenKind::False | TokenKind::Wildcard => self.bump(),
+                TokenKind::NoneLiteral | TokenKind::True | TokenKind::False | TokenKind::Wildcard => self.bump(),
                 _ => self.path(),
             }
 

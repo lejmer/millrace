@@ -177,6 +177,8 @@ fn conform(t: &Type, v: &V) -> Result<(), Cause> {
     let axis = |a: &Axis, n: usize| a.size().is_none_or(|m| m == n);
 
     let valid = match (t, v) {
+        (Type::Nullable(_), V::Absent) => true,
+        (Type::Nullable(inner), v) => return conform(inner, v),
         (Type::Point(point), _) => return conform(&point.displacement, v),
         (Type::Vector(_, a, r), V::Array(array)) => match array.shape() {
             Shape::Row(n) => *r && axis(a, n) && t.domain() == Some(array.domain()),
@@ -215,6 +217,8 @@ fn external(plan: &ProcedurePlan, t: &Type, v: &V, depth: usize) -> Result<(), C
     conform(t, v)?;
 
     match (t, v) {
+        (Type::Nullable(_), V::Absent) => {}
+        (Type::Nullable(inner), v) => return external(plan, inner, v, depth - 1),
         (Type::Sequence(item), V::List(values)) => {
             for value in values.iter() {
                 external(plan, item, value, depth - 1)?;
@@ -595,7 +599,12 @@ impl<'p> Machine<'p> {
 
                             v
                         }
-                        Op::Copy(i) | Op::PerSecond(i) => read(*i)?.clone(),
+                        Op::Present(i) => V::Bool(!matches!(read(*i)?, V::Absent)),
+                        Op::Payload(i) => match read(*i)? {
+                            V::Absent => return Err(Cause::Invalid),
+                            v => v.clone(),
+                        },
+                        Op::Wrap(i) | Op::Copy(i) | Op::PerSecond(i) => read(*i)?.clone(),
                         Op::Call { .. } | Op::Constant(_) => {
                             let (id, params, constant) = match op {
                                 Op::Call { callee, arguments } => {

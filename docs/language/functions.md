@@ -114,6 +114,11 @@ Execute only the first selected block expression and use its yielded
 value as the result. Apply the block expression typing rules across
 all arms.
 
+A bare identifier binds the subject for the guard and arm. In a
+nullable match, `none` covers absence, `?p` matches the payload of a
+present value against p, and an unprefixed binding or wildcard covers
+both states. No arm-local name escapes its case.
+
 Require exhaustive coverage. A guarded case contributes coverage only
 when its guard is statically true. A literal false guard, a pattern
 already covered by earlier unconditional cases or any case after

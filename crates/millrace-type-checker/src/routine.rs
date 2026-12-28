@@ -57,7 +57,7 @@ fn validate(p: &Routines) -> Result<(), Option<SourceSpan>> {
 
         let mut init = (0..f.parameters.len()).collect();
 
-        if !block(p, f, &f.body, &mut init, &mut BTreeMap::new(), None)? {
+        if !block(p, f, &f.body, &mut init, &mut BTreeMap::new(), &mut vec![])? {
             return Err(f.body.last().map(|s| s.site));
         }
     }
@@ -71,7 +71,7 @@ fn block(
     body: &[Statement],
     init: &mut BTreeSet<usize>,
     known: &mut BTreeMap<usize, i64>,
-    target: Option<usize>,
+    targets: &mut Vec<usize>,
 ) -> Result<bool, Option<SourceSpan>> {
     let mut returned = false;
 
@@ -90,6 +90,10 @@ fn block(
                 let mut fixed = None;
 
                 let ok = match op {
+                    Operation::Literal(Data::Absent) => matches!(t, Type::Nullable(_)),
+                    Operation::Wrap(i) => matches!(t,Type::Nullable(inner) if **inner==*read(i)?),
+                    Operation::Present(i) => *t == Type::Bool && matches!(read(i)?, Type::Nullable(_)),
+                    Operation::Payload(i) => matches!(read(i)?,Type::Nullable(inner) if **inner==*t),
                     Operation::Origin => matches!(t,Type::Point(p) if p.displacement.displacement()),
                     Operation::Port(i) => f.parameters.is_empty() && p.ports.get(*i) == Some(t),
                     Operation::PerSecond(i) => t == &Type::rate() && read(i)? == &Type::number(Domain::Real),
@@ -195,18 +199,22 @@ fn block(
                 init.insert(*dst);
             }
             Action::Block { result, body } => {
-                if *result >= f.slots.len()
-                    || init.contains(result)
-                    || !block(p, f, body, &mut init.clone(), &mut known.clone(), Some(*result))?
-                {
+                if *result >= f.slots.len() || init.contains(result) || targets.contains(result) {
                     return Err(error);
                 }
 
+                targets.push(*result);
+
+                if !block(p, f, body, &mut init.clone(), &mut known.clone(), targets)? {
+                    return Err(error);
+                }
+
+                targets.pop();
                 init.insert(*result);
                 known.remove(result);
             }
-            Action::Yield(i) => {
-                let result = target.ok_or(error)?;
+            Action::Yield(i, distance) => {
+                let result = *targets.iter().rev().nth(*distance).ok_or(error)?;
 
                 if f.slots[result] != *read(i)? {
                     return Err(error);
@@ -233,8 +241,8 @@ fn block(
 
                 let (mut a, mut b) = (init.clone(), init.clone());
 
-                let l = block(p, f, yes, &mut a, &mut known.clone(), target)?;
-                let r = block(p, f, no, &mut b, &mut known.clone(), target)?;
+                let l = block(p, f, yes, &mut a, &mut known.clone(), targets)?;
+                let r = block(p, f, no, &mut b, &mut known.clone(), targets)?;
 
                 returned = l && r;
 
@@ -276,7 +284,7 @@ fn block(
                 let mut local = init.clone();
 
                 local.insert(*item);
-                block(p, f, body, &mut local, &mut known.clone(), target)?;
+                block(p, f, body, &mut local, &mut known.clone(), targets)?;
             }
         }
     }

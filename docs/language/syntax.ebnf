@@ -92,8 +92,8 @@ text-reference = string | path ;
 
 constant       = "const" identifier ":" type "=" expression ";" ;
 
-type           = path [ type-args ] [ "[" unit-product "]" ]
-               | "[" type "]"
+type           = path [ type-args ] [ "[" unit-product "]" ] [ "?" ]
+               | "[" type "]" [ "?" ]
                | "func" "(" [ signature-list ] ")" "->" type
                ;
 
@@ -200,6 +200,7 @@ postfix        = primary
                  | "[" expression [ "," expression ] "]"
                  | "'"
                  | type-args
+                 | "?"
                  | arguments
                  | "{" [ identifier "=" expression
                          { "," identifier "=" expression } [ "," ]
@@ -208,11 +209,12 @@ postfix        = primary
                ;
 
 match          = "match" expression "{" case { case } "}" ;
-case           = "case" ( path | "true" | "false" | "_" )
+case           = "case" ( "none" | [ "?" ] ( path | "true" | "false" | "_" ) )
                  [ "when" expression ] block
                ;
 
 primary        = identifier
+               | "none"
                | match
                | block
                | duration

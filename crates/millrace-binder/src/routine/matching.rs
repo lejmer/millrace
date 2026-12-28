@@ -4,14 +4,18 @@
 use super::{Action, B, Builder, Checked, E, K, Node, Op, Slot, T, Token, V, YieldTarget, expr, issue, marker};
 use std::collections::BTreeSet;
 
+fn binding(pattern: Node<'_>) -> Option<Node<'_>> {
+    pattern.child(K::Path).filter(|p| p.significant().count() == 1)
+}
+
 impl<'a> Builder<'_, 'a> {
     fn variant_pattern(&mut self, pattern: Node<'a>, ty: &T) -> Checked<Option<(u32, V)>> {
-        if marker(pattern, Token::Wildcard) {
+        if marker(pattern, Token::Wildcard) || binding(pattern).is_some() {
             return Ok(None);
         }
 
         if ty == &T::Bool {
-            return match pattern.parts().next().and_then(|n| n.token_kind()) {
+            return match pattern.parts().filter_map(|n| n.token_kind()).find(|t| *t != Token::Question) {
                 Some(Token::True) => Ok(Some((1, V::Bool(true)))),
                 Some(Token::False) => Ok(Some((0, V::Bool(false)))),
                 _ => Err(issue(pattern, E::TypeMismatch)),
@@ -42,23 +46,70 @@ impl<'a> Builder<'_, 'a> {
         let input = self.value(expr(node)?, None)?;
         let ty = self.ty(input).clone();
 
-        let size = match &ty {
+        let payload = match &ty {
+            T::Nullable(inner) => inner.as_ref(),
+            _ => &ty,
+        };
+
+        let size = match payload {
             T::Enum(e) => e.variants.len(),
             T::Bool => 2,
-            _ => return Err(issue(node, E::TypeMismatch)),
+            _ => 1,
         };
 
         let start = self.f.body.len();
-        let outer = self.yielding.replace(YieldTarget { expected: want.cloned(), result: None });
+
+        self.yielding.push(YieldTarget { expected: want.cloned(), result: None });
+
         let mut covered = BTreeSet::new();
+        let mut absent_covered = !matches!(ty, T::Nullable(_));
+        let mut all_present = false;
         let mut complete = false;
 
         for arm in node.parts().filter(|n| n.kind() == K::Case) {
             let pattern = arm.child(K::Pattern).ok_or_else(|| issue(arm, E::Missing))?;
-            let code = self.variant_pattern(pattern, &ty)?;
+            let present = marker(pattern, Token::Question);
+            let absent = marker(pattern, Token::NoneLiteral);
 
-            if complete || code.as_ref().is_some_and(|(v, _)| covered.contains(v)) {
+            if present && absent || (present || absent) && !matches!(ty, T::Nullable(_)) {
+                return Err(issue(pattern, E::TypeMismatch));
+            }
+
+            let code = if absent {
+                None
+            } else {
+                self.variant_pattern(
+                    pattern,
+                    if present {
+                        payload
+                    } else {
+                        &ty
+                    },
+                )?
+            };
+
+            let any = !present && !absent && code.is_none();
+
+            if complete
+                || absent && absent_covered
+                || !absent && !any && all_present
+                || code.as_ref().is_some_and(|(v, _)| covered.contains(v))
+            {
                 return Err(issue(pattern, E::Unexpected));
+            }
+
+            let conditional_presence = present && !absent_covered || absent && !all_present;
+            let presence = conditional_presence.then(|| self.emit(pattern, T::Bool, Op::Present(input)));
+            let branch = self.f.body.len();
+
+            let subject = if present && (code.is_some() || binding(pattern).is_some()) {
+                self.emit(pattern, payload.clone(), Op::Payload(input))
+            } else {
+                input
+            };
+
+            if let Some(local) = binding(pattern) {
+                self.bind(local, subject, false)?;
             }
 
             let before = self.f.body.len();
@@ -82,13 +133,23 @@ impl<'a> Builder<'_, 'a> {
 
             let mut selected = self.f.body.split_off(before);
 
+            let final_value = code.is_some() && covered.len() + 1 == size;
+
             if guard.is_none() {
-                if let Some((v, _)) = code {
-                    covered.insert(v);
-                    complete = covered.len() == size;
-                } else {
-                    complete = true;
+                if absent || any {
+                    absent_covered = true;
                 }
+
+                if !absent {
+                    if let Some((v, _)) = code {
+                        covered.insert(v);
+                        all_present = covered.len() == size;
+                    } else {
+                        all_present = true;
+                    }
+                }
+
+                complete = absent_covered && all_present;
             }
 
             let block = arm.child(K::Block).ok_or_else(|| issue(arm, E::Missing))?;
@@ -106,13 +167,29 @@ impl<'a> Builder<'_, 'a> {
                 selected.extend(body);
             }
 
-            if let Some((_, literal)) = code.filter(|_| !complete) {
-                let expected = self.emit(pattern, ty.clone(), Op::Literal(literal));
-                let test = self.apply(pattern, B::Eq, &[input, expected])?;
+            if let Some((_, literal)) = code.filter(|_| !final_value) {
+                let expected = self.emit(pattern, payload.clone(), Op::Literal(literal));
+                let test = self.apply(pattern, B::Eq, &[subject, expected])?;
 
                 self.push(arm, Action::If { test, yes: selected, no: vec![] });
             } else {
                 self.f.body.extend(selected);
+            }
+
+            if let Some(local) = binding(pattern) {
+                self.scope.remove(super::name(local)?);
+            }
+
+            if let Some(test) = presence {
+                let body = self.f.body.split_off(branch);
+
+                let (yes, no) = if present {
+                    (body, vec![])
+                } else {
+                    (vec![], body)
+                };
+
+                self.push(pattern, Action::If { test, yes, no });
             }
         }
 
@@ -120,6 +197,6 @@ impl<'a> Builder<'_, 'a> {
             return Err(issue(node, E::Missing));
         }
 
-        self.end_block(node, start, outer)
+        self.end_block(node, start)
     }
 }

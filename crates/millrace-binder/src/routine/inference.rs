@@ -22,6 +22,11 @@ struct Inference<'a> {
 
 impl<'a> Inference<'a> {
     fn offer(&mut self, pattern: Node<'a>, actual: &T) -> Checked<()> {
+        let actual = match actual {
+            T::Nullable(inner) if marker(pattern, Token::Question) => inner.as_ref(),
+            t => t,
+        };
+
         if matches!(actual, T::Axis(Axis::Dynamic)) {
             return Ok(());
         }

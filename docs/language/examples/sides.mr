@@ -21,3 +21,26 @@ const active: bool = match Side.Buy
     case Side.Buy when direction > 0 { yield true; }
     case _ { yield false; }
 };
+
+export func direction_of(pos side: Side?) -> int =
+    match side
+    {
+        case ?Side.Buy { yield 1; }
+        case ?Side.Sell { yield -1; }
+        case none { yield 0; }
+    };
+
+func ratio(pos bid: rational?, pos ask: rational?) -> rational? =
+{
+    let price = bid?;
+
+    if price <= 0
+    {
+        yield none;
+    }
+
+    yield (ask? - price) / price;
+};
+
+const missing: int = direction_of(none);
+const spread: rational? = ratio(100, 102);

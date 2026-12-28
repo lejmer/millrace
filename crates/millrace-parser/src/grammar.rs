@@ -34,6 +34,8 @@ impl Parser<'_> {
             }
         }
 
+        self.eat(TokenKind::Question);
+
         self.end()
     }
 

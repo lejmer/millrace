@@ -6,6 +6,25 @@ use super::{
 impl<'a> Builder<'_, 'a> {
     // Quantities erase to their representation after the declared boundary.
     pub(super) fn quantity(&mut self, annotation: Node<'a>, slot: Slot) -> Checked<()> {
+        if let T::Nullable(inner) = self.ty(slot).clone() {
+            let test = self.emit(annotation, T::Bool, Op::Present(slot));
+            let start = self.f.body.len();
+            let value = self.emit(annotation, (*inner).clone(), Op::Payload(slot));
+
+            self.quantity(annotation, value)?;
+
+            if self.f.body.len() == start + 1 {
+                self.f.body.truncate(start - 1);
+                self.f.slots.truncate(test);
+            } else {
+                let yes = self.f.body.split_off(start);
+
+                self.push(annotation, Action::If { test, yes, no: vec![] });
+            }
+
+            return Ok(());
+        }
+
         let element = match self.ty(slot) {
             T::Vector(elem, ..) | T::Matrix(elem, ..) => annotation
                 .child(K::TypeArguments)

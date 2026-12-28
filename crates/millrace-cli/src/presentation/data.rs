@@ -58,6 +58,7 @@ impl Serialize for ValueRef<'_> {
 
         match self.0 {
             Data::Variant(v) => map.serialize_entry("variant", &format_args!("{}.{}", v.owner, v.label))?,
+            Data::Absent => map.serialize_entry("none", &true)?,
             Data::Bool(v) => map.serialize_entry("bool", v)?,
             Data::List(items) => map.serialize_entry("list", &Fields(items))?,
             Data::Record(items) => map.serialize_entry("record", &Fields(items))?,

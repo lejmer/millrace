@@ -37,6 +37,7 @@ pub enum TokenKind {
     Match,
     Case,
     Wildcard,
+    NoneLiteral,
     Origin,
     Const,
     Func,
