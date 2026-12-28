@@ -163,3 +163,37 @@ increments over seven days. The three-day interval from Friday to Monday
 enters the likelihood once. To check the publication boundary, repeat
 the estimate from source with `--as-of 1705017636`. No observation is
 available one second before this exercise releases the archive.
+
+## Simulate an asset while replaying two bulletins
+
+```sh
+cargo run --locked -p millrace-cli -- study examples/empirical/releases.mr February
+cargo run --locked -p millrace-cli -- study examples/empirical/releases.mr March
+cargo run --locked -p millrace-host --example releases
+```
+
+[PolicyGap](releases.mr) reports the policy rate minus the last
+published estimate of January inflation, in basis points. Both
+[policy](data/policy.csv) and [inflation](data/indicator.csv) are synthetic.
+Their timestamps count elapsed seconds from January 1 of a simulated
+non-leap year. The decision dates are midnight at the start of the day.
+
+| Decision | Policy | January inflation known then | Gap |
+| --- | ---: | ---: | ---: |
+| January 31 | 3.00% | Unpublished | Unavailable |
+| February 20 | 3.00% | 2.30% published February 14 | 70 bp |
+| March 15 | 3.25% | 2.10% revised March 14 | 115 bp |
+
+The [host example](../../crates/millrace-host/examples/releases.rs)
+uses the same declarations, mappings and data. It installs the two
+publication streams alongside a simulated asset starting at 100. Its
+Gaussian log returns have zero drift and 20% annual volatility on an
+elapsed 365-day year. The two bulletins are exogenous, and this control
+assumes no price response to announcements. A policy reaction study
+would need to model that response. Resume from February and require
+identical March results and checkpoint bytes.
+
+To test a mistake, change only the February inflation binding to
+`releases.known_at(march_review)`. The contract on the derived spread
+must fail during checking. Moving the decision to January 31 instead
+fails the required lookup at preparation because no bulletin is public.
