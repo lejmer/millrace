@@ -35,7 +35,7 @@ impl Context<'_> {
         (self.evaluate)(&ir, n.significant_span())
     }
 
-    pub(crate) fn instant(&self, at: Node<'_>) -> Checked<u64> {
+    pub(crate) fn instant(&self, at: Node<'_>) -> Checked<millrace_numerics::Rational> {
         let ir = closed(self.index, self.module, at, None)?;
 
         if !matches!(&ir.entries[0].result,Type::Point(p) if &*p.identity=="std.time.Instant") {
@@ -46,10 +46,19 @@ impl Context<'_> {
             return Err(issue(at, E::TypeMismatch));
         };
 
-        q.as_integer()
-            .and_then(|v| u64::try_from(v).ok())
-            .filter(|&v| v <= 1 << 62)
-            .ok_or_else(|| issue(at, E::Domain))
+        if q.numerator() < 0 {
+            return Err(issue(at, E::Domain));
+        }
+
+        Ok(q)
+    }
+
+    pub(crate) fn tick(&self, source: &Source, at: Node<'_>) -> Checked<u64> {
+        source
+            .frequency
+            .grid()
+            .ticks(self.instant(at)?)
+            .ok_or_else(|| issue(at, E::Domain).with_related(source.site))
     }
 
     fn partition(&self, n: Node<'_>, sources: &Sources, sample: Arc<str>) -> Checked<Partition> {
@@ -100,7 +109,7 @@ impl Context<'_> {
                 _ => return Err(issue(arg, E::InvalidCall)),
             };
 
-            if slot.replace(self.instant(expr(arg)?)?).is_some() {
+            if slot.replace(self.tick(source, expr(arg)?)?).is_some() {
                 return Err(issue(arg, E::Duplicate));
             }
         }
@@ -202,7 +211,7 @@ impl Context<'_> {
         // endpoint in each role, avoiding quadratic pairwise intersections.
         let mut ordered: Vec<_> = group.values().map(Arc::as_ref).collect();
 
-        ordered.sort_unstable_by_key(|p| p.start);
+        ordered.sort_unstable_by_key(|p| p.interval().unwrap().start);
 
         let mut furthest = Map::new();
 
@@ -216,7 +225,10 @@ impl Context<'_> {
                 }
             }
 
-            if by_role.get(&p.purpose).is_none_or(|old| old.end < p.end) {
+            if by_role
+                .get(&p.purpose)
+                .is_none_or(|old| old.interval().unwrap().end < p.interval().unwrap().end)
+            {
                 by_role.insert(p.purpose, p);
             }
         }

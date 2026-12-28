@@ -64,7 +64,7 @@ pub(crate) fn evaluate_group(ir: &Routines, entries: &[usize], site: SourceSpan)
     vm.activate(entries, &[]).map_err(|e| failure(e, site))
 }
 
-pub(crate) fn evaluate(ir: &Routines, site: SourceSpan) -> Result<Data, Issue> {
+pub fn evaluate(ir: &Routines, site: SourceSpan) -> Result<Data, Issue> {
     run(ir, site).map(|result| result.value)
 }
 

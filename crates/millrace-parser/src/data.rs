@@ -84,6 +84,16 @@ impl Parser<'_> {
         self.path();
         self.expect(T::LeftParen);
         self.text_reference();
+
+        if self.eat(T::Comma) && !self.at(T::RightParen) {
+            self.start(K::Argument);
+            self.id();
+            self.expect(T::Assign);
+            self.expr();
+            self.end();
+            self.eat(T::Comma);
+        }
+
         self.expect(T::RightParen);
         self.end();
 

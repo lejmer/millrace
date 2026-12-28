@@ -34,7 +34,7 @@ impl super::Projection<'_> {
 
         let summary = json!({
             "study":self.name, "target":self.target, "method":estimate.method,
-            "known_at":tick, "start":selected.start, "end":selected.end,
+            "ticks_per_second":selected.source.frequency.hz(), "known_at":tick, "start":selected.start, "end":selected.end,
             "column_type":crate::presentation::data::ty(&estimate.source.ty), "snapshot_sha256":hex(&estimate.source.snapshot),
             "policy_sha256":hex(&estimate.source.selection.policy),
             "sources":dataset::sources(workspace),

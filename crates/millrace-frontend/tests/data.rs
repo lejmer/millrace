@@ -29,7 +29,10 @@ fn named_and_inline_sources_resolve_identically_without_file_access() {
         let index = w.index(&|| false).unwrap();
         let symbol = index.resolve("research.history", "Market").unwrap();
         let decl = index.node(&symbol).unwrap().child(K::Data).unwrap();
-        let source = millrace_binder::data::bind(&index, "research.history", decl).unwrap();
+
+        let source =
+            millrace_binder::data::bind(&index, "research.history", decl, millrace_frontend::evaluate_constant)
+                .unwrap();
 
         assert_eq!(&*source.location, "market.parquet");
 
@@ -304,7 +307,10 @@ fn projected_views_only_decode_and_validate_the_visible_vintage() {
     let index = w.index(&|| false).unwrap();
     let symbol = index.resolve("research.history", "Market").unwrap();
     let decl = index.node(&symbol).unwrap().child(K::Data).unwrap();
-    let source = millrace_binder::data::bind(&index, "research.history", decl).unwrap();
+
+    let source =
+        millrace_binder::data::bind(&index, "research.history", decl, millrace_frontend::evaluate_constant).unwrap();
+
     let p = w.procedures("research.history", &|| false).unwrap().unwrap();
     let plan = &p.as_ref().as_ref().unwrap().plan;
 
@@ -393,4 +399,29 @@ fn projected_views_only_decode_and_validate_the_visible_vintage() {
         vm.evaluate_with_views(entry("via_library"), &args, Some(&mut reader)),
         Ok(Data::Absent)
     ));
+}
+
+#[test]
+fn sample_protection_compares_instants_across_grids() {
+    let source = SOURCE
+        .replace(
+            "sample forecast",
+            r#"data finer: Quotes = Parquet("other.parquet", granularity = 1 microsecond,); sample forecast"#,
+        )
+        .replace("unseen: holdout = quotes.", "unseen: holdout = finer.");
+
+    let diagnostics = |source: &str| project(source).diagnostics(1, &|| false).unwrap().has_errors();
+
+    assert!(!diagnostics(&source));
+    assert!(diagnostics(&source.replace("start = split", "start = split - 1 microsecond")));
+    assert!(diagnostics(&source.replace("start = split", "start = split + 1 nanosecond")));
+
+    for bad in [
+        "frequency = 1 second",
+        "granularity = 0 seconds",
+        "granularity = 100",
+        "granularity = 3 milliseconds",
+    ] {
+        assert!(diagnostics(&source.replace("granularity = 1 microsecond", bad)), "{bad}");
+    }
 }

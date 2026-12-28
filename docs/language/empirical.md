@@ -26,8 +26,15 @@ check the shape of the binding without reading the data. The study host
 resolves the location relative to the entry file directory and rejects
 absolute paths and escapes. One source declaration has one immutable
 snapshot per preparation. CSV uses UTF-8, comma separators, double quotes
-and decimal points. Both readers use nonnegative integer seconds from
-the canonical origin for the two timestamp fields in this profile.
+and decimal points. Plain integer timestamps in either format denote nonnegative ticks from
+the canonical origin. The default step is one second. A provider accepts
+a named, constant Duration after its location, for example
+`Csv("ticks.csv", granularity = 1 nanosecond)`. It must have a positive
+integral number of ticks per second fitting u32. Sample boundaries and
+knowledge cutoffs must fall exactly on this grid within 2^62 ticks.
+Compare across sources in exact seconds. Include the frequency in the
+snapshot digest and report it alongside native tick counts. The CLI
+`--as-of` option takes ticks of the selected training source.
 Integer sequence and revision fields must be nonnegative and fit the
 reader's u64 and u32 respectively.
 
@@ -84,7 +91,7 @@ snapshot fingerprint. Reopening a changed file rebuilds the snapshot.
 A snapshot fingerprint covers the complete input, including later rows.
 Keep it separate from model-visible values.
 
-This static profile supports immediate delivery and whole-second
+This static profile supports immediate delivery and exact grid
 timestamps. The in-memory view API also supports delayed delivery, batches
 and explicitly restricted windows. General optional selection, arbitrary
 query pipelines and scheduled re-evaluation need further integration.
@@ -150,7 +157,7 @@ information flow through estimated parameters need separate support.
 The Rust host exposes a named training partition through
 `millrace_host::empirical::Training::open`. Supply the checked study,
 sample and partition names, project root, knowledge time and cancellation
-token. The written profile uses seconds, a single series and immediate
+token. The written profile uses an explicit grid, a single series and immediate
 delivery at publication. The underlying `millrace::estimation::Sample`
 accepts an explicit observer, policy identity, entity and tick duration.
 
@@ -322,7 +329,7 @@ The host never substitutes a historical estimate for any of them.
 
 `Training::calibrate` evaluates the named terms, prepares the synchronized
 surface, splits out the named keys and runs the three-law comparison.
-Expiry is the absolute tick in seconds. Time to maturity runs from the
+Expiry is an absolute tick on the chain grid. Time to maturity runs from the
 chosen information cutoff on a fixed 365-day year. Prices including
 the spot share the physical currency scale. A missing key, stale
 expiry, duplicate instrument or inadmissible spread rejects the chain.
@@ -421,7 +428,7 @@ a tick on the configured timeline. INT96 and local timestamps are rejected.
 
 `millrace_host::snapshots::utc_clock` builds a reader clock from a
 `Coordinate` origin and a `Grid`. The shipped written-study binding
-currently selects whole seconds and the canonical uniform origin.
+selects its provider granularity and the canonical uniform origin.
 Off-grid values fail. Rust callers can select a finer grid and a nearby
 origin. The projection fingerprint includes the origin, step, coverage
 and effective leap dates. Row-group statistics in physical timestamp

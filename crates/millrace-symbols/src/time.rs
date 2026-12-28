@@ -4,7 +4,36 @@
 mod coordinate;
 
 pub use coordinate::Coordinate;
-use millrace_rational::Rational;
+pub use millrace_rational::Rational;
+
+/// An epoch-relative clock with an integral number of ticks per second.
+/// Every admitted tick can be recovered exactly as a language Instant.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Frequency(std::num::NonZeroU32);
+
+impl Frequency {
+    pub const SECOND: Self = Self(std::num::NonZeroU32::MIN);
+
+    pub fn from_step(step: Rational) -> Option<Self> {
+        if step.numerator() != 1 {
+            return None;
+        }
+
+        Some(Self(std::num::NonZeroU32::new(step.denominator().try_into().ok()?)?))
+    }
+
+    pub fn hz(self) -> u32 {
+        self.0.get()
+    }
+
+    pub fn grid(self) -> Grid {
+        Grid(Rational::new(1, i64::from(self.hz())).unwrap())
+    }
+
+    pub fn elapsed(self, tick: u64) -> Option<Rational> {
+        Rational::new(i64::try_from(tick).ok()?, i64::from(self.hz())).ok()
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Grid(Rational);
