@@ -11,7 +11,7 @@ CONTEXTUAL = {
     "link", "start", "send", "actor", "role", "res", "initial", "institutional",
     "behavioural", "observation", "command", "pop", "count", "sample", "uses",
     "every", "after", "process", "nanoseconds", "microseconds", "milliseconds",
-    "independent", "shared",
+    "independent", "shared", "state", "next", "origin",
     "dataset", "mapping", "data", "via", "key", "time", "available", "revision",
     "nanosecond", "microsecond", "millisecond", "second", "minute", "hour",
 }

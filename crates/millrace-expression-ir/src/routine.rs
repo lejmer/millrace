@@ -139,6 +139,13 @@ pub enum Action {
         yes: Vec<Statement>,
         no: Vec<Statement>,
     },
+    /// Re-evaluate the linear prefix before each test. The suffix sees
+    /// that prefix's temporaries, while callers see no local bindings.
+    While {
+        test: Slot,
+        prefix: usize,
+        body: Vec<Statement>,
+    },
     For {
         item: Slot,
         source: Slot,

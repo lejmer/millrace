@@ -256,6 +256,24 @@ fn block(
                     a
                 };
             }
+            Action::While { test, prefix, body } => {
+                let (head, tail) = body.split_at_checked(*prefix).ok_or(error)?;
+
+                if head.is_empty() || head.iter().any(|s| !matches!(s.action, Action::Set(..))) {
+                    return Err(error);
+                }
+
+                let mut local = init.clone();
+                let mut constants = known.clone();
+
+                block(p, f, head, &mut local, &mut constants, targets)?;
+
+                if !local.contains(test) || f.slots.get(*test) != Some(&Type::Bool) {
+                    return Err(error);
+                }
+
+                block(p, f, tail, &mut local, &mut constants, targets)?;
+            }
             Action::For { item, source, end, body, .. } => {
                 if *item >= f.slots.len() {
                     return Err(error);

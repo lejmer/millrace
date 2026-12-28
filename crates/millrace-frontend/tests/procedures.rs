@@ -1147,3 +1147,119 @@ fn lambda_has_an_independent_receiver_and_model_scope() {
 
     assert!(w.model("m", "M", &|| false).unwrap().unwrap().is_err());
 }
+
+#[test]
+fn unfold_restarts_and_does_not_read_past_a_return_or_yield() {
+    let source = r#"
+        using std.iteration;
+
+        func countdown(pos state:int)->Step<int,int>?
+        {
+            if state==0 { return none; }
+            return Step { state=state-1, item=state };
+        }
+
+        func sum()->int
+        {
+            let seq=unfold(3,countdown);
+            let mut total=0;
+
+            for x in seq {
+                for y in seq {
+                    total+=x*y;
+                }
+            }
+
+            return total;
+        }
+
+        func short()->int
+        {
+            let seq=unfold(1,lambda(pos state:int)->Step<int,int>?
+                requires(state>0)
+            {
+                return Step { state=state-1, item=state };
+            });
+
+            let first={
+                for i in 0..2 {
+                    for x in seq {
+                        yield x;
+                    }
+                }
+                yield 0;
+            };
+
+            for x in seq {return x+first;}
+            return 0;
+        }
+
+        const answer:int=sum()+short();
+    "#;
+
+    assert_eq!(value(source), Ok("38".into()));
+    assert_eq!(value(&source.replace("unfold(3,", "unfold(0,")), Ok("2".into()));
+
+    assert_eq!(
+        value(&source.replace("return x+first;", "let unused=x;")),
+        Err(IssueKind::Contract)
+    );
+}
+
+#[test]
+fn unfold_preserves_absent_items_and_budgets_every_demand() {
+    let w = files(&[r#"module m;
+        using std.iteration;
+
+        func traverse(pos n:int)->int
+        {
+            let seq=unfold(n,lambda(pos state:int)->Step<int,int?>?
+            {
+                if state==0 { return none; }
+                return Step<int,int?> { state=state-1, item=none };
+            });
+
+            let mut items=0;
+            for x in seq {
+                if x.is_absent() {items+=1;}
+            }
+            return items;
+        }
+    "#]);
+
+    let p = w.procedures("m", &|| false).unwrap().unwrap();
+    let plan = &p.as_ref().as_ref().unwrap().plan;
+    let entry = plan.routines.iter().position(|f| f.name.as_ref() == "m.traverse").unwrap();
+
+    // traverse + unfold + two calls and iterations + final exhausted call.
+    let mut vm = Machine::prepare(plan, Limits { work: 7, ..Default::default() }).unwrap();
+
+    for n in [-1, 3] {
+        assert!(matches!(
+            vm.evaluate(entry, &[Data::Num(Number::Int(n))]).unwrap_err().cause,
+            Cause::Limit
+        ));
+    }
+
+    for n in [2, 0, 1] {
+        assert_eq!(
+            vm.evaluate(entry, &[Data::Num(Number::Int(n))]).unwrap().to_string(),
+            n.to_string()
+        );
+    }
+}
+
+#[test]
+fn iteration_requires_the_canonical_declaration() {
+    let src = r#"
+        type Iterator {initial:int;next:int;}
+        func sum()->int {
+            let seq=Iterator {initial=0,next=1};
+            for x in seq {return x;}
+            return 0;
+        }
+        const answer:int=sum();
+    "#;
+
+    assert_eq!(value(src), Err(IssueKind::TypeMismatch));
+}

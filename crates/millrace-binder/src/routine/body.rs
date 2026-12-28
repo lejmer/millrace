@@ -347,6 +347,10 @@ impl<'a> Builder<'_, 'a> {
         } else {
             let seq = self.value(input, None)?;
 
+            if matches!(self.ty(seq), T::Nominal(..)) {
+                return self.unfold(n, seq);
+            }
+
             let ty = match self.ty(seq) {
                 T::Sequence(t) | T::Vector(t, _, _) if !matches!(&**t, T::Pattern(_)) => (**t).clone(),
                 _ => return Err(issue(n, E::TypeMismatch)),

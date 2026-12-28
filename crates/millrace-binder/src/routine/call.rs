@@ -202,10 +202,10 @@ impl<'a> Builder<'_, 'a> {
                     } else if let Some(list) = actuals {
                         self.world.types.args(&self.inst.symbol.module, list, &self.inst.env)?
                     } else if node.child(K::GenericList).is_some() {
-                        let expected = if parts.peek().is_none() {
-                            want
-                        } else {
-                            None
+                        let expected = match (parts.peek(), node.kind(), want) {
+                            (Some(_), _, _) => None,
+                            (_, K::Nominal | K::Event, Some(T::Nullable(inner))) => Some(inner.as_ref()),
+                            _ => want,
                         };
 
                         self.infer(&s, node, call, expected, false)?

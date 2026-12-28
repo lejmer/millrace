@@ -98,6 +98,24 @@ fn lower(body: &[Statement], code: &mut Vec<(SourceSpan, Step)>, depth: usize, t
                 code[j].1 = Step::Jump(code.len());
                 continue;
             }
+            Action::While { test, prefix, body } => {
+                let head = code.len();
+
+                let (condition, iteration) = body.split_at(*prefix);
+
+                lower(condition, code, depth, targets);
+
+                let branch = code.len();
+
+                code.push((at, Step::Jump(0)));
+
+                // This cycle owns no VM counter. Yields unwind only counted loops.
+                lower(iteration, code, depth, targets);
+                code.push((at, Step::Resume(head)));
+                code[branch].1 = Step::While { head, test: *test, exit: code.len() };
+
+                continue;
+            }
             Action::For { item, source, end, inclusive, body } => {
                 let i = code.len();
 
