@@ -746,6 +746,33 @@ half-open window still excludes its right endpoint. These operations
 never change the knowledge boundary. Advancing the revision iterator
 cannot reveal a correction whose delivery is still pending.
 
+### Resampling and reconstruction
+
+`std.observations.resample(series, grid, max_age = 5 seconds)` accepts
+a structural view and any iterator of instants. It yields one
+`Resampled<T>` per request in supplied order, including duplicates.
+`at_time` is the requested instant. `value` is the last eligible value
+at or before that instant, allowing an age of exactly five seconds here.
+An unavailable or stale result is `none`. Count these before excluding
+them. Each request independently narrows the original view's knowledge
+to the earlier of the existing limit and that instant.
+
+For retrospective analysis, `interpolate(series, t, decision = cutoff,
+max_age = 5 seconds, lookahead = 6 seconds)` requires a rational series,
+nonnegative age, positive lookahead and a decision at or after `t`.
+It scans the visible interval `[t - max_age, t + lookahead)` in key order.
+At an exact hit it returns the first sequence at that instant as both
+endpoints. Otherwise it takes the last earlier row and first later row
+and linearly interpolates by elapsed time, preserving units. Both events
+must have occurred by the decision and be available within the narrowed
+view. A missing bracket gives `none`. A successful `Reconstruction<U>`
+retains both stamps alongside the exact value. Report it separately
+from observations at `t`. Its publication cannot precede either delivery.
+For example, quotes of 100 at second 10 and 110 at second 20, published
+at 12 and 21 respectively, reconstruct 105 at second 15 only from
+second 21 onward. A correction to 114 at second 25 changes a new
+reconstruction to 107 while the earlier vintage still gives 105.
+
 ## Record validation in numerical studies
 
 A fit against one numeric field still constructs a logical observation.

@@ -529,3 +529,123 @@ fn sample_protection_compares_instants_across_grids() {
         assert!(diagnostics(&source.replace("granularity = 1 microsecond", bad)), "{bad}");
     }
 }
+
+#[test]
+fn resampling_and_reconstruction_respect_distinct_knowledge_times() {
+    use millrace_core::ColumnId;
+    use millrace_data::{Column, Fact, Key, Snapshot, Source, Time, Values};
+    use millrace_expression_ir::routine::Data;
+    use millrace_numerics::Number;
+    use millrace_studies::observations::Reader;
+    use millrace_vm::procedure::{Limits, Machine};
+
+    let header = SOURCE.replace(
+        "using std.time;",
+        "using std.time; using std.observations; using std.iteration;",
+    );
+
+    let w = project(&format!(
+        r#"{header}
+        func midpoint(pos item:Quote)->rational=(item.bid+item.ask)/2;
+        func rebuilt(pos source:view Quotes,pos sample_time:Instant,pos cutoff:Instant)->rational?
+        {{
+            let series = source.map(midpoint);
+            let result_row = interpolate(series, sample_time, decision=cutoff, max_age=5 seconds, lookahead=6 seconds)?;
+
+            return result_row.value;
+        }}
+        func carried(pos source:view Quotes,pos sample_time:Instant)->rational?
+        {{
+            let grid = items<Instant>([sample_time]);
+            let series = source.map(midpoint);
+
+            for row in resample(series, grid, max_age=5 seconds)
+            {{
+                return row.value;
+            }}
+
+            return -1;
+        }}
+    "#
+    ));
+
+    let bag = w.diagnostics(1, &|| false).unwrap();
+
+    assert!(!bag.has_errors(), "{bag:?}");
+
+    let index = w.index(&|| false).unwrap();
+    let symbol = index.resolve("research.history", "Market").unwrap();
+    let decl = index.node(&symbol).unwrap().child(K::Data).unwrap();
+
+    let source =
+        millrace_binder::data::bind(&index, "research.history", decl, millrace_frontend::evaluate_constant).unwrap();
+
+    let p = w.procedures("research.history", &|| false).unwrap().unwrap();
+    let plan = &p.as_ref().as_ref().unwrap().plan;
+    let mut vm = Machine::prepare(plan, Limits::default()).unwrap();
+
+    let facts = [(10, 12, 0), (20, 21, 0), (20, 25, 1)]
+        .into_iter()
+        .map(|(event, t, revision)| Fact {
+            key: Key { entity: 0, event, sequence: 42 },
+            revision,
+            available: Time::new(t, 0),
+        })
+        .collect();
+
+    let columns = [vec![99, 109, 113], vec![101, 111, 115]]
+        .into_iter()
+        .enumerate()
+        .map(|(i, coefficients)| Column {
+            id: ColumnId(i as u64),
+            ty: source.columns[i + 4].ty.clone(),
+            values: Values::Decimal { coefficients, scale: 0 },
+            nulls: None,
+        })
+        .collect();
+
+    let snapshot = Snapshot::prepare(Source(4), [0; 32], facts, columns, &|| false).unwrap();
+    let delivery = |_, f: Fact| Some(f.available);
+    let value = |v: i64| Data::Num(Number::Ratio(v.into()));
+
+    for (name, sample_time, cutoff, outer, want) in [
+        ("carried", 11, 0, 30, None),
+        ("carried", 15, 0, 30, Some(100)),
+        ("carried", 16, 0, 30, None),
+        ("carried", 21, 0, 30, Some(110)),
+        ("rebuilt", 15, 20, 30, None),
+        ("rebuilt", 15, 21, 30, Some(105)),
+        ("rebuilt", 15, 25, 22, Some(105)),
+        ("rebuilt", 15, 25, 30, Some(107)),
+        ("rebuilt", 20, 25, 30, Some(114)),
+        ("rebuilt", 14, 25, 30, None),
+        ("rebuilt", 16, 25, 30, None),
+    ] {
+        let entry = plan
+            .routines
+            .iter()
+            .position(|f| f.name.as_ref() == format!("research.history.{name}"))
+            .unwrap();
+
+        let mut reader = Reader::new(&source, &snapshot, &delivery, 0, 1.into(), Time::new(outer, 0)).unwrap();
+        let args = [reader.argument(), value(sample_time), value(cutoff)];
+
+        let actual = vm
+            .evaluate_with_views(
+                entry,
+                &args[..if name == "carried" {
+                    2
+                } else {
+                    3
+                }],
+                Some(&mut reader),
+            )
+            .unwrap();
+
+        assert_eq!(
+            actual,
+            want.map_or(Data::Absent, value),
+            "{name} {sample_time} {cutoff} {outer}"
+        );
+    }
+}

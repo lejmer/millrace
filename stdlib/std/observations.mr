@@ -88,3 +88,122 @@ export func revisions<T, D: dataset<T>>(
     pos source: view D,
 ) -> Iterator<view D, Observation<T>>
     = unfold<view D, Observation<T>>(source, read_version<T, D>);
+
+export type Resampled<T>
+{
+    at_time: Instant;
+    value: T?;
+}
+
+export type SamplingCursor<S, T>
+{
+    grid: Iterator<S, Instant>;
+    series: view dataset<T>;
+    max_age: Duration;
+}
+
+func read_grid<S, T>(pos state: SamplingCursor<S, T>) -> Step<SamplingCursor<S, T>, Resampled<T>>?
+{
+    let pair = state.grid.next(state.grid.initial)?;
+    let series = state.series.known_at(pair.item);
+
+    return Step
+    {
+        state = SamplingCursor
+        {
+            grid = Iterator
+            {
+                initial = pair.state,
+                next = state.grid.next,
+            },
+            series = state.series,
+            max_age = state.max_age,
+        },
+        item = Resampled
+        {
+            at_time = pair.item,
+            value = fresh(series, pair.item, max_age = state.max_age),
+        },
+    };
+}
+
+export func resample<S, T>(
+    pos source: view dataset<T>,
+    pos grid: Iterator<S, Instant>,
+    max_age: Duration,
+) -> Iterator<SamplingCursor<S, T>, Resampled<T>>
+    requires(max_age >= 0 seconds)
+{
+    let cursor = SamplingCursor<S, T>
+    {
+        grid = grid,
+        series = source,
+        max_age = max_age,
+    };
+
+    return unfold<SamplingCursor<S, T>, Resampled<T>>(cursor, read_grid<S, T>);
+}
+
+export type Reconstruction<U: unit>
+{
+    left: Stamp;
+    right: Stamp;
+    value: rational[U];
+}
+
+export func interpolate<U: unit>(
+    pos source: view dataset<rational[U]>,
+    pos at_time: Instant,
+    decision: Instant,
+    max_age: Duration,
+    lookahead: Duration,
+) -> Reconstruction<U>?
+    requires(at_time <= decision)
+    requires(max_age >= 0 seconds)
+    requires(lookahead > 0 seconds)
+{
+    let series = source.known_at(decision).window(
+        start = at_time - max_age,
+        end = at_time + lookahead,
+    );
+
+    let mut previous: Observation<rational[U]>? = none;
+
+    for row in observations(series)
+    {
+        let event_time = row.stamp.event_time;
+
+        if event_time > decision
+        {
+            return none;
+        }
+
+        if event_time == at_time
+        {
+            return Reconstruction<U>
+            {
+                left = row.stamp,
+                right = row.stamp,
+                value = row.value,
+            };
+        }
+
+        if event_time > at_time
+        {
+            let prior = previous?;
+            let elapsed = at_time - prior.stamp.event_time;
+            let interval = event_time - prior.stamp.event_time;
+
+            return Reconstruction<U>
+            {
+                left = prior.stamp,
+                right = row.stamp,
+                value = prior.value + (row.value - prior.value) * (elapsed / interval),
+            };
+        }
+
+        previous = row;
+    }
+
+    return none;
+}
