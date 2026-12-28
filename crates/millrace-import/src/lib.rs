@@ -1,0 +1,118 @@
+//! Shared physical reader contract. Pin the bytes actually decoded, not a path.
+mod projection;
+
+pub use bytes::Bytes;
+use millrace_base::{Cancellation, Cancelled};
+use millrace_data::{Snapshot, Source};
+pub use projection::{Batch, Field, Mapping, Role};
+use sha2::{Digest, Sha256};
+use std::io::Read;
+
+#[derive(Debug)]
+pub enum Error {
+    Cancelled,
+    Io(std::io::Error),
+    Budget,
+    Schema,
+    Location,
+    Field(usize),
+    Value {
+        field: usize,
+        row: usize,
+    },
+    Format,
+    Data(millrace_data::Error),
+}
+
+impl From<Cancelled> for Error {
+    fn from(_: Cancelled) -> Self {
+        Self::Cancelled
+    }
+}
+
+impl From<std::io::Error> for Error {
+    fn from(e: std::io::Error) -> Self {
+        Self::Io(e)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Limits {
+    pub bytes: usize,
+    pub rows: usize,
+    pub cells: usize,
+    pub batch: usize,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            bytes: 64 << 20,
+            rows: 1_000_000,
+            cells: 10_000_000,
+            batch: 4096,
+        }
+    }
+}
+
+/// A snapshot provider can supply a pinned buffer from a file, an immutable
+/// object store or memory. A live stream must be captured before replay.
+pub trait Reader {
+    fn identity(&self) -> Vec<u8>;
+
+    fn decode(&self, input: Bytes, projection: &mut Batch<'_>, stop: &dyn Cancellation) -> Result<(), Error>;
+}
+
+pub fn load(
+    mut stream: impl Read,
+    reader: &dyn Reader,
+    mapping: &Mapping,
+    limits: Limits,
+    stop: &dyn Cancellation,
+) -> Result<Snapshot, Error> {
+    stop.check()?;
+
+    let mut batch = Batch::new(mapping, limits)?;
+    let mut h = Sha256::new();
+
+    h.update(b"millrace physical projection");
+
+    let encoding = reader.identity();
+
+    h.update((encoding.len() as u64).to_le_bytes());
+    h.update(encoding);
+    h.update(mapping.context);
+
+    for f in &mapping.fields {
+        h.update((f.name.len() as u64).to_le_bytes());
+        h.update(f.name.as_bytes());
+        h.update(f.role.signature());
+    }
+
+    let mut bytes = Vec::new();
+    let mut scratch = vec![0u8; 65536];
+
+    loop {
+        stop.check()?;
+
+        let n = match stream.read(&mut scratch) {
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            result => result?,
+        };
+
+        if n == 0 {
+            break;
+        }
+
+        if n > limits.bytes - bytes.len() {
+            return Err(Error::Budget);
+        }
+
+        h.update(&scratch[..n]);
+        bytes.extend_from_slice(&scratch[..n]);
+    }
+
+    reader.decode(bytes.into(), &mut batch, stop)?;
+
+    batch.finish(h.finalize().into(), stop)
+}

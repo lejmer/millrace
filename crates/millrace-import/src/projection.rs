@@ -1,0 +1,231 @@
+use crate::{Error, Limits, Source};
+use millrace_base::Cancellation;
+use millrace_core::ColumnId;
+use millrace_data::{Column, Fact, Key, Snapshot, Time, Values};
+use millrace_symbols::{Domain, Type};
+use std::collections::BTreeSet;
+
+pub struct Mapping {
+    pub source: Source,
+    /// Host-supplied policy, time base, vintage and transformation identity.
+    pub context: [u8; 32],
+    pub fields: Vec<Field>,
+}
+
+pub struct Field {
+    pub name: String,
+    pub role: Role,
+}
+
+#[derive(Clone)]
+pub enum Role {
+    Entity,
+    Event,
+    Sequence,
+    Revision,
+    Available,
+    Batch,
+    Value {
+        id: ColumnId,
+        ty: Type,
+        scale: Option<u8>,
+        nullable: bool,
+    },
+}
+
+impl Role {
+    pub(crate) fn signature(&self) -> [u8; 9] {
+        let mut result = [0; 9];
+
+        result[0] = match self {
+            Self::Entity => 0,
+            Self::Event => 1,
+            Self::Sequence => 2,
+            Self::Revision => 3,
+            Self::Available => 4,
+            Self::Batch => 5,
+            Self::Value { id, .. } => {
+                result[1..].copy_from_slice(&id.0.to_le_bytes());
+
+                6
+            }
+        };
+
+        result
+    }
+
+    pub fn scale(&self) -> Option<u8> {
+        if let Self::Value { scale, .. } = self {
+            *scale
+        } else {
+            None
+        }
+    }
+
+    pub fn boolean(&self) -> bool {
+        matches!(self, Self::Value { ty: Type::Bool, .. })
+    }
+}
+
+/// A field is decoded once into its final column or temporal index.
+/// Readers append consecutive slices, never materialising a row map.
+pub struct Batch<'a> {
+    mapping: &'a Mapping,
+    limits: Limits,
+    facts: Vec<Fact>,
+    fields: Vec<Option<Column>>,
+    counts: Vec<usize>,
+}
+
+impl<'a> Batch<'a> {
+    pub(crate) fn new(mapping: &'a Mapping, limits: Limits) -> Result<Self, Error> {
+        if limits.batch == 0 || mapping.fields.len() > limits.cells {
+            return Err(Error::Budget);
+        }
+
+        let mut roles = BTreeSet::new();
+        let mut names = BTreeSet::new();
+        let mut fields = Vec::new();
+
+        for (i, f) in mapping.fields.iter().enumerate() {
+            if f.name.is_empty() || !names.insert(&f.name) || !roles.insert(f.role.signature()) {
+                return Err(Error::Field(i));
+            }
+
+            fields.push(if let Role::Value { id, ref ty, scale, nullable } = f.role {
+                let values = match (ty, scale) {
+                    (Type::Bool, None) => Values::Boolean(vec![]),
+                    (Type::Number(Domain::Int, _), None) => Values::Integer(vec![]),
+                    (Type::Number(Domain::Rational, _), Some(scale @ 0..=18)) => {
+                        Values::Decimal { coefficients: vec![], scale }
+                    }
+                    _ => return Err(Error::Field(i)),
+                };
+
+                Some(Column {
+                    id,
+                    ty: ty.clone(),
+                    values,
+                    nulls: nullable.then(Vec::new),
+                })
+            } else {
+                None
+            });
+        }
+
+        if !roles.contains(&Role::Event.signature()) || !roles.contains(&Role::Available.signature()) {
+            return Err(Error::Schema);
+        }
+
+        Ok(Self {
+            mapping,
+            limits,
+            facts: vec![],
+            counts: vec![0; fields.len()],
+            fields,
+        })
+    }
+
+    pub fn fields(&self) -> &'a [Field] {
+        &self.mapping.fields
+    }
+
+    pub fn batch_size(&self) -> usize {
+        self.limits.batch.min(self.limits.rows).clamp(1, 65536)
+    }
+
+    pub fn resolve(&self, names: &[&str]) -> Result<Vec<usize>, Error> {
+        let mut physical = std::collections::BTreeMap::new();
+
+        for (i, &name) in names.iter().enumerate() {
+            if physical.insert(name, i).is_some() {
+                return Err(Error::Schema);
+            }
+        }
+
+        self.fields()
+            .iter()
+            .enumerate()
+            .map(|(i, f)| physical.get(f.name.as_str()).copied().ok_or(Error::Field(i)))
+            .collect()
+    }
+
+    pub fn check_rows(&self, n: usize) -> Result<(), Error> {
+        if n > self.limits.rows || n > self.limits.cells / self.fields.len() {
+            return Err(Error::Budget);
+        }
+
+        Ok(())
+    }
+
+    pub fn push(&mut self, field: usize, value: Option<i64>) -> Result<(), Error> {
+        let row = *self.counts.get(field).ok_or(Error::Field(field))?;
+        let invalid = || Error::Value { field, row };
+
+        self.check_rows(row + 1)?;
+
+        if row == self.facts.len() {
+            self.facts.push(Fact {
+                key: Key { entity: 0, event: 0, sequence: 0 },
+                revision: 0,
+                available: Time::default(),
+            });
+        }
+
+        if let Some(c) = &mut self.fields[field] {
+            if let Some(bits) = &mut c.nulls {
+                if row % 64 == 0 {
+                    bits.push(0);
+                }
+
+                if value.is_none() {
+                    bits[row / 64] |= 1 << (row % 64);
+                }
+            } else if value.is_none() {
+                return Err(invalid());
+            }
+
+            let n = value.unwrap_or_default();
+
+            match &mut c.values {
+                Values::Integer(v) | Values::Decimal { coefficients: v, .. } => v.push(n),
+                Values::Boolean(v) => match n {
+                    0 | 1 => v.push(n == 1),
+                    _ => return Err(invalid()),
+                },
+            }
+        } else {
+            let fact = &mut self.facts[row];
+            let n = u64::try_from(value.ok_or_else(invalid)?).map_err(|_| invalid())?;
+
+            match self.mapping.fields[field].role {
+                Role::Entity => fact.key.entity = n,
+                Role::Sequence => fact.key.sequence = n,
+                Role::Event => fact.key.event = n,
+                Role::Revision => fact.revision = n.try_into().map_err(|_| invalid())?,
+                Role::Available => fact.available.tick = n,
+                Role::Batch => fact.available.batch = n.try_into().map_err(|_| invalid())?,
+                Role::Value { .. } => return Err(invalid()),
+            }
+        }
+
+        self.counts[field] += 1;
+
+        Ok(())
+    }
+
+    pub(crate) fn finish(self, provenance: [u8; 32], stop: &dyn Cancellation) -> Result<Snapshot, Error> {
+        if self.counts.iter().any(|&n| n != self.facts.len()) {
+            return Err(Error::Format);
+        }
+
+        Snapshot::prepare(
+            self.mapping.source,
+            provenance,
+            self.facts,
+            self.fields.into_iter().flatten().collect(),
+            stop,
+        )
+        .map_err(Error::Data)
+    }
+}

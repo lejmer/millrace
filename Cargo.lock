@@ -1062,12 +1062,19 @@ dependencies = [
  "millrace",
  "millrace-base",
  "millrace-compilation",
+ "millrace-core",
+ "millrace-data",
  "millrace-diagnostics",
  "millrace-frontend",
+ "millrace-import",
+ "millrace-import-csv",
+ "millrace-import-parquet",
  "millrace-messages",
  "millrace-protocol",
  "millrace-source",
+ "millrace-symbols",
  "millrace-vm",
+ "parquet",
  "serde",
  "serde_json",
  "sha2",
@@ -1093,6 +1100,36 @@ dependencies = [
  "millrace-type-checker",
  "serde",
  "sha2",
+]
+
+[[package]]
+name = "millrace-import"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "millrace-base",
+ "millrace-core",
+ "millrace-data",
+ "millrace-symbols",
+ "sha2",
+]
+
+[[package]]
+name = "millrace-import-csv"
+version = "0.1.0"
+dependencies = [
+ "csv",
+ "millrace-base",
+ "millrace-import",
+]
+
+[[package]]
+name = "millrace-import-parquet"
+version = "0.1.0"
+dependencies = [
+ "millrace-base",
+ "millrace-import",
+ "parquet",
 ]
 
 [[package]]

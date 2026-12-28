@@ -1,5 +1,8 @@
 [workspace]
 members = [
+    "crates/millrace-import-parquet",
+    "crates/millrace-import-csv",
+    "crates/millrace-import",
     "crates/millrace-data",
     "crates/millrace",
     "crates/millrace-accounting",
@@ -65,6 +68,9 @@ rust-version = "1.100"
 publish = false
 
 [workspace.dependencies]
+millrace-import-parquet = { path = "crates/millrace-import-parquet" }
+millrace-import-csv = { path = "crates/millrace-import-csv" }
+millrace-import = { path = "crates/millrace-import" }
 millrace-data = { path = "crates/millrace-data" }
 millrace-export = { path = "crates/millrace-export" }
 millrace-export-parquet = { path = "crates/millrace-export-parquet" }

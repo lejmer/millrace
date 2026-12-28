@@ -15,13 +15,13 @@ The frontend accepts generic calls without double colons. Read the
 [language decisions](design/empirical-language.md) and resume at the
 [open query questions](design/empirical-queries.md#open-design-questions)
 before completing the [reference cases](design/empirical-data.md#language-and-reference-cases).
-The current Parquet and CSV support writes results. M8's empirical job
+The host can read projected Parquet and UTF-8 CSV snapshots alongside the existing result writers. M8's empirical job
 reads a specialised JSON dataset. The new milestone connects typed data
 sources to model observations, estimation, calibration, conditional
 simulation and independent validation before the Edition 1 freeze.
 The first host API connects ordered in-memory snapshots with written
 `obs` ports. See [the price replay](../examples/empirical/README.md).
-The full declaration grammar, provider orchestration and independent
+The full declaration grammar, provider planning and independent
 validation remain in progress.
 
 **[Model composition](language/models.md#nested-models-and-clocks) before M11.**

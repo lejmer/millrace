@@ -5,6 +5,7 @@ mod budget;
 mod model;
 mod run;
 mod sessions;
+pub mod snapshots;
 mod study;
 mod transport;
 
