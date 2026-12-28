@@ -9,10 +9,11 @@ earlier language. Code here illustrates the target. Where a rule is settled
 but its spelling is illustrative, preserve the rule. Sections marked
 **Proposal** or **Open** require a decision before promotion.
 
-**Resume with [query composition and view types](empirical-queries.md#open-design-questions).**
-The information boundary and Bray-style nullability are agreed. The last
-discussion proposed syntax for views and ways to compose queries. No choice
-was made between them. Update these notes when a design choice is made.
+**Resume with [iteration and collections](empirical-queries.md#open-design-questions).**
+Use [prefix views, capture-free lambdas and dot calls](empirical-queries.md#views-and-query-composition).
+The iteration protocol, types of projected views, call resolution details
+and information contexts still need design work.
+Update these notes when a design choice is made.
 Record the reason, an example and a failing case while the context is fresh.
 
 ## Design sequence
