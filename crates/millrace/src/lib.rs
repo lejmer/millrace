@@ -127,3 +127,4 @@ pub mod network;
 pub mod inference;
 
 pub use millrace_experiments::{comparison, empirical, pricing, results, series};
+pub use millrace_numerics::statistics;
