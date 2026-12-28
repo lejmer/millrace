@@ -13,7 +13,13 @@ fn shared_images_match_cold_parses_and_keep_workspace_locations() {
     let ai = a.index(&|| false).unwrap();
     let bi = b.index(&|| false).unwrap();
 
-    for module in ["std.finance", "std.iteration", "std.random", "std.time"] {
+    for module in [
+        "std.calendar",
+        "std.finance",
+        "std.iteration",
+        "std.random",
+        "std.time",
+    ] {
         assert!(ai.precompiled(module) && bi.precompiled(module));
 
         let first = ai.tree(module).unwrap();
