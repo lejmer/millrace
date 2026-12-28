@@ -194,3 +194,19 @@ gives a point of the same type. Check arithmetic in the displacement
 domain. Equality requires the same point type. Ordering additionally
 requires a scalar displacement. Reject all other point arithmetic,
 including scaling, adding points and subtracting across origins.
+
+## T6 Uniform time
+
+An integer followed by a duration unit denotes an exact rational count
+of seconds. Both singular and plural spellings are valid for nanoseconds,
+microseconds, milliseconds, seconds, minutes and hours. A minute denotes
+60 seconds and an hour denotes 3600 seconds. The sign is a unary operator.
+Ordinary division expresses fractions such as `1 second / 60`.
+
+The compiler resolves these literals to the measure of `std.time.Second`
+even without an import. A locally declared unit with the same spelling
+retains a distinct identity. Import `std.time` to name `Duration` and
+`Instant`. The latter is a point with `Duration` displacement on a uniform
+timeline. Its physical origin is 1970-01-01 00:00:00 TAI. A civil day
+or month is not a fixed duration. Scheduling requires exact conversion
+to the execution grid.

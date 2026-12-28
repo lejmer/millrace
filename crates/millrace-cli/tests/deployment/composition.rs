@@ -114,7 +114,7 @@ scenario Town
 expt Daily
 {
     using Town;
-    bind calendar = Calendar(year = 2025, currency = Coin, hz = 1, period = Hours(24));
+    bind calendar = Calendar(year = 2025, currency = Coin, granularity = 1 second, period = 24 hours);
 }
 "#;
 

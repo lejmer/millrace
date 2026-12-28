@@ -99,6 +99,7 @@ pub enum Kind {
     Product,
     Unary,
     Power,
+    DurationLiteral,
     Postfix,
     Group,
     Sequence,

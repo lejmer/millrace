@@ -35,8 +35,8 @@ expt Year
         Calendar(
             year = 2024,
             currency = Coin,
-            hz = 1000,
-            period = Hours(24),
+            granularity = 1 millisecond,
+            period = 24 hours,
             closed = [Holiday(month = 2, day = 29)],
         );
 
@@ -190,19 +190,19 @@ fn malformed_terms_are_diagnostics_before_execution() {
     for (from, to) in [
         ("day = 29", "day = 30"),
         ("year = 2024", "year = 2025"),
-        ("hz = 1000", "hz = 0"),
+        ("granularity = 1 millisecond", "granularity = 0 seconds"),
         ("2.507", "2.5071"),
         ("facility.ceiling", "facility.unknown"),
         ("serial = 2", "serial = 1"),
         ("ceiling = 1.234", "ceiling = 1.234, typo = 1"),
         (
             "using Town;",
-            "using Town; bind x = TradingDays(time = 00:00, interval = Milliseconds(1), until = 23:00);",
+            "using Town; bind x = TradingDays(time = 00:00, interval = 1 millisecond, until = 23:00);",
         ),
-        ("period = Hours(24)", "period = Microseconds(1)"),
+        ("period = 24 hours", "period = 1 microsecond"),
         (
-            "hz = 1000,\n            period = Hours(24)",
-            "hz = 1_000_000_000, period = Hours(18446744073709551615)",
+            "granularity = 1 millisecond,\n            period = 24 hours",
+            "granularity = 1 nanosecond, period = 18446744073709551615 hours",
         ),
         ("Balance(buyer.cash)", "Balance(someone.cash)"),
     ] {
@@ -220,3 +220,33 @@ fn malformed_terms_are_diagnostics_before_execution() {
 
 #[path = "deployment/composition.rs"]
 mod composition;
+
+#[test]
+fn infer_exact_grid_from_named_period_and_reject_lossy_overrides() {
+    let dir = project();
+    let path = dir.path();
+
+    let code = TRIAL
+        .replace(
+            "using ledger;",
+            "using ledger; using std.time; const step: Duration = 24 hours / 7;",
+        )
+        .replace("period = 24 hours", "period = step");
+
+    let file = path.join("trial.mr");
+
+    fs::write(&file, code.replace("granularity = 1 millisecond,", "")).unwrap();
+
+    let args = ["simulate", "trial.mr", "--format", "json"];
+    let result = run(path, &args);
+
+    assert_eq!(result["metadata"]["through"], 366 * 86_400 * 7 - 1);
+
+    fs::write(&file, &code).unwrap();
+
+    assert!(!invoke(path, &args).status.success());
+
+    fs::write(&file, code.replace("1 millisecond", "1 second / 7")).unwrap();
+
+    assert_eq!(run(path, &args)["metadata"]["through"], result["metadata"]["through"]);
+}

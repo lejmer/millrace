@@ -766,3 +766,29 @@ fn vector_position_displacement_retains_space_and_units() {
 
     assert!(files(&[&wrong]).evaluate("research.position", "change").is_err());
 }
+
+#[test]
+fn uniform_time_literals_use_the_standard_identity_and_exact_arithmetic() {
+    let source = r"
+        using std.time;
+        const epoch: Instant = origin;
+        const frame: Duration = 1 second / 60;
+        const stop: Instant = epoch + frame + 1 nanosecond;
+        const answer: Duration = stop - epoch;
+    ";
+
+    assert_eq!(value(source).unwrap(), "50000003/3000000000");
+
+    assert_eq!(
+        value("using std.time; const answer: Duration = 1 hour + 2 minutes + 30 seconds;").unwrap(),
+        "3750"
+    );
+
+    assert_eq!(
+        value("using std.time; const answer: Duration = 2 microseconds + 1 millisecond;").unwrap(),
+        "501/500000"
+    );
+
+    assert!(value("dim Time; unit Second: Time; const answer: rational[Second] = 1 second;").is_err());
+    assert!(value("const answer: rational = 1 second;").is_err());
+}

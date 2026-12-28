@@ -479,15 +479,7 @@ impl Parser<'_> {
     fn duration(&mut self) {
         self.expect(TokenKind::Integer);
 
-        if matches!(
-            self.token(),
-            TokenKind::Seconds
-                | TokenKind::Minutes
-                | TokenKind::Hours
-                | TokenKind::Milliseconds
-                | TokenKind::Microseconds
-                | TokenKind::Nanoseconds
-        ) {
+        if self.token().nanos_per_unit().is_some() {
             self.bump()
         } else {
             self.missing(ExpectedSyntax::DurationUnit)

@@ -1,0 +1,7 @@
+module std.time;
+
+export dim Time;
+export unit Second: Time;
+
+export qty Duration = rational[Second];
+export point Instant: Duration;
