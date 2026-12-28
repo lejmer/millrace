@@ -443,7 +443,11 @@ impl Workspace {
                     Err(e) => return Ok(Err(e.clone())),
                 };
 
-                let result = scope.bind(&index, bound, crate::procedure::evaluate);
+                let result = scope.bind(&index, bound, crate::procedure::evaluate).and_then(|study| {
+                    millrace_studies::study::check_information(bound, &study)?;
+
+                    Ok(study)
+                });
 
                 c.check()?;
 

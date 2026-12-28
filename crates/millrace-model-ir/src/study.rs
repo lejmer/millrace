@@ -114,6 +114,7 @@ pub struct Study {
     pub filters: Vec<Test>,
     pub guards: Vec<Test>,
     pub requirements: Vec<Obligation>,
+    pub information: Vec<crate::information::Information>,
     pub target: Option<Test>,
     pub inclusions: Vec<(Symbol, SourceSpan)>,
     pub explain: bool,

@@ -1,5 +1,9 @@
 //! Compile and run static, single-instance studies over the shared VM.
 mod demand;
+mod information;
+
+pub use information::check as check_information;
+
 mod retention;
 mod threshold;
 
@@ -193,6 +197,8 @@ fn selected<'a>(model: &'a BoundModel, study: &Study) -> Result<Option<ModelProg
 /// Validate the fixed study configuration before a symbolic or concrete request.
 /// Keep the per-arm checks on the activation path.
 pub fn check(model: &BoundModel, study: &Study, backend: &dyn Backend) -> Result<Vec<Issue>, Issue> {
+    information::check(model, study)?;
+
     let cases = Cases::build(study, Budget::default().cases)?;
 
     let fixed = cases
@@ -309,6 +315,7 @@ fn execute(
         return Err(Issue::new(*site, E::Missing));
     }
 
+    let pending = information::pending(model, study)?;
     let cases = Cases::build(study, budget.cases)?;
     let compact = matches!(storage, Storage::Frontier) && study.request == Request::Supports;
     let limit = || Issue::new(study.site, E::ResourceLimit);
@@ -375,7 +382,12 @@ fn execute(
             p.prepare_with_fixed(backend, &cases.fixed)?;
         }
 
-        if !study.filters.is_empty() || !study.requirements.is_empty() || cases.count != 1 || cases.interval.is_some() {
+        if !pending.is_empty()
+            || !study.filters.is_empty()
+            || !study.requirements.is_empty()
+            || cases.count != 1
+            || cases.interval.is_some()
+        {
             return open(report);
         }
 
@@ -394,7 +406,7 @@ fn execute(
         return Ok(report);
     }
 
-    let stages = demand::compile(model, study, &cases, backend)?;
+    let stages = demand::compile(model, study, &cases, backend, &pending)?;
     let run = stages.prepare();
     let mut workers = run.workers(study.guards.len());
     let mut labels = Partition::new(study.candidates.len());

@@ -90,3 +90,33 @@ name, role and bounds in the JSON evidence. A row outside the partition
 cannot satisfy a required lookup. These checks cover direct economic
 windows. They do not prove independence, absence of preprocessing leakage
 or disjoint label horizons.
+
+## E4 Study information clauses
+
+Write information predicates in study preconditions and postconditions.
+Use an output only in a postcondition. A negated predicate requires the
+corresponding negative fact. Unresolved evidence cannot establish it.
+
+- `depends_on(value, source)` checks for a contribution from a named input
+  port, source or sample partition, including control dependencies.
+- `depends_only_on(value, a, b)` checks the origin of each contributing
+  empirical or varying input against a nonempty allowlist. Fixed literals
+  add no empirical origin. A port can still be named explicitly in a
+  direct dependency check.
+- `available_at(value, t)` bounds the knowledge used in selecting each
+  observation. The cutoff matters even when an older price was selected.
+  The absence of a later published revision can itself convey information.
+- `known_by(value, observer, t)` also requires the declared study instance
+  as observer. This clause does not grant access to data.
+
+Check scalar expression dependencies through the selected arm of a
+conditional. Always include the condition. Resolve fixed guards first.
+Retain pending checks when the choice depends on the run's values.
+Check each surviving case before producing results. A mandatory static
+clause needs proof during compilation. Reject unsupported proofs,
+including unresolved conditions at execution.
+
+The current implementation covers direct study predicates over ports and
+the scalar expression graph, with Boolean and elementary comparison
+guards. General procedure bodies, arbitrary observer policies and
+information flow through estimated parameters need separate support.
