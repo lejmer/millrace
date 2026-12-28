@@ -67,6 +67,23 @@ pub fn scalar_result(op: &str, a: &Type, b: &Type) -> Option<Type> {
     Some(Type::Number(domain, units))
 }
 
+/// Invert the single remaining formal unit factor. A free unit variable
+/// may represent an entire product, including the dimensionless identity.
+pub fn infer_measure(formal: &Measure, actual: &Measure, unknown: &millrace_symbols::Basis) -> Option<Measure> {
+    let &power = formal.0.get(unknown)?;
+    let mut known = formal.clone();
+
+    std::sync::Arc::make_mut(&mut known.0).remove(unknown);
+
+    let mut residual = actual.quotient(&known, 1)?;
+
+    for v in std::sync::Arc::make_mut(&mut residual.0).values_mut() {
+        *v = v.checked_div(power).ok()?;
+    }
+
+    Some(residual)
+}
+
 /// Q1 permits inferring a single unit only when cancellation leaves one
 /// basis with the required exponent and dimension.
 pub fn infer_unit(

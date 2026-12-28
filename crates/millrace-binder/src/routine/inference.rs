@@ -54,7 +54,7 @@ impl<'a> Inference<'a> {
                 _ => actual.clone(),
             };
 
-            if let Some(before) = self.bindings.insert(key, value.clone())
+            if let Some(before) = self.bindings.insert(key.clone(), value.clone())
                 && before != value
             {
                 return Err(issue(pattern, E::TypeMismatch));
@@ -62,7 +62,7 @@ impl<'a> Inference<'a> {
         }
 
         if let T::Number(_, u) = actual
-            && !u.0.is_empty()
+            && (!u.0.is_empty() || pattern.child(K::UnitProduct).is_some())
         {
             self.quantities.push((pattern, u.clone()));
         }
@@ -84,6 +84,8 @@ impl<'a> Inference<'a> {
         };
 
         match actual {
+            T::Number(D::ExactComplex, _) if key == "complex" => next(&T::number(D::Rational))?,
+            T::Number(D::Complex, _) if key == "complex" => next(&T::number(D::Real))?,
             T::Vector(t, a, _) => {
                 next(t)?;
                 next(&T::Axis(a.clone()))?;
@@ -123,17 +125,26 @@ impl<'a> Inference<'a> {
                     continue;
                 };
 
-                if self.bindings.contains_key(key) || marker(g, Token::Const) || path(bound) == "numeric" {
+                if self.bindings.contains_key(key)
+                    || marker(g, Token::Const)
+                    || matches!(path(bound).as_str(), "ordered_scalar" | "scalar" | "complex" | "qty" | "space")
+                {
                     continue;
                 }
 
-                let Some(dim) = types.index.resolve(module, &path(bound)) else {
+                let unrestricted = path(bound) == "unit";
+
+                let dimension = if unrestricted {
+                    "<unit expression>".into()
+                } else if let Some(dim) = types.index.resolve(module, &path(bound)) {
+                    dim.qualified().into()
+                } else {
                     continue;
                 };
 
                 let unknown = Basis {
                     identity: "<unit parameter>".into(),
-                    dimension: dim.qualified().into(),
+                    dimension,
                     scale: 0,
                 };
 
@@ -146,7 +157,12 @@ impl<'a> Inference<'a> {
                         continue;
                     };
 
-                    if let Some(unit) = millrace_type_checker::infer_unit(&formal, actual, &unknown) {
+                    if unrestricted {
+                        if let Some(u) = millrace_type_checker::infer_measure(&formal, actual, &unknown) {
+                            self.bindings.insert(key.into(), T::unit_expression(u));
+                            break;
+                        }
+                    } else if let Some(unit) = millrace_type_checker::infer_unit(&formal, actual, &unknown) {
                         self.bindings.insert(key.into(), T::Unit(unit));
                         break;
                     }
@@ -160,6 +176,18 @@ impl<'a> Inference<'a> {
     }
 
     fn finish(mut self, types: &mut Types<'a>, module: &str) -> Checked<Vec<T>> {
+        for parameter in generics(self.decl) {
+            if let Some(component) = parameter.child(K::TypeArguments).and_then(|list| list.child(K::Type)) {
+                let domain = match self.bindings.get(name(parameter)?).and_then(T::domain) {
+                    Some(D::Complex) => D::Real,
+                    Some(D::ExactComplex) => D::Rational,
+                    _ => continue,
+                };
+
+                self.offer(component, &T::number(domain))?;
+            }
+        }
+
         self.units(types, module)?;
 
         let mut out = vec![];
@@ -186,6 +214,23 @@ impl<'a> Inference<'a> {
 }
 
 impl<'a> Builder<'_, 'a> {
+    /// A sum of typed vectors in the same space preserves the full
+    /// element and space identity. Never speculate about literal operands.
+    fn argument_evidence(&mut self, n: Node<'a>) -> Option<T> {
+        if n.kind() != K::Sum {
+            return self.static_type(n);
+        }
+
+        let mut terms = n.parts().filter(|x| !x.kind().token());
+        let first = self.static_type(terms.next()?)?;
+
+        if !matches!(first, T::Vector(..) | T::Matrix(..)) {
+            return None;
+        }
+
+        terms.all(|t| self.static_type(t).as_ref() == Some(&first)).then_some(first)
+    }
+
     pub(super) fn infer(
         &mut self,
         symbol: &Symbol,
@@ -235,7 +280,7 @@ impl<'a> Builder<'_, 'a> {
             for (i, e) in order(list, &labels)? {
                 let pattern = inputs[i].2;
 
-                if let Some(actual) = self.static_type(e) {
+                if let Some(actual) = self.argument_evidence(e) {
                     evidence.offer(pattern, &actual)?;
                 } else if let Some(t) = literal_type(e) {
                     fallback.push((pattern, t));

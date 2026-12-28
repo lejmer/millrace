@@ -12,7 +12,7 @@ declaration    = [ "export" ]
                  | dimension
                  | measure
                  | quantity
-                 | axis
+                 | coordinate-space
                  | constant
                  | function
                  | predicate
@@ -41,16 +41,18 @@ measure        = "unit" identifier [ generics ] ":" path
                  [ "(" integer ")" ] ";"
                ;
 quantity       = "qty" identifier [ generics ] invariants "=" type ";" ;
-axis           = "axis" identifier "=" "{" type { "," type } [ "," ] "}" ";" ;
+coordinate-space = "space" identifier "="
+                   ( integer | "{" type { "," type } [ "," ] "}" ) ";"
+                 ;
 
 generics       = "<" generic { "," generic } [ "," ] ">" ;
 
 generic        = "const" identifier ":" path
-               | identifier [ ":" path ] [ "=" type ]
+               | identifier [ ":" ( path [ type-args ] | "space" | "qty" | "unit" ) ] [ "=" type ]
                ;
 
 type-args      = "<" type-arg { "," type-arg } [ "," ] ">" ;
-type-arg       = type | integer | "?" ;
+type-arg       = type | integer | "?" | "unit" "[" unit-product "]" ;
 
 unit-product   = unit-factor { ( "*" | "/" ) unit-factor } ;
 unit-factor    = ( path [ type-args ] | "1" | "(" unit-product ")" )

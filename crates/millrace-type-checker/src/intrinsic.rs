@@ -219,18 +219,14 @@ pub fn result_type(op: B, args: &[&T], constant: Option<i64>) -> Option<T> {
                 _ => return None,
             }
         }
-        B::Cartesian if a == args[1] => {
-            if *a == T::number(D::Rational) {
-                T::number(D::ExactComplex)
-            } else if *a == T::number(D::Real) {
-                T::number(D::Complex)
-            } else {
-                return None;
-            }
-        }
-        B::RealPart | B::ImagPart => match a.domain()? {
-            D::ExactComplex => T::number(D::Rational),
-            D::Complex => T::number(D::Real),
+        B::Cartesian if a == args[1] => match a {
+            T::Number(D::Rational, u) => T::Number(D::ExactComplex, u.clone()),
+            T::Number(D::Real, u) => T::Number(D::Complex, u.clone()),
+            _ => return None,
+        },
+        B::RealPart | B::ImagPart => match a {
+            T::Number(D::ExactComplex, u) => T::Number(D::Rational, u.clone()),
+            T::Number(D::Complex, u) => T::Number(D::Real, u.clone()),
             _ => return None,
         },
         B::Add

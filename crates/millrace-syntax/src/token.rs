@@ -23,7 +23,7 @@ pub enum TokenKind {
     Dim,
     Unit,
     Qty,
-    Axis,
+    SpaceKeyword,
     Const,
     Func,
     Predicate,

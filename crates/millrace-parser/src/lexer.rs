@@ -75,7 +75,7 @@ lexicon! {
     "dim" => Dim,
     "unit" => Unit,
     "qty" => Qty,
-    "axis" => Axis,
+    "space" => SpaceKeyword,
     "const" => Const,
     "func" => Func,
     "predicate" => Predicate,

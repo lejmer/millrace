@@ -1,7 +1,7 @@
 use crate::Index;
 use crate::index::{issue, path};
 use millrace_diagnostics::{Issue, IssueKind as E};
-use millrace_symbols::{Axis, Basis, Domain as D, Measure, Type as T, UnitPower};
+use millrace_symbols::{Axis, Basis, CoordinateSpace, Domain as D, Measure, Type as T, UnitPower};
 use millrace_symbols::{Parameters, Symbol, TypeInstances};
 use millrace_syntax::{Kind as K, SyntaxNode as Node, TokenKind as Token};
 use std::collections::{BTreeMap as Map, BTreeSet};
@@ -71,6 +71,7 @@ impl<'a> Types<'a> {
             for a in list.parts() {
                 match a.kind() {
                     K::Type => args.push(self.resolve(m, a, env)?),
+                    K::UnitProduct => args.push(T::unit_expression(self.units(m, a, env)?)),
                     K::Integer => args.push(T::Axis(Axis::Size(
                         a.text().replace('_', "").parse().map_err(|_| issue(a, E::Domain))?,
                     ))),
@@ -150,7 +151,7 @@ impl<'a> Types<'a> {
                 _ => Axis::Dynamic,
             };
 
-            let t = if let Axis::Labels(labels) = &axis
+            let t = if let Some(labels) = axis.labels()
                 && parts[0].descendants().any(|c| c.kind() == K::Path && path(c) == path(parts[1]))
             {
                 let mut types = vec![];
@@ -207,7 +208,6 @@ impl<'a> Types<'a> {
         if let Some(units) = n.child(K::UnitProduct) {
             if let T::Number(d, u) = ty
                 && u.0.is_empty()
-                && !matches!(d, D::Complex | D::ExactComplex)
             {
                 return Ok(T::Number(d, self.units(m, units, env)?));
             }
@@ -238,11 +238,11 @@ impl<'a> Types<'a> {
             let base = if let Some(inner) = f.child(K::UnitProduct) {
                 self.units(m, inner, env)?
             } else if f.child(K::Path).is_some() {
-                let T::Unit(b) = self.resolve(m, f, env)? else {
-                    return Err(issue(f, E::TypeMismatch));
-                };
-
-                Measure::basis(b)
+                match self.resolve(m, f, env)? {
+                    T::Unit(b) => Measure::basis(b),
+                    T::UnitExpression(measure) => measure,
+                    _ => return Err(issue(f, E::TypeMismatch)),
+                }
             } else {
                 Measure::default()
             };
@@ -282,7 +282,20 @@ impl<'a> Types<'a> {
 
             if let Some(bound) = p.child(K::Path) {
                 let ok = match path(bound).as_str() {
-                    "numeric" => {
+                    "unit" => matches!(t, T::Unit(_) | T::UnitExpression(_)),
+                    "space" => matches!(t, T::Axis(Axis::Space(_))),
+                    "scalar" => matches!(t,T::Number(_,u) if u.0.is_empty()),
+                    "complex" => {
+                        let component = match t {
+                            T::Number(D::Complex, u) if u.0.is_empty() => D::Real,
+                            T::Number(D::ExactComplex, u) if u.0.is_empty() => D::Rational,
+                            _ => return Err(issue(p, E::TypeMismatch)),
+                        };
+
+                        p.child(K::TypeArguments).is_none() || self.args(m, p, &env)? == [T::number(component)]
+                    }
+                    "qty" => matches!(t, T::Number(..)),
+                    "ordered_scalar" => {
                         matches!(t, T::Number(D::Int | D::Rational | D::Real, u) if u.0.is_empty())
                     }
                     "int" if p.parts().any(|x| x.token_kind() == Some(Token::Const)) => {
@@ -297,7 +310,7 @@ impl<'a> Types<'a> {
 
                         match t {
                             T::Unit(b) => *b.dimension == dimension,
-                            T::Axis(Axis::Labels(list)) => list.iter().all(|b| *b.dimension == dimension),
+                            T::Axis(a) => a.labels().is_some_and(|list| list.iter().all(|b| *b.dimension == dimension)),
                             _ => false,
                         }
                     }
@@ -306,7 +319,7 @@ impl<'a> Types<'a> {
                 if !ok {
                     return Err(issue(p, E::TypeMismatch));
                 }
-            } else if matches!(t, T::Unit(_) | T::Axis(_) | T::Pattern(_)) {
+            } else if matches!(t, T::Unit(_) | T::UnitExpression(_) | T::Axis(_) | T::Pattern(_)) {
                 return Err(issue(p, E::TypeMismatch));
             }
 
@@ -336,33 +349,49 @@ impl<'a> Types<'a> {
             K::Alias | K::Quantity => {
                 let t = self.resolve(m, n.child(K::Type).ok_or_else(|| issue(n, E::Missing))?, &env)?;
 
-                if n.kind() == K::Quantity && !matches!(t, T::Number(D::Int | D::Rational | D::Real, _)) {
+                if n.kind() == K::Quantity && !matches!(t, T::Number(..)) {
                     return Err(issue(n, E::TypeMismatch));
                 }
 
                 t
             }
-            K::Axis => {
-                let mut unique = BTreeSet::new();
-                let mut labels = vec![];
+            K::CoordinateSpace => {
+                let identity = id.qualified().into();
 
-                for a in n.parts().filter(|n| n.kind() == K::Type) {
-                    let T::Unit(u) = self.resolve(m, a, &env)? else {
-                        return Err(issue(a, E::TypeMismatch));
-                    };
+                let space = if let Some(token) = n.child(K::Integer) {
+                    let size = token
+                        .text()
+                        .replace('_', "")
+                        .parse::<usize>()
+                        .ok()
+                        .filter(|&n| n > 0 && n <= i64::MAX as usize)
+                        .ok_or_else(|| issue(token, E::Domain))?;
 
-                    if !unique.insert(u.clone()) {
-                        return Err(issue(a, E::Duplicate));
+                    CoordinateSpace::Extent(identity, size)
+                } else {
+                    let mut unique = BTreeSet::new();
+                    let mut labels = vec![];
+
+                    for a in n.parts().filter(|n| n.kind() == K::Type) {
+                        let T::Unit(u) = self.resolve(m, a, &env)? else {
+                            return Err(issue(a, E::TypeMismatch));
+                        };
+
+                        if !unique.insert(u.clone()) {
+                            return Err(issue(a, E::Duplicate));
+                        }
+
+                        if labels.first().is_some_and(|prev: &Basis| prev.dimension != u.dimension) {
+                            return Err(issue(a, E::TypeMismatch));
+                        }
+
+                        labels.push(u)
                     }
 
-                    if labels.first().is_some_and(|prev: &Basis| prev.dimension != u.dimension) {
-                        return Err(issue(a, E::TypeMismatch));
-                    }
+                    CoordinateSpace::Labelled(identity, labels.into())
+                };
 
-                    labels.push(u)
-                }
-
-                T::Axis(Axis::Labels(labels.into()))
+                T::Axis(Axis::Space(Arc::new(space)))
             }
             K::Unit => {
                 let dim = n.child(K::Path).ok_or_else(|| issue(n, E::Missing))?;

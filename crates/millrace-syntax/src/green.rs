@@ -24,7 +24,7 @@ pub enum Kind {
     Dimension,
     Unit,
     Quantity,
-    Axis,
+    CoordinateSpace,
     Constant,
     Function,
     Predicate,

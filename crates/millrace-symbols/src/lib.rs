@@ -10,7 +10,7 @@ pub use quantity::{Currency, NumberDomain, QuantityType, Unit, ValueType};
 
 mod measure;
 
-pub use measure::{Axis, Basis, Domain, Inputs, Measure, Type};
+pub use measure::{Axis, Basis, CoordinateSpace, Domain, Inputs, Measure, Type};
 pub use millrace_rational::Rational as UnitPower;
 
 mod scope;

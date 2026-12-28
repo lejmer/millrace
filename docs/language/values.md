@@ -152,8 +152,8 @@ V4. A1–A5 define the array built-ins and their labels. S9 defines
 | `floor(x)` | Ordered quantity to integer of the same unit, rounded towards negative infinity. Reject an out-of-range result. |
 | `length(xs)` | Number of sequence or vector elements as `int`. |
 | `to_real(x)` | Integer or rational to correctly rounded binary64 of the same unit, where permitted by V1. |
-| `cartesian(x, y)` | Two rational or two real scalars to the corresponding complex domain. |
-| `real_part(z)`, `imag_part(z)` | Component of a complex value in its declared domain. |
+| `cartesian(x, y)` | Two rational or two real scalars with matching units produce a complex value in those units. |
+| `real_part(z)`, `imag_part(z)` | Component of a complex scalar in its declared domain and units. |
 | `sqrt(x)` | Nonnegative real-domain scalar. Correctly rounded square root with each unit power multiplied by `1/2` under Q1. |
 | `exp(x)` | Dimensionless real exponential, correctly rounded to binary64. |
 | `ln(x)` | Natural logarithm of a strictly positive dimensionless real. Return a dimensionless real. |

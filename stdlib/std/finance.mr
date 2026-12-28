@@ -6,11 +6,11 @@ export dim LotCount;
 
 export unit Lot<A: Instrument>: LotCount;
 
-export qty Money<C: Currency, D: numeric = rational> = D[C];
-export qty Shares<A: Instrument, D: numeric = int> = D[A];
-export qty Lots<A: Instrument, D: numeric = int> = D[Lot<A>];
+export qty Money<C: Currency, D: ordered_scalar = rational> = D[C];
+export qty Shares<A: Instrument, D: ordered_scalar = int> = D[A];
+export qty Lots<A: Instrument, D: ordered_scalar = int> = D[Lot<A>];
 
-export qty Price<C: Currency, A: Instrument, D: numeric = rational>
+export qty Price<C: Currency, A: Instrument, D: ordered_scalar = rational>
     requires(value > 0)
     = D[C / A];
 
@@ -18,7 +18,7 @@ export qty SharesPerLot<A: Instrument>
     requires(value > 0)
     = int[A / Lot<A>];
 
-export qty CostPerLot<C: Currency, A: Instrument, D: numeric = rational>
+export qty CostPerLot<C: Currency, A: Instrument, D: ordered_scalar = rational>
     = D[C / Lot<A>];
 
 export opaque type Account<C: Currency>;

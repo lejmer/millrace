@@ -64,7 +64,7 @@ analysis, hypotheses or experiments outside the kernel.
 | `type`, `nominal`, `invariants`, `opaque` | Direct for Boolean and exact scalar quantities. Extend symbols, constructors, invariant uses and provider validation. | Nominal declaration, field, constructor and use IDs. Reject layout cycles, failed invariants and forged handles. | M4.3–7, M6.1 |
 | `generic`, `generics`, `type-arg`, `type-args` | Extend symbols and binder with type, numeric, unit and integer parameters. Check instantiated uses in shared analysis. | Parameter, normalised substitution and use IDs. Reject kind, shape and inference conflicts or expanding recursion. | M4.3–6 |
 | `dimension`, `measure`, `quantity`, `unit-product`, `unit-factor`, `unit-power` | Extend the fixed SEK/EUR and instrument subset to canonical unit maps, scaled literals and library quantities. | Dimension, unit, quantity and exponent uses. Reject mixed identities, invalid ratios at boundaries and scale overflow. | M4.3–5 |
-| `axis` | Extend symbols and shape checking with ordered labels and unit patterns. | Carry axis identities to inputs and outputs. Reject repeated labels, reorderings and incompatible term types. | M4.5b |
+| `coordinate-space` | Check nominal extents, ordered labels and unit patterns. | Carry axis identities to inputs and outputs. Reject repeated labels, reorderings and incompatible term types. | M4.5b |
 | `constant` | Extend. Shared constant evaluation checks dependencies and budgets. Desugar successful values into typed constants with origin. | Constant declaration and each reference. Reject cycles, runtime dependencies and demanded faults. | M4.4–6 |
 
 ## Values, calls and obligations

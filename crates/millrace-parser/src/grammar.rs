@@ -48,7 +48,11 @@ impl Parser<'_> {
         self.expect(TokenKind::Less);
 
         self.list(TokenKind::Greater, false, |p| {
-            if p.at(TokenKind::Question) || p.token().is_integer() {
+            if p.eat(TokenKind::Unit) {
+                p.expect(TokenKind::LeftBracket);
+                p.units();
+                p.expect(TokenKind::RightBracket);
+            } else if p.at(TokenKind::Question) || p.token().is_integer() {
                 p.bump()
             } else {
                 p.ty()
@@ -120,7 +124,18 @@ impl Parser<'_> {
                 p.id();
 
                 if p.eat(TokenKind::Colon) {
-                    p.path()
+                    if matches!(p.token(), TokenKind::SpaceKeyword | TokenKind::Qty | TokenKind::Unit) {
+                        p.start(K::Path);
+                        p.bump();
+
+                        p.end()
+                    } else {
+                        p.path();
+
+                        if p.at(TokenKind::Less) {
+                            p.type_args();
+                        }
+                    }
                 }
 
                 if p.eat(TokenKind::Assign) {

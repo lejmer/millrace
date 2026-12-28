@@ -96,11 +96,17 @@ names and a non-defaulted parameter after a defaulted one.
 | Parameter | Admissible argument |
 | --- | --- |
 | `T` | One well-formed value type. |
-| `D: numeric` | One dimensionless ordered scalar domain among `int`, `rational` and `real`. |
+| `U: unit` | A normalised unit product, including the identity. |
+| `S: space` | A declared coordinate space, including an alias. |
+| `Q: qty` | A numerical quantity including a dimensionless quantity. |
+| `T: scalar` | Any dimensionless numerical representation, including complex. |
+| `Z: complex<D>` | A complex representation with component domain `D` given by an earlier parameter, `real` or `rational`. |
+| `Z: complex` | A dimensionless complex representation with rational or real components. |
+| `D: ordered_scalar` | One dimensionless ordered scalar domain among `int`, `rational` and `real`. |
 | `C: Currency` | A unit belonging to the resolved `dim Currency`. The same rule applies to any declared dimension. |
 | `const N: int` | A nonnegative representable integer literal, named compile-time integer constant or enclosing constant parameter. |
 
-`numeric` is the predefined bound, unavailable for user declarations.
+`scalar` and `ordered_scalar` name representation families in bounds.
 For a constant parameter the path after `:` must resolve to `int`.
 The `?` argument is legal only in an array extent slot. Generic
 parameters never bind to `?` as a constant. Only type and numeric
@@ -121,6 +127,12 @@ a named generic callable or constructor exactly once. It may also name a
 fully specialised function as a value. A bare unapplied generic function
 requires a direct call or a unique expected callable signature.
 
+- For a free unit argument write a single declared basis or
+  `unit[M / S]`, `unit[M ^ (1 / 2)]` or `unit[1]`. Infer a sole
+  remaining unknown by dividing the actual unit by the known product
+  and dividing each residual exponent by the unknown's nonzero power.
+  Reject inconsistent or underdetermined substitutions. A dimension
+  bound still requires a single matching basis.
 - Supply explicit arguments in declaration order. Apply only trailing
   defaults to omitted explicit slots. In type position there is no
   inference from later uses. Reject wrong kinds, extra arguments and

@@ -21,7 +21,7 @@ referenced chapters for interacting rules, including S4–S5 on outcomes.
 | `alias`, `nominal`, `opaque`, `invariants` | [L2](source.md#l2-modules-and-external-names), [T1–T3](types.md), Q2 |
 | `generics`, `generic`, `type-args`, `type-arg` | [T4](types.md#t4-generics), A1 |
 | `dimension`, `measure`, `quantity`, `unit-product`, `unit-factor`, `unit-power` | [Q1–Q4](quantities.md) |
-| `axis` | [A1–A2](arrays.md) |
+| `coordinate-space` | [A1–A2](arrays.md) |
 | `type`, `signature-list`, `signature-item` | [V1](values.md#v1-type-formation), F1 |
 | `innovations`, `innovation` | [F6](functions.md#f6-innovation-bindings) |
 | `parameters`, `parameter`, `function`, `predicate`, `arguments`, `argument` | [F1](functions.md#f1-signatures-and-calls) |

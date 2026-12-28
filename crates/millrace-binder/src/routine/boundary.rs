@@ -2,7 +2,6 @@
 use super::{
     Action, B, Builder, Checked, D, E, Instance, K, LocalScope, LocalSymbol, N, Node, Op, Slot, Symbol, T, V, issue,
 };
-use millrace_symbols::Axis;
 
 impl<'a> Builder<'_, 'a> {
     // Quantities erase to their representation after the declared boundary.
@@ -35,9 +34,11 @@ impl<'a> Builder<'_, 'a> {
             }
 
             if matches!(&*element, T::Pattern(_)) {
-                let T::Vector(_, Axis::Labels(labels), _) = self.ty(slot).clone() else {
+                let T::Vector(_, coordinates, _) = self.ty(slot).clone() else {
                     return Err(issue(t, E::TypeMismatch));
                 };
+
+                let labels = coordinates.labels().ok_or_else(|| issue(t, E::TypeMismatch))?;
 
                 let axis = annotation
                     .child(K::TypeArguments)
