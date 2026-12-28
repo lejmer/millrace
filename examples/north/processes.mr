@@ -1,0 +1,29 @@
+module processes;
+
+using contracts;
+using std.pricing;
+using std.finance;
+using std.time;
+
+// The time of the announcement and its risk-neutral probability are
+// supplied. Each surface fit estimates the size of its own response.
+export func announcement(
+    spot: Price<SEK, North>,
+    event_delay: Duration,
+    probability: rational,
+    withheld: [int],
+) -> EuropeanTerms<SEK, North>
+{
+    return EuropeanTerms
+    {
+        spot = spot,
+        rate = 0.03,
+        yield_rate = 0.01,
+        event_delay = event_delay,
+        event_probability = probability,
+        withheld = withheld,
+    };
+}
+
+export func short_rate(volatility: rational) -> HoLee
+    = HoLee { volatility = volatility };

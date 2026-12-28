@@ -260,3 +260,24 @@ integrates short-rate risk exactly for these European payoffs. This is
 a sensitivity check at fixed equity parameters. Recalibration under the
 stochastic-rate law would answer a different question. Neither run
 uses realised future rates.
+
+## Check a claim against both releases
+
+[Process assumptions](processes.mr) supply the event timing, probability
+and rate shock independently of the [payoff](payoffs.mr). The experiment
+chooses which strikes to withhold. The [hypotheses](hypotheses.mr)
+import the same scenario and ask whether the intrinsic value at the
+close was at least 4 SEK per unit.
+
+```sh
+millrace study examples/north/hypotheses.mr OriginalFloor
+millrace study examples/north/hypotheses.mr RevisedFloor --format json
+```
+
+The original release supports the bound in the single eligible case.
+The revision refutes it with 1 SEK. Inspect
+`metadata.inputs.spot.producer.reading` in both JSON reports. Sequence 10
+and the economic tick stay fixed. Only the later knowledge cutoff can
+select revision 1. This counterexample concerns a recorded close.
+It gives no evidence that a trader could have known the correction at
+the original decision.
