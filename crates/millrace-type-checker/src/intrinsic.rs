@@ -134,6 +134,26 @@ pub fn result_type(op: B, args: &[&T], constant: Option<i64>) -> Option<T> {
     let int = T::number(D::Int);
     let a = *args.first()?;
 
+    if let B::Grid(_) = op {
+        if !(2..=3).contains(&args.len()) {
+            return None;
+        }
+
+        let step = args[1];
+
+        let T::Number(D::Int | D::Rational | D::Real, unit) = step else {
+            return None;
+        };
+
+        let result = match a {
+            T::Point(p) if &p.displacement == step => a,
+            T::Number(D::Int | D::Rational | D::Real, u) if u == unit => step,
+            _ => return None,
+        };
+
+        return args.get(2).is_none_or(|t| *t == result).then(|| result.clone());
+    }
+
     if args.len() != op.arity() && !(op == B::Index && args.len() == 3) {
         return None;
     }

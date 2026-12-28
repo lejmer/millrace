@@ -150,6 +150,9 @@ V4. A1–A5 define the array built-ins and their labels. S9 defines
 | --- | --- |
 | `max(x, y)`, `min(x, y)` | Identical ordered types. Return the greater or lesser operand respectively, selecting the first on equality. |
 | `floor(x)` | Ordered quantity to integer of the same unit, rounded towards negative infinity. Reject an out-of-range result. |
+| `floor(x, step, anchor)` | Largest grid point at or below `x`. |
+| `ceil(x, step, anchor)` | Smallest grid point at or above `x`. |
+| `round(x, step, anchor)` | Nearest grid point. A tie selects the even signed grid index. |
 | `length(xs)` | Number of sequence or vector elements as `int`. |
 | `to_real(x)` | Integer or rational to correctly rounded binary64 of the same unit, where permitted by V1. |
 | `cartesian(x, y)` | Two rational or two real scalars with matching units produce a complex value in those units. |
@@ -158,6 +161,22 @@ V4. A1–A5 define the array built-ins and their labels. S9 defines
 | `exp(x)` | Dimensionless real exponential, correctly rounded to binary64. |
 | `ln(x)` | Natural logarithm of a strictly positive dimensionless real. Return a dimensionless real. |
 | `cos(x)` | Cosine of a dimensionless real in radians. Return a dimensionless real. |
+
+The grid consists of `anchor + k * step` for integer `k`. Require a
+strictly positive step. The optional anchor defaults to zero or the
+point origin. An ordered scalar and its step must have identical
+normalised units. The step determines the scalar result representation.
+This permits explicit projection of a real waiting time onto an exact
+duration grid. An affine point requires its own ordered scalar displacement
+as the step and retains its nominal point identity. A supplied anchor must
+have the result type. Ordinary literal contextualisation applies.
+
+Select the index using the exact values of all operands, including the
+stored binary value of each real. Round a real result once to binary64.
+Reject an unrepresentable result. For example, `round(-5, 2)` gives
+`-4` and `round(-7, 2)` gives `-8`. A strictly positive duration may
+round to zero. A schedule that requires a positive delay still rejects it.
+The scheduler never applies any of these operations implicitly.
 
 The constant `pi` is the nearest-even binary64 value of π. Resolve
 these signatures after argument binding. `sqrt`, `exp`, `ln` and `cos` expect

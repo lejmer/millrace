@@ -488,10 +488,62 @@ impl<'a> Builder<'_, 'a> {
         Ok(self.emit(list, ty, Op::Record(slots)))
     }
 
+    fn grid(&mut self, mode: millrace_numerics::Rounding, list: Node<'a>, want: Option<&T>) -> Checked<Slot> {
+        let labels = [("x", true), ("step", true), ("anchor", true)];
+        let arity = args(list).count();
+
+        if !(2..=3).contains(&arity) {
+            return Err(issue(list, E::InvalidCall));
+        }
+
+        let ordered = order(list, &labels[..arity])?;
+
+        let evidence =
+            |b: &mut Self, index| ordered.iter().find(|(i, _)| *i == index).and_then(|(_, e)| b.static_type(*e));
+
+        let value = evidence(self, 0);
+        let point = value.as_ref().or(want).filter(|t| matches!(t, T::Point(_)));
+
+        let grid = evidence(self, 1).or_else(|| match point {
+            Some(T::Point(p)) => Some(p.displacement.clone()),
+            _ => want.or(value.as_ref()).cloned(),
+        });
+
+        let mut slots = [0; 3];
+
+        for (i, e) in ordered {
+            let hint = match i {
+                0 => point.or_else(|| grid.as_ref().filter(|ty| matches!(ty, T::Number(_, u) if !u.0.is_empty()))),
+                1 => grid.as_ref(),
+                _ => point.or(grid.as_ref()),
+            };
+
+            slots[i] = self.value(e, hint)?;
+
+            if i == 1
+                && let Some(super::Statement {
+                    action: super::Action::Set(dst, Op::Literal(V::Num(n))),
+                    ..
+                }) = self.f.body.last()
+                && *dst == slots[i]
+                && n.compare(N::small(n.domain(), 0)).is_ok_and(|ord| !ord.is_gt())
+            {
+                return Err(issue(e, E::Domain));
+            }
+        }
+
+        self.apply(list, B::Grid(mode), &slots[..arity])
+    }
+
     fn intrinsic(&mut self, key: &str, list: Node<'a>, want: Option<&T>) -> Checked<Slot> {
+        use millrace_numerics::Rounding;
+
         let (op, first, second) = match key {
             "max" => (B::Max, "x", "y"),
             "min" => (B::Min, "x", "y"),
+            "floor" if args(list).count() > 1 => return self.grid(Rounding::Down, list, want),
+            "ceil" => return self.grid(Rounding::Up, list, want),
+            "round" => return self.grid(Rounding::NearestEven, list, want),
             "floor" => (B::Floor, "x", ""),
             "length" => (B::Length, "xs", ""),
             "to_real" => (B::ToReal, "x", ""),

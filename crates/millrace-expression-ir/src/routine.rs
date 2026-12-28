@@ -39,6 +39,7 @@ pub enum Builtin {
     Neg,
     Not,
     Floor,
+    Grid(millrace_numerics::Rounding),
     ToReal,
     Widen,
     Cartesian,
