@@ -1,0 +1,23 @@
+module markets;
+
+using contracts;
+using std.finance;
+using std.time;
+
+export type Close
+{
+    price: Price<SEK, North>;
+}
+
+export dataset Closes: Close
+{
+    key sequence: int;
+    time timestamp: Instant;
+    available published: Instant;
+    revision version: int;
+}
+
+export mapping Exchange: Closes
+{
+    price: "last";
+}

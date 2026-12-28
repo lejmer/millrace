@@ -1,5 +1,7 @@
 //! The workflow owns preparation, frontier advancement and checkpoint
 //! publication. Renderers only receive immutable observations.
+mod estimate;
+
 use super::{Command, Problem, Result, Workspace, backend, entry, load, paths, publish};
 use crate::{
     command::OutputFormat,
@@ -73,6 +75,8 @@ fn run(
         name,
         steps,
         branches,
+        estimate,
+        as_of,
         save,
         resume,
         presentation,
@@ -120,6 +124,22 @@ fn run(
     }
 
     progress.phase(out, Phase::Preparing, &name)?;
+
+    if let Some(target) = estimate {
+        let request = estimate::Request {
+            root: &root,
+            study,
+            name: &name,
+            target: &target,
+            as_of,
+        };
+
+        let report = crate::presentation::findings::Report::new(&presentation, renderer);
+
+        request.run(w, out, progress, &report)?;
+
+        return Ok(vec![]);
+    }
 
     let resolved = millrace_host::empirical::prepare(&root, study, &|| false)?;
     let study = resolved.as_ref();

@@ -1,0 +1,12 @@
+module payoffs;
+
+using contracts;
+using std.finance;
+
+export model Call
+{
+    obs spot: Price<SEK, North>;
+    param strike: Price<SEK, North>;
+
+    out intrinsic: rational[SEK / North] = if spot > strike then spot - strike else 0;
+}

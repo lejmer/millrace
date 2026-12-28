@@ -151,6 +151,12 @@ pub enum Command {
         input: Input,
         /// Study declaration in the entry module.
         name: String,
+        /// Fit historical Gaussian log returns from a declared training partition.
+        #[arg(long, value_name="SAMPLE.PARTITION.COLUMN", conflicts_with_all=["branches", "resume", "save","assumptions","explain","steps"])]
+        estimate: Option<String>,
+        /// Inclusive information cutoff in seconds from the epoch. Defaults to the last sample tick.
+        #[arg(long, value_name = "TICK", requires = "estimate")]
+        as_of: Option<u64>,
         /// Maximum derivation steps. Exhaustion leaves a proof open.
         #[arg(long, default_value = "1024")]
         steps: std::num::NonZeroUsize,
