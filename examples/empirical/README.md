@@ -117,3 +117,31 @@ live consumer must also establish that the prefix is complete.
 emission. A crossing yields one compact run. `unfold` expands only as
 many boxes as the consumer requests. The series can serve as observations
 without changing how the underlying market evolves or settles.
+
+## Simulate two activity clocks and observe the resulting prices
+
+```sh
+cargo run --locked -p millrace-host --example activity
+```
+
+[activity.mr](activity.mr) assigns two different operational units to the
+positive and negative Lévy components. The standard library checks each
+drift, volatility and jump intensity against its own clock. Interchanging
+the components fails type checking. Their separate drivers and coupling
+policy are specified by the [host example](../../crates/millrace-host/examples/activity.rs).
+
+The negative component runs on a gamma subordinator. When downside
+activity first reaches 0.75 the exchange changes the positive rate from
+0.5 to 3 for subsequent intervals. The host samples the difference of the
+two compensated Lévy components as a log return. Each clock uses 4,096
+ticks per operational second with explicit downward quantization. The
+physical grid is 16 ticks per second. Prices are rounded to the nearest
+öre with ties to even, then [renko.mr](renko.mr) computes completed
+two-krona bricks. The simulation never reads the rounded price.
+
+At tick 64 the example saves both the engine checkpoint and the last
+completed close. It rebuilds the observation VM before continuing.
+The test compares every emitted close and multiplicity with an uninterrupted
+run. This is a Janiform-style two-clock control with a single feedback
+event and finite jump bins. It omits seasonality, news and the full
+self-exciting intensity model.

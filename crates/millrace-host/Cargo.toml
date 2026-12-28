@@ -43,3 +43,7 @@ harness = false
 [[bench]]
 name = "history"
 harness = false
+
+[[example]]
+name = "activity"
+test = true

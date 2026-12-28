@@ -1,0 +1,52 @@
+module empirical.activity;
+
+using std.evolution;
+using std.time;
+
+unit PositiveActivity: Clock;
+unit NegativeActivity: Clock;
+
+const opening: ActivityRate<PositiveActivity> = 0.5;
+const excited: ActivityRate<PositiveActivity> = 3;
+
+const activity: real[1 / Second] = 4;
+const scale: real[OperationalSecond<NegativeActivity>] = 0.25;
+
+const upward: LevyComponent<PositiveActivity> =
+    LevyComponent<PositiveActivity>
+    {
+        drift = 0.005,
+        volatility = 0.012,
+        intensity = 0.75,
+        jump_size = 0.035,
+    };
+
+const downward: LevyComponent<NegativeActivity> =
+    LevyComponent<NegativeActivity>
+    {
+        drift = 0.004,
+        volatility = 0.017,
+        intensity = 0.5,
+        jump_size = 0.045,
+    };
+
+export type TwoSided
+{
+    positive: LevyComponent<PositiveActivity>;
+    negative: LevyComponent<NegativeActivity>;
+    initial_rate: ActivityRate<PositiveActivity>;
+    feedback_rate: ActivityRate<PositiveActivity>;
+    gamma_shape_rate: real[1 / Second];
+    gamma_scale: real[OperationalSecond<NegativeActivity>];
+}
+
+export const parameters: TwoSided =
+    TwoSided
+    {
+        positive = upward,
+        negative = downward,
+        initial_rate = opening,
+        feedback_rate = excited,
+        gamma_shape_rate = activity,
+        gamma_scale = scale,
+    };
