@@ -1,0 +1,69 @@
+use crate::parser::Parser;
+use millrace_syntax::{Kind as K, TokenKind as T};
+
+impl Parser<'_> {
+    pub fn data_fields(&mut self, schema: bool) {
+        self.expect(T::LeftBrace);
+
+        while !self.at(T::RightBrace) && !self.eof() {
+            let at = self.cursor;
+
+            self.start(if schema {
+                K::DataRole
+            } else {
+                K::ColumnMap
+            });
+
+            if schema {
+                if matches!(self.token(), T::Key | T::Time | T::Available | T::Revision) {
+                    self.bump();
+                } else {
+                    self.expect(T::Key);
+                }
+            }
+
+            self.id();
+            self.expect(T::Colon);
+
+            if schema {
+                self.ty();
+            } else {
+                self.text_reference();
+            }
+
+            self.expect(T::Semicolon);
+            self.end();
+            self.progress(at);
+        }
+
+        self.expect(T::RightBrace)
+    }
+
+    pub fn data_source(&mut self) {
+        self.start(K::Data);
+        self.bump();
+        self.id();
+        self.expect(T::Colon);
+        self.ty();
+        self.expect(T::Assign);
+
+        self.start(K::Provider);
+        self.path();
+        self.expect(T::LeftParen);
+        self.text_reference();
+        self.expect(T::RightParen);
+        self.end();
+
+        if self.at(T::LeftBrace) {
+            self.data_fields(false);
+        } else {
+            if self.eat(T::Via) {
+                self.path();
+            }
+
+            self.expect(T::Semicolon);
+        }
+
+        self.end()
+    }
+}

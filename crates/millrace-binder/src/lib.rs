@@ -11,6 +11,7 @@ mod types;
 pub use scalar::Condition;
 pub use types::Types;
 
+pub mod data;
 pub mod routine;
 pub mod study;
 

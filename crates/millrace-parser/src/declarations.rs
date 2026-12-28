@@ -10,6 +10,8 @@ impl Parser<'_> {
             TokenKind::Unit => K::Unit,
             TokenKind::Qty => K::Quantity,
             TokenKind::SpaceKeyword => K::CoordinateSpace,
+            TokenKind::Dataset => K::Dataset,
+            TokenKind::Mapping => K::Mapping,
             TokenKind::Point => K::Point,
             TokenKind::Alias => K::Alias,
             TokenKind::Type => K::Nominal,
@@ -44,7 +46,15 @@ impl Parser<'_> {
 
         if matches!(
             kind,
-            K::Alias | K::Point | K::Nominal | K::Opaque | K::Unit | K::Quantity | K::Function | K::Predicate
+            K::Dataset
+                | K::Alias
+                | K::Point
+                | K::Nominal
+                | K::Opaque
+                | K::Unit
+                | K::Quantity
+                | K::Function
+                | K::Predicate
         ) {
             self.generics()
         }
@@ -99,6 +109,12 @@ impl Parser<'_> {
                 } else {
                     self.fields()
                 }
+            }
+            K::Dataset | K::Mapping => {
+                self.expect(TokenKind::Colon);
+                self.ty();
+
+                self.data_fields(kind == K::Dataset)
             }
             K::Event => self.fields(),
             K::TextConstant => {
@@ -207,6 +223,10 @@ impl Parser<'_> {
                 if !actor =>
             {
                 self.premise();
+                return;
+            }
+            TokenKind::Data if matches!(parent, K::Scenario | K::Experiment) => {
+                self.data_source();
                 return;
             }
             TokenKind::Def => K::Definition,

@@ -70,6 +70,13 @@ impl Cases {
             let too_many = || Issue::new(site, E::ResourceLimit);
 
             let axis = match p {
+                Producer::Observation { evidence, .. } => {
+                    if let Some(reading) = evidence {
+                        out.fixed.insert(id, cell(reading.value, site)?);
+                    }
+
+                    continue;
+                }
                 Producer::Fixed(v) => {
                     out.fixed.insert(id, cell(*v, site)?);
                     continue;

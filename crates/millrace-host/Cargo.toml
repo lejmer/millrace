@@ -10,6 +10,9 @@ workspace = true
 
 [dependencies]
 millrace-data.workspace = true
+millrace-model-ir.workspace = true
+millrace-symbols.workspace = true
+millrace-core.workspace = true
 millrace-import.workspace = true
 millrace-import-parquet.workspace = true
 millrace-import-csv.workspace = true
@@ -28,8 +31,6 @@ serde_json = { version = "1", features = ["arbitrary_precision"] }
 sha2.workspace = true
 
 [dev-dependencies]
-millrace-core.workspace = true
-millrace-symbols.workspace = true
 parquet = { version = "57.3.3", default-features = false, features = ["snap"] }
 tempfile = "3.27"
 stats_alloc = "0.1.10"

@@ -1,0 +1,32 @@
+module research.history;
+
+using std.time;
+
+type Quote
+{
+    bid: rational;
+    ask: rational;
+}
+
+dataset Quotes: Quote
+{
+    key sequence: int;
+    time timestamp: Instant;
+    available published: Instant;
+    revision version: int;
+}
+
+const bid_column = "bid_px_" + "00";
+
+mapping Feed: Quotes
+{
+    timestamp: "event_tick";
+    published: "delivery_tick";
+    bid: bid_column;
+    ask: "ask_px_00";
+}
+
+scenario Market
+{
+    data quotes: Quotes = Parquet("market.parquet") via Feed;
+}

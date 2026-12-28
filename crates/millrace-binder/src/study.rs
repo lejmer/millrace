@@ -15,6 +15,8 @@ use millrace_symbols::{Domain, ScalarValue as V, Symbol, Type as T};
 use millrace_syntax::{Kind as K, SyntaxNode as Node, TokenKind as Token};
 use std::collections::{BTreeMap as Map, BTreeSet as Set};
 
+mod observations;
+
 type Checked<T> = Result<T, Issue>;
 
 fn invalid(n: Node<'_>) -> Issue {
@@ -281,6 +283,7 @@ impl<'a> Expanded<'a> {
         let mut requirements = vec![];
         let mut candidates = vec![];
         let mut producers = Map::new();
+        let mut sources = Map::new();
         let mut target = None;
         let mut request = None;
         let mut explanations = Set::new();
@@ -288,6 +291,14 @@ impl<'a> Expanded<'a> {
         let mut changed = Set::new();
 
         for (owner, n) in &self.items {
+            if n.kind() == K::Data {
+                let source = crate::data::bind(index, &owner.module, *n)?;
+
+                if sources.insert(source.name.clone(), std::sync::Arc::new(source)).is_some() {
+                    return Err(issue(*n, E::Duplicate));
+                }
+            }
+
             if n.kind() == K::Intervention {
                 changed.insert(subject(*n)?);
             }
@@ -322,10 +333,19 @@ impl<'a> Expanded<'a> {
             let site = n.significant_span();
 
             match n.kind() {
+                K::Data => {}
                 K::Binding | K::Domain | K::Intervention => {
                     let (i, t) = scope.port(n)?;
 
-                    if let Some((_, first)) = producers.insert(i, (scope.producer(n, &t)?, site)) {
+                    let producer = if n.kind() == K::Binding
+                        && let Some(query) = scope.observation(expr(n)?, &sources, i, &t)?
+                    {
+                        Producer::Observation { query: query.into(), evidence: None }
+                    } else {
+                        scope.producer(n, &t)?
+                    };
+
+                    if let Some((_, first)) = producers.insert(i, (producer, site)) {
                         return Err(invalid(n).with_related(first));
                     }
                 }

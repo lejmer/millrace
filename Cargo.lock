@@ -1070,6 +1070,7 @@ dependencies = [
  "millrace-import-csv",
  "millrace-import-parquet",
  "millrace-messages",
+ "millrace-model-ir",
  "millrace-protocol",
  "millrace-source",
  "millrace-symbols",

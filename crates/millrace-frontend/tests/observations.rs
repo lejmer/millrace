@@ -36,7 +36,7 @@ fn written_call_uses_the_delivered_price_and_checks_port_kinds() {
             Column {
                 id: spot,
                 ty: model.ports["spot"].1.clone(),
-                values: Values::Decimal { coefficients: vec![10450, 10100], scale: 2 },
+                values: Values::Decimal { coefficients: vec![10450, 10100], scale: 0 },
                 nulls: None,
             },
             Column {
@@ -72,9 +72,9 @@ fn written_call_uses_the_delivered_price_and_checks_port_kinds() {
     let mut worker = prepared.worker();
 
     for (batch, expected) in [
-        (0, Rational::new(9, 2).unwrap()),
-        (1, 1.into()),
-        (0, Rational::new(9, 2).unwrap()),
+        (0, Rational::from(450)),
+        (1, 100.into()),
+        (0, Rational::from(450)),
     ] {
         let observation = quote.read(Time::new(12, batch), &access, query).unwrap();
 
@@ -82,7 +82,7 @@ fn written_call_uses_the_delivered_price_and_checks_port_kinds() {
 
         let values = BTreeMap::from([
             (observation.port, observation.value),
-            (model.ports["strike"].0, Cell::Ratio(100.into())),
+            (model.ports["strike"].0, Cell::Ratio(10_000.into())),
         ]);
 
         assert_eq!(worker.evaluate(&values).unwrap()[&root], Cell::Ratio(expected));

@@ -1,0 +1,66 @@
+# Empirical inputs
+
+## E1 Schemas and mappings
+
+A `dataset` declares a nominal schema with a record payload. Resolve
+generic arguments in the caller, then substitute them into the role and
+payload types in their defining modules. Each schema declares exactly one
+`time` and one `available` field of type `std.time.Instant`. The first
+identifies economic time. The second determines when the version becomes
+visible to a reader with immediate delivery. A single-series feed may
+also declare one integer `key` (sequence within an economic instant) and
+one integer `revision`. Each defaults to zero when omitted. Field names
+must be unique across the role and payload lists.
+
+A `mapping` belongs to one concrete schema specialisation. An experiment
+or scenario can select it with `via`, supply an inline mapping or use the
+default mapping. Unspecified fields retain their logical names. A physical
+column name or path must be a nonempty string literal or a named
+[text constant](source.md#l6-compile-time-text) without NUL. Reject
+duplicate logical or physical names. Resolve named strings in the module
+containing the reference. See the [schema example](examples/history.mr).
+
+`data` binds a logical name to a provider. The written file adapters
+are `Parquet` and `Csv`. The compiler, editor and language server can
+check the shape of the binding without reading the data. The study host
+resolves the location relative to the entry file directory and rejects
+absolute paths and escapes. One source declaration has one immutable
+snapshot per preparation. CSV uses UTF-8, comma separators, double quotes
+and decimal points. Both readers use nonnegative integer seconds from
+the canonical origin for the two timestamp fields in this profile.
+Integer sequence and revision fields must be nonnegative and fit the
+reader's u64 and u32 respectively.
+
+The static study profile reads required booleans, integers and exact
+fixed decimals. A rational quantity uses the number of decimal places
+declared by its unit, from 0 through 18. The adapter converts display
+units into storage units once. For example, 104.50 SEK with two decimal
+places corresponds to 10450 storage units. Reject inexact conversion,
+missing fields, null required values, unordered facts and duplicate keys
+with the same revision. The raw in-memory snapshot API expects values
+in storage units.
+
+## E2 Required scalar observations
+
+The [payoff experiment](../../examples/empirical/payoff.mr) uses a
+single-series as-of query at two closed, exactly representable instants.
+
+```millrace
+bind option.spot = quotes.known_at(first_release).asof(expiry).required().price;
+```
+
+The observation port and projected payload field must have identical
+types. Evaluate both instant expressions with the same compiler and
+constant evaluator as other closed expressions. The first is a knowledge
+cutoff. The second is inclusive economic time. Select the greatest
+eligible economic key and its latest visible revision. A required lookup
+with no eligible fact fails before any case executes. The CLI's JSON
+input metadata includes the selected key, revision, availability and
+snapshot fingerprint. Reopening a changed file rebuilds the snapshot.
+A snapshot fingerprint covers the complete input, including later rows.
+Keep it separate from model-visible values.
+
+This static profile supports immediate delivery and whole-second
+timestamps. The in-memory view API also supports delayed delivery, batches
+and explicitly restricted windows. General optional selection, arbitrary
+query pipelines and scheduled re-evaluation need further integration.
