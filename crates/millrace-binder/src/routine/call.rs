@@ -112,6 +112,20 @@ impl<'a> Builder<'_, 'a> {
                     slot
                 }
             }
+            _ if self
+                .f
+                .parameters
+                .first()
+                .is_some_and(|(key, ty, _)| matches!(ty, T::View(_)) && key.starts_with(head.text()))
+                && parts.peek().is_some_and(|p| p.kind() == K::Member)
+                && self
+                    .scope
+                    .contains_key(&format!("{}.{}", head.text(), name(*parts.peek().unwrap())?)) =>
+            {
+                let field = name(parts.next().unwrap())?;
+
+                self.scope[format!("{}.{}", head.text(), field).as_str()].slot
+            }
             _ if head.text() == "per_second"
                 && self.member(head.text()).is_none()
                 && self.symbol(head, "per_second").is_err() =>

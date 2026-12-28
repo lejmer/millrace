@@ -38,7 +38,7 @@ impl Shape {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 enum Storage {
     Int(Arc<Vec<i64>>),
     Rational(Arc<Vec<Q>>),
@@ -47,14 +47,14 @@ enum Storage {
     Complex(Arc<Vec<(f64, f64)>>),
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Array {
     shape: Shape,
     data: Storage,
     strides: (usize, usize),
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Product {
     Scalar(N),
     Array(Array),

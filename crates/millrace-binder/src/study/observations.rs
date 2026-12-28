@@ -35,86 +35,108 @@ impl<'a> Scope<'a, '_> {
         id: InputId,
         expected: &T,
     ) -> Checked<Option<Lookup>> {
-        if sources.is_empty() || n.kind() != K::Postfix {
+        if sources.is_empty() {
             return Ok(None);
         }
 
-        let mut parts = n.parts();
+        // A binding supplies a single capability. The selector may reuse
+        // or narrow it, but a second source requires a separate binding.
+        let mut selected = None;
 
-        let Some(head) = parts.next() else {
-            return Ok(None);
-        };
+        for term in n.descendants().filter(|p| p.kind() == K::Postfix) {
+            let mut parts = term.parts();
 
-        let (source, partition) = if let Some(source) = sources.get(head.text()) {
-            (source, None)
-        } else if let Some(group) = samples.get(head.text()) {
-            let item = parts
-                .next()
-                .filter(|p| p.kind() == K::Member)
-                .ok_or_else(|| issue(n, E::Missing))?;
+            let Some(head) = parts.next() else {
+                continue;
+            };
 
-            let partition = group.get(name(item)?).ok_or_else(|| issue(item, E::Unknown))?;
+            let (source, partition, label) = if let Some(source) = sources.get(head.text()) {
+                (source, None, head.text().to_owned())
+            } else if let Some(group) = samples.get(head.text()) {
+                let item = parts
+                    .next()
+                    .filter(|p| p.kind() == K::Member)
+                    .ok_or_else(|| issue(term, E::Missing))?;
 
-            (&partition.source, Some(partition.clone()))
-        } else {
-            return Ok(None);
-        };
+                let key = name(item)?;
+                let partition = group.get(key).ok_or_else(|| issue(item, E::Unknown))?;
 
-        if !self.model.observations.contains(&id) {
-            return Err(issue(n, E::Inaccessible));
-        }
+                (&partition.source, Some(partition.clone()), format!("{}.{key}", head.text()))
+            } else {
+                continue;
+            };
 
-        let mut method = |key: &str| {
+            if !self.model.observations.contains(&id) {
+                return Err(issue(term, E::Inaccessible));
+            }
+
             let member = parts
                 .next()
                 .filter(|p| p.kind() == K::Member)
-                .ok_or_else(|| issue(n, E::InvalidCall))?;
+                .ok_or_else(|| issue(term, E::Missing))?;
 
-            if name(member)? != key {
+            if name(member)? != "known_at" {
                 return Err(issue(member, E::InvalidCall));
             }
 
-            parts
+            let arguments = parts
                 .next()
                 .filter(|p| p.kind() == K::Arguments)
-                .ok_or_else(|| issue(member, E::InvalidCall))
-        };
+                .ok_or_else(|| issue(member, E::Missing))?;
 
-        let decision = self.cutoff(method("known_at")?)?;
-        let event = self.cutoff(method("asof")?)?;
-        let required = method("required")?;
+            let decision = self.cutoff(arguments)?;
 
-        if required.child(K::Argument).is_some() {
-            return Err(issue(required, E::InvalidCall));
+            if let Some((_, _, prior, at, _, _)) = &selected {
+                if &label != prior || decision != *at {
+                    return Err(issue(term, E::InvalidCall));
+                }
+
+                continue;
+            }
+
+            // Keep direct projections discoverable in reports. The
+            // procedure, including its contracts, is authoritative.
+            let (mut event, mut column) = (None, None);
+
+            if term.range() == n.range()
+                && let Some(m) = parts.next().filter(|p| p.kind() == K::Member)
+                && name(m)? == "asof"
+                && let Some(args) = parts.next().filter(|p| p.kind() == K::Arguments)
+            {
+                event = self.cutoff(args).ok();
+
+                if let Some(last) = parts.last().filter(|p| p.kind() == K::Member) {
+                    let field = name(last)?;
+
+                    column = source.columns.iter().find_map(|c| match c.role {
+                        Role::Value(id) if &*c.name == field => Some(id),
+                        _ => None,
+                    });
+                }
+            }
+
+            selected = Some((source.clone(), partition, label, decision, event, column));
         }
 
-        let member = parts
-            .next()
-            .filter(|p| p.kind() == K::Member && parts.next().is_none())
-            .ok_or_else(|| issue(n, E::InvalidCall))?;
-
-        let field = name(member)?;
-
-        let column = source
-            .columns
-            .iter()
-            .find(|c| &*c.name == field)
-            .ok_or_else(|| issue(member, E::Unknown))?;
-
-        let Role::Value(column_id) = column.role else {
-            return Err(issue(member, E::Inaccessible));
+        let Some((source, partition, label, decision, event, column)) = selected else {
+            return Ok(None);
         };
 
-        if &column.ty != expected {
-            return Err(issue(member, E::TypeMismatch).with_related(column.site));
-        }
+        let selector = crate::routine::expression_with_view(
+            self.index,
+            self.module,
+            n,
+            Some(expected),
+            Some((&label, T::View(source.view_schema()))),
+        )?;
 
         Ok(Some(Lookup {
-            source: source.clone(),
+            source,
             partition,
-            column: column_id,
             decision,
             event,
+            column,
+            selector,
         }))
     }
 }

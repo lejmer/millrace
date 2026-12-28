@@ -4,7 +4,7 @@ use millrace_numerics::Rational;
 use millrace_symbols::Schema;
 use std::sync::Arc;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct View {
     schema: Arc<Schema>,
     original: Arc<Schema>,

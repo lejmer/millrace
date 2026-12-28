@@ -27,7 +27,7 @@ pub(super) struct Worker<'a> {
     values: Vec<Data>,
 }
 
-fn failure(f: ProcedureFailure, site: SourceSpan, fixed: bool) -> Issue {
+pub(crate) fn failure(f: ProcedureFailure, site: SourceSpan, fixed: bool) -> Issue {
     let kind = match f.cause {
         Cause::Static => E::Existing(Code::RequirementViolated),
         Cause::Contract if fixed => E::Existing(Code::RequirementViolated),

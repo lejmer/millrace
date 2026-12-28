@@ -98,3 +98,62 @@ impl<'a> Binding<'a> {
 mod reader;
 
 pub use reader::Reader;
+
+pub fn evaluate(
+    query: &millrace_model_ir::data::Lookup,
+    snapshot: &Snapshot,
+    site: SourceSpan,
+) -> Result<millrace_model_ir::data::Evidence, Issue> {
+    use crate::{Limits, Machine, compile_routines};
+    use millrace_diagnostics::IssueKind as E;
+    use millrace_expression_ir::routine::Data;
+    use millrace_model_ir::data::{Evidence, Vintage};
+    use millrace_numerics::{Number, Rational};
+    use millrace_symbols::ScalarValue as V;
+
+    let plan = compile_routines(&query.selector).map_err(|e| e.diagnostic(site))?;
+    let mut vm = Machine::prepare(&plan, Limits::default()).ok_or_else(|| Issue::new(site, E::ResourceLimit))?;
+    let delivery = |_, f: Fact| Some(f.available);
+
+    let mut reader = Reader::new(&query.source, snapshot, &delivery, 0, 1.into(), Time::new(query.decision, 0))
+        .map_err(|_| Issue::new(site, E::TypeMismatch))?;
+
+    if let Some(partition) = &query.partition {
+        let at = |t| i64::try_from(t).map(Rational::from).map_err(|_| Issue::new(site, E::Domain));
+
+        reader = reader
+            .restrict(at(partition.start)?, at(partition.end)?)
+            .ok_or_else(|| Issue::new(site, E::Domain))?;
+    }
+
+    let result = vm
+        .evaluate_with_views(0, &[reader.argument()], Some(&mut reader))
+        .map_err(|f| crate::selection::failure(f, site, true).with_related(query.source.site))?;
+
+    let value = match result {
+        Data::Bool(v) => V::Boolean(v),
+        Data::Num(Number::Int(v)) => V::Integer(v),
+        Data::Num(Number::Ratio(q)) => V::Ratio {
+            numerator: q.numerator(),
+            denominator: q.denominator(),
+        },
+        _ => return Err(Issue::new(site, E::Unsupported)),
+    };
+
+    let observations = reader
+        .reads
+        .into_iter()
+        .map(|(fact, delivery)| Vintage {
+            event: fact.key.event,
+            sequence: fact.key.sequence,
+            revision: fact.revision,
+            available: delivery.tick,
+        })
+        .collect();
+
+    Ok(Evidence {
+        value,
+        fingerprint: snapshot.fingerprint(),
+        observations,
+    })
+}

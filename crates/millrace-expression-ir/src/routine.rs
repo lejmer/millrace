@@ -4,7 +4,7 @@ use millrace_source::SourceSpan;
 use millrace_symbols::{Domain, Type};
 use std::sync::Arc;
 
-#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
 pub enum Data {
     Bool(bool),
     Absent,
@@ -119,7 +119,7 @@ impl Builtin {
     }
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
 pub enum Operation {
     Literal(Data),
     Copy(Slot),
@@ -143,7 +143,7 @@ pub enum Operation {
     Payload(Slot),
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
 pub enum Action {
     Set(Slot, Operation),
     Assert(Slot, bool),
@@ -175,13 +175,13 @@ pub enum Action {
     },
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
 pub struct Statement {
     pub site: SourceSpan,
     pub action: Action,
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
 pub struct Routine {
     /// A source procedure consumes call depth and work. A shared definition does not.
     pub callable: bool,
@@ -192,7 +192,7 @@ pub struct Routine {
     pub body: Vec<Statement>,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Routines {
     pub ports: Vec<Type>,
     pub entries: Vec<Routine>,

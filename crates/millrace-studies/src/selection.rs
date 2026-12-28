@@ -1,6 +1,8 @@
 //! Public selection boundary for arithmetic kernels and general pure computations.
 mod computation;
 
+pub(crate) use computation::failure;
+
 use crate::activation::{ScalarActivation, ScalarProgram, ScalarWorker};
 use crate::{Backend, BoundModel, Cell, Data, ExecutionPlan, InputId, ProcedurePlan, RootId, SourceSpan};
 use computation::{Computation, Prepared, Worker};

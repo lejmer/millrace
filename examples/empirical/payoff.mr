@@ -64,3 +64,25 @@ expt Revised
 
     record option.intrinsic;
 }
+
+func closing_price(pos item: Quote) -> Price<SEK, North>
+    = item.price;
+
+func observed_close(
+    pos source: view Quotes,
+    pos at_time: Instant,
+) -> Price<SEK, North>?
+    = source.map(closing_price).asof(at_time);
+
+expt Projected
+{
+    using Expiry;
+
+    bind option.spot =
+        observed_close(
+            quotes.known_at(first_release),
+            expiry,
+        ).required();
+
+    record option.intrinsic;
+}
