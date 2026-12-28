@@ -280,3 +280,91 @@ fn historical_fit_replays_vintages_and_exports_the_same_numeric_evidence() {
         assert!(!dir.path().join("failed").exists());
     }
 }
+
+#[test]
+fn calibrated_holdouts_are_scored_before_paired_sampling_and_can_be_replayed() {
+    let dir = tempfile::tempdir().unwrap();
+
+    let run = |extra: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_millrace"))
+            .current_dir(dir.path())
+            .arg("study")
+            .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/north/north.mr"))
+            .args(["Valuation", "--calibrate", "surface.chain", "--paths", "64"])
+            .args(extra)
+            .output()
+            .unwrap()
+    };
+
+    let report = |args: &[&str]| {
+        let output = run(args);
+
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+
+    let first = report(&["--format", "json", "-o", "first"]);
+
+    assert_eq!(
+        first,
+        report(&[
+            "--format",
+            "json",
+            "--as-of",
+            "1036800",
+            "-o",
+            "csv",
+            "--output-format",
+            "csv"
+        ])
+    );
+
+    assert_eq!(first["status"], "calibrated");
+    assert_eq!(first["withheld"], json!([2, 9]));
+    assert_eq!(first["paired"].as_array().unwrap().len(), 4);
+
+    let alternative = &first["models"][1]["selected"];
+
+    assert_eq!(alternative["inside"], 2);
+    assert_eq!(alternative["training"], 8);
+    assert_eq!(first["models"][0]["selected"]["inside"], 1);
+
+    let changed = report(&["--format", "json", "--seed", "7"]);
+
+    assert_eq!(changed["models"], first["models"]);
+    assert_ne!(changed["paired"], first["paired"]);
+
+    for (table, count) in [
+        ("starts", 9),
+        ("residuals", 30),
+        ("parameters", 15),
+        ("paired", 4),
+    ] {
+        let text = fs::read_to_string(dir.path().join(format!("csv/{table}.csv"))).unwrap();
+
+        assert_eq!(text.lines().count(), count + 1);
+        assert!(dir.path().join(format!("first/{table}.parquet")).is_file());
+    }
+
+    let lines = run(&["--format", "jsonl"]);
+
+    assert!(lines.status.success());
+
+    let summary = String::from_utf8(lines.stdout)
+        .unwrap()
+        .lines()
+        .map(|s| serde_json::from_str::<Value>(s).unwrap())
+        .find(|v| v.get("event") == Some(&json!("summary")))
+        .unwrap();
+
+    assert_eq!(summary["summary"], first);
+
+    for args in [
+        ["--estimate", "forecast.history.price"],
+        ["--terms", "decision"],
+        ["--as-of", "1"],
+    ] {
+        assert!(!run(&args).status.success());
+    }
+}

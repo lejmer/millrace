@@ -152,10 +152,32 @@ pub enum Command {
         /// Study declaration in the entry module.
         name: String,
         /// Fit historical Gaussian log returns from a declared training partition.
-        #[arg(long, value_name="SAMPLE.PARTITION.COLUMN", conflicts_with_all=["branches", "resume", "save","assumptions","explain","steps"])]
+        #[arg(
+            long,
+            group = "fitting",
+            value_name = "SAMPLE.PARTITION.COLUMN",
+            conflicts_with_all = ["branches", "resume", "save", "assumptions", "explain", "steps"],
+        )]
         estimate: Option<String>,
+        /// Fit European pricing laws and score the withheld contracts.
+        #[arg(
+            long,
+            group = "fitting",
+            value_name = "SAMPLE.PARTITION",
+            conflicts_with_all = ["branches", "resume", "save", "assumptions", "explain", "steps"],
+        )]
+        calibrate: Option<String>,
+        /// EuropeanTerms constant or zero-argument function. Defaults to terms.
+        #[arg(long, requires = "calibrate")]
+        terms: Option<String>,
+        /// Paired paths per withheld contract and alternative.
+        #[arg(long, requires = "calibrate", default_value_t = 8192, value_parser = clap::value_parser!(u64).range(2..=9007199254740992))]
+        paths: u64,
+        /// Seed for the paired terminal draws.
+        #[arg(long, requires = "calibrate", default_value_t = 0)]
+        seed: u64,
         /// Inclusive information cutoff in seconds from the epoch. Defaults to the last sample tick.
-        #[arg(long, value_name = "TICK", requires = "estimate")]
+        #[arg(long, value_name = "TICK", requires = "fitting")]
         as_of: Option<u64>,
         /// Maximum derivation steps. Exhaustion leaves a proof open.
         #[arg(long, default_value = "1024")]
