@@ -1,0 +1,17 @@
+[package]
+name = "millrace-data"
+description = "Immutable observations, revision selection and information boundaries"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+millrace-base.workspace = true
+millrace-core.workspace = true
+millrace-symbols.workspace = true
+sha2.workspace = true
+bincode.workspace = true

@@ -891,6 +891,17 @@ name = "millrace-core"
 version = "0.1.0"
 
 [[package]]
+name = "millrace-data"
+version = "0.1.0"
+dependencies = [
+ "bincode",
+ "millrace-base",
+ "millrace-core",
+ "millrace-symbols",
+ "sha2",
+]
+
+[[package]]
 name = "millrace-dependency-analysis"
 version = "0.1.0"
 dependencies = [
@@ -1017,6 +1028,7 @@ dependencies = [
  "millrace-binder",
  "millrace-compilation",
  "millrace-core",
+ "millrace-data",
  "millrace-dependency-analysis",
  "millrace-diagnostics",
  "millrace-execution-ir",
@@ -1316,6 +1328,7 @@ dependencies = [
  "millrace-base",
  "millrace-compilation",
  "millrace-core",
+ "millrace-data",
  "millrace-diagnostics",
  "millrace-execution-ir",
  "millrace-experiments",

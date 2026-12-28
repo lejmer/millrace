@@ -1,0 +1,14 @@
+module empirical.payoff;
+
+using std.finance;
+
+unit SEK: Currency(2);
+unit North: Instrument;
+
+model Call
+{
+    obs spot: Price<SEK, North>;
+    param strike: Price<SEK, North>;
+
+    out intrinsic: rational[SEK / North] = if spot > strike then spot - strike else 0;
+}
