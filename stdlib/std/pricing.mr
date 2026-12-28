@@ -34,3 +34,25 @@ export type EuropeanTerms<C: Currency, A: Instrument>
     event_probability: rational;
     withheld: [int];
 }
+
+export type ForwardRate
+{
+    start_tick: int;
+    end_tick: int;
+    basis_points: int;
+}
+
+export dataset ForwardStrip<C: Currency>: ForwardRate
+{
+    key sequence: int;
+    time timestamp: Instant;
+    available published: Instant;
+    revision version: int;
+}
+
+// Absolute short-rate volatility per square root of an ACT/365 year.
+export type HoLee
+    requires(volatility >= 0)
+{
+    volatility: rational;
+}

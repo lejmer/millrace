@@ -165,10 +165,13 @@ pub enum Command {
         /// Authorize local input resolution for a reference-only .mrb replay.
         #[arg(long, value_name="DIR", conflicts_with_all=["save","resume","fitting","branches","steps"])]
         input_root: Option<PathBuf>,
-        /// Resume a trusted support frontier from the same sources.
+        /// Pause pricing after this many pairs per comparison and write --save.
+        #[arg(long, requires_all=["calibrate","save"],value_name="PAIRS")]
+        pause_after: Option<u64>,
+        /// Resume a trusted support frontier or pricing checkpoint from the same sources.
         #[arg(long)]
         resume: Option<PathBuf>,
-        /// Save the support frontier to a new file.
+        /// Save the support frontier or paused pricing run to a new file.
         #[arg(long)]
         save: Option<PathBuf>,
     },
@@ -432,9 +435,15 @@ pub struct StudyJob {
             long,
             group = "fitting",
             value_name = "SAMPLE.PARTITION",
-            conflicts_with_all = ["branches", "resume", "save", "assumptions", "explain", "steps"],
+            conflicts_with_all = ["branches", "assumptions", "explain", "steps"],
         )]
     pub calibrate: Option<String>,
+    /// Use a synchronized ForwardStrip in place of the flat rate.
+    #[arg(long, requires = "calibrate", value_name = "SAMPLE.PARTITION")]
+    pub rates: Option<String>,
+    /// Compare each fitted law against itself with Ho–Lee rate risk.
+    #[arg(long, requires = "rates", value_name = "NAME")]
+    pub rate_model: Option<String>,
     /// EuropeanTerms constant or zero-argument function. Defaults to terms.
     #[arg(long, requires = "calibrate")]
     pub terms: Option<String>,

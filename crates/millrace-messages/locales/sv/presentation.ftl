@@ -382,3 +382,6 @@ ui-fit-objective = Målfunktion
 ui-fit-trials = Utvärderingar
 ui-fit-width = Intervallbredd
 ui-fit-coefficient = Parameter (lagringsenheter)
+ui-rate-comparison = Simulerad ränta minus fast ränta
+ui-forward-strip = Terminsräntor
+ui-rate-volatility = Räntevolatilitet

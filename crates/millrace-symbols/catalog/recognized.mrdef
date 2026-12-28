@@ -35,3 +35,6 @@ method SetContains SET contains public +item
 method SetRemove SET remove public +item
 method SetCount SET count public
 method SetKey SET key_at public +index
+library FORWARD_RATE Nominal std.pricing.ForwardRate start_tick:int;end_tick:int;basis_points:int;
+library FORWARD_STRIP Dataset std.pricing.ForwardStrip <C:Currency> ForwardRate key sequence:int;time timestamp:Instant;available published:Instant;revision version:int;
+library HO_LEE Nominal std.pricing.HoLee volatility:rational;

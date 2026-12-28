@@ -2,19 +2,29 @@
 mod tables;
 
 use super::{Issue, IssueKind, Monitor, Phase, Projection, Result, Workspace, hex};
+use super::{Problem, publish, revision};
 use crate::{dataset, presentation::findings::Report};
 use millrace::calibration::{Evaluation, Search};
+use millrace_host::empirical::pricing::Paths;
 use millrace_host::empirical::pricing::{Simulation, Valuation};
 use millrace_messages::Label as L;
 use millrace_numerics::statistics::{Failure, nonlinear::Active};
 use serde_json::{Value, json};
-use std::io::Write;
+use std::{
+    io::{Read, Write},
+    path::Path,
+};
 
 pub(super) struct Options<'a> {
     pub module: &'a str,
     pub terms: &'a str,
     pub samples: u64,
     pub seed: u64,
+    pub rates: Option<&'a str>,
+    pub rate_model: Option<&'a str>,
+    pub pause_after: Option<u64>,
+    pub resume: Option<&'a Path>,
+    pub save: Option<&'a Path>,
 }
 
 fn failure(f: Failure) -> &'static str {
@@ -140,7 +150,7 @@ fn paired(pair: &Simulation) -> Value {
     let r = &pair.report;
 
     json!({
-        "family":pair.family,"sequence":pair.sequence,
+        "family":pair.family,"sequence":pair.sequence,"zero_rate":r.experiment.market.rate,
         "analytic_control":r.analytic[0],"analytic_alternative":r.analytic[1],
         "control":r.baseline.mean,"control_error":r.baseline.standard_error,
         "alternative":r.alternative.mean,"alternative_error":r.alternative.standard_error,
@@ -161,15 +171,84 @@ impl Projection<'_> {
 
         progress.phase(out, Phase::Running, self.target)?;
 
-        let valuation = training.calibrate(workspace, config.module, config.terms, &|| false)?;
+        let rates = config.rates.map(|name| self.training(name)).transpose()?;
+
+        let valuation = training.calibrate_market(
+            workspace,
+            config.module,
+            config.terms,
+            rates.as_ref().map(|(_, strip, _)| strip),
+            &|| false,
+        )?;
+
+        let rate_volatility = config
+            .rate_model
+            .map(|id| valuation.rate_model(workspace, config.module, id))
+            .transpose()?;
+
+        drop(rates);
 
         drop(training);
 
         progress.phase(out, Phase::Comparing, self.target)?;
 
-        let pairs = valuation
-            .simulate(config.samples, config.seed, &|| false)
-            .map_err(|_| Issue::new(partition.site, IssueKind::Solver))?;
+        let resume = if let Some(path) = config.resume {
+            progress.phase(out, Phase::Restoring, &path.to_string_lossy())?;
+
+            let max = valuation
+                .withheld
+                .len()
+                .saturating_mul(3 * millrace::pricing::Run::CHECKPOINT_BYTES);
+
+            let mut bytes = Vec::new();
+
+            std::fs::File::open(path)
+                .and_then(|file| file.take(max as u64 + 1).read_to_end(&mut bytes))
+                .map_err(Problem::file(path))?;
+
+            Some(bytes)
+        } else {
+            None
+        };
+
+        let paths = Paths {
+            samples: config.samples,
+            seed: config.seed,
+            rate_volatility,
+        };
+
+        let (pairs, paused) = paths
+            .run(
+                &valuation,
+                revision(workspace, self.name),
+                resume.as_deref(),
+                config.pause_after,
+                &|| false,
+            )
+            .map_err(|e| Issue::new(partition.site, IssueKind::Dynamics(e, true)))?;
+
+        if let (Some(path), Some(n)) = (config.save, config.pause_after) {
+            progress.phase(out, Phase::Saving, &path.to_string_lossy())?;
+            publish(path, |file| file.write_all(&paused)).map_err(Problem::file(path))?;
+            progress.pause();
+
+            let data = json!({"status":"paused","completed":n,"paths":config.samples,"checkpoint_sha256":dataset::digest(&paused)});
+
+            ui.render(out, &data, |mut out| {
+                ui.title(&mut out, L::Calibration, self.target, L::Paused)?;
+                writeln!(out)?;
+
+                ui.fields(
+                    &mut out,
+                    &[
+                        (L::PairedPaths, format!("{n}/{}", config.samples)),
+                        (L::Saved, path.display().to_string()),
+                    ],
+                )
+            })?;
+
+            return Ok(());
+        }
 
         let results = summaries(&valuation);
         let complete = results.iter().all(|r| r.loss.is_some());
@@ -200,7 +279,7 @@ impl Projection<'_> {
             }
         };
 
-        let metadata = json!({
+        let mut metadata = json!({
             "study":self.name,"target":self.target,"terms":config.terms,"status":status,
             "known_at":tick,"event_tick":partition.start,"withheld":valuation.withheld,
             "snapshot_sha256":hex(&valuation.snapshot),"policy_sha256":hex(&valuation.policy),
@@ -210,6 +289,16 @@ impl Projection<'_> {
             "weight":"inverse_half_spread","paths":config.samples,"seed":config.seed,"coupling":"common",
             "models":results.iter().map(|r|&r.details).collect::<Vec<_>>(),
         });
+
+        if let Some(curve) = &valuation.curve {
+            metadata["rate"] = Value::Null;
+
+            metadata["forwards"] = json!({
+                "target":config.rates,"snapshot_sha256":hex(&curve.fingerprint),
+                "policy_sha256":hex(&curve.sample().policy),"segments":curve.segments().len(),
+                "model":config.rate_model,"volatility":rate_volatility,
+            });
+        }
 
         let options = &ui.options.dataset;
 
@@ -238,15 +327,22 @@ impl Projection<'_> {
 
             writeln!(out)?;
 
-            ui.fields(
-                &mut out,
-                &[
-                    (L::KnownAt, tick.to_string()),
-                    (L::Unit, unit),
-                    (L::PairedPaths, config.samples.to_string()),
-                    (L::Seed, config.seed.to_string()),
-                ],
-            )?;
+            let mut fields = vec![
+                (L::KnownAt, tick.to_string()),
+                (L::Unit, unit),
+                (L::PairedPaths, config.samples.to_string()),
+                (L::Seed, config.seed.to_string()),
+            ];
+
+            if let Some(target) = config.rates {
+                fields.push((L::ForwardStrip, target.to_string()));
+            }
+
+            if let Some(volatility) = rate_volatility {
+                fields.push((L::RateVolatility, volatility.to_string()));
+            }
+
+            ui.fields(&mut out, &fields)?;
 
             ui.section(&mut out, L::Results)?;
 
@@ -282,7 +378,14 @@ impl Projection<'_> {
             )?;
 
             if !pairs.is_empty() {
-                ui.section(&mut out, L::PricingComparison)?;
+                ui.section(
+                    &mut out,
+                    if rate_volatility.is_some() {
+                        L::RateComparison
+                    } else {
+                        L::PricingComparison
+                    },
+                )?;
 
                 let rows = pairs
                     .iter()

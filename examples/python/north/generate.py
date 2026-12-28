@@ -36,6 +36,12 @@ CLOSE_SCHEMA: Final = {
     **KEYS,
     "last": "DECIMAL(18,2)",
 }
+RATE_SCHEMA: Final = {
+    **KEYS,
+    "start_tick": "BIGINT",
+    "end_tick": "BIGINT",
+    "basis_points": "BIGINT",
+}
 CHAIN_SCHEMA: Final = {
     **KEYS,
     "strike": "DECIMAL(18,2)",
@@ -208,7 +214,13 @@ def generate(options: Options) -> None:
         history(data / "closes.csv", options.extra_quotes, options.seed)
         chain(data / "chain.csv", options.extra_strikes)
 
-        for name, schema in (("closes", CLOSE_SCHEMA), ("chain", CHAIN_SCHEMA)):
+        shutil.copyfile(PROJECT / "data" / "forwards.csv", data / "forwards.csv")
+
+        for name, schema in (
+            ("closes", CLOSE_SCHEMA),
+            ("chain", CHAIN_SCHEMA),
+            ("forwards", RATE_SCHEMA),
+        ):
             transcode(
                 data / f"{name}.csv",
                 data / f"{name}.parquet",

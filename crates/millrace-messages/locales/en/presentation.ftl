@@ -382,3 +382,6 @@ ui-fit-objective = Objective
 ui-fit-trials = Evaluations
 ui-fit-width = Bracket width
 ui-fit-coefficient = Parameter (storage units)
+ui-rate-comparison = Simulated minus fixed rates
+ui-forward-strip = Forward rates
+ui-rate-volatility = Rate volatility

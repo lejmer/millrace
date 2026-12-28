@@ -220,3 +220,43 @@ a real feed. Specify the clock, time zone, holidays and availability policy
 at ingestion. Keep licensed files outside the example and use a reference
 bundle when redistribution is restricted. See the [historical FX check](../empirical/rates.md)
 for a separate public-source example.
+
+## Replace the observed forward path and resume
+
+The exchange also recorded a synthetic interest-rate strip at the
+valuation tick. Each row gives the continuously compounded annual rate
+in basis points for a half-open interval of absolute ticks. The four
+observed forwards are 250, 350, 325 and 275 basis points. The resulting
+six-month and one-year zero rates both equal 3%, matching the original
+flat control at those expiries. The correction to 300 is still unknown.
+
+```sh
+millrace study examples/north/north.mr Valuation --calibrate surface.chain --rates curve.strip
+millrace study examples/north/north.mr Valuation --calibrate surface.chain --rates curve.strip --rate-model rate_risk --pause-after 2048 --save part.bin
+millrace study examples/north/north.mr Valuation --calibrate surface.chain --rates curve.strip --rate-model rate_risk --resume part.bin -o rate-run
+millrace study examples/north/north.mr Valuation --calibrate surface.chain --rates curve.strip --rate-model rate_risk --bundle risk.mrb --embed-inputs
+millrace study risk.mrb Valuation
+```
+
+The first run fits each equity law on the observed curve and compares
+the alternatives with diffusion. The second keeps each fitted equity
+law fixed and varies only rates. It stops after 2,048 of the default
+8,192 pairs for each contract and law. Only the checkpoint is published.
+The third verifies the sources, input snapshots, fitted experiment and
+draw addresses before continuing. Use trusted checkpoints. The last
+two commands reproduce the completed experiment from scratch offline.
+
+`forwards` gives the selected segment revisions. `residuals.zero_rate`
+gives the actual rate used per contract. In the rate comparison,
+`paired.control` uses the deterministic forward path and
+`paired.alternative` uses an independent Ho–Lee shock of two percentage
+points per square-root year. Both imply the same initial bond prices.
+The analytic regime difference for sequence 9 is about 0.01232 SEK.
+The export expresses prices in öre. Compare the paired standard error
+before interpreting small simulated differences.
+
+The [terminal calculation](../../docs/design/research.md#short-rate-sensitivity-of-a-european-price)
+integrates short-rate risk exactly for these European payoffs. This is
+a sensitivity check at fixed equity parameters. Recalibration under the
+stochastic-rate law would answer a different question. Neither run
+uses realised future rates.

@@ -609,3 +609,24 @@ The JSON parameter type carries the scale. Save `estimates` and
 option to preserve the objective and replay the recorded job. The
 Gaussian forecast schedule expects log-increment parameters, so
 `--score` and a custom scalar objective are mutually exclusive.
+
+## Forward curves and paired pricing restarts
+
+`std.pricing.ForwardStrip<C>` supplies the forward rates for a
+`EuropeanChain<C, A>`. Both samples must select the same single valuation
+tick, cutoff and clock. Each visible segment carries start and end ticks
+and signed integer basis points. Ordered segments must cover the interval
+from valuation through the last required expiry without gaps or overlaps.
+Use exact basis-point ticks until the final division for each expiry.
+The selected curve supplies the zero rate throughout quote validation,
+fitting, scoring, and simulation. The scalar rate in `EuropeanTerms`
+applies when no strip is selected.
+
+With `--rates SAMPLE.PARTITION`, `--rate-model NAME` evaluates a
+`std.pricing.HoLee` constant or nullary function. Pair each fitted
+law with itself under the simulated short rate. See the [North
+walkthrough](../../examples/north/README.md#replace-the-observed-forward-path-and-resume).
+For calibration, `--pause-after N` and `--save PATH` must occur together,
+with N positive and strictly below the requested path count. A paused
+run publishes no results dataset. Resume with identical sources, inputs,
+valuation settings and seed. Both market snapshots enter the replay bundle.

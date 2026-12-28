@@ -7,6 +7,9 @@ use sha2::{Digest, Sha256};
 type State = (u64, [Moments; 3]);
 
 impl Run {
+    /// Fixed bincode u64, six binary64 values and a 32-byte seal.
+    pub const CHECKPOINT_BYTES: usize = 8 + 6 * 8 + 32;
+
     fn seal(&self, evidence: &[u8; 32], state: &[u8]) -> Result<[u8; 32], Fault> {
         let mut digest = Sha256::new();
 
