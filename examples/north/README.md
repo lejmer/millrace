@@ -342,3 +342,26 @@ deviations equal to their half-spreads. The fixture makes no such claim.
 Compare `paired.standard_error` separately. More paths can reduce Monte
 Carlo noise without reducing quote sensitivity or disagreement across
 families.
+
+## Refit from a published membership table
+
+The [audit module](audit.mr) reads the `members` table of the first fit.
+Use the mapping with the one-second clock and integer öre per share in
+this example. Check the original manifest for the unit and scale before
+using this mapping with another result. A denominator other than one
+fails the record contract. Use an empty working directory under `target`
+to keep generated data separate from the source project.
+
+```powershell
+New-Item -ItemType Directory target/north-replay
+Copy-Item examples/north/audit.mr target/north-replay/
+millrace study examples/north/north.mr Valuation --estimate forecast.history.price -o target/north-replay/before
+millrace study target/north-replay/audit.mr Replay --estimate recorded.history.numerator
+```
+
+The two selections have different physical fingerprints. Both have ten
+observations and nine increments. Multiplying every close by 100 leaves
+all log increments unchanged. Compare the drift and volatility per
+square root second in JSON. The exported membership is already selected.
+It cannot reveal an omitted correction or recover the original feed.
+For a new as-of date, reopen the source or a complete embedded bundle.

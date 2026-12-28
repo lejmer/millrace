@@ -249,6 +249,63 @@ fn historical_fit_replays_vintages_and_exports_the_same_numeric_evidence() {
         assert!(lines.next().is_none());
     }
 
+    // Exported keys and times use unsigned Parquet storage. Reopen
+    // both tables through an independent written mapping and refit.
+    let audit = include_str!("../../../examples/north/audit.mr");
+    let path = dir.path().join("audit.mr");
+
+    let replay = || {
+        Command::new(env!("CARGO_BIN_EXE_millrace"))
+            .arg("study")
+            .arg(&path)
+            .args([
+                "Replay",
+                "--estimate",
+                "recorded.history.numerator",
+                "--format",
+                "json",
+            ])
+            .output()
+            .unwrap()
+    };
+
+    for (provider, file) in [
+        ("Csv", "text/members.csv"),
+        ("Parquet", "columnar/members.parquet"),
+    ] {
+        fs::write(
+            &path,
+            audit.replace("Parquet", provider).replace("before/members.parquet", file),
+        )
+        .unwrap();
+
+        let out = replay();
+
+        assert!(out.status.success(), "{provider}: {}", String::from_utf8_lossy(&out.stderr));
+
+        let other: Value = serde_json::from_slice(&out.stdout).unwrap();
+
+        for key in [
+            "observations",
+            "increments",
+            "log_drift_per_second",
+            "volatility_per_sqrt_second",
+        ] {
+            assert!(first[key].is_number(), "{key}");
+            assert_eq!(first[key], other[key]);
+        }
+    }
+
+    fs::write(
+        &path,
+        audit
+            .replace("before/members.parquet", "columnar/members.parquet")
+            .replace("denominator == 1", "denominator == 2"),
+    )
+    .unwrap();
+
+    assert!(!replay().status.success());
+
     let updated = fit(&[
         "--as-of",
         "1036801",

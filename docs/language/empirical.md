@@ -46,7 +46,12 @@ Compare across sources in exact seconds. Include the frequency in the
 snapshot digest and report it alongside native tick counts. The CLI
 `--as-of` option takes ticks of the selected training source.
 Integer sequence and revision fields must be nonnegative and fit the
-reader's u64 and u32 respectively.
+reader's u64 and u32 respectively. The file readers first admit integer
+fields through a signed 64-bit coefficient. Parquet `UINT_64` annotations
+on integer keys, event ticks, delivery ticks and revision counters
+are accepted within that range. Check for the high bit before using
+a selected value. Unsigned annotations on numeric payloads require
+explicit conversion outside this profile.
 
 The static study profile reads required booleans, integers and exact
 fixed decimals. A rational quantity uses the number of decimal places
