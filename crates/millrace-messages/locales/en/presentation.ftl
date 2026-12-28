@@ -378,3 +378,7 @@ ui-forecast-refits = Validation refits
 ui-observation-plan = Observation plan
 ui-plan-role = Role
 ui-plan-only = Declared inputs · no data opened
+ui-fit-objective = Objective
+ui-fit-trials = Evaluations
+ui-fit-width = Bracket width
+ui-fit-coefficient = Parameter (storage units)

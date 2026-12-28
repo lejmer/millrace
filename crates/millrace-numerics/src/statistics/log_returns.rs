@@ -1,6 +1,6 @@
 //! Gaussian independent increments for an explicitly selected historical
 //! log-price series. Prices share a fixed physical scale which cancels.
-use super::{Failure, check};
+use super::{Failure, Sum, check};
 use crate::Rational;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -40,22 +40,6 @@ pub fn log_ratio(a: i64, b: i64) -> Result<f64, Failure> {
     } else {
         magnitude
     })
-}
-
-#[derive(Default)]
-struct Sum {
-    total: f64,
-    correction: f64,
-}
-
-impl Sum {
-    fn push(&mut self, value: f64) {
-        let v = value - self.correction;
-        let next = self.total + v;
-
-        self.correction = (next - self.total) - v;
-        self.total = next;
-    }
 }
 
 fn seconds(tick: Rational) -> Result<f64, Failure> {

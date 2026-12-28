@@ -302,17 +302,34 @@ impl<'p> Machine<'p> {
         args: &[V],
         observations: Option<&mut dyn Observations>,
     ) -> Result<V, Failure> {
+        let mut remaining = self.limits.work;
+
+        self.evaluate_metered(entry, args, observations, &mut remaining)
+    }
+
+    /// Keep a caller-owned budget across independent activations, including
+    /// rejected calls. Each activation retains the ordinary local ceiling.
+    pub fn evaluate_metered(
+        &mut self,
+        entry: usize,
+        args: &[V],
+        observations: Option<&mut dyn Observations>,
+        remaining: &mut usize,
+    ) -> Result<V, Failure> {
         self.reset();
 
         let mut site = None;
-        let mut work = self.limits.work;
+        let start = (*remaining).min(self.limits.work);
+        let mut work = start;
+        let result = self.run(entry, args, &|_| None, &mut work, &mut site, observations);
 
-        self.run(entry, args, &|_| None, &mut work, &mut site, observations)
-            .map_err(|cause| {
-                self.evidence.clear();
+        *remaining -= start - work;
 
-                Failure { site, cause }
-            })
+        result.map_err(|cause| {
+            self.evidence.clear();
+
+            Failure { site, cause }
+        })
     }
 
     /// Evaluate a sequence of selected definitions against a single immutable

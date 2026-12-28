@@ -3,6 +3,7 @@
 pub mod bundle;
 mod forecast;
 pub mod inspection;
+pub mod objective;
 pub mod pricing;
 pub mod proxy;
 

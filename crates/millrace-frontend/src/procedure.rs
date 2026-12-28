@@ -33,7 +33,7 @@ pub fn warnings(solves: &[(SourceSpan, Solution)]) -> impl Iterator<Item = Issue
         .map(|(site, s)| Issue::rank_loss(*site, s.shape, s.rank))
 }
 
-pub(crate) fn failure(f: Failure, site: SourceSpan) -> Issue {
+pub fn failure(f: Failure, site: SourceSpan) -> Issue {
     let code = match f.cause {
         Cause::ConstantCycle => E::Cycle,
         Cause::Static | Cause::Contract => E::Contract,
@@ -146,22 +146,44 @@ impl Workspace {
         let tree = index.tree(module).expect("indexed module");
         let site = tree.roots().next().unwrap().span();
 
-        let id = index
-            .resolve(module, name)
-            .ok_or_else(|| Issue::source(site, E::Unknown, name))?;
+        let (ir, origin) = selected(&index, module, name, site)?;
 
-        let n = index.node(&id).ok_or_else(|| Issue::source(site, E::Unknown, name))?;
-
-        if !matches!(n.kind(), K::Constant | K::Predicate | K::Function) {
-            return Err(Issue::source(n.significant_span(), E::InvalidCall, name));
-        }
-
-        let ir = bind_routines(&index, &[id])?;
-
-        if ir.roots.is_empty() {
-            return Err(Issue::source(n.significant_span(), E::InvalidCall, name));
-        }
-
-        run(&ir, n.significant_span())
+        run(&ir, origin)
     }
+
+    /// Resolve just the requested closed root and reachable callees.
+    /// Returned callable IDs are local to this plan.
+    pub fn selected_procedure(
+        &self,
+        module: &str,
+        name: &str,
+        site: SourceSpan,
+        stop: &dyn Cancellation,
+    ) -> Result<ProcedurePlan, Issue> {
+        let index = self.index(stop).map_err(|_| Issue::new(site, E::ResourceLimit))?;
+
+        let (ir, origin) = selected(&index, module, name, site)?;
+
+        compile(&ir, origin)
+    }
+}
+
+fn selected(index: &Index, module: &str, name: &str, site: SourceSpan) -> Result<(Routines, SourceSpan), Issue> {
+    let id = index
+        .resolve(module, name)
+        .ok_or_else(|| Issue::source(site, E::Unknown, name))?;
+
+    let n = index.node(&id).ok_or_else(|| Issue::source(site, E::Unknown, name))?;
+
+    if !matches!(n.kind(), K::Constant | K::Predicate | K::Function) {
+        return Err(Issue::source(n.significant_span(), E::InvalidCall, name));
+    }
+
+    let ir = bind_routines(index, &[id])?;
+
+    if ir.roots.is_empty() {
+        return Err(Issue::source(n.significant_span(), E::InvalidCall, name));
+    }
+
+    Ok((ir, n.significant_span()))
 }

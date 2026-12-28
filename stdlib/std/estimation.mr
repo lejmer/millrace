@@ -1,0 +1,16 @@
+module std.estimation;
+
+using std.time;
+
+// A deterministic per-observation loss with a strictly unimodal sum.
+export type ScalarObjective<T, P: ordered_scalar>
+    requires(lower < upper)
+    requires(tolerance > 0)
+    requires(evaluations >= 4)
+{
+    lower: P;
+    upper: P;
+    tolerance: P;
+    evaluations: int;
+    loss: func(pos trial: P, pos observed: T, pos elapsed: Duration) -> real;
+}

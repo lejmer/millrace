@@ -73,6 +73,12 @@ fn offline_archive_pins_job_sources_and_only_selected_feeds() {
             "--seed",
             "187",
         ],
+        &[
+            "--estimate",
+            "forecast.history.price",
+            "--objective",
+            "downside",
+        ],
     ]
     .into_iter()
     .enumerate()
@@ -164,4 +170,72 @@ fn broken_header_payload_and_failed_runs_do_not_publish() {
     fs::write(root.join("data/closes.csv"), b"bad").unwrap();
     assert!(!run(root, "north.mr", &["--bundle", "failed.mrb"]).status.success());
     assert!(!root.join("failed.mrb").exists());
+}
+
+#[test]
+fn downside_expectile_matches_two_independent_weighted_means() {
+    let dir = setup();
+    let root = dir.path();
+
+    let mut args = vec![
+        "--estimate",
+        "forecast.history.price",
+        "--objective",
+        "downside",
+    ];
+
+    let result = report(run(root, "north.mr", &args));
+
+    // The four lowest prices receive weight three. At the optimum the
+    // weighted mean lies strictly between the fourth and fifth closes.
+    assert!((result["parameter"].as_f64().unwrap() - 1.0048).abs() < 2e-9);
+    assert!((result["loss"].as_f64().unwrap() - 0.0027922).abs() < 1e-14);
+    assert!(result["bracket_width"].as_f64().unwrap() <= 1e-9);
+    assert_eq!(result["observations"], 10);
+    args.extend(["--as-of", "1036801", "--output-format", "csv", "-o", "fit"]);
+
+    let after = report(run(root, "north.mr", &args));
+
+    assert!((after["parameter"].as_f64().unwrap() - 90257. / 90000.).abs() < 2e-9);
+    assert_eq!(fs::read_to_string(root.join("fit/members.csv")).unwrap().lines().count(), 11);
+    assert!(fs::read_to_string(root.join("fit/estimates.csv")).unwrap().contains("interior"));
+}
+
+#[test]
+fn reject_flat_loss_failed_contract_and_work_exhaustion_before_export() {
+    let dir = setup();
+    let root = dir.path();
+    let file = root.join("north.mr");
+    let original = fs::read_to_string(&file).unwrap();
+
+    let args = [
+        "--estimate",
+        "forecast.history.price",
+        "--objective",
+        "downside",
+        "-o",
+        "fit",
+    ];
+
+    for (before, after, code) in [
+        (
+            "return if deviation > 0.0 then 3.0 * deviation ^ 2 else deviation ^ 2;",
+            "return 0.0;",
+            "MR-B013",
+        ),
+        ("requires(elapsed >= 0 seconds)", "requires(elapsed > 0 seconds)", "MR-B008"),
+        ("evaluations = 64", "evaluations = 4", "MR-B012"),
+    ] {
+        assert!(original.contains(before));
+        fs::write(&file, original.replace(before, after)).unwrap();
+
+        let out = run(root, "north.mr", &args);
+
+        assert!(!out.status.success());
+
+        let message = String::from_utf8_lossy(&out.stderr);
+
+        assert!(message.contains(code), "{message}");
+        assert!(!root.join("fit").exists());
+    }
 }

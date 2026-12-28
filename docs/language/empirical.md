@@ -580,3 +580,32 @@ limit counts the seed and all fitted observations together. The export
 records half-open tick bounds, cutoff, counts, parameter estimates and
 inverse information diagonals per ordinal. The
 [North example](../../examples/north/README.md) compares both schedules.
+
+### User-defined scalar objectives
+
+Use `--estimate sample.partition.column --objective name` to minimize a
+loss over the authorized training rows. The name resolves to a closed
+`std.estimation.ScalarObjective<T, P>`. The host requires the exact input
+type `T` and a real scalar parameter `P`, optionally with units. The
+ordinary noncapturing function receives the trial parameter, one
+observation in its declared type and an exact elapsed duration from the
+left edge of the sample. It returns a finite dimensionless real. The
+function receives no provider handle or holdout. Its own preconditions
+and postconditions apply on every call.
+
+The solver assumes a strictly unimodal sum on the finite closed
+interval. It visits both endpoints, then uses golden section search.
+Sum in event order with compensated addition. The tolerance is an
+absolute bracket width in the same units as the trial. A flat search,
+invalid settings, arithmetic failure, violated contract, exhausted
+budget or cancellation blocks publication. The command shares a
+100 million unit VM work allowance across all trials in addition to
+the per-call limits. A finite search cannot certify global unimodality.
+
+Report the fitted value, bounds, active endpoint, loss, numerical width,
+function evaluations and work. Numerical fields use storage units.
+The JSON parameter type carries the scale. Save `estimates` and
+`members` for the fit and its input evidence. Use the same `--bundle`
+option to preserve the objective and replay the recorded job. The
+Gaussian forecast schedule expects log-increment parameters, so
+`--score` and a custom scalar objective are mutually exclusive.

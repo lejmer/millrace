@@ -378,3 +378,7 @@ ui-forecast-refits = Omskattningar vid validering
 ui-observation-plan = Observationsplan
 ui-plan-role = Roll
 ui-plan-only = Deklarerade indata · inga data öppnade
+ui-fit-objective = Målfunktion
+ui-fit-trials = Utvärderingar
+ui-fit-width = Intervallbredd
+ui-fit-coefficient = Parameter (lagringsenheter)

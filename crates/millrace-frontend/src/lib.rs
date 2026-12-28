@@ -12,7 +12,7 @@ pub use format::format_tree;
 mod package;
 mod procedure;
 
-pub use procedure::evaluate as evaluate_constant;
+pub use procedure::{evaluate as evaluate_constant, failure as procedure_failure};
 
 pub use procedure::{CheckedModule, Evaluation, Procedures, warnings};
 pub use snapshot::BoundStudy;
