@@ -13,6 +13,10 @@ use millrace_numerics::statistics::{
 use millrace_symbols::{Domain, ScalarValue, Type};
 use std::sync::Arc;
 
+mod comparison;
+
+pub use comparison::{Comparison, Design, Evaluation, Search, Trial};
+
 #[derive(Clone, Copy, Debug)]
 pub struct Columns<T = ColumnId> {
     pub strike: T,
@@ -25,6 +29,8 @@ pub struct Columns<T = ColumnId> {
 #[derive(Clone, Debug)]
 pub struct Identity {
     pub fingerprint: [u8; 32],
+    /// Sequence keys reserved for scoring only, in canonical order.
+    pub withheld: Arc<[u64]>,
     pub columns: Columns,
     pub sample: Sample,
     pub price: Type,
@@ -224,6 +230,7 @@ impl Surface {
         Ok(Self {
             identity: Identity {
                 fingerprint: snapshot.fingerprint(),
+                withheld: Arc::default(),
                 columns,
                 sample,
                 price: price_type.clone(),
