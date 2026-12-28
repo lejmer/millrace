@@ -118,13 +118,36 @@ impl<'a> View<'a> {
         event: u64,
         max_age: Option<u64>,
     ) -> Result<Option<Observation<'a>>, Error> {
+        let mut remaining = usize::MAX;
+
+        self.asof_bounded(entity, start, event, max_age, &mut remaining)
+    }
+
+    /// Charge the caller for each candidate, including withheld versions.
+    pub fn asof_bounded(
+        self,
+        entity: u64,
+        start: u64,
+        event: u64,
+        max_age: Option<u64>,
+        remaining: &mut usize,
+    ) -> Result<Option<Observation<'a>>, Error> {
         let facts = &self.snapshot.facts;
         let end = facts.partition_point(|f| (f.key.entity, f.key.event) <= (entity, event));
 
-        let found = (0..end)
+        let mut found = None;
+
+        for i in (0..end)
             .rev()
             .take_while(|&i| facts[i].key.entity == entity && facts[i].key.event >= start)
-            .find_map(|i| self.visible(i));
+        {
+            *remaining = remaining.checked_sub(1).ok_or(Error::Limit)?;
+
+            if let Some(obs) = self.visible(i) {
+                found = Some(obs);
+                break;
+            }
+        }
 
         if let Some(obs) = found
             && max_age.is_some_and(|age| event - obs.fact().key.event > age)

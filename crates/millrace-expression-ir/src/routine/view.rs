@@ -7,6 +7,8 @@ use std::sync::Arc;
 #[derive(Clone, Debug)]
 pub struct View {
     schema: Arc<Schema>,
+    original: Arc<Schema>,
+    projections: Arc<[usize]>,
     source: usize,
     decision: Rational,
     start: Option<Rational>,
@@ -15,7 +17,34 @@ pub struct View {
 
 impl View {
     pub fn new(schema: Arc<Schema>, source: usize, decision: Rational) -> Self {
-        Self { schema, source, decision, start: None, end: None }
+        Self {
+            original: schema.clone(),
+            schema,
+            source,
+            decision,
+            start: None,
+            end: None,
+            projections: Arc::default(),
+        }
+    }
+
+    /// Deferred maps run after selecting the eligible vintage. Keep the
+    /// original schema for decoding and the new one for subsequent calls.
+    pub fn project(&self, schema: Arc<Schema>, callback: usize) -> Self {
+        let mut steps = Vec::with_capacity(self.projections.len() + 1);
+
+        steps.extend_from_slice(&self.projections);
+        steps.push(callback);
+
+        Self { schema, projections: steps.into(), ..self.clone() }
+    }
+
+    pub fn original(&self) -> &Schema {
+        &self.original
+    }
+
+    pub fn projections(&self) -> &[usize] {
+        &self.projections
     }
 
     pub fn schema(&self) -> &Schema {

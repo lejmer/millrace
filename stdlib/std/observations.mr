@@ -1,0 +1,20 @@
+module std.observations;
+
+using std.time;
+
+export func latest<T, D: dataset<T>>(pos observations: view D) -> T?
+    = observations.last();
+
+export func asof<T, D: dataset<T>>(
+    pos observations: view D,
+    pos cutoff: Instant,
+) -> T?
+    = observations.asof(cutoff);
+
+export func between<T, D: dataset<T>>(
+    pos observations: view D,
+    pos start: Instant,
+    pos end: Instant,
+) -> view D
+    requires(start <= end)
+    = observations.window(start = start, end = end);

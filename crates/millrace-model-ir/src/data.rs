@@ -44,6 +44,17 @@ pub struct Source {
     pub site: SourceSpan,
 }
 
+impl Source {
+    pub fn view_schema(&self) -> Arc<millrace_symbols::Schema> {
+        millrace_symbols::Schema {
+            identity: Some(self.schema.qualified().into()),
+            arguments: self.arguments.clone().into(),
+            payload: self.row.clone(),
+        }
+        .into()
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Lookup {
     pub partition: Option<Arc<Partition>>,

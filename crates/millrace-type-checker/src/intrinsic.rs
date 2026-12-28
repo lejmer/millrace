@@ -134,13 +134,34 @@ pub fn result_type(op: B, args: &[&T], constant: Option<i64>) -> Option<T> {
     let int = T::number(D::Int);
     let a = *args.first()?;
 
-    if matches!(op, B::Window | B::KnownAt) {
-        return (matches!(a, T::View(_))
-            && args.len() == op.arity()
-            && args[1..].iter().all(
-                |t| matches!(t,T::Point(p) if &*p.identity=="std.time.Instant" && p.displacement==T::duration()),
-            ))
-        .then(|| a.clone());
+    if let T::View(schema) = a {
+        if args.len() != op.arity() {
+            return None;
+        }
+
+        let instant =
+            |t: &&T| matches!(t,T::Point(p) if &*p.identity=="std.time.Instant" && p.displacement==T::duration());
+
+        return match op {
+            B::Project => {
+                let T::Callable(params, out) = args[1] else {
+                    return None;
+                };
+
+                if !matches!(params.as_ref(), [(_, t, true)] if *t==schema.payload)
+                    || matches!(&**out, T::View(_) | T::Schema(_) | T::Nullable(_) | T::Callable(..))
+                {
+                    return None;
+                }
+
+                Some(T::View(millrace_symbols::Schema::structural((**out).clone()).into()))
+            }
+            B::Last | B::AsOf if args[1..].iter().all(instant) && !matches!(schema.payload, T::Nullable(_)) => {
+                Some(T::Nullable(schema.payload.clone().into()))
+            }
+            B::Window | B::KnownAt if args[1..].iter().all(instant) => Some(a.clone()),
+            _ => None,
+        };
     }
 
     if let B::Grid(_) = op {

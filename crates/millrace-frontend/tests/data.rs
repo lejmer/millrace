@@ -257,3 +257,118 @@ fn schema_arguments_and_payloads_constrain_independently() {
         assert!(!valid(&bad), "{bad}");
     }
 }
+
+#[test]
+fn projected_views_only_decode_and_validate_the_visible_vintage() {
+    use millrace_core::ColumnId;
+    use millrace_data::{Column, Fact, Key, Snapshot, Source, Time, Values};
+    use millrace_expression_ir::routine::Data;
+    use millrace_numerics::{Number, Rational};
+    use millrace_studies::observations::Reader;
+    use millrace_vm::procedure::{Cause, Limits, Machine};
+
+    let header = SOURCE
+        .replace("using std.time;", "using std.time; using std.observations;")
+        .replace("type Quote", "type Quote requires(bid <= ask)");
+
+    let w = project(&format!(
+        r#"{header}
+        func midpoint(pos item:Quote)->rational=(item.bid+item.ask)/2;
+        func prices(pos quotes:view Quotes)->view dataset<rational> = quotes.map(midpoint);
+        func double(pos value:rational)->rational = value*2;
+        func at_price(pos source:view Quotes,pos event_time:Instant)->rational?
+            = prices(source).map(double).asof(event_time);
+        func at_bid(pos source:view Quotes)->rational
+            = latest(source).required().bid;
+        func via_library(pos source:view Quotes,pos event_time:Instant)->rational?
+            = asof(source,event_time)?.ask;
+    "#
+    ));
+
+    let index = w.index(&|| false).unwrap();
+    let symbol = index.resolve("research.history", "Market").unwrap();
+    let decl = index.node(&symbol).unwrap().child(K::Data).unwrap();
+    let source = millrace_binder::data::bind(&index, "research.history", decl).unwrap();
+    let p = w.procedures("research.history", &|| false).unwrap().unwrap();
+    let plan = &p.as_ref().as_ref().unwrap().plan;
+
+    let entry = |name: &str| {
+        plan.routines
+            .iter()
+            .position(|f| f.name.as_ref() == format!("research.history.{name}"))
+            .unwrap()
+    };
+
+    let facts = [12, 20, 30]
+        .into_iter()
+        .enumerate()
+        .map(|(i, t)| Fact {
+            key: Key { entity: 0, event: 10, sequence: 42 },
+            revision: i as u32,
+            available: Time::new(t, 1),
+        })
+        .collect();
+
+    let columns = [vec![99, 99, 102], vec![101, 103, 101]]
+        .into_iter()
+        .enumerate()
+        .map(|(i, coefficients)| Column {
+            id: ColumnId(i as u64),
+            ty: source.columns[i + 4].ty.clone(),
+            values: Values::Decimal { coefficients, scale: 0 },
+            nulls: None,
+        })
+        .collect();
+
+    let snapshot = Snapshot::prepare(Source(4), [0; 32], facts, columns, &|| false).unwrap();
+    let delivery = |_, f: Fact| Some(f.available);
+    let mut vm = Machine::prepare(plan, Limits::default()).unwrap();
+    let value = |v: i64| Data::Num(Number::Ratio(v.into()));
+
+    for (t, want) in [
+        (12, None),
+        (15, Some(200)),
+        (20, Some(200)),
+        (21, Some(202)),
+        (15, Some(200)),
+    ] {
+        let mut reader = Reader::new(&source, &snapshot, &delivery, 0, 1.into(), Time::new(t, 0)).unwrap();
+        let args = [reader.argument(), value(10)];
+        let actual = vm.evaluate_with_views(entry("at_price"), &args, Some(&mut reader)).unwrap();
+
+        assert_eq!(reader.reads.len(), usize::from(want.is_some()));
+
+        match (actual, want) {
+            (Data::Absent, None) => {}
+            (Data::Num(Number::Ratio(q)), Some(n)) => assert_eq!(q, Rational::from(n)),
+            other => panic!("{other:?}"),
+        }
+
+        let bid = vm.evaluate_with_views(entry("at_bid"), &args[..1], Some(&mut reader));
+
+        if want.is_some() {
+            assert!(matches!(bid,Ok(Data::Num(Number::Ratio(q))) if q==99.into()));
+        } else {
+            assert!(matches!(bid.unwrap_err().cause, Cause::Contract));
+        }
+    }
+
+    let mut reader = Reader::new(&source, &snapshot, &delivery, 0, 1.into(), Time::new(31, 0)).unwrap();
+    let args = [reader.argument(), value(10)];
+
+    assert!(matches!(
+        vm.evaluate_with_views(entry("at_price"), &args, Some(&mut reader))
+            .unwrap_err()
+            .cause,
+        Cause::Contract
+    ));
+
+    assert!(vm.evaluate(entry("at_price"), &args).is_err());
+
+    let mut reader = reader.restrict(0.into(), 10.into()).unwrap();
+
+    assert!(matches!(
+        vm.evaluate_with_views(entry("via_library"), &args, Some(&mut reader)),
+        Ok(Data::Absent)
+    ));
+}

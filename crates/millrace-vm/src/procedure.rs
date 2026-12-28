@@ -7,7 +7,7 @@ use millrace_bytecode::procedure::Instruction as I;
 use millrace_bytecode_emitter::procedure::emit_procedures;
 use millrace_bytecode_verifier::procedure::{Verified, verify_procedures};
 use millrace_execution_ir::procedure::{ProcedurePlan, Step};
-use millrace_expression_ir::routine::{Data as V, Operation as Op};
+use millrace_expression_ir::routine::{Builtin as B, Data as V, Operation as Op, View};
 use millrace_numerics::{Array, Fault, Number, Shape, Solution, SolveBudget};
 use millrace_source::SourceSpan;
 use millrace_symbols::{Axis, Type};
@@ -127,6 +127,7 @@ pub struct Machine<'p> {
 }
 
 struct Frame {
+    projection: usize,
     base: usize,
     pc: usize,
     id: usize,
@@ -232,6 +233,7 @@ fn external(plan: &ProcedurePlan, t: &Type, v: &V, depth: usize) -> Result<(), C
                 return Err(Cause::Invalid);
             }
         }
+        (_, V::View(v)) if !v.projections().is_empty() => return Err(Cause::Invalid),
         (_, V::Record(_)) => return Err(Cause::Invalid),
         (_, V::Num(Number::Real(x))) if !x.is_finite() => {
             return Err(Cause::Numeric(Fault::Domain));
@@ -287,16 +289,26 @@ impl<'p> Machine<'p> {
     }
 
     pub fn evaluate(&mut self, entry: usize, args: &[V]) -> Result<V, Failure> {
+        self.evaluate_with_views(entry, args, None)
+    }
+
+    pub fn evaluate_with_views(
+        &mut self,
+        entry: usize,
+        args: &[V],
+        observations: Option<&mut dyn Observations>,
+    ) -> Result<V, Failure> {
         self.reset();
 
         let mut site = None;
         let mut work = self.limits.work;
 
-        self.run(entry, args, &|_| None, &mut work, &mut site).map_err(|cause| {
-            self.evidence.clear();
+        self.run(entry, args, &|_| None, &mut work, &mut site, observations)
+            .map_err(|cause| {
+                self.evidence.clear();
 
-            Failure { site, cause }
-        })
+                Failure { site, cause }
+            })
     }
 
     /// Evaluate a sequence of selected definitions against a single immutable
@@ -358,7 +370,7 @@ impl<'p> Machine<'p> {
         let mut site = None;
 
         let v = self
-            .run(id, &[], ports, remaining, &mut site)
+            .run(id, &[], ports, remaining, &mut site, None)
             .map_err(|cause| Failure { site, cause })?;
 
         self.positions[id] = self.constants.len() + 2;
@@ -416,6 +428,7 @@ impl<'p> Machine<'p> {
         ports: &dyn Fn(usize) -> Option<V>,
         work: &mut usize,
         site: &mut Option<SourceSpan>,
+        mut observations: Option<&mut dyn Observations>,
     ) -> Result<V, Cause> {
         let code = self.code.code();
 
@@ -451,6 +464,7 @@ impl<'p> Machine<'p> {
         }
 
         self.frames.push(Frame {
+            projection: 0,
             base: 0,
             pc: 0,
             id: entry,
@@ -613,7 +627,26 @@ impl<'p> Machine<'p> {
                             v => v.clone(),
                         },
                         Op::Wrap(i) | Op::Copy(i) | Op::PerSecond(i) => read(*i)?.clone(),
-                        Op::Call { .. } | Op::Constant(_) => {
+                        Op::Apply(B::Project, operands, _) => {
+                            let (V::View(view), V::Callable(id), Type::View(schema)) =
+                                (read(operands[0])?, read(operands[1])?, &procedure.slots[i as usize])
+                            else {
+                                return Err(Cause::Invalid);
+                            };
+
+                            let count = view.projections().len() + 1;
+
+                            if count > self.limits.depth {
+                                return Err(Cause::Limit);
+                            }
+
+                            *work = work.checked_sub(count).ok_or(Cause::Limit)?;
+
+                            V::View(view.project(schema.clone(), *id).into())
+                        }
+                        Op::Call { .. } | Op::Constant(_) | Op::Apply(B::Last | B::AsOf, ..) => {
+                            let mut input = None;
+
                             let (id, params, constant) = match op {
                                 Op::Call { callee, arguments } => {
                                     let V::Callable(id) = read(*callee)? else {
@@ -621,6 +654,60 @@ impl<'p> Machine<'p> {
                                     };
 
                                     (*id, arguments.as_ref(), false)
+                                }
+                                Op::Apply(B::Last | B::AsOf, operands, _) => {
+                                    let V::View(view) = read(operands[0])? else {
+                                        return Err(Cause::Invalid);
+                                    };
+
+                                    // Resume at this instruction after a projection. The
+                                    // child writes the intermediate result into dst.
+                                    let row = if f.projection == 0 {
+                                        let cutoff = match operands.get(1) {
+                                            Some(&slot) => {
+                                                let V::Num(Number::Ratio(q)) = read(slot)? else {
+                                                    return Err(Cause::Invalid);
+                                                };
+
+                                                Some(*q)
+                                            }
+                                            None => None,
+                                        };
+
+                                        charge(work)?;
+
+                                        let provider = observations.as_deref_mut().ok_or(Cause::Invalid)?;
+
+                                        let Some(value) = provider.select(view, cutoff, work)? else {
+                                            self.registers[dst] = Some(V::Absent);
+                                            continue;
+                                        };
+
+                                        conform(&view.original().payload, &value)?;
+
+                                        value
+                                    } else {
+                                        read(i as usize)?.clone()
+                                    };
+
+                                    if view.projections().is_empty() {
+                                        self.registers[dst] = Some(row);
+                                        continue;
+                                    }
+
+                                    input = Some(row);
+
+                                    let id = *view.projections().get(f.projection).ok_or(Cause::Invalid)?;
+
+                                    f.projection += 1;
+
+                                    if f.projection == view.projections().len() {
+                                        f.projection = 0;
+                                    } else {
+                                        f.pc = pc;
+                                    }
+
+                                    (id, &[][..], false)
                                 }
                                 Op::Constant(id) => {
                                     let pos = self.positions.get_mut(*id).ok_or(Cause::Invalid)?;
@@ -644,7 +731,7 @@ impl<'p> Machine<'p> {
 
                             let next = code.plan.routines.get(id).ok_or(Cause::Invalid)?;
 
-                            if next.parameters.len() != params.len() {
+                            if next.parameters.len() != params.len() + usize::from(input.is_some()) {
                                 return Err(Cause::Invalid);
                             }
 
@@ -677,9 +764,15 @@ impl<'p> Machine<'p> {
                                 self.registers.push(Some(v.clone()))
                             }
 
+                            if let Some(value) = input {
+                                conform(&next.slots[0], &value)?;
+                                self.registers.push(Some(value));
+                            }
+
                             self.registers.resize(base + next.slots.len(), None);
 
                             self.frames.push(Frame {
+                                projection: 0,
                                 base,
                                 pc: 0,
                                 id,
@@ -741,4 +834,16 @@ impl<'p> Machine<'p> {
             }
         }
     }
+}
+
+/// Trusted decoder for a pinned observation source. Implementations check
+/// the original schema and source handle, enforce the decision boundary
+/// and return only the selected typed payload. No IO in this call.
+pub trait Observations {
+    fn select(
+        &mut self,
+        view: &View,
+        cutoff: Option<millrace_numerics::Rational>,
+        work: &mut usize,
+    ) -> Result<Option<V>, Cause>;
 }

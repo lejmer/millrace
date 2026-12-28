@@ -9,6 +9,15 @@ impl<'a> Builder<'_, 'a> {
         let present = self.emit(site, T::Bool, Op::Present(value));
 
         match name(site)? {
+            "required" => {
+                let T::Nullable(inner) = self.ty(value).clone() else {
+                    return Err(issue(site, E::TypeMismatch));
+                };
+
+                self.push(site, Action::Assert(present, false));
+
+                Ok(self.emit(site, (*inner).clone(), Op::Payload(value)))
+            }
             "is_present" => Ok(present),
             "is_absent" => self.apply(site, B::Not, &[present]),
             _ => Err(issue(site, E::Unknown)),

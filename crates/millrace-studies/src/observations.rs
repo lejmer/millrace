@@ -94,3 +94,7 @@ impl<'a> Binding<'a> {
         })
     }
 }
+
+mod reader;
+
+pub use reader::Reader;
