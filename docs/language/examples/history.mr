@@ -1,6 +1,7 @@
 module research.history;
 
 using std.time;
+using std.civil;
 
 type Quote
 {
@@ -36,6 +37,10 @@ const first: Instant = origin;
 const pivot: Instant = first + 12 hours;
 const split: Instant = pivot + 12 hours;
 const last: Instant = split + 12 hours;
+
+const opening_label = "2026-01-05T08:00:00Z";
+const opening: Instant = utc(opening_label);
+const reference: Instant = tai("2026-01-05T08:00:37");
 
 scenario Market
 {

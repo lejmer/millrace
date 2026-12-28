@@ -58,7 +58,27 @@ impl<'a> Builder<'_, 'a> {
             t => t,
         });
 
+        if let Some(ty @ T::Nominal(id, arguments)) = payload_hint
+            && &**id == "std.civil.Timestamp"
+            && arguments.is_empty()
+        {
+            if head.kind() == K::String {
+                let text = self.world.types.index.text_value(&self.inst.symbol.module, head)?;
+
+                return self.timestamp(n, ty, &text);
+            }
+
+            if !self.scope.contains_key(head.text())
+                && self.member(head.text()).is_none()
+                && let Ok(symbol) = self.symbol(head, head.text())
+                && let Some(text) = self.world.types.index.text.get(&symbol).cloned()
+            {
+                return self.timestamp(n, ty, &text);
+            }
+        }
+
         let mut v = match head.kind() {
+            K::String => return Err(issue(head, E::TypeMismatch)),
             _ if head.token_kind() == Some(Token::NoneLiteral) => {
                 let Some(t @ T::Nullable(_)) = hint else {
                     return Err(issue(head, E::TypeMismatch));
