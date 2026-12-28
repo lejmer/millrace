@@ -184,17 +184,7 @@ impl Binding {
                 match block.kind() {
                     K::Schedule => h.minute = Some(clock(block)?),
                     K::Periodic => {
-                        let period = super::duration(block, 0)?;
-
-                        if period.amount == 0 {
-                            return Err(issue(block, E::Domain));
-                        }
-
-                        let after = if marker(block, Token::After) {
-                            super::duration(block, 1)?
-                        } else {
-                            period
-                        };
+                        let (period, after) = super::periodic(block)?;
 
                         h.clock = Some(TriggerIr::Periodic { period, after });
                     }

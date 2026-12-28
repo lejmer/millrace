@@ -1,10 +1,11 @@
 //! Compile UTC calendar rules once to replay ticks, never at dispatch.
-use super::{Call, Checked, E, Index, Value, error};
+use super::{Call, Checked, E, Index, Value, Workspace, deployment, error};
 use chrono::{Datelike, NaiveDate};
 use millrace_expression_ir::routine::Data;
 use millrace_numerics::{Number, Rational};
 use millrace_source::SourceSpan;
 use millrace_symbols::{Type, time::Grid};
+use millrace_syntax::Kind;
 use std::collections::{BTreeMap, BTreeSet};
 
 fn elapsed(index: &Index, module: &str, value: Value<'_>) -> Checked<Rational> {
@@ -31,10 +32,11 @@ pub(super) struct Calendar {
 
 impl Calendar {
     pub fn new<'a>(
+        workspace: &Workspace,
         index: &Index,
         module: &str,
         call: &mut Call<'a>,
-        bindings: impl Iterator<Item = Value<'a>>,
+        definition: &deployment::Definition<'a>,
     ) -> Checked<Self> {
         let site = call.site;
         let invalid = || error(site, E::Domain);
@@ -51,7 +53,7 @@ impl Calendar {
 
         collect(call.get("period")?)?;
 
-        for binding in bindings {
+        for binding in definition.bindings.values().copied() {
             let mut fields = binding.call()?;
 
             let terms: &[&str] = match fields.name {
@@ -73,7 +75,9 @@ impl Calendar {
         let grid = if let Some(step) = call.optional("granularity") {
             Grid::new(elapsed(index, module, step)?).ok_or_else(|| error(step.0, E::Domain))?
         } else {
-            Grid::infer(durations.values().copied().chain([1.into()])).ok_or_else(invalid)?
+            let alignment = scenario_alignment(workspace, index, module, definition)?;
+
+            Grid::infer(durations.values().copied().chain([alignment.step()])).ok_or_else(invalid)?
         };
 
         let hz = grid.ticks(1.into()).and_then(|v| u32::try_from(v).ok()).ok_or_else(invalid)?;
@@ -193,4 +197,66 @@ impl Calendar {
 
         Ok(ticks)
     }
+}
+
+/// Query the scenario before expanding rosters. Inspect each selected
+/// mechanism once, including sampled populations with no materialised
+/// owners. A different draw cannot change the run's unit of time.
+fn scenario_alignment(
+    workspace: &Workspace,
+    index: &Index,
+    module: &str,
+    definition: &deployment::Definition<'_>,
+) -> Checked<Grid> {
+    let name = deployment::reference(definition.reference);
+
+    let result = workspace
+        .economy(module, &name, &|| false)
+        .unwrap()
+        .ok_or_else(|| error(definition.reference, E::Unknown))?;
+
+    let economy = result.as_ref().as_ref().map_err(Clone::clone)?;
+    let mut grid = Grid::infer([]).unwrap();
+
+    // Only the subsecond remainder affects an integral-Hz clock.
+    // Check total tick range separately when installing each source.
+    let mut include = |duration: millrace_model_ir::dynamics::Duration, site| -> Checked<()> {
+        const SECOND: u128 = 1_000_000_000;
+
+        let nanos = u128::from(duration.amount) * u128::from(duration.nanos);
+        let fraction = Rational::new((nanos % SECOND) as i64, SECOND as i64).unwrap();
+
+        grid = Grid::infer([grid.step(), fraction]).ok_or_else(|| super::Issue::new(site, E::Domain))?;
+
+        Ok(())
+    };
+
+    for link in economy.links.values() {
+        include(link.delay, link.site)?;
+    }
+
+    let fixed = economy
+        .owners
+        .values()
+        .flat_map(|owner| owner.roles.values().map(|r| &r.mechanism));
+
+    let sampled = economy.deferred.values().flat_map(|owner| owner.roles.values());
+    let mut seen = BTreeSet::new();
+
+    for id in fixed.chain(sampled) {
+        if !seen.insert(id) {
+            continue;
+        }
+
+        let node = index.node(id).ok_or_else(|| error(definition.reference, E::Unknown))?;
+
+        for trigger in node.parts().filter(|n| n.kind() == Kind::Periodic) {
+            let (period, after) = millrace_binder::routine::periodic(trigger)?;
+
+            include(period, trigger.significant_span())?;
+            include(after, trigger.significant_span())?;
+        }
+    }
+
+    Ok(grid)
 }

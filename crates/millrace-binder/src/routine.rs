@@ -18,7 +18,7 @@ mod views;
 
 pub use library::CompiledModule;
 
-pub use model::activation::{bind_activation, bind_variant, endpoints};
+pub use model::activation::{bind_activation, bind_variant, endpoints, periodic};
 pub use model::creation::{bind_actor, bind_population};
 
 use crate::index::issue;

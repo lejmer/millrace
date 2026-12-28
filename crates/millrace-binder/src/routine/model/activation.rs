@@ -6,7 +6,7 @@ use super::{
 };
 use crate::index::path;
 use crate::routine::{Token, args, marker};
-use millrace_model_ir::dynamics::{ActivationIr, BoundaryIr, HandlerIr, ProposalIr, Role};
+use millrace_model_ir::dynamics::{ActivationIr, BoundaryIr, Duration, HandlerIr, ProposalIr, Role};
 use millrace_symbols::Domain;
 use std::collections::BTreeSet;
 
@@ -156,9 +156,7 @@ fn effect(n: Node<'_>) -> bool {
     matches!(n.kind(), K::Next | K::Check | K::Transfer)
 }
 
-pub(crate) fn duration(n: Node<'_>, i: usize) -> Checked<millrace_model_ir::dynamics::Duration> {
-    use millrace_model_ir::dynamics::Duration;
-
+pub(crate) fn duration(n: Node<'_>, i: usize) -> Checked<Duration> {
     let Some(t) = n.parts().filter(|x| x.kind() == K::Integer).nth(i) else {
         return Ok(Duration::seconds(0));
     };
@@ -174,6 +172,24 @@ pub(crate) fn duration(n: Node<'_>, i: usize) -> Checked<millrace_model_ir::dyna
     let amount = t.text().replace('_', "").parse::<u64>().map_err(|_| issue(t, E::Domain))?;
 
     Ok(Duration { amount, nanos })
+}
+
+/// Use identical duration and default-delay rules for grid inference
+/// and installation of an activation.
+pub fn periodic(block: Node<'_>) -> Checked<(Duration, Duration)> {
+    let period = duration(block, 0)?;
+
+    if period.amount == 0 {
+        return Err(issue(block, E::Domain));
+    }
+
+    let after = if marker(block, Token::After) {
+        duration(block, 1)?
+    } else {
+        period
+    };
+
+    Ok((period, after))
 }
 
 fn clock(n: Node<'_>) -> Checked<u16> {
