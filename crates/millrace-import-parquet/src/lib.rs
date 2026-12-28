@@ -46,6 +46,17 @@ fn validate(c: &ColumnDescriptor, role: &Role) -> bool {
         }
         ConvertedType::NONE => c.logical_type_ref().is_none() && role.scale().is_none_or(|s| s == 0),
         ConvertedType::INT_64 | ConvertedType::INT_32 => role.scale().is_none_or(|s| s == 0),
+        // Millrace result tables store these roles as unsigned columns.
+        // Batch::push checks every selected key through u64::try_from
+        // before narrowing. High-bit INT64 values therefore cannot pass
+        // as a negative signed value. Keep payload conversion explicit.
+        ConvertedType::UINT_64 => {
+            c.physical_type() == Type::INT64
+                && matches!(
+                    role,
+                    Role::Entity | Role::Event | Role::Available | Role::Sequence | Role::Revision | Role::Batch
+                )
+        }
         _ => false,
     }
 }

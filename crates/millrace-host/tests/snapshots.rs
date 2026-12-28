@@ -638,3 +638,41 @@ fn filtered_parquet_failure_names_the_same_input_row_as_csv() {
         assert!(matches!(result, Err(Error::Value { field: 0, row: 2 })), "{:?}", result.err());
     }
 }
+
+#[test]
+fn unsigned_result_keys_must_fit_the_checked_projection() {
+    let schema = parse_message_type(
+        "message tape {
+        REQUIRED INT64 tick (UINT_64);
+        REQUIRED INT64 release (UINT_64);
+        REQUIRED INT64 rev (UINT_64);
+        REQUIRED INT64 price (DECIMAL(12,2));
+    }",
+    )
+    .unwrap();
+
+    let mut bytes = Vec::new();
+    let mut file = SerializedFileWriter::new(&mut bytes, schema.into(), Default::default()).unwrap();
+    let mut group = file.next_row_group().unwrap();
+
+    for values in [[10, 11], [11, i64::MIN], [0, 0], [10450, 10100]] {
+        let mut column = group.next_column().unwrap().unwrap();
+
+        column.typed::<Int64Type>().write_batch(&values, None, None).unwrap();
+        column.close().unwrap();
+    }
+
+    group.close().unwrap();
+    file.close().unwrap();
+
+    let decode =
+        |reader: &dyn millrace_import::Reader| load(bytes.as_slice(), reader, &mapping(), Limits::default(), &|| false);
+
+    assert!(matches!(decode(&Parquet), Err(Error::Value { field: 1, row: 1 })));
+
+    let first = decode(&millrace_import_parquet::Window::new(10..11)).unwrap();
+
+    let reference = load(CSV.as_bytes(), &Csv::default(), &mapping(), Limits::default(), &|| false).unwrap();
+
+    assert_eq!(read(&first, 12), read(&reference, 11));
+}

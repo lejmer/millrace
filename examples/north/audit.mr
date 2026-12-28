@@ -1,0 +1,55 @@
+module audit;
+
+using std.time;
+
+// North closes are exact integer öre per share. This projection is
+// specific to the scale and one-second clock of the original report.
+type Coefficient
+    requires(denominator == 1)
+    requires(numerator > 0)
+{
+    numerator: int;
+    denominator: int;
+}
+
+dataset Members: Coefficient
+{
+    key sequence: int;
+    time observed: Instant;
+    available published: Instant;
+    revision version: int;
+}
+
+mapping Fit: Members
+{
+    observed: "tick";
+    published: "available";
+    version: "revision";
+}
+
+model Close
+{
+    obs minor_units: int;
+
+    out above_par: bool = minor_units > 10000;
+}
+
+const start: Instant = origin;
+const decision: Instant = start + 12 days;
+
+expt Replay
+{
+    model audit_close: Close;
+
+    data members: Members = Parquet("before/members.parquet") via Fit;
+
+    sample recorded
+    {
+        history: training = members.window(start = start, end = decision);
+    }
+
+    bind audit_close.minor_units =
+        recorded.history.known_at(decision).asof(decision).required().numerator;
+
+    record audit_close.above_par;
+}
