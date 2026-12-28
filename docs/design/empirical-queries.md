@@ -327,9 +327,22 @@ The same callback shape can take a record of settings as `C`. The caller
 supplies one value and the callback receives its fields through that
 parameter. No captured environment or variadic generics are required.
 
-Under F1, arity, parameter names, positional flags and types must all
-match, including the names of positional parameters. A unary predicate
-and a predicate taking an item plus context have different signatures.
+Retain F1's agreement with Bray's [parameter rules](https://github.com/lejmer/bray/blob/develop/docs/language/callables/parameters.md)
+and [callable conversion](https://github.com/lejmer/bray/blob/develop/docs/language/callables/callable-types-and-values.md#callable-contract-conversion).
+Arguments are named by default. Only a leading group of parameters may
+allow positional arguments. A `pos` parameter can still be supplied by
+name. Positional arguments precede named ones. Evaluate supplied arguments
+in source order, even when named arguments reorder the parameters.
+
+Arity, parameter names, positional flags and types must all match,
+including the names of positional parameters. Inside `accepts`, the calls
+`test(item, context)`, `test(item, context = context)` and
+`test(context = context, item = item)` all work. Reject a positional
+argument after a named one. Reject renaming `within`'s second parameter
+to `limit` or removing its `pos` permission when passing it to `accepts`.
+
+A unary predicate and a predicate taking an item plus context have
+different signatures.
 The earlier `acceptable` lambda also names its parameters `quote` and
 `limit`, so it cannot be passed directly to this particular signature.
 Keep this distinction visible in diagnostics and library examples.
@@ -438,6 +451,62 @@ against the same reference for equality, order, errors and replay across
 worker counts. Account for the memory cost of retaining insertion order.
 Use [P09](performance.md#p09-require-evidence-for-performance-sensitive-changes)
 before making performance claims.
+
+## Worked proposal for derived views
+
+**Proposal.** Keep the declared schema for a named feed. Infer the
+structure of a one-to-one projection and let callers describe its payload
+without declaring a new dataset. Use the [quote schema](#schemas-and-sources)
+with required bid and ask prices for one instrument.
+
+```millrace
+func midpoint(pos item: Quote<SEK, North>) -> Price<SEK, North>
+    = (item.bid + item.ask) / 2;
+
+func price_at(
+    pos prices: view dataset<Price<SEK, North>>,
+    pos cutoff: Instant,
+) -> Price<SEK, North>?
+    = prices.asof(cutoff);
+
+func midpoint_at(
+    pos quotes: view Quotes<SEK, North>,
+    pos cutoff: Instant,
+) -> Price<SEK, North>?
+{
+    let midpoints = quotes.map(midpoint);
+
+    return price_at(midpoints, cutoff);
+}
+```
+
+In this candidate syntax `view dataset<T>` accepts a view of observations
+with payload `T` without requiring a particular schema name. The compiler
+must still verify the time role and unambiguous selection required by
+`asof`. Here `map` changes the payload while retaining each observation's
+logical key, event time, revision, effective visibility and order. The
+derived value records the transformation and source revision. It cannot
+expose `bid` or `ask` as fields of the price. A projection that depends on
+additional observations must also respect their availability and permissions.
+
+Consider two versions of one quote. Times are milliseconds after opening.
+Assume immediate authorised delivery at the listed availability time.
+
+| Key | Event | Available | Revision | Bid | Ask | Midpoint |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 42 | 10 | 12 | 1 | 99 | 101 | 100 |
+| 42 | 10 | 20 | 2 | 99 | 103 | 101 |
+
+Hold the event cutoff at 10 ms and evaluate the same expression against
+three separately authorised views. At 11 ms expect `none`. At 15 ms
+expect 100. At 21 ms expect 101. Replaying the 15 ms decision must still
+produce 100. The query cannot advance the observer's knowledge by moving
+the event cutoff. An ordinary sequence of prices loses this distinction.
+
+Keep the projection lazy. A plan can share temporal indexes and compute a
+midpoint on demand. A second table and a copy of every timestamp are
+unnecessary. A many-to-one aggregate or a join needs its own rules for
+the resulting keys, times and order.
 
 ## Open design questions
 
