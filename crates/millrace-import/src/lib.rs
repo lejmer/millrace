@@ -28,6 +28,11 @@ pub enum Error {
         field: usize,
         row: usize,
     },
+    /// Zero-based physical record (including header) and column.
+    Malformed {
+        record: usize,
+        column: usize,
+    },
     Format,
     Data(millrace_data::Error),
 }

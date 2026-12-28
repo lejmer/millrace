@@ -583,3 +583,34 @@ mod identities;
 
 #[path = "snapshots/indexed.rs"]
 mod indexed;
+
+#[test]
+fn validate_quotes_and_admit_records_before_decoder_growth() {
+    let decode = |s: &str| load(s.as_bytes(), &Csv::default(), &mapping(), Limits::default(), &|| false);
+
+    for bad in ["\"104.50", "104\".50", "\"104.5\"0", "\"104.50\" "] {
+        let input = format!("tick,release,unrelated,rev,price\r\n10,11,0,0,{bad}");
+
+        assert!(
+            matches!(decode(&input), Err(Error::Malformed { record: 1, column: 4 })),
+            "{bad}"
+        );
+    }
+
+    let unselected = CSV.replace("11,0,0", "11,x\"y,0");
+
+    assert!(matches!(decode(&unselected), Err(Error::Malformed { record: 1, column: 2 })));
+
+    // A quoted payload spans both a physical newline and decoder reads.
+    let payload = format!("11,\"{},\r\n\"\"Hi\"\"\",0", "x".repeat(16500));
+    let input = format!("\u{feff}{}", CSV.replace("11,0,0", &payload).replace("104.50", "\"104.50\""));
+
+    assert_eq!(read(&decode(&input).unwrap(), 11), read(&decode(CSV).unwrap(), 11));
+
+    let long = CSV.replace("11,0,0", &format!("11,\"{}\",0", "x".repeat(8 << 20)));
+    let wide = format!("{}\n", ",".repeat(65_536));
+
+    for s in [&long, &wide] {
+        assert!(matches!(decode(s), Err(Error::Budget)));
+    }
+}
