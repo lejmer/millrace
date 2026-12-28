@@ -225,6 +225,10 @@ impl Parser<'_> {
                 self.premise();
                 return;
             }
+            TokenKind::Sample if matches!(parent, K::Scenario | K::Experiment) => {
+                self.research_sample();
+                return;
+            }
             TokenKind::Data if matches!(parent, K::Scenario | K::Experiment) => {
                 self.data_source();
                 return;

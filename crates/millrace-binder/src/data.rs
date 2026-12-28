@@ -215,7 +215,7 @@ pub fn bind(index: &Index, module: &str, n: Node<'_>) -> Checked<Source> {
     })
 }
 
-pub fn check(index: &Index, module: &str, decl: Node<'_>) -> Checked<()> {
+pub fn check(index: &Index, module: &str, decl: Node<'_>, evaluate: crate::scalar::Evaluate) -> Checked<()> {
     let mut types = Types::new(index);
 
     match decl.kind() {
@@ -224,14 +224,23 @@ pub fn check(index: &Index, module: &str, decl: Node<'_>) -> Checked<()> {
         }
         K::Mapping => Schema::resolve(&mut types, module, decl)?.map(index, module, decl)?,
         K::Experiment | K::Scenario => {
-            let mut names = BTreeSet::new();
+            let mut sources = crate::samples::Sources::new();
 
             for d in decl.parts().filter(|d| d.kind() == K::Data) {
-                if !names.insert(name(d)?) {
+                let source = bind(index, module, d)?;
+
+                if sources.insert(source.name.clone(), Arc::new(source)).is_some() {
                     return Err(issue(d, E::Duplicate));
                 }
+            }
 
-                bind(index, module, d)?;
+            // Inclusions are resolved by study expansion in the caller's context.
+            if decl.kind() == K::Scenario && decl.child(K::Import).is_none() {
+                let mut samples = crate::samples::Samples::new();
+
+                for n in decl.parts().filter(|p| p.kind() == K::ResearchSample) {
+                    crate::samples::Context { index, module, evaluate }.bind(n, &sources, &mut samples)?;
+                }
             }
         }
         _ => {}

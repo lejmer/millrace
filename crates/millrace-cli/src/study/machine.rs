@@ -17,6 +17,13 @@ fn producer(p: &Producer) -> Value {
         Producer::Observation { query, evidence } => json!({
             "observation": &*query.source.name,
             "column": query.column.0,
+            "partition":query.partition.as_ref().map(|p|json!({
+                "sample":&*p.sample,
+                "name":&*p.name,
+                "role":p.purpose.name(),
+                "start":p.start,
+                "end":p.end,
+            })),
             "known_at":query.decision,
             "asof":query.event,
             "reading":evidence.as_ref().map(|r|json!({

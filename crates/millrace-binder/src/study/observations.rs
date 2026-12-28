@@ -1,6 +1,6 @@
 //! Static experiment selection. Both cutoffs are absolute Instants. A
 //! required projection is a preparation obligation on a typed obs port.
-use super::{Checked, Data, E, InputId, K, Map, Node, Number, Scope, T, closed, expr, issue, name};
+use super::{Checked, E, InputId, K, Map, Node, Scope, T, expr, issue, name};
 use millrace_model_ir::data::{Lookup, Role, Source};
 use std::sync::Arc;
 
@@ -18,26 +18,20 @@ impl<'a> Scope<'a, '_> {
         }
 
         let at = expr(a)?;
-        let ir = closed(self.index, self.module, at, None)?;
 
-        if !matches!(&ir.entries[0].result,T::Point(p) if &*p.identity=="std.time.Instant") {
-            return Err(issue(at, E::TypeMismatch));
+        crate::samples::Context {
+            index: self.index,
+            module: self.module,
+            evaluate: self.evaluate,
         }
-
-        let Data::Num(Number::Ratio(q)) = (self.evaluate)(&ir, at.significant_span())? else {
-            return Err(issue(at, E::TypeMismatch));
-        };
-
-        q.as_integer()
-            .and_then(|v| u64::try_from(v).ok())
-            .filter(|&v| v <= 1 << 62)
-            .ok_or_else(|| issue(at, E::Domain))
+        .instant(at)
     }
 
     pub(super) fn observation(
         &self,
         n: Node<'a>,
         sources: &Map<Arc<str>, Arc<Source>>,
+        samples: &crate::samples::Samples,
         id: InputId,
         expected: &T,
     ) -> Checked<Option<Lookup>> {
@@ -47,7 +41,22 @@ impl<'a> Scope<'a, '_> {
 
         let mut parts = n.parts();
 
-        let Some(source) = parts.next().and_then(|p| sources.get(p.text())) else {
+        let Some(head) = parts.next() else {
+            return Ok(None);
+        };
+
+        let (source, partition) = if let Some(source) = sources.get(head.text()) {
+            (source, None)
+        } else if let Some(group) = samples.get(head.text()) {
+            let item = parts
+                .next()
+                .filter(|p| p.kind() == K::Member)
+                .ok_or_else(|| issue(n, E::Missing))?;
+
+            let partition = group.get(name(item)?).ok_or_else(|| issue(item, E::Unknown))?;
+
+            (&partition.source, Some(partition.clone()))
+        } else {
             return Ok(None);
         };
 
@@ -102,6 +111,7 @@ impl<'a> Scope<'a, '_> {
 
         Ok(Some(Lookup {
             source: source.clone(),
+            partition,
             column: column_id,
             decision,
             event,
