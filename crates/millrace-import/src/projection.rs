@@ -82,6 +82,7 @@ impl Role {
 pub struct Batch<'a> {
     mapping: &'a Mapping,
     limits: Limits,
+    batch_end: usize,
     facts: Vec<Fact>,
     fields: Vec<Option<Column>>,
     counts: Vec<usize>,
@@ -177,11 +178,29 @@ impl<'a> Batch<'a> {
         Ok(Self {
             mapping,
             limits,
+            batch_end: limits.rows,
             facts: vec![],
             counts: vec![0; fields.len()],
             multipliers,
             fields,
         })
+    }
+
+    pub(crate) fn begin_batch(&mut self) -> Result<usize, Error> {
+        let start = self.rows()?;
+
+        self.batch_end = start.saturating_add(self.limits.batch);
+
+        Ok(start)
+    }
+
+    /// Enforce a synchronized batch boundary for transactional cursors.
+    pub(crate) fn rows(&self) -> Result<usize, Error> {
+        if self.counts.iter().any(|&n| n != self.facts.len()) {
+            return Err(Error::Format);
+        }
+
+        Ok(self.facts.len())
     }
 
     pub fn fields(&self) -> &'a [Field] {
@@ -209,7 +228,7 @@ impl<'a> Batch<'a> {
     }
 
     pub fn check_rows(&self, n: usize) -> Result<(), Error> {
-        if n > self.limits.rows || n > self.limits.cells / self.fields.len() {
+        if n > self.batch_end || n > self.limits.rows || n > self.limits.cells / self.fields.len() {
             return Err(Error::Budget);
         }
 
@@ -319,9 +338,7 @@ impl<'a> Batch<'a> {
     }
 
     pub(crate) fn finish(self, provenance: [u8; 32], stop: &dyn Cancellation) -> Result<Snapshot, Error> {
-        if self.counts.iter().any(|&n| n != self.facts.len()) {
-            return Err(Error::Format);
-        }
+        self.rows()?;
 
         Snapshot::prepare(
             self.mapping.source,

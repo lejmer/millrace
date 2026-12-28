@@ -1,5 +1,6 @@
 //! Shared physical reader contract. Pin the bytes actually decoded, not a path.
 mod projection;
+pub mod provider;
 
 pub use bytes::Bytes;
 use millrace_base::{Cancellation, Cancelled};
@@ -11,6 +12,9 @@ use std::io::Read;
 #[derive(Debug)]
 pub enum Error {
     Cancelled,
+    Capability,
+    Changed,
+    Disconnected,
     Io(std::io::Error),
     Budget,
     Schema,
@@ -73,11 +77,41 @@ pub fn load(
     stop.check()?;
 
     let mut batch = Batch::new(mapping, limits)?;
+    let mut h = projection_hash(mapping, b'F', &reader.identity());
+
+    let mut bytes = Vec::new();
+    let mut scratch = vec![0u8; 65536];
+
+    loop {
+        stop.check()?;
+
+        let n = match stream.read(&mut scratch) {
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            result => result?,
+        };
+
+        if n == 0 {
+            break;
+        }
+
+        if n > limits.bytes - bytes.len() {
+            return Err(Error::Budget);
+        }
+
+        h.update(&scratch[..n]);
+        bytes.extend_from_slice(&scratch[..n]);
+    }
+
+    reader.decode(bytes.into(), &mut batch, stop)?;
+
+    batch.finish(h.finalize().into(), stop)
+}
+
+fn projection_hash(mapping: &Mapping, kind: u8, encoding: &[u8]) -> Sha256 {
     let mut h = Sha256::new();
 
     h.update(b"millrace physical projection");
-
-    let encoding = reader.identity();
+    h.update([kind]);
 
     h.update((encoding.len() as u64).to_le_bytes());
     h.update(encoding);
@@ -115,30 +149,5 @@ pub fn load(
         }
     }
 
-    let mut bytes = Vec::new();
-    let mut scratch = vec![0u8; 65536];
-
-    loop {
-        stop.check()?;
-
-        let n = match stream.read(&mut scratch) {
-            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-            result => result?,
-        };
-
-        if n == 0 {
-            break;
-        }
-
-        if n > limits.bytes - bytes.len() {
-            return Err(Error::Budget);
-        }
-
-        h.update(&scratch[..n]);
-        bytes.extend_from_slice(&scratch[..n]);
-    }
-
-    reader.decode(bytes.into(), &mut batch, stop)?;
-
-    batch.finish(h.finalize().into(), stop)
+    h
 }
