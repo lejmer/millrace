@@ -162,6 +162,7 @@ statement      = local
                | branch
                | loop
                | "return" expression ";"
+               | "yield" expression ";"
                ;
 
 local          = "let" [ "mut" ] identifier [ ":" type ] "=" expression ";" ;
@@ -204,6 +205,7 @@ postfix        = primary
                ;
 
 primary        = identifier
+               | block
                | duration
                | clock
                | "true"

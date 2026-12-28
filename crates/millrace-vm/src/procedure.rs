@@ -507,6 +507,17 @@ impl<'p> Machine<'p> {
                     }
                 }
                 I::Jump(j) => f.pc = j as usize,
+                I::Leave(j, n) => {
+                    let depth = self
+                        .loops
+                        .len()
+                        .checked_sub(n as usize)
+                        .filter(|&depth| depth >= f.loops)
+                        .ok_or(Cause::Invalid)?;
+
+                    self.loops.truncate(depth);
+                    f.pc = j as usize;
+                }
                 I::Assert(i) => {
                     if !yes(i)? {
                         return Err(if matches!(step, Step::Assert(_, true)) {

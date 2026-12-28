@@ -9,6 +9,7 @@ pub enum Instruction {
     Return(u32),
     Unless(u32, u32),
     Jump(u32),
+    Leave(u32, u32),
     Iterate(u32, u32),
     Advance(u32),
 }

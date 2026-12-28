@@ -28,6 +28,8 @@ pub enum Step {
     Return(Slot),
     Unless(Slot, usize),
     Jump(usize),
+    /// Target PC and number of enclosing loop counters to drop.
+    Leave(usize, usize),
     Iterate {
         item: Slot,
         source: Slot,

@@ -103,6 +103,12 @@ impl Parser<'_> {
         let mut path = named;
 
         match self.token() {
+            TokenKind::LeftBrace => {
+                self.start(K::BlockExpression);
+                self.block();
+
+                self.end()
+            }
             TokenKind::LeftParen => {
                 self.start(K::Group);
                 self.bump();
@@ -251,8 +257,13 @@ impl Parser<'_> {
             let at = self.cursor;
 
             match self.token() {
-                TokenKind::Return => {
-                    self.start(K::Return);
+                keyword @ (TokenKind::Return | TokenKind::Yield) => {
+                    self.start(if keyword == TokenKind::Yield {
+                        K::Yield
+                    } else {
+                        K::Return
+                    });
+
                     self.bump();
                     self.expr();
                     self.expect(TokenKind::Semicolon);

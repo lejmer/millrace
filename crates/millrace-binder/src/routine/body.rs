@@ -10,6 +10,8 @@ impl<'a> Builder<'_, 'a> {
     }
 
     fn obligations_at(&mut self, n: Node<'a>, post: bool, mut guard_index: usize) -> Checked<()> {
+        let allow_return = std::mem::take(&mut self.allow_return);
+
         for c in n.parts().filter(|x| matches!(x.kind(), K::Guard | K::Contract)) {
             let guard = if c.kind() == K::Guard {
                 // F4 samples each guard in the entry environment, even for postconditions.
@@ -60,6 +62,8 @@ impl<'a> Builder<'_, 'a> {
                 self.push(c, Action::If { test, yes, no: vec![] })
             }
         }
+
+        self.allow_return = allow_return;
 
         Ok(())
     }
@@ -121,6 +125,56 @@ impl<'a> Builder<'_, 'a> {
         Ok(())
     }
 
+    pub(super) fn block_value(&mut self, n: Node<'a>, want: Option<&T>) -> Checked<Slot> {
+        let start = self.f.body.len();
+
+        let outer = self
+            .yielding
+            .replace(super::YieldTarget { expected: want.cloned(), result: None });
+
+        let exits = self.block(n.child(K::Block).ok_or_else(|| issue(n, E::Missing))?)?;
+        let target = std::mem::replace(&mut self.yielding, outer).unwrap();
+
+        if !exits {
+            return Err(issue(n, E::Missing));
+        }
+
+        let result = target
+            .result
+            .or_else(|| want.map(|t| self.slot(t.clone())))
+            .ok_or_else(|| issue(n, E::Missing))?;
+
+        let body = self.f.body.split_off(start);
+
+        self.push(n, Action::Block { result, body });
+
+        Ok(result)
+    }
+
+    fn yield_value(&mut self, stmt: Node<'a>) -> Checked<()> {
+        let target = self.yielding.as_ref().ok_or_else(|| issue(stmt, E::Unexpected))?;
+        let dest = target.result;
+        let expected = target.expected.clone();
+        let e = expr(stmt)?;
+
+        let value = if let Some(t) = expected {
+            self.expect(e, &t)?
+        } else {
+            self.value(e, None)?
+        };
+
+        if dest.is_none() {
+            let ty = self.ty(value).clone();
+            let result = self.slot(ty.clone());
+
+            self.yielding = Some(super::YieldTarget { expected: Some(ty), result: Some(result) });
+        }
+
+        self.push(stmt, Action::Yield(value));
+
+        Ok(())
+    }
+
     pub(super) fn block(&mut self, block: Node<'a>) -> Checked<bool> {
         let mut added = vec![];
         let mut returns = false;
@@ -131,7 +185,11 @@ impl<'a> Builder<'_, 'a> {
             }
 
             match stmt.kind() {
-                K::Return => {
+                K::Yield => {
+                    self.yield_value(stmt)?;
+                    returns = true;
+                }
+                K::Return if self.allow_return && self.defaults.is_empty() => {
                     self.finish(expr(stmt)?)?;
 
                     returns = true
@@ -198,8 +256,14 @@ impl<'a> Builder<'_, 'a> {
                             _ => return Err(issue(stmt, E::InvalidCall)),
                         };
 
+                        let previous = if rhs.descendants().any(|v| v.kind() == K::Assign) {
+                            self.emit(stmt, ty.clone(), Op::Copy(dest))
+                        } else {
+                            dest
+                        };
+
                         let r = self.value(rhs, matches!(op, B::Add | B::Sub).then_some(&ty))?;
-                        let v = self.apply(stmt, op, &[dest, r])?;
+                        let v = self.apply(stmt, op, &[previous, r])?;
 
                         self.coerce(stmt, v, &ty)?
                     };
@@ -258,6 +322,13 @@ impl<'a> Builder<'_, 'a> {
         let (source, end, inclusive, ty) = if let Some(range) = n.child(K::Range) {
             let int = T::number(D::Int);
             let start = self.expect(input, &int)?;
+
+            let start = if range.descendants().any(|v| v.kind() == K::Assign) {
+                self.emit(input, int.clone(), Op::Copy(start))
+            } else {
+                start
+            };
+
             let end = self.expect(expr(range)?, &int)?;
 
             (start, Some(end), marker(range, Token::RangeInclusive), int)

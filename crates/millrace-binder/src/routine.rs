@@ -232,6 +232,9 @@ pub fn closed<'a>(index: &'a Index, module: &str, n: Node<'a>, want: Option<&T>)
         world: &mut world,
         members: None,
         guard_base: None,
+        yielding: None,
+        snapshot_reads: false,
+        allow_return: false,
         inst,
         f,
         scope: LocalScope::default(),
@@ -291,6 +294,9 @@ fn finish_world(mut world: World<'_>, mut ir: Routines) -> Checked<Routines> {
             world: &mut world,
             members: None,
             guard_base: None,
+            yielding: None,
+            snapshot_reads: false,
+            allow_return: false,
             inst,
             f,
             scope: LocalScope::default(),
@@ -322,6 +328,7 @@ fn finish_world(mut world: World<'_>, mut ir: Routines) -> Checked<Routines> {
         }
 
         b.obligations(n, false)?;
+        b.allow_return = n.kind() == K::Function;
 
         if let Some(block) = n.child(K::Block) {
             if !b.block(block)? {
@@ -337,9 +344,17 @@ fn finish_world(mut world: World<'_>, mut ir: Routines) -> Checked<Routines> {
     Ok(ir)
 }
 
+struct YieldTarget {
+    expected: Option<T>,
+    result: Option<Slot>,
+}
+
 struct Builder<'w, 'a> {
     world: &'w mut World<'a>,
     guard_base: Option<usize>,
+    yielding: Option<YieldTarget>,
+    snapshot_reads: bool,
+    allow_return: bool,
     members: Option<&'w millrace_symbols::MemberScope>,
     inst: Instance<'a>,
     f: Routine,

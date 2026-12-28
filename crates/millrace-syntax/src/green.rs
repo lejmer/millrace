@@ -99,6 +99,8 @@ pub enum Kind {
     If,
     Loop,
     Return,
+    Yield,
+    BlockExpression,
     Range,
     Conditional,
     Or,

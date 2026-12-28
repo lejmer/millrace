@@ -16,6 +16,10 @@ impl<'a> Builder<'_, 'a> {
             return Err(issue(n, E::ResourceLimit));
         }
 
+        if self.depth == 0 {
+            self.snapshot_reads = n.descendants().any(|e| e.kind() == K::Assign);
+        }
+
         self.depth += 1;
 
         let r = self.inner(n, want);

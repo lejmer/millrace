@@ -826,3 +826,68 @@ fn record_initializers_are_distinct_from_calls_and_statement_blocks() {
     assert!(value("type Weight = int; const answer: Weight = Weight { value = 5 };").is_err());
     assert!(value("func f(x: int) -> int = x; const answer: int = f { x = 5 };").is_err());
 }
+
+#[test]
+fn yields_exit_only_the_enclosing_expression_and_preserve_loop_state() {
+    let source = r#"
+        func choose(pos n:int) -> int
+            ensures(result > 0)
+        {
+            let mut total=0;
+
+            for i in 0..n
+            {
+                let term =
+                {
+                    for j in 0..n
+                    {
+                        if j == i
+                        {
+                            yield { yield j + 1; };
+                        }
+                    }
+
+                    yield 100;
+                };
+                total += term;
+            }
+
+            return total;
+        }
+
+        const answer:int=choose(5);
+    "#;
+
+    assert_eq!(value(source), Ok("15".into()));
+    assert_eq!(value(&source.replace("yield { yield j + 1; };", "return 47;")), Ok("47".into()));
+
+    assert_eq!(
+        value(&source.replace("yield { yield j + 1; };", "return -1;")),
+        Err(IssueKind::Contract)
+    );
+}
+
+#[test]
+fn check_block_scope_completeness_and_evaluation_order() {
+    let formula = "func f()->int { let mut n=2; return n + { n = 3; yield n; }; } const answer:int=f();";
+
+    assert_eq!(value(formula), Ok("5".into()));
+    assert_eq!(value("const answer:int = 1 + { yield 2; } * 3;"), Ok("7".into()));
+
+    assert_eq!(
+        value("const answer:rational = { if true { yield 42; } yield 1 / 0; };"),
+        Ok("42".into())
+    );
+
+    for bad in [
+        "const answer:int={ let x=1; };",
+        "const answer:int={ if true {yield 1;} };",
+        "const answer:int={yield 1; yield 2;};",
+        "const answer:int={return 1;};",
+        "const answer:int={let a=1;yield a;}+a;",
+        "func f()->int { yield 1; } const answer:int=f();",
+        "func f()->int ensures({return 1;})=3; const answer:int=f();",
+    ] {
+        assert!(value(bad).is_err(), "{bad}");
+    }
+}

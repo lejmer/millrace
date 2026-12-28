@@ -59,6 +59,7 @@ pub enum TokenKind {
     Then,
     For,
     Return,
+    Yield,
     True,
     False,
     Result,

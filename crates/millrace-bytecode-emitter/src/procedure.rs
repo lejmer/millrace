@@ -19,6 +19,7 @@ pub fn emit_procedures(plan: &ProcedurePlan, limit: usize) -> Option<Code<'_>> {
                 Step::Return(i) => I::Return(u(i)?),
                 Step::Unless(i, j) => I::Unless(u(i)?, u(j)?),
                 Step::Jump(i) => I::Jump(u(i)?),
+                Step::Leave(to, n) => I::Leave(u(to)?, u(n)?),
                 Step::Iterate { item, exit, .. } => I::Iterate(u(item)?, u(exit)?),
                 Step::Advance(i) => I::Advance(u(i)?),
             })
