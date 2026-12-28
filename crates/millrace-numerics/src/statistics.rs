@@ -1,6 +1,7 @@
 //! Bounded numerical methods. No global random state or implicit missing values.
 pub mod log_returns;
 pub mod nonlinear;
+pub mod pricing;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failure {

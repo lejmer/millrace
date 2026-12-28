@@ -232,6 +232,41 @@ sampling uncertainty guarantee.
 cargo test --locked -p millrace-numerics --test nonlinear
 ```
 
+### Risk-neutral European controls
+
+`millrace_numerics::statistics::pricing` takes spot and strike in one
+common scale, positive time to expiry in years and constant annual
+continuously compounded cash and dividend rates. Supply a consistent
+year fraction and a fixed cash numeraire. The pricing law uses no
+historical drift. No transaction costs, discrete dividends or exercise
+before maturity enter this control.
+
+Each conditional discounted terminal price has the form
+`A exp(v Z - v²/2)` with standard normal Z. Compare it to
+`K exp(-r T)` to compute the discounted call or put payoff.
+The base prepaid spot is `A = S exp(-q T)`. There are three laws.
+
+- Diffusion uses `v² = sigma² T`.
+- Regime volatility starts at the base level. At time h it switches
+  independently to a higher level with pricing probability p. On that
+  branch integrate the base variance until h and the high variance
+  afterward. The event is common across expiries.
+- A jump at h multiplies spot by `1 - loss` with pricing probability p
+  and `1 + loss p / (1 - p)` otherwise. Its expected multiplier is one.
+  Exercise at h includes the jump. Earlier exercise sees no jump.
+
+A supplied uniform chooses the event and an independent normal supplies
+the terminal innovation. Reuse these draws for paired law comparisons
+at one maturity. Distinct maturities require a joint path construction
+for path-dependent payoffs. The analytic calculation integrates the
+conditional payoffs and mixes the two branches. Sensitivities hold the
+event probability and date fixed. The controls check discounted payoff
+integration, put–call parity and central price differences.
+
+```sh
+cargo test --locked -p millrace-numerics --test pricing
+```
+
 ### Scalar controls
 
 [Statistics](../../crates/millrace-numerics/src/statistics.rs) uses

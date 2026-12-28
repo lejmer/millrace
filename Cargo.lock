@@ -1233,6 +1233,7 @@ dependencies = [
 name = "millrace-numerics"
 version = "0.1.0"
 dependencies = [
+ "libm",
  "millrace-rational",
  "millrace-symbols",
  "num-rational",
