@@ -49,7 +49,7 @@ pub(crate) fn requires_routines(index: &Index, id: &Symbol, n: Node<'_>) -> bool
                     .resolve(&id.module, &crate::index::path(p))
                     .and_then(|s| index.node(&s))
                     .is_some_and(|d| match d.kind() {
-                        K::Nominal | K::Point => true,
+                        K::Nominal | K::Point | K::Enum => true,
                         K::Alias => matches!(
                             types.resolve(&id.module, e, &Default::default()),
                             Ok(T::Point(_) | T::Vector(..) | T::Matrix(..))
@@ -57,7 +57,7 @@ pub(crate) fn requires_routines(index: &Index, id: &Symbol, n: Node<'_>) -> bool
                         _ => false,
                     })
         }),
-        K::BlockExpression => true,
+        K::BlockExpression | K::Match => true,
         K::Postfix if e.child(K::Initializer).is_some() => true,
         K::Postfix if e.child(K::Arguments).is_some() => {
             let Some(first) = e.parts().next() else {

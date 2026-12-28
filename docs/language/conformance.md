@@ -18,6 +18,7 @@ referenced chapters for interacting rules, including S4–S5 on outcomes.
 | `source`, `trivia`, `spacing`, `space`, `tab`, `line-end`, `comment`, `comment-char` | [L1](source.md#l1-source-and-token-selection) |
 | `token`, `word`, `letter`, `digit`, `digits`, `clock`, `integer`, `decimal`, `string`, `string-char`, `escape`, `symbol` | L1, V2, M3 |
 | `program`, `path`, `module-import`, `selection`, `import`, `declaration`, `constant` | [L2–L5](source.md#l2-modules-and-external-names), V1, R1 |
+| `enumeration`, `match`, `case` | [T1](types.md#t1-type-identity), [F2](functions.md#f2-procedural-bodies) |
 | `alias`, `nominal`, `opaque`, `invariants` | [L2](source.md#l2-modules-and-external-names), [T1–T3](types.md), Q2 |
 | `generics`, `generic`, `type-args`, `type-arg` | [T4](types.md#t4-generics), A1 |
 | `dimension`, `measure`, `quantity`, `unit-product`, `unit-factor`, `unit-power` | [Q1–Q4](quantities.md) |

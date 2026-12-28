@@ -44,6 +44,7 @@ impl<'a> Builder<'_, 'a> {
         let hint = want.filter(|_| parts.peek().is_none());
 
         let mut v = match head.kind() {
+            K::Match => self.match_value(head, hint)?,
             K::BlockExpression => self.block_value(head, hint)?,
             K::Group => self.value(expr(head)?, hint)?,
             K::Sequence => self.sequence(head, hint)?,
@@ -188,6 +189,22 @@ impl<'a> Builder<'_, 'a> {
                             } else {
                                 v
                             }
+                        }
+                        K::Enum | K::Alias if call.is_none() && parts.peek().is_some_and(|p| p.kind() == K::Member) => {
+                            let member = parts.next().unwrap();
+                            let ty = self.world.types.instantiate(&s, types, head)?;
+
+                            let T::Enum(e) = &ty else {
+                                return Err(issue(member, E::TypeMismatch));
+                            };
+
+                            let variant = e
+                                .variants
+                                .get(name(member)?)
+                                .cloned()
+                                .ok_or_else(|| issue(member, E::Unknown))?;
+
+                            self.emit(member, ty, Op::Literal(V::Variant(variant)))
                         }
                         K::Nominal | K::Alias | K::Event | K::Quantity => {
                             let list = call.ok_or_else(|| issue(n, E::InvalidCall))?;

@@ -891,3 +891,60 @@ fn check_block_scope_completeness_and_evaluation_order() {
         assert!(value(bad).is_err(), "{bad}");
     }
 }
+
+#[test]
+fn nominal_cases_are_exhaustive_and_guards_are_lazy() {
+    let w = files(&[include_str!("../../../docs/language/examples/sides.mr")]);
+
+    assert_eq!(w.evaluate("examples.sides", "direction").unwrap().to_string(), "-5");
+    assert_eq!(w.evaluate("examples.sides", "active").unwrap().to_string(), "false");
+
+    let source = r#"
+        enum Side { Buy; Sell; }
+        alias Direction=Side;
+        const answer:int=match Direction.Buy {
+            case Side.Sell when 1 / 0 > 0 {yield 2;}
+            case Direction.Buy when false == true {yield 3;}
+            case Side.Buy {yield 5;}
+            case _ {yield 6;}
+        };
+    "#;
+
+    assert_eq!(value(source), Ok("5".into()));
+
+    assert_eq!(
+        value("const answer:int=match true { case false {yield 1;} case true {yield 2;} };"),
+        Ok("2".into())
+    );
+
+    for bad in [
+        source.replace("case _ {yield 6;}", ""),
+        source.replace("case _", "case Side.Buy"),
+        source.replace("case Side.Buy", "case _"),
+        source.replace("Side.Sell", "Side.Elsewhere"),
+        source.replace("alias Direction=Side;", "enum Direction {Buy;Sell;}"),
+        source.replace("yield 6;", "yield true;"),
+    ] {
+        assert!(value(&bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn unused_enum_members_must_be_unique() {
+    let source = SourceSnapshot::new(
+        SourceRevision { file: 1, revision: 0 },
+        "enum.mr",
+        "module m; enum Side {Buy; Sell; Buy;}",
+    )
+    .unwrap();
+
+    let w = Workspace::standard().update(source).unwrap();
+
+    assert!(
+        w.index(&|| false)
+            .unwrap()
+            .diagnostics
+            .iter()
+            .any(|e| e.kind == IssueKind::Duplicate)
+    );
+}

@@ -5,6 +5,7 @@ mod call;
 mod expression;
 mod inference;
 mod library;
+mod matching;
 pub(crate) mod model;
 mod sampling;
 

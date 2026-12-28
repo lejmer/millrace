@@ -570,6 +570,7 @@ impl Index {
                             | K::Instance
                             | K::Premise
                             | K::Field
+                            | K::Variant
                             | K::Parameter
                             | K::State
                             | K::Driver

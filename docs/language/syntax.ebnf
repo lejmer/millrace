@@ -13,6 +13,7 @@ declaration    = [ "export" ]
                  | measure
                  | quantity
                  | point
+                 | enumeration
                  | coordinate-space
                  | constant
                  | text-constant
@@ -28,6 +29,8 @@ declaration    = [ "export" ]
                  | study
                  )
                ;
+
+enumeration    = "enum" identifier "{" identifier ";" { identifier ";" } "}" ;
 
 alias          = "alias" identifier [ generics ] "=" type ";" ;
 
@@ -204,7 +207,13 @@ postfix        = primary
                  }
                ;
 
+match          = "match" expression "{" case { case } "}" ;
+case           = "case" ( path | "true" | "false" | "_" )
+                 [ "when" expression ] block
+               ;
+
 primary        = identifier
+               | match
                | block
                | duration
                | clock

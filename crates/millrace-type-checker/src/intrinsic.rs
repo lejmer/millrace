@@ -105,7 +105,7 @@ fn element(op: B, a: &T, b: &T, power: Option<i64>) -> Option<T> {
         (T::Number(D::Real, _), T::Number(D::Real, _)) if op == B::Pow => {
             return scalar_result("^", a, b);
         }
-        (T::Nominal(..) | T::Sequence(_), _) if equality && a == b => return Some(T::Bool),
+        (T::Enum(_) | T::Nominal(..) | T::Sequence(_), _) if equality && a == b => return Some(T::Bool),
         _ => {}
     }
 

@@ -104,6 +104,21 @@ cannot return from a function. Evaluate operands left to right and
 retain the value of an earlier operand if a later block reassigns its
 source local.
 
+### Matching
+
+Evaluate the subject of `match` once. For a Boolean or closed enum
+subject, try cases in source order. A case names a value of that
+type or the wildcard `_`. Evaluate a Boolean `when` guard only after
+a successful pattern. A failed guard continues with the next case.
+Execute only the first selected block expression and use its yielded
+value as the result. Apply the block expression typing rules across
+all arms.
+
+Require exhaustive coverage. A guarded case contributes coverage only
+when its guard is statically true. A literal false guard, a pattern
+already covered by earlier unconditional cases or any case after
+complete coverage is an error.
+
 ## F3. Premise declarations
 
 A premise is a named Boolean expression with a revision and a category.

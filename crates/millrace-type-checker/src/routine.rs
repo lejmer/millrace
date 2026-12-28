@@ -106,6 +106,9 @@ fn block(
 
                         r.callable && &r.parameters == ps && **out == r.result
                     }
+                    Operation::Literal(Data::Variant(v)) => {
+                        matches!(t,Type::Enum(e) if v.owner==e.identity && e.variants.get(&v.label)==Some(v))
+                    }
                     Operation::Literal(Data::Bool(_)) => *t == Type::Bool,
                     Operation::Literal(Data::Num(n)) => {
                         if let Number::Int(i) = n {

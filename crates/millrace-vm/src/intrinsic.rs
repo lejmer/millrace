@@ -55,6 +55,7 @@ pub(crate) fn item(v: &V, i: usize) -> Result<V> {
 fn equal(a: &V, b: &V) -> Result<bool> {
     Ok(match (a, b) {
         (V::Bool(a), V::Bool(b)) => a == b,
+        (V::Variant(a), V::Variant(b)) => a.code == b.code,
         (V::Num(a), V::Num(b)) => a == b,
         (V::List(a), V::List(b)) | (V::Record(a), V::Record(b)) => {
             if a.len() != b.len() {
