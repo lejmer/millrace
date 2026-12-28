@@ -62,3 +62,8 @@ unexpected-token = Oväntad symbol { $token }
 
 open-support-search = Sökningen efter minimala uppsättningar av antaganden är inte slutförd
 invalid-support-cursor = Den sparade sökningen är skadad eller gäller en annan studie eller källkodsversion
+
+malformed-record = Felaktiga citattecken i CSV
+physical-location = Postindex { $record }, kolumnindex { $column }
+invalid-observation = Ogiltigt värde för det deklarerade observationsfältet
+data-location = Dataindex { $row }

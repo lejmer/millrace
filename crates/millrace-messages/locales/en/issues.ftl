@@ -62,3 +62,8 @@ unexpected-token = Unexpected { $token }
 
 open-support-search = The search for minimal supports is incomplete
 invalid-support-cursor = The saved search is damaged or belongs to a different study or source revision
+
+malformed-record = Invalid CSV quoting
+physical-location = Record index { $record }, column index { $column }
+invalid-observation = Invalid value for the declared observation field
+data-location = Data row index { $row }

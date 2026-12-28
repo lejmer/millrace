@@ -48,6 +48,8 @@ pub enum IssueKind {
     SampledParameter,
     MissingConsumer,
     InputChanged,
+    MalformedRecord,
+    InvalidObservation,
     Dynamics(crate::dynamics::Fault, bool),
     Existing(DiagnosticCode),
 }
@@ -79,6 +81,8 @@ impl IssueKind {
             Self::SampledParameter => "MR-B016",
             Self::MissingConsumer => "MR-B017",
             Self::InputChanged => "MR-D003",
+            Self::MalformedRecord => "MR-D004",
+            Self::InvalidObservation => "MR-D005",
             Self::Dynamics(_, true) => "MR-D002",
             Self::Dynamics(_, false) => "MR-D001",
             Self::Existing(c) => c.id(),
@@ -89,7 +93,9 @@ impl IssueKind {
         match self {
             Self::Existing(c) => c.outcome(),
             Self::RankLoss | Self::ApproximateKey => DiagnosticOutcome::Warning,
-            Self::InputChanged | Self::Dynamics(_, true) => DiagnosticOutcome::RuntimeError,
+            Self::InputChanged | Self::MalformedRecord | Self::InvalidObservation | Self::Dynamics(_, true) => {
+                DiagnosticOutcome::RuntimeError
+            }
             _ => DiagnosticOutcome::CompileTimeError,
         }
     }
@@ -101,6 +107,13 @@ pub enum IssueDetail {
     #[default]
     None,
     Source(Arc<str>),
+    Physical {
+        record: usize,
+        column: usize,
+    },
+    DataRow {
+        row: usize,
+    },
     Period {
         start: u64,
         period: u64,
@@ -150,6 +163,20 @@ impl Issue {
         Self {
             detail: IssueDetail::Token(spelling),
             ..Self::new(span, kind)
+        }
+    }
+
+    pub fn malformed(span: SourceSpan, record: usize, column: usize) -> Self {
+        Self {
+            detail: IssueDetail::Physical { record, column },
+            ..Self::new(span, IssueKind::MalformedRecord)
+        }
+    }
+
+    pub fn observation(span: SourceSpan, row: usize) -> Self {
+        Self {
+            detail: IssueDetail::DataRow { row },
+            ..Self::new(span, IssueKind::InvalidObservation)
         }
     }
 

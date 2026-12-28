@@ -614,3 +614,39 @@ fn comparing_hypotheses_preserves_the_economic_question_and_changes_only_the_vin
     assert_eq!(last["revision"], 1);
     assert_eq!(last["available"], 1036801);
 }
+
+#[test]
+fn locate_bad_observations_without_echoing_payloads() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+
+    fs::create_dir(root.join("data")).unwrap();
+    fs::write(root.join("payoff.mr"), STUDY).unwrap();
+
+    for (field, code, en, sv) in [
+        (
+            "\"private\"123",
+            "MR-D004",
+            "Record index 1, column index 4",
+            "Postindex 1, kolumnindex 4",
+        ),
+        ("private123", "MR-D005", "Data row index 0", "Dataindex 0"),
+    ] {
+        fs::write(root.join("data/prices.csv"), CSV.replace("104.50", field)).unwrap();
+
+        for (locale, expected) in [("en", en), ("sv", sv)] {
+            let output = Command::new(env!("CARGO_BIN_EXE_millrace"))
+                .current_dir(root)
+                .args(["--locale", locale, "study", "payoff.mr", "Initial"])
+                .output()
+                .unwrap();
+
+            let text = String::from_utf8_lossy(&output.stderr).replace(['\u{2068}', '\u{2069}'], "");
+
+            assert!(!output.status.success());
+            assert!(text.contains(code) && text.contains(expected), "{text}");
+            assert!(text.contains("payoff.mr") && !text.contains("private"), "{text}");
+            assert!(output.stdout.is_empty());
+        }
+    }
+}

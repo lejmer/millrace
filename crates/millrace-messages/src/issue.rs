@@ -7,6 +7,11 @@ pub fn render(issue: &Issue, locale: Locale) -> String {
     let title = || locale.text(title(issue.kind));
 
     let detail = match issue.detail() {
+        IssueDetail::Physical { record, column } => locale.text(Message::PhysicalLocation {
+            record: &record.to_string(),
+            column: &column.to_string(),
+        }),
+        IssueDetail::DataRow { row } => locale.text(Message::DataLocation { row: &row.to_string() }),
         IssueDetail::Period { start, period } => {
             format!("{} · {start} + n × {period} − 1", locale.label(crate::Label::PeriodBoundary))
         }
@@ -77,6 +82,8 @@ fn title(kind: IssueKind) -> Message<'static> {
         IssueKind::SampledParameter => Message::SampledParameter,
         IssueKind::MissingConsumer => Message::MissingConsumer,
         IssueKind::InputChanged => Message::InputChanged,
+        IssueKind::MalformedRecord => Message::MalformedRecord,
+        IssueKind::InvalidObservation => Message::InvalidObservation,
         IssueKind::Dynamics(fault, _) => {
             use millrace_diagnostics::dynamics::Fault;
 
