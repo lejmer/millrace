@@ -330,7 +330,8 @@ duration       = integer ( "nanosecond"  | "nanoseconds"
                          | "millisecond" | "milliseconds"
                          | "second"      | "seconds"
                          | "minute"      | "minutes"
-                         | "hour"        | "hours" ) ;
+                         | "hour"        | "hours"
+                         | "day"         | "days" ) ;
 
 mechanism      = "mechanism" identifier contracts "{" { mechanism-item } "}" ;
 

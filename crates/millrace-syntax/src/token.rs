@@ -104,6 +104,8 @@ pub enum TokenKind {
     Seconds,
     Minutes,
     Hours,
+    Day,
+    Days,
     Link,
     Start,
     Send,
@@ -186,6 +188,7 @@ impl TokenKind {
             Self::Second | Self::Seconds => 1_000_000_000,
             Self::Minute | Self::Minutes => 60_000_000_000,
             Self::Hour | Self::Hours => 3_600_000_000_000,
+            Self::Day | Self::Days => 86_400_000_000_000,
             _ => return None,
         })
     }
@@ -278,6 +281,8 @@ impl TokenKind {
                 | Self::Second
                 | Self::Minute
                 | Self::Hour
+                | Self::Day
+                | Self::Days
                 | Self::Nanoseconds
                 | Self::Microseconds
                 | Self::Milliseconds

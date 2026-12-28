@@ -13,7 +13,7 @@ CONTEXTUAL = {
     "every", "after", "process", "nanoseconds", "microseconds", "milliseconds",
     "independent", "shared", "state", "next", "origin",
     "dataset", "mapping", "data", "via", "key", "time", "available", "revision",
-    "nanosecond", "microsecond", "millisecond", "second", "minute", "hour",
+    "nanosecond", "microsecond", "millisecond", "second", "minute", "hour", "day", "days",
 }
 META = re.compile(r'\s*("(?:\\.|[^"\\])*"|\? \[[^\n]*?\] \?|[a-z][a-z-]*|[=;|(){}\[\]])')
 

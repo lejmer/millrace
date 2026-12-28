@@ -151,6 +151,8 @@ lexicon! {
     "millisecond" => Millisecond,
     "second" => Second,
     "minute" => Minute,
+    "day" => Day,
+    "days" => Days,
     "hour" => Hour,
     "seconds" => Seconds,
     "minutes" => Minutes,

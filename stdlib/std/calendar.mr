@@ -1,0 +1,188 @@
+module std.calendar;
+
+export enum Weekday
+{
+    Monday;
+    Tuesday;
+    Wednesday;
+    Thursday;
+    Friday;
+    Saturday;
+    Sunday;
+}
+
+export enum MonthOverflow
+{
+    Reject;
+    Clamp;
+    Carry;
+}
+
+func multiple(pos n: int, pos divisor: int) -> bool
+    = floor(n / divisor) * divisor == n;
+
+export func leap_year(pos year: int) -> bool
+    requires(year >= 1, year <= 9999)
+    = multiple(year, 4) && (!multiple(year, 100) || multiple(year, 400));
+
+export func month_length(pos year: int, pos month: int) -> int
+    requires(year >= 1, year <= 9999, month >= 1, month <= 12)
+{
+    if month == 2
+    {
+        return if leap_year(year) then 29 else 28;
+    }
+
+    if month == 4 || month == 6 || month == 9 || month == 11
+    {
+        return 30;
+    }
+
+    return 31;
+}
+
+export type Date
+    requires(year >= 1, year <= 9999)
+    requires(month >= 1, month <= 12)
+    requires(day >= 1, day <= month_length(year, month))
+{
+    year: int;
+    month: int;
+    day: int;
+}
+
+export func date(pos year: int, pos month: int, pos day: int) -> Date
+    = Date { year = year, month = month, day = day };
+
+export type TimeOfDay
+    requires(hour >= 0, hour < 24)
+    requires(minute >= 0, minute < 60)
+    requires(second >= 0, second < 60)
+{
+    hour: int;
+    minute: int;
+    second: rational;
+}
+
+export func time(pos hour: int, pos minute: int, pos second: rational) -> TimeOfDay
+    = TimeOfDay { hour = hour, minute = minute, second = second };
+
+export type DateTime
+{
+    date: Date;
+    time: TimeOfDay;
+}
+
+export type CalendarDays
+{
+    count: int;
+}
+
+export type Months
+{
+    count: int;
+}
+
+export type Years
+{
+    count: int;
+}
+
+export type BusinessDays
+{
+    count: int;
+}
+
+export func calendar_days(pos n: int) -> CalendarDays = CalendarDays { count = n };
+export func months(pos n: int) -> Months = Months { count = n };
+export func years(pos n: int) -> Years = Years { count = n };
+export func business_days(pos n: int) -> BusinessDays = BusinessDays { count = n };
+
+// Zero-based proleptic Gregorian ordinal. March begins the regular
+// five-month pattern. Count February separately in January-based years.
+export func ordinal(pos d: Date) -> int
+{
+    let y = d.year - 1;
+    let base = 365 * y + floor(y / 4) - floor(y / 100) + floor(y / 400);
+
+    if d.month <= 2
+    {
+        return base + (d.month - 1) * 31 + d.day - 1;
+    }
+
+    let march = if leap_year(d.year) then 60 else 59;
+
+    return base + march + floor((153 * (d.month - 3) + 2) / 5) + d.day - 1;
+}
+
+export func from_ordinal(pos n: int) -> Date
+    requires(n >= 0, n < 3652059)
+{
+    let cycles = floor(n / 146097);
+    let in_cycle = n - cycles * 146097;
+    let centuries = min(3, floor(in_cycle / 36524));
+    let in_century = in_cycle - centuries * 36524;
+    let groups = floor(in_century / 1461);
+    let in_group = in_century - groups * 1461;
+    let completed = min(3, floor(in_group / 365));
+    let year = 1 + cycles * 400 + centuries * 100 + groups * 4 + completed;
+    let day = in_group - completed * 365;
+    let march = if leap_year(year) then 60 else 59;
+
+    if day < march
+    {
+        return if day < 31 then date(year, 1, day + 1) else date(year, 2, day - 30);
+    }
+
+    let offset = day - march;
+    let m = floor((5 * offset + 2) / 153);
+
+    return date(year, m + 3, offset - floor((153 * m + 2) / 5) + 1);
+}
+
+export func weekday(pos d: Date) -> Weekday
+{
+    let n = ordinal(d);
+    let names = [
+        Weekday.Monday,
+        Weekday.Tuesday,
+        Weekday.Wednesday,
+        Weekday.Thursday,
+        Weekday.Friday,
+        Weekday.Saturday,
+        Weekday.Sunday,
+    ];
+
+    return names[n - 7 * floor(n / 7)];
+}
+
+export func add_days(pos d: Date, pos period: CalendarDays) -> Date
+    = from_ordinal(ordinal(d) + period.count);
+
+export func add_months(
+    pos d: Date,
+    pos period: Months,
+    overflow: MonthOverflow = MonthOverflow.Reject,
+) -> Date
+{
+    let index = 12 * (d.year - 1) + d.month - 1 + period.count;
+    let y = floor(index / 12);
+    let month = index - 12 * y + 1;
+    let limit = month_length(y + 1, month);
+
+    if d.day <= limit || overflow == MonthOverflow.Reject
+    {
+        return date(y + 1, month, d.day);
+    }
+
+    let last = date(y + 1, month, limit);
+
+    return if overflow == MonthOverflow.Clamp then last else add_days(last, calendar_days(d.day - limit));
+}
+
+export func add_years(
+    pos d: Date,
+    pos period: Years,
+    overflow: MonthOverflow = MonthOverflow.Reject,
+) -> Date
+    = add_months(d, months(12 * period.count), overflow = overflow);

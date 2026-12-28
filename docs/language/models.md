@@ -121,10 +121,11 @@ payload. Pin source identity, revision, occurrence, delivery, recipient
 and permission. No read can reveal a pending, future or unauthorised
 value. A later correction is another delivery and retains its origin.
 
-A duration is a nonnegative integer in `nanoseconds`, `microseconds`,
-`milliseconds`, `seconds`, `minutes` or `hours`. One second contains
-1,000,000,000 ns. One minute contains 60 seconds and one hour contains
-60 minutes. Require an exact integral tick count on the selected grid.
+A duration literal is a nonnegative integer in `nanoseconds`, `microseconds`,
+`milliseconds`, `seconds`, `minutes`, `hours` or `days`. Accept the singular
+spelling of every unit as well. One second contains 1,000,000,000 ns.
+One minute contains 60 seconds, one hour contains 60 minutes and one day
+contains exactly 24 elapsed hours. [Calendar days](calendar.md) use a civil date. Require an exact integral tick count on the selected grid.
 An omitted link delay means zero. Add the delay
 to the occurrence time exactly. A new zero-delay delivery goes to the
 next batch at the same time. A positive delay goes to the first batch
