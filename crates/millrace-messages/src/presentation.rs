@@ -15,6 +15,7 @@ macro_rules! labels {
 }
 
 labels! {
+    ForecastRefits => UiForecastRefits,
     Forecast => UiForecast,
     ScoredCases => UiScoredCases,
     MissingAnchors => UiMissingAnchors,

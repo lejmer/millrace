@@ -45,6 +45,34 @@ const schedule: ForecastSchedule =
         scored_at = end_date,
     };
 
+const pivot: Instant = first + 8 days;
+
+const checks: ForecastSchedule =
+    ForecastSchedule
+    {
+        horizons = [
+            horizon(
+                anchor = first + 7 days,
+                decision = pivot,
+                outcome = first + 9 days,
+            ),
+            horizon(
+                anchor = first + 9 days,
+                decision = first + 9 days + 1 second,
+                outcome = first + 10 days,
+            ),
+            horizon(
+                anchor = first + 10 days,
+                decision = first + 10 days + 1 second,
+                outcome = first + 11 days,
+            ),
+        ],
+        scored_at = decision,
+    };
+
+const trailing: WalkForward = rolling(checks, width = 7 days);
+const cumulative: WalkForward = expanding(checks);
+
 scenario Tape
 {
     model option: Call;
@@ -59,6 +87,12 @@ scenario Tape
     sample surface
     {
         chain: training = options.window(start = decision, end = decision + 1 second);
+    }
+
+    sample development
+    {
+        seed_history: training = closes.window(start = first, end = pivot);
+        tuning: validation = closes.window(start = pivot, end = decision);
     }
 
     sample forecast

@@ -453,3 +453,54 @@ fn corrections_one_nanosecond_apart_retain_their_own_cutoffs() {
         assert_eq!(data["reading"]["observations"][0]["revision"], tick - 11);
     }
 }
+
+#[test]
+fn validation_refits_export_the_exact_history_of_each_fold() {
+    let dir = tempfile::tempdir().unwrap();
+
+    let run = |schedule: &str, selection: &str, partition: &str| {
+        Command::new(env!("CARGO_BIN_EXE_millrace"))
+            .current_dir(dir.path())
+            .arg("study")
+            .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/north/north.mr"))
+            .args([
+                "Valuation",
+                "--estimate",
+                selection,
+                "--score",
+                partition,
+                "--schedule",
+                schedule,
+                "--format",
+                "json",
+                "-o",
+                schedule,
+                "--output-format",
+                "csv",
+            ])
+            .output()
+            .unwrap()
+    };
+
+    for (schedule, counts) in [("trailing", [5, 5, 5]), ("cumulative", [6, 8, 9])] {
+        let out = run(schedule, "development.seed_history.price", "tuning");
+
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+
+        let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+
+        assert_eq!(report["refits"], 3);
+        assert_eq!(report["seed_fit"]["observations"], 6);
+        assert_eq!(report["purpose"], "validation");
+
+        let text = fs::read_to_string(dir.path().join(schedule).join("folds.csv")).unwrap();
+
+        let actual: Vec<_> = text
+            .lines()
+            .skip(1)
+            .map(|row| row.split(',').nth(4).unwrap().parse::<i32>().unwrap())
+            .collect();
+
+        assert_eq!(actual, counts);
+    }
+}

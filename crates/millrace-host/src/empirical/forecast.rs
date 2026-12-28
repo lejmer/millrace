@@ -2,7 +2,7 @@ use super::{E, Fact, Issue, Limits, Time, Training};
 use millrace::{
     Data,
     estimation::Error,
-    forecast::{Horizon, Plan, Report},
+    forecast::{Horizon, Plan, Refit, Report},
 };
 use millrace_base::Cancellation;
 use millrace_frontend::Workspace;
@@ -42,11 +42,29 @@ impl Training<'_> {
             return Err(invalid(E::TypeMismatch));
         };
 
-        if name.as_ref() != millrace_symbols::known::names::FORECAST || !args.is_empty() {
+        use millrace_symbols::known::names;
+
+        if !args.is_empty() {
             return Err(invalid(E::TypeMismatch));
         }
 
-        let [Data::List(entries), cutoff] = fields.as_ref() else {
+        let grid = outcomes.source.frequency.grid();
+        let exact = |v: &Data| tick(v, grid).ok_or_else(|| invalid(E::Domain));
+
+        let (fields, refit) = match (name.as_ref(), fields.as_ref()) {
+            (names::FORECAST, fields) => (fields, None),
+            (names::WALK_FORWARD, [Data::Record(inner), width, gap]) => {
+                let width = match width {
+                    Data::Absent => None,
+                    value => Some(exact(value)?),
+                };
+
+                (inner.as_ref(), Some(Refit { width, gap: exact(gap)? }))
+            }
+            _ => return Err(invalid(E::TypeMismatch)),
+        };
+
+        let [Data::List(entries), cutoff] = fields else {
             return Err(invalid(E::TypeMismatch));
         };
 
@@ -60,8 +78,6 @@ impl Training<'_> {
         schedule
             .try_reserve_exact(entries.len())
             .map_err(|_| invalid(E::ResourceLimit))?;
-
-        let exact = |v: &Data| tick(v, outcomes.source.frequency.grid()).ok_or_else(|| invalid(E::Domain));
 
         for row in entries.iter() {
             if stop.cancelled() {
@@ -91,13 +107,13 @@ impl Training<'_> {
             schedule,
         };
 
-        plan.run(
-            &self.snapshot,
-            &|_, f: Fact| Some(f.available),
-            self.column(column)?.0,
-            limit,
-            stop,
-        )
+        let access = |_, f: Fact| Some(f.available);
+        let id = self.column(column)?.0;
+
+        match refit {
+            Some(policy) => plan.walk_forward(&self.snapshot, &access, id, policy, limit, stop),
+            None => plan.run(&self.snapshot, &access, id, limit, stop),
+        }
         .map_err(|e| {
             invalid(match e {
                 Error::Limit | Error::Cancelled => E::ResourceLimit,

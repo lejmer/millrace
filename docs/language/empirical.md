@@ -505,3 +505,23 @@ quote stays in the population. A delayed delisting changes the population
 only once it is known and effective. Both operations stream results in
 permanent key order with a shared work budget. See the
 [CSV and Parquet example](../../crates/millrace-host/tests/snapshots/identities.rs).
+
+### Walk-forward validation
+
+Pass a `std.forecast.WalkForward` value to the same `--schedule` option.
+`rolling(checks, width = 7 days)` and `expanding(checks)` take an ordinary
+forecast schedule. Both accept a nonnegative `gap`. The two declared
+partitions must be adjacent, in order, training then validation. A final
+holdout forbids refitting. Use an ordinary `ForecastSchedule` for that
+comparison. The seed estimate at the selected training cutoff is reported
+separately when refitting.
+
+Each fold ends inclusively at its anchor minus the gap. A rolling interval
+excludes its lower endpoint. Clip to the original training start and
+restrict all observations to the decision vintage. This admits completed,
+released validation prices for later fits. Forecast horizons cannot
+overlap. The scoring vintage cannot supply any input to a fit. The work
+limit counts the seed and all fitted observations together. The export
+records half-open tick bounds, cutoff, counts, parameter estimates and
+inverse information diagonals per ordinal. The
+[North example](../../examples/north/README.md) compares both schedules.

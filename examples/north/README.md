@@ -98,3 +98,20 @@ two of three horizons. Its mean squared log-return error is about
 0.000531 versus 0.000274. Inspect `forecasts.parquet` and
 `scores.parquet` by ordinal. These are descriptive errors. A better
 fit to option prices does not establish a better forecast of returns.
+
+## Choose a training window before the holdout
+
+Use the development sample for this comparison. Both schedules forecast
+the same three outcomes before the holdout starts.
+
+```sh
+millrace study examples/north/north.mr Valuation --estimate development.seed_history.price --score tuning --schedule trailing -o trailing
+millrace study examples/north/north.mr Valuation --estimate development.seed_history.price --score tuning --schedule cumulative -o cumulative
+```
+
+Join `folds`, `forecasts` and `scores` by ordinal. The trailing fit uses
+five closes each time. The expanding fit uses six, eight and nine.
+The seven-day fit misses the no-change benchmark three times and the
+expanding fit twice. Three synthetic cases cannot establish a reliable
+winner. Fix the method before testing `forecast.future`. That final
+comparison always freezes the fitted law.

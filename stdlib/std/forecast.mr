@@ -45,3 +45,22 @@ export type ForecastSchedule
     horizons: [Horizon];
     scored_at: Instant;
 }
+
+export type WalkForward
+    requires(gap >= 0 seconds)
+{
+    schedule: ForecastSchedule;
+    width: Duration?;
+    gap: Duration;
+}
+
+export func expanding(pos schedule: ForecastSchedule, gap: Duration = 0 seconds) -> WalkForward
+    = WalkForward { schedule = schedule, width = none, gap = gap };
+
+export func rolling(
+    pos schedule: ForecastSchedule,
+    width: Duration,
+    gap: Duration = 0 seconds,
+) -> WalkForward
+    requires(width > 0 seconds)
+    = WalkForward { schedule = schedule, width = width, gap = gap };

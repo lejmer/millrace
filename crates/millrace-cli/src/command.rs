@@ -162,7 +162,7 @@ pub enum Command {
         /// Score the frozen estimate on a named validation or holdout partition.
         #[arg(long, requires = "estimate", value_name = "PARTITION")]
         score: Option<String>,
-        /// ForecastSchedule constant or zero-argument function. Defaults to schedule.
+        /// ForecastSchedule or WalkForward constant or zero-argument function. Defaults to schedule.
         #[arg(long, requires = "score")]
         schedule: Option<String>,
         /// Fit European pricing laws and score the withheld contracts.
