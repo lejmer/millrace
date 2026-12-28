@@ -16,7 +16,7 @@ fn named_and_inline_sources_resolve_identically_without_file_access() {
         .split_once("mapping Feed: Quotes")
         .unwrap()
         .1
-        .split_once("scenario")
+        .split_once("const first:")
         .unwrap()
         .0;
 
@@ -83,4 +83,61 @@ fn mapping_is_bound_to_a_schema_specialisation() {
     let other = code.replace("quotes: Quotes<int>", "quotes: Quotes<bool>");
 
     assert!(project(&other).diagnostics(1, &|| false).unwrap().has_errors());
+}
+
+#[test]
+fn repeated_roles_share_no_implicit_disjointness_guarantee() {
+    let repeated = SOURCE.replace("start = pivot", "start = first");
+    let condition = "ensures(disjoint(history, recent))";
+
+    for (clause, valid) in [
+        ("", true),
+        (condition, false),
+        ("when (false) { ensures(disjoint(history, recent)) }", true),
+        ("when (true) { ensures(disjoint(history, recent)) }", false),
+        ("requires(disjoint(history, recent))", false),
+        ("requires(first < split) ensures(disjoint(history, unseen))", true),
+        ("ensures(false)", false),
+        ("ensures(disjoint(history, missing))", false),
+    ] {
+        let w = project(&repeated.replace(condition, clause));
+        let bag = w.diagnostics(1, &|| false).unwrap();
+
+        assert_eq!(!bag.has_errors(), valid, "{clause} {bag:?}");
+    }
+}
+
+#[test]
+fn sample_roles_protect_declared_windows_across_aliases() {
+    for (from, to) in [
+        ("start = split", "start = pivot"),
+        ("end = pivot", "end = first"),
+        ("recent: training", "history: training"),
+        ("recent: training", "recent: invalid"),
+        ("history: training", "history: holdout"),
+        ("sample forecast", "sample quotes"),
+        ("end = last", "end = 123"),
+    ] {
+        let mut code = SOURCE.replace(from, to);
+
+        if to == "history: holdout" {
+            code = code
+                .replace("start = pivot", "start = first")
+                .replace("ensures(disjoint(history, recent))", "");
+        }
+
+        assert!(project(&code).diagnostics(1, &|| false).unwrap().has_errors(), "{from} -> {to}");
+    }
+
+    let code = SOURCE
+        .replace(
+            "sample forecast",
+            r#"data alias_feed: Quotes = Parquet("other.parquet"); sample forecast"#,
+        )
+        .replace(
+            "unseen: holdout = quotes.window(start = split",
+            "unseen: holdout = alias_feed.window(start = pivot",
+        );
+
+    assert!(project(&code).diagnostics(1, &|| false).unwrap().has_errors());
 }

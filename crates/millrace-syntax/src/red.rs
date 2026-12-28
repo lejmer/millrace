@@ -184,7 +184,8 @@ impl<'a> SyntaxNode<'a> {
 
         if matches!(
             self.kind(),
-            Kind::Dataset
+            Kind::ResearchSample
+                | Kind::Dataset
                 | Kind::Data
                 | Kind::Mapping
                 | Kind::DataRole

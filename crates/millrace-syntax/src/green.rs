@@ -25,6 +25,8 @@ pub enum Kind {
     Unit,
     Quantity,
     CoordinateSpace,
+    ResearchSample,
+    Partition,
     Dataset,
     DataRole,
     Mapping,

@@ -98,8 +98,13 @@ pub fn prepare<'a>(root: &Path, study: &'a Study, stop: &dyn Cancellation) -> Re
         let delivery = |_, f: Fact| Some(f.available);
         let view = snapshot.view(Time::new(query.decision, 0), &delivery);
 
+        let (start, end) = query
+            .partition
+            .as_ref()
+            .map_or((0, query.event), |p| (p.start, query.event.min(p.end - 1)));
+
         let row = view
-            .asof(0, query.event, None)
+            .asof_from(0, start, end, None)
             .map_err(|_| Issue::new(*site, E::Domain))?
             .ok_or_else(|| Issue::new(*site, E::Missing).with_related(source.site))?;
 

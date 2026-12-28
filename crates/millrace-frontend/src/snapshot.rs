@@ -311,7 +311,7 @@ impl Workspace {
                     continue;
                 };
 
-                if let Err(e) = millrace_binder::data::check(&index, module, d) {
+                if let Err(e) = millrace_binder::data::check(&index, module, d, crate::procedure::evaluate) {
                     errors.push(e);
                     continue;
                 }

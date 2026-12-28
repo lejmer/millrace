@@ -308,6 +308,14 @@ impl<'a> Expanded<'a> {
             }
         }
 
+        let mut samples = crate::samples::Samples::new();
+
+        for (owner, n) in &self.items {
+            if n.kind() == K::ResearchSample {
+                crate::samples::Context { index, module: &owner.module, evaluate }.bind(*n, &sources, &mut samples)?;
+            }
+        }
+
         let form = root.kind();
         let paired = !changed.is_empty();
 
@@ -333,12 +341,12 @@ impl<'a> Expanded<'a> {
             let site = n.significant_span();
 
             match n.kind() {
-                K::Data => {}
+                K::Data | K::ResearchSample => {}
                 K::Binding | K::Domain | K::Intervention => {
                     let (i, t) = scope.port(n)?;
 
                     let producer = if n.kind() == K::Binding
-                        && let Some(query) = scope.observation(expr(n)?, &sources, i, &t)?
+                        && let Some(query) = scope.observation(expr(n)?, &sources, &samples, i, &t)?
                     {
                         Producer::Observation { query: query.into(), evidence: None }
                     } else {

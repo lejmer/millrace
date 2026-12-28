@@ -64,3 +64,29 @@ This static profile supports immediate delivery and whole-second
 timestamps. The in-memory view API also supports delayed delivery, batches
 and explicitly restricted windows. General optional selection, arbitrary
 query pipelines and scheduled re-evaluation need further integration.
+
+## E3 Research samples
+
+A scenario or experiment may declare `sample forecast` with uniquely
+named partitions. A partition selects a half-open economic window with
+named `start` and `end` instants. Require a strictly positive span.
+Use `training`, `validation` and `holdout` for the intended purpose.
+Names are unique within a group and roles may repeat. For the static
+window profile, reserve the entire declared target interval. Within one
+procedure reject overlapping windows of distinct purposes on the same
+specialised logical schema even across providers. Same-role windows can
+overlap unless an explicit postcondition forbids it.
+
+Write `ensures(disjoint(history, recent))` on a sample to assert disjoint
+windows. Partition names are in scope in postconditions. A precondition
+cannot depend on membership. Conditions and guards in the static profile
+can use closed Boolean expressions. Type-check a guarded obligation even
+when the guard is false. Only evaluate the obligation on the selected
+path. The compiler checks the declared boundaries without loading rows.
+
+In E2 a qualified partition such as `forecast.history` can replace the
+source name. Apply both of its bounds before testing delivery. Retain the
+name, role and bounds in the JSON evidence. A row outside the partition
+cannot satisfy a required lookup. These checks cover direct economic
+windows. They do not prove independence, absence of preprocessing leakage
+or disjoint label horizons.

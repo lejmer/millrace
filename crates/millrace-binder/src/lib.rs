@@ -1,5 +1,6 @@
 //! Resolve revisioned source occurrences and construct shared semantic IR.
 mod index;
+mod samples;
 mod scalar;
 mod text;
 

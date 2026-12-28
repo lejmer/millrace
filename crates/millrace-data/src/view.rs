@@ -92,12 +92,24 @@ impl<'a> View<'a> {
     /// The latest eligible event, then sequence, then revision. Checking
     /// freshness after selection prevents fallback to another vintage.
     pub fn asof(self, entity: u64, event: u64, max_age: Option<u64>) -> Result<Option<Observation<'a>>, Error> {
+        self.asof_from(entity, 0, event, max_age)
+    }
+
+    /// The lower bound is inclusive. Never request delivery information
+    /// for a fact outside the authorised interval.
+    pub fn asof_from(
+        self,
+        entity: u64,
+        start: u64,
+        event: u64,
+        max_age: Option<u64>,
+    ) -> Result<Option<Observation<'a>>, Error> {
         let facts = &self.snapshot.facts;
         let end = facts.partition_point(|f| (f.key.entity, f.key.event) <= (entity, event));
 
         let found = (0..end)
             .rev()
-            .take_while(|&i| facts[i].key.entity == entity)
+            .take_while(|&i| facts[i].key.entity == entity && facts[i].key.event >= start)
             .find_map(|i| self.visible(i));
 
         if let Some(obs) = found

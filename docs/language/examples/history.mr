@@ -26,7 +26,20 @@ mapping Feed: Quotes
     ask: "ask_px_00";
 }
 
+const first: Instant = origin;
+const pivot: Instant = first + 12 hours;
+const split: Instant = pivot + 12 hours;
+const last: Instant = split + 12 hours;
+
 scenario Market
 {
     data quotes: Quotes = Parquet("market.parquet") via Feed;
+
+    sample forecast
+        ensures(disjoint(history, recent))
+    {
+        history: training = quotes.window(start = first, end = pivot);
+        recent: training = quotes.window(start = pivot, end = split);
+        unseen: holdout = quotes.window(start = split, end = last);
+    }
 }

@@ -58,3 +58,52 @@ fn study_reopens_the_feed_and_enforces_the_requested_vintage() {
 
     assert!(!invoke("Initial").status.success());
 }
+
+#[test]
+fn asof_cannot_fall_back_to_a_quote_outside_the_partition() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("payoff.mr");
+    let feed = dir.path().join("data/prices.csv");
+
+    fs::create_dir(dir.path().join("data")).unwrap();
+    fs::write(&feed, CSV).unwrap();
+
+    let study = STUDY.replace(
+        "bind option.strike",
+        r#"
+        sample forecast
+            ensures(disjoint(history, unseen))
+        {
+            history: training = quotes.window(start = origin<Instant>, end = expiry);
+            unseen: holdout = quotes.window(start = expiry, end = correction);
+        }
+
+        bind option.strike"#,
+    );
+
+    let run = |partition: &str| {
+        let code = study.replace("quotes.known_at", &format!("forecast.{partition}.known_at"));
+
+        fs::write(&file, code).unwrap();
+
+        Command::new(env!("CARGO_BIN_EXE_millrace"))
+            .arg("study")
+            .arg(&file)
+            .args(["Initial", "--format", "json"])
+            .output()
+            .unwrap()
+    };
+
+    let selected = run("unseen");
+
+    assert!(selected.status.success(), "{selected:?}");
+
+    let result: Value = serde_json::from_slice(&selected.stdout).unwrap();
+
+    assert_eq!(
+        result.pointer("/metadata/inputs/spot/producer/partition/name").unwrap(),
+        "unseen"
+    );
+
+    assert!(!run("history").status.success());
+}

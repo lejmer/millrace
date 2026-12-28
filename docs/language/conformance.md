@@ -23,6 +23,7 @@ referenced chapters for interacting rules, including S4–S5 on outcomes.
 | `dimension`, `measure`, `quantity`, `unit-product`, `unit-factor`, `unit-power` | [Q1–Q4](quantities.md) |
 | `text-constant`, `text-reference` | [L6](source.md#l6-compile-time-text) |
 | `dataset`, `data-role`, `mapping`, `column-map`, `data-source` | [E1](empirical.md#e1-schemas-and-mappings) |
+| `research-sample`, `partition` | [E3](empirical.md#e3-research-samples) |
 | `point` | [T5](types.md#t5-affine-points) |
 | `coordinate-space` | [A1–A2](arrays.md) |
 | `type`, `signature-list`, `signature-item` | [V1](values.md#v1-type-formation), F1 |

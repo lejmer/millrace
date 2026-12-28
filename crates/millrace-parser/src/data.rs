@@ -39,6 +39,32 @@ impl Parser<'_> {
         self.expect(T::RightBrace)
     }
 
+    pub fn research_sample(&mut self) {
+        self.start(K::ResearchSample);
+        self.bump();
+        self.id();
+        self.contracts(false);
+        self.expect(T::LeftBrace);
+
+        while !self.at(T::RightBrace) && !self.eof() {
+            let at = self.cursor;
+
+            self.start(K::Partition);
+            self.id();
+            self.expect(T::Colon);
+            self.id();
+            self.expect(T::Assign);
+            self.expr();
+            self.expect(T::Semicolon);
+            self.end();
+            self.progress(at);
+        }
+
+        self.expect(T::RightBrace);
+
+        self.end()
+    }
+
     pub fn data_source(&mut self) {
         self.start(K::Data);
         self.bump();

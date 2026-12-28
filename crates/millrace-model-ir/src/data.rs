@@ -42,6 +42,7 @@ pub struct Source {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Lookup {
+    pub partition: Option<Arc<Partition>>,
     pub source: Arc<Source>,
     pub column: ColumnId,
     pub decision: u64,
@@ -56,4 +57,43 @@ pub struct Evidence {
     pub sequence: u64,
     pub available: u64,
     pub revision: u32,
+}
+
+/// Half-open selection. Names remain distinct even when roles repeat.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+pub enum Purpose {
+    Training,
+    Validation,
+    Holdout,
+}
+
+impl Purpose {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Training => "training",
+            Self::Validation => "validation",
+            Self::Holdout => "holdout",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Partition {
+    pub source: Arc<Source>,
+    pub sample: Arc<str>,
+    pub name: Arc<str>,
+    pub purpose: Purpose,
+    pub start: u64,
+    pub end: u64,
+    pub site: SourceSpan,
+}
+
+impl Partition {
+    /// Compare logical targets, ignoring the provider, vintage and file path.
+    pub fn overlaps(&self, other: &Self) -> bool {
+        self.source.schema == other.source.schema
+            && self.source.arguments == other.source.arguments
+            && self.start < other.end
+            && other.start < self.end
+    }
 }

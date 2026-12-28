@@ -138,3 +138,19 @@ fn nullable_values_do_not_fall_back_to_an_older_revision() {
         Some(ScalarValue::Integer(0))
     );
 }
+
+#[test]
+fn lookup_does_not_consult_delivery_outside_authorised_window() {
+    let data = build(vec![fact(2, 1, 0), fact(3, 2, 0)], vec![5, 7]).unwrap();
+
+    let access = |_, f: Fact| {
+        assert_eq!(f.key.event, 3);
+
+        None
+    };
+
+    let view = data.view(Time::new(4, 0), &access);
+
+    assert!(view.asof_from(7, 3, 4, None).unwrap().is_none());
+    assert!(view.asof_from(7, 3, 2, None).unwrap().is_none());
+}
