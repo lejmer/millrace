@@ -1,0 +1,58 @@
+module empirical.releases;
+
+using std.time;
+
+type Announcement
+{
+    bps: int;
+}
+
+dataset Bulletin: Announcement
+{
+    key sequence: int;
+    time timestamp: Instant;
+    available published: Instant;
+    revision version: int;
+}
+
+model PolicyGap
+{
+    obs policy: int;
+    obs inflation: int;
+
+    out spread: int = policy - inflation;
+}
+
+scenario Winter
+{
+    model gap: PolicyGap;
+
+    data rates: Bulletin = Csv("data/policy.csv");
+    data releases: Bulletin = Csv("data/indicator.csv");
+}
+
+const january_end: Instant = origin<Instant> + 30 days;
+const february_review: Instant = origin<Instant> + 50 days;
+const march_review: Instant = origin<Instant> + 73 days;
+
+expt February
+    ensures(available_at(gap.spread, february_review))
+{
+    using Winter;
+
+    bind gap.policy = rates.known_at(february_review).asof(february_review).required().bps;
+    bind gap.inflation = releases.known_at(february_review).asof(january_end).required().bps;
+
+    record gap.spread;
+}
+
+expt March
+    ensures(available_at(gap.spread, march_review))
+{
+    using Winter;
+
+    bind gap.policy = rates.known_at(march_review).asof(march_review).required().bps;
+    bind gap.inflation = releases.known_at(march_review).asof(january_end).required().bps;
+
+    record gap.spread;
+}

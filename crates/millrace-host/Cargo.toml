@@ -47,3 +47,7 @@ harness = false
 [[example]]
 name = "activity"
 test = true
+
+[[example]]
+name = "releases"
+test = true
