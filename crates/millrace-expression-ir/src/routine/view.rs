@@ -90,6 +90,17 @@ impl View {
         }
     }
 
+    pub fn since(&self, start: Rational) -> Self {
+        let lower = self.start.map_or(start, |s| s.max(start));
+
+        Self {
+            cursor: None,
+            start: Some(lower),
+            end: self.end.map(|end| end.max(lower)),
+            ..self.clone()
+        }
+    }
+
     pub fn window(&self, start: Rational, end: Rational) -> Option<Self> {
         if start > end {
             return None;

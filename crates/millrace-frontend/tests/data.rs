@@ -312,6 +312,21 @@ fn projected_views_only_decode_and_validate_the_visible_vintage() {
 
             return total;
         }}
+        func keyed(pos source:view Quotes,pos event_time:Instant)->rational?
+            = exact(source,event_time,42)?.ask;
+        func recent(pos source:view Quotes,pos event_time:Instant)->rational?
+            = fresh(source,event_time,max_age=2 seconds)?.ask;
+        func audit(pos source:view Quotes)->int
+        {{
+            let mut checksum=0;
+
+            for row in revisions(source)
+            {{
+                checksum=10*checksum+row.stamp.revision+1;
+            }}
+
+            return checksum;
+        }}
         func via_library(pos source:view Quotes,pos event_time:Instant)->rational?
             = asof(source,event_time)?.ask;
     "#
@@ -397,6 +412,57 @@ fn projected_views_only_decode_and_validate_the_visible_vintage() {
 
         assert!(matches!(selected,Data::Num(Number::Ratio(q)) if q==Rational::from(expected)));
 
+        let original = vm.evaluate_with_views(entry("keyed"), &args, Some(&mut reader)).unwrap();
+        let boundary = [reader.argument(), value(12)];
+
+        assert_eq!(
+            original,
+            vm.evaluate_with_views(entry("recent"), &boundary, Some(&mut reader)).unwrap()
+        );
+
+        assert_eq!(
+            original,
+            match want {
+                Some(n) => value(n - 99),
+                None => Data::Absent,
+            }
+        );
+
+        let past = [
+            reader.argument(),
+            Data::Num(Number::Ratio(Rational::new(25, 2).unwrap())),
+        ];
+
+        let off_grid = [
+            reader.argument(),
+            Data::Num(Number::Ratio(Rational::new(21, 2).unwrap())),
+        ];
+
+        let before = reader.reads.len();
+
+        assert_eq!(
+            vm.evaluate_with_views(entry("recent"), &past, Some(&mut reader)).unwrap(),
+            Data::Absent
+        );
+
+        assert_eq!(
+            vm.evaluate_with_views(entry("keyed"), &off_grid, Some(&mut reader)).unwrap(),
+            Data::Absent
+        );
+
+        assert_eq!(reader.reads.len(), before);
+
+        let versions = vm.evaluate_with_views(entry("audit"), &args[..1], Some(&mut reader)).unwrap();
+
+        assert_eq!(
+            versions,
+            Data::Num(Number::Int(match want {
+                Some(202) => 12,
+                Some(_) => 1,
+                None => 0,
+            }))
+        );
+
         let bid = vm.evaluate_with_views(entry("at_bid"), &args[..1], Some(&mut reader));
 
         if want.is_some() {
@@ -419,6 +485,19 @@ fn projected_views_only_decode_and_validate_the_visible_vintage() {
     assert!(vm.evaluate(entry("at_price"), &args).is_err());
 
     let mut reader = reader.restrict(0.into(), 10.into()).unwrap();
+    let before = reader.reads.len();
+
+    assert_eq!(
+        vm.evaluate_with_views(entry("keyed"), &args, Some(&mut reader)).unwrap(),
+        Data::Absent
+    );
+
+    assert_eq!(
+        vm.evaluate_with_views(entry("audit"), &args[..1], Some(&mut reader)).unwrap(),
+        Data::Num(Number::Int(0))
+    );
+
+    assert_eq!(reader.reads.len(), before);
 
     assert!(matches!(
         vm.evaluate_with_views(entry("via_library"), &args, Some(&mut reader)),

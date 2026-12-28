@@ -17,3 +17,6 @@ method Window VIEW window public start end
 method Advance VIEW next_row std.observations
 method Stamp VIEW stamp std.observations
 method Current VIEW current std.observations
+method Since VIEW since std.observations +start
+method ExactRow VIEW find_row std.observations +event_time +sequence
+method NextVersion VIEW next_version std.observations

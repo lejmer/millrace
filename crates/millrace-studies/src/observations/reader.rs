@@ -6,7 +6,7 @@ use millrace_expression_ir::routine::{Cursor, Data, View};
 use millrace_model_ir::data::{Role, Source};
 use millrace_numerics::{Number, Rational};
 use millrace_symbols::{ScalarValue, Type};
-use millrace_vm::procedure::{Cause, Observations};
+use millrace_vm::procedure::{Cause, Observations, Seek};
 
 pub struct Reader<'a> {
     snapshot: &'a Snapshot,
@@ -94,11 +94,11 @@ impl<'a> Reader<'a> {
 
 impl Observations for Reader<'_> {
     fn select(&mut self, view: &View, cutoff: Option<Rational>, work: &mut usize) -> Result<Option<Data>, Cause> {
-        Ok(self.read(view, cutoff, work, false)?.map(|(_, data)| data))
+        Ok(self.read(view, cutoff, work, None)?.map(|(_, data)| data))
     }
 
-    fn advance(&mut self, view: &View, work: &mut usize) -> Result<Option<Cursor>, Cause> {
-        let Some((row, payload)) = self.read(view, None, work, true)? else {
+    fn advance(&mut self, view: &View, request: Seek, work: &mut usize) -> Result<Option<Cursor>, Cause> {
+        let Some((row, payload)) = self.read(view, None, work, Some(request))? else {
             return Ok(None);
         };
 
@@ -126,7 +126,7 @@ impl<'a> Reader<'a> {
         view: &View,
         cutoff: Option<Rational>,
         work: &mut usize,
-        next: bool,
+        request: Option<Seek>,
     ) -> Result<Option<(Observation<'a>, Data)>, Cause> {
         if view.source() != self.grant.source() || view.original() != self.grant.original() {
             return Err(Cause::Invalid);
@@ -158,17 +158,33 @@ impl<'a> Reader<'a> {
 
         let rows = self.snapshot.view(decision, self.access);
 
-        let candidate = if next {
-            rows.next_bounded(
+        let candidate = match request {
+            Some(Seek::Exact { event, sequence }) => {
+                let tick = self.index(event, false);
+
+                if tick < first || tick > last || tick != self.index(event, true) {
+                    return Ok(None);
+                }
+
+                rows.exact_bounded(millrace_data::Key { entity: self.entity, event: tick as u64, sequence }, work)
+            }
+            Some(Seek::Version) => rows.next_version(
+                self.entity,
+                first as u64,
+                last as u64,
+                view.cursor().map(|pos| (pos.key, pos.revision)),
+                &mut self.hint,
+                work,
+            ),
+            Some(Seek::Next) => rows.next_bounded(
                 self.entity,
                 first as u64,
                 last as u64,
                 view.cursor().map(|pos| pos.key),
                 &mut self.hint,
                 work,
-            )
-        } else {
-            rows.asof_bounded(self.entity, first as u64, last as u64, None, work)
+            ),
+            None => rows.asof_bounded(self.entity, first as u64, last as u64, None, work),
         };
 
         let Some(row) = candidate.map_err(|_| Cause::Limit)? else {

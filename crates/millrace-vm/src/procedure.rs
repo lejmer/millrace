@@ -650,17 +650,33 @@ impl<'p> Machine<'p> {
                             v => v.clone(),
                         },
                         Op::Wrap(i) | Op::Copy(i) | Op::PerSecond(i) => read(*i)?.clone(),
-                        Op::Apply(B::Advance | B::Stamp, operands, _) => {
+                        Op::Apply(kind @ (B::Advance | B::NextVersion | B::ExactRow | B::Stamp), operands, _) => {
                             let V::View(view) = read(operands[0])? else {
                                 return Err(Cause::Invalid);
                             };
 
                             charge(work)?;
 
-                            if matches!(op, Op::Apply(B::Advance, ..)) {
+                            if *kind != B::Stamp {
+                                let request = match kind {
+                                    B::Advance => Seek::Next,
+                                    B::NextVersion => Seek::Version,
+                                    B::ExactRow => {
+                                        let V::Num(Number::Ratio(event)) = read(operands[1])? else {
+                                            return Err(Cause::Invalid);
+                                        };
+
+                                        let sequence =
+                                            u64::try_from(int(read(operands[2])?)?).map_err(|_| Cause::Contract)?;
+
+                                        Seek::Exact { event: *event, sequence }
+                                    }
+                                    _ => unreachable!(),
+                                };
+
                                 let provider = observations.as_deref_mut().ok_or(Cause::Invalid)?;
 
-                                if let Some(cursor) = provider.advance(view, work)? {
+                                if let Some(cursor) = provider.advance(view, request, work)? {
                                     conform(&view.original().payload, &cursor.payload)?;
 
                                     V::View(view.positioned(cursor).into())
@@ -958,6 +974,16 @@ impl<'p> Machine<'p> {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub enum Seek {
+    Next,
+    Version,
+    Exact {
+        event: millrace_numerics::Rational,
+        sequence: u64,
+    },
+}
+
 /// Trusted decoder for a pinned observation source. Implementations check
 /// the original schema and source handle, enforce the decision boundary
 /// and return only the selected typed payload. No IO in this call.
@@ -965,6 +991,7 @@ pub trait Observations {
     fn advance(
         &mut self,
         view: &View,
+        request: Seek,
         work: &mut usize,
     ) -> Result<Option<millrace_expression_ir::routine::Cursor>, Cause>;
 

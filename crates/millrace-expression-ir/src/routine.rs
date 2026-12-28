@@ -88,6 +88,9 @@ pub enum Builtin {
     AsOf,
     Last,
     Advance,
+    Since,
+    ExactRow,
+    NextVersion,
     Stamp,
     Current,
     KnownAt,
@@ -118,7 +121,7 @@ impl Builtin {
 
         if matches!(
             self,
-            Self::Collect | Self::Sort | Self::Last | Self::Advance | Self::Stamp | Self::Current
+            Self::Collect | Self::Sort | Self::Last | Self::Advance | Self::NextVersion | Self::Stamp | Self::Current
         ) {
             return 1;
         }
@@ -127,7 +130,7 @@ impl Builtin {
             return 1;
         }
 
-        if matches!(self, Self::Window | Self::Collection(CollectionOp::Put)) {
+        if matches!(self, Self::Window | Self::ExactRow | Self::Collection(CollectionOp::Put)) {
             return 3;
         }
 
