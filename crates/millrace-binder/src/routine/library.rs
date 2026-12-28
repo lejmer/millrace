@@ -70,6 +70,15 @@ impl CompiledModule {
                 Action::Block { body, .. } | Action::While { body, .. } | Action::For { body, .. } => {
                     self.relocate(world, inst, source, body)?
                 }
+                Action::Information(test) => {
+                    for source in &mut test.sources {
+                        if let millrace_expression_ir::routine::FlowSource::Definition(id) = source {
+                            let target = Symbol::local(inst.symbol.module.clone(), self.routines[*id].0);
+
+                            *id = world.first + world.instance(target, vec![], inst.source)?;
+                        }
+                    }
+                }
                 Action::Set(..) | Action::Assert(..) | Action::Yield(..) | Action::Return(_) => {}
             }
         }

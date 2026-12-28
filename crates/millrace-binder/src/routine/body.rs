@@ -47,6 +47,10 @@ impl<'a> Builder<'_, 'a> {
                 }
 
                 for e in clause.parts().filter(|x| is_expr(*x)) {
+                    if self.information(e, guard, marker(clause, Token::Static))? {
+                        continue;
+                    }
+
                     let test = self.expect(e, &T::Bool)?;
 
                     self.push(e, Action::Assert(test, marker(clause, Token::Static)))

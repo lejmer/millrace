@@ -1461,3 +1461,136 @@ fn approximate_grouping_warns_without_altering_equality() {
         assert_eq!(result.iter().filter(|w| w.kind == IssueKind::ApproximateKey).count(), count);
     }
 }
+
+#[test]
+fn routine_information_counts_control_and_transitive_sources() {
+    let source = r"func choose(pos hidden:bool,pos public:int)->int
+        ensures(!depends_on(result,hidden))
+        = if hidden then public else 1;
+        const answer:int=choose(false,2);";
+
+    assert_eq!(value(source), Err(IssueKind::Contract));
+
+    let good = source.replace("!depends_on(result,hidden)", "depends_only_on(result,public,hidden)");
+
+    assert_eq!(value(&good), Ok("1".into()));
+
+    let indirect = r"func first(pos a:int,pos b:int)->int = a;
+        func select_value(pos price:int,pos outcome:int)->int
+            ensures(depends_only_on(result,price))
+            ensures(depends_on(result,price))
+            = first(price,outcome);
+        const answer:int=select_value(10,20);";
+
+    assert_eq!(value(indirect), Ok("10".into()));
+
+    assert_eq!(
+        value(&indirect.replace("first(price,outcome)", "first(outcome,price)")),
+        Err(IssueKind::Contract)
+    );
+
+    let early = r"func select_value(pos hidden:bool)->int
+            ensures(!depends_on(result,hidden))
+            { if hidden {return 7;} return 3; }
+        const answer:int=select_value(false);";
+
+    assert_eq!(value(early), Err(IssueKind::Contract));
+}
+
+#[test]
+fn conditional_information_uses_existing_guard_and_honours_proved_paths() {
+    let source = r"func pick(pos flag:bool,pos hidden:int)->int
+        ensures(!depends_on(result,hidden))
+        = if flag then hidden else 2;
+        const answer:int=pick(false,9);";
+
+    assert_eq!(value(source), Ok("2".into()));
+    assert_eq!(value(&source.replace("pick(false", "pick(true")), Err(IssueKind::Contract));
+
+    let fixed = source.replace(
+        "ensures(!depends_on(result,hidden))",
+        "static requires(!depends_on(if flag then hidden else 2,hidden))",
+    );
+
+    assert_eq!(value(&fixed), Err(IssueKind::Contract));
+
+    let restricted = fixed.replace("static requires", "requires(!flag) static requires");
+
+    assert_eq!(value(&restricted), Ok("2".into()));
+    assert_eq!(value(&source.replace("ensures", "requires(!flag) ensures")), Ok("2".into()));
+
+    assert_eq!(
+        value(&source.replace(
+            "ensures(!depends_on(result,hidden))",
+            "when(!flag){ ensures(!depends_on(result,hidden)) }"
+        )),
+        Ok("2".into())
+    );
+
+    let guarded = source.replace("if flag then hidden else 2", "hidden").replace(
+        "ensures(!depends_on(result,hidden))",
+        "when(flag){ ensures(!depends_on(result,hidden)) }",
+    );
+
+    assert_eq!(value(&guarded), Ok("9".into()));
+    assert_eq!(value(&guarded.replace("pick(false", "pick(true")), Err(IssueKind::Contract));
+}
+
+#[test]
+fn model_information_follows_definitions_without_forcing_unused_sources() {
+    let source = r"module m;
+        model M {
+            obs x:int;
+            obs hidden:int;
+            def copied = x;
+            def filtered ensures(depends_only_on(result,x)) = copied;
+            out selected:int ensures(!depends_on(result,hidden)) = filtered;
+        }";
+
+    for (input, valid) in [("x", true), ("hidden", false)] {
+        let w = files(&[&source.replace("copied = x", &format!("copied = {input}"))]);
+        let bound = w.model("m", "M", &|| false).unwrap().unwrap();
+
+        let check = bound.as_ref().as_ref().map_err(|e| e.kind).and_then(|model| {
+            let site = w.source(1).unwrap().span(0..0).unwrap();
+            let root = model.outputs["selected"].0;
+
+            millrace::ModelProgram::compile(model, &[root], site).map_err(|e| e.kind)
+        });
+
+        assert_eq!(check.is_ok(), valid, "{input} {:?}", check.err());
+    }
+}
+
+#[test]
+fn routine_information_preserves_nested_choices_and_record_fields() {
+    let code = r"func decide(pos disclose:bool,pos secret:int)->int
+                = if disclose then secret else 5;
+            func public_value(pos flag:bool,pos hidden:int)->int
+                ensures(!depends_on(result,hidden))
+                = decide(flag,hidden);
+            const answer:int=public_value(false,7);";
+
+    assert_eq!(value(code), Ok("5".into()));
+
+    assert_eq!(
+        value(&code.replace("public_value(false", "public_value(true")),
+        Err(IssueKind::Contract)
+    );
+
+    let record = r"type Pair { visible:int; private_value:int; }
+        func read_price(pos a:int,pos b:int)->int
+            ensures(depends_only_on(result,a))
+        {
+            let pair=Pair { visible=a, private_value=b, };
+            return pair.visible;
+        }
+        const answer:int=read_price(3,4);";
+
+    assert_eq!(value(record), Ok("3".into()));
+
+    assert_eq!(
+        value(&record.replace("pair.visible", "pair.private_value")),
+        Err(IssueKind::Contract)
+    );
+}

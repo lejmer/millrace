@@ -177,8 +177,27 @@ pub enum Operation {
     Payload(Slot),
 }
 
+/// An information source names an existing declaration. Checking it never
+/// forces evaluation of the source.
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FlowSource {
+    Parameter(Slot),
+    Definition(usize),
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
+pub struct FlowCheck {
+    pub guard: Option<Slot>,
+    pub value: Slot,
+    pub sources: Box<[FlowSource]>,
+    pub only: bool,
+    pub negated: bool,
+    pub proof: bool,
+}
+
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
 pub enum Action {
+    Information(Box<FlowCheck>),
     Set(Slot, Operation),
     Assert(Slot, bool),
     Return(Slot),
