@@ -160,6 +160,32 @@ pub enum Type {
     Axis(Axis),
     Enum(Arc<Enumeration>),
     Nullable(Arc<Type>),
+    /// A substitution for a dataset parameter. Never a value on its own.
+    Schema(Arc<Schema>),
+    View(Arc<Schema>),
+}
+
+/// Only immutable type information belongs here. The observer, snapshot
+/// and access restrictions belong to the value supplied at preparation.
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Schema {
+    pub identity: Option<Arc<str>>,
+    pub arguments: Arc<[Type]>,
+    pub payload: Type,
+}
+
+impl Schema {
+    pub fn structural(payload: Type) -> Self {
+        Self { identity: None, arguments: Arc::default(), payload }
+    }
+
+    pub fn accepts(&self, source: &Self) -> bool {
+        if self.identity.is_none() {
+            self.payload == source.payload
+        } else {
+            self == source
+        }
+    }
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

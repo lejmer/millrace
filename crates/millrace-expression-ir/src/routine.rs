@@ -17,7 +17,13 @@ pub enum Data {
     // serializable ones so binary variant indices remain contiguous.
     #[serde(skip)]
     Array(Array),
+    #[serde(skip)]
+    View(Arc<View>),
 }
+
+mod view;
+
+pub use view::View;
 
 pub type Slot = usize;
 
@@ -50,6 +56,8 @@ pub enum Builtin {
     Ln,
     Cos,
     Length,
+    Window,
+    KnownAt,
     Rows,
     Cols,
     Index,
@@ -71,6 +79,10 @@ impl Builtin {
             Adjoint, Cols, Conj, Cos, Exp, Floor, ImagPart, Inverse, Length, Ln, Neg, Not, Rank, RealPart, Rows, Sqrt,
             ToReal, Transpose, Widen,
         };
+
+        if self == Self::Window {
+            return 3;
+        }
 
         if matches!(
             self,
@@ -184,6 +196,7 @@ impl std::fmt::Display for Data {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Absent => f.write_str("none"),
+            Self::View(_) => f.write_str("<view>"),
             Self::Bool(b) => b.fmt(f),
             Self::Variant(v) => write!(f, "{}.{}", v.owner, v.label),
             Self::Num(n) => n.fmt(f),

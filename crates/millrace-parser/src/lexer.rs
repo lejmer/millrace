@@ -77,6 +77,7 @@ lexicon! {
     "qty" => Qty,
     "space" => SpaceKeyword,
     "dataset" => Dataset,
+    "view" => View,
     "mapping" => Mapping,
     "data" => Data,
     "via" => Via,

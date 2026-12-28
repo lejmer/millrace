@@ -70,7 +70,7 @@ impl<'a> Types<'a> {
         if let Some(list) = n.child(K::TypeArguments) {
             for a in list.parts() {
                 match a.kind() {
-                    K::Type => args.push(self.resolve(m, a, env)?),
+                    K::Type => args.push(self.resolve_context(m, a, env, true)?),
                     K::UnitProduct => args.push(T::unit_expression(self.units(m, a, env)?)),
                     K::Integer => args.push(T::Axis(Axis::Size(
                         a.text().replace('_', "").parse().map_err(|_| issue(a, E::Domain))?,
@@ -85,6 +85,10 @@ impl<'a> Types<'a> {
     }
 
     pub fn resolve(&mut self, m: &str, n: Node<'_>, env: &Parameters) -> Checked<T> {
+        self.resolve_context(m, n, env, false)
+    }
+
+    fn resolve_context(&mut self, m: &str, n: Node<'_>, env: &Parameters, argument: bool) -> Checked<T> {
         if self.depth >= 64 {
             return Err(issue(n, E::Cycle));
         }
@@ -92,13 +96,17 @@ impl<'a> Types<'a> {
         self.depth += 1;
 
         let r = self.inner(m, n, env).and_then(|ty| {
+            if matches!(ty, T::Schema(_)) && !argument {
+                return Err(issue(n, E::TypeMismatch));
+            }
+
             if !n.parts().any(|part| part.token_kind() == Some(Token::Question)) {
                 return Ok(ty);
             }
 
             if matches!(
                 ty,
-                T::Nullable(_) | T::Unit(_) | T::Axis(_) | T::UnitExpression(_) | T::Pattern(_)
+                T::Nullable(_) | T::Schema(_) | T::Unit(_) | T::Axis(_) | T::UnitExpression(_) | T::Pattern(_)
             ) {
                 return Err(issue(n, E::TypeMismatch));
             }
@@ -136,6 +144,43 @@ impl<'a> Types<'a> {
 
         let p = n.child(K::Path).ok_or_else(|| issue(n, E::Missing))?;
         let name = path(p);
+
+        if n.parts().any(|t| t.token_kind() == Some(Token::View)) {
+            let args = self.args(m, n, env)?;
+
+            if name == "dataset" {
+                let [payload] = args.as_slice() else {
+                    return Err(issue(n, E::InvalidCall));
+                };
+
+                if matches!(
+                    payload,
+                    T::Schema(_) | T::View(_) | T::Unit(_) | T::Axis(_) | T::UnitExpression(_) | T::Pattern(_)
+                ) {
+                    return Err(issue(n, E::TypeMismatch));
+                }
+
+                return Ok(T::View(millrace_symbols::Schema::structural(payload.clone()).into()));
+            }
+
+            let subject = if let Some(t) = env.get(&name) {
+                if !args.is_empty() {
+                    return Err(issue(n, E::InvalidCall));
+                }
+
+                t.clone()
+            } else {
+                let symbol = self.index.resolve(m, &name).ok_or_else(|| issue(p, E::Unknown))?;
+
+                self.instantiate(&symbol, args, n)?
+            };
+
+            let T::Schema(schema) = subject else {
+                return Err(issue(n, E::TypeMismatch));
+            };
+
+            return Ok(T::View(schema));
+        }
 
         if name == "vector"
             && let Some(list) = n.child(K::TypeArguments)
@@ -295,6 +340,13 @@ impl<'a> Types<'a> {
 
             if let Some(bound) = p.child(K::Path) {
                 let ok = match path(bound).as_str() {
+                    "dataset" => {
+                        let T::Schema(schema) = t else {
+                            return Err(issue(p, E::TypeMismatch));
+                        };
+
+                        self.args(m, p, &env)?.as_slice() == std::slice::from_ref(&schema.payload)
+                    }
                     "point" => {
                         let T::Point(point) = t else {
                             return Err(issue(p, E::TypeMismatch));
@@ -340,7 +392,7 @@ impl<'a> Types<'a> {
                 if !ok {
                     return Err(issue(p, E::TypeMismatch));
                 }
-            } else if matches!(t, T::Unit(_) | T::UnitExpression(_) | T::Axis(_) | T::Pattern(_)) {
+            } else if matches!(t, T::Schema(_) | T::Unit(_) | T::UnitExpression(_) | T::Axis(_) | T::Pattern(_)) {
                 return Err(issue(p, E::TypeMismatch));
             }
 
@@ -367,6 +419,16 @@ impl<'a> Types<'a> {
         }
 
         let result = match n.kind() {
+            K::Dataset => {
+                let row = n.child(K::Type).ok_or_else(|| issue(n, E::Missing))?;
+                let payload = self.resolve(m, row, &env)?;
+
+                T::Schema(Arc::new(millrace_symbols::Schema {
+                    identity: Some(id.qualified().into()),
+                    arguments: key.1.clone().into(),
+                    payload,
+                }))
+            }
             K::Alias | K::Quantity => {
                 let t = self.resolve(m, n.child(K::Type).ok_or_else(|| issue(n, E::Missing))?, &env)?;
 

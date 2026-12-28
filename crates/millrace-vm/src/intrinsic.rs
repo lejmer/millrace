@@ -130,6 +130,24 @@ pub(crate) fn apply(
     let b = || args.get(1).copied().ok_or(Fault::Domain);
 
     Ok(match op {
+        B::Window | B::KnownAt => {
+            let V::View(view) = a else {
+                return Err(Fault::Domain);
+            };
+
+            let instant = |i: usize| match args.get(i).copied() {
+                Some(V::Num(N::Ratio(q))) => Ok(*q),
+                _ => Err(Fault::Domain),
+            };
+
+            let narrowed = if op == B::Window {
+                view.window(instant(1)?, instant(2)?).ok_or(Fault::Domain)?
+            } else {
+                view.known_at(instant(1)?)
+            };
+
+            V::View(narrowed.into())
+        }
         B::Neg | B::Conj => {
             let f = |x: N| {
                 if op == B::Conj {

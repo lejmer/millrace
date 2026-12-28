@@ -24,6 +24,12 @@ fn exponent(p: UnitPower) -> Value {
 pub fn ty(t: &Type) -> Value {
     match t {
         Type::Enum(e) => json!({"domain":"enum","name":&*e.identity,"members":e.variants.keys().collect::<Vec<_>>()}),
+        Type::Schema(s) | Type::View(s) => json!({
+            "domain":if matches!(t, Type::View(_)) {"view"} else {"dataset"},
+            "name": s.identity.as_deref(),
+            "arguments": s.arguments.iter().map(ty).collect::<Vec<_>>(),
+            "payload":ty(&s.payload)
+        }),
         Type::Nullable(t) => json!({"domain":"nullable","inner":ty(t)}),
         Type::Bool => json!({"domain":"bool"}),
         Type::Number(domain, measure) => {

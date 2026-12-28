@@ -16,6 +16,7 @@ pub fn assignable(to: &Type, from: &Type) -> bool {
     }
 
     match (to, from) {
+        (Type::View(required), Type::View(actual)) => required.accepts(actual),
         (Type::Number(D::Rational, u), Type::Number(D::Int, v)) => u == v,
         (Type::Vector(t, a, r), Type::Vector(u, b, s)) => r == s && compatible_axis(a, b) && t == u,
         (Type::Matrix(t, a, b), Type::Matrix(u, c, d)) => compatible_axis(a, c) && compatible_axis(b, d) && t == u,

@@ -96,6 +96,7 @@ text-reference = string | path ;
 constant       = "const" identifier ":" type "=" expression ";" ;
 
 type           = path [ type-args ] [ "[" unit-product "]" ] [ "?" ]
+               | "view" path [ type-args ] [ "?" ]
                | "[" type "]" [ "?" ]
                | "func" "(" [ signature-list ] ")" "->" type
                ;
