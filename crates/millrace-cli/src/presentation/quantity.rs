@@ -81,8 +81,8 @@ pub(crate) fn decimal(n: i128, d: i128, scale: i64) -> String {
 }
 
 pub(crate) fn unit(locale: Locale, measure: &Measure, one: bool) -> String {
-    const SHARES: &str = "std.finance.Instrument";
-    const LOTS: &str = "std.finance.LotCount";
+    const SHARES: &str = millrace_symbols::known::names::INSTRUMENT;
+    const LOTS: &str = millrace_symbols::known::names::LOT_COUNT;
 
     let mut factors = measure.0.iter().map(|(basis, p)| (basis, p.as_integer()));
 

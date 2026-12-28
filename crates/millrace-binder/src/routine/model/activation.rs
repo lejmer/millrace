@@ -425,7 +425,7 @@ fn boundary<'a>(
     }
 
     if let T::Nominal(k, _) = ty
-        && k.as_ref() != "std.finance.Account"
+        && k.as_ref() != millrace_symbols::known::names::ACCOUNT
     {
         let (inst, inner) = b.fields(ty, n)?;
 

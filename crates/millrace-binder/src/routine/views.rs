@@ -45,17 +45,27 @@ impl<'a> Builder<'_, 'a> {
     }
 
     pub(super) fn view_method(&mut self, member: Node<'a>, list: Node<'a>, view: Slot) -> Checked<Slot> {
-        let (op, labels): (B, &[(&str, bool)]) = match name(member)? {
-            "known_at" => (B::KnownAt, &[("cutoff", true)]),
-            "next_row" if &*self.inst.symbol.module == "std.observations" => (B::Advance, &[]),
-            "stamp" if &*self.inst.symbol.module == "std.observations" => (B::Stamp, &[]),
-            "current" if &*self.inst.symbol.module == "std.observations" => (B::Current, &[]),
-            "last" => (B::Last, &[]),
-            "asof" => (B::AsOf, &[("cutoff", true)]),
-            "map" => (B::Project, &[("transform", true)]),
-            "window" => (B::Window, &[("start", false), ("end", false)]),
-            _ => return Err(issue(member, E::Unknown)),
+        use millrace_symbols::known::{self, Operation as O};
+
+        let method = known::method(known::names::VIEW, name(member)?, &self.inst.symbol.module)
+            .ok_or_else(|| issue(member, E::Unknown))?;
+
+        let labels = method.parameters;
+
+        let op = match method.operation {
+            O::KnownAt => B::KnownAt,
+            O::Last => B::Last,
+            O::AsOf => B::AsOf,
+            O::Window => B::Window,
+            O::Advance => B::Advance,
+            O::Project => B::Project,
+            O::Current => B::Current,
+            O::Stamp => B::Stamp,
         };
+
+        if op.arity() != labels.len() + 1 {
+            return Err(issue(member, E::InvalidCall));
+        }
 
         let ordered = order(list, labels)?;
 
@@ -84,8 +94,7 @@ impl<'a> Builder<'_, 'a> {
             // order. Refuse an incompatible standard library replacement.
             let (inst, fields) = self.fields(&self.ty(result).clone(), member)?;
 
-            let instant =
-                |ty: &T| matches!(ty,T::Point(p) if &*p.identity=="std.time.Instant" && p.displacement==T::duration());
+            let instant = |ty: &T| millrace_symbols::known::instant(ty);
 
             let int = T::number(millrace_symbols::Domain::Int);
 

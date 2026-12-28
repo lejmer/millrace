@@ -159,7 +159,7 @@ fn fields(types: &mut Types<'_>, module: &str, n: Node<'_>, env: &Parameters) ->
         let label = parts.next().ok_or_else(|| issue(field, E::Missing))?;
         let ty = types.resolve(module, child(field, K::Type)?, env)?;
         let integer = ty == Type::number(Domain::Int);
-        let instant = matches!(&ty, Type::Point(p) if &*p.identity == "std.time.Instant");
+        let instant = millrace_symbols::known::instant(&ty);
 
         let role = match kind {
             Some(Token::Key) if integer => Role::Sequence,

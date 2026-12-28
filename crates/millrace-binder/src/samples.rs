@@ -38,7 +38,7 @@ impl Context<'_> {
     pub(crate) fn instant(&self, at: Node<'_>) -> Checked<millrace_numerics::Rational> {
         let ir = closed(self.index, self.module, at, None)?;
 
-        if !matches!(&ir.entries[0].result,Type::Point(p) if &*p.identity=="std.time.Instant") {
+        if !millrace_symbols::known::instant(&ir.entries[0].result) {
             return Err(issue(at, E::TypeMismatch));
         }
 

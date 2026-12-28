@@ -234,8 +234,8 @@ impl Type {
 
     fn second() -> Basis {
         Basis {
-            identity: "std.time.Second".into(),
-            dimension: "std.time.Time".into(),
+            identity: crate::known::names::SECOND.into(),
+            dimension: crate::known::names::TIME.into(),
             scale: 0,
         }
     }
