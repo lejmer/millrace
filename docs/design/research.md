@@ -267,6 +267,42 @@ integration, put–call parity and central price differences.
 cargo test --locked -p millrace-numerics --test pricing
 ```
 
+### Calibrating one synchronized chain
+
+`millrace::calibration::Surface` prepares one entity at one economic
+tick. Each sequence identifies a contract. The reader selects its
+eligible revision at the declared valuation time. `Training::surface`
+resolves named fields against a written sample and reuses the already
+pinned snapshot. Only training data can enter either fit. Other roles
+can be scored against a supplied law.
+
+All prices and strikes use a common storage scale. Supply spot on that
+scale and expiry as an absolute integer tick. The reference profile
+uses elapsed seconds divided by 31,536,000 for the annual time basis.
+Reject duplicate contracts, expired terms, crossed or zero-width quotes
+and individual spreads entirely outside the discounted payoff bounds.
+These individual checks do not certify a jointly arbitrage-free surface.
+
+Minimize the sum of squared deviations from midpoints divided by the
+respective squared half-spreads. Each fit records the pinned sample,
+policy and market, initial parameters, bounds, stopping rule, conditioning,
+weighted residual and spread coverage per instrument. This choice of
+weights has no implicit independent observation noise model. Check
+alternative starts before relying on a local solution.
+
+The synthetic control uses spot 100, cash rate 0.03, dividend yield 0.01,
+event probability 0.25 at 0.2 years, and European calls at 0.5 and 1 year.
+Strikes range from 80 through 120 by 10. Recover a base volatility of
+0.18 and either high volatility 0.52 or jump loss 0.24. Python's scalar
+`math.erfc` produced independent reference midpoints rounded to six
+decimals. The sparse test matches one option with two different laws
+and demonstrates a difference on an unseen contract.
+
+```sh
+cargo test --locked -p millrace-studies --test calibration
+cargo test --locked -p millrace-host --test snapshots written_chain
+```
+
 ### Scalar controls
 
 [Statistics](../../crates/millrace-numerics/src/statistics.rs) uses

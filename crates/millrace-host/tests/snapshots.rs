@@ -376,3 +376,86 @@ fn enum_codes_decode_once_across_sources_and_unknown_values_fail() {
     std::fs::write(dir.join("trades.csv"), csv.replace("-1", "0")).unwrap();
     assert!(open("b").is_err());
 }
+
+#[test]
+fn written_chain_columns_resolve_by_name_and_refits_need_no_file() {
+    use millrace::calibration::{Columns, Market};
+    use millrace_frontend::Workspace;
+    use millrace_host::empirical::Training;
+    use millrace_source::{SourceRevision, SourceSnapshot};
+
+    let text = include_str!("../../../examples/empirical/payoff.mr")
+        .replace(
+            "scenario Expiry",
+            r#"
+        type ContractQuote {
+            offer: int;
+            bid: int;
+            exercise: int;
+            is_call: bool;
+            maturity: int;
+        }
+        dataset Options: ContractQuote {
+            key sequence: int;
+            time timestamp: Instant;
+            available published: Instant;
+        }
+        scenario Expiry"#,
+        )
+        .replace(
+            "model option: Call;",
+            r#"
+            model option: Call;
+            data chain: Options = Csv("chain.csv");
+            sample calibration {
+                surface: training = chain.window(start = expiry, end = first_release);
+            }
+        "#,
+        );
+
+    let source = SourceSnapshot::new(SourceRevision { file: 1, revision: 0 }, "study.mr", text).unwrap();
+    let w = Workspace::standard().update(source).unwrap();
+    let study = w.study("empirical.payoff", "Initial", &|| false).unwrap().unwrap().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("chain.csv");
+
+    std::fs::write(
+        &path,
+        "sequence,timestamp,published,is_call,exercise,maturity,bid,offer\n1,10,11,true,10000,31536011,1045,1046\n",
+    )
+    .unwrap();
+
+    let training = Training::open(
+        dir.path(),
+        &study.study,
+        "calibration",
+        "surface",
+        millrace_data::Time::new(11, 0),
+        &|| false,
+    )
+    .unwrap();
+
+    std::fs::remove_file(path).unwrap();
+
+    let market = Market { spot: 10000., rate: 0.05, yield_rate: 0. };
+
+    let columns = Columns {
+        call: "is_call",
+        strike: "exercise",
+        bid: "bid",
+        ask: "offer",
+        expiry: "maturity",
+    };
+
+    let surface = training.surface(market, columns, &|| false).unwrap();
+    let quote = surface.quotes()[0];
+
+    assert_eq!(quote.contract.years, 1.);
+    assert_eq!(quote.midpoint(), 1045.5);
+
+    assert!(
+        training
+            .surface(market, Columns { bid: "is_call", ..columns }, &|| false)
+            .is_err()
+    );
+}

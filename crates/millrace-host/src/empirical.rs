@@ -169,9 +169,47 @@ impl<'a> Training<'a> {
         })
     }
 
-    pub fn series(&self, column: &str, stop: &dyn Cancellation) -> Result<millrace::estimation::Series, Issue> {
-        use millrace::estimation::Error;
+    pub fn surface(
+        &self,
+        market: millrace::calibration::Market,
+        fields: millrace::calibration::Columns<&str>,
+        stop: &dyn Cancellation,
+    ) -> Result<millrace::calibration::Surface, Issue> {
+        use millrace::{
+            calibration::{Columns, Surface},
+            estimation::Error,
+        };
 
+        let columns = Columns {
+            strike: self.column(fields.strike)?.0,
+            call: self.column(fields.call)?.0,
+            expiry: self.column(fields.expiry)?.0,
+            bid: self.column(fields.bid)?.0,
+            ask: self.column(fields.ask)?.0,
+        };
+
+        Surface::prepare(
+            &self.snapshot,
+            &|_, f: Fact| Some(f.available),
+            self.sample.clone(),
+            columns,
+            market,
+            Limits::default().rows,
+            stop,
+        )
+        .map_err(|e| {
+            Issue::new(
+                self.partition.site,
+                match e {
+                    Error::Limit | Error::Cancelled => E::ResourceLimit,
+                    Error::Alignment => E::TypeMismatch,
+                    _ => E::Domain,
+                },
+            )
+        })
+    }
+
+    fn column(&self, column: &str) -> Result<(millrace_core::ColumnId, SourceSpan), Issue> {
         let field = self
             .partition
             .source
@@ -184,6 +222,14 @@ impl<'a> Training<'a> {
             return Err(Issue::new(field.site, E::TypeMismatch));
         };
 
+        Ok((id, field.site))
+    }
+
+    pub fn series(&self, column: &str, stop: &dyn Cancellation) -> Result<millrace::estimation::Series, Issue> {
+        use millrace::estimation::Error;
+
+        let (id, site) = self.column(column)?;
+
         self.sample
             .prepare(
                 &self.snapshot,
@@ -194,7 +240,7 @@ impl<'a> Training<'a> {
             )
             .map_err(|e| {
                 Issue::new(
-                    field.site,
+                    site,
                     match e {
                         Error::Limit | Error::Cancelled => E::ResourceLimit,
                         Error::NonNumeric(_) => E::TypeMismatch,
