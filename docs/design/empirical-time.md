@@ -100,10 +100,18 @@ frame. Diagnose the conflicting requirement. Include offset alignment,
 overflow and negative absolute times in tests. A finer grid can exceed
 the horizon limit even when each period fits.
 
-**Open for the specification.** Define the fallback for an unconstrained
-grid, the evidence required for dynamically produced times and the limits
-for rational coordinates and intermediate calculations. Never silently
-round or use observed future rows to choose a decision policy.
+An unconstrained clock uses one second. A written deployment includes
+whole seconds, each selected role's periodic interval and initial delay,
+scenario link delays and the bound service and schedule periods. Infer
+before population expansion. A source may also pin its own frequency.
+An explicit step has priority and must represent every required offset.
+In the current Calendar profile the reciprocal of the step must fit a
+nonzero u32. Store reduced rational terms in signed 64-bit components.
+Use checked wider intermediates for absolute timestamp conversion.
+The scheduler accepts exact integer offsets from zero through 2^62 ticks
+inclusive. Validate a dynamically supplied offset before admission. Fail
+on overflow, a fractional tick or an invalid order. Never silently round
+or use future rows to choose the grid.
 
 ## Deliberate discretisation
 

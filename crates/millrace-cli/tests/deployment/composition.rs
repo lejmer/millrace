@@ -309,3 +309,34 @@ export scenario Town
         assert_eq!(result.status.code(), Some(1), "{result:?}");
     }
 }
+
+#[test]
+fn infer_timer_period_and_first_delay_across_roles() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    let source = CLOCKS.replace("every 1 seconds", "every 250 milliseconds after 125 milliseconds");
+
+    fs::write(path.join("clocks.mr"), &source).unwrap();
+    assert!(!invoke(path, &["check", "clocks.mr"]).status.success());
+
+    let simulate = |code: &str| {
+        fs::write(path.join("clocks.mr"), code).unwrap();
+
+        run(
+            path,
+            &[
+                "simulate",
+                "clocks.mr",
+                "--through",
+                "3",
+                "--format",
+                "json",
+            ],
+        )
+    };
+
+    let explicit = simulate(&source.replace("1 second,", "125 milliseconds,"));
+    let inferred = simulate(&source.replace("granularity = 1 second,", ""));
+
+    assert_eq!(explicit["summary"], inferred["summary"]);
+}

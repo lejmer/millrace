@@ -482,3 +482,29 @@ fn decimal_grid_tie_and_duplicate_periods() {
     assert_eq!(run.pending(), 4);
     assert_eq!(run.state(), &[Value::Real(0.5); 4]);
 }
+
+#[test]
+fn infer_one_grid_from_link_latency_and_population_clocks() {
+    let source = SOURCE
+        .replace(
+            "module arrivals;",
+            "module arrivals; using std.finance; unit Coin: Currency(2);",
+        )
+        .replace("every 2 seconds after 0 seconds", "every 10 milliseconds after 2 milliseconds");
+
+    let text = format!(
+        "{source}
+        expt Market {{
+            using Session;
+            bind calendar = Calendar(year = 2025, currency = Coin, period = 24 hours);
+        }}"
+    );
+
+    let doc = SourceSnapshot::new(SourceRevision { file: 1, revision: 0 }, "arrivals.mr", text).unwrap();
+    let site = doc.span(0..6).unwrap();
+    let w = Workspace::standard().update(doc).unwrap();
+    let result = w.deployment("arrivals", Some("Market"), site).unwrap().unwrap();
+
+    // The timer alone needs 500 Hz. The 25 ms link additionally needs 40 Hz.
+    assert_eq!(result.job.scenario.ticks_per_second, 1000);
+}

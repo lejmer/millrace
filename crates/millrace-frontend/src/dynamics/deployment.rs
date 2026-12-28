@@ -63,11 +63,11 @@ impl Workspace {
             first
         };
 
-        bind(&index, root).map(Some)
+        bind(self, &index, root).map(Some)
     }
 
     pub(crate) fn check_deployment(&self, index: &Index, root: Node<'_>) -> Checked<()> {
-        let mut run = bind(index, root)?;
+        let mut run = bind(self, index, root)?;
 
         if let Some(policy) = run.policy {
             run.job = policy.apply_to_job(run.job, run.site)?;
@@ -77,7 +77,7 @@ impl Workspace {
     }
 }
 
-fn bind(index: &Index, root: Node<'_>) -> Checked<Deployment> {
+fn bind(workspace: &Workspace, index: &Index, root: Node<'_>) -> Checked<Deployment> {
     let module = index
         .module_for(root.span().source().file)
         .ok_or_else(|| error(root, E::Unknown))?;
@@ -109,7 +109,7 @@ fn bind(index: &Index, root: Node<'_>) -> Checked<Deployment> {
         .ok_or_else(|| error(baseline, E::Missing))?;
 
     let mut job = Job::default();
-    let mut scope = Scope::new(index, module, header, &definition, &mut job.scenario)?;
+    let mut scope = Scope::new(workspace, index, module, header, &definition, &mut job.scenario)?;
 
     job.economy = Some(scope.selection(definition, arm)?);
 
@@ -160,6 +160,7 @@ struct Scope<'a> {
 
 impl<'a> Scope<'a> {
     fn new<'v>(
+        workspace: &Workspace,
         index: &'a Index,
         module: &'a str,
         value: Value<'v>,
@@ -172,7 +173,7 @@ impl<'a> Scope<'a> {
             return Err(error(header.site, E::TypeMismatch));
         }
 
-        let calendar = Calendar::new(index, module, &mut header, definition.bindings.values().copied())?;
+        let calendar = Calendar::new(workspace, index, module, &mut header, definition)?;
         let currency = header.take("currency")?;
         let currency = deployment::unit(index, module, &currency.path()?, currency.0, "std.finance.Currency")?;
         let period = calendar.duration(header.take("period")?)?;
