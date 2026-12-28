@@ -14,7 +14,7 @@ pub(super) fn save(
     let mut schemas = vec![
         table!("starts","Calibration attempts in declaration order",[family,attempt],[],family:Utf8,attempt:U64,selected:Bool,evaluations:U64,failure:Utf8 true,training_loss:F64 true,gradient:F64 true,condition:F64 true),
         table!("parameters","Start and fitted values with active constraints",[family,attempt,ordinal],["starts"],family:Utf8,attempt:U64,ordinal:U64,initial:F64,value:F64 true,active:Utf8 true),
-        table!("residuals","Selected fit against synchronized quotes in storage units",[family,sequence],["starts"],family:Utf8,sequence:U64,revision:U64,published:U64,role:Utf8,call:Bool,strike:F64,years:F64,bid:F64,ask:F64,price:F64,error:F64,scaled:F64,inside:Bool,zero_rate:F64),
+        table!("residuals","Selected fit against synchronized quotes in storage units",[family,sequence],["starts"],family:Utf8,sequence:U64,revision:U64,published:U64,role:Utf8,call:Bool,strike:F64,years:F64,bid:F64,ask:F64,price:F64,error:F64,scaled:F64,inside:Bool,zero_rate:F64,local_scale:F64 true),
         table!("paired","Common draws against the selected control in storage units",[family,sequence],["residuals"],family:Utf8,sequence:U64,analytic_control:F64,analytic_alternative:F64,control:F64,control_error:F64,alternative:F64,alternative_error:F64,difference:F64,standard_error:F64),
     ];
 
@@ -148,6 +148,7 @@ fn residuals(data: &mut Dataset, name: &str, role: &str, rows: &[Residual]) -> R
                 F64(row.scaled),
                 Bool(row.inside),
                 F64(q.rate),
+                row.local_scale.map_or(Null, F64),
             ],
         )?;
     }

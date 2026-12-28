@@ -209,6 +209,7 @@ fn held_out_strikes_cannot_change_training_or_select_a_start() {
 
         for (x, y) in a.validation.iter().zip(&b.validation) {
             assert_eq!(x.price, y.price);
+            assert_eq!(x.local_scale, y.local_scale);
             assert!((x.error - y.error).abs() > 0.99);
         }
     }
@@ -314,4 +315,48 @@ fn forward_strip_uses_only_visible_segments_and_never_extrapolates() {
     assert!(strip.rate(10).is_err());
     assert!(strip.rate(41).is_err());
     assert!(prepare(&|_, f: Fact| (f.key.sequence == 1).then_some(f.available)).is_err());
+}
+
+/// Refit on both sides of each training quote. The Euclidean norm of
+/// those responses checks the complete covariance including correlation.
+#[test]
+fn parameter_propagation_matches_independent_refits() {
+    let fit = |prices: &[i64]| {
+        chain(prices, Purpose::Training, 0)
+            .unwrap()
+            .compare(&[8, 1], Design::european(EVENT), &|| false)
+            .unwrap()
+            .regime
+            .validation
+    };
+
+    let base = fit(&REGIME);
+    let mut norm = [0_f64; 2];
+
+    for i in 0..REGIME.len() {
+        if i == 1 || i == 8 {
+            continue;
+        }
+
+        let mut shifted = REGIME;
+
+        shifted[i] += 1000;
+
+        let up = fit(&shifted);
+
+        shifted[i] -= 2000;
+
+        let down = fit(&shifted);
+
+        for j in 0..2 {
+            // Bump is 1,000 / 50,000 of one half-spread.
+            norm[j] = norm[j].hypot((up[j].price - down[j].price) / 0.04);
+        }
+    }
+
+    for (row, measured) in base.iter().zip(norm) {
+        let predicted = row.local_scale.unwrap();
+
+        assert!((predicted - measured).abs() < 0.001 * measured, "{predicted} {measured}");
+    }
 }

@@ -83,6 +83,9 @@ pub struct Residual {
     pub error: f64,
     pub scaled: f64,
     pub inside: bool,
+    /// Linearized price response to a unit Euclidean shock in the
+    /// normalized training midpoints, conditional on the fitted family.
+    pub local_scale: Option<f64>,
 }
 
 #[derive(Debug)]
@@ -310,6 +313,15 @@ impl Surface {
     }
 
     pub fn score(&self, law: Law, stop: &dyn Cancellation) -> Result<Vec<Residual>, Failure> {
+        self.score_with::<0>(law, None, stop)
+    }
+
+    fn score_with<const N: usize>(
+        &self,
+        law: Law,
+        information: Option<&[[f64; N]; N]>,
+        stop: &dyn Cancellation,
+    ) -> Result<Vec<Residual>, Failure> {
         self.quotes
             .iter()
             .map(|&quote| {
@@ -317,11 +329,27 @@ impl Surface {
                     return Err(Failure::Cancelled);
                 }
 
-                let price = quote
+                let value = quote
                     .market(self.identity.market)
                     .distribution(quote.contract, law)?
-                    .analytic()?
-                    .price;
+                    .analytic()?;
+
+                let price = value.price;
+
+                let local_scale = information.and_then(|matrix| {
+                    let g = &value.sensitivities[..N];
+                    let mut variance = 0.0;
+
+                    // Include both off-diagonal terms. A negative result
+                    // from cancellation cannot justify a zero error bar.
+                    for (row, &weight) in matrix.iter().zip(g) {
+                        let product = row.iter().zip(g).map(|(a, b)| a * b).sum::<f64>();
+
+                        variance = weight.mul_add(product, variance);
+                    }
+
+                    (variance.is_finite() && variance >= 0.).then(|| variance.sqrt())
+                });
 
                 let error = price - quote.midpoint();
                 let scaled = error / quote.half_spread();
@@ -336,6 +364,7 @@ impl Surface {
                     error,
                     scaled,
                     inside: (quote.bid..=quote.ask).contains(&price),
+                    local_scale,
                 })
             })
             .collect()
@@ -416,7 +445,10 @@ impl Surface {
             .map_err(Rejection::Solver)?;
 
         let law = model(fit.parameters);
-        let residuals = self.score(law, stop).map_err(Rejection::Score)?;
+
+        let residuals = self
+            .score_with(law, fit.inverse_information.as_ref(), stop)
+            .map_err(Rejection::Score)?;
 
         Ok(Calibration {
             identity: self.identity.clone(),
