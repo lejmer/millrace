@@ -6,6 +6,7 @@ mod expression;
 mod inference;
 mod library;
 mod matching;
+mod methods;
 pub(crate) mod model;
 mod nullable;
 mod sampling;
@@ -99,7 +100,13 @@ impl<'a> World<'a> {
     fn instance(&mut self, symbol: Symbol, mut actuals: Vec<T>, at: Node<'a>) -> Checked<usize> {
         let n = self.types.index.node(&symbol).ok_or_else(|| issue(at, E::Unknown))?;
         let m = &symbol.module;
-        let env = self.types.parameters(m, n, &mut actuals)?;
+
+        let env = if n.kind() == K::Method {
+            self.method_environment(m, n, &mut actuals)?
+        } else {
+            self.types.parameters(m, n, &mut actuals)?
+        };
+
         let key = (symbol.clone(), actuals);
 
         // Polymorphic recursion can expand a single source call into
@@ -151,6 +158,10 @@ impl<'a> World<'a> {
             inputs.push((name(p)?.into(), self.types.resolve(m, type_node(p)?, &env)?, pos))
         }
 
+        if n.kind() == K::Method && !marker(n, Token::Static) {
+            inputs.push(("self".into(), env["Self"].clone(), false));
+        }
+
         if let Some(clause) = n.child(K::Uses) {
             self.samplers
                 .insert(self.entries.len(), sampling::bindings(n, clause, &inputs)?);
@@ -176,6 +187,14 @@ pub fn module_roots(index: &Index, module: &str) -> Vec<Symbol> {
             continue;
         };
 
+        if n.kind() == K::Nominal && n.child(K::GenericList).is_none() {
+            for method in n.parts().filter(|n| n.kind() == K::Method && n.child(K::GenericList).is_none()) {
+                if let Some(label) = method.name() {
+                    roots.push(Symbol::local(module, format!("{}.{}", id.name, label.text())));
+                }
+            }
+        }
+
         if matches!(n.kind(), K::Constant | K::Predicate | K::Function) && n.child(K::GenericList).is_none() {
             roots.push(id.clone())
         }
@@ -194,13 +213,13 @@ pub fn bind_routines(index: &Index, roots: &[Symbol]) -> Checked<Routines> {
     for root in roots {
         let n = index.node(root).expect("roots from module index");
 
-        if !matches!(n.kind(), K::Constant | K::Predicate | K::Function) {
+        if !matches!(n.kind(), K::Constant | K::Predicate | K::Function | K::Method) {
             return Err(issue(n, E::InvalidCall));
         }
 
         let i = world.instance(root.clone(), vec![], n)?;
 
-        if matches!(&world.entries[i].signature, T::Callable(args, _) if args.is_empty()) {
+        if n.kind() != K::Method && matches!(&world.entries[i].signature, T::Callable(args, _) if args.is_empty()) {
             ir.roots.push((root.qualified(), i))
         }
     }
@@ -310,6 +329,8 @@ fn finish_world(mut world: World<'_>, mut ir: Routines) -> Checked<Routines> {
             annotations: Map::new(),
         };
 
+        b.receiver(n, None)?;
+
         for (slot, parameter) in params(n).enumerate() {
             if let Ok(e) = expr(parameter) {
                 // Check the declaration once, in the preceding parameter scope.
@@ -330,7 +351,7 @@ fn finish_world(mut world: World<'_>, mut ir: Routines) -> Checked<Routines> {
         }
 
         b.obligations(n, false)?;
-        b.allow_return = n.kind() == K::Function;
+        b.allow_return = matches!(n.kind(), K::Function | K::Method);
 
         if let Some(block) = n.child(K::Block) {
             if !b.block(block)? {
@@ -478,7 +499,7 @@ impl<'a> Builder<'_, 'a> {
     fn bind(&mut self, n: Node<'a>, slot: Slot, mutable: bool) -> Checked<()> {
         let key = name(n)?;
 
-        if self.scope.contains_key(key) {
+        if self.scope.contains_key(key) || (key == "self" && self.inst.source.kind() == K::Method) {
             return Err(issue(n, E::Duplicate));
         }
 

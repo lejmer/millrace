@@ -230,7 +230,7 @@ impl Parser<'_> {
         }
     }
 
-    pub fn fields(&mut self) {
+    pub fn fields(&mut self, methods: bool) {
         self.expect(TokenKind::LeftBrace);
 
         if self.at(TokenKind::RightBrace) {
@@ -239,6 +239,18 @@ impl Parser<'_> {
 
         while !self.at(TokenKind::RightBrace) && !self.eof() {
             let at = self.cursor;
+
+            if methods && matches!(self.token(), TokenKind::Func | TokenKind::Static) {
+                self.start(K::Method);
+                self.eat(TokenKind::Static);
+                self.expect(TokenKind::Func);
+                self.id();
+                self.generics();
+                self.function_tail(K::Method);
+                self.end();
+                self.progress(at);
+                continue;
+            }
 
             self.start(K::Field);
             self.id();

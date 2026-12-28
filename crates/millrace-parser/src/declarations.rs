@@ -124,7 +124,7 @@ impl Parser<'_> {
 
                     self.expect(TokenKind::Semicolon)
                 } else {
-                    self.fields()
+                    self.fields(true)
                 }
             }
             K::Dataset | K::Mapping => {
@@ -133,7 +133,7 @@ impl Parser<'_> {
 
                 self.data_fields(kind == K::Dataset)
             }
-            K::Event => self.fields(),
+            K::Event => self.fields(false),
             K::TextConstant => {
                 self.expect(TokenKind::Assign);
                 self.text_reference();
@@ -145,42 +145,7 @@ impl Parser<'_> {
                 self.expect(TokenKind::Semicolon)
             }
             K::Constant => self.constant_tail(),
-            K::Function | K::Predicate => {
-                self.params(true);
-
-                if kind == K::Function {
-                    self.expect(TokenKind::Arrow);
-                    self.ty();
-
-                    if self.at(TokenKind::Uses) {
-                        self.start(K::Uses);
-                        self.bump();
-                        self.expect(TokenKind::LeftParen);
-
-                        self.list(TokenKind::RightParen, false, |p| {
-                            p.start(K::Innovation);
-                            p.id();
-                            p.expect(TokenKind::Assign);
-                            p.path();
-                            p.arguments();
-                            p.end();
-                        });
-
-                        self.end();
-                    }
-
-                    self.contracts(false)
-                }
-
-                if kind == K::Function && self.at(TokenKind::LeftBrace) {
-                    self.block()
-                } else {
-                    self.expect(TokenKind::Assign);
-                    self.expr();
-
-                    self.expect(TokenKind::Semicolon)
-                }
-            }
+            K::Function | K::Predicate => self.function_tail(kind),
             K::Dimension | K::Opaque => self.expect(TokenKind::Semicolon),
             _ => {
                 self.contracts(false);
@@ -631,5 +596,42 @@ impl Parser<'_> {
         self.expect(TokenKind::Semicolon);
 
         self.end()
+    }
+
+    pub(super) fn function_tail(&mut self, kind: K) {
+        self.params(true);
+
+        if kind != K::Predicate {
+            self.expect(TokenKind::Arrow);
+            self.ty();
+
+            if kind == K::Function && self.at(TokenKind::Uses) {
+                self.start(K::Uses);
+                self.bump();
+                self.expect(TokenKind::LeftParen);
+
+                self.list(TokenKind::RightParen, false, |p| {
+                    p.start(K::Innovation);
+                    p.id();
+                    p.expect(TokenKind::Assign);
+                    p.path();
+                    p.arguments();
+                    p.end();
+                });
+
+                self.end();
+            }
+
+            self.contracts(false)
+        }
+
+        if kind != K::Predicate && self.at(TokenKind::LeftBrace) {
+            self.block()
+        } else {
+            self.expect(TokenKind::Assign);
+            self.expr();
+
+            self.expect(TokenKind::Semicolon)
+        }
     }
 }

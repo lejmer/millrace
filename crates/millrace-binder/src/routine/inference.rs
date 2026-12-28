@@ -260,7 +260,7 @@ impl<'a> Builder<'_, 'a> {
             quantities: vec![],
         };
 
-        let callable = matches!(decl.kind(), K::Function | K::Predicate);
+        let callable = matches!(decl.kind(), K::Function | K::Predicate | K::Method);
         let mut inputs = vec![];
 
         if callable {

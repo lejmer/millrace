@@ -137,7 +137,20 @@ impl<'a> Builder<'_, 'a> {
             }
             _ => {
                 let mut key = head.text().to_owned();
-                let mut symbol = self.symbol(head, &key).ok();
+
+                let owner = if key == "Self" {
+                    self.inst.env.get("Self").cloned()
+                } else {
+                    None
+                };
+
+                let mut symbol = if let Some(T::Nominal(id, _)) = &owner {
+                    let (module, label) = id.rsplit_once('.').ok_or_else(|| issue(head, E::Unknown))?;
+
+                    Some(Symbol::local(module, label))
+                } else {
+                    self.symbol(head, &key).ok()
+                };
 
                 while symbol.as_ref().is_none_or(|s| s.name.is_empty())
                     && parts.peek().is_some_and(|t| t.kind() == K::Member)
@@ -163,7 +176,13 @@ impl<'a> Builder<'_, 'a> {
                 if let Some(s) = symbol {
                     let node = self.world.types.index.node(&s).ok_or_else(|| issue(head, E::Unknown))?;
 
-                    let types = if let Some(list) = actuals {
+                    let types = if let Some(T::Nominal(_, args)) = owner {
+                        if actuals.is_some() {
+                            return Err(issue(head, E::InvalidCall));
+                        }
+
+                        args.to_vec()
+                    } else if let Some(list) = actuals {
                         self.world.types.args(&self.inst.symbol.module, list, &self.inst.env)?
                     } else if node.child(K::GenericList).is_some() {
                         let expected = if parts.peek().is_none() {
@@ -202,21 +221,23 @@ impl<'a> Builder<'_, 'a> {
                                 v
                             }
                         }
-                        K::Enum | K::Alias if call.is_none() && parts.peek().is_some_and(|p| p.kind() == K::Member) => {
+                        K::Enum | K::Alias | K::Nominal
+                            if call.is_none() && parts.peek().is_some_and(|p| p.kind() == K::Member) =>
+                        {
                             let member = parts.next().unwrap();
                             let ty = self.world.types.instantiate(&s, types, head)?;
 
-                            let T::Enum(e) = &ty else {
-                                return Err(issue(member, E::TypeMismatch));
-                            };
+                            if let T::Enum(e) = &ty {
+                                let variant = e
+                                    .variants
+                                    .get(name(member)?)
+                                    .cloned()
+                                    .ok_or_else(|| issue(member, E::Unknown))?;
 
-                            let variant = e
-                                .variants
-                                .get(name(member)?)
-                                .cloned()
-                                .ok_or_else(|| issue(member, E::Unknown))?;
-
-                            self.emit(member, ty, Op::Literal(V::Variant(variant)))
+                                self.emit(member, ty, Op::Literal(V::Variant(variant)))
+                            } else {
+                                self.method_call(&ty, None, member, &mut parts)?
+                            }
                         }
                         K::Nominal | K::Alias | K::Event | K::Quantity => {
                             let list = call.ok_or_else(|| issue(n, E::InvalidCall))?;
@@ -288,6 +309,11 @@ impl<'a> Builder<'_, 'a> {
                 K::Member => {
                     let ty = self.ty(v).clone();
 
+                    if self.lookup_method(&ty, suffix)?.is_some() {
+                        v = self.method_call(&ty, Some(v), suffix, &mut parts)?;
+                        continue;
+                    }
+
                     let (_, fields) = self.fields(&ty, suffix)?;
 
                     let key = name(suffix)?;
@@ -340,7 +366,7 @@ impl<'a> Builder<'_, 'a> {
                 slots[i] = Some(self.expect(e, &inputs[i].1)?);
             }
         } else {
-            // Positional arguments address the signature after removing innovations.
+            // Hide implicit receivers and innovations from source arguments.
             let visible: Vec<_> = (0..inputs.len()).filter(|&i| slots[i].is_none()).collect();
             let reduced = visible.iter().map(|&i| labels[i]).collect::<Vec<_>>();
 
@@ -356,6 +382,8 @@ impl<'a> Builder<'_, 'a> {
             let source = inst.source;
             let old = std::mem::replace(&mut self.inst, inst);
             let scope = std::mem::take(&mut self.scope);
+
+            self.receiver(source, provided.first().map(|&(_, slot)| slot))?;
 
             for (i, p) in params(source).enumerate() {
                 let v = if let Some(v) = slots[i] {

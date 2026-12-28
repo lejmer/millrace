@@ -20,6 +20,7 @@ pub enum Kind {
     Declaration,
     Alias,
     Nominal,
+    Method,
     Opaque,
     Dimension,
     Unit,

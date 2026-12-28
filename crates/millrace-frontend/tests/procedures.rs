@@ -1018,3 +1018,66 @@ fn nullable_states_require_explicit_handling() {
         Ok("3".into())
     );
 }
+
+#[test]
+fn nominal_methods_share_instance_arguments_defaults_and_contracts() {
+    let w = files(&[include_str!(
+        "../../../docs/language/examples/declarations.mr"
+    )]);
+
+    assert_eq!(w.evaluate("research.declarations", "overlap").unwrap().to_string(), "true");
+
+    let src = r#"
+        type Box<T>
+        {
+            item:T;
+            static func make(pos v:T)->Self = Self { item=v };
+            func choose(pos alt:T=self.item)->T = alt;
+            func keep<U>(pos other:U)->U = other;
+            func same(pos x:Self)->bool = self.item == x.item;
+        }
+
+        const box:Box<int> = Box<int>.make(2);
+        const answer:int=box.choose()+box.keep(3);
+    "#;
+
+    assert_eq!(value(src), Ok("5".into()));
+
+    for bad in [
+        src.replace("Box<int>.make(2)", "Box<int>.choose(2)"),
+        src.replace("box.choose()", "box.make(2).item"),
+        src.replace("Self { item=v }", "Self {item=self.item}"),
+        src.replace("box.choose()", "box.choose(self=box)"),
+        src.replace("box.keep(3)", "box.keep<bool>(3)"),
+        src.replace("box.choose()", "if box.same(Box<bool>.make(true)) then 1 else 0"),
+    ] {
+        assert!(value(&bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn instance_methods_bind_receiver_once_and_enforce_exit_checks() {
+    let source = r#"
+        type Counter
+        {
+            n:int;
+            func add(pos by:int)->Self
+                requires(by>=0)
+                ensures(result.n==self.n+by)
+            {
+                return Self { n=self.n+by };
+            }
+        }
+        func run()->int
+        {
+            let mut i=0;
+            let y={i+=1;yield Counter {n=i};}.add(3);
+            return y.n+i;
+        }
+        const answer:int=run();
+    "#;
+
+    assert_eq!(value(source), Ok("5".into()));
+    assert_eq!(value(&source.replace(".add(3)", ".add(-1)")), Err(IssueKind::Contract));
+    assert_eq!(value(&source.replace("n=self.n+by", "n=self.n")), Err(IssueKind::Contract));
+}
