@@ -415,6 +415,23 @@ group as well as the cumulative retained rows. The compressed input
 still uses the capture byte budget. `without_pruning()` exercises the
 same residual selection independent of statistics.
 
+### Bounded file access
+
+The host keeps small files in memory. Above 8 MiB it scans once for
+the same physical fingerprint and records a SHA-256 digest per 256 KiB
+block. Reads use the original handle and verify each block before use.
+The cache holds one latest block. A reader can also hold slices of
+earlier verified blocks. A changed uncached block fails the read. No
+full-file copy or temporary file is necessary. A changing file during
+the initial scan still requires the provider to guarantee a consistent
+snapshot, for example by publishing immutable files via atomic rename.
+
+Written studies accept Parquet files up to 16 GiB on 64-bit targets.
+Individual byte requests and selected compressed and uncompressed column
+chunks have a 64 MiB limit. CSV and the fixed-horizon research adapter
+retain the 64 MiB default file budget. Metadata and decoder workspace
+remain additional costs. See the [10 GiB run](../benchmarks/history.md).
+
 ### UTC-adjusted Parquet timestamps
 
 The host accepts flat INT64

@@ -11,18 +11,15 @@ economies and resolution changes. The [M8 review](reviews/m8.md) covers
 discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. The [M10 review](reviews/m10.md) and [follow-up](#m10-review-follow-up) cover the simulation host and clients.
 
 **In progress · [M10.6 empirical data and hybrid modelling](roadmap.md#m106-empirical-data-and-hybrid-modelling).**
-The frontend accepts generic calls without double colons. Read the
-[language decisions](design/empirical-language.md) and resume at the
-[open query questions](design/empirical-queries.md#open-design-questions)
-before completing the [reference cases](design/empirical-data.md#language-and-reference-cases).
-The host can read projected Parquet and UTF-8 CSV snapshots alongside the existing result writers. M8's empirical job
-reads a specialised JSON dataset. The new milestone connects typed data
-sources to model observations, estimation, calibration, conditional
-simulation and independent validation before the Edition 1 freeze.
-The first host API connects ordered in-memory snapshots with written
-`obs` ports. See [the price replay](../examples/empirical/README.md).
-The full declaration grammar, provider planning and independent
-validation remain in progress.
+[Written sources and studies](language/empirical.md) connect Parquet and
+CSV to model observations, point-in-time queries and protected samples.
+[North](../examples/north/README.md) exercises historical estimation,
+rolling validation, calibration, paired pricing and holdout scoring.
+[Credit and Sundvik](design/research.md#supply-a-projected-observation-file)
+also accept separate observation files. The
+[history benchmark](benchmarks/history.md) checks 100,000 paired
+simulations from one 10 GiB capture. The [milestone](design/empirical-data.md)
+remains open through integrated examples, qualification and review.
 
 **[Model composition](language/models.md#nested-models-and-clocks) before M11.**
 Nested model instances support live arguments, independent study, private

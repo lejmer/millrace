@@ -42,21 +42,23 @@ impl Format {
 
         let file = File::open(location)?;
 
-        if file.metadata()?.len() > limits.bytes as u64 {
+        let length = file.metadata()?.len();
+
+        if length > limits.bytes as u64 {
             return Err(Error::Budget);
         }
 
-        load(
-            file,
-            match self {
-                Self::Parquet => &Parquet,
-                Self::Timed(reader) => reader,
-                Self::Csv(csv) => csv,
-            },
-            mapping,
-            limits,
-            stop,
-        )
+        let reader: &dyn millrace_import::Reader = match self {
+            Self::Parquet => &Parquet,
+            Self::Timed(reader) => reader,
+            Self::Csv(csv) => csv,
+        };
+
+        if length > 8 << 20 {
+            millrace_import::load_indexed(file, reader, mapping, limits, stop)
+        } else {
+            load(file, reader, mapping, limits, stop)
+        }
     }
 }
 

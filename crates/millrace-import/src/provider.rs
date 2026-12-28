@@ -254,7 +254,7 @@ impl Capture {
         hash.update(self.manifest.revision);
         hash.update(self.manifest.length.to_le_bytes());
         hash.update(self.manifest.sha256);
-        reader.decode(self.bytes(), &mut projection, stop)?;
+        reader.decode(self.bytes().into(), &mut projection, stop)?;
 
         projection.finish(hash.finalize().into(), stop)
     }

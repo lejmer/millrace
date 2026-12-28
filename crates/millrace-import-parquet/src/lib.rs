@@ -2,7 +2,7 @@
 //! ticks already use the supplied economic timeline. Never reinterpret
 //! a civil timestamp, floating price or byte array as such an integer.
 use millrace_base::Cancellation;
-use millrace_import::{Batch, Bytes, Error, Reader, Role};
+use millrace_import::{Batch, Error, Input, Reader, Role};
 use parquet::{
     basic::{ConvertedType, Type},
     column::reader::{ColumnReader, ColumnReaderImpl},
@@ -11,6 +11,7 @@ use parquet::{
     schema::types::ColumnDescriptor,
 };
 
+mod chunks;
 mod timestamp;
 mod window;
 
@@ -54,13 +55,13 @@ impl Reader for Parquet {
         b"parquet".to_vec()
     }
 
-    fn decode(&self, input: Bytes, projection: &mut Batch<'_>, stop: &dyn Cancellation) -> Result<(), Error> {
+    fn decode(&self, input: Input, projection: &mut Batch<'_>, stop: &dyn Cancellation) -> Result<(), Error> {
         decode(input, projection, stop, None, None)
     }
 }
 
 fn decode(
-    input: Bytes,
+    input: Input,
     projection: &mut Batch<'_>,
     stop: &dyn Cancellation,
     window: Option<&Window>,
@@ -70,7 +71,7 @@ fn decode(
         return Err(Error::Schema);
     }
 
-    let file = SerializedFileReader::new(input).map_err(|_| Error::Format)?;
+    let file = SerializedFileReader::new(chunks::Source(input)).map_err(|_| Error::Format)?;
     let meta = file.metadata().file_metadata();
     let total = usize::try_from(meta.num_rows()).map_err(|_| Error::Format)?;
 
@@ -119,6 +120,16 @@ fn decode(
 
         let selected = window.is_some();
 
+        // Check the declared bounds before opening any selected column.
+        // A flat field has one level entry per logical row, including nulls.
+        for &index in &columns {
+            let chunk = group.metadata().column(index);
+
+            if chunk.num_values() != n as i64 || chunk.compressed_size() < 0 || chunk.uncompressed_size() < 0 {
+                return Err(Error::Format);
+            }
+        }
+
         if let Some(window) = window {
             let index = columns[event];
             let desc = schema.column(index);
@@ -126,6 +137,19 @@ fn decode(
             if conversions[event].is_none() && window.excludes(group.metadata().column(index), &desc) {
                 continue;
             }
+        }
+
+        if columns.iter().any(|&i| {
+            let c = group.metadata().column(i);
+
+            c.compressed_size().max(c.uncompressed_size()) > 64 << 20
+        }) {
+            return Err(Error::Budget);
+        }
+
+        if let Some(window) = window {
+            let index = columns[event];
+            let desc = schema.column(index);
 
             // Account for one candidate group even if few rows survive.
             projection.check_rows(n)?;

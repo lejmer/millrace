@@ -571,3 +571,6 @@ mod timestamps;
 
 #[path = "snapshots/identities.rs"]
 mod identities;
+
+#[path = "snapshots/indexed.rs"]
+mod indexed;

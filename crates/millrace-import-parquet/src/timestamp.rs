@@ -1,6 +1,6 @@
 //! Explicit conversion of UTC-adjusted Parquet timestamps. Absolute epoch
 //! counts and uniform simulation ticks are different coordinates.
-use super::{Batch, Bytes, Cancellation, Error, Reader, Role, Window, decode};
+use super::{Batch, Cancellation, Error, Input, Reader, Role, Window, decode};
 use millrace_symbols::time::{Coordinate, Grid};
 use parquet::{
     basic::{LogicalType, TimeUnit, Type},
@@ -123,7 +123,7 @@ impl Reader for Timed {
         result
     }
 
-    fn decode(&self, input: Bytes, projection: &mut Batch<'_>, stop: &dyn Cancellation) -> Result<(), Error> {
+    fn decode(&self, input: Input, projection: &mut Batch<'_>, stop: &dyn Cancellation) -> Result<(), Error> {
         decode(input, projection, stop, self.window.as_ref(), Some(&self.clock))
     }
 }
