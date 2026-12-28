@@ -7,7 +7,10 @@ use millrace_source::{SourceRevision, SourceSnapshot};
 use millrace_vm::procedure::{Limits, Machine};
 
 fn evaluate(expression: &str, ty: &str) -> Result<String, IssueKind> {
-    let program = format!("module m; using std.calendar; using std.time; const answer:{ty} = {expression};");
+    let program = format!(
+        "module m; using std.calendar; using std.time; using std.accrual; using std.business; using std.coupons; const answer:{ty} = {expression};"
+    );
+
     let source = SourceSnapshot::new(SourceRevision { file: 1, revision: 0 }, "m.mr", program).unwrap();
     let w = Workspace::standard().update(source).unwrap();
 
@@ -72,4 +75,138 @@ fn civil_periods_cannot_silently_affect_elapsed_time() {
     assert_eq!(evaluate("weekday(date(1970,1,1))==Weekday.Thursday", "bool").unwrap(), "true");
     assert_eq!(evaluate("1 day + 2 days == 72 hours", "bool").unwrap(), "true");
     assert!(evaluate("origin<Instant> + months(1)", "Instant").is_err());
+}
+
+#[test]
+fn accrual_uses_the_declared_basis_and_handles_year_and_month_boundaries() {
+    for (function, basis, start, end, expected) in [
+        ("act_360", "Act360", "2024,2,28", "2024,3,1", "1/180"),
+        ("act_365_fixed", "Act365Fixed", "2024,2,28", "2024,3,1", "2/365"),
+        ("act_act_isda", "ActActISDA", "2023,12,31", "2024,1,2", "731/133590"),
+        ("act_act_isda", "ActActISDA", "2019,1,1", "2021,1,1", "2"),
+        ("thirty_360_us", "Thirty360US", "2024,2,29", "2024,3,31", "1/12"),
+        ("thirty_e_360", "ThirtyE360", "2024,2,29", "2024,3,31", "31/360"),
+        ("thirty_360_us", "Thirty360US", "2024,2,29", "2025,2,28", "1"),
+    ] {
+        let ty = format!("YearFraction<{basis}>");
+        let call = |a, b| evaluate(&format!("{function}(date({a}),date({b}))"), &ty);
+
+        assert_eq!(call(start, end).unwrap(), expected);
+        assert_eq!(call(end, start).unwrap(), format!("-{expected}"));
+        assert_eq!(call(start, start).unwrap(), "0");
+    }
+}
+
+#[test]
+fn rates_cancel_only_their_own_accrual_basis() {
+    let valid = r#"
+    {
+        let rate:AnnualRate<Act360> = 0.05;
+        let accrual=act_360(date(2024,1,1),date(2024,12,26));
+        yield rate*to_real(accrual);
+    }"#;
+
+    assert_eq!(evaluate(valid, "real").unwrap(), "0.05");
+    assert!(evaluate(&valid.replace("Act360", "Act365Fixed"), "real").is_err());
+    assert!(evaluate(&valid.replace("to_real(accrual)", "to_real(1 second)"), "real").is_err());
+}
+
+#[test]
+fn settlement_calendars_compose_exceptions_and_never_search_beyond_coverage() {
+    let source = r#"
+    {
+        let session=Session {start=time(9,0,0),end=time(17,0,0),overnight=false};
+        let short=Session {start=time(9,0,0),end=time(13,0,0),overnight=false};
+        let weekends=[Weekday.Saturday,Weekday.Sunday];
+        let closed=Exception {date=date(2025,9,1),sessions=[]};
+        let saturday=Exception {date=date(2025,9,6),sessions=[short]};
+        let first=date(2025,8,1);
+        let last=date(2025,9,30);
+        let a=business_calendar(first=first,last=last,weekends=weekends,normal=[session],exceptions=[closed,saturday]);
+        let b=business_calendar(first=first,last=last,weekends=weekends,normal=[session]);
+        let both=all_open([a,b]);
+        let either=any_open([a,b]);
+        let friday=date(2025,8,29);
+        yield QUERY;
+    }"#;
+
+    for (query, expected) in [
+        ("next_open(friday,calendar=both)", "(2025, 9, 2)"),
+        ("next_open(friday,calendar=either)", "(2025, 9, 1)"),
+        ("add_business_days(friday,business_days(2),calendar=both)", "(2025, 9, 3)"),
+        ("previous_open(date(2025,9,2),calendar=both)", "(2025, 8, 29)"),
+        ("modified_following(date(2025,8,31),calendar=both)", "(2025, 8, 29)"),
+        ("modified_preceding(date(2025,9,1),calendar=both)", "(2025, 9, 2)"),
+        ("following(date(2025,9,6),calendar=either)", "(2025, 9, 6)"),
+    ] {
+        assert_eq!(evaluate(&source.replace("QUERY", query), "Date").unwrap(), expected);
+    }
+
+    let short = source.replace("QUERY", "sessions(date(2025,9,6),calendar=a)[0].end.hour");
+
+    assert_eq!(evaluate(&short, "int").unwrap(), "13");
+
+    assert_eq!(
+        evaluate(&source.replace("QUERY", "next_open(last,calendar=both)"), "Date"),
+        Err(IssueKind::Contract)
+    );
+
+    assert_eq!(
+        evaluate(&short.replace("[closed,saturday]", "[closed,closed]"), "int"),
+        Err(IssueKind::Contract)
+    );
+}
+
+#[test]
+fn coupon_dates_keep_their_anchor_and_separate_payment_and_stub_rules() {
+    let source = r#"
+    {
+        let session=Session {start=time(9,0,0),end=time(17,0,0),overnight=false};
+        let venue=business_calendar(
+            first=date(2025,1,1),
+            last=date(2025,12,31),
+            weekends=[Weekday.Saturday,Weekday.Sunday],
+            normal=[session],
+        );
+        let coupons=schedule(
+            start=date(2025,1,31),
+            end=date(2025,5,15),
+            period=months(1),
+            calendar=all_open([venue]),
+            payment_adjustment=following,
+            end_of_month=true,
+            stub=Stub.ShortLast,
+        );
+        let mut total=0;
+        for c in coupons {
+            total=total*100+c.end.day;
+        }
+        yield total;
+    }"#;
+
+    for (stub, expected) in [
+        ("ShortLast", "28313015"),
+        ("LongLast", "283115"),
+        ("ShortFirst", "15151515"),
+        ("LongFirst", "151515"),
+    ] {
+        let expression = source.replace("ShortLast", stub);
+
+        assert_eq!(evaluate(&expression, "int").unwrap(), expected);
+    }
+
+    let inspect = |stub: &str, field: &str| {
+        let expression = source.replace("ShortLast", stub).replace(
+            "total=total*100+c.end.day;",
+            &format!("if c.stub.is_present() {{total=c.{field}.day;}}"),
+        );
+
+        evaluate(&expression, "int").unwrap()
+    };
+
+    assert_eq!(inspect("ShortFirst", "payment"), "17");
+    assert_eq!(inspect("ShortFirst", "accrual_end"), "15");
+    assert_eq!(inspect("LongLast", "reference_end"), "30");
+    assert_eq!(inspect("LongLast", "end"), "15");
+    assert!(evaluate(&source.replace("months(1)", "months(0)"), "int").is_err());
 }
