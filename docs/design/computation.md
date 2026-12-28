@@ -1,0 +1,72 @@
+# Mathematical computation and numerical execution
+
+[Roadmap and acceptance](../roadmap.md#m107-mathematical-computation-and-numerical-execution)
+
+A researcher specifies a target, inputs, measure, numeraire, payoff and
+observation rights. A numerical method consumes a compatible representation
+of that target. Changing representation requires evidence from its author.
+Neither a similar signature nor a good fit establishes equivalence. Name
+the premises supporting the representation and retain the chosen method,
+budgets, convergence evidence, data vintage and stream assignment.
+
+## Choosing work
+
+Prefer a supplied analytic value when admissible. A characteristic function
+can support inversion over a common frequency grid across strikes. A small
+latent integral can use quadrature. A Markov generator and terminal and
+boundary data can support a low-dimensional backward PDE. If only some
+randomness can be integrated out, estimate the conditional expectation.
+Randomised low-discrepancy points need an explicit coordinate assignment.
+Ordinary sampling requires a sampler. The researcher controls the allowed
+methods and their order. A failure during evaluation must remain visible.
+
+For two independent return drivers on random clocks the conditional
+exponent is A+ ψ+(u) + A− ψ−(−u) only under the requisite joint independence
+under the selected measure. The clocks may be mutually dependent. Feedback,
+news and changes of measure require rechecking the conditional law.
+Keep historical estimation separate from risk-neutral valuation.
+
+## Execution
+
+Compile a selected checked procedure once. Extract numerical dependencies
+on execution IR. Keep guards, contracts, input identities and operation
+sites. Reuse prepared work across candidates when the relevant inputs agree.
+Keep the plan immutable, scratch worker-local and repeated loops allocation
+free. The portable evaluator is the reference. Compile compatible CPU
+batches with LLVM, qualify actual SIMD and report compile cost separately.
+The scheduler owns draws and commits. Accelerator targets require their own
+qualification and are outside the CPU milestone.
+
+Differentiate the executed arithmetic with forward tangents or reverse
+adjoints. Bound storage for long paths by checkpointing and deterministic
+recomputation. Reject unsupported discrete choices, moving discontinuities
+and singular derivatives. A likelihood ratio or conditional representation
+requires an explicit estimator and assumptions. Differentiating a sample
+does not establish interchange with expectation.
+
+Share a compatible path through ordered maturities. Evaluate multiple
+payoffs on it. For vanilla surfaces sort each terminal sample once and
+accumulate price sums by strike. Keep path dependence, cashflows, discounting
+and incompatible measures explicit. Include preparation, sorting, payoff
+work and memory in comparisons.
+
+## Statistical controls
+
+Address innovations by logical path and coordinate. Use common random
+numbers only with a valid coupling. Antithetic pairs, independent randomised
+point sets, strata and coupled level differences each have their own error
+accounting. A control needs a known expectation and an independently chosen
+coefficient. Importance weights must include the density ratio. Report
+sampling uncertainty separately from bias, truncation and discretisation.
+
+For an unbiased noisy price, expected squared residual includes the estimator
+variance. Correct for it or use independent replicates. Compare candidates
+on matched draws, grow sample prefixes on unresolved decisions and validate
+the selected fit with fresh independent draws. Report unresolved evidence
+on exhaustion. Repeated looks alone provide no fixed confidence guarantee.
+
+Keep financial knowledge in libraries and authored models. North exercises
+ordinary written functions against independent reference calculations.
+Measure a two-clock Janiform-scale workload, name its simplifications and
+test replay, accuracy and cost at multiple sizes. No claim about a full
+Janiform calibration follows from a component benchmark.

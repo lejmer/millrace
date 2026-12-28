@@ -4,7 +4,7 @@
 [Language design](design/syntax.md) · [Framework axioms](design/axioms.md) ·
 [Performance](design/performance.md)
 
-**Next review — [M11 readiness](#m11-integrated-release).**
+**Active — [M10.7 numerical execution](#m107-mathematical-computation-and-numerical-execution).**
 Carry forward the [M10.6 review](reviews/m106.md), including the exact
 scope of the empirical workflows. [UX1.9 participant validation](reviews/ux19.md#participant-follow-up)
 remains open.
@@ -332,6 +332,25 @@ and the [cost checks](design/empirical-data.md#cost-and-replay) throughout.
 | M10.6j | [Toolchain and exchange](design/empirical-data.md#toolchain-and-exchange). Author, inspect, explain, export, package and replay the same study across clients. | Trace a price back to its permitted observations and fit. Test redaction, cancellation, offline resolution and a changed dependency. |
 | M10.6k | [Asset-pricing reference project](design/empirical-data.md#reference-project). Publish the modular example, reproducible inputs, tutorial and evidence. | Run the entire workflow from source without external modelling glue. Repeat it with another input format and a simulated source. Verify the alternative and counterexample. |
 | M10.6l | [Qualification and architectural review](design/empirical-data.md#qualification-and-review). Evaluate correctness, cost, failure and ownership across the integrated system. | Reconstruct the study independently, check resource bounds and review against A01–A14, AR01–AR09 and P01–P09. Fix and retest every finding before closure. |
+
+## M10.7. Mathematical computation and numerical execution
+
+[Design and verification contract](design/computation.md). Qualify the
+numerical path before M11. Each row has an independent failure control.
+
+| Slice | Capability | Exit check |
+| --- | --- | --- |
+| a | Separate mathematical targets, representations, evidence and method policy | Refuse incompatible assumptions, budgets and unrequested fallback |
+| b | Reusable plans derived from checked procedures | Vary parameters without rebuilding, invalidate dependent work, retain sites and guards |
+| c | Forward and reverse AD and bounded checkpoint replay | Compare with independent derivatives, reject unsafe differentiation |
+| d | Optimisation and root finding | Recover known parameters and expose boundary, rank, budget and bracket failures |
+| e | Integration, quadrature, Fourier methods and low-dimensional PDEs | Compare against closed forms, vary mesh and cutoff independently |
+| f | Shared stochastic paths and variance reduction | Count advances and independent units, replay matched innovations and verify estimator error |
+| g | Noise-aware calibration | Grow coupled samples incrementally, separate fresh verification, reject unresolved fits |
+| h | LLVM CPU compilation and SIMD | Compare compiled batches with VM including tails, invalid inputs and compilation cost |
+| i | User-defined laws, measures, payoffs and objectives | Change written functions without changing a Rust dispatch table |
+| j | North in source | Fit the protected chain, compare held-out prices and simulation with independent controls |
+| k | Janiform-scale benchmark and architectural review | Measure cold and warm work, memory and replay, resolve review findings |
 
 ## M11. Integrated release
 
