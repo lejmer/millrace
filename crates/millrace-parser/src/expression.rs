@@ -135,7 +135,8 @@ impl Parser<'_> {
 
                 self.end()
             }
-            TokenKind::NoneLiteral
+            TokenKind::String
+            | TokenKind::NoneLiteral
             | TokenKind::Clock
             | TokenKind::Result
             | TokenKind::True

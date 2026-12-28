@@ -119,3 +119,36 @@ dates and negate the forward fraction for reversed dates.
 
 See the [OpenGamma Strata day-count conventions](https://strata.opengamma.io/day_counts/)
 for the distinction between 30U/360 EOM, 30E/360 and 30E/360 ISDA.
+
+## Civil time standards
+
+Import `std.time` and `std.civil`. The abstract origin corresponds to
+1970-01-01 00:00:00 TAI for physical interpretation. In a context
+expecting `std.civil.Timestamp`, the binder accepts literal text or a
+named constant and constructs the checked record. No text enters the
+numerical engine. Only that canonical nominal type receives this
+conversion. A timestamp uses a four-digit year, two-digit month, day,
+hour, minute and second, with optional one to nine fractional digits.
+A literal `T` separates date from time. No spaces or zone offsets are
+accepted. Construct a `Timestamp` record directly for computed dates.
+
+```millrace
+const release = "2016-12-31T23:59:60Z";
+const published: Instant = utc(release);
+const next_day: Instant = tai("2017-01-01T00:00:37");
+const gap: Duration = next_day - published;
+```
+
+`utc` requires the Z suffix and checks positive leap labels against
+the pinned [IERS offset table through Bulletin C 72](https://hpiers.obspm.fr/iers/bul/bulc/Leap_Second.dat).
+`tai` rejects Z and leap labels. The inverse operations `to_utc` and
+`to_tai` return records. The UTC profile covers 1972-01-01 through
+2026-12-31 inclusive. Reject dates outside this range instead of
+extrapolating an offset. TAI uses the Gregorian library's range and
+all conversions require exact representability in the rational domain.
+
+`posix` maps seconds since the Unix epoch using uniform civil dates
+of 86,400 seconds. `to_posix` rejects UTC leap labels since this
+convention has no separate representation for them. The same UTC
+coverage applies to both directions. No conversion consults the
+machine clock, host time zone or network.

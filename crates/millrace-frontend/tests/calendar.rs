@@ -8,7 +8,7 @@ use millrace_vm::procedure::{Limits, Machine};
 
 fn evaluate(expression: &str, ty: &str) -> Result<String, IssueKind> {
     let program = format!(
-        "module m; using std.calendar; using std.time; using std.accrual; using std.business; using std.coupons; const answer:{ty} = {expression};"
+        "module m; using std.calendar; using std.time; using std.civil; using std.accrual; using std.business; using std.coupons; const answer:{ty} = {expression};"
     );
 
     let source = SourceSnapshot::new(SourceRevision { file: 1, revision: 0 }, "m.mr", program).unwrap();
@@ -209,4 +209,37 @@ fn coupon_dates_keep_their_anchor_and_separate_payment_and_stub_rules() {
     assert_eq!(inspect("LongLast", "reference_end"), "30");
     assert_eq!(inspect("LongLast", "end"), "15");
     assert!(evaluate(&source.replace("months(1)", "months(0)"), "int").is_err());
+}
+
+#[test]
+fn utc_leap_labels_are_distinct_exact_instants() {
+    for predicate in [
+        r#"tai("1970-01-01T00:00:00") == origin<Instant>"#,
+        r#"utc("1972-01-01T00:00:00Z") == tai("1972-01-01T00:00:10")"#,
+        r#"utc("2016-12-31T23:59:60Z") == tai("2017-01-01T00:00:36")"#,
+        r#"utc("2017-01-01T00:00:00Z") - utc("2016-12-31T23:59:59Z") == 2 seconds"#,
+        r#"to_utc(tai("2017-01-01T00:00:36.5")).second == 121 / 2"#,
+        r#"utc(to_utc(utc("2016-12-31T23:59:60.000000001Z"))) == utc("2016-12-31T23:59:60Z") + 1 nanosecond"#,
+        r#"to_tai(origin<Instant> - 1 second).year == 1969"#,
+        r#"posix(1483228800) == utc("2017-01-01T00:00:00Z")"#,
+        r#"to_posix(utc("2017-01-01T00:00:00Z")) == 1483228800"#,
+    ] {
+        assert_eq!(evaluate(predicate, "bool"), Ok("true".into()), "{predicate}");
+    }
+
+    for invalid in [
+        r#"utc("2015-12-31T23:59:60Z")"#,
+        r#"utc("2026-02-29T00:00:00Z")"#,
+        r#"utc("1971-12-31T23:59:59Z")"#,
+        r#"utc("2027-01-01T00:00:00Z")"#,
+        r#"tai("2024-01-01T00:00:00Z")"#,
+        r#"utc("2016-12-31T23:59:59")"#,
+        r#"tai("1970-01-01T00:00:60")"#,
+    ] {
+        assert_eq!(evaluate(invalid, "Instant"), Err(IssueKind::Contract), "{invalid}");
+    }
+
+    assert!(evaluate(r#"utc("2020-03-01T11:15:00.1234567890Z")"#, "Instant").is_err());
+    assert!(evaluate(r#"utc("2018-03-01T11:15:00+01:00")"#, "Instant").is_err());
+    assert!(evaluate(r#"to_posix(utc("2016-12-31T23:59:60Z"))"#, "rational").is_err());
 }

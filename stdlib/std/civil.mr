@@ -1,0 +1,154 @@
+module std.civil;
+
+using std.calendar;
+using std.time;
+
+// Effective UTC dates as days since 1970-01-01. IERS Bulletin C 72.
+// The 1972-01-01 base offset is 10 seconds. Each entry adds one.
+const changes: [int] = [
+    912, 1096, 1461, 1826, 2191, 2557, 2922, 3287, 3652,
+    4199, 4564, 4929, 5660, 6574, 7305, 7670, 8217, 8582,
+    8947, 9496, 10043, 10592, 13149, 14245, 15522, 16617,
+    17167,
+];
+
+const epoch_day: int = 719162;
+const first_day: int = 730;
+const end_day: int = 20819;
+
+export type Timestamp
+    requires(year >= 1, year <= 9999, month >= 1, month <= 12)
+    requires(day >= 1, day <= month_length(year, month))
+    requires(hour >= 0, hour < 24, minute >= 0, minute < 60)
+    requires(second >= 0, second < 61)
+{
+    year: int;
+    month: int;
+    day: int;
+    hour: int;
+    minute: int;
+    second: rational;
+    zulu: bool;
+}
+
+func day_index(pos stamp: Timestamp) -> int
+    = ordinal(date(stamp.year, stamp.month, stamp.day)) - epoch_day;
+
+func offset(pos index: int) -> int
+    requires(index >= first_day, index <= end_day)
+{
+    let mut total = 10;
+
+    for change in changes
+    {
+        if index < change
+        {
+            return total;
+        }
+
+        total += 1;
+    }
+
+    return total;
+}
+
+func valid_utc(pos stamp: Timestamp) -> bool
+{
+    let index = day_index(stamp);
+
+    if !stamp.zulu || index < first_day || index >= end_day
+    {
+        return false;
+    }
+
+    if stamp.second < 60
+    {
+        return true;
+    }
+
+    return stamp.hour == 23 && stamp.minute == 59 && offset(index + 1) > offset(index);
+}
+
+func elapsed(pos stamp: Timestamp, pos correction: int) -> Duration
+{
+    let base: rational = day_index(stamp) * 86400 + stamp.hour * 3600 + stamp.minute * 60 + correction;
+
+    return (base + stamp.second) * 1 second;
+}
+
+export func utc(pos stamp: Timestamp) -> Instant
+    requires(valid_utc(stamp))
+    = origin<Instant> + elapsed(stamp, offset(day_index(stamp)));
+
+export func tai(pos stamp: Timestamp) -> Instant
+    requires(!stamp.zulu, stamp.second < 60)
+    = origin<Instant> + elapsed(stamp, 0);
+
+func day_seconds(pos index: int) -> rational
+    = index * 86400;
+
+// POSIX counts uniform 86400-second dates and has no leap label.
+export func posix(pos elapsed_seconds: rational) -> Instant
+    requires(elapsed_seconds >= day_seconds(first_day), elapsed_seconds < day_seconds(end_day))
+{
+    let correction: rational = offset(floor(elapsed_seconds / 86400));
+
+    return origin<Instant> + (elapsed_seconds + correction) * 1 second;
+}
+
+func split_time(pos index: int, pos elapsed_seconds: rational, pos zulu: bool) -> Timestamp
+{
+    let d = from_ordinal(epoch_day + index);
+    let total_minutes = if elapsed_seconds >= 86400 then 1439 else floor(elapsed_seconds / 60);
+    let hour_of_day = floor(total_minutes / 60);
+    let whole_minutes: rational = 60 * total_minutes;
+
+    return Timestamp
+    {
+        year = d.year,
+        month = d.month,
+        day = d.day,
+        hour = hour_of_day,
+        minute = total_minutes - 60 * hour_of_day,
+        second = elapsed_seconds - whole_minutes,
+        zulu = zulu,
+    };
+}
+
+export func to_tai(pos value: Instant) -> Timestamp
+{
+    let elapsed_seconds = (value - origin<Instant>) / 1 second;
+    let index = floor(elapsed_seconds / 86400);
+
+    return split_time(index, elapsed_seconds - day_seconds(index), false);
+}
+
+func midnight(pos index: int) -> rational
+    = index * 86400 + offset(index);
+
+func civil_day(pos elapsed_seconds: rational) -> int
+    requires(elapsed_seconds >= midnight(first_day))
+    requires(elapsed_seconds < midnight(end_day))
+{
+    let index = floor(elapsed_seconds / 86400);
+
+    return if elapsed_seconds < midnight(index) then index - 1 else index;
+}
+
+export func to_utc(pos value: Instant) -> Timestamp
+{
+    let elapsed_seconds = (value - origin<Instant>) / 1 second;
+    let index = civil_day(elapsed_seconds);
+
+    return split_time(index, elapsed_seconds - midnight(index), true);
+}
+
+export func to_posix(pos value: Instant) -> rational
+    requires(to_utc(value).second < 60)
+{
+    let elapsed_seconds = (value - origin<Instant>) / 1 second;
+
+    let correction: rational = offset(civil_day(elapsed_seconds));
+
+    return elapsed_seconds - correction;
+}
