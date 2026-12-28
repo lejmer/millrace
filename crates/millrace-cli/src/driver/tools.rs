@@ -111,6 +111,12 @@ pub(super) fn execute(
             Task::Eval(evidence) => {
                 progress.phase(&mut out, Phase::Evaluating, name)?;
 
+                if matches!(command, Command::Eval { solve: true, .. }) {
+                    let solution = millrace_host::computation::solve(w, module, name, site, &|| false)?;
+
+                    return report.solved(&mut out, target, &solution);
+                }
+
                 let result = w.evaluate_with_evidence(module, name)?;
 
                 report.evaluated(&mut out, target, &result, evidence)

@@ -1,0 +1,106 @@
+module methods;
+
+using std.numerics;
+
+func square(pos x: real) -> real = x ^ 2;
+
+func equation(pos x: real) -> real = square(x) - 2.0;
+
+func loss(pos x: real) -> real = square(x - 1.25);
+
+const area: Integral = Integral
+{
+    lower = 0.0,
+    upper = 1.0,
+    tolerance = 0.00000001,
+    evaluations = 128,
+    integrand = square,
+};
+
+const zero: Root = Root
+{
+    lower = 0.0,
+    upper = 2.0,
+    tolerance = 0.00000001,
+    evaluations = 64,
+    equation = equation,
+};
+
+const minimum: Minimum = Minimum
+{
+    lower = 0.0,
+    upper = 2.0,
+    tolerance = 0.00000001,
+    evaluations = 128,
+    objective = loss,
+};
+
+const slope: Derivative = Derivative
+{
+    point_value = 3.0,
+    function = square,
+};
+
+func gaussian(pos u: real) -> real = exp(-0.5 * square(u));
+
+func imaginary(pos u: real) -> real = 0.0;
+
+const density: Spectrum = Spectrum
+{
+    start = 0.0,
+    frequency_step = 0.2,
+    points = 64,
+    cosine = gaussian,
+    sine = imaginary,
+};
+
+// The second derivative of the terminal data cancels the source.
+func profile(pos x: real) -> real = x * (1.0 - x);
+
+func boundary(pos t: real) -> real = 0.0;
+
+func two(pos t: real, pos x: real) -> real = 2.0;
+
+func vanishing(pos t: real, pos x: real) -> real = 0.0;
+
+const heat: Parabolic = Parabolic
+{
+    start = 0.0,
+    spacing = 0.125,
+    horizon = 1.0,
+    steps = 16,
+    nodes = 9,
+    terminal = profile,
+    left = boundary,
+    right = boundary,
+    drift = vanishing,
+    variance = two,
+    killing = vanishing,
+    source_term = two,
+};
+
+func product(pos u: real, pos v: real) -> real = u * v;
+
+const average: Expectation = Expectation
+{
+    seed = 42,
+    replications = 256,
+    points = 64,
+    response = product,
+};
+
+// The simulated response has mean trial. Fit that mean to 1.2.
+func error_at(pos trial: real, pos u: real, pos z: real) -> real
+    = trial + 0.1 * z - 1.2;
+
+const fit: NoisyFit = NoisyFit
+{
+    seed = 42,
+    candidates = [1.0, 1.2, 1.4],
+    first = 16,
+    maximum = 1024,
+    verification = 512,
+    width = 0.005,
+    errors = 3.0,
+    residual = error_at,
+};

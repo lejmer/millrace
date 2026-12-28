@@ -1,0 +1,47 @@
+module volatility;
+
+using std.numerics;
+
+// One year, zero carry, forward and strike both 100.
+// The planted price is 100 * (2 * Phi(0.1) - 1).
+const quote: real = 7.965567455405804;
+
+func plain(pos trial: real, pos u: real, pos z: real) -> real
+{
+    let stock = exp(trial * z - trial ^ 2 * 0.5) * 100.0;
+
+    return max(stock - 100.0, 0.0) - quote;
+}
+
+// Both subtracted terms have expectation zero for every trial.
+func controlled(pos trial: real, pos u: real, pos z: real) -> real
+{
+    let positive = max(z, 0.0);
+    let above: real = if z > 0.0 then 1.0 else 0.0;
+
+    let first = trial * (positive - 0.3989422804014327);
+    let second = trial ^ 2 * 0.5 * (positive ^ 2 - above);
+
+    return plain(trial, u, z) - (first + second) * 100.0;
+}
+
+func comparison(
+    pos residual: func(pos trial: real, pos u: real, pos z: real) -> real,
+) -> NoisyFit
+{
+    return NoisyFit
+    {
+        seed = 42,
+        candidates = [0.18, 0.20, 0.22],
+        first = 32,
+        maximum = 8192,
+        verification = 1024,
+        width = 0.10,
+        errors = 3.0,
+        residual = residual,
+    };
+}
+
+const raw_fit: NoisyFit = comparison(plain);
+
+const reduced: NoisyFit = comparison(controlled);

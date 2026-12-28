@@ -65,6 +65,7 @@ Use the executable in `target/release` for the following commands.
 millrace check docs/language/examples/rebalancing.mr
 millrace run docs/language/examples/rebalancing.mr RebalancingFund wealth=10000000 net_flow=0 weight_a=0.4 weight_b=0.3 return_a=0.004 return_b=0 price_b=2500 lot_size=1 venue_open=true
 millrace eval docs/language/examples/algebra.mr estimate --evidence
+millrace eval examples/numerics/methods.mr fit --solve
 millrace inspect docs/language/examples/rebalancing.mr RebalancingFund --out buy_shares
 ```
 
@@ -72,6 +73,7 @@ millrace inspect docs/language/examples/rebalancing.mr RebalancingFund --out buy
 | --- | --- | --- |
 | `check` | Which modules passed and what deserves attention? | The fund has four studies. Warning `MR-W001` points to a recorded amount that does not depend on lot size. Add `-v` for file paths. |
 | `run` | What does the fund buy? | An adjustment of 48.00 SEK buys one share at 25.00 SEK. Enter monetary arguments in storage units (öre here). Inputs, parameters and observations show supplied or defaulted values. |
+| `eval --solve` | Did a candidate separate from the alternatives? | The [numerical example](../../examples/numerics/README.md) compares three candidates on matched draws, checks 1.2 on fresh draws and reports whether both comparisons resolved. |
 | `eval` | Can I trust the estimate? | Both coefficients are 7/10. The matrix has rank one and the squared residual is 1/5. Warning `MR-W003` leads to the solve inside `fit`. |
 | `inspect` | What would I need to supply, and how is the output computed? | The interface retains declared inputs. `--out` selects `buy_shares` and its obligations. Add `-v` to follow the graph from the inputs to the published result. |
 

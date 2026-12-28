@@ -101,3 +101,29 @@ fn heat_mode_converges_and_rejects_negative_diffusion() {
     assert!(fine < 0.001 && fine < 0.27 * coarse);
     assert_eq!(error(8, 8, -1.), Err(Failure::InvalidSettings));
 }
+
+#[test]
+fn cached_geometry_matches_uncached_including_large_blocks() {
+    let grid = Grid { start: -0.75, frequency_step: 0.125 };
+
+    for n in [128, 8192] {
+        assert!(matches!(grid.prepare(n, 24 * n - 1), Err(Failure::Budget(0))));
+
+        let plan = grid.prepare(n, 24 * n).unwrap();
+        let mut scratch = vec![(0., 0.); n];
+        let mut expected = vec![0.; n];
+        let mut got = vec![0.; n];
+
+        let sample = |u: f64| Ok((1. / (1. + u * u), u / (1. + u * u)));
+
+        assert_eq!(grid.invert(&mut scratch, &mut expected, sample), Ok(plan.step()));
+
+        assert_eq!(
+            plan.invert(&mut scratch, &mut got, |_, _| Err(Failure::Cancelled)),
+            Err(Failure::Cancelled)
+        );
+
+        plan.invert(&mut scratch, &mut got, |_, u| sample(u)).unwrap();
+        assert_eq!(got, expected);
+    }
+}

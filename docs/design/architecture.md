@@ -1264,6 +1264,22 @@ Keep [S6–S9](../language/solve.md) observable through every lowering.
 Replacing a solve by an inverse or changing numerical rank to accelerate
 it is invalid.
 
+### Numerical computation
+
+The [computation contract](computation.md) crosses existing crate boundaries.
+The frontend selects a procedure. The optimiser specialises it into a
+validated execution IR kernel. The VM owns worker-local values and
+derivatives. Native emission consumes the same kernel. Numerics owns
+deterministic solvers, grids and admissibility checks. Experiments owns
+sampling units, coupling, comparison and verification. Studies connects
+residuals to protected data. The host resolves canonical library records
+and returns typed fields to the ordinary CLI renderer and dataset writer.
+
+A selected kernel carries source sites and argument dependency masks.
+Comparisons may feed assertions and explicit indicators only. Independent
+workers share immutable plans and prepared Fourier geometry. Parameter
+values, checkpoint buffers, path state and solver scratch stay local.
+
 ### Frontend dependency boundaries
 
 Apply the [frontend contract](frontend.md) from M4.2a. Extend the existing

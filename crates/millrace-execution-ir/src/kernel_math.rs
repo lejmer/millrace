@@ -59,6 +59,21 @@ impl Kernel {
             return Err(Problem::Shape);
         }
 
+        // Comparisons have no real derivative. The only legal consumers
+        // are contracts and explicit, derivative-checked indicators.
+        let producer = |slot: usize| slot.checked_sub(inputs).map(|i| nodes[i].op);
+
+        let real = |slot| {
+            !matches!(
+                producer(slot),
+                Some(Op::Lt | Op::Le | Op::Gt | Op::Ge | Op::Eq | Op::Ne | Op::Assert)
+            )
+        };
+
+        if !real(output) {
+            return Err(Problem::Shape);
+        }
+
         let mut masks = Vec::with_capacity(inputs + nodes.len());
 
         masks.extend((0..inputs).map(|i| 1u64 << i));
@@ -73,6 +88,16 @@ impl Kernel {
             } else {
                 if node.a >= masks.len() || node.b >= masks.len() {
                     return Err(Problem::Shape);
+                }
+
+                match node.op {
+                    Op::Assert | Op::Indicator => {
+                        if node.a != node.b || real(node.a) || matches!(producer(node.a), Some(Op::Assert)) {
+                            return Err(Problem::Shape);
+                        }
+                    }
+                    _ if !real(node.a) || !real(node.b) => return Err(Problem::Shape),
+                    _ => {}
                 }
 
                 masks[node.a] | masks[node.b]

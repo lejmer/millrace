@@ -11,6 +11,10 @@ These rules govern implementation choices. The [axioms](axioms.md) and
 both. The rules apply to the Rust engine, its compiler, analysis tools and
 client interface. The choice of allocator, scheduler and GUI toolkit remains open.
 
+See [numerical execution measurements](../benchmarks/computation.md) for
+source-defined pricing, transform preparation, stochastic comparisons
+and native batch qualification.
+
 ## Architectural boundaries
 
 The [architecture contract](architecture.md) defines the Rust layers,

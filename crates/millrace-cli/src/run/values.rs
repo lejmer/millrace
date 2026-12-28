@@ -74,6 +74,33 @@ struct Record<'a> {
 }
 
 impl Report<'_> {
+    pub fn solved(
+        mut self,
+        out: &mut impl Write,
+        target: Target<'_>,
+        solution: &millrace_host::computation::Solution,
+    ) -> Result<Vec<millrace_diagnostics::Issue>> {
+        self.begin_problem(out, "eval", L::Evaluation, target, Some(&solution.problem))?;
+
+        let fields = solution
+            .fields
+            .iter()
+            .map(|value| Field {
+                role: Role::Result,
+                name: value.name,
+                site: target.site,
+                declared: "",
+                ty: &value.ty,
+                value: Some(&value.value),
+                defaulted: false,
+            })
+            .collect::<Vec<_>>();
+
+        self.group(out, &fields, false)?;
+
+        self.finish(out, &[], false, fields.len())
+    }
+
     pub fn evaluated(
         mut self,
         out: &mut impl Write,

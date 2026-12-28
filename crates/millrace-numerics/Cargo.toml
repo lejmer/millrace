@@ -17,4 +17,8 @@ millrace-symbols.workspace = true
 num-rational = "0.4.2"
 
 [dev-dependencies]
-stats_alloc="0.1.10"
+stats_alloc = "0.1.10"
+
+[[bench]]
+name = "clocks"
+harness = false

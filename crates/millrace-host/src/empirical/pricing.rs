@@ -181,14 +181,7 @@ impl Training<'_> {
             None
         };
 
-        let unsupported = |error| match error {
-            millrace::Problem::Unsupported(Some(at)) => Issue::new(at, E::InvalidCall),
-            millrace::Problem::Contract(at) => Issue::new(at, E::Contract),
-            millrace::Problem::Domain(at) => Issue::new(at, E::Domain),
-            millrace::Problem::Nondifferentiable(at) => Issue::new(at, E::Solver),
-            millrace::Problem::Limit => issue(E::ResourceLimit),
-            _ => invalid(),
-        };
+        let unsupported = |error| crate::computation::kernel_issue(site, error);
 
         let objective = millrace::specialize(&plan, *residual).map_err(unsupported)?;
         let objective_name = &plan.routines[*residual].name;

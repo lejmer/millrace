@@ -184,6 +184,9 @@ pub enum Command {
         input: Input,
         /// Constant or zero-argument routine in the entry module.
         name: String,
+        /// Execute a std.numerics problem with the declared bounds and method.
+        #[arg(long, conflicts_with = "evidence")]
+        solve: bool,
         /// Show solve method, effective rank and squared residuals in column order.
         #[arg(long)]
         evidence: bool,

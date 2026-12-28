@@ -132,3 +132,40 @@ fn main(){
 
     assert!(Command::new(exe).status().unwrap().success());
 }
+
+#[test]
+fn repeated_schedule_rebinds_and_recovers_after_failures() {
+    let plan = build("func test(a: real, x: real) -> real requires(a > 0.0, x > 0.0) = sqrt(a) / x;").unwrap();
+    let mut worker = millrace::Repeated::new(&plan, 1).unwrap();
+
+    assert_eq!(worker.value(&[2.]), Err(Problem::Shape));
+    worker.bind(&[4.]).unwrap();
+    assert_eq!(worker.value(&[1.]), Ok(2.));
+    assert!(matches!(worker.value(&[0.]), Err(Problem::Contract(_))));
+    assert_eq!(worker.value(&[4.]), Ok(0.5));
+
+    worker.bind(&[-1.]).unwrap();
+    assert!(matches!(worker.value(&[1.]), Err(Problem::Contract(_))));
+    worker.bind(&[9.]).unwrap();
+    assert_eq!(worker.value(&[2.]), Ok(1.5));
+    assert_eq!(worker.bind(&[]), Err(Problem::Shape));
+    assert_eq!(worker.value(&[2.]), Err(Problem::Shape));
+}
+
+#[test]
+fn raw_comparisons_cannot_bypass_indicator_checks() {
+    use millrace_execution_ir::kernel_math::{Node, Op};
+
+    let plan = build("func test(a: real) -> real = a * a;").unwrap();
+    let site = plan.nodes()[0].site;
+    let test = Node { op: Op::Gt, a: 0, b: 1, site };
+    let leak = Node { op: Op::Mul, a: 2, b: 1, site };
+
+    assert_eq!(Kernel::checked(2, vec![test], 2).unwrap_err(), Problem::Shape);
+    assert_eq!(Kernel::checked(2, vec![test, leak], 3).unwrap_err(), Problem::Shape);
+
+    let indicator = Node { op: Op::Indicator, a: 2, b: 2, site };
+    let checked = Kernel::checked(2, vec![test, indicator], 3).unwrap();
+
+    assert!(matches!(checked.check_derivative(1), Err(Problem::Nondifferentiable(_))));
+}

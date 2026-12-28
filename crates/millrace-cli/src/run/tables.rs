@@ -39,6 +39,7 @@ impl Tables {
         w: &Workspace,
         command: &'static str,
         target: Target<'_>,
+        problem: Option<&str>,
     ) -> Result<Option<Box<Self>>> {
         if options.destination.is_none() {
             return Ok(None);
@@ -71,7 +72,11 @@ impl Tables {
             return Ok(None);
         };
 
-        let metadata = json!({"name":target.name,"module":target.module,"sources":sources(w),"types":[]});
+        let mut metadata = json!({"name":target.name,"module":target.module,"sources":sources(w),"types":[]});
+
+        if let Some(kind) = problem {
+            metadata["problem"] = json!(kind);
+        }
 
         Ok(Some(Box::new(Self { output, command, metadata, next: 0 })))
     }
