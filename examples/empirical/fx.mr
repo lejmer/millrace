@@ -1,0 +1,60 @@
+module empirical.fx;
+
+using std.time;
+using std.civil;
+using std.finance;
+
+unit SEK: Currency(4);
+unit EUR: Currency;
+
+qty Fixing = rational[SEK / EUR];
+
+type Reference
+{
+    rate: Fixing;
+}
+
+dataset Fixings: Reference
+{
+    key sequence: int;
+    time timestamp: Instant;
+    available published: Instant;
+    revision version: int;
+}
+
+mapping Journal: Fixings
+{
+    timestamp: "reference_day";
+    published: "released";
+    rate: "sek_per_eur";
+}
+
+model Conversion
+{
+    obs fixing: Fixing;
+    param amount: Money<EUR>;
+
+    out converted: Money<SEK> = amount * fixing;
+}
+
+const first_day: Instant = utc("2024-01-02T00:00:00Z");
+const release: Instant = utc("2024-01-12T00:00:00Z");
+const end_date: Instant = release + 1 second;
+
+expt Retrospective
+{
+    model conversion: Conversion;
+
+    data fixings: Fixings = Csv("data/eur-sek.csv") via Journal;
+
+    sample january
+    {
+        history: training = fixings.window(start = first_day, end = end_date);
+    }
+
+    bind conversion.amount = 1000;
+    bind conversion.fixing =
+        january.history.known_at(release).asof(release).required().rate;
+
+    record conversion.converted;
+}
