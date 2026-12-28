@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, ttk
+from typing import Optional
 
 from millrace import DEFAULT_STEPS, PAGE, Connection, HostError, export, report_failure, write_new
 from studio_report import ReportPane
@@ -25,6 +26,7 @@ def simulation_clock(plan, requested):
 ACTIONS = {
     "Apply edit": "studio-apply", "Revert edit": "studio-revert", "Save source…": "studio-save",
     "Set baseline": "studio-pin", "Export result…": "studio-export", "Cancel read": "studio-cancel",
+    "Inspect inputs": "ui-observation-plan",
     "Run study": "studio-run", "Compare study": "studio-compare", "Generate source": "studio-generate",
 }
 
@@ -88,7 +90,7 @@ class Studio:
         self.baseline_label = ttk.Label(tools)
         self.baseline_label.pack(side="right", padx=8)
 
-        questions = toolbar([("Run study", self.evaluate), ("Compare study", self.compare_study),
+        questions = toolbar([("Inspect inputs", self.inspect_inputs), ("Run study", self.evaluate), ("Compare study", self.compare_study),
                              ("Generate source", self.generate)])
         self.names = ttk.Combobox(questions, width=28, textvariable=self.study, state="readonly")
         self.names.pack(side="left", padx=5, before=self.buttons["Run study"])
@@ -126,7 +128,7 @@ class Studio:
         self.editor.tag_configure("site", background="#ffe4a8", foreground="#142e3b")
         self.buttons["Explain record"] = ttk.Button(right, text=t["studio-explain"], command=self.explain)
         self.buttons["Explain record"].pack(side="bottom", fill="x")
-        self.panel = ReportPane(right, self.study_page, self.navigate, t)
+        self.panel = ReportPane(right, self.request_page, self.navigate, t)
         self.panel.pack(fill="both", expand=True)
         self.editor.bind("<Escape>", lambda _: self.panel.text.focus_set())
         controls = ttk.Frame(root, padding=10)
@@ -150,7 +152,7 @@ class Studio:
             enabled = not active
             if label == "Cancel read":
                 enabled = active and read
-            elif label in ("Run study", "Generate source", "Compare study"):
+            elif label in ("Inspect inputs", "Run study", "Generate source", "Compare study"):
                 enabled &= bool(self.study.get())
                 if label == "Compare study":
                     enabled &= self.base_revision != self.revision
@@ -485,6 +487,25 @@ class Studio:
             run, index = self.run, self.slider.get()
             self.jobs.submit(lambda: run.explain(index), lambda r: self.show(r, "explain"),
                              phase=f"Replaying record #{index}")
+
+    def request_page(self, offset: int) -> None:
+        if self.panel.kind == "study_plan":
+            self.inspect_inputs(offset)
+        else:
+            self.study_page(offset)
+
+    def inspect_inputs(self, offset: Optional[int] = None) -> None:
+        if not self.ready() or not self.study.get():
+            return
+
+        name = self.study.get() if offset is None else self.result["name"]
+        revision = self.revision
+
+        self.jobs.submit(
+            lambda: self.client.study_plan(revision, name, offset or 0),
+            lambda page: self.show(page, "study_plan", keep_view=offset is not None),
+            phase=self.labels["ui-observation-plan"],
+        )
 
     def evaluate(self):
         if self.ready() and self.study.get():

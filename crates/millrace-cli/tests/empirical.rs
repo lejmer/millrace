@@ -504,3 +504,40 @@ fn validation_refits_export_the_exact_history_of_each_fold() {
         assert_eq!(actual, counts);
     }
 }
+
+#[test]
+fn inspect_declared_inputs_without_access_to_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("payoff.mr");
+
+    fs::write(&file, STUDY).unwrap();
+
+    let result = Command::new(env!("CARGO_BIN_EXE_millrace"))
+        .arg("inspect")
+        .arg(&file)
+        .args([
+            "Initial",
+            "--format",
+            "json",
+            "--output-format",
+            "csv",
+            "-o",
+        ])
+        .arg(dir.path().join("plan"))
+        .output()
+        .unwrap();
+
+    assert!(result.status.success(), "{result:?}");
+
+    let plan: Value = serde_json::from_slice(&result.stdout).unwrap();
+
+    assert!(!plan.to_string().contains("prices.csv"));
+    assert_eq!(plan["rows"][5]["details"]["type"]["scale"], 2);
+    assert_eq!(plan["rows"][6]["details"]["known_at"], 11);
+
+    let table = fs::read_to_string(dir.path().join("plan/observation_plan.csv")).unwrap();
+
+    assert_eq!(table.lines().count(), 8);
+    assert!(table.contains("last_price"));
+    assert!(!table.contains("prices.csv"));
+}

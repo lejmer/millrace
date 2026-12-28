@@ -375,3 +375,6 @@ ui-forecast-misses = Worse than no change
 ui-score-time = Scored at tick
 ui-partial-coverage = Partial coverage
 ui-forecast-refits = Validation refits
+ui-observation-plan = Observation plan
+ui-plan-role = Role
+ui-plan-only = Declared inputs · no data opened

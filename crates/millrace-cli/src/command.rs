@@ -185,7 +185,7 @@ pub enum Command {
         /// Seed for the paired terminal draws.
         #[arg(long, requires = "calibrate", default_value_t = 0)]
         seed: u64,
-        /// Inclusive information cutoff in seconds from the epoch. Defaults to the last sample tick.
+        /// Inclusive information cutoff in source ticks from the epoch. Defaults to the last sample tick.
         #[arg(long, value_name = "TICK", requires = "fitting")]
         as_of: Option<u64>,
         /// Maximum derivation steps. Exhaustion leaves a proof open.
@@ -262,7 +262,7 @@ pub enum Command {
         /// Existing Millrace source package.
         package: PathBuf,
     },
-    /// Show a model’s inputs, parameters, outputs and execution plan.
+    /// Inspect a model’s execution plan or a study’s declared observation sources.
     #[command(display_order = 2, before_long_help = help::INSPECT)]
     Inspect {
         #[command(flatten)]

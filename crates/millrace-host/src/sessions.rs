@@ -90,6 +90,7 @@ impl Session {
             Inspect { revision }
             | Source { revision, .. }
             | Locate { revision, .. }
+            | StudyPlan { revision, .. }
             | Study { revision, .. }
             | Generate { revision, .. } => research && grant.revision == revision,
             _ => false,

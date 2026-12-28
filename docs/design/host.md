@@ -58,6 +58,12 @@ view shows the selected interval, clock rate and whether a trace is available.
 Simulations may end within a period. Paired policy comparisons require
 whole periods.
 
+- **Observation plan** reads the selected study's logical inputs without
+  opening providers. The host request `study_plan` takes `revision`,
+  `name` and a zero-based `offset` and returns up to 256 rows plus
+  `total`. The Evidence tab shows the full mapping and types. Follow a
+  location to the declaration. The same read is available through
+  `millrace/host` with a research grant for the requested revision.
 - **Run study** evaluates the selected experiment, query or hypothesis.
   **Report** shows the finding. **Evidence** includes conditions, qualified
   units, premises and witnesses where available. **JSON** previews the

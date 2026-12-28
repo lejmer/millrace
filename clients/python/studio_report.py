@@ -106,7 +106,7 @@ class ReportPane(ttk.Frame):
             for _ in range(self.window + 1):
                 frame = next(self.windows)
             self._display(frame)
-        elif self.kind == "study":
+        elif self.kind in ("study", "study_plan"):
             self.request_page(self.result["offset"] + delta)
 
     def lines(self):
@@ -119,6 +119,32 @@ class ReportPane(ttk.Frame):
         detailed = self.view.get() == "Evidence"
         if self.kind == "study":
             yield from evidence.study(t, result, detailed)
+        elif self.kind == "study_plan":
+            yield "title", result["name"]
+            yield "hint", t["ui-plan-only"]
+
+            for ordinal, row in enumerate(result["rows"], result["offset"]):
+                yield "ordinal", (t["ui-observation-plan"], ordinal + 1)
+                yield "section", f"{row['source']}   ·   {row['role']}   ·   {row['name']}"
+
+                details = row["details"]
+
+                if detailed:
+                    yield "body", json.dumps(details, indent=2, ensure_ascii=False)
+                elif "physical" in details:
+                    kind = details["type"]
+                    units = evidence.unit_name(kind)
+                    domain = kind.get("name", kind["domain"])
+                    yield "field", f"{details['physical']}\t{domain} {units}"
+                elif "schema" in details:
+                    yield "body", f"{details['schema']}   ·   {details['ticks_per_second']} Hz"
+                elif "sample" in details:
+                    yield "body", f"{details['sample']}   ·   [{details['start']}, {details['end_exclusive']})"
+                else:
+                    yield "body", f"known_at({details['known_at']})"
+
+                if row["site"]:
+                    yield "location", row["site"]
         elif self.kind == "comparison":
             yield from evidence.comparison(t, result)
             if detailed:
@@ -236,6 +262,10 @@ class ReportPane(ttk.Frame):
         if self.kind == "study":
             offset = self.result["offset"]
             total = max(self.result["case_count"], (self.result["evidence"] or {}).get("count", 0))
+        elif self.kind == "study_plan":
+            offset = self.result["offset"]
+            total = self.result["total"]
+
         back = self.window or offset
         onward = self.more or offset + PAGE < total
         self.previous.configure(state="normal" if back else "disabled")

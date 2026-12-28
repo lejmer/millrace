@@ -15,6 +15,9 @@ macro_rules! labels {
 }
 
 labels! {
+    ObservationPlan => UiObservationPlan,
+    PlanRole => UiPlanRole,
+    PlanOnly => UiPlanOnly,
     ForecastRefits => UiForecastRefits,
     Forecast => UiForecast,
     ScoredCases => UiScoredCases,

@@ -1,4 +1,6 @@
 //! Compiler commands share loading, progress and diagnostics.
+mod inspection;
+
 use super::{Command, Result, Workspace, load};
 use crate::{
     presentation::{Monitor, Phase},
@@ -72,6 +74,36 @@ pub(super) fn execute(
         })?;
 
         let site = def.name().unwrap_or(def).span();
+
+        use millrace_syntax::Kind as K;
+
+        if let Command::Inspect { selection, .. } = &command
+            && matches!(def.kind(), K::Experiment | K::Query | K::Hypothesis)
+        {
+            if selection.output.is_some() {
+                return Err(Issue::new(site, IssueKind::InvalidCall).into());
+            }
+
+            progress.phase(&mut out, Phase::Inspecting, name)?;
+
+            let bound = w
+                .study(module, name, &|| false)
+                .unwrap()
+                .ok_or_else(|| Issue::new(site, IssueKind::TypeMismatch))??;
+
+            let plan = millrace_host::empirical::inspection::inspect(w, name, &bound.study, 0, usize::MAX, &|| false)?;
+            let ui = crate::presentation::findings::Report::new(settings, renderer);
+
+            if let Some(path) = &settings.dataset.destination {
+                progress.phase(&mut out, Phase::Saving, &path.to_string_lossy())?;
+            }
+
+            progress.pause();
+            inspection::render(&ui, plan, &mut out)?;
+
+            return Ok(vec![]);
+        }
+
         let report = Report::new(w, settings, renderer);
         let target = run::Target { name, module, site, def };
 
