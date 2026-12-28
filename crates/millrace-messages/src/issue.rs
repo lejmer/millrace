@@ -76,6 +76,7 @@ fn title(kind: IssueKind) -> Message<'static> {
         IssueKind::LiteralScale => Message::LiteralScale,
         IssueKind::SampledParameter => Message::SampledParameter,
         IssueKind::MissingConsumer => Message::MissingConsumer,
+        IssueKind::InputChanged => Message::InputChanged,
         IssueKind::Dynamics(fault, _) => {
             use millrace_diagnostics::dynamics::Fault;
 

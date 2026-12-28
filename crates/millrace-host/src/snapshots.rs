@@ -16,6 +16,21 @@ pub enum Format {
     Csv(Csv),
 }
 
+pub(crate) fn resolve(root: &Path, path: &Path) -> Result<File, Error> {
+    if path.is_absolute() {
+        return Err(Error::Location);
+    }
+
+    let base = root.canonicalize()?;
+    let location = base.join(path).canonicalize()?;
+
+    if !location.starts_with(&base) || !location.is_file() {
+        return Err(Error::Location);
+    }
+
+    Ok(File::open(location)?)
+}
+
 impl Format {
     /// Resolve within a trusted study directory, then decode a single
     /// immutable capture. Reopening the same name always repins contents.
@@ -29,19 +44,7 @@ impl Format {
     ) -> Result<Snapshot, Error> {
         stop.check()?;
 
-        if path.is_absolute() {
-            return Err(Error::Location);
-        }
-
-        let base = root.canonicalize()?;
-        let location = base.join(path).canonicalize()?;
-
-        if !location.starts_with(&base) || !location.is_file() {
-            return Err(Error::Location);
-        }
-
-        let file = File::open(location)?;
-
+        let file = resolve(root, path)?;
         let length = file.metadata()?.len();
 
         if length > limits.bytes as u64 {

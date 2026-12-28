@@ -154,46 +154,17 @@ pub enum Command {
         input: Input,
         /// Study declaration in the entry module.
         name: String,
-        /// Fit historical Gaussian log returns from a declared training partition.
-        #[arg(
-            long,
-            group = "fitting",
-            value_name = "SAMPLE.PARTITION.COLUMN",
-            conflicts_with_all = ["branches", "resume", "save", "assumptions", "explain", "steps"],
-        )]
-        estimate: Option<String>,
-        /// Score the frozen estimate on a named validation or holdout partition.
-        #[arg(long, requires = "estimate", value_name = "PARTITION")]
-        score: Option<String>,
-        /// ForecastSchedule or WalkForward constant or zero-argument function. Defaults to schedule.
-        #[arg(long, requires = "score")]
-        schedule: Option<String>,
-        /// Fit European pricing laws and score the withheld contracts.
-        #[arg(
-            long,
-            group = "fitting",
-            value_name = "SAMPLE.PARTITION",
-            conflicts_with_all = ["branches", "resume", "save", "assumptions", "explain", "steps"],
-        )]
-        calibrate: Option<String>,
-        /// EuropeanTerms constant or zero-argument function. Defaults to terms.
-        #[arg(long, requires = "calibrate")]
-        terms: Option<String>,
-        /// Paired paths per withheld contract and alternative.
-        #[arg(long, requires = "calibrate", default_value_t = 8192, value_parser = clap::value_parser!(u64).range(2..=9007199254740992))]
-        paths: u64,
-        /// Seed for the paired terminal draws.
-        #[arg(long, requires = "calibrate", default_value_t = 0)]
-        seed: u64,
-        /// Inclusive information cutoff in source ticks from the epoch. Defaults to the last sample tick.
-        #[arg(long, value_name = "TICK", requires = "fitting")]
-        as_of: Option<u64>,
-        /// Maximum derivation steps. Exhaustion leaves a proof open.
-        #[arg(long, default_value = "1024")]
-        steps: std::num::NonZeroUsize,
-        /// Branch visits per slice of a minimal support search.
-        #[arg(long)]
-        branches: Option<std::num::NonZeroUsize>,
+        #[command(flatten)]
+        job: StudyJob,
+        /// Save an offline study recipe and input fingerprints in a new .mrb file.
+        #[arg(long, value_name="FILE", conflicts_with_all=["save","resume","input_root"])]
+        bundle: Option<PathBuf>,
+        /// Include complete input files that you may redistribute.
+        #[arg(long, requires = "bundle")]
+        embed_inputs: bool,
+        /// Authorize local input resolution for a reference-only .mrb replay.
+        #[arg(long, value_name="DIR", conflicts_with_all=["save","resume","fitting","branches","steps"])]
+        input_root: Option<PathBuf>,
         /// Resume a trusted support frontier from the same sources.
         #[arg(long)]
         resume: Option<PathBuf>,
@@ -434,4 +405,49 @@ pub struct Pairing {
     /// Show committed decision differences on the first pair and their sending routes.
     #[arg(help_heading = "Paired simulation", long, conflicts_with = "name")]
     pub explain: bool,
+}
+
+#[derive(Args, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StudyJob {
+    /// Fit historical Gaussian log returns from a declared training partition.
+    #[arg(
+            long,
+            group = "fitting",
+            value_name = "SAMPLE.PARTITION.COLUMN",
+            conflicts_with_all = ["branches", "resume", "save", "assumptions", "explain", "steps"],
+        )]
+    pub estimate: Option<String>,
+    /// Score the frozen estimate on a named validation or holdout partition.
+    #[arg(long, requires = "estimate", value_name = "PARTITION")]
+    pub score: Option<String>,
+    /// ForecastSchedule or WalkForward constant or zero-argument function. Defaults to schedule.
+    #[arg(long, requires = "score")]
+    pub schedule: Option<String>,
+    /// Fit European pricing laws and score the withheld contracts.
+    #[arg(
+            long,
+            group = "fitting",
+            value_name = "SAMPLE.PARTITION",
+            conflicts_with_all = ["branches", "resume", "save", "assumptions", "explain", "steps"],
+        )]
+    pub calibrate: Option<String>,
+    /// EuropeanTerms constant or zero-argument function. Defaults to terms.
+    #[arg(long, requires = "calibrate")]
+    pub terms: Option<String>,
+    /// Paired paths per withheld contract and alternative.
+    #[arg(long, requires = "calibrate", default_value_t = 8192, value_parser = clap::value_parser!(u64).range(2..=9007199254740992))]
+    pub paths: u64,
+    /// Seed for the paired terminal draws.
+    #[arg(long, requires = "calibrate", default_value_t = 0)]
+    pub seed: u64,
+    /// Inclusive information cutoff in source ticks from the epoch. Defaults to the last sample tick.
+    #[arg(long, value_name = "TICK", requires = "fitting")]
+    pub as_of: Option<u64>,
+    /// Maximum derivation steps. Exhaustion leaves a proof open.
+    #[arg(long, default_value = "1024")]
+    pub steps: std::num::NonZeroUsize,
+    /// Branch visits per slice of a minimal support search.
+    #[arg(long)]
+    pub branches: Option<std::num::NonZeroUsize>,
 }

@@ -453,3 +453,32 @@ between requests. A page costs one replay and one temporary run plus
 control history references and reducer scratch. A slow client can delay
 commands while the worker is busy. For bulk analysis prefer the
 [single-pass CLI export](series.md).
+
+## Offline study capture
+
+A `.mrb` file records one study invocation. The host checks a bounded,
+SHA-256 protected header with the entry module, exact authored documents
+and file numbers, study name, typed method options, executable identity,
+platform, byte lengths and individual SHA-256 input fingerprints. The
+executable pin covers the embedded library, decoding, policy defaults,
+numerical methods, tolerances and driver implementations. A different
+binary requires a new capture. The digest provides integrity for a
+trusted project. It provides no publisher authentication.
+
+The study reads a private disk spool. Capture and replay use fixed
+256 KiB copy buffers, a 64 MiB header limit, 16 GiB per input and
+64 GiB of total input staging, subject to tighter provider limits.
+Only data bindings used by the requested workflow enter the spool.
+Fitting selects the training source including its scoring partitions.
+Reference replay checks all required bytes under a separately supplied
+root. Embedded replay reads only the archive. Extraction uses generated
+filenames. A damaged, extra, missing or different input blocks execution.
+Shutdown drops the spool. Budget disk for staged inputs and, for embedded
+publication, a second copy in the destination directory.
+
+After successful execution the CLI publishes a new archive exclusively.
+Archive and result dataset destinations commit independently. Check
+the exit status before consuming either. JSON reports wait for archive
+publication. A JSON Lines client must wait for the terminal status.
+A saved support cursor resumes a search separately. Archive replay
+restarts a job from its initial state.

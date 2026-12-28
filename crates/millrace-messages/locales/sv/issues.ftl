@@ -32,6 +32,7 @@ sampled-parameter = Det går inte att åsidosätta en parameter som beror på et
 missing-consumer = Koppla kommandolänken till en tjänst eller välj Handler uttryckligen
 contract = Kontraktsbrott
 ambiguous = Tvetydigt namn
+input-changed = Indata skiljer sig från den sparade studiens kontrollsumma
 inaccessible = Åtkomst nekad
 invalid-call = Ogiltigt anrop
 resource-limit = Resursgräns överskriden
