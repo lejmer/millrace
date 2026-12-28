@@ -123,6 +123,7 @@ struct Snapshot {
 pub struct Run<'a> {
     plan: &'a DynamicPlan,
     clocks: Option<Box<clocks::Book<'a>>>,
+    inputs: &'a [Delivery],
     queue: Queue,
     data: Snapshot,
     archive: Option<Box<archive::Archive>>,
@@ -170,7 +171,12 @@ impl<'a> Run<'a> {
         let mut run = Self {
             plan,
             clocks: clocks::Book::new(plan, renewals, None)?,
-            queue: Queue::from_events(plan.events.iter().cloned())?,
+            inputs: plan.shared_inputs().unwrap_or_default(),
+            queue: if plan.shared_inputs().is_some() {
+                Queue::default()
+            } else {
+                Queue::from_events(plan.events.iter().cloned())?
+            },
             archive: None,
             data: Snapshot {
                 clocks: vec![],
@@ -226,12 +232,13 @@ impl<'a> Run<'a> {
                 .clocks
                 .as_ref()
                 .is_none_or(|b| !self.data.clocks.is_empty() && b.next().is_none_or(|t| t.tick > horizon))
+            && self.inputs.first().is_none_or(|e| e.at.tick > horizon)
             && self.queue.next().is_none_or(|t| t.tick > horizon)
     }
 
     /// Materialised messages only. Clock predictions are not cancellable delivery IDs.
     pub fn pending(&self) -> usize {
-        self.queue.pending().len()
+        self.inputs.len() + self.queue.pending().len()
     }
 
     pub fn plan(&self) -> &DynamicPlan {
@@ -406,6 +413,7 @@ impl<'a> Run<'a> {
             .queue
             .next()
             .into_iter()
+            .chain(self.inputs.first().map(|e| e.at))
             .chain(self.clocks.as_ref().and_then(|b| b.next()))
             .min();
 
@@ -420,6 +428,11 @@ impl<'a> Run<'a> {
                 return Err(failure);
             }
 
+            // Input and calendar IDs precede every generated ID. Only
+            // materialise the current batch, retaining the slice on veto.
+            let shared = self.inputs.iter().take_while(|e| e.at == at).count();
+
+            self.due.extend_from_slice(&self.inputs[..shared]);
             self.queue.take(at, &mut self.due);
 
             let progress = Progress::Batch(at);
@@ -459,9 +472,11 @@ impl<'a> Run<'a> {
                 self.data.next = base;
                 self.due.truncate(queued);
 
-                for e in self.due.drain(..) {
+                for e in self.due.drain(shared..) {
                     self.queue.insert(e)
                 }
+
+                self.due.clear();
 
                 return Err(failure);
             }
@@ -474,6 +489,7 @@ impl<'a> Run<'a> {
                 book.commit(&mut self.data)
             }
 
+            self.inputs = &self.inputs[shared..];
             self.batch.commit(self.plan, &mut self.data, &mut self.queue, &mut self.due);
 
             return Ok(progress);

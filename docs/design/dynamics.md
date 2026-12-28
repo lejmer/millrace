@@ -212,8 +212,16 @@ Summation order can change low bits. Poisson root means above 10^12 fail.
 ### Replay and experiments
 
 The versioned checkpoint contains the plan digest, realisation, pending
-deliveries, ID cursor, history, state, ledger, process anchors, guard state,
-custom history, trace and solver counters. The checksum detects corruption.
+generated deliveries, ID cursor, history, state, ledger, process anchors,
+guard state, custom history, trace and solver counters. A run borrows the
+ordered input and calendar schedule from its pinned plan. At each step
+merge its due prefix with generated deliveries in ID order, then stage
+clock emissions. Advance the shared input slice only on commit. Restore it
+by binary search past the last committed batch, including when a continuous
+prefix reached the next input tick but has not processed it yet. This
+costs constant space per path beyond the active batch. When a route can
+cancel a scheduled input by ID, retain the indexed mutable queue and
+include those pending messages in the cut as well. The checksum detects corruption.
 Use trusted files, the same source, bindings, locked dependencies, law versions
 and arithmetic target. The format is private, with a 512 MiB body limit.
 Recovery checks the supplied plan and reconstructs transient indexes. A
