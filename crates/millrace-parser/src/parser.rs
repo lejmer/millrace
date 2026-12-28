@@ -289,6 +289,8 @@ impl<'a> Parser<'a> {
                     | RightParen
                     | RightBracket
                     | RightBrace
+                    | Plus
+                    | Minus
                     | Then
                     | Else
                     | Equal

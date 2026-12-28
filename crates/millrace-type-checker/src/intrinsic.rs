@@ -138,6 +138,23 @@ pub fn result_type(op: B, args: &[&T], constant: Option<i64>) -> Option<T> {
         return None;
     }
 
+    if let [left, right] = args
+        && (matches!(left, T::Point(_)) || matches!(right, T::Point(_)))
+    {
+        return match (op, *left, *right) {
+            (B::Sub, T::Point(p), T::Point(q)) if p == q => Some(p.displacement.clone()),
+            (B::Add | B::Sub, T::Point(p), d) if &p.displacement == d => Some((*left).clone()),
+            (B::Add, d, T::Point(p)) if &p.displacement == d => Some((*right).clone()),
+            (B::Eq | B::Ne, T::Point(p), T::Point(q)) if p == q => Some(T::Bool),
+            (B::Lt | B::Gt | B::Le | B::Ge, T::Point(p), T::Point(q))
+                if p == q && matches!(p.displacement, T::Number(..)) =>
+            {
+                Some(T::Bool)
+            }
+            _ => None,
+        };
+    }
+
     Some(match op {
         B::Neg | B::Conj if a.domain().is_some() => a.clone(),
         B::Not if *a == T::Bool => T::Bool,

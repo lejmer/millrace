@@ -10,6 +10,7 @@ impl Parser<'_> {
             TokenKind::Unit => K::Unit,
             TokenKind::Qty => K::Quantity,
             TokenKind::SpaceKeyword => K::CoordinateSpace,
+            TokenKind::Point => K::Point,
             TokenKind::Alias => K::Alias,
             TokenKind::Type => K::Nominal,
             TokenKind::Opaque => K::Opaque,
@@ -42,7 +43,7 @@ impl Parser<'_> {
 
         if matches!(
             kind,
-            K::Alias | K::Nominal | K::Opaque | K::Unit | K::Quantity | K::Function | K::Predicate
+            K::Alias | K::Point | K::Nominal | K::Opaque | K::Unit | K::Quantity | K::Function | K::Predicate
         ) {
             self.generics()
         }
@@ -57,6 +58,12 @@ impl Parser<'_> {
 
                     self.expect(TokenKind::RightParen)
                 }
+
+                self.expect(TokenKind::Semicolon)
+            }
+            K::Point => {
+                self.expect(TokenKind::Colon);
+                self.ty();
 
                 self.expect(TokenKind::Semicolon)
             }

@@ -144,10 +144,40 @@ fn get(reg: &[Option<V>], i: usize) -> Result<&V, Cause> {
     reg.get(i).and_then(Option::as_ref).ok_or(Cause::Invalid)
 }
 
+/// The nominal coordinate system is checked before execution. Store just
+/// the displacement, charging for the actual vector length before allocation.
+fn origin(t: &Type, work: &mut usize) -> Result<V, Cause> {
+    use millrace_symbols::Domain;
+
+    let Type::Point(point) = t else {
+        return Err(Cause::Invalid);
+    };
+
+    let d = point.displacement.domain().ok_or(Cause::Invalid)?;
+
+    let zero = match d {
+        Domain::Int => Number::Int(0),
+        Domain::Rational => Number::Ratio(0.into()),
+        Domain::Real => Number::Real(0.0),
+        _ => return Err(Cause::Invalid),
+    };
+
+    if let Type::Vector(_, axis, false) = &point.displacement {
+        let n = axis.size().ok_or(Cause::Invalid)?;
+
+        *work = work.checked_sub(n).ok_or(Cause::Limit)?;
+
+        Ok(V::Array(Array::from_fn(Shape::Column(n), d, |_, _| Ok(zero))?))
+    } else {
+        Ok(V::Num(zero))
+    }
+}
+
 fn conform(t: &Type, v: &V) -> Result<(), Cause> {
     let axis = |a: &Axis, n: usize| a.size().is_none_or(|m| m == n);
 
     let valid = match (t, v) {
+        (Type::Point(point), _) => return conform(&point.displacement, v),
         (Type::Vector(_, a, r), V::Array(array)) => match array.shape() {
             Shape::Row(n) => *r && axis(a, n) && t.domain() == Some(array.domain()),
             Shape::Column(n) => !*r && axis(a, n) && t.domain() == Some(array.domain()),
@@ -544,6 +574,7 @@ impl<'p> Machine<'p> {
 
                     let value = match op {
                         Op::Literal(v) => v.clone(),
+                        Op::Origin => origin(&procedure.slots[i as usize], work)?,
                         Op::Port(port) => {
                             let v = ports(*port).ok_or(Cause::MissingPort(*port))?;
                             let ty = code.plan.ports.get(*port).ok_or(Cause::Invalid)?;

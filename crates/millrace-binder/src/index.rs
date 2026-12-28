@@ -479,7 +479,7 @@ impl Index {
                     path(b) == "int"
                 } else {
                     numeric
-                        || matches!(path(b).as_str(), "space" | "qty" | "unit")
+                        || matches!(path(b).as_str(), "space" | "qty" | "unit" | "point")
                         || self
                             .resolve(module, &path(b))
                             .and_then(|s| self.node(&s))
@@ -489,7 +489,7 @@ impl Index {
                 if let Some(args) = g.child(K::TypeArguments) {
                     let component = args.child(K::Type);
 
-                    let ok = path(b) == "complex"
+                    let ok = matches!(path(b).as_str(), "point" | "complex")
                         && args
                             .parts()
                             .filter(|n| {
@@ -500,7 +500,8 @@ impl Index {
                         && component.is_some_and(|ty| {
                             let key = path(ty);
 
-                            matches!(key.as_str(), "rational" | "real") || keys.contains(key.as_str())
+                            keys.contains(key.as_str())
+                                || (path(b) == "complex" && matches!(key.as_str(), "rational" | "real"))
                         });
 
                     if !ok {

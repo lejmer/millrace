@@ -156,10 +156,30 @@ pub enum Type {
     Callable(Inputs, Arc<Type>),
     Unit(Basis),
     UnitExpression(Measure),
+    Point(Arc<AffinePoint>),
     Axis(Axis),
 }
 
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct AffinePoint {
+    pub identity: Arc<str>,
+    pub arguments: Arc<[Type]>,
+    pub displacement: Type,
+}
+
 impl Type {
+    /// Affine coordinates require a statically constructible zero.
+    pub fn displacement(&self) -> bool {
+        match self {
+            Self::Number(Domain::Int | Domain::Rational | Domain::Real, _) => true,
+            Self::Vector(element, axis, false) => {
+                axis.size().is_some()
+                    && matches!(element.as_ref(), Self::Number(Domain::Int | Domain::Rational | Domain::Real, _))
+            }
+            _ => false,
+        }
+    }
+
     pub fn unit_expression(measure: Measure) -> Self {
         if measure.0.len() == 1
             && let Some((b, &UnitPower::ONE)) = measure.0.first_key_value()
@@ -182,6 +202,14 @@ impl Type {
 
     pub fn number(d: Domain) -> Self {
         Self::Number(d, Measure::default())
+    }
+
+    /// Numeric representation used by the VM after checking affine operations.
+    pub fn storage_domain(&self) -> Option<Domain> {
+        match self {
+            Self::Point(p) => p.displacement.domain(),
+            _ => self.domain(),
+        }
     }
 
     pub fn domain(&self) -> Option<Domain> {

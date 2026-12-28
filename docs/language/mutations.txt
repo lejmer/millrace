@@ -58,6 +58,7 @@ output docs/language/examples/algorithms.mr 164 sum ;
 parameter docs/language/examples/algebra.mr 15 weights ;
 parameters docs/language/examples/algebra.mr 14 ( ;
 path docs/language/examples/algebra.mr 1 research ;
+point docs/language/examples/position.mr 26 point ;
 port docs/language/examples/algorithms.mr 188 param ;
 postfix docs/language/examples/algebra.mr 130 design ;
 posting docs/language/examples/events.mr 53 from ;

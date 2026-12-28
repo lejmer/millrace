@@ -89,6 +89,7 @@ fn block(
                 let mut fixed = None;
 
                 let ok = match op {
+                    Operation::Origin => matches!(t,Type::Point(p) if p.displacement.displacement()),
                     Operation::Port(i) => f.parameters.is_empty() && p.ports.get(*i) == Some(t),
                     Operation::PerSecond(i) => t == &Type::rate() && read(i)? == &Type::number(Domain::Real),
                     Operation::Copy(i) => crate::assignable(t, read(i)?),
@@ -134,7 +135,7 @@ fn block(
                             fixed = known_int(*op, *x, rhs)
                         }
 
-                        *t == result && *d == t.domain()
+                        *t == result && *d == t.storage_domain()
                     }
                     Operation::Field(i, _) => matches!(read(i)?, Type::Nominal(..)),
                     Operation::Record(items) => {

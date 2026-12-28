@@ -124,17 +124,20 @@ impl Parser<'_> {
                 p.id();
 
                 if p.eat(TokenKind::Colon) {
-                    if matches!(p.token(), TokenKind::SpaceKeyword | TokenKind::Qty | TokenKind::Unit) {
+                    if matches!(
+                        p.token(),
+                        TokenKind::SpaceKeyword | TokenKind::Qty | TokenKind::Unit | TokenKind::Point
+                    ) {
                         p.start(K::Path);
                         p.bump();
 
                         p.end()
                     } else {
                         p.path();
+                    }
 
-                        if p.at(TokenKind::Less) {
-                            p.type_args();
-                        }
+                    if p.at(TokenKind::Less) {
+                        p.type_args();
                     }
                 }
 

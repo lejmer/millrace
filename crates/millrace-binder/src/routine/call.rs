@@ -165,6 +165,24 @@ impl<'a> Builder<'_, 'a> {
                         }
                         _ => return Err(issue(head, E::Inaccessible)),
                     }
+                } else if head.token_kind() == Some(Token::Origin) && key == "origin" && call.is_none() {
+                    let ty = if let Some(list) = actuals {
+                        let mut arguments = self.world.types.args(&self.inst.symbol.module, list, &self.inst.env)?;
+
+                        if arguments.len() != 1 {
+                            return Err(issue(head, E::InvalidCall));
+                        }
+
+                        arguments.pop().unwrap()
+                    } else {
+                        want.cloned().ok_or_else(|| issue(head, E::Missing))?
+                    };
+
+                    if !matches!(ty, T::Point(_)) {
+                        return Err(issue(head, E::TypeMismatch));
+                    }
+
+                    self.emit(head, ty, Op::Origin)
                 } else if key == "pi" && actuals.is_none() && call.is_none() {
                     self.emit(head, T::number(D::Real), Op::Literal(V::Num(N::Real(std::f64::consts::PI))))
                 } else if let (None, Some(list)) = (actuals, call) {

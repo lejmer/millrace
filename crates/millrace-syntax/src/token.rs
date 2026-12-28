@@ -24,6 +24,8 @@ pub enum TokenKind {
     Unit,
     Qty,
     SpaceKeyword,
+    Point,
+    Origin,
     Const,
     Func,
     Predicate,
@@ -166,6 +168,7 @@ impl TokenKind {
             Self::Invalid => Kind::Invalid,
             Self::Eof => Kind::Trailing,
             Self::Identifier
+            | Self::Origin
             | Self::Link
             | Self::Start
             | Self::Send
@@ -236,6 +239,7 @@ impl TokenKind {
         matches!(
             self,
             Self::Identifier
+                | Self::Origin
                 | Self::Link
                 | Self::Start
                 | Self::Send

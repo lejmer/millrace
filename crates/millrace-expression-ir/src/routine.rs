@@ -114,6 +114,8 @@ pub enum Operation {
     Record(Box<[Slot]>),
     Array(millrace_numerics::Shape, Domain, Box<[Slot]>),
     Field(Slot, usize),
+    /// A zero in the nominal coordinate system of the destination.
+    Origin,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]

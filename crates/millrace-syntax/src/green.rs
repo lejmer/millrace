@@ -25,6 +25,7 @@ pub enum Kind {
     Unit,
     Quantity,
     CoordinateSpace,
+    Point,
     Constant,
     Function,
     Predicate,
