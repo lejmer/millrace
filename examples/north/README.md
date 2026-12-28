@@ -281,3 +281,39 @@ and the economic tick stay fixed. Only the later knowledge cutoff can
 select revision 1. This counterexample concerns a recorded close.
 It gives no evidence that a trader could have known the correction at
 the original decision.
+
+## Check a split and cash distribution
+
+[Adjusted](actions.mr) is a second history over the North closes. The
+[mark feed](data/marks.csv) supplies raw prices, cumulative entitlements
+and their publication vintage together. Each release is a complete mark.
+A trading day here is labelled by elapsed days from the fixture origin.
+
+```sh
+millrace study examples/north/actions.mr Adjusted
+millrace study examples/north/actions.mr Adjusted --estimate account.history.wealth
+millrace study examples/north/actions.mr Adjusted --estimate account.history.wealth --as-of 1036801
+```
+
+Start long one share at SEK 200. At day 7 a two-for-one split makes it
+two shares. Each trades at 99.27, so the position is worth 198.54.
+An original call on one share at strike 200 now delivers two shares at
+strike 100 each. At day 9 each share goes ex-dividend for SEK 0.50.
+Count the SEK 1 receivable at face value, pay it on day 11 and keep it
+as cash. Assume zero tax, default risk and interest on the cash. Payment
+changes the form of the asset and adds no second dividend.
+
+The model values the option using raw prices. Its initial intrinsic
+value is 2 × (104.50 − 100) = SEK 9 per original contract. The historical
+fit uses wealth per original share, including the distribution. For
+the two vintages the ending values are 210 and 203. Check the estimated
+log drift against `ln(210 / 200) / 950400` and `ln(203 / 200) / 950400`.
+The [generator](../python/north/generate.py) supplies the equivalent
+Parquet study in `positions.mr`.
+
+For a negative control change the first post-split strike to 200 or
+leave cash out of the day 9 wealth. Estimation must reject that row
+even though the requested column alone looks like a valid positive price.
+The feed must publish the composite no earlier than every contributing
+notice. These row checks establish arithmetic consistency. A vendor's
+claim about announcement dates still needs independent evidence.

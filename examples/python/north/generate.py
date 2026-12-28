@@ -8,6 +8,7 @@ import math
 import shutil
 import tempfile
 from collections.abc import Iterator
+from decimal import Decimal
 from pathlib import Path
 from random import Random
 from typing import Final
@@ -35,6 +36,14 @@ KEYS: Final = {
 CLOSE_SCHEMA: Final = {
     **KEYS,
     "last": "DECIMAL(18,2)",
+}
+MARK_SCHEMA: Final = {
+    **KEYS,
+    "shares": "BIGINT",
+    "raw": "DECIMAL(18,2)",
+    "cash": "DECIMAL(18,2)",
+    "wealth": "DECIMAL(18,2)",
+    "strike": "DECIMAL(18,2)",
 }
 RATE_SCHEMA: Final = {
     **KEYS,
@@ -183,6 +192,37 @@ def transcode(source: Path, target: Path, schema: dict[str, str]) -> None:
         )
 
 
+def marks(data: Path) -> None:
+    with (
+        (data / "closes.csv").open(encoding="utf-8", newline="") as source,
+        (data / "marks.csv").open("x", encoding="utf-8", newline="") as target,
+    ):
+        writer = csv.writer(target, lineterminator="\n")
+        writer.writerow(MARK_SCHEMA)
+
+        for row in csv.DictReader(source):
+            tick = int(row["timestamp"])
+
+            if tick >= DECISION:
+                continue
+
+            shares = 1 if tick < 7 * DAY else 2
+            raw = Decimal(row["last"]) * (2 // shares)
+            cash = Decimal("1.00") if tick >= 9 * DAY else Decimal("0.00")
+            strike = Decimal("200.00") / shares
+
+            writer.writerow(
+                (
+                    *(row[key] for key in KEYS),
+                    shares,
+                    raw,
+                    cash,
+                    shares * raw + cash,
+                    strike,
+                ),
+            )
+
+
 def fingerprint(path: Path) -> str:
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
@@ -211,13 +251,22 @@ def generate(options: Options) -> None:
             encoding="utf-8",
         )
 
+        actions = (PROJECT / "actions.mr").read_text(encoding="utf-8")
+        binary = actions.replace("Csv(", "Parquet(").replace(".csv", ".parquet")
+        (staging / "positions.mr").write_text(
+            binary.replace("module actions;", "module positions;"),
+            encoding="utf-8",
+        )
+
         history(data / "closes.csv", options.extra_quotes, options.seed)
+        marks(data)
         chain(data / "chain.csv", options.extra_strikes)
 
         shutil.copyfile(PROJECT / "data" / "forwards.csv", data / "forwards.csv")
 
         for name, schema in (
             ("closes", CLOSE_SCHEMA),
+            ("marks", MARK_SCHEMA),
             ("chain", CHAIN_SCHEMA),
             ("forwards", RATE_SCHEMA),
         ):
