@@ -683,6 +683,7 @@ dependencies = [
  "millrace-bytecode-verifier",
  "millrace-compilation",
  "millrace-core",
+ "millrace-data",
  "millrace-diagnostics",
  "millrace-execution-ir",
  "millrace-experiments",
@@ -1384,6 +1385,7 @@ dependencies = [
  "millrace-symbols",
  "millrace-type-checker",
  "millrace-vm",
+ "sha2",
 ]
 
 [[package]]

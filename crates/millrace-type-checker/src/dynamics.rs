@@ -638,3 +638,18 @@ pub fn compatible_transfer(from: &Type, to: &Type, amount: &Type) -> bool {
 }
 
 pub mod clocks;
+
+/// Source and target measures must agree before the column is projected
+/// to the narrower set of dynamic wire kinds.
+pub fn publication_kind(ty: &Type, approximate: bool) -> Result<Kind, Fault> {
+    match ty {
+        Type::Bool if !approximate => Ok(Kind::Bool),
+        Type::Number(domain, unit) if unit.0.is_empty() => match (domain, approximate) {
+            (Domain::Int, false) => Ok(Kind::Int),
+            (Domain::Rational, false) => Ok(Kind::Ratio),
+            (Domain::Rational, true) => Ok(Kind::Real),
+            _ => Err(Fault::Type),
+        },
+        _ => Err(Fault::Type),
+    }
+}

@@ -5,6 +5,19 @@ use millrace_symbols::{Symbol, Type};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+/// Immutable preparation evidence behind an ordered stream of route
+/// deliveries. Field positions correspond to the checked wire schema.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct StreamPin {
+    pub snapshot: [u8; 32],
+    pub authority: [u8; 32],
+    pub entity: u64,
+    pub route: u32,
+    pub events: std::ops::Range<u64>,
+    pub deliveries: std::ops::Range<millrace_symbols::dynamics::Time>,
+    pub columns: Vec<u64>,
+}
+
 pub type Samples = BTreeMap<Arc<str>, BTreeMap<Arc<str>, Arc<Partition>>>;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]

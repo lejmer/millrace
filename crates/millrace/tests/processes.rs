@@ -4,6 +4,9 @@ use millrace::dynamics::{
     Realisation, RouteIr, Run, ScenarioIr, Time, Trial, Value, compare, compile_scenario, sample,
 };
 
+#[path = "processes/publications.rs"]
+mod publications;
+
 fn driver(key: u64, law: Law) -> Driver {
     Driver {
         scope: 0,
