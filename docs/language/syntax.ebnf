@@ -197,6 +197,9 @@ postfix        = primary
                  | "'"
                  | type-args
                  | arguments
+                 | "{" [ identifier "=" expression
+                         { "," identifier "=" expression } [ "," ]
+                       ] "}"
                  }
                ;
 

@@ -15,7 +15,7 @@ export mechanism Billing
 
     on date from dates
     {
-        send request = Address(recipient = wallet);
+        send request = Address { recipient = wallet };
     }
 }
 
@@ -70,7 +70,7 @@ export mechanism Finance
     {
         when (policy.request > 0)
         {
-            send draw = Credit(generation = 1, amount = policy.request);
+            send draw = Credit { generation = 1, amount = policy.request };
         }
     }
 
@@ -87,7 +87,7 @@ export mechanism Finance
     {
         when (policy.repay)
         {
-            send sweep = Credit(generation = 1, amount = 0);
+            send sweep = Credit { generation = 1, amount = 0 };
         }
     }
 }

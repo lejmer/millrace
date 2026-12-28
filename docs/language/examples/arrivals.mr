@@ -22,7 +22,7 @@ mechanism Trading
         sample small: bool = Bernoulli(probability = 0.75) independent;
         sample lots: int = UniformInt(low = 1, high = if small then 2 else 8) independent;
 
-        send report = Report(lots = lots);
+        send report = Report { lots = lots };
     }
 }
 

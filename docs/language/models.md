@@ -369,7 +369,7 @@ ungrouped effects. Scheduled activations keep their separate scope.
   in the next batch. A positive duration delivers at batch zero of the
   future tick. Convert the duration exactly, rejecting
   overflow. Preserve the occurrence tick. M6 bounds same-tick feedback.
-- `start owner.role.input = Event(field = value);` supplies one envelope
+- `start owner.role.input = Event { field = value };` supplies one envelope
   at the configured start tick, batch zero. Supply all fields by name
   exactly once. Use fixed creation expressions for scalars and
   `owner.resource` paths for accounts. Validate the nominal destination,

@@ -106,12 +106,13 @@ export mechanism Investor
         when (terms.feasible)
         {
             send submit =
-                Order(
+                Order
+                {
                     generation = 1,
                     buy = side,
                     quantity = lot.quantity,
                     limit = terms.limit,
-                );
+                };
         }
     }
 }
@@ -133,12 +134,13 @@ mechanism Liquidity
         model prices: DealerQuotes(held = held, stress = stress);
 
         send quotes =
-            Pair(
+            Pair
+            {
                 generation = 1,
                 bid = prices.bid,
                 ask = prices.ask,
                 depth = prices.depth,
-            );
+            };
     }
 }
 
@@ -173,12 +175,13 @@ mechanism ValueFund
         when (terms.feasible)
         {
             send submit =
-                Order(
+                Order
+                {
                     generation = 1,
                     buy = trade.buy,
                     quantity = trade.quantity,
                     limit = terms.limit,
-                );
+                };
         }
     }
 }

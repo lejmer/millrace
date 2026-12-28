@@ -310,7 +310,7 @@ fn quantity_boundaries() {
         "func f()->int {let mut x:Positive=2; x-=3; return x;} const answer:int=f();",
         "const answer:vector<Positive,2> = [2,0];",
         "const answer:matrix<Positive,1,2> = [[2,0]];",
-        "type Row { price:Positive; } const answer:Row=Row(price=0);",
+        "type Row { price:Positive; } const answer:Row=Row { price=0 };",
         "const answer:int=Positive(0);",
         "func f(pos x:Positive)->int=1; const answer:int=f(0);",
         "func f()->Positive=0;const answer:int=f();",
@@ -399,7 +399,7 @@ fn infer_from_result_peers_constructors_and_callable_signatures() {
     for s in [
         "func id<T>(pos x:T)->T=x; const answer:int=id(3);",
         "func id<T>(pos x:T)->T=x; func apply(f:func(pos x:int)->int)->int=f(3);const answer:int=apply(f=id);",
-        "type Pair<T> {a:T;b:T;}const p:Pair<int> = Pair(a=3,b=5);const answer:int=p.a;",
+        "type Pair<T> {a:T;b:T;}const p:Pair<int> = Pair { a=3,b=5 };const answer:int=p.a;",
         "func pick<T>(pos x:T,pos y:T)->T=x; const answer:rational=pick(3,0.5);",
         "func id<T>(pos x:T)->T=x; func f()->int {let y=id(3);return y;}const answer:int=f();",
         "func first<T>(pos a:[T])->T=a[0]; const items:[int]=[3,4];const answer:int=first(items);",
@@ -791,4 +791,38 @@ fn uniform_time_literals_use_the_standard_identity_and_exact_arithmetic() {
 
     assert!(value("dim Time; unit Second: Time; const answer: rational[Second] = 1 second;").is_err());
     assert!(value("const answer: rational = 1 second;").is_err());
+}
+
+#[test]
+fn record_initializers_are_distinct_from_calls_and_statement_blocks() {
+    let source = r#"
+        type Pair<T> { a: T; b: T; }
+        alias Numbers = Pair<int>;
+        func total(pos flag: bool) -> int
+        {
+            let mut n = 0;
+            if flag
+            {
+                n = Pair<int> { b = 2, a = 1, }.a;
+            }
+            return n + Numbers { a = 3, b = 4 }.b;
+        }
+
+        const answer: int = total(true);
+    "#;
+
+    assert_eq!(value(source), Ok("5".into()));
+
+    for bad in [
+        "Pair<int>(a = 1, b = 2)",
+        "Numbers(a = 1, b = 2)",
+        "Numbers { a = 1, a = 2 }",
+        "Numbers { a = 1 }",
+        "Numbers { a = 1, z = 2 }",
+    ] {
+        assert!(value(&source.replace("Numbers { a = 3, b = 4 }", bad)).is_err(), "{bad}");
+    }
+
+    assert!(value("type Weight = int; const answer: Weight = Weight { value = 5 };").is_err());
+    assert!(value("func f(x: int) -> int = x; const answer: int = f { x = 5 };").is_err());
 }

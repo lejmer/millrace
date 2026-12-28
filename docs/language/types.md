@@ -15,7 +15,7 @@ layout or field list does not make two declarations compatible.
 | --- | --- |
 | `alias Weight = rational;` | Interchangeable with the target. An alias of a constructor forwards that constructor. |
 | `type Weight = rational;` | `Weight(x)` or `Weight(value = x)` checks one representation value. `w.value` explicitly projects it. |
-| `type Pair<T> { left: T; right: T; }` | `Pair(left = a, right = b)` binds every field once by name. Read with `p.left` and `p.right`. |
+| `type Pair<T> { left: T; right: T; }` | `Pair { left = a, right = b }` binds every field once by name. Read with `p.left` and `p.right`. |
 | `opaque type Handle;` | Only a registered authority for this identity can issue or validate a handle. No source representation or constructor. |
 | `event Payment { ... }` | A nominal payload under M3. Delivery, occurrence and time are separate runtime data. |
 
@@ -52,8 +52,11 @@ appear later in the text. In both forms generic parameters, constants
 and visible pure operations are available.
 
 1. Bind arguments, check names and types and evaluate expressions once
-   in written order. A constructor is a direct call with the generic
-   rules of T4. Constructors cannot be stored as callable values.
+   in written order. Use parentheses for distinct wrappers and quantities.
+   Initialise records and events with braces. Each field must appear
+   exactly once by name. Apply T4 to explicit and inferred specialisations.
+   In an `if` or `for` statement header, group a record expression with
+   parentheses so its brace cannot start the statement body. Constructors cannot be stored as callable values.
 2. Check nested values, then the new invariant uses under
    [F5](functions.md#f5-discharge-and-enforcement). Reject circular
    construction or proof. A fixed violation or missing mandatory proof
@@ -119,7 +122,7 @@ parameters, implicit dictionaries or overload search. A `requires`
 condition on a value cannot add a type operation.
 
 Type applications use `Pair<real>`. At an expression use `f<real, 3>(x)`
-or `Pair<real>(left = x, right = y)` for explicit arguments. A complete type argument list
+or `Pair<real> { left = x, right = y }` for explicit arguments. A complete type argument list
 after a name takes precedence over comparison when followed by a call,
 index, member access, transpose, plus, minus, comma, semicolon, closing delimiter,
 `then`, `else`, equality, inequality or end of input. Otherwise parse

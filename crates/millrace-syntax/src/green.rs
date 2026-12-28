@@ -113,6 +113,7 @@ pub enum Kind {
     Group,
     Sequence,
     Arguments,
+    Initializer,
     Argument,
     Index,
     Member,

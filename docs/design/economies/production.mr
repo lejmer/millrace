@@ -20,7 +20,7 @@ mechanism Weather
 
     on shock from changes
     {
-        send bulletin = Conditions(stress = shock.high);
+        send bulletin = Conditions { stress = shock.high };
     }
 }
 
@@ -158,8 +158,8 @@ scenario Town
     link forecast: station.forecast.bulletin -> firm.plan.weather;
     link radio: station.forecast.bulletin -> family.decide.weather delay 30 minutes;
 
-    start firm.plan.weather = Conditions(stress = false);
-    start family.decide.weather = Conditions(stress = false);
+    start firm.plan.weather = Conditions { stress = false };
+    start family.decide.weather = Conditions { stress = false };
 }
 
 expt Liquidity

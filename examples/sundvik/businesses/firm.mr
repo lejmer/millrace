@@ -33,12 +33,12 @@ mechanism Payroll
 
         when (payroll.funded)
         {
-            send releasePay = Notice(late = false);
+            send releasePay = Notice { late = false };
         }
 
         when (!payroll.funded)
         {
-            send delayed = Notice(late = true);
+            send delayed = Notice { late = true };
         }
     }
 
@@ -49,7 +49,7 @@ mechanism Payroll
             def valid = payroll.funded;
             check valid;
 
-            send releasePay = Notice(late = true);
+            send releasePay = Notice { late = true };
             next waiting = false;
         }
     }
@@ -83,11 +83,11 @@ mechanism Importer
     {
         sample held: bool = Bernoulli(probability = delayRisk) independent;
 
-        send release = Notice(late = held);
+        send release = Notice { late = held };
 
         when (held)
         {
-            send wire = Address(recipient = invoice.recipient);
+            send wire = Address { recipient = invoice.recipient };
         }
 
         when (!held)
@@ -99,7 +99,7 @@ mechanism Importer
     on cleared: Address
     {
         transfer(from = wallet, to = cleared.recipient, amount = invoiceSize);
-        send release = Notice(late = false);
+        send release = Notice { late = false };
     }
 }
 
@@ -119,7 +119,7 @@ mechanism Production
 
         when (plan.output > 0)
         {
-            send package = Shift(generation = 1, product = plan.output);
+            send package = Shift { generation = 1, product = plan.output };
         }
     }
 
@@ -147,11 +147,12 @@ mechanism Purchasing
         model bid: WholesaleBid;
 
         send buy =
-            Wholesale(
+            Wholesale
+            {
                 generation = 1,
                 quantity = bid.quantity,
                 limit = bid.limit,
-            );
+            };
     }
 }
 

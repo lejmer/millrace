@@ -28,12 +28,13 @@ mechanism Dealer
 
     at 00:00
     {
-        send quotes = Pair(
+        send quotes = Pair
+        {
             generation = generation,
             bid = 99.98,
             ask = 100.02,
             depth = 100,
-        );
+        };
     }
 }
 
@@ -44,11 +45,12 @@ mechanism Client
 
     at 00:01
     {
-        send orders = Order(
+        send orders = Order
+        {
             generation = generation,
             buy = true,
             quantity = 3,
             limit = 100.02,
-        );
+        };
     }
 }

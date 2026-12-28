@@ -25,7 +25,7 @@ mechanism Budget
 
     on payday: Notice
     {
-        send claim = Address(recipient = wallet);
+        send claim = Address { recipient = wallet };
     }
 
     on lease: Address
@@ -40,7 +40,7 @@ mechanism Budget
 
         when (!leaseTerms.covered)
         {
-            send missed = Gap(amount = leaseTerms.gap);
+            send missed = Gap { amount = leaseTerms.gap };
         }
     }
 
@@ -79,7 +79,7 @@ mechanism Budget
 
         when (consumption.shortfall > 0)
         {
-            send shortfall = Gap(amount = consumption.shortfall);
+            send shortfall = Gap { amount = consumption.shortfall };
         }
     }
 }

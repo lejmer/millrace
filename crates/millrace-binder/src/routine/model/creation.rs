@@ -293,7 +293,7 @@ fn start<'a>(types: &mut Types<'a>, module: &str, n: Node<'a>, demands: &mut Dem
     parts.next();
 
     for part in parts.by_ref() {
-        if part.kind() == K::Arguments {
+        if part.kind() == K::Initializer {
             break;
         }
 
@@ -305,7 +305,7 @@ fn start<'a>(types: &mut Types<'a>, module: &str, n: Node<'a>, demands: &mut Dem
         key.push_str(name(part)?);
     }
 
-    let list = e.child(K::Arguments).ok_or_else(|| issue(e, E::InvalidCall))?;
+    let list = e.child(K::Initializer).ok_or_else(|| issue(e, E::InvalidCall))?;
 
     if parts.next().is_some() {
         return Err(issue(e, E::InvalidCall));

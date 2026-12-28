@@ -315,7 +315,7 @@ fn shared_jump_marks_and_scalar_control() {
             LAW,
             "CompoundPoisson(rate = per_second(4.0), high_probability = 0.4) shared news",
         )
-        .replace("Report(lots = lots)", "Report(lots = if arrival.high then 2 else 1)");
+        .replace("Report { lots = lots }", "Report { lots = if arrival.high then 2 else 1 }");
 
     let sim = compile(&src, job()).unwrap();
     let events = collect(&mut Run::new(&sim.plan).unwrap(), &mut sim.prepare().unwrap(), 100000);
@@ -343,7 +343,7 @@ fn shared_jump_marks_and_scalar_control() {
 
 #[test]
 fn independent_arrivals_and_conditional_sizes() {
-    let src = SOURCE.replace("Report(lots = lots)", "Report(lots = if small then lots else lots + 10)");
+    let src = SOURCE.replace("Report { lots = lots }", "Report { lots = if small then lots else lots + 10 }");
     let sim = compile(&src, job()).unwrap();
     let events = collect(&mut Run::new(&sim.plan).unwrap(), &mut sim.prepare().unwrap(), 500000);
     let mut histogram = [0usize; 19];
@@ -428,7 +428,7 @@ fn empty_population_no_wakeups_and_guarded_marks() {
     run.advance(10000, &mut sim.prepare().unwrap()).unwrap();
     assert!(run.last_batch().is_none());
 
-    let src=listed().replace("sample small:","when (false) { sample invalid: int = UniformInt(low = 8, high = 1) independent; send report = Report(lots = invalid); } sample small:");
+    let src=listed().replace("sample small:","when (false) { sample invalid: int = UniformInt(low = 8, high = 1) independent; send report = Report { lots = invalid }; } sample small:");
     let sim = compile(&src, replay(&[0])).unwrap();
     let mut run = Run::new(&sim.plan).unwrap();
 
@@ -448,7 +448,7 @@ fn exact_subsecond_responses_and_zero_delay_limit() {
 
     let src = listed()
         .replace("on update: Report", "out event echo: Report; on update: Report")
-        .replace("check valid;", "check valid; send echo = Report(lots = update.lots);")
+        .replace("check valid;", "check valid; send echo = Report { lots = update.lots };")
         .replace(
             "delay 25 milliseconds;",
             "; link loopback: venue.tape.echo -> venue.tape.update;",
@@ -472,7 +472,7 @@ fn decimal_grid_tie_and_duplicate_periods() {
 
     let src = listed().replace(
         "process orders",
-        "every 2 seconds after 0 seconds { send report = Report(lots = 1); } process orders",
+        "every 2 seconds after 0 seconds { send report = Report { lots = 1 }; } process orders",
     );
 
     let sim = compile(&src, replay(&[])).unwrap();

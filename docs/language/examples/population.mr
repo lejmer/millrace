@@ -11,7 +11,7 @@ mechanism Bell
 
     on open: Shift
     {
-        send ring = Shift(duration = open.duration);
+        send ring = Shift { duration = open.duration };
     }
 }
 
@@ -24,7 +24,7 @@ mechanism Schedule
     on begin: Shift
     {
         next planned = begin.duration + extra;
-        send assign = Shift(duration = begin.duration + extra);
+        send assign = Shift { duration = begin.duration + extra };
     }
 }
 
@@ -36,7 +36,7 @@ mechanism Clock
     on shift: Shift
     {
         next worked = shift.duration;
-        send report = Shift(duration = shift.duration);
+        send report = Shift { duration = shift.duration };
     }
 }
 
@@ -74,7 +74,7 @@ scenario Shifts
     link assignment: workers.schedule.assign -> workers.clock.shift;
     link attendance: workers.clock.report -> factory.office.submitted;
 
-    start factory.bell.open = Shift(duration = 8);
+    start factory.bell.open = Shift { duration = 8 };
 }
 
 expt Workday
