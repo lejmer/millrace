@@ -10,6 +10,18 @@ use std::{
     path::{Path, PathBuf},
 };
 
+fn hex(hash: &[u8; 32]) -> String {
+    use std::fmt::Write;
+
+    let mut result = String::with_capacity(64);
+
+    for byte in hash {
+        write!(result, "{byte:02x}").unwrap();
+    }
+
+    result
+}
+
 pub enum Problem {
     Reports(DiagnosticBag),
     Publication {

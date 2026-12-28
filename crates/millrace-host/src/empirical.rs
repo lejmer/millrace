@@ -2,6 +2,7 @@
 //! Preparation either succeeds in full or exposes no partial input set.
 mod forecast;
 pub mod pricing;
+pub mod proxy;
 
 use crate::snapshots::Format;
 use millrace_base::Cancellation;

@@ -4,7 +4,7 @@ mod calibration;
 mod estimate;
 mod forecast;
 
-use super::{Command, Problem, Result, Workspace, backend, entry, load, paths, publish};
+use super::{Command, Problem, Result, Workspace, backend, entry, hex, load, paths, publish};
 use crate::{
     command::OutputFormat,
     presentation::{Count, Monitor, Phase},
@@ -23,18 +23,6 @@ struct Projection<'a> {
     name: &'a str,
     target: &'a str,
     as_of: Option<u64>,
-}
-
-fn hex(hash: &[u8; 32]) -> String {
-    use std::fmt::Write;
-
-    let mut result = String::with_capacity(64);
-
-    for byte in hash {
-        write!(result, "{byte:02x}").unwrap();
-    }
-
-    result
 }
 
 impl<'a> Projection<'a> {

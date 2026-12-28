@@ -1,6 +1,7 @@
 """Generate and score a liquidity warning against fresh Sundvik years."""
 
 import argparse
+import csv
 import json
 import subprocess
 from collections.abc import Mapping, Sequence
@@ -103,15 +104,27 @@ def facility_rule(as_of: int, limits: tuple[int, int]) -> Document:
     }
 
 
-def observation(day: int, value: int) -> dict[str, int]:
-    return {"event": day, "available": day, "revision": 1, "value": value}
+@dataclass(frozen=True)
+class Study:
+    manifest: Document
+    features: Sequence[tuple[int, int]]
+    labels: Sequence[tuple[int, int]]
+
+    def write_series(self, path: Path) -> None:
+        with path.open("x", encoding="utf-8", newline="") as file:
+            writer = csv.writer(file)
+            writer.writerow(("role", "event", "available", "revision", "value"))
+
+            for role, observations in (("feature", self.features), ("label", self.labels)):
+                for day, value in observations:
+                    writer.writerow((role, day, day, 1, value))
 
 
 def study(
     panels: Sequence[Panel],
     outcome: Outcome,
     limits: tuple[int, int],
-) -> Document:
+) -> Study:
     proxy: Document = {
         "predictor": "North cash on the 20th, whole SEK millions",
         "outcome": outcome.description,
@@ -120,8 +133,8 @@ def study(
     }
 
     decisions: list[int] = []
-    features: list[dict[str, int]] = []
-    labels: list[dict[str, int]] = []
+    features: list[tuple[int, int]] = []
+    labels: list[tuple[int, int]] = []
     blocks: list[int] = []
 
     for index, panel in enumerate(panels):
@@ -137,9 +150,9 @@ def study(
             observed = panel[outcome.metric][day + outcome.horizon]
 
             decisions.append(decision)
-            features.append(observation(decision, cash))
+            features.append((decision, cash))
             label = int(observed > outcome.threshold)
-            labels.append(observation(decision + outcome.horizon, label))
+            labels.append((decision + outcome.horizon, label))
 
     as_of = DAYS * len(panels)
     dataset: Document = {
@@ -152,11 +165,11 @@ def study(
         "as_of": as_of,
         "missing": "Reject",
         "decisions": decisions,
-        "features": features,
-        "labels": labels,
+        "features": [],
+        "labels": [],
     }
 
-    return {
+    manifest: Document = {
         "version": 1,
         "model": "Warning",
         "input": "liquid",
@@ -183,14 +196,18 @@ def study(
         },
     }
 
+    return Study(manifest, features, labels)
 
-def evaluate(cli: Path, directory: Path, observations: Document) -> None:
+
+def evaluate(cli: Path, directory: Path, observations: Study) -> None:
     directory.mkdir()
     manifest = directory / "observations.json"
+    data = directory / "observations.csv"
+    observations.write_series(data)
     prediction = directory / "prediction.mr"
 
     with manifest.open("x", encoding="utf-8") as file:
-        json.dump(observations, file, indent=2)
+        json.dump(observations.manifest, file, indent=2)
         file.write("\n")
 
     command: list[str | Path] = [
@@ -199,6 +216,8 @@ def evaluate(cli: Path, directory: Path, observations: Document) -> None:
         EXPERIMENTS.with_name("watch.mr"),
         "--manifest",
         manifest,
+        "--observations",
+        data,
         "--emit",
         prediction,
     ]

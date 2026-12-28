@@ -16,6 +16,8 @@ mod human;
 #[derive(Serialize)]
 struct Evidence {
     executable_sha256: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    observations_sha256: Option<String>,
     #[serde(flatten)]
     report: millrace_frontend::research::Report,
 }
@@ -30,7 +32,15 @@ fn executable_digest() -> io::Result<String> {
 }
 
 pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, renderer: &Renderer) -> Result<()> {
-    let Command::Research { presentation, input, manifest, emit, assumptions } = cmd else {
+    let Command::Research {
+        presentation,
+        input,
+        manifest,
+        observations,
+        emit,
+        assumptions,
+    } = cmd
+    else {
         unreachable!()
     };
 
@@ -47,7 +57,7 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
         load(w, paths(input))?;
 
         let bytes = std::fs::read(&manifest).map_err(Problem::file(&manifest))?;
-        let job: Job = serde_json::from_slice(&bytes).map_err(|e| Problem::file(&manifest)(e.into()))?;
+        let mut job: Job = serde_json::from_slice(&bytes).map_err(|e| Problem::file(&manifest)(e.into()))?;
 
         let site = w
             .parse(0, &|| false)
@@ -75,6 +85,21 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
 
             return Ok(ui.render(&mut out, &rows, |mut out| human::catalogue(&mut out, &ui, &name, &rows))?);
         }
+
+        let observations_sha256 = if let Some(path) = observations {
+            progress.phase(&mut out, Phase::Preparing, &clean(&path.to_string_lossy()))?;
+
+            let series = job
+                .dataset
+                .as_mut()
+                .ok_or_else(|| millrace_diagnostics::Issue::new(site, millrace_diagnostics::IssueKind::Missing))?;
+
+            let digest = millrace_host::empirical::proxy::attach(series, &path, site, &|| false)?;
+
+            Some(super::hex(&digest))
+        } else {
+            None
+        };
 
         let mut output = Ok(());
 
@@ -104,7 +129,15 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
 
         if let Some(path) = &dataset.destination {
             progress.phase(&mut out, Phase::Saving, &clean(&path.to_string_lossy()))?;
-            crate::dataset::research::save(dataset, w, &bytes, &executable_sha256, &report)?;
+
+            crate::dataset::research::save(
+                dataset,
+                w,
+                &bytes,
+                &executable_sha256,
+                observations_sha256.as_deref(),
+                &report,
+            )?;
         }
 
         if let (Some(path), Some(source)) = (&emit, report.source.as_ref()) {
@@ -112,7 +145,7 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
             publish(path, |f| f.write_all(source.as_bytes())).map_err(Problem::file(path))?;
         }
 
-        let evidence = Evidence { report, executable_sha256 };
+        let evidence = Evidence { report, executable_sha256, observations_sha256 };
 
         ui.render(&mut out, &evidence, |mut out| {
             human::write(&mut out, &ui, &evidence.report, emit.as_deref())
