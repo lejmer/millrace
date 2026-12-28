@@ -389,7 +389,7 @@ impl<'a> Builder<'_, 'a> {
         let fixed = slots.get(1).and_then(|i| self.known.get(i)).copied();
         let args: Vec<_> = slots.iter().map(|&i| self.ty(i)).collect();
         let t = result_type(op, &args, fixed).ok_or_else(|| issue(n, E::TypeMismatch))?;
-        let d = t.domain();
+        let d = t.storage_domain();
         let out = self.emit(n, t, Op::Apply(op, slots.into(), d));
 
         if self.ty(out) == &T::number(D::Int)

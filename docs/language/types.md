@@ -97,6 +97,7 @@ names and a non-defaulted parameter after a defaulted one.
 | --- | --- |
 | `T` | One well-formed value type. |
 | `U: unit` | A normalised unit product, including the identity. |
+| `P: point`, `P: point<D>` | Any point, optionally binding the displacement to an earlier parameter. |
 | `S: space` | A declared coordinate space, including an alias. |
 | `Q: qty` | A numerical quantity including a dimensionless quantity. |
 | `T: scalar` | Any dimensionless numerical representation, including complex. |
@@ -120,7 +121,7 @@ condition on a value cannot add a type operation.
 Type applications use `Pair<real>`. At an expression use `f<real, 3>(x)`
 or `Pair<real>(left = x, right = y)` for explicit arguments. A complete type argument list
 after a name takes precedence over comparison when followed by a call,
-index, member access, transpose, comma, semicolon, closing delimiter,
+index, member access, transpose, plus, minus, comma, semicolon, closing delimiter,
 `then`, `else`, equality, inequality or end of input. Otherwise parse
 `<` as comparison. The decision uses tokens alone. A specialisation suffix follows
 a named generic callable or constructor exactly once. It may also name a
@@ -172,3 +173,24 @@ recursive chain returning to a declaration with changed arguments on
 that chain, an infinite layout or an alias cycle. Enforce the compilation
 resource limit independently of F2 execution limits. Generated code may
 share a representation only when type, evidence and fault semantics agree.
+
+## T5. Affine points
+
+`point Position: vector<Distance, World>;` declares a nominal coordinate
+system. A point's identity is its qualified declaration and ordered
+generic arguments. An alias preserves that identity. Its displacement
+is an ordered numerical scalar quantity or a column vector of such
+quantities of known size. See [position.mr](examples/position.mr).
+
+`origin` denotes the zero of the expected point type. An ordinary
+binding of this name takes precedence. Write `origin<Position>` when
+the context supplies no unique type. Calling an origin or constructing
+a point from a bare numeric value is invalid. The layout and units of
+a coordinate are those of its displacement.
+
+For points `p` and `q` of one type and a matching displacement `d`,
+`p - q` gives a displacement. Each of `p + d`, `d + p` and `p - d`
+gives a point of the same type. Check arithmetic in the displacement
+domain. Equality requires the same point type. Ordering additionally
+requires a scalar displacement. Reject all other point arithmetic,
+including scaling, adding points and subtracting across origins.

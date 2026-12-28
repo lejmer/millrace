@@ -76,6 +76,8 @@ lexicon! {
     "unit" => Unit,
     "qty" => Qty,
     "space" => SpaceKeyword,
+    "point" => Point,
+    "origin" => Origin,
     "const" => Const,
     "func" => Func,
     "predicate" => Predicate,

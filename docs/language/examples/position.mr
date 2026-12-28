@@ -1,0 +1,19 @@
+module research.position;
+
+dim Length;
+unit Metre: Length;
+qty Distance = rational[Metre];
+
+space World = 2;
+point Position: vector<Distance, World>;
+
+func displacement<D, P: point<D>>(
+    pos start: P,
+    pos end: P,
+) -> D
+    = end - start;
+
+const initial_position: Position = origin;
+const movement: vector<Distance, World> = [3, 4];
+const final_position: Position = origin<Position> + movement;
+const change: vector<Distance, World> = displacement(initial_position, final_position);

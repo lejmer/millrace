@@ -48,6 +48,9 @@ pub fn ty(t: &Type) -> Value {
         Type::Vector(t, n, row) => json!({"domain":"vector","element":ty(t),"axis":axis(n),"row":row}),
         Type::Matrix(t, m, n) => json!({"domain":"matrix","element":ty(t),"rows":axis(m),"columns":axis(n)}),
         Type::Sequence(t) => json!({"domain":"sequence","element":ty(t)}),
+        Type::Point(p) => {
+            json!({"domain":"point","name":&*p.identity,"arguments":p.arguments.iter().map(ty).collect::<Vec<_>>(),"displacement":ty(&p.displacement)})
+        }
         Type::Nominal(id, args) => {
             json!({"domain":"nominal","name":&**id,"arguments":args.iter().map(ty).collect::<Vec<_>>()})
         }

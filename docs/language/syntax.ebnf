@@ -12,6 +12,7 @@ declaration    = [ "export" ]
                  | dimension
                  | measure
                  | quantity
+                 | point
                  | coordinate-space
                  | constant
                  | function
@@ -41,6 +42,8 @@ measure        = "unit" identifier [ generics ] ":" path
                  [ "(" integer ")" ] ";"
                ;
 quantity       = "qty" identifier [ generics ] invariants "=" type ";" ;
+point          = "point" identifier [ generics ] ":" type ";" ;
+
 coordinate-space = "space" identifier "="
                    ( integer | "{" type { "," type } [ "," ] "}" ) ";"
                  ;
@@ -48,7 +51,7 @@ coordinate-space = "space" identifier "="
 generics       = "<" generic { "," generic } [ "," ] ">" ;
 
 generic        = "const" identifier ":" path
-               | identifier [ ":" ( path [ type-args ] | "space" | "qty" | "unit" ) ] [ "=" type ]
+               | identifier [ ":" ( path [ type-args ] | "space" | "qty" | "unit" | "point" [ type-args ] ) ] [ "=" type ]
                ;
 
 type-args      = "<" type-arg { "," type-arg } [ "," ] ">" ;

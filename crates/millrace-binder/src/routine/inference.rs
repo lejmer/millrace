@@ -95,6 +95,11 @@ impl<'a> Inference<'a> {
                 next(&T::Axis(a.clone()))?;
                 next(&T::Axis(b.clone()))?;
             }
+            T::Point(point) => {
+                for t in point.arguments.iter() {
+                    next(t)?;
+                }
+            }
             T::Nominal(_, ts) => {
                 for t in ts.iter() {
                     next(t)?;
@@ -178,6 +183,11 @@ impl<'a> Inference<'a> {
     fn finish(mut self, types: &mut Types<'a>, module: &str) -> Checked<Vec<T>> {
         for parameter in generics(self.decl) {
             if let Some(component) = parameter.child(K::TypeArguments).and_then(|list| list.child(K::Type)) {
+                if let Some(T::Point(point)) = self.bindings.get(name(parameter)?).cloned() {
+                    self.offer(component, &point.displacement)?;
+                    continue;
+                }
+
                 let domain = match self.bindings.get(name(parameter)?).and_then(T::domain) {
                     Some(D::Complex) => D::Real,
                     Some(D::ExactComplex) => D::Rational,

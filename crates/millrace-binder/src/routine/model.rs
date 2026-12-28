@@ -36,8 +36,11 @@ fn references(n: Node<'_>) -> impl Iterator<Item = &str> {
 
 /// Keep the exact, analysable arithmetic graph when it can represent every operation.
 pub(crate) fn requires_routines(index: &Index, id: &Symbol, n: Node<'_>) -> bool {
+    let mut types = crate::types::Types::new(index);
+
     n.descendants().any(|e| match e.kind() {
         K::Sequence | K::Power | K::Specialise => true,
+        K::Postfix if e.parts().next().is_some_and(|p| p.token_kind() == Some(super::Token::Origin)) => true,
         // Per-demand checks must execute inside the selected branch.
         K::Definition => e.parts().any(|c| matches!(c.kind(), K::Contract | K::Guard)),
         K::Type => e.child(K::Path).is_some_and(|p| {
@@ -45,7 +48,14 @@ pub(crate) fn requires_routines(index: &Index, id: &Symbol, n: Node<'_>) -> bool
                 || index
                     .resolve(&id.module, &crate::index::path(p))
                     .and_then(|s| index.node(&s))
-                    .is_some_and(|d| d.kind() == K::Nominal)
+                    .is_some_and(|d| match d.kind() {
+                        K::Nominal | K::Point => true,
+                        K::Alias => matches!(
+                            types.resolve(&id.module, e, &Default::default()),
+                            Ok(T::Point(_) | T::Vector(..) | T::Matrix(..))
+                        ),
+                        _ => false,
+                    })
         }),
         K::Postfix if e.child(K::Arguments).is_some() => {
             let Some(first) = e.parts().next() else {

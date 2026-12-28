@@ -35,6 +35,7 @@ fn role(kind: K) -> Option<&'static str> {
         K::Dimension => "dimension",
         K::Quantity => "quantity",
         K::CoordinateSpace => "space",
+        K::Point => "point",
         K::Unit => "unit",
         K::Scenario => "scenario",
         K::Experiment => "experiment",

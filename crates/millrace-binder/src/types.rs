@@ -282,6 +282,14 @@ impl<'a> Types<'a> {
 
             if let Some(bound) = p.child(K::Path) {
                 let ok = match path(bound).as_str() {
+                    "point" => {
+                        let T::Point(point) = t else {
+                            return Err(issue(p, E::TypeMismatch));
+                        };
+
+                        p.child(K::TypeArguments).is_none()
+                            || self.args(m, p, &env)?.as_slice() == std::slice::from_ref(&point.displacement)
+                    }
                     "unit" => matches!(t, T::Unit(_) | T::UnitExpression(_)),
                     "space" => matches!(t, T::Axis(Axis::Space(_))),
                     "scalar" => matches!(t,T::Number(_,u) if u.0.is_empty()),
@@ -354,6 +362,19 @@ impl<'a> Types<'a> {
                 }
 
                 t
+            }
+            K::Point => {
+                let displacement = self.resolve(m, n.child(K::Type).ok_or_else(|| issue(n, E::Missing))?, &env)?;
+
+                if !displacement.displacement() {
+                    return Err(issue(n, E::TypeMismatch));
+                }
+
+                T::Point(Arc::new(millrace_symbols::AffinePoint {
+                    identity: id.qualified().into(),
+                    arguments: key.1.clone().into(),
+                    displacement,
+                }))
             }
             K::CoordinateSpace => {
                 let identity = id.qualified().into();

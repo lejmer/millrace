@@ -720,3 +720,49 @@ fn infer_component_through_a_complex_bound() {
     assert_eq!(value(source).as_deref(), Ok("3"));
     assert!(value(&source.replace("echo(z)", "echo<real,complex<rational>>(z)")).is_err());
 }
+
+#[test]
+fn scalar_points_preserve_origins_and_only_allow_affine_arithmetic() {
+    let source = r"
+        point Epoch: rational;
+        point Other: rational;
+        alias Same=Epoch;
+        const d:rational=3;
+        const p:Epoch=origin;
+        const q:Same=p+d;
+        const r:Epoch=d+p;
+        const answer:bool=q==r && p<q && q-p==d && q-d==p;";
+
+    assert_eq!(value(source).as_deref(), Ok("true"));
+
+    for e in [
+        "p + p",
+        "p * d",
+        "d - p",
+        "p - origin<Other>",
+        "origin<Epoch>()",
+        "origin<int>",
+    ] {
+        let s = format!("{} const answer:rational={e};", source.split("const answer").next().unwrap());
+
+        assert!(value(&s).is_err(), "{e}");
+    }
+}
+
+#[test]
+fn vector_position_displacement_retains_space_and_units() {
+    let source = include_str!("../../../docs/language/examples/position.mr");
+    let w = files(&[source]);
+    let change = w.evaluate("research.position", "change").unwrap();
+
+    assert_eq!(
+        change.to_string(),
+        w.evaluate("research.position", "movement").unwrap().to_string()
+    );
+
+    let wrong = source
+        .replace("space World = 2;", "space World = 2; space Local = 2;")
+        .replace("movement: vector<Distance, World>", "movement: vector<Distance, Local>");
+
+    assert!(files(&[&wrong]).evaluate("research.position", "change").is_err());
+}
