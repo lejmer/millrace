@@ -17,6 +17,10 @@ Treat CPU work, memory growth and allocation behaviour as part of correctness.
 - Design Millrace APIs [from the call site](docs/design/language.md#parameter-names-at-the-call-site).
   Default to named parameters. Use `pos` only when the function name and
   position make the role obvious. Review callbacks and examples too.
+- Format Millrace fixtures inside Rust strings like standalone examples.
+  Use spaces around operators and after commas and colons, separate logical
+  blocks with blank lines and put multiline arguments on individual lines.
+  Check any source replacements in the tests when editing a fixture.
 - Apply the [compiler naming rules](docs/design/architecture.md#compiler-naming-rules).
   Make the representation and scope of each guarantee visible at call
   sites. Name pass functions by their action and subject or destination.

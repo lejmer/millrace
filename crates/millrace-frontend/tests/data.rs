@@ -181,9 +181,11 @@ fn views_preserve_authority_while_erasing_only_the_schema_name() {
 
     let w = project(&format!(
         r#"{SOURCE}
-        func recent<T, D: dataset<T>>(pos source:view D)->view D
-            = source.window(start=first,end=split).known_at(last);
-        func limit(pos source:view Quotes)->view dataset<Quote>
+
+        func recent<T, D: dataset<T>>(pos source: view D) -> view D
+            = source.window(start = first, end = split).known_at(last);
+
+        func limit(pos source: view Quotes) -> view dataset<Quote>
             = shared(recent(source));
     "#
     ));
@@ -229,10 +231,19 @@ fn views_preserve_authority_while_erasing_only_the_schema_name() {
 fn schema_arguments_and_payloads_constrain_independently() {
     let source = format!(
         r#"{SOURCE}
-        dataset Other:Quote {{ time stamp:Instant; available release:Instant; }}
-        func first_view<T,D:dataset<T>>(pos a:view D,pos b:view D)->view D = a;
-        func erase<T>(pos x:view dataset<T>)->view dataset<T> = x;
-        func use_feed(pos x:view Quotes,pos y:view Other)->view dataset<Quote> = erase(first_view(x,x));
+
+        dataset Other: Quote
+        {{
+            time stamp: Instant;
+            available release: Instant;
+        }}
+
+        func first_view<T, D: dataset<T>>(pos a: view D, pos b: view D) -> view D = a;
+
+        func erase<T>(pos x: view dataset<T>) -> view dataset<T> = x;
+
+        func use_feed(pos x: view Quotes, pos y: view Other) -> view dataset<Quote>
+            = erase(first_view(x, x));
     "#
     );
 
@@ -245,16 +256,16 @@ fn schema_arguments_and_payloads_constrain_independently() {
     };
 
     assert!(valid(&source));
-    assert!(valid(&source.replace("first_view(x,x)", "y")));
-    assert!(valid(&source.replace("first_view(x,x)", "first_view<Quote,Quotes>(x,x)")));
+    assert!(valid(&source.replace("first_view(x, x)", "y")));
+    assert!(valid(&source.replace("first_view(x, x)", "first_view<Quote, Quotes>(x, x)")));
 
     for bad in [
-        source.replace("first_view(x,x)", "first_view(x,y)"),
-        source.replace("first_view(x,x)", "first_view<Quote,Other>(x,x)"),
-        source.replace("erase(first_view(x,x))", "erase([x])"),
+        source.replace("first_view(x, x)", "first_view(x, y)"),
+        source.replace("first_view(x, x)", "first_view<Quote, Other>(x, x)"),
+        source.replace("erase(first_view(x, x))", "erase([x])"),
         source.replace("view dataset<Quote>", "view dataset<int>"),
-        source.replace("x:view Quotes", "x:Quotes"),
-        source.replace("x:view Quotes", "x:view Quote"),
+        source.replace("x: view Quotes", "x: Quotes"),
+        source.replace("x: view Quotes", "x: view Quote"),
         source.replace("view D = a", "view D = a.known_at(1 second)"),
     ] {
         assert!(!valid(&bad), "{bad}");
@@ -271,35 +282,49 @@ fn projected_views_only_decode_and_validate_the_visible_vintage() {
     use millrace_vm::procedure::{Cause, Limits, Machine};
 
     let header = SOURCE
-        .replace("using std.time;", "using std.time; using std.observations; using std.queries;")
+        .replace(
+            "using std.time;",
+            "using std.time;\nusing std.observations;\nusing std.queries;",
+        )
         .replace("type Quote", "type Quote requires(bid <= ask)");
 
     let w = project(&format!(
         r#"{header}
-        func midpoint(pos item:Quote)->rational=(item.bid+item.ask)/2;
-        func prices(pos quotes:view Quotes)->view dataset<rational> = quotes.map(midpoint);
-        func double(pos value:rational)->rational = value*2;
-        func at_price(pos source:view Quotes,pos event_time:Instant)->rational?
+
+        func midpoint(pos item: Quote) -> rational = (item.bid + item.ask) / 2;
+
+        func prices(pos quotes: view Quotes) -> view dataset<rational>
+            = quotes.map(midpoint);
+
+        func double(pos value: rational) -> rational = value * 2;
+
+        func at_price(pos source: view Quotes, pos event_time: Instant) -> rational?
             = prices(source).map(double).asof(event_time);
-        func at_bid(pos source:view Quotes)->rational
+
+        func at_bid(pos source: view Quotes) -> rational
             = latest(source).required().bid;
-        func above(context:rational, item:Observation<rational>)->bool
+
+        func above(context: rational, item: Observation<rational>) -> bool
             = item.value > context;
-        func payload(pos item:Observation<rational>)->rational = item.value;
-        func selected(pos source:view Quotes)->rational
+
+        func payload(pos item: Observation<rational>) -> rational = item.value;
+
+        func selected(pos source: view Quotes) -> rational
         {{
             let series = prices(source);
             let visible = observations(series);
-            let threshold:rational = 100;
+            let threshold: rational = 100;
+
             let filtered = filter_with(visible, context = threshold, keep = above);
             let amounts = map(filtered, apply = payload);
 
             return sum(amounts);
         }}
-        func collect_prices(pos source:view Quotes)->rational
+
+        func collect_prices(pos source: view Quotes) -> rational
         {{
             let series = prices(source);
-            let mut total:rational = 0;
+            let mut total: rational = 0;
 
             for row in observations(series)
             {{
@@ -307,27 +332,32 @@ fn projected_views_only_decode_and_validate_the_visible_vintage() {
                 {{
                     return -1;
                 }}
+
                 total += row.value;
             }}
 
             return total;
         }}
-        func keyed(pos source:view Quotes,pos event_time:Instant)->rational?
+
+        func keyed(pos source: view Quotes, pos event_time: Instant) -> rational?
             = exact(source, event_time = event_time, sequence = 42)?.ask;
-        func recent(pos source:view Quotes,pos event_time:Instant)->rational?
-            = fresh(source, event_time = event_time,max_age=2 seconds)?.ask;
-        func audit(pos source:view Quotes)->int
+
+        func recent(pos source: view Quotes, pos event_time: Instant) -> rational?
+            = fresh(source, event_time = event_time, max_age = 2 seconds)?.ask;
+
+        func audit(pos source: view Quotes) -> int
         {{
-            let mut checksum=0;
+            let mut checksum = 0;
 
             for row in revisions(source)
             {{
-                checksum=10*checksum+row.stamp.revision+1;
+                checksum = 10 * checksum + row.stamp.revision + 1;
             }}
 
             return checksum;
         }}
-        func via_library(pos source:view Quotes,pos event_time:Instant)->rational?
+
+        func via_library(pos source: view Quotes, pos event_time: Instant) -> rational?
             = asof(source, cutoff = event_time)?.ask;
     "#
     ));
@@ -541,25 +571,39 @@ fn resampling_and_reconstruction_respect_distinct_knowledge_times() {
 
     let header = SOURCE.replace(
         "using std.time;",
-        "using std.time; using std.observations; using std.iteration;",
+        "using std.time;\nusing std.observations;\nusing std.iteration;",
     );
 
     let w = project(&format!(
         r#"{header}
-        func midpoint(pos item:Quote)->rational=(item.bid+item.ask)/2;
-        func rebuilt(pos source:view Quotes,pos sample_time:Instant,pos cutoff:Instant)->rational?
+
+        func midpoint(pos item: Quote) -> rational = (item.bid + item.ask) / 2;
+
+        func rebuilt(
+            pos source: view Quotes,
+            pos sample_time: Instant,
+            pos cutoff: Instant,
+        ) -> rational?
         {{
             let series = source.map(midpoint);
-            let result_row = interpolate(series, at_time = sample_time, decision=cutoff, max_age=5 seconds, lookahead=6 seconds)?;
+
+            let result_row = interpolate(
+                series,
+                at_time = sample_time,
+                decision = cutoff,
+                max_age = 5 seconds,
+                lookahead = 6 seconds,
+            )?;
 
             return result_row.value;
         }}
-        func carried(pos source:view Quotes,pos sample_time:Instant)->rational?
+
+        func carried(pos source: view Quotes, pos sample_time: Instant) -> rational?
         {{
             let grid = items<Instant>([sample_time]);
             let series = source.map(midpoint);
 
-            for row in resample(series, grid = grid, max_age=5 seconds)
+            for row in resample(series, grid = grid, max_age = 5 seconds)
             {{
                 return row.value;
             }}
