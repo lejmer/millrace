@@ -45,8 +45,10 @@ pub enum Provider {
     Csv,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Source {
+    /// Checked construction for the payload, omitted for unconstrained rows.
+    pub validator: Option<Arc<millrace_expression_ir::routine::Routines>>,
     pub name: Arc<str>,
     pub schema: Symbol,
     pub arguments: Vec<Type>,
@@ -112,7 +114,7 @@ impl Purpose {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Partition {
     pub source: Arc<Source>,
     pub sample: Arc<str>,

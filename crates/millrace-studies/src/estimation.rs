@@ -1,5 +1,7 @@
 //! Historical estimation over pinned, point-in-time input. Only the
 //! prepared projection crosses into a numerical procedure.
+mod projection;
+
 use millrace_base::Cancellation;
 use millrace_core::ColumnId;
 use millrace_data::{Access, Error as DataError, Key, Snapshot, Time};
@@ -12,6 +14,7 @@ use millrace_numerics::{
     },
 };
 use millrace_symbols::{Domain, Measure, ScalarValue, Type};
+pub use projection::Projection;
 use std::ops::Range;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -36,6 +39,7 @@ pub struct Identity {
 #[derive(Debug)]
 pub enum Error {
     Data(DataError),
+    Contract(millrace_diagnostics::Issue),
     Invalid(Key),
     NonNumeric(ColumnId),
     Alignment,
@@ -96,7 +100,13 @@ impl Sample {
         limit: usize,
         stop: &dyn Cancellation,
     ) -> Result<Series, Error> {
-        let rows = self.observations(snapshot, access)?;
+        self.project(&mut Projection::physical(snapshot, access, column), limit, stop)
+    }
+
+    pub fn project(&self, input: &mut Projection<'_>, limit: usize, stop: &dyn Cancellation) -> Result<Series, Error> {
+        let snapshot = input.snapshot;
+        let column = input.column;
+        let rows = self.observations(snapshot, input.access)?;
 
         if stop.cancelled() {
             return Err(Error::Cancelled);
@@ -125,6 +135,8 @@ impl Sample {
             if coefficients.last().is_some_and(|&(t, _)| t >= key.event) {
                 return Err(Error::Invalid(key));
             }
+
+            input.validate(row)?;
 
             let raw = match row.value(column, ty)? {
                 Some(ScalarValue::Integer(i)) => i,

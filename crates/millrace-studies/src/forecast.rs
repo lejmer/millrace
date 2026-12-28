@@ -1,6 +1,6 @@
 //! Chronological evaluation of a frozen historical estimator. Schedules
 //! are inputs. Eligibility of future labels cannot choose forecast dates.
-use crate::estimation::{Error, Historical, ResultSet, Sample};
+use crate::estimation::{Error, Historical, Projection, ResultSet, Sample};
 use millrace_base::Cancellation;
 use millrace_core::ColumnId;
 use millrace_data::{Access, Fact, Observation, Snapshot, Time};
@@ -183,7 +183,7 @@ impl Plan {
         limit: usize,
         stop: &dyn Cancellation,
     ) -> Result<Report, Error> {
-        self.evaluate(snapshot, access, column, None, limit, stop)
+        self.evaluate(&mut Projection::physical(snapshot, access, column), None, limit, stop)
     }
 
     /// Refit only on completed history in a declared validation exercise.
@@ -197,14 +197,12 @@ impl Plan {
         limit: usize,
         stop: &dyn Cancellation,
     ) -> Result<Report, Error> {
-        self.evaluate(snapshot, access, column, Some(refit), limit, stop)
+        self.evaluate(&mut Projection::physical(snapshot, access, column), Some(refit), limit, stop)
     }
 
-    fn evaluate(
+    pub fn evaluate(
         &self,
-        snapshot: &Snapshot,
-        access: &dyn Access,
-        column: ColumnId,
+        input: &mut Projection<'_>,
         refit: Option<Refit>,
         limit: usize,
         stop: &dyn Cancellation,
@@ -225,7 +223,10 @@ impl Plan {
             folds.try_reserve_exact(self.schedule.len()).map_err(|_| Error::Limit)?;
         }
 
-        let estimate = self.training.prepare(snapshot, access, column, limit, stop)?.log_returns()?;
+        let snapshot = input.snapshot;
+        let column = input.column;
+        let access = input.access;
+        let estimate = self.training.project(input, limit, stop)?.log_returns()?;
 
         let reader = Reader {
             snapshot,
@@ -249,7 +250,7 @@ impl Plan {
 
             let fit = if let Some(policy) = refit {
                 let sample = policy.sample(self, horizon)?;
-                let fold = sample.prepare(snapshot, access, column, remaining, stop)?.log_returns()?;
+                let fold = sample.project(input, remaining, stop)?.log_returns()?;
 
                 remaining = remaining.checked_sub(fold.evaluations).ok_or(Error::Limit)?;
 
@@ -278,6 +279,8 @@ impl Plan {
             if reader.at(horizon.target, horizon.decision)?.is_some() {
                 return Err(Error::Protected);
             }
+
+            input.validate(anchor)?;
 
             let initial = reader.price(anchor)?;
             let seconds = (horizon.target - horizon.anchor) as f64 * scale;
@@ -309,6 +312,8 @@ impl Plan {
                 if label.available() <= horizon.decision {
                     return Err(Error::Protected);
                 }
+
+                input.validate(label)?;
 
                 let observed = log_ratio(initial, reader.price(label)?)?;
                 let squared_error = (observed - expected_log_return).powi(2);

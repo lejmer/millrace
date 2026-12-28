@@ -276,7 +276,10 @@ pub fn bind(index: &Index, module: &str, n: Node<'_>, evaluate: crate::scalar::E
         schema.map(index, module, n)?;
     }
 
+    let validator = crate::routine::row_validator(index, module, &schema.row, n)?;
+
     Ok(Source {
+        validator: validator.map(Arc::new),
         name: name(n)?.into(),
         schema: schema.id,
         arguments: schema.arguments,

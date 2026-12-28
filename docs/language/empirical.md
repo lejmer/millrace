@@ -745,3 +745,22 @@ A zero age permits any sequence at the exact instant. An enclosing
 half-open window still excludes its right endpoint. These operations
 never change the knowledge boundary. Advancing the revision iterator
 cannot reveal a correction whose delivery is still pending.
+
+## Record validation in numerical studies
+
+A fit against one numeric field still constructs a logical observation.
+Apply the payload record and quantity contracts to the selected vintage
+before reading its value. This covers historical estimation, user losses,
+option chains, each validation refit, forecast anchors and scored labels.
+Validate a scoring label only when the evaluation requests it. A later
+correction cannot retroactively repair or invalidate an earlier fit.
+Structural decoding checks remain mandatory throughout the input scan.
+
+The binder emits the same field checks as a written constructor. The
+study host passes individual fields in declaration order, with one VM
+worker and argument buffer per projection. A projection shares a limit
+of 160 million work units across its row checks, including validation
+folds. The per-activation limits still apply. Unconstrained payloads
+skip this step. Lower-level Rust builders accepting a raw snapshot and
+column IDs must supply their own schema guarantees. Use the checked
+projection when consuming written contracts.

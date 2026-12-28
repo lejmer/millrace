@@ -205,7 +205,7 @@ impl<'a> Reader<'a> {
     }
 }
 
-fn decode(row: Observation<'_>, id: ColumnId, t: &Type) -> Result<Data, Cause> {
+pub(crate) fn decode(row: Observation<'_>, id: ColumnId, t: &Type) -> Result<Data, Cause> {
     let inner = match t {
         Type::Nullable(inner) => inner.as_ref(),
         ty => ty,

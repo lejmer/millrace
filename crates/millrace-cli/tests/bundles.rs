@@ -327,3 +327,72 @@ fn forward_path_checkpoint_and_offline_risk_comparison() {
     fs::remove_dir_all(root.join("data")).unwrap();
     assert_eq!(report(run(root, "rates.mrb", &[])), full);
 }
+
+#[test]
+fn validate_only_selected_records_in_fits_objectives_and_forecasts() {
+    let dir = setup();
+    let root = dir.path();
+    let module = root.join("markets.mr");
+    let feed = root.join("data/closes.csv");
+
+    let source = fs::read_to_string(&module)
+        .unwrap()
+        .replace("export type Close", "export type Close requires(approved)")
+        .replace("    price: Price", "    approved: bool;\n    price: Price");
+
+    fs::write(module, source).unwrap();
+
+    let tape = fs::read_to_string(&feed).unwrap();
+
+    let reject = |bad: &str| {
+        let mut data = String::new();
+
+        for (i, line) in tape.lines().enumerate() {
+            let approved = if i == 0 {
+                "approved"
+            } else if line.ends_with(bad) {
+                "false"
+            } else {
+                "true"
+            };
+
+            data.push_str(&format!("{line},{approved}\n"));
+        }
+
+        fs::write(&feed, data).unwrap();
+    };
+
+    let fit = |args: &[&str]| {
+        let mut input = vec!["--estimate", "forecast.history.price"];
+
+        input.extend_from_slice(args);
+
+        run(root, "north.mr", &input)
+    };
+
+    // An invalid, unpublished correction cannot veto the original fit.
+    reject(",101.00");
+
+    let original = fit(&[]);
+
+    assert!(original.status.success(), "{original:?}");
+    assert!(!fit(&["--as-of", "1036801"]).status.success());
+
+    // A held-out row becomes relevant only at scoring.
+    reject(",102.25");
+    assert!(fit(&[]).status.success());
+    assert!(!fit(&["--score", "future"]).status.success());
+
+    reject(",104.50");
+
+    for out in [
+        fit(&[]),
+        fit(&["--objective", "downside"]),
+        run(root, "north.mr", &[]),
+    ] {
+        assert!(!out.status.success());
+        assert!(String::from_utf8_lossy(&out.stderr).contains("markets.mr"), "{out:?}");
+    }
+
+    assert!(fit(&["--as-of", "1036801"]).status.success());
+}

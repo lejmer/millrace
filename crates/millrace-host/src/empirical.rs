@@ -277,10 +277,7 @@ impl<'a> Training<'a> {
         curve: Option<std::sync::Arc<millrace::calibration::Curve>>,
         stop: &dyn Cancellation,
     ) -> Result<millrace::calibration::Surface, Issue> {
-        use millrace::{
-            calibration::{Columns, Surface},
-            estimation::Error,
-        };
+        use millrace::calibration::{Columns, Surface};
 
         let columns = Columns {
             strike: self.column(fields.strike)?.0,
@@ -290,23 +287,14 @@ impl<'a> Training<'a> {
             ask: self.column(fields.ask)?.0,
         };
 
-        Surface::prepare_market(
-            &self.snapshot,
-            &|_, f: Fact| Some(f.available),
-            self.sample.clone(),
-            columns,
-            (market, curve),
-            Limits::default().rows,
-            stop,
-        )
-        .map_err(|e| {
-            Issue::new(
-                self.partition.site,
-                match e {
-                    Error::Limit | Error::Cancelled => E::ResourceLimit,
-                    Error::Alignment => E::TypeMismatch,
-                    _ => E::Domain,
-                },
+        self.project(fields.strike, |input| {
+            Surface::project(
+                input,
+                self.sample.clone(),
+                columns,
+                (market, curve),
+                Limits::default().rows,
+                stop,
             )
         })
     }
@@ -334,29 +322,37 @@ impl<'a> Training<'a> {
             .map_err(|_| Issue::new(self.partition.site, E::Domain))
     }
 
-    pub fn series(&self, column: &str, stop: &dyn Cancellation) -> Result<millrace::estimation::Series, Issue> {
-        use millrace::estimation::Error;
+    fn project<T>(
+        &self,
+        column: &str,
+        run: impl FnOnce(&mut millrace::estimation::Projection<'_>) -> Result<T, millrace::estimation::Error>,
+    ) -> Result<T, Issue> {
+        use millrace::estimation::{Error, Projection};
 
         let (id, site) = self.column(column)?;
 
-        self.sample
-            .prepare(
-                &self.snapshot,
-                &|_, f: Fact| Some(f.available),
-                id,
-                Limits::default().rows,
-                stop,
-            )
-            .map_err(|e| {
-                Issue::new(
-                    site,
-                    match e {
-                        Error::Limit | Error::Cancelled => E::ResourceLimit,
-                        Error::NonNumeric(_) => E::TypeMismatch,
-                        _ => E::Domain,
-                    },
-                )
-                .with_related(self.partition.site)
-            })
+        Projection::checked(
+            &self.snapshot,
+            &|_, f: Fact| Some(f.available),
+            id,
+            &self.partition.source,
+            Limits::default().cells * 16,
+            run,
+        )
+        .map_err(|error| {
+            let kind = match error {
+                Error::Contract(issue) => return issue.with_related(self.partition.site),
+                Error::Limit | Error::Cancelled => E::ResourceLimit,
+                Error::NonNumeric(_) | Error::Alignment => E::TypeMismatch,
+                Error::Protected => E::Contract,
+                _ => E::Domain,
+            };
+
+            Issue::new(site, kind).with_related(self.partition.site)
+        })
+    }
+
+    pub fn series(&self, column: &str, stop: &dyn Cancellation) -> Result<millrace::estimation::Series, Issue> {
+        self.project(column, |input| self.sample.project(input, Limits::default().rows, stop))
     }
 }

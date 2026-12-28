@@ -1,7 +1,6 @@
-use super::{E, Fact, Issue, Limits, Time, Training};
+use super::{E, Issue, Limits, Time, Training};
 use millrace::{
     Data,
-    estimation::Error,
     forecast::{Horizon, Plan, Refit, Report},
 };
 use millrace_base::Cancellation;
@@ -107,20 +106,6 @@ impl Training<'_> {
             schedule,
         };
 
-        let access = |_, f: Fact| Some(f.available);
-        let id = self.column(column)?.0;
-
-        match refit {
-            Some(policy) => plan.walk_forward(&self.snapshot, &access, id, policy, limit, stop),
-            None => plan.run(&self.snapshot, &access, id, limit, stop),
-        }
-        .map_err(|e| {
-            invalid(match e {
-                Error::Limit | Error::Cancelled => E::ResourceLimit,
-                Error::NonNumeric(_) => E::TypeMismatch,
-                Error::Protected => E::Contract,
-                _ => E::Domain,
-            })
-        })
+        self.project(column, |input| plan.evaluate(input, refit, limit, stop))
     }
 }
