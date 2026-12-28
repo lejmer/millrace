@@ -452,12 +452,69 @@ worker counts. Account for the memory cost of retaining insertion order.
 Use [P09](performance.md#p09-require-evidence-for-performance-sensitive-changes)
 before making performance claims.
 
-## Worked proposal for derived views
+## Structural dataset types
 
-**Proposal.** Keep the declared schema for a named feed. Infer the
-structure of a one-to-one projection and let callers describe its payload
-without declaring a new dataset. Use the [quote schema](#schemas-and-sources)
-with required bid and ask prices for one instrument.
+Use `dataset<T>` to describe an observation schema by its payload type
+`T`. A named schema and an inferred projection can both satisfy it.
+The `view` type form supplies access to eligible observations. A schema
+alone grants no access and never converts an ordinary sequence into a
+source of observations.
+
+| Form | What the signature requires |
+| --- | --- |
+| `view Quotes<SEK, North>` | The declared schema with those specific arguments |
+| `view dataset<Price<SEK, North>>` | Any authorised view with that price payload and the capabilities required by its uses |
+| `D: dataset<T>` with `view D` | Bind the concrete schema to `D` and its payload to `T`. Repeated uses of `D` must agree |
+
+Use the following fragment in the M10.6a grammar draft. Add `view-type`
+to the value type alternatives and `dataset-type` to generic parameter
+bounds. A path in the subject position resolves to a named schema or a
+schema parameter.
+
+```ebnf
+dataset-type   = "dataset" "<" type ">" ;
+view-type      = "view" ( dataset-type | path [ type-args ] ) ;
+```
+
+Match the payload using ordinary type identity, including units, nominal
+arguments and nullability. Different schemas can independently satisfy
+`dataset<T>` without becoming interchangeable as a named schema. Retain
+the concrete schema through specialisation. Two uses of `view dataset<T>`
+share the payload constraint alone. Use one `D` when the schema must also
+match. Schema equality never implies the same source, observer or cutoff.
+
+```millrace
+func recent<T, D: dataset<T>>(
+    pos observations: view D,
+    pos start: Instant,
+    pos end: Instant,
+) -> view D
+    = observations.window(start = start, end = end);
+
+func latest<T, D: dataset<T>>(
+    pos observations: view D,
+) -> T?
+    = observations.last();
+```
+
+Filtering and windowing retain the schema. A one-to-one `map` can change
+the payload and infer a derived schema. Do not require a declaration for
+each intermediate result. Carry keys, time roles, ordering evidence,
+provenance and access restrictions in the semantic representation through
+function boundaries. Keep the concrete observer and cutoff with the
+authorised view, outside the generic type arguments.
+
+Check operations after substitution. A time window requires an applicable
+time role. `last` requires a defined order. `asof` requires an event-time
+selection with unambiguous resolution. Diagnose a missing structural
+requirement at the application and the operation that requires it.
+Check data-dependent violations such as unresolved ties before using the
+result. Never substitute physical file order.
+
+### A projected quote
+
+Use the [quote schema](#schemas-and-sources) with required bid and ask
+prices for one instrument.
 
 ```millrace
 func midpoint(pos item: Quote<SEK, North>) -> Price<SEK, North>
@@ -469,23 +526,24 @@ func price_at(
 ) -> Price<SEK, North>?
     = prices.asof(cutoff);
 
+func midpoint_prices(
+    pos quotes: view Quotes<SEK, North>,
+) -> view dataset<Price<SEK, North>>
+    = quotes.map(midpoint);
+
 func midpoint_at(
     pos quotes: view Quotes<SEK, North>,
     pos cutoff: Instant,
 ) -> Price<SEK, North>?
-{
-    let midpoints = quotes.map(midpoint);
-
-    return price_at(midpoints, cutoff);
-}
+    = price_at(midpoint_prices(quotes), cutoff);
 ```
 
-In this candidate syntax `view dataset<T>` accepts a view of observations
-with payload `T` without requiring a particular schema name. The compiler
-must still verify the time role and unambiguous selection required by
-`asof`. Here `map` changes the payload while retaining each observation's
-logical key, event time, revision, effective visibility and order. The
-derived value records the transformation and source revision. It cannot
+The same `price_at` accepts a compatible named price feed. Reject passing
+the unprojected quotes, prices for another instrument, or a sequence of
+prices without observation metadata. Here `map` changes the payload while
+retaining each observation's logical key, event time, revision, effective
+visibility and order. The derived value records the transformation and
+source revision. It cannot
 expose `bid` or `ask` as fields of the price. A projection that depends on
 additional observations must also respect their availability and permissions.
 
@@ -510,27 +568,13 @@ the resulting keys, times and order.
 
 ## Open design questions
 
-1. **Derived views.** A projection such as `quotes.map(midpoint)` has
-   no named price schema. Compare `view D` with `D: dataset<T>` and
-   `view dataset<T>`. Preserve information restrictions. Specify which
-   keys, ordering and temporal roles survive a projection or join.
-2. **Information contexts.** Specify how the author requests a causal
+1. **Information contexts.** Specify how the author requests a causal
    view, retrospective cutoff or evaluation access and how the checker
    reports a forbidden dependency path. Include rules for same-tick
    ordering, window endpoints, revised keys and recursive transformations.
-
-**Proposal to test.** For derived schemas, test whether the same function can accept both
-a named feed and a projection. This candidate requires an additional
-generic parameter kind and inference for anonymous schemas.
-
-```millrace
-func latest<T, D: dataset<T>>(
-    pos observations: view D,
-) -> T?
-    = observations.last();
-```
-
-Define what establishes the order required by `last` in both cases.
+2. **Combined observations.** Specify how joins, groups and many-to-one
+   aggregates derive keys, time roles, revisions and ordering. Test the
+   resulting views against the same access rules as their sources.
 
 Then return to [bindings and clocks](empirical-time.md#observation-and-evolution-clocks)
 and the remaining [design sequence](empirical-language.md#design-sequence).

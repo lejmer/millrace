@@ -40,7 +40,7 @@ conformance suite with its implementation.
 | Dataset declaration | Named reusable, importable schema. Give columns typed identities, units, precision, nullability and key roles. Distinguish an instrument identifier from a quantity of that instrument. |
 | Source binding | An experiment or reusable scenario binds a logical name to a provider, snapshot and schema. Allow matching names, inline overrides and reusable mappings. Pin the resolved contents independently of location. |
 | Observation | A typed selection supplies an existing `obs` port at a decision. Specify cardinality, time basis, observer and missing-value policy. Keep fixed parameters, observed inputs and random drivers distinct. |
-| Derived data | Define typed, deterministic transformations over eligible rows and their availability. Preserve source identities for both successful and excluded rows. |
+| Derived data | Use [`dataset<T>`](empirical-queries.md#structural-dataset-types) to describe derived observations by payload. Check temporal requirements against the actual schema. Preserve availability and source identities for both successful and excluded rows. |
 | Research workflow | Name samples, estimates, calibrations, path ensembles, predictions and evaluations. Define signatures, result types, failure states, dependencies and permissible reuse. Reject cycles and test-set feedback. |
 
 Use `dataset` for schemas, `data` for physical sources, `mapping` and
