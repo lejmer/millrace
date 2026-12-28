@@ -42,6 +42,15 @@ impl<'a> Observation<'a> {
         self.snapshot.facts[self.index]
     }
 
+    /// Obtained only through a permitted observation. A future roster
+    /// change cannot alter this identity or reveal any other members.
+    pub fn member(&self) -> Option<crate::Member> {
+        Some(crate::Member {
+            namespace: self.snapshot.namespace?,
+            stable: self.fact().key.entity,
+        })
+    }
+
     pub fn available(&self) -> Time {
         self.available
     }
@@ -92,10 +101,124 @@ impl<'a> View<'a> {
         (available <= self.cutoff).then_some(Observation { snapshot: self.snapshot, index, available })
     }
 
+    /// One latest permitted row per entity at the requested economic
+    /// instant. Seek over the rest of each entity's history without
+    /// allocating a roster or probing for permission outside the range.
+    pub fn section(
+        self,
+        event: u64,
+        work: &mut usize,
+        stop: &dyn millrace_base::Cancellation,
+        mut emit: impl FnMut(Observation<'a>) -> Result<(), Error>,
+    ) -> Result<(), Error> {
+        self.section_with(event, work, stop, |row, _| emit(row))
+    }
+
+    fn section_with(
+        self,
+        event: u64,
+        work: &mut usize,
+        stop: &dyn millrace_base::Cancellation,
+        mut emit: impl FnMut(Observation<'a>, &mut usize) -> Result<(), Error>,
+    ) -> Result<(), Error> {
+        let facts = &self.snapshot.facts;
+        let mut i = 0;
+
+        stop.check()?;
+
+        while let Some(first) = facts.get(i) {
+            stop.check()?;
+            *work = work.checked_sub(1).ok_or(Error::Limit)?;
+
+            let entity = first.key.entity;
+            let end = i + facts[i..].partition_point(|f| f.key.entity == entity);
+            let last = i + facts[i..end].partition_point(|f| f.key.event <= event);
+
+            for j in (i..last).rev() {
+                if (last - j).is_multiple_of(4096) {
+                    stop.check()?;
+                }
+
+                *work = work.checked_sub(1).ok_or(Error::Limit)?;
+
+                if let Some(obs) = self.visible(j) {
+                    emit(obs, work)?;
+                    break;
+                }
+            }
+
+            i = end;
+        }
+
+        Ok(())
+    }
+
+    /// Left join from historical membership to contemporaneous observations.
+    /// Both views use the earlier knowledge boundary. Missing data stays
+    /// explicit so a delisted or illiquid name cannot silently disappear.
+    pub fn panel(
+        self,
+        active: ColumnId,
+        values: View<'a>,
+        event: u64,
+        work: &mut usize,
+        stop: &dyn millrace_base::Cancellation,
+        mut emit: impl FnMut(Observation<'a>, Option<Observation<'a>>) -> Result<(), Error>,
+    ) -> Result<(), Error> {
+        if self.snapshot.namespace.is_none() || self.snapshot.namespace != values.snapshot.namespace {
+            return Err(Error::NamespaceMismatch);
+        }
+
+        if self.snapshot.ty(active)? != &Type::Bool {
+            return Err(Error::InvalidColumn(active));
+        }
+
+        let cutoff = self.cutoff.min(values.cutoff);
+        let values = values.known_at(cutoff);
+
+        self.known_at(cutoff).section_with(event, work, stop, |member, remaining| {
+            match member.value(active, &Type::Bool)? {
+                Some(ScalarValue::Boolean(true)) => {
+                    let value = values.asof_bounded(member.fact().key.entity, 0, event, None, remaining)?;
+
+                    emit(member, value)
+                }
+                Some(ScalarValue::Boolean(false)) => Ok(()),
+                _ => Err(Error::InvalidColumn(active)),
+            }
+        })
+    }
+
     fn lower(self, entity: u64, start: u64) -> usize {
         self.snapshot
             .facts
             .partition_point(|f| (f.key.entity, f.key.event) < (entity, start))
+    }
+
+    fn resolve(self, member: crate::Member) -> Result<u64, Error> {
+        if self.snapshot.namespace != Some(member.namespace) {
+            return Err(Error::NamespaceMismatch);
+        }
+
+        Ok(member.stable)
+    }
+
+    pub fn asof_member(
+        self,
+        member: crate::Member,
+        event: u64,
+        max_age: Option<u64>,
+    ) -> Result<Option<Observation<'a>>, Error> {
+        self.asof(self.resolve(member)?, event, max_age)
+    }
+
+    pub fn window_member(
+        self,
+        member: crate::Member,
+        start: u64,
+        end: u64,
+    ) -> Result<impl Iterator<Item = Observation<'a>>, Error> {
+        self.window(self.resolve(member)?, start, end)
     }
 
     pub fn exact(self, key: Key) -> Option<Observation<'a>> {

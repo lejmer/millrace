@@ -26,6 +26,8 @@ pub struct Fact {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Error {
     Limit,
+    InvalidRegistry(usize),
+    NamespaceMismatch,
     Cancelled,
     Disorder(usize),
     Duplicate(usize),
@@ -48,6 +50,7 @@ impl From<Cancelled> for Error {
 /// Immutable snapshots can be shared across runs via Arc.
 pub struct Snapshot {
     pub(crate) source: Source,
+    pub(crate) namespace: Option<crate::Namespace>,
     pub(crate) facts: Vec<Fact>,
     pub(crate) columns: BTreeMap<ColumnId, Column>,
     fingerprint: [u8; 32],
@@ -63,6 +66,18 @@ impl Snapshot {
         columns: Vec<Column>,
         stop: &dyn Cancellation,
     ) -> Result<Self, Error> {
+        Self::prepare_in(source, None, provenance, facts, columns, stop)
+    }
+
+    /// The caller resolves external codes into permanent keys first.
+    pub fn prepare_in(
+        source: Source,
+        namespace: Option<crate::Namespace>,
+        provenance: [u8; 32],
+        facts: Vec<Fact>,
+        columns: Vec<Column>,
+        stop: &dyn Cancellation,
+    ) -> Result<Self, Error> {
         stop.check()?;
 
         let mut h = Sha256::new();
@@ -70,6 +85,12 @@ impl Snapshot {
         h.update(b"millrace projected observations");
         h.update(source.0.to_le_bytes());
         h.update(provenance);
+        h.update([namespace.is_some() as u8]);
+
+        if let Some(namespace) = namespace {
+            h.update(namespace.0);
+        }
+
         h.update((facts.len() as u64).to_le_bytes());
 
         for (i, fact) in facts.iter().enumerate() {
@@ -120,6 +141,7 @@ impl Snapshot {
 
         Ok(Self {
             source,
+            namespace,
             facts,
             columns: fields,
             fingerprint: h.finalize().into(),

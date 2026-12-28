@@ -20,6 +20,7 @@ pub struct Field {
 #[derive(Clone)]
 pub enum Role {
     Entity,
+    Identity(std::sync::Arc<crate::Crosswalk>),
     Event,
     Sequence,
     Revision,
@@ -44,7 +45,7 @@ impl Role {
         let mut result = [0; 9];
 
         result[0] = match self {
-            Self::Entity => 0,
+            Self::Entity | Self::Identity(_) => 0,
             Self::Event => 1,
             Self::Sequence => 2,
             Self::Revision => 3,
@@ -60,8 +61,16 @@ impl Role {
         result
     }
 
+    pub(crate) fn encoding(&self) -> Option<&Encoding> {
+        match self {
+            Self::Category { encoding, .. } => Some(encoding),
+            Self::Identity(crosswalk) => Some(&crosswalk.encoding),
+            _ => None,
+        }
+    }
+
     pub fn text(&self) -> bool {
-        matches!(self, Self::Category{encoding,..} if matches!(encoding.as_ref(),Encoding::Text(_)))
+        matches!(self.encoding(), Some(Encoding::Text(_)))
     }
 
     pub fn scale(&self) -> Option<u8> {
@@ -236,11 +245,11 @@ impl<'a> Batch<'a> {
     }
 
     pub fn push_text(&mut self, field: usize, value: Option<&str>) -> Result<(), Error> {
-        let Some(Role::Category { encoding, .. }) = self.mapping.fields.get(field).map(|f| &f.role) else {
+        let Some(encoding) = self.mapping.fields.get(field).and_then(|f| f.role.encoding()) else {
             return Err(Error::Field(field));
         };
 
-        let Encoding::Text(map) = encoding.as_ref() else {
+        let Encoding::Text(map) = encoding else {
             return Err(Error::Field(field));
         };
 
@@ -257,8 +266,8 @@ impl<'a> Batch<'a> {
     }
 
     pub fn push(&mut self, field: usize, value: Option<i64>) -> Result<(), Error> {
-        let value = if let Some(Role::Category { encoding, .. }) = self.mapping.fields.get(field).map(|f| &f.role) {
-            let Encoding::Integer(map) = encoding.as_ref() else {
+        let value = if let Some(encoding) = self.mapping.fields.get(field).and_then(|f| f.role.encoding()) {
+            let Encoding::Integer(map) = encoding else {
                 return Err(Error::Field(field));
             };
 
@@ -323,6 +332,12 @@ impl<'a> Batch<'a> {
 
             match self.mapping.fields[field].role {
                 Role::Entity => fact.key.entity = n,
+                Role::Identity(ref crosswalk) => {
+                    fact.key.entity = crosswalk
+                        .registry
+                        .stable(n.try_into().map_err(|_| invalid())?)
+                        .ok_or_else(invalid)?;
+                }
                 Role::Sequence => fact.key.sequence = n,
                 Role::Event => fact.key.event = n,
                 Role::Revision => fact.revision = n.try_into().map_err(|_| invalid())?,
@@ -340,8 +355,14 @@ impl<'a> Batch<'a> {
     pub(crate) fn finish(self, provenance: [u8; 32], stop: &dyn Cancellation) -> Result<Snapshot, Error> {
         self.rows()?;
 
-        Snapshot::prepare(
+        let namespace = self.mapping.fields.iter().find_map(|f| match &f.role {
+            Role::Identity(crosswalk) => Some(crosswalk.registry.namespace()),
+            _ => None,
+        });
+
+        Snapshot::prepare_in(
             self.mapping.source,
+            namespace,
             provenance,
             self.facts,
             self.fields.into_iter().flatten().collect(),
