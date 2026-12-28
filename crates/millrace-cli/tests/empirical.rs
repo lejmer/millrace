@@ -541,3 +541,43 @@ fn inspect_declared_inputs_without_access_to_files() {
     assert!(table.contains("last_price"));
     assert!(!table.contains("prices.csv"));
 }
+
+#[test]
+fn historical_reference_rates_use_actual_gaps_and_a_separate_batch_release() {
+    let input = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/empirical/fx.mr");
+
+    let run = |tick: &str| {
+        Command::new(env!("CARGO_BIN_EXE_millrace"))
+            .arg("study")
+            .arg(&input)
+            .args([
+                "Retrospective",
+                "--estimate",
+                "january.history.rate",
+                "--as-of",
+                tick,
+                "--format",
+                "json",
+            ])
+            .output()
+            .unwrap()
+    };
+
+    assert!(!run("1705017636").status.success());
+
+    let out = run("1705017637");
+
+    assert!(out.status.success(), "{out:?}");
+
+    let result: Value = serde_json::from_slice(&out.stdout).unwrap();
+
+    assert_eq!(result["observations"], 6);
+    assert_eq!(result["increments"], 5);
+    assert_eq!(result["elapsed_seconds"].as_f64(), Some(604800.));
+
+    let drift = result["log_drift_per_second"].as_f64().unwrap();
+    let volatility = result["volatility_per_sqrt_second"].as_f64().unwrap();
+
+    assert!((drift - 8.427634426059664e-9).abs() < 1e-19);
+    assert!((volatility - 7.571648606633967e-6).abs() < 1e-17);
+}

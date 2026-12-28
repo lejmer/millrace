@@ -145,3 +145,21 @@ The test compares every emitted close and multiplicity with an uninterrupted
 run. This is a Janiform-style two-clock control with a single feedback
 event and finite jump bins. It omits seasonality, news and the full
 self-exciting intensity model.
+
+## Retrospective currency conversion
+
+The [currency example](fx.mr) uses six historical reference rates. The
+[fixture and source notes](rates.md) distinguish the actual observations
+from our assumptions about their availability.
+
+```sh
+millrace study examples/empirical/fx.mr Retrospective
+millrace study examples/empirical/fx.mr Retrospective --estimate january.history.rate --bundle rates.mrb --embed-inputs
+millrace study rates.mrb Retrospective -o results
+```
+
+The last fixing converts EUR 1,000 into SEK 11,211.50. The fit has five
+increments over seven days. The three-day interval from Friday to Monday
+enters the likelihood once. To check the publication boundary, repeat
+the estimate from source with `--as-of 1705017636`. No observation is
+available one second before this exercise releases the archive.
