@@ -23,7 +23,7 @@ pub enum Data {
 
 mod view;
 
-pub use view::View;
+pub use view::{Cursor, View};
 
 pub type Slot = usize;
 
@@ -60,6 +60,9 @@ pub enum Builtin {
     Project,
     AsOf,
     Last,
+    Advance,
+    Stamp,
+    Current,
     KnownAt,
     Rows,
     Cols,
@@ -83,7 +86,7 @@ impl Builtin {
             ToReal, Transpose, Widen,
         };
 
-        if self == Self::Last {
+        if matches!(self, Self::Last | Self::Advance | Self::Stamp | Self::Current) {
             return 1;
         }
 

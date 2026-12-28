@@ -233,7 +233,7 @@ fn external(plan: &ProcedurePlan, t: &Type, v: &V, depth: usize) -> Result<(), C
                 return Err(Cause::Invalid);
             }
         }
-        (_, V::View(v)) if !v.projections().is_empty() => return Err(Cause::Invalid),
+        (_, V::View(v)) if !v.projections().is_empty() || v.cursor().is_some() => return Err(Cause::Invalid),
         (_, V::Record(_)) => return Err(Cause::Invalid),
         (_, V::Num(Number::Real(x))) if !x.is_finite() => {
             return Err(Cause::Numeric(Fault::Domain));
@@ -627,6 +627,38 @@ impl<'p> Machine<'p> {
                             v => v.clone(),
                         },
                         Op::Wrap(i) | Op::Copy(i) | Op::PerSecond(i) => read(*i)?.clone(),
+                        Op::Apply(B::Advance | B::Stamp, operands, _) => {
+                            let V::View(view) = read(operands[0])? else {
+                                return Err(Cause::Invalid);
+                            };
+
+                            charge(work)?;
+
+                            if matches!(op, Op::Apply(B::Advance, ..)) {
+                                let provider = observations.as_deref_mut().ok_or(Cause::Invalid)?;
+
+                                if let Some(cursor) = provider.advance(view, work)? {
+                                    conform(&view.original().payload, &cursor.payload)?;
+
+                                    V::View(view.positioned(cursor).into())
+                                } else {
+                                    V::Absent
+                                }
+                            } else {
+                                let row = view.cursor().ok_or(Cause::Invalid)?;
+                                let sequence = i64::try_from(row.key.1).map_err(|_| Cause::Invalid)?;
+
+                                V::Record(
+                                    vec![
+                                        V::Num(Number::Ratio(row.event)),
+                                        V::Num(Number::Ratio(row.available)),
+                                        V::Num(Number::Int(sequence)),
+                                        V::Num(Number::Int(i64::from(row.revision))),
+                                    ]
+                                    .into(),
+                                )
+                            }
+                        }
                         Op::Apply(B::Project, operands, _) => {
                             let (V::View(view), V::Callable(id), Type::View(schema)) =
                                 (read(operands[0])?, read(operands[1])?, &procedure.slots[i as usize])
@@ -644,7 +676,7 @@ impl<'p> Machine<'p> {
 
                             V::View(view.project(schema.clone(), *id).into())
                         }
-                        Op::Call { .. } | Op::Constant(_) | Op::Apply(B::Last | B::AsOf, ..) => {
+                        Op::Call { .. } | Op::Constant(_) | Op::Apply(B::Last | B::AsOf | B::Current, ..) => {
                             let mut input = None;
 
                             let (id, params, constant) = match op {
@@ -655,14 +687,16 @@ impl<'p> Machine<'p> {
 
                                     (*id, arguments.as_ref(), false)
                                 }
-                                Op::Apply(B::Last | B::AsOf, operands, _) => {
+                                Op::Apply(B::Last | B::AsOf | B::Current, operands, _) => {
                                     let V::View(view) = read(operands[0])? else {
                                         return Err(Cause::Invalid);
                                     };
 
                                     // Resume at this instruction after a projection. The
                                     // child writes the intermediate result into dst.
-                                    let row = if f.projection == 0 {
+                                    let row = if f.projection == 0 && matches!(op, Op::Apply(B::Current, ..)) {
+                                        view.cursor().ok_or(Cause::Invalid)?.payload.clone()
+                                    } else if f.projection == 0 {
                                         let cutoff = match operands.get(1) {
                                             Some(&slot) => {
                                                 let V::Num(Number::Ratio(q)) = read(slot)? else {
@@ -840,6 +874,12 @@ impl<'p> Machine<'p> {
 /// the original schema and source handle, enforce the decision boundary
 /// and return only the selected typed payload. No IO in this call.
 pub trait Observations {
+    fn advance(
+        &mut self,
+        view: &View,
+        work: &mut usize,
+    ) -> Result<Option<millrace_expression_ir::routine::Cursor>, Cause>;
+
     fn select(
         &mut self,
         view: &View,

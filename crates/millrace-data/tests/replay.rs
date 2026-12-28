@@ -154,3 +154,52 @@ fn lookup_does_not_consult_delivery_outside_authorised_window() {
     assert!(view.asof_from(7, 3, 4, None).unwrap().is_none());
     assert!(view.asof_from(7, 3, 2, None).unwrap().is_none());
 }
+
+#[test]
+fn forward_cursor_groups_visible_revisions_and_rechecks_seek_hints() {
+    use millrace_data::ScanHint;
+
+    let mut later = fact(2, 2, 0);
+
+    later.key.sequence = 3;
+
+    let source = build(
+        vec![
+            fact(1, 1, 0),
+            fact(1, 8, 1),
+            fact(2, 2, 0),
+            later,
+            fact(3, 10, 0),
+        ],
+        vec![10, 11, 20, 21, 30],
+    )
+    .unwrap();
+
+    let access = |_, f: Fact| Some(f.available);
+    let view = source.view(Time::new(4, 0), &access);
+    let mut hint = ScanHint::default();
+    let mut work = 5;
+    let mut after = None;
+
+    for expected in [fact(1, 1, 0), fact(2, 2, 0), later] {
+        let item = view.next_bounded(7, 1, 3, after, &mut hint, &mut work).unwrap().unwrap();
+
+        assert_eq!(item.fact(), expected);
+        after = Some((expected.key.event, expected.key.sequence));
+    }
+
+    assert!(view.next_bounded(7, 1, 3, after, &mut hint, &mut work).unwrap().is_none());
+    assert_eq!(work, 0);
+
+    // Rewind with an incompatible cached position.
+    let cursor = Some((1, 0));
+
+    assert!(matches!(
+        view.next_bounded(7, 1, 3, cursor, &mut hint, &mut work),
+        Err(Error::Limit)
+    ));
+
+    let item = view.next_bounded(7, 1, 3, cursor, &mut hint, &mut 2).unwrap().unwrap();
+
+    assert_eq!(item.fact(), fact(2, 2, 0));
+}

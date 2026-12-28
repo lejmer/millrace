@@ -14,6 +14,11 @@ impl<F: Fn(Source, Fact) -> Option<Time>> Access for F {
     }
 }
 
+/// Private acceleration state only. The caller's logical key and view
+/// remain authoritative, even after branching or switching snapshots.
+#[derive(Default)]
+pub struct ScanHint(usize);
+
 #[derive(Clone, Copy)]
 pub struct View<'a> {
     snapshot: &'a Snapshot,
@@ -156,6 +161,57 @@ impl<'a> View<'a> {
         }
 
         Ok(found)
+    }
+
+    /// Advance in key order without scanning the prefix again. Versions
+    /// of an economic event stay together across physical row groups.
+    pub fn next_bounded(
+        self,
+        entity: u64,
+        start: u64,
+        end: u64,
+        after: Option<(u64, u64)>,
+        hint: &mut ScanHint,
+        work: &mut usize,
+    ) -> Result<Option<Observation<'a>>, Error> {
+        let facts = &self.snapshot.facts;
+
+        let mut i = if let Some((event, sequence)) = after.filter(|&(e, _)| e >= start) {
+            let key = Key { entity, event, sequence };
+            let offset = hint.0;
+
+            if offset > 0
+                && facts.get(offset - 1).is_some_and(|f| f.key == key)
+                && facts.get(offset).is_none_or(|f| f.key > key)
+            {
+                offset
+            } else {
+                facts.partition_point(|f| f.key <= key)
+            }
+        } else {
+            self.lower(entity, start)
+        };
+
+        while let Some(first) = facts.get(i) {
+            if first.key.entity != entity || first.key.event > end {
+                break;
+            }
+
+            let from = i;
+
+            while facts.get(i).is_some_and(|f| f.key == first.key) {
+                *work = work.checked_sub(1).ok_or(Error::Limit)?;
+                i += 1;
+            }
+
+            if let Some(row) = (from..i).rev().find_map(|j| self.visible(j)) {
+                hint.0 = i;
+
+                return Ok(Some(row));
+            }
+        }
+
+        Ok(None)
     }
 
     /// Half-open economic interval. Resolve revisions *before* any user

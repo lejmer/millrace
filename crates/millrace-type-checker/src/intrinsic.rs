@@ -143,6 +143,9 @@ pub fn result_type(op: B, args: &[&T], constant: Option<i64>) -> Option<T> {
             |t: &&T| matches!(t,T::Point(p) if &*p.identity=="std.time.Instant" && p.displacement==T::duration());
 
         return match op {
+            B::Advance => Some(T::Nullable(a.clone().into())),
+            B::Stamp => Some(T::Nominal("std.observations.Stamp".into(), Default::default())),
+            B::Current => Some(schema.payload.clone()),
             B::Project => {
                 let T::Callable(params, out) = args[1] else {
                     return None;

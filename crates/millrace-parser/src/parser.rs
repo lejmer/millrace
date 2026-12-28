@@ -258,13 +258,16 @@ impl<'a> Parser<'a> {
 
         let second = self.get(1).kind;
 
-        if !(second.is_identifier() || second.is_integer() || matches!(second, LeftBracket | Func | Question | Unit)) {
+        if !(second.is_identifier()
+            || second.is_integer()
+            || matches!(second, LeftBracket | Func | Question | Unit | View))
+        {
             return false;
         }
 
         // The usual comparison (x < limit) needs no speculative nodes.
         if (second.is_identifier() || second.is_integer())
-            && !matches!(self.get(2).kind, Less | Greater | Comma | Dot | LeftBracket)
+            && !matches!(self.get(2).kind, Less | Greater | Comma | Dot | LeftBracket | Question)
         {
             return false;
         }

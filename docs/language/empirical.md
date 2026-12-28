@@ -243,3 +243,36 @@ projection chain. No eligible observation means no callbacks. A contract
 failure on the chosen vintage fails evaluation. It never falls back to
 an earlier row. The reader counts inspected candidates against the work
 budget. Both delayed delivery and publication restrict visibility.
+
+## E8 Ordered observations
+
+`std.observations.observations(source)` returns a lazy iterator of
+`Observation<T>` values. Each item has a `value` of the view payload
+type and a `stamp` with `event_time`, `delivery_time`, `sequence` and
+`revision`. The two times are canonical instants. Delivery includes
+the observer's delay. The integer sequence and revision must be
+representable as Millrace integers. The reader enforces any finer
+batch restriction before constructing the item.
+
+```millrace
+func sum_midpoints(pos quotes: view Quotes) -> rational
+{
+    let series = prices(quotes);
+    let mut total: rational = 0;
+
+    for row in observations(series)
+    {
+        total += row.value;
+    }
+
+    return total;
+}
+```
+
+Consume keys in ascending event time and sequence order, once per
+visible key. Choose the most recent eligible revision before applying
+projections. Stopping early leaves later payloads unevaluated. Copying
+the iterator preserves its logical position. A private seek hint makes
+sequential traversal linear, with a binary search after a rewind. Each
+inspected version consumes work budget. Study evidence retains a record
+of each successful read.

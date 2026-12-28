@@ -7,4 +7,4 @@ mod view;
 pub use column::{Column, Values};
 pub use millrace_symbols::dynamics::Time;
 pub use snapshot::{Error, Fact, Key, Snapshot, Source};
-pub use view::{Access, Observation, View};
+pub use view::{Access, Observation, ScanHint, View};
