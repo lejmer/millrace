@@ -10,6 +10,10 @@ pub struct Window {
 }
 
 impl Window {
+    pub(super) fn valid(&self) -> bool {
+        self.events.start <= self.events.end
+    }
+
     pub fn new(events: Range<u64>) -> Self {
         Self { events, prune: true }
     }
@@ -65,7 +69,7 @@ impl Reader for Window {
             return Err(Error::Schema);
         }
 
-        decode(input, projection, stop, Some(self))
+        decode(input, projection, stop, Some(self), None)
     }
 }
 
@@ -76,6 +80,13 @@ pub(super) enum Filter<'a> {
 }
 
 impl Filter<'_> {
+    pub(super) fn selected(&self, row: usize) -> bool {
+        match self {
+            Self::Masked(bits) => bits[row / 64] & (1 << (row % 64)) != 0,
+            _ => true,
+        }
+    }
+
     pub(super) fn keep<T: Physical>(&mut self, row: usize, value: Option<&T>, field: usize) -> Result<bool, Error> {
         match self {
             Self::All => Ok(true),

@@ -10,6 +10,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+millrace-symbols.workspace = true
+millrace-rational.workspace = true
 millrace-base.workspace = true
 millrace-import.workspace = true
 parquet = { version = "57.3.3", default-features = false, features = ["snap"] }

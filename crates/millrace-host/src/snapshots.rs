@@ -3,7 +3,8 @@ use millrace_base::Cancellation;
 use millrace_data::Snapshot;
 use millrace_import::{Error, Limits, Mapping, load};
 use millrace_import_csv::Csv;
-use millrace_import_parquet::Parquet;
+use millrace_import_parquet::{Clock, Parquet};
+use millrace_symbols::time::{Coordinate, Grid};
 use std::fs::File;
 use std::path::Path;
 
@@ -11,7 +12,7 @@ use std::path::Path;
 pub enum Format {
     #[default]
     Parquet,
-    ParquetWindow(millrace_import_parquet::Window),
+    Timed(millrace_import_parquet::Timed),
     Csv(Csv),
 }
 
@@ -49,7 +50,7 @@ impl Format {
             file,
             match self {
                 Self::Parquet => &Parquet,
-                Self::ParquetWindow(window) => window,
+                Self::Timed(reader) => reader,
                 Self::Csv(csv) => csv,
             },
             mapping,
@@ -57,4 +58,55 @@ impl Format {
             stop,
         )
     }
+}
+
+struct Rules {
+    range: std::ops::Range<i64>,
+    base: i64,
+    changes: Vec<i64>,
+}
+
+fn calendar() -> Option<Rules> {
+    use millrace::Data;
+    use millrace_numerics::Number;
+
+    let workspace = millrace_frontend::Workspace::standard();
+
+    let Data::Record(fields) = workspace.evaluate("std.civil", "utc_rules").ok()? else {
+        return None;
+    };
+
+    let [
+        first,
+        end,
+        Data::Num(Number::Int(base)),
+        Data::List(changes),
+    ] = fields.as_ref()
+    else {
+        return None;
+    };
+
+    let midnight = |v: &Data| {
+        let Data::Num(Number::Int(day)) = v else {
+            return None;
+        };
+
+        day.checked_mul(86400)
+    };
+
+    Some(Rules {
+        range: midnight(first)?..midnight(end)?,
+        base: *base,
+        changes: changes.iter().map(midnight).collect::<Option<_>>()?,
+    })
+}
+
+/// Pin exactly the same leap dates used by std.civil. No system time zone
+/// or platform timestamp conversion participates in preparation.
+pub fn utc_clock(origin: Coordinate, grid: Grid) -> Result<Clock, Error> {
+    static RULES: std::sync::OnceLock<Option<Rules>> = std::sync::OnceLock::new();
+
+    let rules = RULES.get_or_init(calendar).as_ref().ok_or(Error::Schema)?;
+
+    Clock::new(origin, grid, rules.range.clone(), rules.base, rules.changes.clone())
 }
