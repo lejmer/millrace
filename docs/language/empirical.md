@@ -407,3 +407,28 @@ ahead of vintage selection. Row and cell budgets must fit each candidate
 group as well as the cumulative retained rows. The compressed input
 still uses the capture byte budget. `without_pruning()` exercises the
 same residual selection independent of statistics.
+
+### UTC-adjusted Parquet timestamps
+
+The host accepts flat INT64
+[Parquet timestamps](https://parquet.apache.org/docs/file-format/types/logicaltypes/#timestamp)
+in milliseconds, microseconds and nanoseconds for event and availability
+columns with `isAdjustedToUTC=true`. These counts use the POSIX epoch.
+Decode through the same bounded UTC rules as `std.civil` before testing
+an economic interval. Local readings cannot supply an instant without
+an explicit zone and ambiguity policy. An unannotated integer is already
+a tick on the configured timeline. INT96 and local timestamps are rejected.
+
+`millrace_host::snapshots::utc_clock` builds a reader clock from a
+`Coordinate` origin and a `Grid`. The shipped written-study binding
+currently selects whole seconds and the canonical uniform origin.
+Off-grid values fail. Rust callers can select a finer grid and a nearby
+origin. The projection fingerprint includes the origin, step, coverage
+and effective leap dates. Row-group statistics in physical timestamp
+units never compare directly to study ticks.
+
+A split coordinate stores signed whole seconds and an exact fractional
+remainder in [0, 1). For example −0.25 has whole seconds −1 and fraction
+3/4. The split exists at conversion boundaries. The projected column
+retains integer ticks. Conversion rejects a negative relative tick,
+a nonintegral tick, an unrepresentable duration or a tick above 2^62.

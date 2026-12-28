@@ -565,3 +565,6 @@ fn event_window_rechecks_rows_and_preserves_every_revision_across_groups() {
         }
     }
 }
+
+#[path = "snapshots/timestamps.rs"]
+mod timestamps;

@@ -71,10 +71,14 @@ type Interval = std::ops::Range<u64>;
 
 fn scan(root: &Path, source: &Source, events: Option<Interval>, stop: &dyn Cancellation) -> Result<Snapshot, Issue> {
     let format = match source.provider {
-        Provider::Parquet => match events {
-            Some(window) => Format::ParquetWindow(millrace_import_parquet::Window::new(window)),
-            None => Format::Parquet,
-        },
+        Provider::Parquet => {
+            use millrace_symbols::time::{Coordinate, Grid};
+
+            let clock = crate::snapshots::utc_clock(Coordinate::seconds(0), Grid::new(1.into()).unwrap())
+                .map_err(|_| Issue::new(source.site, E::Domain))?;
+
+            Format::Timed(clock.reader(events.map(millrace_import_parquet::Window::new)))
+        }
         Provider::Csv => Format::Csv(Default::default()),
     };
 

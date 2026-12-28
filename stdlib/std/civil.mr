@@ -12,9 +12,28 @@ const changes: [int] = [
     17167,
 ];
 
+const base_offset: int = 10;
 const epoch_day: int = 719162;
 const first_day: int = 730;
 const end_day: int = 20819;
+
+// The host materializes this table once for bulk timestamp conversion.
+export type UtcRules
+{
+    start_day: int;
+    end_day: int;
+    initial: int;
+    effective_days: [int];
+}
+
+export func utc_rules() -> UtcRules
+    = UtcRules
+    {
+        start_day = first_day,
+        end_day = end_day,
+        initial = base_offset,
+        effective_days = changes,
+    };
 
 export type Timestamp
     requires(year >= 1, year <= 9999, month >= 1, month <= 12)
@@ -37,7 +56,7 @@ func day_index(pos stamp: Timestamp) -> int
 func offset(pos index: int) -> int
     requires(index >= first_day, index <= end_day)
 {
-    let mut total = 10;
+    let mut total = base_offset;
 
     for change in changes
     {

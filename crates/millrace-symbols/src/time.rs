@@ -1,6 +1,9 @@
 //! Exact grid selection and checked conversion at the scheduling boundary.
 //! The queue continues to compare integer ticks and batches.
 
+mod coordinate;
+
+pub use coordinate::Coordinate;
 use millrace_rational::Rational;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

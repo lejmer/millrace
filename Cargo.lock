@@ -1132,6 +1132,8 @@ version = "0.1.0"
 dependencies = [
  "millrace-base",
  "millrace-import",
+ "millrace-rational",
+ "millrace-symbols",
  "parquet",
 ]
 

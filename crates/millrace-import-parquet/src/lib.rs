@@ -11,7 +11,11 @@ use parquet::{
     schema::types::ColumnDescriptor,
 };
 
+mod timestamp;
 mod window;
+
+use timestamp::Conversion;
+pub use timestamp::{Clock, Timed};
 
 use window::Filter;
 pub use window::Window;
@@ -51,7 +55,7 @@ impl Reader for Parquet {
     }
 
     fn decode(&self, input: Bytes, projection: &mut Batch<'_>, stop: &dyn Cancellation) -> Result<(), Error> {
-        decode(input, projection, stop, None)
+        decode(input, projection, stop, None, None)
     }
 }
 
@@ -60,7 +64,12 @@ fn decode(
     projection: &mut Batch<'_>,
     stop: &dyn Cancellation,
     window: Option<&Window>,
+    clock: Option<&Clock>,
 ) -> Result<(), Error> {
+    if window.is_some_and(|w| !w.valid()) {
+        return Err(Error::Schema);
+    }
+
     let file = SerializedFileReader::new(input).map_err(|_| Error::Format)?;
     let meta = file.metadata().file_metadata();
     let total = usize::try_from(meta.num_rows()).map_err(|_| Error::Format)?;
@@ -80,10 +89,18 @@ fn decode(
     let schema = meta.schema_descr();
     let columns = projection.resolve(&schema.columns().iter().map(|c| c.name()).collect::<Vec<_>>())?;
 
+    let mut conversions = Vec::with_capacity(columns.len());
+
     for (field, &index) in columns.iter().enumerate() {
-        if !validate(&schema.column(index), &projection.fields()[field].role) {
+        let desc = schema.column(index);
+        let role = &projection.fields()[field].role;
+        let conversion = Conversion::resolve(&desc, role, clock);
+
+        if conversion.is_none() && !validate(&desc, role) {
             return Err(Error::Field(field));
         }
+
+        conversions.push(conversion);
     }
 
     let mut seen = 0usize;
@@ -106,7 +123,7 @@ fn decode(
             let index = columns[event];
             let desc = schema.column(index);
 
-            if window.excludes(group.metadata().column(index), &desc) {
+            if conversions[event].is_none() && window.excludes(group.metadata().column(index), &desc) {
                 continue;
             }
 
@@ -116,7 +133,13 @@ fn decode(
             mask.try_reserve_exact(n.div_ceil(64)).map_err(|_| Error::Budget)?;
             mask.resize(n.div_ceil(64), 0u64);
 
-            let mut sink = Sink { projection, field: event, desc: &desc, stop };
+            let mut sink = Sink {
+                projection,
+                field: event,
+                desc: &desc,
+                stop,
+                conversion: conversions[event],
+            };
 
             sink.consume(
                 group.get_column_reader(index).map_err(|_| Error::Format)?,
@@ -135,7 +158,14 @@ fn decode(
             }
 
             let desc = schema.column(index);
-            let mut sink = Sink { projection, field, desc: &desc, stop };
+
+            let mut sink = Sink {
+                projection,
+                field,
+                desc: &desc,
+                stop,
+                conversion: conversions[field],
+            };
 
             let filter = if selected {
                 Filter::Masked(&mask)
@@ -159,6 +189,7 @@ struct Sink<'a, 'b> {
     field: usize,
     desc: &'a ColumnDescriptor,
     stop: &'a dyn Cancellation,
+    conversion: Option<Conversion<'a>>,
 }
 
 impl Sink<'_, '_> {
@@ -217,7 +248,18 @@ impl Sink<'_, '_> {
                     Some(numbers.next().ok_or(Error::Format)?)
                 };
 
-                if filter.keep(row, v, self.field)? {
+                if let Some(conversion) = self.conversion {
+                    if filter.selected(row) {
+                        let stamp = v
+                            .and_then(Physical::signed)
+                            .and_then(|n| conversion.convert(n))
+                            .ok_or(Error::Value { field: self.field, row })?;
+
+                        if filter.keep(row, Some(&stamp), self.field)? {
+                            self.projection.push(self.field, Some(stamp))?;
+                        }
+                    }
+                } else if filter.keep(row, v, self.field)? {
                     T::T::decode(v, self.projection, self.field, bound)?;
                 }
 
@@ -236,6 +278,10 @@ impl Sink<'_, '_> {
 }
 
 trait Physical {
+    fn signed(&self) -> Option<i64> {
+        None
+    }
+
     fn tick(&self) -> Option<u64> {
         None
     }
@@ -246,6 +292,9 @@ trait Physical {
 macro_rules! numeric {
     ($t:ty) => {
         impl Physical for $t {
+            fn signed(&self) -> Option<i64> {
+                Some(i64::from(*self))
+            }
             fn tick(&self) -> Option<u64> {
                 u64::try_from(i64::from(*self)).ok()
             }
