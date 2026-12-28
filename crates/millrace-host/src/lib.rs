@@ -225,6 +225,29 @@ impl Host {
                 self.sessions.issue(Some(target), actor)
             }
             Revoke { session } => self.sessions.revoke(session),
+            StudyPlan { revision, name, offset } => {
+                let model = self.book.model(revision)?;
+                let error = |d| json!({"code":"study","diagnostics":[crate::model::diagnostic(&model.workspace,&d)]});
+
+                let bound = model
+                    .workspace
+                    .study(&model.module, &name, &token)
+                    .map_err(|_| fail("cancelled"))?
+                    .ok_or_else(|| fail("study"))?
+                    .map_err(error)?;
+
+                let plan = empirical::inspection::inspect(
+                    &model.workspace,
+                    &name,
+                    &bound.study,
+                    offset,
+                    millrace_protocol::host::PAGE,
+                    &token,
+                )
+                .map_err(error)?;
+
+                serde_json::to_value(plan).map_err(|_| fail("study"))
+            }
             Inspect { revision } => Ok(self.book.model(revision)?.inspect()),
             Source { revision, file } => self.book.model(revision)?.source(file),
             Locate { revision, file, line, character } => self.book.model(revision)?.locate(file, line, character),

@@ -375,3 +375,6 @@ ui-forecast-misses = Sämre än oförändrat pris
 ui-score-time = Utvärderad vid tick
 ui-partial-coverage = Delvis täckning
 ui-forecast-refits = Omskattningar vid validering
+ui-observation-plan = Observationsplan
+ui-plan-role = Roll
+ui-plan-only = Deklarerade indata · inga data öppnade

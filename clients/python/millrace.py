@@ -9,10 +9,27 @@ import secrets
 import subprocess
 import sys
 import threading
+from typing import Optional, TypedDict
 
 
 DEFAULT_STEPS = 1024
 PAGE = 256
+
+
+class PlanRow(TypedDict):
+    source: str
+    name: str
+    role: str
+    site: Optional[dict]
+    details: dict
+
+
+class StudyPlan(TypedDict):
+    name: str
+    model: str
+    offset: int
+    total: int
+    rows: list[PlanRow]
 
 
 class HostError(Exception):
@@ -74,7 +91,7 @@ class Connection:
                 self.process.stdin.flush()
 
     def request(self, frame):
-        interruptible = frame["command"]["op"] in {"explain", "study", "compare", "compare_studies", "inspect", "series"}
+        interruptible = frame["command"]["op"] in {"explain", "study", "compare", "compare_studies", "inspect", "study_plan", "series"}
         if interruptible:
             frame["cancel_key"] = secrets.token_hex(32)
         data = json.dumps(frame, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode()
@@ -141,6 +158,14 @@ class Session:
 
     def edit(self, base, element, text):
         return self.call("edit", base=base, element=element, text=text)
+
+    def study_plan(self, revision: int, name: str, offset: int = 0) -> StudyPlan:
+        return self.call(
+            "study_plan",
+            revision=revision,
+            name=name,
+            offset=offset,
+        )
 
     def study_page(self, revision, name, steps=DEFAULT_STEPS, offset=0):
         return self.call("study", revision=revision, name=name, steps=steps, offset=offset)

@@ -403,3 +403,24 @@ fn series_respect_scope_and_branch_history_without_retaining_a_trace() {
     assert_eq!(request(&mut host, &researcher, query.clone())["error"]["code"], "denied");
     assert_eq!(request(&mut host, &owner, query)["ok"]["rows"].as_array().unwrap().len(), 1);
 }
+
+#[test]
+fn study_plan_needs_no_provider_and_links_to_its_source() {
+    let mut client = Client::open();
+    let source = include_str!("../../../examples/empirical/payoff.mr");
+
+    client
+        .send(json!({"op":"build","files":[{"uri":"payoff.mr","text":source}],"manifest":null,"base":0}))
+        .unwrap();
+
+    let page = |offset| json!({"op":"study_plan","revision":1,"name":"Initial","offset":offset});
+    let result = client.send(page(5)).unwrap();
+
+    assert_eq!(result["total"], 7);
+    assert_eq!(result["rows"].as_array().unwrap().len(), 2);
+    assert_eq!(result["rows"][0]["details"]["physical"], "last_price");
+    assert_eq!(result["rows"][0]["site"]["uri"], "payoff.mr");
+    assert_eq!(result["rows"][1]["details"]["known_at"], 11);
+    assert!(!result.to_string().contains("prices.csv"));
+    assert_eq!(client.send(page(7)).unwrap()["rows"], json!([]));
+}

@@ -46,7 +46,9 @@ impl Budget {
         let scratch = match cmd {
             Study { steps, .. } => STUDY.saturating_add(steps.saturating_mul(160)),
             CompareStudies { steps, .. } => 2 * STUDY + steps.min(&1_000_000).saturating_mul(320),
-            Inspect { revision } | Generate { revision, .. } => self.model(*revision)?.saturating_mul(4),
+            StudyPlan { revision, .. } | Inspect { revision } | Generate { revision, .. } => {
+                self.model(*revision)?.saturating_mul(4)
+            }
             Research { revision, .. } => self.model(*revision)?.saturating_add(STUDY),
             Series { target, .. } => self
                 .run(*target)

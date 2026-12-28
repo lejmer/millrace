@@ -72,6 +72,12 @@ pub enum Command {
         element: String,
         text: String,
     },
+    StudyPlan {
+        revision: u32,
+        name: String,
+        #[serde(default)]
+        offset: usize,
+    },
     Inspect {
         revision: u32,
     },
