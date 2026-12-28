@@ -52,7 +52,7 @@ pub(crate) fn item(v: &V, i: usize) -> Result<V> {
     }
 }
 
-fn equal(a: &V, b: &V) -> Result<bool> {
+pub(crate) fn equal(a: &V, b: &V) -> Result<bool> {
     Ok(match (a, b) {
         (V::Absent, V::Absent) => true,
         (V::Absent, _) | (_, V::Absent) => false,
@@ -73,6 +73,25 @@ fn equal(a: &V, b: &V) -> Result<bool> {
             true
         }
         (V::Array(a), V::Array(b)) => a.equals(b)?,
+        (V::Collection(a), V::Collection(b)) => {
+            if a.map != b.map || a.entries.len() != b.entries.len() {
+                return Ok(false);
+            }
+
+            for (x, y) in a.entries.iter().zip(b.entries.iter()) {
+                if !equal(&x.key, &y.key)? {
+                    return Ok(false);
+                }
+
+                match (&x.value, &y.value) {
+                    (None, None) => {}
+                    (Some(l), Some(r)) if equal(l, r)? => {}
+                    _ => return Ok(false),
+                }
+            }
+
+            true
+        }
         _ => return Err(Fault::Domain),
     })
 }

@@ -1378,3 +1378,86 @@ fn explicit_quantisation_crosses_numeric_domains_only_through_the_declared_step(
     assert_eq!(value(&source.replace("ceil(", "round(")), Ok("0".into()));
     assert!(value(&source.replace("1 nanosecond", "to_real(1)")).is_err());
 }
+
+#[test]
+fn collections_preserve_versions_and_logical_insertion_order() {
+    let source = r#"
+        using std.collections;
+        func probe()->int {
+            let empty=Map<int,int>.empty();
+            let first=empty.insert(1,5).insert(2,6);
+            let replaced=first.insert(1,7);
+            let last=replaced.remove(1).insert(1,8);
+            let mut total=first.get(1).required();
+            for entry in entries(last) {
+                total=10*total+entry.value;
+            }
+            return total + empty.count() + replaced.key_at(0) - 1;
+        }
+        const answer:int=probe();
+    "#;
+
+    assert_eq!(value(source), Ok("568".into()));
+
+    let source = r#"
+        using std.collections;
+        func probe()->int {
+            let first=Set<int>.empty().insert(1).insert(2).insert(1);
+            let last=first.remove(1).insert(1);
+            let mut total=0;
+            for x in members(first) { total=10*total+x; }
+            for x in members(last) { total=10*total+x; }
+            return total;
+        }
+        const answer:int=probe();
+    "#;
+
+    assert_eq!(value(source), Ok("1221".into()));
+}
+
+#[test]
+fn collection_keys_check_types_and_hash_by_language_equality() {
+    for expr in [
+        "Map<int, bool>.empty().get(1).is_absent()",
+        "Set<int?>.empty().insert(none).insert(0).count()==2",
+        "Set<real>.empty().insert(0.0).contains(-0.0)",
+        "Set<int>.empty().insert(1).remove(2).contains(1)",
+        "Set<vector<int,2>>.empty().insert([1,2]).contains([1,2])",
+        "Set<matrix<int,2,2>>.empty().insert(original').contains([[1,3],[2,4]])",
+        "Set<Pair>.empty().insert(Pair { a=1,b=true }).contains(Pair { a=1,b=true })",
+    ] {
+        let s = format!(
+            "using std.collections; type Pair {{a:int;b:bool;}} const original:matrix<int,2,2> =[[1,2],[3,4]]; const answer:bool={expr};"
+        );
+
+        assert_eq!(value(&s), Ok("true".into()), "{expr}");
+    }
+
+    for expr in [
+        "Map<int,int>.empty().insert(true,1).count()",
+        "Set<Bad>.empty().count()",
+        "Set<func(pos n:int)->int>.empty().count()",
+        "Set<int>.empty().key_at(0)",
+    ] {
+        let s = format!("using std.collections; type Bad {{f:func(pos n:int)->int;}} const answer:int={expr};");
+
+        assert!(value(&s).is_err(), "{expr}");
+    }
+}
+
+#[test]
+fn approximate_grouping_warns_without_altering_equality() {
+    let source = r#"
+        module m;
+        using std.collections;
+        func group(pos x:real)->Set<real> = Set<real>.empty().insert(x * x);
+    "#;
+
+    for (term, count) in [("x * x", 1), ("round(x * x, 0.1)", 0)] {
+        let w = files(&[&source.replace("x * x", term)]);
+        let result = w.diagnostics(1, &|| false).unwrap();
+
+        assert!(!result.has_errors(), "{result:?}");
+        assert_eq!(result.iter().filter(|w| w.kind == IssueKind::ApproximateKey).count(), count);
+    }
+}

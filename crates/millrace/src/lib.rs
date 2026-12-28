@@ -107,7 +107,7 @@ pub use research::{ResearchAttempt, activate_research, capture_observation, capt
 pub use millrace_vm::BytecodeBackend;
 
 pub use millrace_compilation::procedure::{ProcedurePlan, compile_routines};
-pub use millrace_expression_ir::routine::{Data, Routines};
+pub use millrace_expression_ir::routine::{Collection, Data, Routines};
 pub use millrace_model_ir::BoundModel;
 pub use millrace_runtime::Cell;
 pub use millrace_studies::{

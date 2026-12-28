@@ -59,6 +59,33 @@ impl Serialize for ValueRef<'_> {
         match self.0 {
             Data::Variant(v) => map.serialize_entry("variant", &format_args!("{}.{}", v.owner, v.label))?,
             Data::View(_) => map.serialize_entry("view", &true)?,
+            Data::Collection(c) => {
+                struct Entries<'a>(&'a millrace::Collection);
+
+                impl Serialize for Entries<'_> {
+                    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+                        if self.0.map {
+                            s.collect_seq(
+                                self.0
+                                    .entries
+                                    .iter()
+                                    .map(|e| (ValueRef(&e.key), e.value.as_ref().map(ValueRef))),
+                            )
+                        } else {
+                            s.collect_seq(self.0.entries.iter().map(|e| ValueRef(&e.key)))
+                        }
+                    }
+                }
+
+                map.serialize_entry(
+                    if c.map {
+                        "map"
+                    } else {
+                        "set"
+                    },
+                    &Entries(c),
+                )?;
+            }
             Data::Absent => map.serialize_entry("none", &true)?,
             Data::Bool(v) => map.serialize_entry("bool", v)?,
             Data::List(items) => map.serialize_entry("list", &Fields(items))?,

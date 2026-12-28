@@ -1,3 +1,4 @@
+mod collections;
 #[cfg(test)]
 mod invariants;
 mod records;
@@ -193,6 +194,9 @@ fn conform(t: &Type, v: &V) -> Result<(), Cause> {
             )
         }
         (Type::Number(d, _), V::Num(n)) => *d == n.domain(),
+        (t, V::Collection(c)) => {
+            millrace_symbols::known::collection(t).is_some_and(|kind| kind.value.is_some() == c.map)
+        }
         (Type::Bool, V::Bool(_))
         | (Type::Callable(..), V::Callable(_))
         | (Type::Sequence(_), V::List(_))
@@ -234,7 +238,7 @@ fn external(plan: &ProcedurePlan, t: &Type, v: &V, depth: usize) -> Result<(), C
             }
         }
         (_, V::View(v)) if !v.projections().is_empty() || v.cursor().is_some() => return Err(Cause::Invalid),
-        (_, V::Record(_)) => return Err(Cause::Invalid),
+        (_, V::Record(_) | V::Collection(_)) => return Err(Cause::Invalid),
         (_, V::Num(Number::Real(x))) if !x.is_finite() => {
             return Err(Cause::Numeric(Fault::Domain));
         }
@@ -817,7 +821,23 @@ impl<'p> Machine<'p> {
 
                             continue;
                         }
-                        Op::Record(slots) => records::build(self.records.as_deref_mut(), slots, reg)?,
+                        Op::Record(slots) => {
+                            if let Some(kind) = millrace_symbols::known::collection(&procedure.slots[i as usize]) {
+                                if !slots.is_empty() {
+                                    return Err(Cause::Invalid);
+                                }
+
+                                V::Collection(
+                                    millrace_expression_ir::routine::Collection {
+                                        map: kind.value.is_some(),
+                                        ..Default::default()
+                                    }
+                                    .into(),
+                                )
+                            } else {
+                                records::build(self.records.as_deref_mut(), slots, reg)?
+                            }
+                        }
                         Op::Sequence(slots) => {
                             let values = slots.iter().map(|&s| read(s).cloned()).collect::<Result<Vec<_>, _>>()?;
 
@@ -836,6 +856,15 @@ impl<'p> Machine<'p> {
                             };
 
                             fields.get(*index).cloned().ok_or(Cause::Invalid)?
+                        }
+                        Op::Apply(B::Collection(op), a, _) => {
+                            let mut args = [&V::Absent; 3];
+
+                            for (dst, slot) in args.iter_mut().zip(a) {
+                                *dst = read(*slot)?;
+                            }
+
+                            collections::apply(*op, args, work)?
                         }
                         Op::Apply(op, a, d) => {
                             let mut operands = [&V::Bool(false); 3];

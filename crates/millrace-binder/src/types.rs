@@ -549,8 +549,68 @@ impl<'a> Types<'a> {
             _ => return Err(issue(origin, E::TypeMismatch)),
         };
 
+        if let Some(collection) = millrace_symbols::known::collection(&result) {
+            self.check_key(collection.key, origin, &mut BTreeSet::new(), 0)?;
+        }
+
         self.instances.insert(key, result.clone());
 
         Ok(result)
+    }
+}
+
+impl Types<'_> {
+    /// Check a closed key once per specialization. Limit expansion of
+    /// recursively growing nominal records and retain the offending field.
+    fn check_key(&mut self, ty: &T, at: Node<'_>, done: &mut BTreeSet<T>, depth: usize) -> Checked<()> {
+        if depth >= 64 {
+            return Err(issue(at, E::ResourceLimit));
+        }
+
+        if done.contains(ty) {
+            return Ok(());
+        }
+
+        match ty {
+            T::Bool | T::Number(..) | T::Enum(_) => {}
+            T::Nullable(inner) | T::Vector(inner, ..) | T::Matrix(inner, ..) | T::Sequence(inner) => {
+                self.check_key(inner, at, done, depth + 1)?;
+            }
+            T::Point(p) => self.check_key(&p.displacement, at, done, depth + 1)?,
+            T::Nominal(name, args)
+                if millrace_symbols::known::collection(ty).is_none()
+                    && millrace_symbols::known::iteration(ty).is_none() =>
+            {
+                let (module, label) = name.rsplit_once('.').ok_or_else(|| issue(at, E::Unknown))?;
+
+                let symbol = Symbol::local(module, label);
+
+                let node = self
+                    .index
+                    .node(&symbol)
+                    .filter(|n| matches!(n.kind(), K::Nominal | K::Event))
+                    .ok_or_else(|| issue(at, E::TypeMismatch))?;
+
+                let env = self.parameters(module, node, &mut args.to_vec())?;
+
+                for field in node.parts().filter(|n| matches!(n.kind(), K::Field | K::Type)) {
+                    let t = field.child(K::Type).filter(|_| field.kind() == K::Field).unwrap_or(field);
+                    let member = self.resolve(module, t, &env)?;
+
+                    self.check_key(&member, at, done, depth + 1).map_err(|e| {
+                        if depth == 0 {
+                            e.with_related(field.significant_span())
+                        } else {
+                            e
+                        }
+                    })?;
+                }
+
+                done.insert(ty.clone());
+            }
+            _ => return Err(issue(at, E::TypeMismatch)),
+        }
+
+        Ok(())
     }
 }

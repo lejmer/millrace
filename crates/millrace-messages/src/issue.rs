@@ -70,6 +70,7 @@ fn title(kind: IssueKind) -> Message<'static> {
         IssueKind::InvalidCall => Message::InvalidCall,
         IssueKind::ResourceLimit => Message::ResourceLimit,
         IssueKind::RankLoss => Message::RankLoss,
+        IssueKind::ApproximateKey => Message::ApproximateKey,
         IssueKind::Solver => Message::Solver,
         IssueKind::InvalidUnitPower => Message::InvalidUnitPower,
         IssueKind::LiteralScale => Message::LiteralScale,

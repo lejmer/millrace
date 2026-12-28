@@ -19,6 +19,32 @@ pub enum Data {
     Array(Array),
     #[serde(skip)]
     View(Arc<View>),
+    #[serde(skip)]
+    Collection(Arc<Collection>),
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Collection {
+    pub map: bool,
+    pub entries: millrace_base::Ordered<Entry>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Entry {
+    pub key: Data,
+    pub value: Option<Data>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CollectionOp {
+    Count,
+    Put,
+    Include,
+    Get,
+    Contains,
+    Remove,
+    KeyAt,
+    ValueAt,
 }
 
 mod view;
@@ -64,6 +90,7 @@ pub enum Builtin {
     Stamp,
     Current,
     KnownAt,
+    Collection(CollectionOp),
     Rows,
     Cols,
     Index,
@@ -90,7 +117,11 @@ impl Builtin {
             return 1;
         }
 
-        if self == Self::Window {
+        if self == Self::Collection(CollectionOp::Count) {
+            return 1;
+        }
+
+        if matches!(self, Self::Window | Self::Collection(CollectionOp::Put)) {
             return 3;
         }
 
@@ -207,6 +238,27 @@ impl std::fmt::Display for Data {
         match self {
             Self::Absent => f.write_str("none"),
             Self::View(_) => f.write_str("<view>"),
+            Self::Collection(c) => {
+                f.write_str(if c.map {
+                    "Map {"
+                } else {
+                    "Set {"
+                })?;
+
+                for (i, e) in c.entries.iter().enumerate() {
+                    if i != 0 {
+                        f.write_str(", ")?;
+                    }
+
+                    e.key.fmt(f)?;
+
+                    if let Some(value) = &e.value {
+                        write!(f, " = {value}")?;
+                    }
+                }
+
+                f.write_str("}")
+            }
             Self::Bool(b) => b.fmt(f),
             Self::Variant(v) => write!(f, "{}.{}", v.owner, v.label),
             Self::Num(n) => n.fmt(f),

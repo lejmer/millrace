@@ -61,6 +61,7 @@ impl<'a> Builder<'_, 'a> {
             O::Project => B::Project,
             O::Current => B::Current,
             O::Stamp => B::Stamp,
+            _ => return Err(issue(member, E::InvalidCall)),
         };
 
         if op.arity() != labels.len() + 1 {

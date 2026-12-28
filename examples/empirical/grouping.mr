@@ -1,0 +1,42 @@
+module empirical.grouping;
+
+using std.collections;
+
+enum Side
+{
+    Buy;
+    Sell;
+}
+
+type Fill
+{
+    side: Side;
+    size: int;
+}
+
+func volumes(pos fills: [Fill]) -> Map<Side, int>
+{
+    let mut totals = Map<Side, int>.empty();
+
+    for fill in fills
+    {
+        let prior = match totals.get(fill.side)
+        {
+            case ?amount { yield amount; }
+            case none { yield 0; }
+        };
+
+        totals = totals.insert(fill.side, prior + fill.size);
+    }
+
+    return totals;
+}
+
+const by_side: Map<Side, int> =
+    volumes(
+        [
+            Fill { side = Side.Sell, size = 7 },
+            Fill { side = Side.Buy, size = 2 },
+            Fill { side = Side.Sell, size = 4 },
+        ],
+    );
