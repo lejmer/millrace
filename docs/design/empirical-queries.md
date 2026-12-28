@@ -253,9 +253,9 @@ func latest_bid<C: Currency, A: Instrument>(
 ```
 
 Here the bid field is required. The lookup can be absent. Compose queries
-with dot calls. The [method design](empirical-language.md#type-names-and-methods)
-supersedes the earlier assumption that an imported free function would
-automatically supply a method. The library surface for views remains open.
+with dot calls. [Declared methods](empirical-language.md#type-names-and-methods)
+on the view expose the query operations. Use the same compiler-known
+catalogue as other built-in type forms to identify their owner.
 
 ```millrace
 let average = recent.filter(valid_quote).map(midpoint).mean();
@@ -298,11 +298,45 @@ let accepted = acceptable(current_quote, max_spread);
 Reject referencing the enclosing `max_spread` directly from the body,
 including an implicit capture of an enclosing method's `self`. A higher
 order operation calling the lambda must also supply both arguments.
-The spelling for forwarding context through operations such as `filter`
-remains open. Tests must also reject reading a hidden clock or model input.
+Tests must also reject reading a hidden clock or model input.
 Bray gives an omitted result the meaning of its `unit` value type.
 Keep result types explicit in examples. Millrace already uses `unit` for
 dimensional units and has no agreed equivalent result rule.
+
+### Callable parameters and explicit context
+
+The existing [callable type](../language/functions.md#f1-signatures-and-calls)
+already expresses a generic callback with a fixed number of arguments.
+The enclosing function binds the type parameters. This example works
+with named functions before lambda support.
+
+```millrace
+func within(pos item: int, pos context: int) -> bool
+    = item <= context;
+
+func accepts<T, C>(
+    pos item: T,
+    pos test: func(pos item: T, pos context: C) -> bool,
+    pos context: C,
+) -> bool
+    = test(item, context);
+```
+
+`accepts(4, within, 5)` produces true and `accepts(4, within, 3)` false.
+The same callback shape can take a record of settings as `C`. The caller
+supplies one value and the callback receives its fields through that
+parameter. No captured environment or variadic generics are required.
+
+Under F1, arity, parameter names, positional flags and types must all
+match, including the names of positional parameters. A unary predicate
+and a predicate taking an item plus context have different signatures.
+The earlier `acceptable` lambda also names its parameters `quote` and
+`limit`, so it cannot be passed directly to this particular signature.
+Keep this distinction visible in diagnostics and library examples.
+Choose consistent callback names for query APIs. Separate fixed-arity
+entry points such as `filter` and `filter_with` are one possible spelling.
+An arbitrary list of independently typed arguments would require a
+separate mechanism for parameter lists.
 
 ## Functional iteration
 
@@ -364,21 +398,54 @@ ordering, dependency tracking, work charges and checkpoint state. Keep
 mutable cursors out of immutable plans. Compare specialisation and fusion
 against a direct loop for allocation and CPU cost.
 
+## Collection keys and traversal
+
+Use immutable `Map<K, V>` and `Set<K>` with deterministic insertion order.
+Derive key eligibility recursively at specialisation using the existing
+[equality rules](../language/types.md#t1-type-identity). Require stable
+equality and a consistent hash. Neither ordering nor a new `key`,
+`hashable` or `ordered` generic category is required. Apply the same
+equivalence rules to grouping and hash joins. Diagnose an invalid type at
+the application and identify the offending nested field.
+
+- Support exact scalars, enums, compatible quantities and points, and
+  provider-scoped identities. Preserve domain identity across snapshots.
+  For records check every field. For nullable keys distinguish absence
+  from every present value. Apply the ordinary shape and element equality
+  rules to eligible vectors and matrices. Include shape in the hash.
+- For finite real components use exact language equality. Equal values
+  must hash alike, including positive and negative zero. Apply the same
+  rule to each complex component. Warn about likely accidental exact
+  grouping of approximate computations. Make intended rounding explicit.
+  Never replace equality with a tolerance. For an exact price-level
+  identity, prefer an integer tick index or an exact scaled quantity.
+- Reject callables, iterators, views and other types lacking suitable
+  equality. A hash collision must still compare the complete key.
+
+Iteration follows logical insertion order even after table growth,
+parallel preparation or checkpoint restore. Replacing a value keeps its
+key's position. Repeated set insertion leaves the order unchanged.
+Removal followed by insertion appends a new entry. Preserve source order
+when merging parallel work and require a defined order for observable
+construction. Never expose hash-table layout or worker completion order.
+Test inserting A, B, A, then removing and reinserting A. Expect A, B
+before removal and B, A afterwards.
+
+Implement SIMD paths for eligible bulk hashing, comparisons and probes
+with a portable scalar path. Measure key widths, column layouts, tails,
+alignment, nullable masks, collisions and small inputs. Check both paths
+against the same reference for equality, order, errors and replay across
+worker counts. Account for the memory cost of retaining insertion order.
+Use [P09](performance.md#p09-require-evidence-for-performance-sensitive-changes)
+before making performance claims.
+
 ## Open design questions
 
-1. **Methods.** Settle [declaration and lookup](empirical-language.md#type-names-and-methods)
-   for library operations on built-in type forms. Specify lambda result
-   annotations and how callbacks receive extra arguments explicitly.
-2. **Map and set keys.** Decide whether `Map<K, V>`, `Set<K>` and
-   grouping need a new generic bound or can check key eligibility at
-   specialisation. Separate equality and hashing from ordering. Test
-   nominal records, scoped identities, signed zero, absent keys,
-   callable fields and deterministic traversal across restarts.
-3. **Derived views.** A projection such as `quotes.map(midpoint)` has
+1. **Derived views.** A projection such as `quotes.map(midpoint)` has
    no named price schema. Compare `view D` with `D: dataset<T>` and
    `view dataset<T>`. Preserve information restrictions. Specify which
    keys, ordering and temporal roles survive a projection or join.
-4. **Information contexts.** Specify how the author requests a causal
+2. **Information contexts.** Specify how the author requests a causal
    view, retrospective cutoff or evaluation access and how the checker
    reports a forbidden dependency path. Include rules for same-tick
    ordering, window endpoints, revised keys and recursive transformations.

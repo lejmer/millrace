@@ -9,10 +9,9 @@ earlier language. Code here illustrates the target. Where a rule is settled
 but its spelling is illustrative, preserve the rule. Sections marked
 **Proposal** or **Open** require a decision before promotion.
 
-**Resume with [method lookup and collection keys](empirical-queries.md#open-design-questions).**
+**Resume with [derived views and information contexts](empirical-queries.md#open-design-questions).**
 See [type names and methods](#type-names-and-methods), [views and lambdas](empirical-queries.md#views-and-query-composition)
-and [functional iteration](empirical-queries.md#functional-iteration).
-Projected view types and information contexts still need design work.
+and [collection keys](empirical-queries.md#collection-keys-and-traversal).
 Update these notes when a design choice is made.
 Record the reason, an example and a failing case while the context is fresh.
 
@@ -76,17 +75,16 @@ func months(pos count: int) -> Months
 
 ## Type names and methods
 
-Use `snake_case` for built-in types and type forms without a library
-declaration, such as `int`, `real`, `complex`, `vector`, `matrix` and
-`view`. Use `PascalCase` for declared types, including `Duration`,
-`Instant`, `Iterator`, `Step`, `Map` and `Set`. A compiler-recognised
-library declaration still follows the declared-type convention. Functions
-and methods such as `unfold` use `snake_case`. Generic parameter bounds
-such as `ordered_scalar` describe categories, not library type names.
+Use `snake_case` for compiler-provided types and type forms such as
+`int`, `real`, `complex`, `vector`, `matrix` and `view`, even when the
+library supplies methods. Use `PascalCase` for source-defined types,
+including `Duration`, `Instant`, `Iterator`, `Step`, `Map` and `Set`,
+and for enum members. Compiler recognition preserves this distinction.
+Functions, methods and built-in parameter categories use `snake_case`,
+for example `unfold`, `is_present` and `ordered_scalar`.
 
-**Design direction.** Prefer functions declared inside types to a rule
-that makes every free function with a leading `pos` parameter a method.
-Keep dot calls. Follow [Bray's implicit receiver](https://github.com/lejmer/bray/blob/develop/docs/language/callables/methods.md)
+Declare methods inside types. A leading `pos` parameter alone never turns
+a free function into a method. Follow [Bray's implicit receiver](https://github.com/lejmer/bray/blob/develop/docs/language/callables/methods.md)
 with one read-only receiver mode. Supply `self` inside the instance method
 and resolve `Self` to the enclosing type with its current generic arguments.
 The author writes only ordinary arguments. Use the same purity,
@@ -99,6 +97,15 @@ type Interval<T: ordered_scalar>
     lower: T;
     upper: T;
 
+    static func singleton(pos value: T) -> Self
+    {
+        return Self
+        {
+            lower = value,
+            upper = value,
+        };
+    }
+
     func contains(pos value: T) -> bool
         = self.lower <= value && value <= self.upper;
 
@@ -107,15 +114,39 @@ type Interval<T: ordered_scalar>
 }
 ```
 
-In `Interval<real>`, `overlaps` accepts another `Interval<real>`.
+Call `Interval<real>.singleton(10.0)` through the type. A `static func`
+has access to `Self` and the enclosing type parameters. Reject `self`
+in its body and contracts. In `Interval<real>`, `overlaps` accepts another `Interval<real>`.
 Reject `Interval<int>` in its place. Keep receiver evaluation single
 and observable values immutable. Passing a small scalar in a register
 or sharing a large immutable buffer must have the same meaning. No
 borrow annotations or observable reference identity are required.
 
-**Open.** Decide how library methods on built-in type forms are declared,
-including `view D`. Resolve field and method collisions, static functions
-and the scope of `Self` outside instance methods before updating F1.
+### Compiler-known symbols
+
+Use a small internal declaration catalogue, following the pattern of
+[Bray's catalogue](https://github.com/lejmer/bray/tree/develop/crates/bray-compiler-known/catalog)
+and [generation check](https://github.com/lejmer/bray/blob/develop/crates/bray-compiler-known/build.rs).
+Do not introduce an `intrinsic` keyword. Keep the catalogue independent
+of ordinary user syntax. Distinguish compiler-supplied declarations from
+source declarations recognised by canonical module and symbol identity.
+For example, the compiler supplies `real` and recognises `std.time.Instant`.
+Naming a user type `Instant` must not confer scheduling semantics.
+
+Record declaration kinds, owners, generic signatures and any required
+representation or operation bindings. Associate library methods with
+compiler-provided types and forms such as `view D` through this registry.
+Keep derived operations in ordinary Millrace where expressible. Generate
+typed lookups for the compiler and check for stale output, missing or
+duplicate entries and mismatched library signatures. Share resolved
+identities across frontends, analysis and lowering. Avoid repeated name
+lookups in execution. A catalogue entry confers no user permission to
+replace a built-in or expose an unrestricted view.
+
+Keep extension methods distinct from automatic free-function lookup.
+Specify explicit association, visibility and collision diagnostics for
+cross-module extensions in the grammar draft. In particular, adding
+an import must never silently change which method an existing call uses.
 
 ## Generic parameters and numerical domains
 
