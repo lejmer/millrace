@@ -21,8 +21,8 @@ pub(super) struct Flow {
 }
 
 impl Flow {
-    fn anchored_value(&self, tick: u64, hz: u32) -> f64 {
-        self.anchor.value + self.rate * ((tick - self.anchor.tick) as f64 / f64::from(hz))
+    fn anchored_value(&self, tick: u64, hz: u32, start: u64) -> f64 {
+        self.anchor.value + self.rate * (tick.saturating_sub(self.anchor.tick.max(start)) as f64 / f64::from(hz))
     }
 
     fn hit(&self, next: f64) -> bool {
@@ -186,6 +186,12 @@ impl<'a> Solver<'a> {
             let p = &plan.processes[i];
             let flow = &flows[i];
             let x = flow.value;
+
+            if from < plan.evolution_start(i) {
+                self.predicted[i] = x;
+                continue;
+            }
+
             let driver = p.driver.map(|d| &plan.drivers[d as usize]);
             let path = self.paths[i];
 
@@ -196,8 +202,10 @@ impl<'a> Solver<'a> {
             };
 
             let (y, error) = match p.dynamics {
-                Dynamics::Affine { .. } if p.method == Method::Linear => (flow.anchored_value(to, plan.hz), 0.0),
-                Dynamics::Hazard { .. } => (flow.anchored_value(to, plan.hz), 0.0),
+                Dynamics::Affine { .. } if p.method == Method::Linear => {
+                    (flow.anchored_value(to, plan.hz, plan.evolution_start(i)), 0.0)
+                }
+                Dynamics::Hazard { .. } => (flow.anchored_value(to, plan.hz, plan.evolution_start(i)), 0.0),
                 Dynamics::Affine { intercept, slope } => {
                     let rhs = p
                         .links
@@ -309,6 +317,11 @@ impl<'a> Solver<'a> {
             let p = &plan.processes[i];
             let flow = &flows[i];
             let mut y = self.predicted[i];
+
+            if from < plan.evolution_start(i) {
+                self.trial[i] = flow.value;
+                continue;
+            }
 
             if let Dynamics::Affine { intercept, slope } = p.dynamics
                 && p.method == Method::AdaptiveHeun

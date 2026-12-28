@@ -75,6 +75,7 @@ pub(super) fn requirements(s: &ScenarioIr) -> (bool, Vec<HistoryNeed>) {
                 | EffectIr::Require(value)
                 | EffectIr::Record(value)
                 | EffectIr::Rate { value, .. }
+                | EffectIr::Observe { value, .. }
                 | EffectIr::Jump { value, .. }
                 | EffectIr::Intensity { value, .. } => visit(*value),
                 EffectIr::Cancel(_) => {}

@@ -331,6 +331,7 @@ impl Batch {
                     }
                     EffectIr::Rate { process, value }
                     | EffectIr::Intensity { process, value }
+                    | EffectIr::Observe { process, value, .. }
                     | EffectIr::Jump { process, value } => {
                         let Value::Real(v) = read(*value)? else {
                             return Err(Fault::Type);
@@ -340,7 +341,18 @@ impl Batch {
                         let intensity = matches!(action.effect, EffectIr::Intensity { .. });
                         let rate = intensity || matches!(action.effect, EffectIr::Rate { .. });
 
-                        let next = if rate {
+                        let observed = matches!(action.effect, EffectIr::Observe { .. });
+                        let start = plan.evolution_start(*process as usize);
+
+                        if observed && e.at.tick > start {
+                            return Err(Fault::Late);
+                        }
+
+                        if !observed && e.at.tick < start {
+                            return Err(Fault::Conflict);
+                        }
+
+                        let next = if rate || observed {
                             v
                         } else {
                             old.value + v
@@ -378,7 +390,11 @@ impl Batch {
                                 self.records.push(record(data, e, Outcome::Queued(id)));
                             }
 
-                            Outcome::Jump(*process, v)
+                            if observed {
+                                Outcome::Observed(*process, v)
+                            } else {
+                                Outcome::Jump(*process, v)
+                            }
                         }
                     }
                 };

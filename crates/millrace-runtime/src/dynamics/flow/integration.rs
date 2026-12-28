@@ -35,7 +35,7 @@ impl Solver<'_> {
         for &i in &plan.integration.monotone_guards {
             let flow = &flows[i];
 
-            if !flow.hit(flow.anchored_value(end, plan.hz)) {
+            if !flow.hit(flow.anchored_value(end, plan.hz, plan.evolution_start(i))) {
                 continue;
             }
 
@@ -44,7 +44,7 @@ impl Solver<'_> {
             while end - lo > 1 {
                 let mid = lo + (end - lo) / 2;
 
-                if flow.hit(flow.anchored_value(mid, plan.hz)) {
+                if flow.hit(flow.anchored_value(mid, plan.hz, plan.evolution_start(i))) {
                     end = mid;
                 } else {
                     lo = mid;
@@ -71,12 +71,39 @@ impl Solver<'_> {
             return Ok(end);
         }
 
-        let span = plan.integration.shortest_step.saturating_mul(STEP_BUDGET);
+        // Split the shared predictor/corrector interval at handoff.
+        // Held coordinates remain readable by coupled processes.
+        let end = plan.through.iter().copied().filter(|&t| t > start).fold(end, u64::min);
+
+        let shortest = if plan.through.is_empty() {
+            plan.integration.shortest_step
+        } else {
+            // A dormant high-frequency coordinate must not force tiny
+            // prefixes over a long observed history.
+            plan.integration
+                .groups
+                .iter()
+                .filter(|g| {
+                    plan.integration.members[g.members.clone()]
+                        .iter()
+                        .any(|&i| start >= plan.evolution_start(i))
+                })
+                .map(|g| g.max_step)
+                .min()
+                .unwrap_or(u64::MAX)
+        };
+
+        let span = shortest.saturating_mul(STEP_BUDGET);
         let mut target = Self::first_crossing(plan, flows, start, end.min(start.saturating_add(span)));
         let before = *evidence;
 
         for group in &plan.integration.groups {
             let members = &plan.integration.members[group.members.clone()];
+
+            if !plan.through.is_empty() && members.iter().all(|&i| start < plan.evolution_start(i)) {
+                continue;
+            }
+
             let mut now = start;
             let mut steps = 0;
             let mut limit = group.max_step;
@@ -129,7 +156,9 @@ impl Solver<'_> {
                 steps += 1;
 
                 for &i in members {
-                    flows[i].observe(HistoryPoint { tick: now, value: self.trial[i] });
+                    if start >= plan.evolution_start(i) {
+                        flows[i].observe(HistoryPoint { tick: now, value: self.trial[i] });
+                    }
                 }
 
                 if self.hits.len() != prior_hits {

@@ -43,6 +43,10 @@ impl DynamicPlan {
     pub fn shared_inputs(&self) -> Option<&[Delivery]> {
         (!self.1).then_some(&self.events)
     }
+
+    pub fn evolution_start(&self, process: usize) -> u64 {
+        self.through.get(process).copied().unwrap_or(self.start)
+    }
 }
 
 impl std::ops::Deref for DynamicPlan {
@@ -79,6 +83,9 @@ pub struct DynamicPlanTables {
     pub events: Box<[Delivery]>,
     pub drivers: Box<[Driver]>,
     pub processes: Box<[Process]>,
+    /// Empty for fully simulated scenarios. Otherwise each entry gives the
+    /// start of continuous evolution, in canonical ticks.
+    pub through: Box<[u64]>,
     pub integration: IntegrationPlan,
     pub realisation: Realisation,
     pub cancellation: CancellationRule,

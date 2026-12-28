@@ -166,6 +166,7 @@ pub fn committed(out: &mut impl Sink, run: &Run<'_>, commit: &Commit) -> io::Res
             Outcome::Crossing(p) => fact!(Flows, id(p), Text("crossing"), Null),
             Outcome::Rate(p, v) => fact!(Flows, id(p), Text("rate"), F64(v)),
             Outcome::Intensity(p, v) => fact!(Flows, id(p), Text("intensity"), F64(v)),
+            Outcome::Observed(p, v) => fact!(Flows, id(p), Text("observed"), F64(v)),
             Outcome::Jump(p, v) => fact!(Flows, id(p), Text("jump"), F64(v)),
             Outcome::Market(k) => {
                 let event = commit.event(k).ok_or(io::ErrorKind::InvalidData)?;
