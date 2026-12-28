@@ -271,7 +271,7 @@ fn projected_views_only_decode_and_validate_the_visible_vintage() {
     use millrace_vm::procedure::{Cause, Limits, Machine};
 
     let header = SOURCE
-        .replace("using std.time;", "using std.time; using std.observations;")
+        .replace("using std.time;", "using std.time; using std.observations; using std.queries;")
         .replace("type Quote", "type Quote requires(bid <= ask)");
 
     let w = project(&format!(
@@ -283,6 +283,19 @@ fn projected_views_only_decode_and_validate_the_visible_vintage() {
             = prices(source).map(double).asof(event_time);
         func at_bid(pos source:view Quotes)->rational
             = latest(source).required().bid;
+        func above(pos context:rational, pos item:Observation<rational>)->bool
+            = item.value > context;
+        func payload(pos item:Observation<rational>)->rational = item.value;
+        func selected(pos source:view Quotes)->rational
+        {{
+            let series = prices(source);
+            let visible = observations(series);
+            let threshold:rational = 100;
+            let filtered = filter_with(visible, threshold, above);
+            let amounts = map(filtered, payload);
+
+            return sum(amounts);
+        }}
         func collect_prices(pos source:view Quotes)->rational
         {{
             let series = prices(source);
@@ -371,6 +384,18 @@ fn projected_views_only_decode_and_validate_the_visible_vintage() {
             .unwrap();
 
         assert!(matches!(actual,Data::Num(Number::Ratio(q)) if q==Rational::from(want.unwrap_or(0)/2)));
+
+        let selected = vm
+            .evaluate_with_views(entry("selected"), &args[..1], Some(&mut reader))
+            .unwrap();
+
+        let expected = if want == Some(202) {
+            101
+        } else {
+            0
+        };
+
+        assert!(matches!(selected,Data::Num(Number::Ratio(q)) if q==Rational::from(expected)));
 
         let bid = vm.evaluate_with_views(entry("at_bid"), &args[..1], Some(&mut reader));
 

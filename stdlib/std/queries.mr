@@ -1,0 +1,209 @@
+module std.queries;
+
+using std.iteration;
+
+export type ProjectionCursor<S, T, U>
+{
+    source: Iterator<S, T>;
+    apply: func(pos item: T) -> U;
+}
+
+func read_map<S, T, U>(pos state: ProjectionCursor<S, T, U>) -> Step<ProjectionCursor<S, T, U>, U>?
+{
+    let pair = state.source.next(state.source.initial)?;
+
+    return Step
+    {
+        state = ProjectionCursor
+        {
+            source = Iterator
+            {
+                initial = pair.state,
+                next = state.source.next,
+            },
+            apply = state.apply,
+        },
+        item = state.apply(pair.item),
+    };
+}
+
+export func map<S, T, U>(
+    pos source: Iterator<S, T>,
+    pos apply: func(pos item: T) -> U,
+) -> Iterator<ProjectionCursor<S, T, U>, U>
+    = unfold<ProjectionCursor<S, T, U>, U>(
+        ProjectionCursor<S, T, U> { source = source, apply = apply },
+        read_map<S, T, U>,
+    );
+
+export type FilterCursor<S, T, C>
+{
+    source: Iterator<S, T>;
+    context: C;
+    keep: func(pos context: C, pos item: T) -> bool;
+}
+
+func read_filter<S, T, C>(pos state: FilterCursor<S, T, C>) -> Step<FilterCursor<S, T, C>, T>?
+{
+    let inputs = steps<S, T>(state.source);
+
+    for pair in inputs
+    {
+        if state.keep(state.context, pair.item)
+        {
+            return Step
+            {
+                state = FilterCursor
+                {
+                    source = Iterator
+                    {
+                        initial = pair.state,
+                        next = state.source.next,
+                    },
+                    context = state.context,
+                    keep = state.keep,
+                },
+                item = pair.item,
+            };
+        }
+    }
+
+    return none;
+}
+
+export func filter_with<S, T, C>(
+    pos source: Iterator<S, T>,
+    pos context: C,
+    pos keep: func(pos context: C, pos item: T) -> bool,
+) -> Iterator<FilterCursor<S, T, C>, T>
+    = unfold<FilterCursor<S, T, C>, T>(
+        FilterCursor<S, T, C> { source = source, context = context, keep = keep },
+        read_filter<S, T, C>,
+    );
+
+export func fold<S, T, A>(
+    pos source: Iterator<S, T>,
+    pos initial: A,
+    pos update: func(pos previous: A, pos item: T) -> A,
+) -> A
+{
+    let mut total = initial;
+
+    for item in source
+    {
+        total = update(total, item);
+    }
+
+    return total;
+}
+
+export func count<S, T>(pos source: Iterator<S, T>) -> int
+{
+    let mut n = 0;
+
+    for item in source
+    {
+        n += 1;
+    }
+
+    return n;
+}
+
+export func first<S, T>(pos source: Iterator<S, T>) -> T?
+{
+    let pair = source.next(source.initial)?;
+
+    return pair.item;
+}
+
+export func last<S, T>(pos source: Iterator<S, T>) -> T?
+{
+    let mut final_item: T? = none;
+
+    for item in source
+    {
+        final_item = item;
+    }
+
+    return final_item;
+}
+
+func apply_test<T>(pos context: func(pos item: T) -> bool, pos item: T) -> bool
+    = context(item);
+
+export func filter<S, T>(
+    pos source: Iterator<S, T>,
+    pos keep: func(pos item: T) -> bool,
+) -> Iterator<FilterCursor<S, T, func(pos item: T) -> bool>, T>
+    = filter_with<S, T, func(pos item: T) -> bool>(
+        source,
+        keep,
+        apply_test<T>,
+    );
+
+export func sum<S, T: qty>(pos source: Iterator<S, T>) -> T
+{
+    let mut total: T = 0;
+
+    for item in source
+    {
+        total += item;
+    }
+
+    return total;
+}
+
+export func mean<S, U: unit>(pos source: Iterator<S, rational[U]>) -> rational[U]?
+{
+    let mut total: rational[U] = 0;
+    let mut n: rational = 0;
+
+    for item in source
+    {
+        n += 1;
+        total += item;
+    }
+
+    if n == 0
+    {
+        return none;
+    }
+
+    return total / n;
+}
+
+// Compensate the smaller addend even when a new observation is
+// larger than the running total. Keep the requested traversal order.
+export func mean_real<S, U: unit>(pos source: Iterator<S, real[U]>) -> real[U]?
+{
+    let mut total: real[U] = 0;
+    let mut correction: real[U] = 0;
+    let mut n: int = 0;
+
+    for item in source
+    {
+        let combined = total + item;
+
+        let magnitude = if total < 0 then -total else total;
+        let incoming = if item < 0 then -item else item;
+
+        if magnitude >= incoming
+        {
+            correction += (total - combined) + item;
+        }
+        else
+        {
+            correction += (item - combined) + total;
+        }
+
+        total = combined;
+        n += 1;
+    }
+
+    if n == 0
+    {
+        return none;
+    }
+
+    return (total + correction) / to_real(n);
+}

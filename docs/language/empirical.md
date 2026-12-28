@@ -630,3 +630,41 @@ For calibration, `--pause-after N` and `--save PATH` must occur together,
 with N positive and strictly below the requested path count. A paused
 run publishes no results dataset. Resume with identical sources, inputs,
 valuation settings and seed. Both market snapshots enter the replay bundle.
+
+## Ordered iterator queries
+
+`std.queries` accepts the ordinary iterators from `std.iteration`,
+including `observations(source)`. Resolve permissions and revisions
+before filtering. A rejected new version cannot reveal an older one.
+
+```millrace
+func above(pos context: rational, pos item: Observation<rational>) -> bool
+    = item.value > context;
+
+func payload(pos item: Observation<rational>) -> rational
+    = item.value;
+
+func total(pos source: view dataset<rational>, pos threshold: rational) -> rational
+{
+    let rows = observations(source);
+    let selected = filter_with(rows, threshold, above);
+    let values = map(selected, payload);
+
+    return sum(values);
+}
+```
+
+`filter` and `map` use a positional `item` parameter. `filter_with`
+also passes an explicit `context` first. They read only enough input
+to produce the requested output. `steps` pairs each item with the
+successor state so a user-defined operator can resume exactly there.
+`first` stops after one result. `last` exhausts the input. Both return
+a nullable item. When absence itself is an item, inspect the nullable
+step directly to distinguish it from exhaustion.
+
+`fold` applies a function of `previous` and `item` in order, starting at
+the supplied accumulator. `count` counts all items including absent
+values. `sum` starts at the typed additive zero. Arithmetic failures
+propagate. `mean` uses exact rational quantities. `mean_real` uses
+compensated summation for real quantities. Both retain units and give
+`none` on empty input. Each new traversal starts at the initial state.

@@ -119,7 +119,7 @@ func read_scan<S, T, A, B>(
     }
 
     let mut previous = state.accumulator;
-    let inputs = unfold<Iterator<S, T>, Step<S, T>>(state.source, pull<S, T>);
+    let inputs = steps<S, T>(state.source);
 
     for pair in inputs
     {
@@ -166,3 +166,7 @@ export func scan<S, T, A, B>(
 
     return unfold<ScanCursor<S, T, A, B>, B>(start, read_scan<S, T, A, B>);
 }
+
+// Traverse values together with the state immediately after each item.
+export func steps<S, T>(pos source: Iterator<S, T>) -> Iterator<Iterator<S, T>, Step<S, T>>
+    = unfold<Iterator<S, T>, Step<S, T>>(source, pull<S, T>);
