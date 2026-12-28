@@ -13,7 +13,9 @@ use std::collections::BTreeSet;
 pub(super) fn instrument_basis(m: &Measure, power: i64, units: &[String]) -> Result<u32, Fault> {
     let (b, _) =
         m.0.iter()
-            .find(|(b, p)| b.dimension.as_ref() == "std.finance.Instrument" && p.as_integer() == Some(power))
+            .find(|(b, p)| {
+                b.dimension.as_ref() == millrace_symbols::known::names::INSTRUMENT && p.as_integer() == Some(power)
+            })
             .ok_or(Fault::Type)?;
 
     units
@@ -86,7 +88,7 @@ pub(super) fn validate_market(s: &ScenarioIr) -> Result<(), Fault> {
 
     if let Some(p) = &m.provider {
         require(
-            p.name == "std.finance.Account" && p.version == 1 && p.issues.len() == s.accounts.len(),
+            p.name == millrace_symbols::known::names::ACCOUNT && p.version == 1 && p.issues.len() == s.accounts.len(),
             Fault::Provider,
         )?;
 

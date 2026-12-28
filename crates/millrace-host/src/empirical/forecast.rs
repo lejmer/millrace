@@ -42,7 +42,7 @@ impl Training<'_> {
             return Err(invalid(E::TypeMismatch));
         };
 
-        if name.as_ref() != "std.forecast.ForecastSchedule" || !args.is_empty() {
+        if name.as_ref() != millrace_symbols::known::names::FORECAST || !args.is_empty() {
             return Err(invalid(E::TypeMismatch));
         }
 

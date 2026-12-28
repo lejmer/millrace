@@ -1,0 +1,19 @@
+# Provider, identity, kind, spelling and signature
+ambient BOOL Scalar bool
+ambient INT Scalar int
+ambient RATIONAL Scalar rational
+ambient REAL Scalar real
+ambient COMPLEX Scalar complex
+ambient VECTOR Aggregate vector <T,N>
+ambient MATRIX Aggregate matrix <T,R,C>
+ambient VIEW Capability view <D>
+
+# Operation, receiver, member, visibility, arguments (+ positional)
+method KnownAt VIEW known_at public +cutoff
+method Last VIEW last public
+method AsOf VIEW asof public +cutoff
+method Project VIEW map public +transform
+method Window VIEW window public start end
+method Advance VIEW next_row std.observations
+method Stamp VIEW stamp std.observations
+method Current VIEW current std.observations

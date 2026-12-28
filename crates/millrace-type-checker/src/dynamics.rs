@@ -608,7 +608,7 @@ use millrace_symbols::{Domain, Type};
 
 pub fn boundary_kind(ty: &Type, units: &[String]) -> Result<Kind, Fault> {
     let unit = |u: &millrace_symbols::Basis| {
-        if u.dimension.as_ref() != "std.finance.Currency" {
+        if u.dimension.as_ref() != millrace_symbols::known::names::CURRENCY {
             return Err(Fault::Type);
         }
 
@@ -655,7 +655,7 @@ pub fn boundary_kind(ty: &Type, units: &[String]) -> Result<Kind, Fault> {
 
             Kind::Money(unit(u)?)
         }
-        Type::Nominal(k, args) if k.as_ref() == "std.finance.Account" => {
+        Type::Nominal(k, args) if k.as_ref() == millrace_symbols::known::names::ACCOUNT => {
             let [Type::Unit(u)] = args.as_ref() else {
                 return Err(Fault::Type);
             };
@@ -668,7 +668,7 @@ pub fn boundary_kind(ty: &Type, units: &[String]) -> Result<Kind, Fault> {
 
 pub fn compatible_transfer(from: &Type, to: &Type, amount: &Type) -> bool {
     if let Type::Nominal(k, args) = from
-        && k.as_ref() == "std.finance.Account"
+        && k.as_ref() == millrace_symbols::known::names::ACCOUNT
         && let [Type::Unit(u)] = args.as_ref()
     {
         to == from && amount == &Type::Number(Domain::Rational, millrace_symbols::Measure::basis(u.clone()))

@@ -54,8 +54,8 @@ impl Training<'_> {
 
         let source = &self.partition.source;
 
-        if name.as_ref() != "std.pricing.EuropeanTerms"
-            || source.schema.qualified() != "std.pricing.EuropeanChain"
+        if name.as_ref() != millrace_symbols::known::names::TERMS
+            || source.schema.qualified() != millrace_symbols::known::names::CHAIN
             || args.as_ref() != source.arguments.as_slice()
             || args.len() != 2
         {

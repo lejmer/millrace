@@ -1,6 +1,7 @@
 use crate::Index;
 use crate::index::{issue, path};
 use millrace_diagnostics::{Issue, IssueKind as E};
+use millrace_symbols::known::names;
 use millrace_symbols::{Axis, Basis, CoordinateSpace, Domain as D, Measure, Type as T, UnitPower};
 use millrace_symbols::{Parameters, Symbol, TypeInstances};
 use millrace_syntax::{Kind as K, SyntaxNode as Node, TokenKind as Token};
@@ -182,7 +183,7 @@ impl<'a> Types<'a> {
             return Ok(T::View(schema));
         }
 
-        if name == "vector"
+        if name == names::VECTOR
             && let Some(list) = n.child(K::TypeArguments)
         {
             let parts: Vec<_> = list
@@ -240,19 +241,19 @@ impl<'a> Types<'a> {
         let args = self.args(m, n, env)?;
 
         let ty = match (name.as_str(), args.as_slice()) {
-            ("int", []) => T::number(D::Int),
-            ("rational", []) => T::number(D::Rational),
-            ("bool", []) => T::Bool,
-            ("real", []) => T::number(D::Real),
-            ("complex", []) => T::number(D::Complex),
-            ("complex", [T::Number(d, u)]) if u.0.is_empty() && matches!(d, D::Rational | D::Real) => {
+            (names::INT, []) => T::number(D::Int),
+            (names::RATIONAL, []) => T::number(D::Rational),
+            (names::BOOL, []) => T::Bool,
+            (names::REAL, []) => T::number(D::Real),
+            (names::COMPLEX, []) => T::number(D::Complex),
+            (names::COMPLEX, [T::Number(d, u)]) if u.0.is_empty() && matches!(d, D::Rational | D::Real) => {
                 T::number(if *d == D::Rational {
                     D::ExactComplex
                 } else {
                     D::Complex
                 })
             }
-            ("matrix", [t @ T::Number(..), T::Axis(a), T::Axis(b)]) => {
+            (names::MATRIX, [t @ T::Number(..), T::Axis(a), T::Axis(b)]) => {
                 T::Matrix(t.clone().into(), a.clone(), b.clone())
             }
             (x, []) if env.contains_key(x) => env[x].clone(),
@@ -358,7 +359,7 @@ impl<'a> Types<'a> {
                     "unit" => matches!(t, T::Unit(_) | T::UnitExpression(_)),
                     "space" => matches!(t, T::Axis(Axis::Space(_))),
                     "scalar" => matches!(t,T::Number(_,u) if u.0.is_empty()),
-                    "complex" => {
+                    names::COMPLEX => {
                         let component = match t {
                             T::Number(D::Complex, u) if u.0.is_empty() => D::Real,
                             T::Number(D::ExactComplex, u) if u.0.is_empty() => D::Rational,
@@ -371,7 +372,7 @@ impl<'a> Types<'a> {
                     "ordered_scalar" => {
                         matches!(t, T::Number(D::Int | D::Rational | D::Real, u) if u.0.is_empty())
                     }
-                    "int" if p.parts().any(|x| x.token_kind() == Some(Token::Const)) => {
+                    names::INT if p.parts().any(|x| x.token_kind() == Some(Token::Const)) => {
                         matches!(t, T::Axis(Axis::Size(_)))
                     }
                     _ => {

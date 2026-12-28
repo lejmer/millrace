@@ -128,6 +128,25 @@ borrow annotations or observable reference identity are required.
 
 ### Compiler-known symbols
 
+**Implemented catalogue.** The
+[manifest](../../crates/millrace-symbols/catalog/manifest) lists the
+ambient and recognized declarations in dependency order. A declaration
+line gives its provider, Rust identity, kind, spelling and storage
+signature. A method line gives its operation, owner, member name,
+visibility and argument labels. A leading `+` permits positional passing.
+The generator rejects duplicate identities or members and unknown owners.
+The frontend library build checks exported declaration kinds, generic
+parameters, fields in wire order, variants and dataset roles against
+Millrace syntax nodes. The generated view method lookup feeds the
+ordinary argument binder, including private cursor operations.
+
+The catalogue follows Bray's manifest convention. Bray's declaration
+reader also links its syntax, parser and diagnostic crates. Millrace uses
+a small line reader for the manifest entries and its own existing parser
+for library signatures. Cargo tracks each listed input and generates
+into the build directory, avoiding a second checked-in copy.
+
+
 Use a small internal declaration catalogue, following the pattern of
 [Bray's catalogue](https://github.com/lejmer/bray/tree/develop/crates/bray-compiler-known/catalog)
 and [generation check](https://github.com/lejmer/bray/blob/develop/crates/bray-compiler-known/build.rs).

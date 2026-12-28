@@ -55,8 +55,8 @@ fn parse(s: &str) -> Option<[V; 7]> {
 
 impl<'a> Builder<'_, 'a> {
     pub(super) fn civil_literal(&mut self, n: Node<'a>, head: Node<'a>, ty: &T) -> Checked<Option<Slot>> {
-        if matches!(ty,T::Nominal(id, args) if &**id == "std.civil.Timestamp" && args.is_empty())
-            || matches!(ty,T::Enum(e) if &*e.identity == "std.zones.ZoneName")
+        if matches!(ty,T::Nominal(id, args) if &**id == millrace_symbols::known::names::TIMESTAMP && args.is_empty())
+            || matches!(ty,T::Enum(e) if &*e.identity == millrace_symbols::known::names::ZONE_NAME)
         {
             let index = self.world.types.index;
 

@@ -27,6 +27,7 @@ fn main() {
     files.sort();
     assert!(!files.is_empty(), "missing standard library");
 
+    let mut known = std::collections::BTreeSet::new();
     let mut code = format!("static MODULES: [Library; {}] = [\n", files.len());
 
     for path in files {
@@ -57,6 +58,7 @@ fn main() {
                 .collect();
 
             assert_eq!(declared, module, "module must match its library filename");
+            check_library(&module, &parsed.tree, &mut known);
 
             let blocks = parsed.tree.blocks().iter().map(|(_, b)| b).collect::<Vec<_>>();
             let bytes = bincode::DefaultOptions::new().serialize(&blocks).unwrap();
@@ -90,6 +92,16 @@ fn main() {
             checked = routines.is_some()
         )
         .unwrap();
+    }
+
+    for declaration in millrace_symbols::known::DECLARATIONS {
+        if let Some(module) = declaration.module {
+            assert!(
+                known.contains(&(module, declaration.name)),
+                "missing compiler-known declaration {module}.{}",
+                declaration.name
+            );
+        }
     }
 
     code.push_str("];");
@@ -151,4 +163,76 @@ fn compile(out: &Path, module: &str, tree: SyntaxTree) -> Option<String> {
     }
 
     Some(entries)
+}
+
+/// Check only the parts of the public interface used for compiler storage
+/// or dispatch. Private helpers, comments and method bodies are immaterial.
+fn check_library(
+    module: &str,
+    tree: &SyntaxTree,
+    found: &mut std::collections::BTreeSet<(&'static str, &'static str)>,
+) {
+    use millrace_symbols::known::{DECLARATIONS, Shape};
+    use millrace_syntax::TokenKind;
+
+    for spec in DECLARATIONS {
+        let Some(owner) = spec.module.filter(|&name| name == module) else {
+            continue;
+        };
+
+        let kind = match spec.shape {
+            Shape::Nominal => Kind::Nominal,
+            Shape::Point => Kind::Point,
+            Shape::Dimension => Kind::Dimension,
+            Shape::Quantity => Kind::Quantity,
+            Shape::Unit => Kind::Unit,
+            Shape::Enum => Kind::Enum,
+            Shape::Opaque => Kind::Opaque,
+            Shape::Dataset => Kind::Dataset,
+            _ => panic!("invalid library kind for {module}.{}", spec.name),
+        };
+
+        for root in tree.roots() {
+            if root.parts().next().and_then(|n| n.token_kind()) != Some(TokenKind::Export) {
+                continue;
+            }
+
+            let Some(decl) = root.child(kind).filter(|n| n.name().is_some_and(|id| id.text() == spec.name)) else {
+                continue;
+            };
+
+            assert!(found.insert((owner, spec.name)), "duplicate {module}.{}", spec.name);
+
+            let mut signature = String::new();
+
+            for node in decl.parts().filter(|n| {
+                matches!(
+                    n.kind(),
+                    Kind::GenericList
+                        | Kind::Path
+                        | Kind::Integer
+                        | Kind::Type
+                        | Kind::Field
+                        | Kind::Variant
+                        | Kind::DataRole
+                )
+            }) {
+                let word = |c: char| c.is_alphanumeric() || c == '_';
+
+                if signature.ends_with('>') {
+                    signature.push(' ');
+                }
+
+                for token in node.significant() {
+                    if signature.ends_with(word) && token.text().starts_with(word) {
+                        signature.push(' ');
+                    }
+
+                    signature.push_str(token.text());
+                }
+            }
+
+            assert_eq!(signature, spec.signature, "invalid layout of {module}.{}", spec.name);
+        }
+    }
 }

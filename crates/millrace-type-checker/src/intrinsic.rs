@@ -139,12 +139,11 @@ pub fn result_type(op: B, args: &[&T], constant: Option<i64>) -> Option<T> {
             return None;
         }
 
-        let instant =
-            |t: &&T| matches!(t,T::Point(p) if &*p.identity=="std.time.Instant" && p.displacement==T::duration());
+        let instant = |t: &&T| millrace_symbols::known::instant(t);
 
         return match op {
             B::Advance => Some(T::Nullable(a.clone().into())),
-            B::Stamp => Some(T::Nominal("std.observations.Stamp".into(), Default::default())),
+            B::Stamp => Some(T::Nominal(millrace_symbols::known::names::STAMP.into(), Default::default())),
             B::Current => Some(schema.payload.clone()),
             B::Project => {
                 let T::Callable(params, out) = args[1] else {

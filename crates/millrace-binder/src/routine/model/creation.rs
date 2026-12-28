@@ -127,9 +127,9 @@ impl<'a> Templates<'a> {
 
 pub(super) fn account_money(ty: &T, site: Node<'_>) -> Checked<T> {
     if let T::Nominal(id, args) = ty
-        && id.as_ref() == "std.finance.Account"
+        && id.as_ref() == millrace_symbols::known::names::ACCOUNT
         && let [T::Unit(u)] = args.as_ref()
-        && u.dimension.as_ref() == "std.finance.Currency"
+        && u.dimension.as_ref() == millrace_symbols::known::names::CURRENCY
     {
         return Ok(T::Number(Domain::Rational, Measure::basis(u.clone())));
     }
@@ -153,7 +153,7 @@ pub(crate) fn provider_call<'a>(index: &Index, module: &str, n: Node<'a>) -> Opt
         || parts.next().is_some()
         || index.resolve(module, head.text()).is_some()
         || index.modules[module].ambiguous.contains(head.text())
-        || index.resolve(module, "Account")?.qualified() != "std.finance.Account"
+        || index.resolve(module, "Account")?.qualified() != millrace_symbols::known::names::ACCOUNT
     {
         return None;
     }
@@ -226,7 +226,7 @@ pub fn bind_actor<'a>(index: &'a Index, id: Symbol, d: Node<'a>) -> Checked<Acto
                 let r = resources.get(resource).ok_or_else(|| issue(v, E::Unknown))?;
 
                 if op == "inventory" {
-                    if !matches!(&ty, T::Number(Domain::Int, m) if m.0.len() == 1 && m.0.iter().all(|(u, p)| u.dimension.as_ref() == "std.finance.Instrument" && p.as_integer() == Some(1)))
+                    if !matches!(&ty, T::Number(Domain::Int, m) if m.0.len() == 1 && m.0.iter().all(|(u, p)| u.dimension.as_ref() == millrace_symbols::known::names::INSTRUMENT && p.as_integer() == Some(1)))
                     {
                         return Err(issue(v, E::TypeMismatch));
                     }
@@ -338,7 +338,7 @@ fn start<'a>(types: &mut Types<'a>, module: &str, n: Node<'a>, demands: &mut Dem
 
         let ty = types.resolve(&event.module, type_node(field)?, &Map::new())?;
 
-        let argument = if matches!(&ty, T::Nominal(id, _) if id.as_ref() == "std.finance.Account") {
+        let argument = if matches!(&ty, T::Nominal(id, _) if id.as_ref() == millrace_symbols::known::names::ACCOUNT) {
             if value.kind() != K::Postfix || value.parts().count() != 2 || value.child(K::Member).is_none() {
                 return Err(issue(value, E::TypeMismatch));
             }
