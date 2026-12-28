@@ -1,6 +1,7 @@
 //! Compile selected model outputs once and evaluate them across study cases.
 //! Workers own activation scratch. The runtime owns execution and atomicity.
 mod activation;
+pub mod estimation;
 mod grid;
 pub mod observations;
 mod selection;

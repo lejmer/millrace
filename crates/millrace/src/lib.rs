@@ -111,7 +111,7 @@ pub use millrace_expression_ir::routine::{Data, Routines};
 pub use millrace_model_ir::BoundModel;
 pub use millrace_runtime::Cell;
 pub use millrace_studies::{
-    ActivationWorker, ModelProgram, PreparedActivation, default_inputs, study, value_from_cell,
+    ActivationWorker, ModelProgram, PreparedActivation, default_inputs, estimation, study, value_from_cell,
 };
 pub use millrace_vm::procedure::{Cause as ProcedureCause, Failure as ProcedureFailure, Limits, Machine};
 

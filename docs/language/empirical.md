@@ -120,3 +120,40 @@ The current implementation covers direct study predicates over ports and
 the scalar expression graph, with Boolean and elementary comparison
 guards. General procedure bodies, arbitrary observer policies and
 information flow through estimated parameters need separate support.
+
+## E5 Historical estimators
+
+The Rust host exposes a named training partition through
+`millrace_host::empirical::Training::open`. Supply the checked study,
+sample and partition names, project root, knowledge time and cancellation
+token. The written profile uses seconds, a single series and immediate
+delivery at publication. The underlying `millrace::estimation::Sample`
+accepts an explicit observer, policy identity, entity and tick duration.
+
+Project numeric columns with `series`. Reuse the pinned input for refits.
+The projection excludes later economic events as well as late revisions.
+A missing value, repeated eligible timestamp, invalid domain or exhausted
+row budget fails the projection. Validation and holdout roles cannot train.
+Each successful result identifies its input, method version and work count.
+
+| Method | Interpretation | Uncertainty |
+| --- | --- | --- |
+| `mean` | Arithmetic mean in storage units | Standard error for independent observations |
+| `regress` | Paired least squares with intercept and bounded slope, identical snapshot, policy, window and event times | Slope standard error for an interior solution with independent homoscedastic residuals and positive residual degrees of freedom |
+| `log_returns` | Independent Gaussian log increments over actual elapsed seconds | Inverse expected information for log drift then volatility, with zero off-diagonal |
+
+For prices `P`, define each return by `log(P[i] / P[i-1])`. Fit the
+historical log drift from the total return divided by elapsed seconds.
+The variance rate is the mean squared residual after dividing each
+residual by the square root of its own interval. At least two increments,
+positive prices and a resolvable positive variance are required.
+`LogFit::innovation` returns the standardised residual of a given pair.
+The reported variances are asymptotic and conditional on this law.
+They omit dependence, observation noise and input uncertainty.
+
+Supply prices already adjusted according to a documented split and
+dividend convention using information available at the cutoff. The host
+makes no corporate action adjustments. Units are per second for log drift
+and per square root second for volatility. These estimates do not select
+a pricing law, a numeraire or a risk premium. A failed fit has no usable
+parameter result. Custom Rust objectives can iterate the exact points.

@@ -2,7 +2,10 @@
 use millrace_core::ColumnId;
 use millrace_source::SourceSpan;
 use millrace_symbols::{Symbol, Type};
+use std::collections::BTreeMap;
 use std::sync::Arc;
+
+pub type Samples = BTreeMap<Arc<str>, BTreeMap<Arc<str>, Arc<Partition>>>;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub enum Role {

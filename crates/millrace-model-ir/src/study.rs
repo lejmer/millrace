@@ -102,6 +102,7 @@ pub enum Form {
 
 #[derive(Clone, Debug)]
 pub struct Study {
+    pub samples: crate::data::Samples,
     pub form: Form,
     pub declaration: SourceSpan,
     pub site: SourceSpan,
