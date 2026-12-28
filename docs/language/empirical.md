@@ -30,8 +30,11 @@ and decimal points. Quote the entire field and double embedded quotes.
 Only a delimiter or the end of the record may follow a closing quote.
 A quoted field can span lines. Check quoting even for ignored columns.
 The reader limits a logical record to 8 MiB and 65,536 columns. When
-reporting malformed quoting, count records from the header and columns
-in physical order, both from zero.
+reporting malformed quoting (`MR-D004`), count records from the header
+and columns in physical order, both from zero. For an invalid value
+(`MR-D005`) count data rows from zero, excluding the CSV header. Keep
+the original data row index through Parquet pruning and event filtering.
+Identify the field in the source without printing the offending value.
 
 Plain integer timestamps in either format denote nonnegative ticks from
 the canonical origin. The default step is one second. A provider accepts

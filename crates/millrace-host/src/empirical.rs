@@ -111,7 +111,17 @@ fn scan(root: &Path, source: &Source, events: Option<Interval>, stop: &dyn Cance
 
             match e {
                 Error::Field(i) => field(i, E::TypeMismatch),
-                Error::Value { field: i, .. } => field(i, E::Domain),
+                Error::Malformed { record, column } => Issue::malformed(source.site, record, column),
+                Error::Value { field: i, row } => {
+                    let site = source.columns.get(i).map_or(source.site, |c| c.site);
+                    let issue = Issue::observation(site, row);
+
+                    if site == source.site {
+                        issue
+                    } else {
+                        issue.with_related(source.site)
+                    }
+                }
                 Error::Budget | Error::Cancelled => Issue::new(source.site, E::ResourceLimit),
                 Error::Location | Error::Io(_) => Issue::source(source.site, E::Inaccessible, source.location.as_ref()),
                 _ => Issue::new(source.site, E::Domain),

@@ -158,6 +158,7 @@ fn decode(
             mask.resize(n.div_ceil(64), 0u64);
 
             let mut sink = Sink {
+                base: seen - n,
                 projection,
                 field: event,
                 desc: &desc,
@@ -184,6 +185,7 @@ fn decode(
             let desc = schema.column(index);
 
             let mut sink = Sink {
+                base: seen - n,
                 projection,
                 field,
                 desc: &desc,
@@ -209,6 +211,7 @@ fn decode(
 }
 
 struct Sink<'a, 'b> {
+    base: usize,
     projection: &'a mut Batch<'b>,
     field: usize,
     desc: &'a ColumnDescriptor,
@@ -272,20 +275,31 @@ impl Sink<'_, '_> {
                     Some(numbers.next().ok_or(Error::Format)?)
                 };
 
-                if let Some(conversion) = self.conversion {
-                    if filter.selected(row) {
-                        let stamp = v
-                            .and_then(Physical::signed)
-                            .and_then(|n| conversion.convert(n))
-                            .ok_or(Error::Value { field: self.field, row })?;
+                // Report physical input rows even when earlier groups
+                // were skipped or only part of this group survives.
+                let mut consume = || -> Result<(), Error> {
+                    if let Some(conversion) = self.conversion {
+                        if filter.selected(row) {
+                            let stamp = v
+                                .and_then(Physical::signed)
+                                .and_then(|n| conversion.convert(n))
+                                .ok_or(Error::Value { field: self.field, row })?;
 
-                        if filter.keep(row, Some(&stamp), self.field)? {
-                            self.projection.push(self.field, Some(stamp))?;
+                            if filter.keep(row, Some(&stamp), self.field)? {
+                                self.projection.push(self.field, Some(stamp))?;
+                            }
                         }
+                    } else if filter.keep(row, v, self.field)? {
+                        T::T::decode(v, self.projection, self.field, bound)?;
                     }
-                } else if filter.keep(row, v, self.field)? {
-                    T::T::decode(v, self.projection, self.field, bound)?;
-                }
+
+                    Ok(())
+                };
+
+                consume().map_err(|error| match error {
+                    Error::Value { field, .. } => Error::Value { field, row: self.base + row },
+                    other => other,
+                })?;
 
                 row += 1;
             }

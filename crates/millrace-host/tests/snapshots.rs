@@ -614,3 +614,27 @@ fn validate_quotes_and_admit_records_before_decoder_growth() {
         assert!(matches!(decode(s), Err(Error::Budget)));
     }
 }
+
+#[test]
+fn filtered_parquet_failure_names_the_same_input_row_as_csv() {
+    let mut fields = mapping();
+
+    let Role::Value { nullable, .. } = &mut fields.fields[0].role else {
+        unreachable!()
+    };
+
+    *nullable = false;
+
+    let tape = prices();
+    let window = millrace_import_parquet::Window::new(14..15);
+
+    for result in [
+        load(CSV.as_bytes(), &Csv::default(), &fields, Limits::default(), &|| false),
+        load(tape.as_slice(), &window, &fields, Limits::default(), &|| false),
+        load(tape.as_slice(), &window.without_pruning(), &fields, Limits::default(), &|| {
+            false
+        }),
+    ] {
+        assert!(matches!(result, Err(Error::Value { field: 0, row: 2 })), "{:?}", result.err());
+    }
+}
