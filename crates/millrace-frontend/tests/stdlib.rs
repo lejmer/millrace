@@ -14,7 +14,7 @@ fn shared_images_match_cold_parses_and_keep_workspace_locations() {
     let bi = b.index(&|| false).unwrap();
 
     for module in [
-        "std.calendar",
+        "std.time.calendar",
         "std.finance",
         "std.iteration",
         "std.random",

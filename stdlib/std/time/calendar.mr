@@ -1,4 +1,4 @@
-module std.calendar;
+module std.time.calendar;
 
 export enum Weekday
 {

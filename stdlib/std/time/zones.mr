@@ -1,7 +1,7 @@
-module std.zones;
+module std.time.zones;
 
-using std.calendar;
-using std.civil;
+using std.time.calendar;
+using std.time.civil;
 using std.time;
 
 export enum ZoneName

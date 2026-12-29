@@ -36,7 +36,7 @@ impl Training<'_> {
         let limited = || Issue::new(site, E::ResourceLimit);
         let invalid = || Issue::source(site, E::TypeMismatch, name);
 
-        self.check_libraries(workspace, &["std.estimation", "std.time"], stop)?;
+        self.check_libraries(workspace, &[known::providers::OBJECTIVE, known::providers::INSTANT], stop)?;
 
         let plan = workspace.selected_procedure(module, name, site, stop)?;
         let entry = plan.roots[0].1;

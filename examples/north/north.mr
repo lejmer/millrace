@@ -2,12 +2,12 @@ module north;
 
 using contracts;
 using markets;
+using payoffs;
 using processes;
-using std.pricing;
 using std.estimation;
+using std.finance.pricing;
 using std.finance;
 using std.forecast;
-using payoffs;
 using std.time;
 
 const first: Instant = origin;

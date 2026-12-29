@@ -1,10 +1,10 @@
 # Dates and civil periods
 
-[Edition 1](README.md) · [Models and time](models.md) · [Library source](../../stdlib/std/calendar.mr)
+[Edition 1](README.md) · [Models and time](models.md) · [Library source](../../stdlib/std/time/calendar.mr)
 
 ## Civil dates
 
-Use `std.calendar` for proleptic Gregorian dates in years 1 through 9999.
+Use `std.time.calendar` for proleptic Gregorian dates in years 1 through 9999.
 Both record construction and `date(year = y, month = m, day = d)` check
 the month and its valid day range. A leap year is divisible by four, excluding
 century years unless divisible by 400. A failed check rejects the date.
@@ -43,7 +43,7 @@ A single two-month shift from the original anchor yields 31 March.
 
 ## Business dates
 
-[std.business](../../stdlib/std/business.mr) uses an inclusive civil
+[std.time.business](../../stdlib/std/time/business.mr) uses an inclusive civil
 coverage interval and a list of normal sessions. A session is an
 opening-inclusive, closing-exclusive local interval. For an overnight
 session the end is on the next date. Sessions for one opening date are
@@ -74,7 +74,7 @@ signature for a custom rule.
 
 ## Coupon schedules
 
-[std.coupons](../../stdlib/std/coupons.mr) supplies `schedule`. It requires
+[std.finance.coupons](../../stdlib/std/finance/coupons.mr) supplies `schedule`. It requires
 an increasing pair of dates and a positive month period. Traverse the
 returned iterator in chronological order. Each boundary comes from its
 contractual anchor. With `end_of_month` enabled, a month-end anchor
@@ -95,13 +95,34 @@ settlement from the appropriate field using its own business calendar.
 
 ## Accrual bases
 
-[std.accrual](../../stdlib/std/accrual.mr) assigns each basis a distinct
+[std.finance.accrual](../../stdlib/std/finance/accrual.mr) assigns each basis a distinct
 unit in `FinancialTime`. `YearFraction<Y>` is exact. `AnnualRate<Y>`
 and `VarianceRate<Y>` have inverse year units. `Volatility<Y>` has
 inverse square-root year units. Convert a fraction explicitly with
 `to_real` for real-valued arithmetic. The conversion retains its unit.
 All five functions take named endpoints, as in
 `act_360(start = issued, end = due)`.
+
+When importing both `std.finance.accrual` and `std.evolution`, qualify
+`Volatility` to identify its time basis.
+
+```mr
+module clocks;
+
+using std.finance;
+using std.finance.accrual;
+using std.evolution;
+
+unit Activity: Clock;
+
+const annual: std.finance.accrual.Volatility<Act360> = 0.2;
+const active: std.evolution.Volatility<Activity> = 0.2;
+```
+
+The first coefficient is per square root of an ACT/360 year. The second
+is per square root of an operational second on the activity clock. Equal
+numeric values do not make those units interchangeable. An unqualified
+`Volatility` is ambiguous here.
 
 | Function | Unit | Calculation on an increasing interval |
 | --- | --- | --- |
@@ -124,9 +145,9 @@ for the distinction between 30U/360 EOM, 30E/360 and 30E/360 ISDA.
 
 ## Civil time standards
 
-Import `std.time` and `std.civil`. The abstract origin corresponds to
+Import `std.time` and `std.time.civil`. The abstract origin corresponds to
 1970-01-01 00:00:00 TAI for physical interpretation. In a context
-expecting `std.civil.Timestamp`, the binder accepts literal text or a
+expecting `std.time.civil.Timestamp`, the binder accepts literal text or a
 named constant and constructs the checked record. No text enters the
 numerical engine. Only that canonical nominal type receives this
 conversion. A timestamp uses a four-digit year, two-digit month, day,
@@ -157,7 +178,7 @@ machine clock, host time zone or network.
 
 ## Local schedules
 
-Import `std.zones` alongside `std.calendar`, `std.time` and `std.civil`.
+Import `std.time.zones` alongside `std.time.calendar`, `std.time` and `std.time.civil`.
 A zone carries its complete offset table and half-open POSIX coverage.
 The spelling of a zone is a constant decoded by the module's `Names`
 mapping. An unknown spelling fails at binding. No machine clock or

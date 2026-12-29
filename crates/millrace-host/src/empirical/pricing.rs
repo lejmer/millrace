@@ -1,4 +1,4 @@
-//! Bind the written std.pricing terms to a synchronized, authorized
+//! Bind the written std.finance.pricing terms to a synchronized, authorized
 //! surface. The pricing kernels never see source modules or provider paths.
 use super::{E, Fact, Issue, Limits, Time, Training};
 use millrace::{
@@ -12,7 +12,7 @@ use millrace_base::Cancellation;
 use millrace_frontend::Workspace;
 use millrace_numerics::{Number, statistics::Failure};
 use millrace_symbols::Type;
-use millrace_symbols::known::names;
+use millrace_symbols::known::{names, providers};
 use std::sync::Arc;
 
 pub struct Valuation {
@@ -65,7 +65,7 @@ impl Training<'_> {
         let issue = |kind| Issue::new(self.partition.site, kind);
         let invalid = || issue(E::TypeMismatch);
 
-        self.check_libraries(workspace, &["std.pricing", "std.finance", "std.time"], stop)?;
+        self.check_libraries(workspace, &[providers::TERMS, providers::CURRENCY, providers::INSTANT], stop)?;
 
         let site = self.partition.site;
         let plan = workspace.selected_procedure(module, terms, site, stop)?;
@@ -88,8 +88,8 @@ impl Training<'_> {
 
         let source = &self.partition.source;
 
-        if name.as_ref() != millrace_symbols::known::names::TERMS
-            || source.schema.qualified() != millrace_symbols::known::names::CHAIN
+        if name.as_ref() != names::TERMS
+            || source.schema.qualified() != names::CHAIN
             || args.as_ref() != source.arguments.as_slice()
             || args.len() != 2
         {

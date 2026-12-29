@@ -1,6 +1,6 @@
-module std.accrual;
+module std.finance.accrual;
 
-using std.calendar;
+using std.time.calendar;
 
 export dim FinancialTime;
 

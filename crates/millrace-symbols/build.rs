@@ -34,6 +34,7 @@ fn generate(source: &str) -> String {
     let mut methods = BTreeSet::new();
     let mut operations = BTreeSet::new();
     let mut constants = String::new();
+    let mut providers = String::new();
     let mut declarations = String::new();
     let mut arms = String::new();
 
@@ -58,6 +59,10 @@ fn generate(source: &str) -> String {
                 };
 
                 writeln!(constants, "pub const {id}: &str = {path:?};").unwrap();
+
+                if let Some(module) = module {
+                    writeln!(providers, "pub const {id}: &str = {module:?};").unwrap();
+                }
 
                 writeln!(
                     declarations,
@@ -110,6 +115,8 @@ fn generate(source: &str) -> String {
 
     format!(
         "pub mod names {{ {constants} }}
+        /// Declaring modules keyed by the same identifiers as the qualified names.
+        pub mod providers {{ {providers} }}
         pub static DECLARATIONS:&[Declaration]=&[{declarations}];
         #[derive(Debug,Clone,Copy,PartialEq,Eq)]
         pub enum Operation {{ {variants} }}

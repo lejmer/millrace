@@ -59,7 +59,7 @@ Start with [processes.mr](processes.mr). Each entry in `models`
 pairs an expectation with an independently evaluated path, a density
 ratio and a discount function. Here the proposal already samples the
 pricing law, so the ratio is one. The path calls the [payoff](payoffs.mr)
-at maturity. The analytic leg calls [black](../../stdlib/std/pricing.mr)
+at maturity. The analytic leg calls [black](../../stdlib/std/finance/pricing.mr)
 for each conditional branch. Only the latter enters the fit. Changing
 `--paths` changes the simulation cost and precision alone.
 

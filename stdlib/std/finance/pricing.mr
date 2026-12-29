@@ -1,4 +1,4 @@
-module std.pricing;
+module std.finance.pricing;
 
 using std.finance;
 using std.time;

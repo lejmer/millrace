@@ -1132,6 +1132,15 @@ routine bodies are internal to that build. Source packages remain source
 and cannot supply compiler caches. The frontend shares green blocks and
 attaches an image only to its matching embedded document.
 
+The [symbol catalog](../../crates/millrace-symbols/catalog/recognized.mrdef)
+supplies both the qualified identity and the declaring module for each
+compiler-known library symbol. Use `known::names` for identity checks and
+`known::providers` for module lookups. The timestamp binder resolves zone
+labels in the module declaring `ZoneName`. The host reads UTC conversion
+data from the module declaring `UtcRules` and verifies the shipped
+providers before decoding pricing records. Moving a family changes
+its paths in the catalog without adding a lookup to numerical execution.
+
 The binder links a reachable body by its qualified declaration identity.
 Its local callee indices and statement spans are relocated to the current
 specialisation table and source revision. The type checker validates

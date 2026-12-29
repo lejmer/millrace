@@ -2,6 +2,7 @@
 //! and the time scale. The compiler only unpacks the lexical components.
 use super::{Builder, Checked, D, E, K, N, Node, Op, Slot, Symbol, T, V, issue};
 use millrace_numerics::Rational;
+use millrace_symbols::known::{names, providers};
 
 fn digits(s: &str) -> Option<i64> {
     if s.is_empty() || !s.bytes().all(|c| c.is_ascii_digit()) {
@@ -55,8 +56,8 @@ fn parse(s: &str) -> Option<[V; 7]> {
 
 impl<'a> Builder<'_, 'a> {
     pub(super) fn civil_literal(&mut self, n: Node<'a>, head: Node<'a>, ty: &T) -> Checked<Option<Slot>> {
-        if matches!(ty,T::Nominal(id, args) if &**id == millrace_symbols::known::names::TIMESTAMP && args.is_empty())
-            || matches!(ty,T::Enum(e) if &*e.identity == millrace_symbols::known::names::ZONE_NAME)
+        if matches!(ty,T::Nominal(id, args) if &**id == names::TIMESTAMP && args.is_empty())
+            || matches!(ty,T::Enum(e) if &*e.identity == names::ZONE_NAME)
         {
             let index = self.world.types.index;
 
@@ -70,7 +71,7 @@ impl<'a> Builder<'_, 'a> {
 
             if let Some(text) = text {
                 if let T::Enum(domain) = ty {
-                    let names = Symbol::local("std.zones", "Names");
+                    let names = Symbol::local(providers::ZONE_NAME, "Names");
                     let decl = index.node(&names).ok_or_else(|| issue(n, E::Missing))?;
 
                     let (mapped, encoding) = crate::data::encoding(index, &names.module, decl)?;

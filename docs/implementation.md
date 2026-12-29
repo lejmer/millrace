@@ -198,6 +198,10 @@ mirror module paths under `stdlib/std`. Cargo precompiles syntax and eligible
 typed routines, and validates dependent procedures against the complete bundle.
 [Probability](../stdlib/README.md#probability) groups samplers and interpretations
 by distribution. Distribution methods resolve through the receiver type.
+[Time and finance](../stdlib/README.md#time-and-finance) retain their
+canonical quantities in the parent modules. Calendar services, accrual,
+schedules and pricing live in child modules. The symbol catalog supplies
+their declaring modules to the binder and host.
 [The repository task](xtask.md#build-and-check-the-standard-library)
 checks all modules with CLI progress. [Release measurements](benchmarks/stdlib.md)
 compare checking fresh workspaces before and after this change.

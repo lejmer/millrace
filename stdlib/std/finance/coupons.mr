@@ -1,7 +1,7 @@
-module std.coupons;
+module std.finance.coupons;
 
-using std.calendar;
-using std.business;
+using std.time.calendar;
+using std.time.business;
 using std.iteration;
 
 export enum Stub

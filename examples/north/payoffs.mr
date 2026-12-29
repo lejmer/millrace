@@ -1,8 +1,8 @@
 module payoffs;
 
 using contracts;
+using std.finance.pricing;
 using std.finance;
-using std.pricing;
 
 // Both legs are expressed in the same numeraire.
 export func european(underlying: real, cash: real, side: real) -> real

@@ -2,11 +2,32 @@
 
 The files here are the normative Edition 1 sources. Import modules by name.
 
-## Probability
+Parent modules hold shared definitions. Import each child explicitly
+when you need it. For example, a program using both ordinary prices and
+option terms imports `std.finance` and `std.finance.pricing`.
 
-Import the distributions used by the program. A parent module contains
-shared definitions. Its children are ordinary file modules with their
-own imports and public interfaces.
+## Time and finance
+
+| Module | Public use |
+| --- | --- |
+| [std.time](std/time.mr) | Work with canonical `Instant` and `Duration` values on the scheduler timeline. |
+| [std.time.calendar](std/time/calendar.mr) | Construct Gregorian dates, times of day and civil periods. |
+| [std.time.civil](std/time/civil.mr) | Convert UTC timestamps and account for leap seconds. |
+| [std.time.zones](std/time/zones.mr) | Resolve local times, including repeated and missing times. |
+| [std.time.business](std/time/business.mr) | Combine business calendars, sessions, exceptions and date adjustments. |
+| [std.finance](std/finance.mr) | Declare currencies, instruments, prices, money, shares, lots and accounts. |
+| [std.finance.accrual](std/finance/accrual.mr) | Compute year fractions and express rates and volatility on a named day-count basis. |
+| [std.finance.coupons](std/finance/coupons.mr) | Build coupon schedules with stub and business-day rules. |
+| [std.finance.pricing](std/finance/pricing.mr) | Supply option chains, forward strips and valuation models. |
+
+The [FX example](../examples/empirical/fx.mr) combines physical time,
+UTC conversion and currency units. [North](../examples/north/north.mr)
+combines financial quantities and pricing. For activity-driven models,
+[std.evolution](std/evolution.mr) supplies operational clocks. See
+[accrual bases](../docs/language/calendar.md#accrual-bases) for using
+both kinds of volatility in one program.
+
+## Probability
 
 | Module | Public use |
 | --- | --- |
