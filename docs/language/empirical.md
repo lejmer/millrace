@@ -389,15 +389,17 @@ withheld from every fit. These are explicit inputs to the pricing law.
 The host never substitutes a historical estimate for any of them.
 
 `Training::calibrate` evaluates the named terms, prepares the synchronized
-surface, splits out the named keys and evaluates the declared models.
-The first model is the control. With one model the paired control is
-its analytic expectation. In the short-rate comparison each model
-provides its own deterministic-rate control.
+surface, splits out the named keys and fits the candidates in
+`EuropeanTerms.valuation_specs`. The first candidate is the control.
+With one candidate the paired control is its analytic expectation.
+In the short-rate comparison each candidate provides its own
+deterministic-rate control.
 
-Each `ValuationModel` supplies bounds, starts, tolerance, evaluation
-budget and ordinary functions. The qualified expectation function
-identifies the model and must be unique within the study. A study admits
-1 to 64 models, each with 1 to 16 parameters, 1 to 128 complete starts
+Each entry is a `ValuationSpec` record with bounds, starts, tolerance,
+an evaluation budget and ordinary functions. The qualified expectation
+function identifies the candidate and must be unique within the study.
+The CLI reports fitted candidates under `models`. A study admits
+1 to 64 candidates, each with 1 to 16 parameters, 1 to 128 complete starts
 within finite, strictly ordered bounds and 1 to 100000 evaluations per
 start. Select the least sum of squared authored residuals on training
 quotes only. Bind the shared residual to model price, midpoint and half

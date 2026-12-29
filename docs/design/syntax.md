@@ -151,7 +151,7 @@ unit EquityB: Instrument;
 | `using std.finance;` | Bring a module's direct exports into scope. |
 | `unit SEK: Currency(2);` | Introduce a currency identity. |
 | `unit EquityB: Instrument;` | Introduce an instrument identity. |
-| `const LIMIT: int = 10;` | Give a fixed compile-time value a name. |
+| `const default_limit: int = 10;` | Give a fixed compile-time value a name. |
 | `@revision(2)` and `@origin("Fund mandate")` | Attach metadata to the following declaration. Preserve revision and provenance through imports and generated source. |
 
 An import does not create another copy of a model. A local instance has

@@ -42,7 +42,9 @@ export type ParameterRange
     upper: real;
 }
 
-export type ValuationModel
+// One candidate for calibration. The expectation and path callbacks
+// share the same parameter order, bounds and starting points.
+export type ValuationSpec
     requires(length(bounds) > 0, length(bounds) <= 16)
     requires(length(starts) > 0)
     requires(tolerance > 0.0, evaluations > 0)
@@ -110,7 +112,7 @@ export type EuropeanTerms<C: Currency, A: Instrument>
     event_delay: Duration;
     event_probability: rational;
     withheld: [int];
-    models: [ValuationModel];
+    valuation_specs: [ValuationSpec];
     residual: func(price: real, midpoint: real, half_spread: real) -> real;
 }
 

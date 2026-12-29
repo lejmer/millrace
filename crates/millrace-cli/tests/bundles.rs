@@ -405,7 +405,7 @@ fn authored_family_beyond_the_reference_set() {
     let text = fs::read_to_string(&file).unwrap().replace("\r\n", "\n");
 
     let extra = r#"
-            ValuationModel
+            ValuationSpec
             {
                 bounds = [range_of(lower = 0.01, upper = 1.5)],
                 starts = [[0.20], [0.08]],

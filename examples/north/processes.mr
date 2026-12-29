@@ -186,8 +186,8 @@ export func announcement(
         event_probability = probability,
         withheld = withheld,
         residual = spread_error,
-        models = [
-            ValuationModel
+        valuation_specs = [
+            ValuationSpec
             {
                 bounds = [range_of(lower = 0.01, upper = 1.5)],
                 starts = [[0.20], [0.08], [0.60]],
@@ -198,7 +198,7 @@ export func announcement(
                 expectation = diffusion,
                 realization = diffusion_path,
             },
-            ValuationModel
+            ValuationSpec
             {
                 bounds = [range_of(lower = 0.01, upper = 0.32), range_of(lower = 0.33, upper = 1.5)],
                 starts = [[0.20, 0.50], [0.08, 0.36], [0.30, 1.0]],
@@ -209,7 +209,7 @@ export func announcement(
                 expectation = regime,
                 realization = regime_path,
             },
-            ValuationModel
+            ValuationSpec
             {
                 bounds = [range_of(lower = 0.01, upper = 1.5), range_of(lower = 0.001, upper = 0.80)],
                 starts = [[0.20, 0.20], [0.08, 0.05], [0.35, 0.50]],

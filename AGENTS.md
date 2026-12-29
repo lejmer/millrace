@@ -14,6 +14,9 @@ Treat CPU work, memory growth and allocation behaviour as part of correctness.
 - Follow AR08 from the first implementation. Put each capability in its
   designated crate as soon as it has working code. Do not combine components
   temporarily or create empty crates for future work.
+- Follow the [Millrace naming conventions](docs/design/language.md#naming-millrace-declarations)
+  in library code, examples and fixtures. Reserve the `Model` suffix for
+  `model` declarations.
 - Design Millrace APIs [from the call site](docs/design/language.md#parameter-names-at-the-call-site).
   Default to named parameters. Use `pos` only when the function name and
   position make the role obvious. Review callbacks and examples too.

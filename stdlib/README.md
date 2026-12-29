@@ -2,6 +2,12 @@
 
 The files here are the normative Edition 1 sources. Import modules by name.
 
+Follow the [Millrace naming conventions](../docs/design/language.md#naming-millrace-declarations).
+Reserve the `Model` suffix for `model` declarations. For example, the
+[North payoff](../examples/north/payoffs.mr) declares `model Call`, while
+[pricing](std/finance/pricing.mr) declares `type ValuationSpec` for a
+record of callbacks and calibration settings.
+
 Parent modules hold shared definitions. Import each child explicitly
 when you need it. For example, a program using both ordinary prices and
 option terms imports `std.finance` and `std.finance.pricing`.
@@ -18,7 +24,7 @@ option terms imports `std.finance` and `std.finance.pricing`.
 | [std.finance](std/finance.mr) | Declare currencies, instruments, prices, money, shares, lots and accounts. |
 | [std.finance.accrual](std/finance/accrual.mr) | Compute year fractions and express rates and volatility on a named day-count basis. |
 | [std.finance.coupons](std/finance/coupons.mr) | Build coupon schedules with stub and business-day rules. |
-| [std.finance.pricing](std/finance/pricing.mr) | Supply option chains, forward strips and valuation models. |
+| [std.finance.pricing](std/finance/pricing.mr) | Supply option chains, forward strips and valuation specifications. |
 
 The [FX example](../examples/empirical/fx.mr) combines physical time,
 UTC conversion and currency units. [North](../examples/north/north.mr)

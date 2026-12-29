@@ -13,6 +13,10 @@ The [linear algebra program](examples/algebra.mr) exercises the operator
 and solver rules. The EBNF and normative library interface in this
 revision supersede earlier drafts of Edition 1.
 
+The [naming guide](../design/language.md#naming-millrace-declarations)
+describes the conventions used throughout the library and examples.
+The grammar permits other naming styles in user programs.
+
 | Chapter | Rules |
 | --- | --- |
 | [Lexical EBNF](lexical.ebnf) and [syntax EBNF](syntax.ebnf) | Exact spelling and composition of every source form |

@@ -55,16 +55,20 @@ millrace study examples/north/north.mr Valuation --calibrate surface.chain -o co
 millrace study examples/north/north.mr Valuation --calibrate surface.chain --paths 32768 --seed 19 --format json
 ```
 
-Start with [processes.mr](processes.mr). Each entry in `models`
-pairs an expectation with an independently evaluated path, a density
-ratio and a discount function. Here the proposal already samples the
-pricing law, so the ratio is one. The path calls the [payoff](payoffs.mr)
-at maturity. The analytic leg calls [black](../../stdlib/std/finance/pricing.mr)
-for each conditional branch. Only the latter enters the fit. Changing
+Start with [processes.mr](processes.mr). Each `ValuationSpec` in
+`EuropeanTerms.valuation_specs` pairs an expectation with an independently
+evaluated path, a density ratio and a discount function. Each record also
+supplies bounds and starting points for the fit. The JSON report lists the
+fitted candidates under `models`.
+
+Here the proposal already samples the pricing law, so the ratio is one.
+The path calls the [payoff](payoffs.mr) at maturity. The analytic leg
+calls [black](../../stdlib/std/finance/pricing.mr) for each conditional
+branch. Only the analytic leg enters the fit. Changing
 `--paths` changes the simulation cost and precision alone.
 
-To try a different representation, add a model with a unique expectation
-name. Pass annual variance as its first parameter and use `p[0] * q.years`
+To try a different representation, add a `ValuationSpec` with a unique
+expectation name. Pass annual variance as its first parameter and use `p[0] * q.years`
 as the integrated variance in both functions. Compare the estimate
 with the square of the diffusion volatility. The CLI
 [test](../../crates/millrace-cli/tests/bundles.rs) runs this experiment

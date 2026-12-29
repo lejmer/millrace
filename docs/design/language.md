@@ -55,6 +55,34 @@ values can have exact rational or approximate real components. Each
 operator needs a valid signature for those components. A backend's choice
 of register bank or vector width cannot change which programs are legal.
 
+### Naming Millrace declarations
+
+Choose a name that tells the reader what they can do with the declaration.
+These are conventions for the standard library, guides and examples. They
+do not reserve identifiers or change the grammar of user programs.
+
+| Declaration | Convention | Examples |
+| --- | --- | --- |
+| Modules | `snake_case` for each path component | `std.finance.pricing` |
+| Types, quantities, units, dimensions, spaces, points and enum variants | `PascalCase`. Keep established unit and currency symbols intact. | `ValuationSpec`, `Instant`, `Act360`, `SEK` |
+| Models, mechanisms, actors, events, scenarios, experiments, hypotheses, queries, datasets and mappings | `PascalCase` for the declared concept | `Call`, `EuropeanChain`, `NormalLaw` |
+| Functions, predicates, methods, constants and value bindings, including instance names | `snake_case` | `normal_cdf`, `open_unit`, `default_limit`, `valuation_specs` |
+| Aliases | Follow the target's convention | `Likelihood` for a type, `finance` for a module |
+
+Prefer the domain name when it is sufficient. **Only a `model` declaration
+may use the `Model` suffix.** A model can simply be called `Call`. A
+record of calibration settings and callbacks is a `ValuationSpec`. A
+caller constructs that record with fields and can pass it to a function.
+The name should never suggest that the caller can bind inputs or project
+outputs from the record as a model instance.
+
+Use a role suffix when it adds information. `Spec` describes configuration
+for a computation, `Inputs` its arguments and `Result` its computed
+output. In the probability library, `normal` samples, `NormalLaw` maps
+a computation and `Normal` holds the interpreted distribution. Keep
+compiler primitives such as `real` and `vector` lowercase even when
+library types in the same expression use PascalCase.
+
 ### Parameter names at the call site
 
 Default to named parameters. Read each call with ordinary variables or
