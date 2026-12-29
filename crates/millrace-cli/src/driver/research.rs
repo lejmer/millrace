@@ -48,7 +48,7 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
     let file = clean(&input.file.to_string_lossy());
     let dataset = &presentation.dataset;
     let ui = Report::new(&presentation, renderer);
-    let mut monitor = Monitor::new(&presentation, renderer.locale, renderer.color, renderer.format);
+    let mut monitor = Monitor::new(&presentation, renderer);
 
     monitor.start(out, "research", &file)?;
 

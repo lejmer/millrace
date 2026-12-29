@@ -30,7 +30,7 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
     };
 
     let dataset = &presentation.dataset;
-    let mut progress = Monitor::new(&presentation, renderer.locale, renderer.color, renderer.format);
+    let mut progress = Monitor::new(&presentation, renderer);
     let entry_file = input.file.clone();
     let name = manifest.as_ref().unwrap_or(&entry_file).to_string_lossy();
 
@@ -392,7 +392,6 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
 
         Report {
             series: periods,
-            dataset: dataset.destination.as_deref(),
             module: &module,
             from_source,
             manifest: &manifest,

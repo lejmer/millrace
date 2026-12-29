@@ -120,7 +120,12 @@ millrace simulate docs/language/examples/turns.mr --manifest examples/dynamics/t
 millrace simulate examples/dynamics/funding.mr --through 57720 -o funding --output-format csv
 ```
 
-`-o` is short for `--output`. Use `--tables payments,final_balances` for
+`-o` is short for `--output`. The first command writes to `results` under
+your current working directory. Find its absolute path under **Dataset**
+at the end of the human report. Open `manifest.json` there to see which
+tables were written.
+
+Use `--tables payments,final_balances` for
 a subset or `--columns payments.amount_minor,payments.accepted` to narrow
 a particular table. Other selected tables keep their columns. Use
 `--batch-rows` to override the default. With a dataset, the human simulation

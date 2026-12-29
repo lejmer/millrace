@@ -47,7 +47,7 @@ pub(super) fn execute(
     };
 
     let settings = command.presentation().unwrap();
-    let mut progress = Monitor::new(settings, renderer.locale, renderer.color, renderer.format);
+    let mut progress = Monitor::new(settings, renderer);
     let path = input.file.to_string_lossy();
 
     progress.start(out, kind, name)?;

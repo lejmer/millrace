@@ -98,7 +98,7 @@ pub(super) fn execute(
         unreachable!()
     };
 
-    let mut progress = Monitor::new(presentation, renderer.locale, renderer.color, renderer.format);
+    let mut progress = Monitor::new(presentation, renderer);
 
     progress.start(out, "study", name)?;
 

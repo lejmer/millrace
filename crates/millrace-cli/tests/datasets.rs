@@ -25,6 +25,14 @@ fn default_parquet_and_explicit_csv_are_exclusive() {
 
     assert!(result.status.success(), "{:?}", result.stderr);
 
+    assert_eq!(
+        String::from_utf8_lossy(&result.stdout)
+            .lines()
+            .filter(|line| Path::new(line.trim()) == dest)
+            .count(),
+        1
+    );
+
     let read = || fs::read(dest.join("manifest.json")).unwrap();
     let bytes = read();
     let data: Value = serde_json::from_slice(&bytes).unwrap();
@@ -72,6 +80,74 @@ fn failed_pause_leaves_no_dataset() {
 const FUND: &str = "docs/language/examples/rebalancing.mr";
 const CREDIT: &str = "examples/research/credit.mr";
 
+#[test]
+fn relative_output_is_reported_from_the_working_directory_only_after_publication() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = tmp.path().join("models/credit.mr");
+
+    fs::create_dir(source.parent().unwrap()).unwrap();
+    fs::write(&source, include_str!("../../../examples/research/credit.mr")).unwrap();
+
+    let inspect = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_millrace"))
+            .current_dir(tmp.path())
+            .args(["inspect", "models/credit.mr", "Credit", "--width", "24"])
+            .args(args)
+            .output()
+            .unwrap()
+    };
+
+    let destination = "results with spaces";
+    let path = tmp.path().join(destination);
+
+    let args = [
+        "--locale",
+        "en",
+        "--output",
+        destination,
+        "--progress",
+        "always",
+    ];
+
+    let first = inspect(&args);
+
+    assert!(first.status.success());
+    assert!(path.join("manifest.json").is_file());
+
+    let report = String::from_utf8(first.stdout).unwrap();
+
+    assert!(report.contains("\n\n  Dataset\n"));
+    assert_eq!(report.lines().last().unwrap().trim(), path.to_str().unwrap());
+
+    let duplicate = inspect(&args);
+
+    assert!(!duplicate.status.success());
+    assert!(!String::from_utf8_lossy(&duplicate.stdout).contains("Dataset"));
+    assert!(String::from_utf8_lossy(&duplicate.stderr).contains(path.to_str().unwrap()));
+
+    let quiet = inspect(&[
+        "--locale",
+        "sv",
+        "-q",
+        "-o",
+        "test",
+        "--output-format",
+        "csv",
+    ]);
+
+    let report = String::from_utf8(quiet.stdout).unwrap();
+
+    assert!(quiet.status.success());
+    assert!(report.contains("Datamängd"));
+    assert!(report.contains(tmp.path().join("test").to_str().unwrap()));
+
+    let json = inspect(&["--format", "json", "-o", "machine"]);
+
+    assert!(json.status.success());
+    assert!(serde_json::from_slice::<Value>(&json.stdout).is_ok());
+    assert!(json.stderr.is_empty());
+}
+
 fn export(dir: &Path, args: &[&str], success: bool) -> Value {
     let output = Command::new(env!("CARGO_BIN_EXE_millrace"))
         .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
@@ -88,6 +164,14 @@ fn export(dir: &Path, args: &[&str], success: bool) -> Value {
         args,
         String::from_utf8_lossy(&output.stderr)
     );
+
+    let notice = if success {
+        &output.stdout
+    } else {
+        &output.stderr
+    };
+
+    assert!(String::from_utf8_lossy(notice).contains(dir.to_str().unwrap()), "{args:?}");
 
     let manifest: Value = serde_json::from_slice(&fs::read(dir.join("manifest.json")).unwrap()).unwrap();
 
