@@ -119,8 +119,12 @@ stderr. The JSON formats always include complete values and solve records.
 
 ## Saving analytical results
 
-Add `-o DIR` to `check`, `run`, `eval`, `inspect`, `study`, `research`,
-`compare` or `simulate`. Choose a new directory each time. Parquet is
+Add `-o DIR` to `check`, `verify`, `run`, `eval`, `inspect`, `study`, `research`,
+`compare` or `simulate`. Choose a new directory each time. Relative paths
+start in the working directory where you invoked Millrace. After publication,
+the human report ends with the full absolute path under **Dataset**, even
+with `-q`. A failed check that publishes diagnostics reports the path on
+human stderr. JSON and JSON Lines receive no extra text. Parquet is
 the default. Use `--output-format csv` for text files. Report options,
 diagnostic language and verbosity are independent of
 [table selection](datasets.md#analytical-commands). A check that finds

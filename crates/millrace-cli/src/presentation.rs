@@ -111,18 +111,37 @@ pub struct Monitor {
     spinner: Option<ProgressBar>,
     json_lines: bool,
     report_width: Option<usize>,
+    dataset: Option<DatasetNotice>,
+}
+
+struct DatasetNotice {
+    receipt: crate::dataset::Receipt,
+    paint: style::Palette,
+    diagnostic: Format,
 }
 
 impl Monitor {
-    pub fn new(settings: &Presentation, locale: Locale, colour: Colour, diagnostic: Format) -> Self {
-        Self::configure(
+    pub fn new(settings: &Presentation, renderer: &crate::report::Renderer) -> Self {
+        let mut monitor = Self::configure(
             &settings.feedback,
             Some(settings.format),
             settings.width,
-            locale,
-            colour,
-            diagnostic,
-        )
+            renderer.locale,
+            renderer.color,
+            renderer.format,
+        );
+
+        if settings.format == OutputFormat::Human
+            && let Some(receipt) = settings.dataset.receipt()
+        {
+            monitor.dataset = Some(DatasetNotice {
+                receipt,
+                paint: style::Palette(renderer.stdout_colour != anstream::ColorChoice::Never),
+                diagnostic: renderer.format,
+            });
+        }
+
+        monitor
     }
 
     /// Source and package workflows have no report channel. Never spool,
@@ -167,6 +186,7 @@ impl Monitor {
             verbosity: settings.verbose,
             interactive: tty && colour != Colour::Never,
             spinner: None,
+            dataset: None,
             json_lines: format == Some(OutputFormat::Jsonl),
             report_width: (destination == Destination::Terminal
                 && format == Some(OutputFormat::Human)
@@ -316,6 +336,26 @@ impl Monitor {
         out: &mut impl Write,
         execute: impl FnOnce(&mut Self, &mut dyn Write) -> Result<T, E>,
     ) -> Result<T, E> {
+        let execute = |monitor: &mut Self, out: &mut dyn Write| {
+            let result = execute(monitor, out);
+
+            if let Some(notice) = &monitor.dataset
+                && let Some(path) = notice.receipt.path()
+            {
+                let path = findings::clean(&path.to_string_lossy());
+                let label = monitor.locale.label(Label::Dataset);
+
+                if result.is_ok() {
+                    writeln!(out, "\n  {}\n    {}", notice.paint.header(label), notice.paint.value(path))?;
+                } else if notice.diagnostic == Format::Human {
+                    // A failed check can still publish its diagnostic tables.
+                    writeln!(io::stderr().lock(), "{label}  {path}")?;
+                }
+            }
+
+            result
+        };
+
         let Some(width) = self.report_width else {
             let result = execute(self, out);
 
@@ -389,7 +429,15 @@ mod tests {
             full_names: false,
         };
 
-        let mut monitor = Monitor::new(&options, Locale::default(), Colour::Never, Format::Json);
+        let mut monitor = Monitor::configure(
+            &options.feedback,
+            Some(options.format),
+            options.width,
+            Locale::default(),
+            Colour::Never,
+            Format::Json,
+        );
+
         let mut out = Vec::new();
         let count = Count::Cases { completed: 256, total: Some(1024) };
 

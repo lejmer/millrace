@@ -36,7 +36,7 @@ pub(super) fn execute(w: &mut super::Workspace, cmd: Command, out: &mut impl Wri
 
     let ui = Report::new(&presentation, renderer);
     let dataset = &presentation.dataset;
-    let mut monitor = Monitor::new(&presentation, renderer.locale, renderer.color, renderer.format);
+    let mut monitor = Monitor::new(&presentation, renderer);
 
     if name.is_none() {
         let experiment = right.as_ref().map(|v| v.to_string_lossy());
@@ -109,8 +109,8 @@ pub(super) fn execute(w: &mut super::Workspace, cmd: Command, out: &mut impl Wri
             "left": left, "right": right, "comparison": comparison
         });
 
-        if dataset.destination.is_some() {
-            progress.phase(&mut out, Phase::Saving, &clean(&name))?;
+        if let Some(path) = &dataset.destination {
+            progress.phase(&mut out, Phase::Saving, &clean(&path.to_string_lossy()))?;
             crate::dataset::compare::save(dataset, &result, &hashes)?;
         }
 

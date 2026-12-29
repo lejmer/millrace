@@ -1,8 +1,13 @@
 mod help;
 
-use clap::{Args, Parser, Subcommand, ValueEnum};
+use clap::{Args, Parser, Subcommand, ValueEnum, builder::TypedValueParser};
 use std::path::PathBuf;
 use std::str::FromStr;
+
+/// Resolve against the invocation directory. The output need not exist yet.
+pub fn output_path() -> impl TypedValueParser<Value = PathBuf> {
+    clap::builder::PathBufValueParser::new().try_map(std::path::absolute)
+}
 
 /// Build, run and compare economic models in Millrace Edition 1.
 #[derive(Parser)]
@@ -217,8 +222,8 @@ pub enum Command {
         input: Input,
         /// Experiment, query or hypothesis to extract.
         name: String,
-        /// Create a new file exclusively. Defaults to stdout.
-        #[arg(short, long, value_name = "FILE")]
+        /// Create a new file exclusively. Relative paths start in the working directory. Defaults to stdout.
+        #[arg(short, long, value_name = "FILE", value_parser = output_path())]
         output: Option<PathBuf>,
     },
     /// Bundle source modules into a new package file.

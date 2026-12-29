@@ -10,7 +10,18 @@ use millrace_frontend::Workspace;
 use millrace_results::Schema;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::path::PathBuf;
+use std::{cell::OnceCell, path::PathBuf, rc::Rc};
+
+/// A report can outlive the options moved into a study. Only expose the
+/// destination after the exporter has committed its manifest.
+#[derive(Clone, Default)]
+pub struct Receipt(Rc<OnceCell<PathBuf>>);
+
+impl Receipt {
+    pub fn path(&self) -> Option<&std::path::Path> {
+        self.0.get().map(PathBuf::as_path)
+    }
+}
 
 #[derive(Clone, Copy, Default, ValueEnum)]
 enum Format {
@@ -21,9 +32,17 @@ enum Format {
 
 #[derive(Args)]
 pub struct Options {
-    /// Write analytical tables to a new directory.
-    #[arg(help_heading = "Save tables", long = "output", short = 'o', value_name = "DIR")]
+    /// Write tables to a new directory. Relative paths start in the working directory.
+    #[arg(
+        help_heading = "Save tables",
+        long = "output",
+        short = 'o',
+        value_name = "DIR",
+        value_parser = crate::command::output_path(),
+    )]
     pub destination: Option<PathBuf>,
+    #[arg(skip)]
+    receipt: OnceCell<Receipt>,
     /// Physical encoding for all selected tables.
     #[arg(
         help_heading = "Save tables",
@@ -54,6 +73,7 @@ impl Default for Options {
     fn default() -> Self {
         Self {
             destination: None,
+            receipt: OnceCell::new(),
             output_format: Format::default(),
             tables: vec![],
             columns: vec![],
@@ -63,6 +83,13 @@ impl Default for Options {
 }
 
 impl Options {
+    /// Subscribe only for human reports with a requested export.
+    pub fn receipt(&self) -> Option<Receipt> {
+        self.destination.as_ref()?;
+
+        Some(self.receipt.get_or_init(Receipt::default).clone())
+    }
+
     pub fn open(&self, schemas: Vec<Schema>, defaults: Vec<String>) -> Result<Option<Publication>> {
         let Some(path) = &self.destination else {
             return Ok(None);
@@ -93,6 +120,10 @@ impl Options {
 
         metadata["batch_rows"] = json!(self.batch_rows);
         output.finish(command, status, metadata).map_err(Problem::file(path))?;
+
+        if let Some(receipt) = self.receipt.get() {
+            receipt.0.get_or_init(|| path.clone());
+        }
 
         Ok(())
     }

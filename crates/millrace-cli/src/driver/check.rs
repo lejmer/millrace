@@ -21,7 +21,7 @@ pub(super) fn execute(
 
     let path = entry.to_string_lossy();
     let verbose = settings.feedback.verbose > 0;
-    let mut progress = Monitor::new(settings, renderer.locale, renderer.color, renderer.format);
+    let mut progress = Monitor::new(settings, renderer);
 
     progress.start(out, kind, &path)?;
 
