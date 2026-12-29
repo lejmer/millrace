@@ -129,9 +129,11 @@ different capability. No finite proof implies a result off its domain.
 
 ### Streaming and restarting a support search
 
+Follow the [CLI setup](../../examples/README.md#run-the-examples) and run from the repository root.
+
 ```sh
-target/release/millrace study docs/language/examples/rebalancing.mr SufficientConditions --branches 1 --save target/lot.cursor
-target/release/millrace study docs/language/examples/rebalancing.mr SufficientConditions --resume target/lot.cursor
+millrace study docs/language/examples/rebalancing.mr SufficientConditions --branches 1 --save target/lot.cursor
+millrace study docs/language/examples/rebalancing.mr SufficientConditions --resume target/lot.cursor
 ```
 
 Use a fresh save path. The CLI writes proofs as they are found and

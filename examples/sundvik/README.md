@@ -11,15 +11,15 @@ and its consequences under stated assumptions.
 
 ## Run it
 
-Build once from the repository root. The CLI follows local imports.
+Follow the [CLI setup](../README.md#run-the-examples) and run these commands
+from the repository root. The CLI follows local imports.
 Check the economy on its own, run the annual experiment, then compare
 two policies on the same random draws.
 
 ```sh
-cargo build --release --locked -p millrace-cli
-target/release/millrace check examples/sundvik/sundvik.mr
-target/release/millrace simulate examples/sundvik/experiments.mr
-target/release/millrace compare examples/sundvik/experiments.mr PayrollBridge
+millrace check examples/sundvik/sundvik.mr
+millrace simulate examples/sundvik/experiments.mr
+millrace compare examples/sundvik/experiments.mr PayrollBridge
 ```
 
 Add `-o target/sundvik-year` to export the default Parquet tables.
@@ -28,8 +28,8 @@ shorter run, January ends at tick `2678399999999`. Choose a fresh
 destination for each dataset.
 
 ```sh
-target/release/millrace simulate examples/sundvik/experiments.mr --experiment PayrollBridge --through 2678399999999 -o target/january
-target/release/millrace compare examples/sundvik/experiments.mr PayrollBridge --replicates 8 --first-replicate 10
+millrace simulate examples/sundvik/experiments.mr --experiment PayrollBridge --through 2678399999999 -o target/january
+millrace compare examples/sundvik/experiments.mr PayrollBridge --replicates 8 --first-replicate 10
 ```
 
 Use `--seed` and `--replicate` to select another year of shocks. To
@@ -84,9 +84,9 @@ Try the isolated rules before changing an experiment. These hypotheses
 search the stated finite domains for counterexamples.
 
 ```sh
-target/release/millrace study examples/sundvik/hypotheses.mr NoOverproduction
-target/release/millrace study examples/sundvik/hypotheses.mr NoSecondDraw
-target/release/millrace study examples/sundvik/hypotheses.mr PositiveSpread
+millrace study examples/sundvik/hypotheses.mr NoOverproduction
+millrace study examples/sundvik/hypotheses.mr NoSecondDraw
+millrace study examples/sundvik/hypotheses.mr PositiveSpread
 ```
 
 ## From one basket to a town
@@ -96,9 +96,9 @@ wants the extra items. The CLI accepts inputs in storage units, so
 1,500,000 öre represents SEK 15,000. Run both models in isolation.
 
 ```sh
-target/release/millrace run examples/sundvik/households/consumption.mr Consumption cash=1500000 overdue=false extra=true
-target/release/millrace run examples/sundvik/households/consumption.mr PrecautionaryConsumption cash=1500000 overdue=false extra=true
-target/release/millrace study examples/sundvik/hypotheses.mr RentComesFirst
+millrace run examples/sundvik/households/consumption.mr Consumption cash=1500000 overdue=false extra=true
+millrace run examples/sundvik/households/consumption.mr PrecautionaryConsumption cash=1500000 overdue=false extra=true
+millrace study examples/sundvik/hypotheses.mr RentComesFirst
 ```
 
 The usual basket costs SEK 11,500. Reserving SEK 8,000 leaves SEK 7,000 to
@@ -125,7 +125,7 @@ expt RentBuffer
 ```
 
 ```sh
-target/release/millrace compare examples/sundvik/experiments.mr RentBuffer
+millrace compare examples/sundvik/experiments.mr RentBuffer
 ```
 
 Inspect `cut_operators` and `amount_retail` together. In the default

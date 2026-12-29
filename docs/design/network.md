@@ -1,11 +1,10 @@
 # Composing and replacing economic mechanisms
 
-Run from the repository root.
+Follow the [CLI setup](../../examples/README.md#run-the-examples) and run from the repository root.
 
 ```sh
 cargo run --locked --release -p millrace --example economy
-cargo build --locked --release -p millrace-cli
-target/release/millrace simulate examples/dynamics/funding.mr --manifest examples/dynamics/network.json --through 57720
+millrace simulate examples/dynamics/funding.mr --manifest examples/dynamics/network.json --through 57720
 ```
 
 The [economy](../../crates/millrace/examples/economy/scenario.rs) uses

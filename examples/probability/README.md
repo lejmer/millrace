@@ -5,16 +5,15 @@ The same model can supply a simulated value and a calculation on its
 generating graph. See the [language rules](../../docs/language/models.md#projections-and-binding)
 and [release measurements](performance.md).
 
-Build the CLI from the repository root with
-`cargo build --locked --release -p millrace-cli`. Run the following commands
-from the same directory.
+Follow the [CLI setup](../README.md#run-the-examples) and run these commands
+from the repository root.
 
 ## Start with a projection
 
 ```sh
-target/release/millrace run examples/probability/calculus.mr Analysis
-target/release/millrace run examples/probability/market.mr Analysis
-target/release/millrace run examples/probability/coins.mr Pair
+millrace run examples/probability/calculus.mr Analysis
+millrace run examples/probability/market.mr Analysis
+millrace run examples/probability/coins.mr Pair
 ```
 
 [calculus.mr](calculus.mr) leaves x open in a nested polynomial.
@@ -66,10 +65,10 @@ A `Space<S, T>` pairs a configuration with a function that reads one such
 outcome at a time. [study.mr](study.mr) uses a coin with probability 1/4.
 
 ```sh
-target/release/millrace eval examples/probability/study.mr shared_variance
-target/release/millrace eval examples/probability/study.mr independent_variance
-target/release/millrace eval examples/probability/study.mr same_law
-target/release/millrace eval examples/probability/study.mr expected_peak
+millrace eval examples/probability/study.mr shared_variance
+millrace eval examples/probability/study.mr independent_variance
+millrace eval examples/probability/study.mr same_law
+millrace eval examples/probability/study.mr expected_peak
 ```
 
 | Calculation | Expected result | Reason |
@@ -99,10 +98,10 @@ rational arithmetic can overflow. A failed evaluation supplies no verdict.
 Its mean is 2a/3. Run the same model with two different inputs.
 
 ```sh
-target/release/millrace run examples/probability/sampling.mr Terminal scale=1.25 u=0.25
-target/release/millrace run examples/probability/sampling.mr Terminal scale=2.5 u=0.0625
-target/release/millrace eval examples/probability/sampling.mr first_mean
-target/release/millrace eval examples/probability/sampling.mr second_mean
+millrace run examples/probability/sampling.mr Terminal scale=1.25 u=0.25
+millrace run examples/probability/sampling.mr Terminal scale=2.5 u=0.0625
+millrace eval examples/probability/sampling.mr first_mean
+millrace eval examples/probability/sampling.mr second_mean
 ```
 
 Both realized prices are 0.625. The theoretical means are 5/6 and 5/3.
@@ -118,9 +117,9 @@ have different error guarantees. Keep the method visible to the caller.
 ## Share a checked sampler between simulation and pricing
 
 ```sh
-target/release/millrace simulate examples/probability/sampling.mr --through 5
-target/release/millrace eval examples/probability/sampling.mr matched --solve
-target/release/millrace eval examples/probability/sampling.mr higher_order --solve
+millrace simulate examples/probability/sampling.mr --through 5
+millrace eval examples/probability/sampling.mr matched --solve
+millrace eval examples/probability/sampling.mr higher_order --solve
 ```
 
 The mechanism's `sample` site obtains a draw through the existing `uses`
@@ -141,8 +140,8 @@ only tests execution consistency.
 ## Compare implementations
 
 ```sh
-target/release/millrace eval examples/probability/sampling.mr packaged --solve
-target/release/millrace eval examples/probability/sampling.mr cached --solve
+millrace eval examples/probability/sampling.mr packaged --solve
+millrace eval examples/probability/sampling.mr cached --solve
 ```
 
 Both versions specialize to the same six numerical operations as direct

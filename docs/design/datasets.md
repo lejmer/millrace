@@ -16,8 +16,6 @@ result as input requires a schema mapping and a declared information time.
 4. **M10.5a2.4 shipped.** Project the other analytical commands through the same contract.
 5. **M10.5a2.5 shipped.** Measure, exercise failure recovery and review the architecture.
 
-[Architectural review and performance evidence](../reviews/datasets.md)
-
 ## Contract
 
 A dataset is an immutable directory. Readers require `manifest.json`.
@@ -111,7 +109,7 @@ skips the history scan. A failed archive read aborts publication.
 
 ## Writing a dataset
 
-Build with `cargo build --locked --release -p millrace-cli`. Use a new
+Follow the [CLI setup](../../examples/README.md#run-the-examples). Use a new
 directory for each export. A simulation without `--manifest` opens the
 JSON file beside its input with the same stem. Supply the inclusive
 horizon explicitly. The source and grants can live separately.

@@ -24,6 +24,16 @@ regular progress, diagnostics, elapsed time and module report. A failed
 build or check exits unsuccessfully. Normal compiler builds already include
 the library, so users need no separate setup step.
 
+## Build the CLI
+
+Run `cargo build --locked --release -p millrace-cli` to compile the CLI
+without installing it. See [running the examples](../examples/README.md#run-the-examples)
+for ways to invoke it from the repository root.
+
+## Test the workspace
+
+Run `cargo test --locked --workspace` from the repository root.
+
 ## Format Rust sources
 
 Before opening every pull request, run

@@ -1,8 +1,48 @@
 # Millrace examples
 
-[Build the CLI](../README.md#try-the-text-compiler) once. Run the commands
-below from the repository root. Choose a new path each time you save a
-file or export a dataset.
+## Run the examples
+
+Run commands from the repository root. To use the CLI from this checkout,
+replace `millrace` at the start of a command with
+`cargo run --locked --release -p millrace-cli --`.
+
+For repeated use or for the Python and PowerShell examples, install the
+CLI with Cargo. Make sure Cargo's binary directory is on `PATH`.
+
+```sh
+cargo install --locked --path crates/millrace-cli
+millrace help
+millrace check examples/research/credit.mr
+millrace inspect examples/research/credit.mr Credit
+millrace run examples/research/credit.mr Credit funds=5 reserve=1
+```
+
+Use `-h` for a short list of options or `--help` for worked examples.
+Choose a fresh path for each export or checkpoint. Some examples save
+results under `target/`. Create that directory if it doesn't exist.
+
+## Find a starting point
+
+```sh
+millrace check docs/language/examples/rebalancing.mr -v
+millrace help study
+millrace help compare
+```
+
+Look for **Try next**. Use `inspect` on a model to see which values you
+need for `run`, or choose a named study to use its declared inputs.
+In the following examples, `--out` selects a model output and `-o DIR`
+saves tables. For `emit`, `-o FILE` saves editable source.
+
+| Task | Examples |
+| --- | --- |
+| Run the integrated economies | [Ten years of production and a full trading day](#run-the-integrated-economies) |
+| Explore other models | [Numerical methods](numerics/README.md), [probability](probability/README.md), [pricing and forecasting](north/README.md) |
+| Check units | [Evaluate a diffusion term](#check-the-units-of-a-diffusion-term) |
+| Test a model | [Compare lot sizes](#compare-lot-sizes), [find a counterexample](#find-a-counterexample), [test a prediction](#discover-and-test-a-prediction) |
+| Simulate a market | [Simulate arrivals](#simulate-order-arrivals), [follow an order](#follow-the-funds-order), [check a funding deadline](#check-a-funding-deadline), [trace a credit shock](#trace-a-credit-shock) |
+| Model households and firms | [Run payroll](#run-payroll), [track wages and spending](#follow-ten-years-of-wages-and-spending), [schedule a shift](#schedule-a-shift) |
+| Work with results | [Read a report](#read-a-study-report), [save tables](#save-analytical-tables), [edit a model](#inspect-a-run-and-edit-the-model), [compare execution paths](#compare-execution-paths) |
 
 ## Run a full year with 10,000 residents
 
@@ -13,10 +53,10 @@ The [economy](sundvik/sundvik.mr) connects the actors. The
 observations. The [hypotheses](sundvik/hypotheses.mr) test individual rules.
 
 ```sh
-target/release/millrace study examples/sundvik/hypotheses.mr RentComesFirst
-target/release/millrace simulate examples/sundvik/experiments.mr
-target/release/millrace compare examples/sundvik/experiments.mr PayrollBridge
-target/release/millrace compare examples/sundvik/experiments.mr RentBuffer
+millrace study examples/sundvik/hypotheses.mr RentComesFirst
+millrace simulate examples/sundvik/experiments.mr
+millrace compare examples/sundvik/experiments.mr PayrollBridge
+millrace compare examples/sundvik/experiments.mr RentBuffer
 ```
 
 The [Python companion](python/sundvik/README.md) demonstrates independent
@@ -31,7 +71,7 @@ slower one a quarter of the way. After two days expect 5% and 3.75%,
 with the recorded prior forecast still at 4% (up to floating-point rounding).
 
 ```sh
-target/release/millrace simulate examples/dynamics/expectations.mr --through 172800
+millrace simulate examples/dynamics/expectations.mr --through 172800
 ```
 
 Read [how nested models work](../docs/language/models.md#nested-models-and-clocks)
@@ -47,14 +87,14 @@ and an inclusive stopping tick. Jobs can live beside the source or elsewhere.
 with the closing balance. Follow the payments with `-v`.
 
 ```sh
-target/release/millrace simulate examples/dynamics/funding.mr --through 57720
+millrace simulate examples/dynamics/funding.mr --through 57720
 ```
 
 **When did the trade settle?** Read the trade's fill and settlement
 times separately. This job uses a different clock and needs an explicit manifest.
 
 ```sh
-target/release/millrace simulate docs/language/examples/rebalancing.mr --manifest examples/markets/fund.json --through 12
+millrace simulate docs/language/examples/rebalancing.mr --manifest examples/markets/fund.json --through 12
 ```
 
 **Which decision changed first when credit tightened?** Look for the first
@@ -63,30 +103,8 @@ period. Use the paired result to describe this run. Estimating uncertainty
 requires more independent pairs.
 
 ```sh
-target/release/millrace compare examples/dynamics/sectors.mr --against examples/dynamics/tight.json --explain
+millrace compare examples/dynamics/sectors.mr --against examples/dynamics/tight.json --explain
 ```
-
-## Find a starting point
-
-```sh
-target/release/millrace check docs/language/examples/rebalancing.mr -v
-target/release/millrace help study
-target/release/millrace help compare
-```
-
-Look for **Try next**. Use `inspect` on a model to see which values you
-need for `run`, or choose a named study to use its declared inputs.
-In the following examples, `--out` selects a model output and `-o DIR`
-saves tables. For `emit`, `-o FILE` saves editable source.
-
-| Task | Examples |
-| --- | --- |
-| Run the integrated economies | [Ten years of production and a full trading day](#run-the-integrated-economies) |
-| Check units | [Evaluate a diffusion term](#check-the-units-of-a-diffusion-term) |
-| Test a model | [Compare lot sizes](#compare-lot-sizes), [find a counterexample](#find-a-counterexample), [test a prediction](#discover-and-test-a-prediction) |
-| Simulate a market | [Simulate arrivals](#simulate-order-arrivals), [follow an order](#follow-the-funds-order), [check a funding deadline](#check-a-funding-deadline), [trace a credit shock](#trace-a-credit-shock) |
-| Model households and firms | [Run payroll](#run-payroll), [track wages and spending](#follow-ten-years-of-wages-and-spending), [schedule a shift](#schedule-a-shift) |
-| Work with results | [Read a report](#read-a-study-report), [save tables](#save-analytical-tables), [edit a model](#inspect-a-run-and-edit-the-model), [compare execution paths](#compare-execution-paths) |
 
 ## Check the units of a diffusion term
 
@@ -95,9 +113,9 @@ quarter-year step, annualised volatility of 20% and a fixed standard
 normal draw of 1.5. Inspect the units before and after multiplication.
 
 ```sh
-target/release/millrace eval docs/language/examples/diffusion.mr sigma
-target/release/millrace eval docs/language/examples/diffusion.mr dw
-target/release/millrace eval docs/language/examples/diffusion.mr shock
+millrace eval docs/language/examples/diffusion.mr sigma
+millrace eval docs/language/examples/diffusion.mr dw
+millrace eval docs/language/examples/diffusion.mr shock
 ```
 
 The Brownian increment `dw` is 0.75 in square-root years. Volatility
@@ -129,7 +147,7 @@ def buy_shares = buy_lots * lot_size;
 Run the experiment with one and two shares per lot.
 
 ```sh
-target/release/millrace study docs/language/examples/rebalancing.mr LotSizeEffect
+millrace study docs/language/examples/rebalancing.mr LotSizeEffect
 ```
 
 ```text
@@ -172,7 +190,7 @@ buys? Ask Millrace to search for a return on asset A that disproves
 that claim.
 
 ```sh
-target/release/millrace study docs/language/examples/rebalancing.mr LargerLotsReduceDemand
+millrace study docs/language/examples/rebalancing.mr LargerLotsReduceDemand
 ```
 
 Millrace finds a counterexample at `return_a = 0.005`. When asset A
@@ -183,14 +201,16 @@ either way, in two lots of one share or one lot of two.
 
 When will the [credit desk](research/credit.mr) lend? The
 [research manifest](research/credit.json) supplies its reserve
-rule and a synthetic dataset. First inspect the assumptions. Then generate
-a module and test the cases on either side of the lending threshold.
+rule and a synthetic dataset. Run the research job, then inspect the
+assumptions. Generate a module and test the cases on either side of the
+lending threshold.
 
 ```sh
-target/release/millrace research examples/research/credit.mr --manifest examples/research/credit.json --assumptions
-target/release/millrace research examples/research/credit.mr --manifest examples/research/credit.json --emit target/prediction.mr
-target/release/millrace study target/prediction.mr AboveCut
-target/release/millrace study target/prediction.mr BelowCut
+millrace research examples/research/credit.mr
+millrace research examples/research/credit.mr --manifest examples/research/credit.json --assumptions
+millrace research examples/research/credit.mr --manifest examples/research/credit.json --emit target/prediction.mr
+millrace study target/prediction.mr AboveCut
+millrace study target/prediction.mr BelowCut
 ```
 
 Both studies establish the threshold `funds >= 3` over the five model
@@ -214,7 +234,7 @@ per second. Each opportunity produces a size report. The venue receives
 it 25 milliseconds later. This example ends at the tape, before matching.
 
 ```sh
-target/release/millrace simulate docs/language/examples/arrivals.mr --manifest examples/dynamics/arrivals.json --through 5000 -o arrivals
+millrace simulate docs/language/examples/arrivals.mr --manifest examples/dynamics/arrivals.json --through 5000 -o arrivals
 ```
 
 The [manifest](dynamics/arrivals.json) uses 1,000 ticks per second.
@@ -232,7 +252,7 @@ roll. To test it directly, call `order_size(large = false, roll = 75)`
 and expect five lots before the appetite adjustment.
 
 ```sh
-target/release/millrace simulate docs/language/examples/samplers.mr --manifest examples/dynamics/arrivals.json --through 5000 -o samplers
+millrace simulate docs/language/examples/samplers.mr --manifest examples/dynamics/arrivals.json --through 5000 -o samplers
 ```
 
 This reuses the order-arrival example's grid and seed. Compare the four
@@ -248,7 +268,7 @@ SEK 25 each. The seller already has an order on the market at SEK 24,
 so the trade executes at that price.
 
 ```sh
-target/release/millrace simulate docs/language/examples/rebalancing.mr --manifest examples/markets/fund.json --through 12
+millrace simulate docs/language/examples/rebalancing.mr --manifest examples/markets/fund.json --through 12
 cargo run --locked --release -p millrace --example markets
 ```
 
@@ -266,7 +286,7 @@ and quantity. See the [measurements](../docs/benchmarks/m6.md) for costs.
 ### Replace quotes and fill an order
 
 ```sh
-target/release/millrace simulate examples/markets/quotes.mr --manifest examples/markets/quotes.json --through 60001000 -v -o quotes
+millrace simulate examples/markets/quotes.mr --manifest examples/markets/quotes.json --through 60001000 -v -o quotes
 ```
 
 The [dealer](markets/quotes.mr) posts both sides for 100 shares.
@@ -286,10 +306,9 @@ $job = 'target/fund-archive.json'
 python -c "import json; j=json.load(open('examples/markets/fund.json')); j['scenario']['retention']={'Required':{'archive':[], 'trace':False}}; print(json.dumps(j))" | Set-Content -Encoding ascii $job
 $dir = Join-Path 'target' ("trades-" + [guid]::NewGuid())
 $cut = "$dir.mrc"
-$mr = 'target/release/millrace.exe'
 $run = @('simulate', 'docs/language/examples/rebalancing.mr', '--manifest', $job, '--through', '12', '--trade-archive', $dir)
-& $mr @run --pause-after 5 0 --save $cut
-& $mr @run --resume $cut -o "$dir-results"
+millrace @run --pause-after 5 0 --save $cut
+millrace @run --resume $cut -o "$dir-results"
 ```
 
 At tick 5 the checkpoint owns the unpaid trade. Settlement at tick 7
@@ -304,7 +323,7 @@ draw the loan before the 16:00 check? Run the [text model](dynamics/funding.mr)
 and compare three timing rules in Rust.
 
 ```sh
-target/release/millrace simulate examples/dynamics/funding.mr --manifest examples/dynamics/funding.json --through 57720
+millrace simulate examples/dynamics/funding.mr --manifest examples/dynamics/funding.json --through 57720
 cargo run --locked --release -p millrace --example dynamics
 ```
 
@@ -332,7 +351,7 @@ for the costs of rewiring and aggregation.
 ### Run a bakery and a credit desk
 
 ```sh
-target/release/millrace simulate examples/dynamics/production.mr --manifest examples/dynamics/production.json --through 86399 -v -o bakery
+millrace simulate examples/dynamics/production.mr --manifest examples/dynamics/production.json --through 86399 -v -o bakery
 ```
 
 [Management](dynamics/production.mr) requests a loan to fund one shift.
@@ -353,7 +372,7 @@ To declare the owners, accounts and mechanism roles in source, run
 [payroll](../docs/language/examples/owners.mr) with two named external deliveries.
 
 ```sh
-target/release/millrace simulate docs/language/examples/owners.mr --manifest examples/dynamics/owners.json --through 43200 -v
+millrace simulate docs/language/examples/owners.mr --manifest examples/dynamics/owners.json --through 43200 -v
 ```
 
 The firm pays SEK 3. The family cannot cover its usual SEK 4 purchase,
@@ -370,8 +389,8 @@ grants and run settings. Run three days with all details, then 3,650
 days with a preview.
 
 ```sh
-target/release/millrace simulate docs/language/examples/turns.mr --manifest examples/dynamics/turns.json --through 259199 -v
-target/release/millrace simulate docs/language/examples/turns.mr --manifest examples/dynamics/turns.json --through 315359999
+millrace simulate docs/language/examples/turns.mr --manifest examples/dynamics/turns.json --through 259199 -v
+millrace simulate docs/language/examples/turns.mr --manifest examples/dynamics/turns.json --through 315359999
 ```
 
 The second run ends with SEK 9 at the firm, SEK 1 at the household and
@@ -386,8 +405,8 @@ Build the release CLI and choose fresh output directories. These jobs
 disable trace retention. Both write Parquet by default.
 
 ```sh
-target/release/millrace simulate docs/language/examples/turns.mr --manifest examples/dynamics/turns-series.json --through 315359999 --tables series -o target/daily
-target/release/millrace simulate docs/language/examples/population.mr --manifest examples/dynamics/workday.json --through 86399 --tables series -o target/shifts
+millrace simulate docs/language/examples/turns.mr --manifest examples/dynamics/turns-series.json --through 315359999 --tables series -o target/daily
+millrace simulate docs/language/examples/population.mr --manifest examples/dynamics/workday.json --through 86399 --tables series -o target/shifts
 ```
 
 The [circulation job](dynamics/turns-series.json) writes 3,650 daily
@@ -420,7 +439,7 @@ The [source](../docs/language/examples/population.mr) uses a shared demand
 draw and independent overtime. Change `count 12` to scale the workforce.
 
 ```sh
-target/release/millrace simulate docs/language/examples/population.mr --manifest examples/dynamics/population.json --through 0 -o shifts
+millrace simulate docs/language/examples/population.mr --manifest examples/dynamics/population.json --through 0 -o shifts
 ```
 
 The report shows names such as `workers[3].clock.worked`. Join
@@ -465,8 +484,8 @@ The same option works for `check`, `run`, `eval`, `inspect`, `study`,
 `research`, `compare` and `simulate`.
 
 ```sh
-target/release/millrace simulate examples/dynamics/circulation.mr --through 259199 -o results
-target/release/millrace research examples/research/credit.mr -o discovery
+millrace simulate examples/dynamics/circulation.mr --through 259199 -o results
+millrace research examples/research/credit.mr -o discovery
 ```
 
 Open `results/payments.parquet` directly in Python or DuckDB. Add
@@ -479,8 +498,8 @@ Start the [study editor](../clients/python/studio.py) from the workspace
 root with Python 3 and Tk. The CLI and editor can answer the same question.
 
 ```sh
-target/release/millrace study docs/language/examples/rebalancing.mr LotSizeEffect --explain
-python -B clients/python/studio.py --study LotSizeEffect
+millrace study docs/language/examples/rebalancing.mr LotSizeEffect --explain
+python -B clients/python/studio.py --host millrace --study LotSizeEffect
 ```
 
 1. Choose **Run study**. The baseline buys one share and the treatment
@@ -498,15 +517,15 @@ python -B clients/python/studio.py --study LotSizeEffect
    Reproduce the study comparison in either client. A simulation is optional.
 
 ```sh
-target/release/millrace compare docs/language/examples/rebalancing.mr target/revised.mr LotSizeEffect
-python -B clients/python/studio.py --source docs/language/examples/rebalancing.mr --compare target/revised.mr --study LotSizeEffect
+millrace compare docs/language/examples/rebalancing.mr target/revised.mr LotSizeEffect
+python -B clients/python/studio.py --host millrace --source docs/language/examples/rebalancing.mr --compare target/revised.mr --study LotSizeEffect
 ```
 
 To inspect the original order from the terminal, request replay through
 the Python client with the same manifest, tick and record index.
 
 ```sh
-python -B clients/python/millrace.py docs/language/examples/rebalancing.mr --host target/release/millrace --manifest examples/markets/fund.json --through 12 --explain 8
+python -B clients/python/millrace.py docs/language/examples/rebalancing.mr --host millrace --manifest examples/markets/fund.json --through 12 --explain 8
 ```
 
 The [host guide](../docs/design/host.md) covers the Python and Rust clients,
@@ -528,14 +547,14 @@ starts separate worker processes, checkpoints two stochastic replicas
 and checks their settlement against serial execution. See the
 [execution guide](../docs/design/scaling.md) for shared memory limits,
 uneven workloads, resident workers and durable publication. The
-[release measurements](../docs/benchmarks/m9.md) and [review follow-up](../docs/benchmarks/m9-followup.md)
+[release measurements](../docs/benchmarks/m9.md) and [follow-up results](../docs/benchmarks/m9-followup.md)
 compare throughput, memory use and transfer size.
 
 ## Run the integrated economies
 
 ```sh
-target/release/millrace simulate examples/dynamics/sectors.mr --through 315359999 --trade-archive target/sector-trades --save target/sectors.mrc --tables series,institutional_events,payments,trade_events -o target/sectors
-target/release/millrace simulate examples/markets/session.mr --through 57601000000 --trade-archive target/session-trades --save target/session.mrc --tables series,trade_events,institutional_events -o target/session
+millrace simulate examples/dynamics/sectors.mr --through 315359999 --trade-archive target/sector-trades --save target/sectors.mrc --tables series,institutional_events,payments,trade_events -o target/sectors
+millrace simulate examples/markets/session.mr --through 57601000000 --trade-archive target/session-trades --save target/session.mrc --tables series,trade_events,institutional_events -o target/session
 ```
 
 [Production](dynamics/sectors.mr) uses seconds. Try `--through 86399`
@@ -554,8 +573,8 @@ Use fresh archive, checkpoint and dataset paths. The
 ### Compare policies on the same shocks
 
 ```sh
-target/release/millrace compare examples/dynamics/sectors.mr --against examples/dynamics/tight.json
-target/release/millrace compare examples/dynamics/sectors.mr --against examples/dynamics/slow.json --through 604799 --replicates 8 -o week
+millrace compare examples/dynamics/sectors.mr --against examples/dynamics/tight.json
+millrace compare examples/dynamics/sectors.mr --against examples/dynamics/slow.json --through 604799 --replicates 8 -o week
 ```
 
 The first command tightens credit for one day. The second changes settlement
@@ -565,7 +584,7 @@ See [comparison conventions](../docs/design/cli.md#paired-simulation).
 ### Evaluate a household substitution
 
 ```sh
-target/release/millrace compare examples/dynamics/sectors.mr --against examples/dynamics/tight.json --substitute family.consumer=FixedBasket --tolerance 'output=5%,18.25' --first-replicate 16 --replicates 16 --through 31535999
+millrace compare examples/dynamics/sectors.mr --against examples/dynamics/tight.json --substitute family.consumer=FixedBasket --tolerance 'output=5%,18.25' --first-replicate 16 --replicates 16 --through 31535999
 ```
 
 This replays the [annual evaluation](../docs/benchmarks/sustained.md) on

@@ -985,8 +985,9 @@ already committed history. The host owns byte admission, read cancellation,
 retry identities and recovery. The runtime prices staged history before
 commit and validates economic images. It has no client or journal format
 dependency. The last run release frees the revision executor while
-saved branches retain their source and command ancestry. The [review](../reviews/m10.md) defines the
-trust and resource boundaries for this implementation.
+saved branches retain their source and command ancestry. See the
+[host trust boundary](host.md#transport-and-trust-boundary) and
+[capacity limits](host.md#recovery-and-capacity).
 
 [Studio](host.md#study-editor) edits pinned source through Host v1. A
 baseline is a revision identity even if no simulation has run. The Rust
@@ -1244,8 +1245,7 @@ consumer or dependency constraint before splitting another crate.
 #### Empirical data and hybrid modelling
 
 [M10.6](empirical-data.md) separates capture from consumption. See the
-[architecture review](../reviews/m106.md) for the failure cases at these
-boundaries and the [measurements](../benchmarks/history.md) for shared
+[measurements](../benchmarks/history.md) for shared
 input storage and the result layout comparison.
 
 | Owner | Responsibility |

@@ -1,7 +1,7 @@
 # Solve a numerical problem
 
-Build once from the repository root with `cargo build --locked --release -p millrace-cli`.
-Use the binary in `target/release` for the following commands.
+Follow the [CLI setup](../README.md#run-the-examples) and run these commands
+from the repository root.
 
 ```sh
 millrace eval examples/numerics/methods.mr fit --solve
