@@ -11,13 +11,14 @@ fn evaluate(expression: &str, ty: &str) -> Result<String, IssueKind> {
         r#"
         module m;
 
-        using std.calendar;
         using std.time;
-        using std.civil;
-        using std.zones;
-        using std.accrual;
-        using std.business;
-        using std.coupons;
+        using std.time.calendar;
+        using std.time.civil;
+        using std.time.zones;
+        using std.time.business;
+
+        using std.finance.accrual;
+        using std.finance.coupons;
 
         const answer: {ty} = {expression};
         "#
@@ -37,7 +38,7 @@ fn gregorian_conversion_matches_independent_dates() {
         r#"
         module m;
 
-        using std.calendar;
+        using std.time.calendar;
 
         func roundtrip(pos n: int) -> int = ordinal(from_ordinal(n));
         "#,
@@ -48,7 +49,7 @@ fn gregorian_conversion_matches_independent_dates() {
     let module = w.procedures("m", &|| false).unwrap().unwrap();
     let plan = &module.as_ref().as_ref().unwrap().plan;
     let entry = |name: &str| plan.routines.iter().position(|f| f.name.as_ref() == name).unwrap();
-    let to_date = entry("std.calendar.from_ordinal");
+    let to_date = entry("std.time.calendar.from_ordinal");
     let serial = entry("m.roundtrip");
     let mut vm = Machine::prepare(plan, Limits::default()).unwrap();
 
@@ -156,6 +157,34 @@ fn accrual_uses_the_declared_basis_and_handles_year_and_month_boundaries() {
         assert_eq!(call(end, start).unwrap(), format!("-{expected}"));
         assert_eq!(call(start, start).unwrap(), "0");
     }
+}
+
+#[test]
+fn qualified_volatilities_keep_distinct_time_bases() {
+    let source = r#"module clocks;
+
+using std.finance;
+using std.finance.accrual;
+using std.evolution;
+
+unit Activity: Clock;
+
+const annual: std.finance.accrual.Volatility<Act360> = 0.2;
+const active: std.evolution.Volatility<Activity> = 0.2;
+"#;
+
+    let check = |text: &str| {
+        let doc = SourceSnapshot::new(SourceRevision { file: 1, revision: 0 }, "clocks.mr", text).unwrap();
+        let workspace = Workspace::standard().update(doc).unwrap();
+
+        workspace.diagnostics(1, &|| false).unwrap()
+    };
+
+    let valid = check(source);
+
+    assert!(!valid.has_errors(), "{valid:?}");
+    assert!(check(&source.replace("std.finance.accrual.Volatility", "Volatility")).has_errors());
+    assert!(check(&source.replace("Volatility<Activity> = 0.2", "Volatility<Activity> = annual")).has_errors());
 }
 
 #[test]

@@ -8,6 +8,7 @@ use millrace_frontend::Workspace;
 use millrace_model_ir::data::Partition;
 use millrace_numerics::Number;
 use millrace_symbols::Type;
+use millrace_symbols::known::providers;
 
 fn tick(value: &Data, grid: millrace_symbols::time::Grid) -> Option<u64> {
     let Data::Num(Number::Ratio(q)) = value else {
@@ -33,7 +34,7 @@ impl Training<'_> {
             return Err(invalid(E::TypeMismatch));
         }
 
-        self.check_libraries(workspace, &["std.forecast", "std.time"], stop)?;
+        self.check_libraries(workspace, &[providers::FORECAST, providers::INSTANT], stop)?;
 
         let value = workspace.evaluate_with_evidence(module, schedule)?;
 

@@ -1,8 +1,8 @@
 module empirical.fx;
 
-using std.time;
-using std.civil;
 using std.finance;
+using std.time.civil;
+using std.time;
 
 unit SEK: Currency(4);
 unit EUR: Currency;

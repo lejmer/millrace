@@ -78,10 +78,11 @@ struct Rules {
 fn calendar() -> Option<Rules> {
     use millrace::Data;
     use millrace_numerics::Number;
+    use millrace_symbols::known::providers;
 
     let workspace = millrace_frontend::Workspace::standard();
 
-    let Data::Record(fields) = workspace.evaluate("std.civil", "utc_rules").ok()? else {
+    let Data::Record(fields) = workspace.evaluate(providers::UTC_RULES, "utc_rules").ok()? else {
         return None;
     };
 
@@ -110,7 +111,7 @@ fn calendar() -> Option<Rules> {
     })
 }
 
-/// Pin exactly the same leap dates used by std.civil. No system time zone
+/// Pin exactly the same leap dates used by std.time.civil. No system time zone
 /// or platform timestamp conversion participates in preparation.
 pub fn utc_clock(origin: Coordinate, grid: Grid) -> Result<Clock, Error> {
     static RULES: std::sync::OnceLock<Option<Rules>> = std::sync::OnceLock::new();

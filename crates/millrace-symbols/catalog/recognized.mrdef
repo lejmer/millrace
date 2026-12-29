@@ -3,9 +3,10 @@ library TIME Dimension std.time.Time
 library SECOND Unit std.time.Second Time
 library DURATION Quantity std.time.Duration rational[Second]
 library INSTANT Point std.time.Instant Duration
-library TIMESTAMP Nominal std.civil.Timestamp year:int;month:int;day:int;hour:int;minute:int;second:rational;zulu:bool;
+library UTC_RULES Nominal std.time.civil.UtcRules start_day:int;end_day:int;initial:int;effective_days:[int];
+library TIMESTAMP Nominal std.time.civil.Timestamp year:int;month:int;day:int;hour:int;minute:int;second:rational;zulu:bool;
 library EVIDENCE_STATUS Enum std.probability.EvidenceStatus Equivalent;Different;Consistent;Inconclusive;
-library ZONE_NAME Enum std.zones.ZoneName UTC;Stockholm;Berlin;
+library ZONE_NAME Enum std.time.zones.ZoneName UTC;Stockholm;Berlin;
 library ITERATOR Nominal std.iteration.Iterator <S,T> initial:S;next:func(pos state:S)->Step<S,T>?;
 library STEP Nominal std.iteration.Step <S,T> state:S;item:T;
 library STAMP Nominal std.observations.Stamp event_time:Instant;delivery_time:Instant;sequence:int;revision:int;
@@ -13,13 +14,13 @@ library OBSERVATION Nominal std.observations.Observation <T> stamp:Stamp;value:T
 library WALK_FORWARD Nominal std.forecast.WalkForward schedule:ForecastSchedule;width:Duration?;gap:Duration;
 library FORECAST Nominal std.forecast.ForecastSchedule horizons:[Horizon];scored_at:Instant;
 library HORIZON Nominal std.forecast.Horizon anchor:Instant;decision:Instant;outcome:Instant;
-library QUOTE Nominal std.pricing.EuropeanQuote <C:Currency,A:Instrument> strike:Price<C,A>;call:bool;expiry:int;bid:rational[C/A];ask:rational[C/A];
-library CHAIN Dataset std.pricing.EuropeanChain <C:Currency,A:Instrument> EuropeanQuote<C,A> key sequence:int;time timestamp:Instant;available published:Instant;revision version:int;
+library QUOTE Nominal std.finance.pricing.EuropeanQuote <C:Currency,A:Instrument> strike:Price<C,A>;call:bool;expiry:int;bid:rational[C/A];ask:rational[C/A];
+library CHAIN Dataset std.finance.pricing.EuropeanChain <C:Currency,A:Instrument> EuropeanQuote<C,A> key sequence:int;time timestamp:Instant;available published:Instant;revision version:int;
 library OBJECTIVE Nominal std.estimation.ScalarObjective <T,P:ordered_scalar> lower:P;upper:P;tolerance:P;evaluations:int;loss:func(trial:P,observed:T,elapsed:Duration)->real;
-library TERMS Nominal std.pricing.EuropeanTerms <C:Currency,A:Instrument> spot:Price<C,A>;rate:rational;yield_rate:rational;event_delay:Duration;event_probability:rational;withheld:[int];models:[ValuationModel];residual:func(price:real,midpoint:real,half_spread:real)->real;
-library PRICING_INPUTS Nominal std.pricing.PricingInputs spot:real;strike:real;side:real;years:real;rate:real;dividend:real;event_time:real;probability:real;rate_deviation:real;
-library PARAMETER_RANGE Nominal std.pricing.ParameterRange lower:real;upper:real;
-library VALUATION_MODEL Nominal std.pricing.ValuationModel bounds:[ParameterRange];starts:[[real]];tolerance:real;evaluations:int;expectation:func(parameters:[real],inputs:PricingInputs)->real;realization:func(parameters:[real],inputs:PricingInputs,uniform:real,shock:real,rate_shock:real,)->real;density:func(parameters:[real],inputs:PricingInputs,uniform:real,shock:real,rate_shock:real,)->real;discount:func(parameters:[real],inputs:PricingInputs,uniform:real,shock:real,rate_shock:real,)->real;
+library TERMS Nominal std.finance.pricing.EuropeanTerms <C:Currency,A:Instrument> spot:Price<C,A>;rate:rational;yield_rate:rational;event_delay:Duration;event_probability:rational;withheld:[int];models:[ValuationModel];residual:func(price:real,midpoint:real,half_spread:real)->real;
+library PRICING_INPUTS Nominal std.finance.pricing.PricingInputs spot:real;strike:real;side:real;years:real;rate:real;dividend:real;event_time:real;probability:real;rate_deviation:real;
+library PARAMETER_RANGE Nominal std.finance.pricing.ParameterRange lower:real;upper:real;
+library VALUATION_MODEL Nominal std.finance.pricing.ValuationModel bounds:[ParameterRange];starts:[[real]];tolerance:real;evaluations:int;expectation:func(parameters:[real],inputs:PricingInputs)->real;realization:func(parameters:[real],inputs:PricingInputs,uniform:real,shock:real,rate_shock:real,)->real;density:func(parameters:[real],inputs:PricingInputs,uniform:real,shock:real,rate_shock:real,)->real;discount:func(parameters:[real],inputs:PricingInputs,uniform:real,shock:real,rate_shock:real,)->real;
 library CURRENCY Dimension std.finance.Currency
 library INSTRUMENT Dimension std.finance.Instrument
 library LOT_COUNT Dimension std.finance.LotCount
@@ -39,9 +40,9 @@ method SetContains SET contains public +item
 method SetRemove SET remove public +item
 method SetCount SET count public
 method SetKey SET key_at public +index
-library FORWARD_RATE Nominal std.pricing.ForwardRate start_tick:int;end_tick:int;basis_points:int;
-library FORWARD_STRIP Dataset std.pricing.ForwardStrip <C:Currency> ForwardRate key sequence:int;time timestamp:Instant;available published:Instant;revision version:int;
-library HO_LEE Nominal std.pricing.HoLee volatility:rational;
+library FORWARD_RATE Nominal std.finance.pricing.ForwardRate start_tick:int;end_tick:int;basis_points:int;
+library FORWARD_STRIP Dataset std.finance.pricing.ForwardStrip <C:Currency> ForwardRate key sequence:int;time timestamp:Instant;available published:Instant;revision version:int;
+library HO_LEE Nominal std.finance.pricing.HoLee volatility:rational;
 method Collect ITERATOR materialize std.queries
 method Sort ITERATOR sorted std.queries
 method MapProbe MAP contains_many public +items

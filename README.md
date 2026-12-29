@@ -97,7 +97,7 @@ on the same random draws.
 - [Whole-system architecture review](docs/reviews/pre-m11.md) and [dependency boundaries](docs/design/architecture.md#ar08-rust-workspace-boundaries)
 - [Worked examples](examples/README.md) for studies, simulations, [daily series](examples/README.md#export-daily-series), [production and credit](examples/README.md#run-a-bakery-and-a-credit-desk), [managed books](examples/README.md#replace-quotes-and-fill-an-order), [settlement archives](examples/README.md#archive-settled-trades), data export, and the editor
 - [Language guide](docs/design/syntax.md), [sample programs](docs/language/examples), and [Edition 1 specification](docs/language/README.md)
-- [Standard library](stdlib/README.md) and [build instructions](docs/xtask.md#build-and-check-the-standard-library)
+- [Standard library](stdlib/README.md), [time and finance](stdlib/README.md#time-and-finance) and [build instructions](docs/xtask.md#build-and-check-the-standard-library)
 - [Command-line guide](docs/design/cli.md) and [language server](docs/design/frontend.md#implemented-interfaces)
 - [Rust examples](crates/millrace/examples) and [Python client](docs/design/host.md)
 - [Numerical methods](examples/numerics/README.md) and [sampling and solver rules](docs/language/numerics.md)

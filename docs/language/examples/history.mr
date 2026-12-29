@@ -1,7 +1,7 @@
 module research.history;
 
 using std.time;
-using std.civil;
+using std.time.civil;
 
 type Quote
 {

@@ -1,6 +1,6 @@
-module std.business;
+module std.time.business;
 
-using std.calendar;
+using std.time.calendar;
 
 func seconds_since_midnight(pos t: TimeOfDay) -> rational
 {

@@ -376,7 +376,7 @@ log drift then volatility. See the [North tutorial](../../examples/north/README.
 
 ### European option chains
 
-`std.pricing` supplies `EuropeanQuote<C, A>`, `EuropeanChain<C, A>` and
+`std.finance.pricing` supplies `EuropeanQuote<C, A>`, `EuropeanChain<C, A>` and
 `EuropeanTerms<C, A>`. Bind one economic tick as a training partition
 and supply a closed terms record. Both currency and underlying must
 match. The host checks the standard module identities before decoding
@@ -537,7 +537,7 @@ The host accepts flat INT64
 [Parquet timestamps](https://parquet.apache.org/docs/file-format/types/logicaltypes/#timestamp)
 in milliseconds, microseconds and nanoseconds for event and availability
 columns with `isAdjustedToUTC=true`. These counts use the POSIX epoch.
-Decode through the same bounded UTC rules as `std.civil` before testing
+Decode through the same bounded UTC rules as `std.time.civil` before testing
 an economic interval. Local readings cannot supply an instant without
 an explicit zone and ambiguity policy. An unannotated integer is already
 a tick on the configured timeline. INT96 and local timestamps are rejected.
@@ -674,7 +674,7 @@ Gaussian forecast schedule expects log-increment parameters, so
 
 ## Forward curves and paired pricing restarts
 
-`std.pricing.ForwardStrip<C>` supplies the forward rates for a
+`std.finance.pricing.ForwardStrip<C>` supplies the forward rates for a
 `EuropeanChain<C, A>`. Both samples must select the same single valuation
 tick, cutoff and clock. Each visible segment carries start and end ticks
 and signed integer basis points. Ordered segments must cover the interval
@@ -685,7 +685,7 @@ fitting, scoring, and simulation. The scalar rate in `EuropeanTerms`
 applies when no strip is selected.
 
 With `--rates SAMPLE.PARTITION`, `--rate-model NAME` evaluates a
-`std.pricing.HoLee` constant or nullary function. Pair each fitted
+`std.finance.pricing.HoLee` constant or nullary function. Pair each fitted
 law with itself under the simulated short rate. See the [North
 walkthrough](../../examples/north/README.md#replace-the-observed-forward-path-and-resume).
 For calibration, `--pause-after N` and `--save PATH` must occur together,

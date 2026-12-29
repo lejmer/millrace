@@ -2,7 +2,7 @@ module processes;
 
 using contracts;
 using payoffs;
-using std.pricing;
+using std.finance.pricing;
 using std.finance;
 using std.time;
 
