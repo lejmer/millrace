@@ -6,12 +6,12 @@ apply to ordinary ticket instructions.
 
 ## Follow the original fund
 
-From the repository root, build the CLI and run the [original model](../language/examples/rebalancing.mr)
+Follow the [CLI setup](../../examples/README.md#run-the-examples). From the repository
+root, run the [original model](../language/examples/rebalancing.mr)
 with the [market manifest](../../examples/markets/fund.json).
 
 ```sh
-cargo build --locked --release -p millrace-cli
-target/release/millrace simulate docs/language/examples/rebalancing.mr --manifest examples/markets/fund.json --through 12
+millrace simulate docs/language/examples/rebalancing.mr --manifest examples/markets/fund.json --through 12
 ```
 
 The manifest binds a model instance to a route. The model still owns
@@ -49,8 +49,8 @@ the first return from 1/200 to 1/400 also changes demand to one share.
 Save to a new file, then restart in another process with the same inputs.
 
 ```sh
-target/release/millrace simulate docs/language/examples/rebalancing.mr --manifest examples/markets/fund.json --through 12 --pause-after 5 0 --save loan.mrc
-target/release/millrace simulate docs/language/examples/rebalancing.mr --manifest examples/markets/fund.json --through 12 --resume loan.mrc
+millrace simulate docs/language/examples/rebalancing.mr --manifest examples/markets/fund.json --through 12 --pause-after 5 0 --save loan.mrc
+millrace simulate docs/language/examples/rebalancing.mr --manifest examples/markets/fund.json --through 12 --resume loan.mrc
 ```
 
 The current checkpoint tag is `MRDYN005`. Regenerate earlier checkpoints.

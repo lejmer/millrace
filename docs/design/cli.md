@@ -14,9 +14,9 @@ and exact quantities remain intact.
 Run `millrace --help` for the first check, inspection and model run.
 Use `millrace help COMMAND` or `millrace COMMAND --help` for worked examples
 and `millrace COMMAND -h` for the shorter option list. The examples assume
-the repository root and a `millrace` executable on PATH. The command grammar
-and Clap usage errors are in English. `--locale` selects the language for
-reports, progress and compiler diagnostic notes.
+the repository root. See the [CLI setup](../../examples/README.md#run-the-examples).
+The command grammar and Clap usage errors are in English. `--locale`
+selects the language for reports, progress and compiler diagnostic notes.
 
 `check FILE [OTHER_FILES...]` suggests one example per available action
 in the first file. Add `-v` to see additional names. Suggestions preserve
@@ -58,8 +58,6 @@ Use `--format json`, `--format jsonl` or `-o DIR` as with `check`.
 
 ## Compiler commands
 
-From the repository root, build with `cargo build --locked --release -p millrace-cli`.
-Use the executable in `target/release` for the following commands.
 For an explicit `std.numerics` result type, `check` suggests `eval --solve`.
 Use `check -v` to see additional candidates in the entry module.
 
@@ -121,7 +119,7 @@ histograms and interval history with `--tables series -o DIR`.
 
 Use [dataset output](datasets.md#writing-a-dataset) for committed tables independently of the report.
 
-Build `millrace-cli` as above. Run a [source experiment](../language/deployments.md)
+Run a [source experiment](../language/deployments.md)
 directly. Select a policy explicitly to run just that arm.
 
 ```sh
@@ -191,14 +189,13 @@ The loan is active and the trade is unsettled. Keep the requested horizon
 unchanged. Checkpoints require a fresh filename and trusted input.
 
 ```powershell
-$mr = '.\target\release\millrace.exe'
 $run = @('simulate', 'docs/language/examples/rebalancing.mr', '--manifest', 'examples/markets/fund.json', '--through', '12')
 $checkpoint = Join-Path 'target' ("loan-" + [guid]::NewGuid() + ".mrc")
-& $mr @run --pause-after 5 0 --save $checkpoint
+millrace @run --pause-after 5 0 --save $checkpoint
 if ($LASTEXITCODE) { throw 'Pause failed' }
-$full = & $mr @run --format json
+$full = millrace @run --format json
 if ($LASTEXITCODE) { throw 'Run failed' }
-$resumed = & $mr @run --resume $checkpoint --format json
+$resumed = millrace @run --resume $checkpoint --format json
 if ($LASTEXITCODE) { throw 'Resume failed' }
 $full -ceq $resumed
 ```
@@ -211,7 +208,7 @@ boundary, changing work counters and sequence numbers. See the
 ## Try the same question four ways
 
 Use the [fund example](../language/examples/rebalancing.mr) from the
-repository root after building `millrace-cli`. Each command exercises a
+repository root. Each command exercises a
 different task. Try to answer the question before expanding the evidence.
 
 | Name | Question | What to look for |

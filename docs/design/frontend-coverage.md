@@ -7,17 +7,15 @@ ports to [typed institutional routes](institutions.md) through the job. M10.5e b
 [periodic experiments](../language/models.md#m12-periodic-recording)
 to committed resource and state paths. [Named selections](economies/selection.md)
 cover managed books, positions, loan balances and service measures.
-Runtime process and coupling declarations
-use the shared run manifest. See the [review](../reviews/m5.md) for the
-payload boundary and numerical guarantees.
+Runtime process and coupling declarations use the shared run manifest.
 
 This inventory maps the revised Edition 1 to the Rust baseline in [Millrace after PR 4](https://github.com/lejmer/millrace/tree/f9821bd2fa45eb1aac3f9bbda73e94f16986cbc3/crates).
 Read with the [production index](../language/conformance.md#production-index)
 and [frontend plan](frontend.md). The tables retain the original design inventory.
-For delivered capabilities see the [M4 implementation log](../implementation.md#m4-implementation-log)
-and [architecture review](../reviews/m4.md). The compiler parses all
-productions. Its executable paths cover the fund, static studies, exact
-and approximate procedures, records, native arrays and linear solves.
+See the [M4 implementation log](../implementation.md#m4-implementation-log)
+for delivered capabilities. The compiler parses all productions. Its
+executable paths cover the fund, static studies, exact and approximate
+procedures, records, native arrays and linear solves.
 Mechanism scheduling and stochastic execution belong to M5.
 
 ## Reading the matrix

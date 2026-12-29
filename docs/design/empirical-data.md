@@ -4,8 +4,6 @@
 [Implementation status](../implementation.md#milestones) ·
 [Architecture](architecture.md) · [Axioms](axioms.md)
 
-**Acceptance plan.** See the [M10.6l review](../reviews/m106.md)
-for the verified workflows, negative controls and limits of each claim.
 Use the [empirical reference](../language/empirical.md) for syntax and
 the [North walkthrough](../../examples/north/README.md) for a runnable
 study. Retain the [Parquet and CSV writers](datasets.md) and the

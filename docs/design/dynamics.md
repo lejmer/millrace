@@ -3,15 +3,15 @@
 See [networks](network.md) for role bindings, linked deliveries, revision
 journals and live substitution. Regenerate checkpoints before `MRDYN005`.
 
+Follow the [CLI setup](../../examples/README.md#run-the-examples).
 Use the [funding program](../../examples/dynamics/funding.mr) and its
 [run manifest](../../examples/dynamics/funding.json) from the repository root.
 The source describes what the participants compute. The manifest assigns
 instances, authorities, clocks, streams, initial claims and policies for this run.
 
 ```sh
-cargo build --locked --release -p millrace-cli
-target/release/millrace check examples/dynamics/funding.mr
-target/release/millrace simulate examples/dynamics/funding.mr --manifest examples/dynamics/funding.json --through 57720
+millrace check examples/dynamics/funding.mr
+millrace simulate examples/dynamics/funding.mr --manifest examples/dynamics/funding.json --through 57720
 cargo run --locked --release -p millrace --example dynamics
 ```
 
@@ -26,8 +26,8 @@ To suspend with a request pending, keep the same horizon and stop immediately
 after the offer arrives. Use a fresh checkpoint filename.
 
 ```sh
-target/release/millrace simulate examples/dynamics/funding.mr --manifest examples/dynamics/funding.json --through 57720 --pause-after 57540 0 --save offer.mrc
-target/release/millrace simulate examples/dynamics/funding.mr --manifest examples/dynamics/funding.json --through 57720 --resume offer.mrc
+millrace simulate examples/dynamics/funding.mr --manifest examples/dynamics/funding.json --through 57720 --pause-after 57540 0 --save offer.mrc
+millrace simulate examples/dynamics/funding.mr --manifest examples/dynamics/funding.json --through 57720 --resume offer.mrc
 ```
 
 With `--format json`, the [resumed report](cli.md#verify-checkpoint-replay)
@@ -237,7 +237,7 @@ standard error, and the root mean square difference under refinement.
 This last number measures sensitivity to the selected discretization.
 Neither it nor a local error estimate bounds the total model error.
 
-See the [benchmark](../benchmarks/m5.md) and [review](../reviews/m5.md).
+See the [benchmark](../benchmarks/m5.md).
 
 See [dynamic plan hardening](hardening.md) for identity and replay requirements.
 

@@ -6,8 +6,8 @@
 **Design record.** The [language reference](../language/README.md) and
 [grammar](../language/syntax.ebnf) give the implemented spellings.
 This record explains the choices and includes illustrative fragments.
-The [review](../reviews/m106.md) identifies which operations require a
-host, which are library code and which are enforced by the compiler.
+See [component responsibilities](architecture.md#empirical-data-and-hybrid-modelling)
+for the division of work between the compiler, library, and host.
 
 **Agreed [information contracts](empirical-queries.md#information-contracts)**
 use guarded dependencies, explicit allowlists and observer-aware cutoffs.

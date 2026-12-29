@@ -6,13 +6,13 @@
 
 ## Run a study
 
-Build the release CLI from the repository root. The client uses Python 3
-and the standard library. The graphical editor additionally uses Tk.
+Put `millrace` on `PATH` using the [CLI setup](../../examples/README.md#run-the-examples).
+Run these commands from the repository root. The Python 3 client uses
+the standard library. The graphical editor also needs Tk.
 
 ```sh
-cargo build --locked --release -p millrace-cli
-python clients/python/millrace.py docs/language/examples/rebalancing.mr --host target/release/millrace --study LotSizeEffect --export target/study.json
-python clients/python/studio.py
+python clients/python/millrace.py docs/language/examples/rebalancing.mr --host millrace --study LotSizeEffect --export study.json
+python clients/python/studio.py --host millrace
 ```
 
 For a direct CLI comparison use
@@ -31,7 +31,7 @@ The export contains research data. Choose a private destination.
 
 ## Study editor
 
-Use `python -B clients/python/studio.py --locale sv` for Swedish controls,
+Use `python -B clients/python/studio.py --host millrace --locale sv` for Swedish controls,
 study findings and evidence labels. The default is English. Studio requests
 `host --client-labels` to receive the static Fluent labels once in the
 owner greeting. Other clients keep the original greeting. Wire keys, source
@@ -41,7 +41,7 @@ Python client and host. Inspection exposes unit names and decimal scales
 from the prepared simulation. Amounts without a resolved scale or currency
 (such as a raw order limit) display their storage-unit basis explicitly.
 
-Start with `python -B clients/python/studio.py --study LotSizeEffect`.
+Start with `python -B clients/python/studio.py --host millrace --study LotSizeEffect`.
 The [walkthrough](../../examples/README.md#inspect-a-run-and-edit-the-model)
 uses the fund and its simulation manifest. Passing `--source FILE` alone
 opens a standalone module. Add `--manifest JOB --through TICK` for a run
@@ -113,7 +113,7 @@ from millrace import Connection
 
 fund = Path("docs/language/examples/rebalancing.mr")
 job = json.loads(Path("examples/markets/fund.json").read_bytes())
-with Connection("target/release/millrace") as owner:
+with Connection() as owner:
     model = owner.build({fund: fund.read_text(encoding="utf-8")}, job)
     run = owner.start(model["revision"])
     reader = owner.grant(run.target, actor=0)
@@ -133,7 +133,7 @@ research job directly. The host checks the emitted source as a new
 revision. For source-only studies use `--source` without a manifest.
 
 ```sh
-python clients/python/studio.py --source examples/research/credit.mr --research examples/research/credit.json
+python clients/python/studio.py --host millrace --source examples/research/credit.mr --research examples/research/credit.json
 ```
 
 ## Transport and trust boundary
@@ -408,7 +408,6 @@ Study comparison aligns rows by ordinal and populated cells by declared
 name. It checks borrowed cells and proof structures in cancellable chunks.
 Only the first unequal row pair, contexts and diagnostics need encoding
 in the reply. Two typed evaluations still contribute to peak memory.
-See the [comparison measurements](../reviews/ux19.md#release-comparison).
 
 A save checks the pending index and encoded image before allocating the
 output and can return `capacity`. A history refusal during execution
@@ -416,7 +415,6 @@ reports exhaustion before commit of that batch. Earlier batches remain
 committed. Release unused runs to reclaim their reservations. The last
 live run of a revision also releases the executor. IDs are never reused.
 Saved images and source remain available until the host is discarded.
-See the [review](../reviews/m10.md).
 
 ## Read period series
 
@@ -428,7 +426,7 @@ import json
 from pathlib import Path
 from millrace import Connection
 
-with Connection("target/release/millrace") as owner:
+with Connection() as owner:
     source = Path("docs/language/examples/turns.mr")
     job = json.loads(Path("examples/dynamics/turns-series.json").read_bytes())
     model = owner.build({source: source.read_text(encoding="utf-8")}, job)

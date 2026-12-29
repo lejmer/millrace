@@ -263,9 +263,10 @@ alive. `SyntaxNode` borrows its document and green page. Parent and
 sibling jumps require no allocation. Byte positions and diagnostic
 occurrences stay revision-local. Rendering uses the requested locale.
 
-Build `millrace-lsp` in release mode. Register `target/release/millrace-lsp`
-(with `.exe` on Windows) as a stdio server for `*.mr`. For example in
-Neovim with a recent built-in LSP client and the executable on PATH,
+Run `cargo build --locked --release -p millrace-lsp` from the repository
+root. Register `millrace-lsp` as a stdio server for `*.mr`. Use its full
+path if the executable is outside `PATH`. This example uses Neovim with
+a recent built-in LSP client and `millrace-lsp` on `PATH`.
 
 ```lua
 vim.filetype.add({ extension = { mr = "millrace" } })

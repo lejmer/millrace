@@ -4,10 +4,9 @@
 [Provider and replay requirements](empirical-data.md#typed-snapshots-and-bindings)
 
 **Design record.** See the [empirical reference](../language/empirical.md)
-for checked source forms, [evaluation boundaries](#evaluation-boundaries)
-for the interpretation of combined results and the
-[review](../reviews/m106.md) for limits on authored workflows. The
-general examples below include schematic applications of these rules.
+for checked source forms and [evaluation boundaries](#evaluation-boundaries)
+for the interpretation of combined results. The general examples below
+include schematic applications of these rules.
 
 ## Schemas and sources
 
