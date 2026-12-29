@@ -1,11 +1,11 @@
 module examples.algorithms;
 
-export const LIMIT: int = 12;
+export const default_limit: int = 12;
 
 const directory = "data/";
 const filename = directory + "north.parquet";
 
-predicate bounded(pos x: int, maximum: int = LIMIT) =
+predicate bounded(pos x: int, maximum: int = default_limit) =
     x >= 0 && x <= maximum;
 
 func square(pos x: int) -> int
@@ -37,9 +37,9 @@ export func capped_sum(pos values: [int]) -> int
     {
         let term = apply(f = square, value = values[i]);
 
-        if term > LIMIT - total
+        if term > default_limit - total
         {
-            return LIMIT;
+            return default_limit;
         }
 
         total += term;
@@ -57,21 +57,21 @@ model Example
 {
     model calculation: Calculation;
 
-    param limit: int = LIMIT;
+    param limit: int = default_limit;
 
     @origin("Reference range")
     @revision(1)
     premise Positive = limit > 0;
 
     def answer
-        ensures(result <= LIMIT)
+        ensures(result <= default_limit)
         = calculation.sum;
 
     out answer: int
         static requires(Positive)
-        when(limit == LIMIT)
+        when(limit == default_limit)
         {
-            ensures(result <= LIMIT)
+            ensures(result <= default_limit)
         };
 }
 
@@ -83,9 +83,9 @@ expt Check
 
 func capped(pos n: int) -> int =
 {
-    if n > LIMIT
+    if n > default_limit
     {
-        yield LIMIT;
+        yield default_limit;
     }
 
     yield n;
