@@ -1,7 +1,7 @@
 //! Compiler commands share loading, progress and diagnostics.
 mod inspection;
 
-use super::{Command, Result, Workspace, load};
+use super::{Command, Problem, Result, Workspace, load};
 use crate::{
     presentation::{Monitor, Phase},
     report::Renderer,
@@ -16,49 +16,44 @@ pub(super) fn execute(
     out: &mut impl Write,
     renderer: &Renderer,
 ) -> Result<Vec<Issue>> {
-    let (kind, file, name) = match &command {
-        Command::Run { selection, .. } => ("run", &selection.input.file, Some(&selection.model)),
-        Command::Inspect { selection, .. } => ("inspect", &selection.input.file, Some(&selection.model)),
-        Command::Eval { input, name, .. } => ("eval", &input.file, Some(name)),
+    enum Task<'a> {
+        Eval(bool),
+        Model(run::Request<'a>),
+    }
+
+    let (kind, input, name, task) = match &command {
+        Command::Eval { input, name, evidence, .. } => ("eval", input, name, Task::Eval(*evidence)),
+        Command::Run { input, model, output, bindings, evidence, .. } => (
+            "run",
+            input,
+            model,
+            Task::Model(run::Request {
+                bindings: Some(bindings),
+                selected: output.as_deref(),
+                evidence: *evidence,
+            }),
+        ),
+        Command::Inspect { input, target, output, .. } => (
+            "inspect",
+            input,
+            target,
+            Task::Model(run::Request {
+                bindings: None,
+                selected: output.as_deref(),
+                evidence: false,
+            }),
+        ),
         _ => unreachable!(),
     };
 
     let settings = command.presentation().unwrap();
     let mut progress = Monitor::new(settings, renderer.locale, renderer.color, renderer.format);
-    let path = file.to_string_lossy();
+    let path = input.file.to_string_lossy();
 
-    progress.start(out, kind, name.map_or(&path, String::as_str))?;
+    progress.start(out, kind, name)?;
 
     progress.run(out, |progress, mut out| {
         progress.phase(&mut out, Phase::Compiling, &path)?;
-
-        enum Task<'a> {
-            Eval(bool),
-            Model(run::Request<'a>),
-        }
-
-        let (input, name, task) = match &command {
-            Command::Eval { input, name, evidence, .. } => (input, name, Task::Eval(*evidence)),
-            Command::Run { selection, bindings, evidence, .. } => (
-                &selection.input,
-                &selection.model,
-                Task::Model(run::Request {
-                    bindings: Some(bindings),
-                    selected: selection.output.as_deref(),
-                    evidence: *evidence,
-                }),
-            ),
-            Command::Inspect { selection, .. } => (
-                &selection.input,
-                &selection.model,
-                Task::Model(run::Request {
-                    bindings: None,
-                    selected: selection.output.as_deref(),
-                    evidence: false,
-                }),
-            ),
-            _ => unreachable!(),
-        };
 
         load(w, std::iter::once(&input.file).chain(&input.libraries))?;
 
@@ -68,20 +63,37 @@ pub(super) fn execute(
         progress.phase(&mut out, Phase::Binding, name)?;
 
         let def = index.resolve(module, name).and_then(|s| index.node(&s)).ok_or_else(|| {
+            if matches!(command, Command::Inspect { .. }) {
+                return Problem::UnknownInspectionTarget(name.clone());
+            }
+
             let site = index.tree(module).unwrap().roots().next().unwrap().span();
 
-            Issue::source(site, IssueKind::Unknown, name.as_str())
+            Issue::source(site, IssueKind::Unknown, name.as_str()).into()
         })?;
 
         let site = def.name().unwrap_or(def).span();
 
         use millrace_syntax::Kind as K;
 
-        if let Command::Inspect { selection, .. } = &command
-            && matches!(def.kind(), K::Experiment | K::Query | K::Hypothesis)
+        if let Command::Inspect { output, .. } = &command
+            && def.kind() != K::Model
         {
-            if selection.output.is_some() {
-                return Err(Issue::new(site, IssueKind::InvalidCall).into());
+            if !matches!(def.kind(), K::Experiment | K::Query | K::Hypothesis) {
+                let keyword = def
+                    .significant()
+                    .find(|token| token.token_kind() != Some(millrace_syntax::TokenKind::Export))
+                    .expect("indexed declaration has a keyword");
+
+                return Err(Problem::UnsupportedInspectionTarget {
+                    name: name.clone(),
+                    keyword: keyword.text().to_owned(),
+                    site,
+                });
+            }
+
+            if output.is_some() {
+                return Err(Problem::StudyOutput);
             }
 
             progress.phase(&mut out, Phase::Inspecting, name)?;

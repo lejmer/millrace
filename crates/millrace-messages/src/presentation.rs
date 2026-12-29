@@ -14,6 +14,16 @@ macro_rules! labels {
     }
 }
 
+impl Locale {
+    pub fn unknown_inspection_target(self, name: &str) -> String {
+        self.text(Message::UiUnknownInspectionTarget { name })
+    }
+
+    pub fn unsupported_inspection_target(self, name: &str, keyword: &str) -> String {
+        self.text(Message::UiUnsupportedInspectionTarget { name, keyword })
+    }
+}
+
 labels! {
     ChooseObservations => UiChooseObservations,
     AttachmentLimit => UiAttachmentLimit,
@@ -67,6 +77,8 @@ labels! {
     TryNext => UiTryNext,
     TryMore => UiTryMore,
     AvailableModels => UiAvailableModels,
+    AvailableTargets => UiAvailableTargets,
+    StudyOutput => UiStudyOutput,
     AvailableStudies => UiAvailableStudies,
     AvailableValues => UiAvailableValues,
     CheckPackage => UiCheckPackage,

@@ -18,9 +18,11 @@ Try 'millrace help inspect' to see a model's inputs and outputs.";
 pub const INSPECT: &str = "Examples
   millrace inspect examples/research/credit.mr Credit
   millrace inspect examples/research/credit.mr Credit --out lend -v
+  millrace inspect docs/language/examples/rebalancing.mr LotSizeEffect
 
-Inspect shows the interface and execution plan without running the model.
-Try 'millrace help run' to supply values.";
+Inspect a model's interface and execution plan without running it.
+For an experiment, query or hypothesis, see the observation plan without
+opening data files. Use 'check -v' to find declarations in the entry file.";
 
 pub const RUN: &str = "Examples
   millrace run examples/research/credit.mr Credit funds=5 reserve=1

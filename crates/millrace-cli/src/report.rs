@@ -134,7 +134,7 @@ impl Renderer {
 
         let mut previous = None;
 
-        let mut emit = |issue: Option<&Issue>, message: String| {
+        let mut emit = |issue: Option<&Issue>, code, primary, message| {
             let severity = Self::severity(issue);
 
             if let Some(width) = self.section_width
@@ -151,26 +151,39 @@ impl Renderer {
                 previous = Some(severity);
             }
 
-            self.issue(&files, issue, severity, message, p)
+            let related = issue.map_or(&[][..], |i| &*i.related);
+
+            let note = (self.format == Format::Human)
+                .then(|| self.guide.note(w, self.locale, p, issue))
+                .flatten();
+
+            self.issue(&files, DiagnosticView { code, primary, related, severity, message, note })
         };
 
         match p {
-            Problem::Publication { reports, cause } => {
-                for issue in reports.iter() {
-                    emit(Some(issue), render(issue, self.locale))?;
+            Problem::UnknownInspectionTarget(name) => {
+                emit(None, "MR-CLI001", None, self.locale.unknown_inspection_target(name))
+            }
+            Problem::UnsupportedInspectionTarget { name, keyword, site } => emit(
+                None,
+                "MR-CLI002",
+                Some(*site),
+                self.locale.unsupported_inspection_target(name, keyword),
+            ),
+            Problem::StudyOutput => emit(None, "MR-CLI003", None, self.locale.label(Section::StudyOutput)),
+            Problem::Publication { reports: bag, .. } | Problem::Reports(bag) => {
+                for issue in bag.iter() {
+                    emit(Some(issue), issue.kind.code(), Some(issue.span), render(issue, self.locale))?;
                 }
 
-                self.emit(w, cause)
-            }
-            Problem::Reports(bag) => {
-                for issue in bag.iter() {
-                    emit(Some(issue), render(issue, self.locale))?
+                if let Problem::Publication { cause, .. } = p {
+                    return self.emit(w, cause);
                 }
 
                 Ok(())
             }
-            Problem::Io { path, error } => emit(None, format!("{} · {error}", path.display())),
-            Problem::Output(e) => emit(None, e.to_string()),
+            Problem::Io { path, error } => emit(None, "MR-IO001", None, format!("{} · {error}", path.display())),
+            Problem::Output(e) => emit(None, "MR-IO001", None, e.to_string()),
         }
     }
 
@@ -182,20 +195,12 @@ impl Renderer {
         }
     }
 
-    fn issue(
-        &self,
-        files: &Sources<'_>,
-        issue: Option<&Issue>,
-        severity: Severity,
-        message: String,
-        problem: &Problem,
-    ) -> Result<(), Error> {
-        let code = issue.map(|i| i.kind.code()).unwrap_or("MR-IO001");
-        let related = issue.map_or(&[][..], |i| &*i.related);
+    fn issue(&self, files: &Sources<'_>, view: DiagnosticView<'_>) -> Result<(), Error> {
+        let DiagnosticView { code, primary, related, severity, message, note } = view;
 
         match self.format {
             Format::Json => {
-                let primary = issue.map(|i| files.location(i.span)).transpose()?;
+                let primary = primary.map(|span| files.location(span)).transpose()?;
                 let notes = related.iter().map(|&s| files.location(s)).collect::<Result<Vec<_>, _>>()?;
 
                 let level = match severity {
@@ -221,15 +226,15 @@ impl Renderer {
             Format::Human => {
                 let mut diagnostic = Diagnostic::new(severity).with_code(code).with_message(message);
 
-                if let Some(i) = issue {
-                    diagnostic = diagnostic.with_label(Label::primary(i.span.source(), i.span.range()));
+                if let Some(span) = primary {
+                    diagnostic = diagnostic.with_label(Label::primary(span.source(), span.range()));
 
                     for span in related {
                         diagnostic = diagnostic.with_label(Label::secondary(span.source(), span.range()))
                     }
                 }
 
-                if let Some(note) = self.guide.note(files.0, self.locale, problem, issue) {
+                if let Some(note) = note {
                     diagnostic = diagnostic.with_notes(vec![note]);
                 }
 
@@ -241,4 +246,13 @@ impl Renderer {
             }
         }
     }
+}
+
+struct DiagnosticView<'a> {
+    code: &'static str,
+    primary: Option<SourceSpan>,
+    related: &'a [SourceSpan],
+    severity: Severity,
+    message: String,
+    note: Option<String>,
 }
