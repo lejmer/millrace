@@ -124,6 +124,19 @@ fn paired_changes_use_complete_periods_and_common_addresses() {
 
     let doc: serde_json::Value = serde_json::from_str(&single).unwrap();
 
+    let daily = run(&[
+        "compare",
+        SECTORS,
+        "--against",
+        TIGHT,
+        "--for",
+        "1 day",
+        "--format",
+        "json",
+    ]);
+
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&daily).unwrap(), doc);
+
     assert!(dest.join("effects.parquet").exists());
     assert_eq!(doc["comparison"]["through"], 86399);
     assert_eq!(metric(&doc, "output")["effect"]["difference"], -4.0);
@@ -157,7 +170,12 @@ fn invalid_pairings_never_publish_estimates() {
 
     std::fs::write(&path, r#"{"arm":"other","changes":{"/scenario/realisation/seed":18}}"#).unwrap();
 
-    for (policy, end) in [(TIGHT, "3600"), (path.to_str().unwrap(), "86399")] {
+    for (policy, option, end) in [
+        (TIGHT, "--through", "3600"),
+        (TIGHT, "--for", "5h"),
+        (TIGHT, "--for", "1y"),
+        (path.to_str().unwrap(), "--through", "86399"),
+    ] {
         let output = Command::new(env!("CARGO_BIN_EXE_millrace"))
             .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
             .args([
@@ -165,7 +183,7 @@ fn invalid_pairings_never_publish_estimates() {
                 SECTORS,
                 "--against",
                 policy,
-                "--through",
+                option,
                 end,
                 "--format",
                 "json",

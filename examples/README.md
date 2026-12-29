@@ -98,7 +98,7 @@ millrace simulate docs/language/examples/rebalancing.mr --manifest examples/mark
 ```
 
 **Which decision changed first when credit tightened?** Look for the first
-difference and the output metric. Omitting `--through` here compares one
+difference and the output metric. Omitting both `--for` and `--through` here compares one
 period. Use the paired result to describe this run. Estimating uncertainty
 requires more independent pairs.
 
@@ -351,7 +351,7 @@ for the costs of rewiring and aggregation.
 ### Run a bakery and a credit desk
 
 ```sh
-millrace simulate examples/dynamics/production.mr --manifest examples/dynamics/production.json --through 86399 -v -o bakery
+millrace simulate examples/dynamics/production.mr --manifest examples/dynamics/production.json --for 1d -v -o bakery
 ```
 
 [Management](dynamics/production.mr) requests a loan to fund one shift.
@@ -389,8 +389,8 @@ grants and run settings. Run three days with all details, then 3,650
 days with a preview.
 
 ```sh
-millrace simulate docs/language/examples/turns.mr --manifest examples/dynamics/turns.json --through 259199 -v
-millrace simulate docs/language/examples/turns.mr --manifest examples/dynamics/turns.json --through 315359999
+millrace simulate docs/language/examples/turns.mr --manifest examples/dynamics/turns.json --for 3d -v
+millrace simulate docs/language/examples/turns.mr --manifest examples/dynamics/turns.json --for 3650d
 ```
 
 The second run ends with SEK 9 at the firm, SEK 1 at the household and
@@ -405,8 +405,8 @@ Build the release CLI and choose fresh output directories. These jobs
 disable trace retention. Both write Parquet by default.
 
 ```sh
-millrace simulate docs/language/examples/turns.mr --manifest examples/dynamics/turns-series.json --through 315359999 --tables series -o target/daily
-millrace simulate docs/language/examples/population.mr --manifest examples/dynamics/workday.json --through 86399 --tables series -o target/shifts
+millrace simulate docs/language/examples/turns.mr --manifest examples/dynamics/turns-series.json --for 3650d --tables series -o target/daily
+millrace simulate docs/language/examples/population.mr --manifest examples/dynamics/workday.json --for 1d --tables series -o target/shifts
 ```
 
 The [circulation job](dynamics/turns-series.json) writes 3,650 daily
@@ -484,7 +484,7 @@ The same option works for `check`, `run`, `eval`, `inspect`, `study`,
 `research`, `compare` and `simulate`.
 
 ```sh
-millrace simulate examples/dynamics/circulation.mr --through 259199 -o results
+millrace simulate examples/dynamics/circulation.mr --for 3d -o results
 millrace research examples/research/credit.mr -o discovery
 ```
 
@@ -553,11 +553,11 @@ compare throughput, memory use and transfer size.
 ## Run the integrated economies
 
 ```sh
-millrace simulate examples/dynamics/sectors.mr --through 315359999 --trade-archive target/sector-trades --save target/sectors.mrc --tables series,institutional_events,payments,trade_events -o target/sectors
+millrace simulate examples/dynamics/sectors.mr --for 3650d --trade-archive target/sector-trades --save target/sectors.mrc --tables series,institutional_events,payments,trade_events -o target/sectors
 millrace simulate examples/markets/session.mr --through 57601000000 --trade-archive target/session-trades --save target/session.mrc --tables series,trade_events,institutional_events -o target/session
 ```
 
-[Production](dynamics/sectors.mr) uses seconds. Try `--through 86399`
+[Production](dynamics/sectors.mr) uses seconds. Try `--for 1d`
 for one day. The [market](markets/session.mr) uses microseconds, opens
 at 09:00 and allows a second for deliveries after the 16:00 close.
 Read `series.parquet` in each output directory. Stocks are closing
@@ -574,7 +574,7 @@ Use fresh archive, checkpoint and dataset paths. The
 
 ```sh
 millrace compare examples/dynamics/sectors.mr --against examples/dynamics/tight.json
-millrace compare examples/dynamics/sectors.mr --against examples/dynamics/slow.json --through 604799 --replicates 8 -o week
+millrace compare examples/dynamics/sectors.mr --against examples/dynamics/slow.json --for 1w --replicates 8 -o week
 ```
 
 The first command tightens credit for one day. The second changes settlement
@@ -584,7 +584,7 @@ See [comparison conventions](../docs/design/cli.md#paired-simulation).
 ### Evaluate a household substitution
 
 ```sh
-millrace compare examples/dynamics/sectors.mr --against examples/dynamics/tight.json --substitute family.consumer=FixedBasket --tolerance 'output=5%,18.25' --first-replicate 16 --replicates 16 --through 31535999
+millrace compare examples/dynamics/sectors.mr --against examples/dynamics/tight.json --substitute family.consumer=FixedBasket --tolerance 'output=5%,18.25' --first-replicate 16 --replicates 16 --for 365d
 ```
 
 This replays the [annual evaluation](../docs/benchmarks/sustained.md) on

@@ -161,6 +161,19 @@ impl Renderer {
         };
 
         match p {
+            Problem::Horizon(error) => {
+                use crate::command::horizon::HorizonError;
+
+                let message = match error {
+                    HorizonError::Missing => self.locale.label(Section::MissingHorizon),
+                    HorizonError::CalendarRequired => self.locale.label(Section::CalendarRequired),
+                    HorizonError::OutsideCalendar => self.locale.label(Section::OutsideCalendar),
+                    HorizonError::Misaligned(hz) => self.locale.misaligned_duration(*hz),
+                    HorizonError::Overflow => self.locale.label(Section::HorizonOverflow),
+                };
+
+                emit(None, "MR-CLI004", None, message)
+            }
             Problem::UnknownInspectionTarget(name) => {
                 emit(None, "MR-CLI001", None, self.locale.unknown_inspection_target(name))
             }

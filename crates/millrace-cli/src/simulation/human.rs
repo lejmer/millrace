@@ -113,6 +113,10 @@ impl View<'_> {
 
             rows.push((label, clean(&r.manifest.to_string_lossy())));
             rows.push((L::Clock, self.plan().hz.to_string()));
+
+            let length = crate::presentation::quantity::run_length(self.plan().start, r.through, self.plan().hz);
+
+            rows.push((L::RunLength, length));
         }
 
         if let Some((path, tick, batch)) = r.restored {

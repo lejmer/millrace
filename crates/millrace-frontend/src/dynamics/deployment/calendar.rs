@@ -26,7 +26,7 @@ pub(super) struct Calendar {
     grid: Grid,
     pub hz: u32,
     pub end: u64,
-    year: i32,
+    pub(super) first: NaiveDate,
     trading: Vec<u64>,
 }
 
@@ -124,7 +124,7 @@ impl Calendar {
             .map(|d| u64::from(d.ordinal0()) * day_ticks)
             .collect();
 
-        Ok(Self { durations, grid, year, hz, end, trading })
+        Ok(Self { durations, grid, first, hz, end, trading })
     }
 
     pub fn duration(&self, value: Value<'_>) -> Checked<u64> {
@@ -161,7 +161,7 @@ impl Calendar {
 
             return (1..=12)
                 .map(|month| {
-                    let d = NaiveDate::from_ymd_opt(self.year, month, day).ok_or_else(invalid)?;
+                    let d = NaiveDate::from_ymd_opt(self.first.year(), month, day).ok_or_else(invalid)?;
 
                     Ok(u64::from(d.ordinal0()) * 86400 * u64::from(self.hz) + time)
                 })

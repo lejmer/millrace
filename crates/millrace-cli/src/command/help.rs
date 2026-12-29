@@ -50,13 +50,13 @@ Use --save and --resume only with a minimal support search.
 Try 'millrace help emit' to extract a study into editable source.";
 
 pub const SIMULATE: &str = "Examples
-  millrace simulate examples/sundvik/experiments.mr --through 86399999999
-  millrace simulate examples/dynamics/sectors.mr --through 86399
-  millrace simulate examples/dynamics/sectors.mr --through 604799 -o week
+  millrace simulate examples/sundvik/experiments.mr --for 1d
+  millrace simulate examples/dynamics/sectors.mr --for 5h
+  millrace simulate examples/dynamics/sectors.mr --for 1w -o week
 
-Omit --through in Sundvik to run its full year. Use --emit-job FILE to save the resolved inputs.
-The sectors example uses a sibling JSON job and one-second ticks.
-The final tick is included.
+Use --for with ns, us, ms, s, m, h, d or w, or quote the words, e.g. --for \"5 hours\".
+Source calendars also accept mo and y. Sundvik defaults to its full calendar year.
+Use --through for an inclusive tick instead. Use --emit-job FILE to save the resolved inputs.
 Use -v for retained activity or -o DIR for detailed tables (Parquet by default).
 Try 'millrace help compare' to change a policy on the same random draws.";
 
@@ -73,11 +73,12 @@ pub const COMPARE: &str = "Study revisions
   millrace compare docs/language/examples/rebalancing.mr revision.mr LotSizeEffect
 
 Paired simulation
-  millrace compare examples/sundvik/experiments.mr PayrollBridge --through 86399999999
+  millrace compare examples/sundvik/experiments.mr PayrollBridge --for 1d
   millrace compare examples/dynamics/sectors.mr --against examples/dynamics/tight.json --explain
 
 Use two standalone files and a study name for a revision comparison.
 Choose a named policy for its calendar year or use --against for an external policy.
+Use --for 1w or --through TICK to end on a complete reporting period.
 The default is one pair. Use --replicates for more.
 Try 'millrace help simulate' to inspect a single path.";
 

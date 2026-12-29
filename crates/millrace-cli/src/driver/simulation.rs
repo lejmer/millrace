@@ -18,7 +18,7 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
         emit_job,
         replicate,
         seed,
-        through,
+        horizon,
         pause_after,
         resume,
         trade_archive,
@@ -53,17 +53,12 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
 
         let from_source = source.is_some();
         let site = source.as_ref().map_or(site, |run| run.site);
-        let invalid = || diagnostic(site, Fault::InvalidTime.into(), false);
         let mut job_hash = None;
 
         let (mut job, through, manifest) = if let Some(run) = source {
+            let end = horizon.deployment(&run)?;
+
             module = run.module;
-
-            let end = through.unwrap_or(run.through);
-
-            if end > run.through {
-                return Err(invalid().into());
-            }
 
             let job = match run.policy {
                 Some(policy) => policy.apply_to_job(run.job, run.site)?,
@@ -80,7 +75,11 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
                 job_hash = Some(crate::dataset::digest(&bytes));
             }
 
-            (job, through.ok_or_else(invalid)?, path)
+            let through = horizon
+                .external(job.scenario.start, job.scenario.ticks_per_second)?
+                .ok_or(crate::command::horizon::HorizonError::Missing)?;
+
+            (job, through, path)
         };
 
         if let Some(id) = replicate {

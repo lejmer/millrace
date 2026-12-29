@@ -24,11 +24,12 @@ millrace compare examples/sundvik/experiments.mr PayrollBridge
 
 Add `-o target/sundvik-year` to export the default Parquet tables.
 Select the alternative alone with `--experiment PayrollBridge`. For a
-shorter run, January ends at tick `2678399999999`. Choose a fresh
+shorter run, use `--for 5h` for five hours or `--for 1mo` for January.
+The full year is also available as `--for "1 year"`. Choose a fresh
 destination for each dataset.
 
 ```sh
-millrace simulate examples/sundvik/experiments.mr --experiment PayrollBridge --through 2678399999999 -o target/january
+millrace simulate examples/sundvik/experiments.mr --experiment PayrollBridge --for 1mo -o target/january
 millrace compare examples/sundvik/experiments.mr PayrollBridge --replicates 8 --first-replicate 10
 ```
 
@@ -36,7 +37,8 @@ Use `--seed` and `--replicate` to select another year of shocks. To
 inspect the compiled calendar and contracts, add
 `--emit-job target/annual.json` to a simulation. This optional file
 can be replayed against the same sources with `--manifest` and the
-original inclusive `--through` tick.
+original inclusive `--through` tick or a fixed duration such as `--for 31d`
+for January. Only the source calendar knows the year.
 
 ## How to read the project
 

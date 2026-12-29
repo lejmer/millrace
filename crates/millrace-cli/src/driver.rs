@@ -23,6 +23,7 @@ fn hex(hash: &[u8; 32]) -> String {
 }
 
 pub enum Problem {
+    Horizon(crate::command::horizon::HorizonError),
     UnknownInspectionTarget(String),
     UnsupportedInspectionTarget {
         name: String,
@@ -40,6 +41,12 @@ pub enum Problem {
         error: io::Error,
     },
     Output(io::Error),
+}
+
+impl From<crate::command::horizon::HorizonError> for Problem {
+    fn from(error: crate::command::horizon::HorizonError) -> Self {
+        Self::Horizon(error)
+    }
 }
 
 impl From<Issue> for Problem {

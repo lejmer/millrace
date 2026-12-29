@@ -15,6 +15,10 @@ macro_rules! labels {
 }
 
 impl Locale {
+    pub fn misaligned_duration(self, hz: u32) -> String {
+        self.text(Message::UiMisalignedDuration { hz: &hz.to_string() })
+    }
+
     pub fn unknown_inspection_target(self, name: &str) -> String {
         self.text(Message::UiUnknownInspectionTarget { name })
     }
@@ -79,6 +83,10 @@ labels! {
     AvailableModels => UiAvailableModels,
     AvailableTargets => UiAvailableTargets,
     StudyOutput => UiStudyOutput,
+    MissingHorizon => UiMissingHorizon,
+    CalendarRequired => UiCalendarRequired,
+    OutsideCalendar => UiOutsideCalendar,
+    HorizonOverflow => UiHorizonOverflow,
     AvailableStudies => UiAvailableStudies,
     AvailableValues => UiAvailableValues,
     CheckPackage => UiCheckPackage,
@@ -299,6 +307,7 @@ labels! {
     Tick => UiTick,
     Transitions => UiTransitions,
     Clock => UiClock,
+    RunLength => UiRunLength,
     Through => UiThrough,
     LastBatch => UiLastBatch,
     TickBatch => UiTickBatch,

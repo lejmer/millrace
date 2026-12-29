@@ -1,4 +1,5 @@
 mod help;
+pub mod horizon;
 
 use clap::{Args, Parser, Subcommand, ValueEnum, builder::TypedValueParser};
 use std::path::PathBuf;
@@ -75,7 +76,7 @@ pub enum Command {
         #[arg(required_unless_present = "against", conflicts_with = "against")]
         right: Option<PathBuf>,
         /// Study declared in both modules. Omit with --against.
-        #[arg(conflicts_with = "against")]
+        #[arg(conflicts_with_all = ["against", "through", "duration"])]
         name: Option<String>,
         #[command(flatten)]
         pairing: Pairing,
@@ -106,7 +107,7 @@ pub enum Command {
         #[arg(long, conflicts_with = "emit", num_args = 0..=1, default_missing_value = "")]
         assumptions: Option<String>,
     },
-    /// Follow a scenario through a final tick.
+    /// Simulate a scenario for a duration or through a final tick.
     #[command(display_order = 6, before_long_help = help::SIMULATE)]
     Simulate {
         #[command(flatten)]
@@ -128,9 +129,8 @@ pub enum Command {
         /// Override the realisation index.
         #[arg(long)]
         replicate: Option<u64>,
-        /// Inclusive final tick. A source calendar defaults to its full year.
-        #[arg(long)]
-        through: Option<u64>,
+        #[command(flatten)]
+        horizon: horizon::Horizon,
         /// Pause immediately after an existing batch without changing the integration horizon.
         #[arg(long, requires = "save", value_names = ["TICK","BATCH"], num_args = 2)]
         pause_after: Vec<u64>,
@@ -394,9 +394,8 @@ pub struct Pairing {
     /// Baseline job. Defaults to the source file with extension .json.
     #[arg(help_heading = "Paired simulation", long, requires = "against")]
     pub manifest: Option<PathBuf>,
-    /// Inclusive final tick. Defaults to one complete period.
-    #[arg(help_heading = "Paired simulation", long, conflicts_with = "name")]
-    pub through: Option<u64>,
+    #[command(flatten, next_help_heading = "Paired simulation")]
+    pub horizon: horizon::Horizon,
     /// Consecutive pairs starting at the manifest replicate.
     #[arg(help_heading = "Paired simulation", long, conflicts_with = "name", default_value = "1")]
     pub replicates: std::num::NonZeroUsize,
