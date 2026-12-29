@@ -1,5 +1,8 @@
 //! Bootstrap the bundled library with the host compiler's frontend passes.
 //! All outputs stay in Cargo's profile and target specific build directory.
+#[path = "../../tools/library/sources.rs"]
+mod sources;
+
 use bincode::Options;
 use millrace_binder::{
     Index,
@@ -18,30 +21,31 @@ fn main() {
 
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
 
-    let mut files: Vec<_> = fs::read_dir(ROOT)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .filter(|p| p.extension().is_some_and(|ext| ext == "mr"))
-        .collect();
+    let files = sources::discover(Path::new(ROOT)).unwrap();
 
-    files.sort();
     assert!(!files.is_empty(), "missing standard library");
 
     let mut known = std::collections::BTreeSet::new();
-    let mut code = format!("static MODULES: [Library; {}] = [\n", files.len());
+    let mut modules = Vec::with_capacity(files.len());
 
-    for path in files {
-        let name = path.file_stem().unwrap().to_str().unwrap();
+    for (i, relative) in files.into_iter().enumerate() {
+        let path = Path::new(ROOT).join(&relative);
+        let stem = relative.with_extension("");
+        let parts: Vec<_> = stem.iter().map(|part| part.to_str().unwrap()).collect();
 
-        assert!(
-            name.starts_with(|c: char| c.is_ascii_alphabetic())
-                && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'),
-            "invalid library filename {name}"
-        );
+        for part in &parts {
+            assert!(
+                part.starts_with(|c: char| c.is_ascii_alphabetic())
+                    && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'),
+                "invalid library path {relative:?}"
+            );
+        }
 
-        let module = format!("std.{name}");
+        let name = parts.join("/");
+        let module = format!("std.{}", parts.join("."));
         let text = fs::read_to_string(&path).unwrap();
-        let source = SourceSnapshot::new(SourceRevision { file: 0, revision: 0 }, module.as_str(), text).unwrap();
+        let file = u32::try_from(i).unwrap();
+        let source = SourceSnapshot::new(SourceRevision { file, revision: 0 }, module.as_str(), text).unwrap();
         let parsed = millrace_parser::parse(source, &|| false).unwrap();
         let mut image = String::new();
 
@@ -70,10 +74,24 @@ fn main() {
             image.push_str("&[]");
         }
 
-        let routines = if parsed.diagnostics.has_errors() {
-            None
+        let tree = parsed.diagnostics.is_empty().then_some(parsed.tree);
+
+        modules.push((module, name, image, tree));
+    }
+
+    let trees = modules.iter().filter_map(|(_, _, _, tree)| tree.clone());
+    let index = Index::build(trees, &|| false).unwrap();
+    let mut code = format!("pub(super) static MODULES: [Library; {}] = [\n", modules.len());
+
+    for (module, name, image, tree) in modules {
+        let routines = tree.and_then(|tree| compile(&out, &module, tree));
+
+        let procedures = if routines.is_some() {
+            "Linked"
+        } else if clean_procedures(&index, &module) {
+            "Validated"
         } else {
-            compile(&out, &module, parsed.tree)
+            "Workspace"
         };
 
         writeln!(
@@ -84,12 +102,11 @@ fn main() {
                 source: include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/{ROOT}/{name}.mr")),
                 routines: &[{entries}],
             }},
-            checked: {checked},
+            procedures: Procedures::{procedures},
             image: {image},
             blocks: OnceLock::new(),
         }},"#,
             entries = routines.as_deref().unwrap_or_default(),
-            checked = routines.is_some()
         )
         .unwrap();
     }
@@ -108,6 +125,31 @@ fn main() {
     fs::write(out.join("stdlib.rs"), code).unwrap();
 }
 
+/// Imported bodies can be checked against the complete bundled library even
+/// when their typed IR cannot be relocated. Keep warnings and constant
+/// evaluation in the workspace so their diagnostics have the right file IDs.
+fn clean_procedures(index: &Index, module: &str) -> bool {
+    if !index.diagnostics.is_empty() || !index.modules.contains_key(module) {
+        return false;
+    }
+
+    let roots = module_roots(index, module);
+
+    if roots
+        .iter()
+        .any(|id| index.node(id).is_some_and(|n| n.kind() == Kind::Constant))
+    {
+        return false;
+    }
+
+    let Ok(ir) = bind_routines(index, &roots) else {
+        return false;
+    };
+
+    millrace_compilation::procedure::compile_routines(&ir)
+        .is_ok_and(|plan| millrace_type_checker::routine::collection_warnings(&plan).is_empty())
+}
+
 /// Only closed modules can be linked without pinning another module's revision.
 /// Leave dependent modules, constants and executable model checks to the workspace.
 fn compile(out: &Path, module: &str, tree: SyntaxTree) -> Option<String> {
@@ -117,6 +159,8 @@ fn compile(out: &Path, module: &str, tree: SyntaxTree) -> Option<String> {
                 matches!(
                     d.kind(),
                     Kind::Constant
+                        | Kind::Mapping
+                        | Kind::Dataset
                         | Kind::Model
                         | Kind::Mechanism
                         | Kind::Actor
@@ -139,7 +183,11 @@ fn compile(out: &Path, module: &str, tree: SyntaxTree) -> Option<String> {
     let roots = module_roots(&index, module);
     let ir = bind_routines(&index, &roots).ok()?;
 
-    millrace_type_checker::routine::check(&ir, |_| {}).ok()?;
+    let plan = millrace_compilation::procedure::compile_routines(&ir).ok()?;
+
+    if !millrace_type_checker::routine::collection_warnings(&plan).is_empty() {
+        return None;
+    }
 
     // A concrete body that introduces a generic specialisation needs its
     // instantiation environment. Do not treat that entry as a public symbol.

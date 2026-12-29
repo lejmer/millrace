@@ -1,6 +1,8 @@
 module samplers;
 
-using std.random;
+using std.probability.bernoulli;
+using std.probability.normal;
+using std.probability.pareto;
 
 func order_size(large: bool, roll: int) -> int
     uses(roll = UniformInt(low = 1, high = 100))

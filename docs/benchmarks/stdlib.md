@@ -88,3 +88,35 @@ The numerator and denominator stay in type metadata. No extra fields
 are added to scalar values or per-path execution state. The workspace
 suite checks the diffusion result, rejection of mismatched units,
 arithmetic against unbounded fractions and existing market replay.
+
+## Nested modules
+
+Baseline `dea7037` and the probability module migration, using the release
+probe above on Windows x86-64 with Rust 1.100.1. Three fresh processes per
+version, baseline first. The same workloads import the relocated samplers.
+Each workspace checks all documents, including the bundled sources. The
+instrumented allocator counts cumulative traffic. The table gives median
+elapsed milliseconds for 1,000 workspaces with the range in parentheses.
+The last two columns give before / after per workspace.
+
+| Source | Before ms | After ms | Allocations including reallocations | Allocated bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Empty | 4,635.8 (4,473.7-4,667.8) | 3,004.8 (2,917.0-3,053.1) | 29,821 / 15,810 | 3,353,717 / 1,922,569 |
+| Bernoulli | 4,729.5 (4,563.7-4,888.4) | 2,977.7 (2,945.1-2,995.5) | 30,075 / 16,058 | 3,379,122 / 1,951,417 |
+| Units | 4,594.1 (4,468.8-4,628.2) | 3,229.0 (3,056.7-3,254.9) | 29,964 / 15,952 | 3,372,431 / 1,940,819 |
+| Traders | 4,662.4 (4,651.2-4,713.8) | 3,204.2 (3,203.2-3,274.4) | 31,178 / 17,318 | 3,542,213 / 2,138,140 |
+| Diffusion | 4,492.1 (4,486.8-4,554.0) | 2,986.4 (2,943.6-3,449.4) | 30,099 / 16,095 | 3,398,102 / 1,969,338 |
+
+Median first empty check was 8.33 ms before and 6.29 ms after. For 100
+empty workspaces those times were 495.47 and 328.68 ms. Process peak
+working sets sampled every 70 ms were 11.44-12.00 MB before and
+10.94-11.08 MB after. The machine was shared and unpinned.
+
+Splitting the modules alone raised allocation traffic on the empty case
+from 3,353,717 to 3,451,942 bytes. The build now checks dependent
+procedures once against the full bundle. An unchanged workspace reuses
+clean diagnostics while reached calls still bind with the caller's types.
+The measurements exclude the extra host build work and do not predict
+the cost of editing a standard module or the speed of a simulation.
+See the [execution probe](../../examples/probability/performance.md#probability-module-migration)
+for replay and allocation checks.

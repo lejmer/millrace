@@ -1,18 +1,14 @@
 //! Cargo owns artifact freshness. The regular CLI owns all Millrace output.
+#[path = "../../tools/library/sources.rs"]
+mod sources;
+
 use std::path::Path;
 use std::process::Command;
 
 pub(super) fn run(root: &Path, release: bool) -> Result<(), String> {
     let dir = Path::new("stdlib").join("std");
 
-    let mut files = std::fs::read_dir(root.join(&dir))
-        .map_err(|error| error.to_string())?
-        .map(|entry| entry.map(|file| dir.join(file.file_name())))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| error.to_string())?;
-
-    files.retain(|p| p.extension().is_some_and(|ext| ext == "mr"));
-    files.sort();
+    let files = sources::discover(&root.join(&dir)).map_err(|error| error.to_string())?;
 
     if files.is_empty() {
         return Err("no standard library sources in stdlib/std".into());
@@ -28,7 +24,7 @@ pub(super) fn run(root: &Path, release: bool) -> Result<(), String> {
 
     let status = cargo
         .args(["--", "check", "--progress", "always", "-v"])
-        .args(files)
+        .args(files.iter().map(|path| dir.join(path)))
         .status()
         .map_err(|e| format!("could not start cargo: {e}"))?;
 

@@ -1,0 +1,8 @@
+module std.probability.bernoulli;
+
+using std.random;
+
+export func bernoulli(p: real, u: real) -> bool
+    uses(u = UniformOpen(0.0, 1.0))
+    requires(probability(p), open_unit(u))
+    = u < p;

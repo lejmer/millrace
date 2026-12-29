@@ -19,8 +19,8 @@ META = re.compile(r'\s*("(?:\\.|[^"\\])*"|\? \[[^\n]*?\] \?|[a-z][a-z-]*|[=;|(){
 
 
 def program_sources():
-    paths = [*(HERE / "examples").glob("*.mr"), *(HERE.parents[1] / "stdlib/std").glob("*.mr")]
-    return sorted(paths, key=lambda p: (p.name, p.parent.name))
+    paths = [*(HERE / "examples").glob("*.mr"), *(HERE.parents[1] / "stdlib/std").rglob("*.mr")]
+    return sorted(paths, key=lambda p: (p.name, p.as_posix()))
 
 
 def require(ok, message):

@@ -50,6 +50,17 @@ microseconds per call with no allocations. The iterator walk still used
 64 allocation or reallocation calls and 11,040 allocated bytes per walk.
 These are allocation totals. Peak resident memory was not measured.
 
+## Probability module migration
+
+The release probe passed the same bitwise checks after switching to
+receiver methods. One run of seven batches measured 27.43 ms for the
+direct kernel and 45.42 ms for the checked callback per 1,048,576
+prices. Neither allocated in the timed batches. The exact results were
+3/4, 3/8, true and 5/16. The variance and equivalence calls still ran
+without allocations. The walk still used 64 allocation or reallocation
+calls and 11,040 bytes. See the [frontend measurements](../../docs/benchmarks/stdlib.md#nested-modules)
+for the cost of checking the library.
+
 ## Historical experiment before implementation
 
 The following measurements and rejection cases describe the original

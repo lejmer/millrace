@@ -21,8 +21,9 @@ whose state advances on a survey clock.
 and [compare the policy experiments](docs/benchmarks/sustained.md).
 
 [Select a model computation](examples/probability/README.md), bind open inputs
-and interpret the same graph as a derivative or a Gaussian law. The examples
-compare shared and independent draws and include an exact finite reference.
+and interpret the same graph as a derivative or a normal law. The
+[probability modules](stdlib/README.md#probability) support comparisons
+of shared and independent draws with an exact finite reference.
 
 ## Learn the CLI
 

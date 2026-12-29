@@ -237,7 +237,7 @@ target/release/millrace simulate docs/language/examples/samplers.mr --manifest e
 
 This reuses the order-arrival example's grid and seed. Compare the four
 `news` values at the same tick in `state_changes.parquet`. They agree
-even when the traders choose different sizes. See the [library source](../stdlib/std/random.mr)
+even when the traders choose different sizes. See the [samplers](../stdlib/README.md#probability)
 and [sampling rules](../docs/language/functions.md#f6-innovation-bindings).
 
 ### Follow the fund's order

@@ -194,8 +194,11 @@ recovery and allocation behaviour. General variable-length draw streams
 remain outside this fixed-input feature.
 
 **Standard library build.** [Library sources](../stdlib/README.md) now
-live under `stdlib/std`. Cargo precompiles syntax and eligible typed
-routines when building the frontend. [The repository task](xtask.md#build-and-check-the-standard-library)
+mirror module paths under `stdlib/std`. Cargo precompiles syntax and eligible
+typed routines, and validates dependent procedures against the complete bundle.
+[Probability](../stdlib/README.md#probability) groups samplers and interpretations
+by distribution. Distribution methods resolve through the receiver type.
+[The repository task](xtask.md#build-and-check-the-standard-library)
 checks all modules with CLI progress. [Release measurements](benchmarks/stdlib.md)
 compare checking fresh workspaces before and after this change.
 

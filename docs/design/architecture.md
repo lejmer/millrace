@@ -1074,8 +1074,10 @@ plan. Creation uses the stochastic crate directly. Occurrence demands
 carry typed draw ports in execution IR and obtain their addressed values
 through the runtime input view. The VM runs the same pure routine for
 sampled and explicit calls. It owns neither a generator nor a catalogue
-of source functions. The embedded [std.random module](../../stdlib/std/random.mr)
-uses the same declarations, contracts and calls as user code.
+of source functions. The embedded [samplers](../../stdlib/README.md#probability)
+use the same declarations, contracts and calls as user code. The receiver
+type selects the methods of an interpreted law. Neither a new distribution
+nor a method named `mean` needs a compiler registration.
 
 #### Mixed populations and singleton institutions
 

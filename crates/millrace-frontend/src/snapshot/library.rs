@@ -7,9 +7,19 @@ use millrace_source::SourceRevision;
 use millrace_syntax::{GreenBlock, Kind, SyntaxTree};
 use std::sync::OnceLock;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Procedures {
+    /// Closed routine bodies can also be relocated at use sites.
+    Linked,
+    /// Diagnostics can be reused only with the full, unmodified bundle.
+    Validated,
+    /// Run all checks in the requesting workspace.
+    Workspace,
+}
+
 pub(super) struct Library {
     pub compiled: CompiledModule,
-    pub checked: bool,
+    pub procedures: Procedures,
     image: &'static [u8],
     blocks: OnceLock<Vec<GreenBlock>>,
 }

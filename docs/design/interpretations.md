@@ -124,8 +124,12 @@ known callbacks and guarded control flow in the general compiler.
 
 ## Interfaces and limits
 
-Use [std.gaussian](../../stdlib/std/gaussian.mr) for affine functions of
-joint normal innovations. Each coefficient has a graph-local coordinate
+Use [std.probability.normal](../../stdlib/std/probability/normal.mr) for
+affine functions of joint normal innovations. The sampler is `normal`.
+Applying `NormalLaw` to a projection produces a computation whose
+`result` has type `Normal`. Methods such as `mean()`, `pdf(value = x)`
+and `corr(other = y)` belong to this type. Compare coefficients only
+within a common graph. Each coefficient has a graph-local coordinate
 identity. A deterministic input has no nonzero coefficients. Multiplication
 requires at least one deterministic argument. The denominator of a division
 must be deterministic and nonzero. A random mean may depend affinely on
@@ -134,9 +138,9 @@ The characteristic function uses the positive sign, the Laplace transform
 the negative sign and the logarithmic characteristic function uses continuous
 phase from zero. Point masses have a CDF and no ordinary density.
 
-[std.finite](../../stdlib/std/finite.mr) exposes explicit weighted outcomes
-and exact comparisons. Zero mass has no finite logarithm, so `log_pmf`
-returns `none` there. [std.probability](../../stdlib/std/probability.mr)
+[std.probability.finite](../../stdlib/std/probability/finite.mr) exposes
+weighted outcomes and exact comparisons. Zero mass has no finite logarithm,
+so `log_pmf` returns `none` there. [std.probability](../../stdlib/std/probability.mr)
 separates tolerances from evidence. `EvidenceStatus` belongs to the standard
 prelude and is a normal enum in patterns. The interval supplied to
 `compare_interval` must be for the difference between matched observables.

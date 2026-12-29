@@ -19,9 +19,12 @@ fn shared_images_match_cold_parses_and_keep_workspace_locations() {
         "std.iteration",
         "std.random",
         "std.time",
+        "std.transforms.fourier",
     ] {
         assert!(ai.precompiled(module) && bi.precompiled(module));
+    }
 
+    for module in ai.modules.keys() {
         let first = ai.tree(module).unwrap();
         let other = bi.tree(module).unwrap();
         let id = first.source().revision().file;
@@ -39,10 +42,16 @@ fn shared_images_match_cold_parses_and_keep_workspace_locations() {
 
 #[test]
 fn precompiled_and_source_routines_have_the_same_reachable_ir() {
-    let text = "module client; using std.random;
-        const x: bool = bernoulli(p = 0.4, u = 0.2);
-        const y: real = normal(mean = 1.0, deviation = 3.0, u = 0.5, v = 0.9);
-        const z: real = pareto(scale = 2.0, shape = 4.0, u = 0.2);";
+    let text = "module client;
+
+using std.probability.bernoulli;
+using std.probability.normal;
+using std.probability.pareto;
+
+const x: bool = bernoulli(p = 0.4, u = 0.2);
+const y: real = normal(mean = 1.0, deviation = 3.0, u = 0.5, v = 0.9);
+const z: real = pareto(scale = 2.0, shape = 4.0, u = 0.2);
+";
 
     let w = Workspace::default().update(source(0, 0, text)).unwrap();
     let embedded = w.with_standard_library(0).unwrap();
@@ -89,4 +98,25 @@ fn edited_library_cannot_reuse_compiled_code_or_suppress_errors() {
     assert!(!revised.index(&|| false).unwrap().precompiled("std.random"));
     assert!(revised.diagnostics(id, &|| false).unwrap().has_errors());
     assert!(!w.diagnostics(id, &|| false).unwrap().has_errors());
+}
+
+#[test]
+fn replacing_a_dependency_rechecks_embedded_samplers() {
+    let w = Workspace::standard();
+    let index = w.index(&|| false).unwrap();
+    let predicate = index.tree("std.random").unwrap().source().revision().file;
+    let sampler = index.tree("std.probability.bernoulli").unwrap().source().revision().file;
+
+    let replacement = "module std.random;
+
+export predicate probability(pos p: real) = p >= 0.0 && p <= 1.0;
+";
+
+    let revised = w.update(source(predicate, 1, replacement)).unwrap();
+
+    assert!(!w.diagnostics(sampler, &|| false).unwrap().has_errors());
+    assert!(!revised.diagnostics(predicate, &|| false).unwrap().has_errors());
+    assert!(revised.is_embedded(sampler));
+    assert!(revised.diagnostics(sampler, &|| false).unwrap().has_errors());
+    assert!(w.remove(predicate).diagnostics(sampler, &|| false).unwrap().has_errors());
 }

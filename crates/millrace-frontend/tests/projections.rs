@@ -92,7 +92,7 @@ fn reject_binding_and_visibility_errors() {
 }
 
 #[test]
-fn gaussian_aliases_and_replay() {
+fn normal_aliases_and_replay() {
     run(
         MARKET,
         "market",
@@ -238,7 +238,7 @@ fn ambiguous_open_inputs_are_not_implicitly_coupled() {
 }
 
 #[test]
-fn gaussian_interpretation_refuses_a_random_denominator() {
+fn normal_interpretation_refuses_a_random_denominator() {
     let source = MARKET.replace("domestic - foreign", "domestic / foreign");
     let w = workspace(&source);
     let model = w.model("market", "Analysis", &|| false).unwrap().unwrap();
@@ -253,9 +253,9 @@ fn gaussian_interpretation_refuses_a_random_denominator() {
 fn evidence_and_transforms_are_library_values() {
     let source = r#"module verification;
 
-using std.fourier;
+using std.transforms.fourier;
 using std.probability;
-using std.finite;
+using std.probability.finite;
 
 func classify(pos status: EvidenceStatus) -> real =
     match status
@@ -306,11 +306,11 @@ model Results
 }
 
 #[test]
-fn gaussian_transform_has_normalization_and_phase() {
+fn normal_transform_has_normalization_and_phase() {
     let source = MARKET.replace(
         "    out realized:",
-        r#"    out zero: real = real_part(cf(distribution = distribution.result, frequency = 0.0));
-    out phase: real = imag_part(log_cf(distribution = distribution.result, frequency = 0.5));
+        r#"    out zero: real = real_part(distribution.cf(frequency = 0.0));
+    out phase: real = imag_part(distribution.log_cf(frequency = 0.5));
     out realized:"#,
     );
 
@@ -387,8 +387,7 @@ model Analysis"#,
 fn open_sampler_arguments_reuse_innovations_across_bindings() {
     let source = r#"module paired;
 
-using std.random;
-using std.gaussian;
+using std.probability.normal;
 
 model Draw
 {
@@ -404,11 +403,11 @@ model Analysis
     model draw: Draw(location = _);
 
     def p = draw(value);
-    def difference_law = p.bind(location = 2.0) via GaussianLaw;
+    def difference_law = p.bind(location = 2.0) via NormalLaw;
 
     out shift: real = p.bind(location = 5.0).result - p.bind(location = 2.0).result;
-    out expected: real = mean(difference_law.result);
-    out variance: real = var(difference_law.result);
+    out expected: real = difference_law.result.mean();
+    out variance: real = difference_law.result.var();
 }
 "#;
 
@@ -493,16 +492,21 @@ fn enumeration_visits_only_live_coordinates() {
 fn infer_finite_space_from_a_nested_constructor_call() {
     let source = r#"module exact;
 
-using std.finite;
+using std.probability.finite;
 
-func average() -> rational = mean(coin(probability = 0.25));
+func agree() -> bool
+    = equivalent(left = coin(probability = 0.25), right = coin(probability = 0.25));
 
-func success() -> real? = log_pmf(outcomes = coin(probability = 0.25), value = 1);
+func average() -> rational = coin(probability = 0.25).mean();
 
-func outside() -> real? = log_pmf(outcomes = coin(probability = 0.25), value = 2);
+func success() -> real? = coin(probability = 0.25).log_pmf(value = 1);
+
+func outside() -> real? = coin(probability = 0.25).log_pmf(value = 2);
 "#;
 
     let w = workspace(source);
+
+    assert_eq!(w.evaluate("exact", "agree").unwrap().to_string(), "true");
 
     assert_eq!(
         w.evaluate("exact", "average").unwrap(),
@@ -511,4 +515,50 @@ func outside() -> real? = log_pmf(outcomes = coin(probability = 0.25), value = 2
 
     assert_eq!(w.evaluate("exact", "outside").unwrap(), Data::Absent);
     assert_eq!(w.evaluate("exact", "success").unwrap().to_string(), 0.25_f64.ln().to_string());
+}
+
+#[test]
+fn probability_methods_resolve_by_receiver_with_multiple_imports() {
+    let source = MARKET
+        .replace(
+            "using std.probability.normal;",
+            "using std.probability.normal;\nusing std.probability.finite;",
+        )
+        .replace(
+            "    out realized:",
+            r#"    def trial = coin(probability = 0.25);
+
+    out success: real = to_real(trial.mean());
+    out density: real = distribution.pdf(value = distribution.mean());
+    out cumulative: real = distribution.cdf(value = 20.0);
+    out covariance: real = distribution.covar(other = distribution);
+    out correlation: real = distribution.corr(other = distribution);
+    out transform: real = distribution.laplace_transform(argument = 0.5);
+
+    out realized:"#,
+        );
+
+    run(
+        &source,
+        "market",
+        "Analysis",
+        &[
+            "success",
+            "expected",
+            "density",
+            "cumulative",
+            "covariance",
+            "correlation",
+            "transform",
+        ],
+        |w, roots| {
+            let row = numbers(w, roots);
+            let density = 0.5 / (2.0 * std::f64::consts::PI).sqrt();
+
+            assert_eq!(row[..2], [0.25, 20.0]);
+            assert!((row[2] - density).abs() < 1e-14);
+            assert_eq!(row[3..6], [0.5, 4.0, 1.0]);
+            assert!((row[6] - (-9.5_f64).exp()).abs() < 1e-16);
+        },
+    );
 }
