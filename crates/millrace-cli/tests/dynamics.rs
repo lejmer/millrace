@@ -51,6 +51,38 @@ fn failure(output: Output, code: &str) {
 }
 
 #[test]
+fn duration_always_counts_from_the_original_scenario_start() {
+    // Funding starts at tick 57,300. Include exactly 421 one-second ticks.
+    let full = successful(run(FILE, JOB, &["--through", "57720"]));
+
+    assert_eq!(successful(run(FILE, JOB, &["--for", "421 seconds"])), full);
+
+    let dir = tempfile::tempdir().unwrap();
+    let checkpoint = dir.path().join("paused");
+    let path = checkpoint.to_str().unwrap();
+
+    successful(run(
+        FILE,
+        JOB,
+        &[
+            "--for",
+            "421s",
+            "--pause-after",
+            "57540",
+            "0",
+            "--save",
+            path,
+        ],
+    ));
+
+    assert_eq!(successful(run(FILE, JOB, &["--for", "421s", "--resume", path])), full);
+
+    for duration in ["1 year", "1mo", "0.5s"] {
+        failure(run(FILE, JOB, &["--for", duration]), "MR-CLI004");
+    }
+}
+
+#[test]
 fn continuous_funding_recovers_in_another_process() {
     let dir = tempfile::tempdir().unwrap();
     let full = successful(run(FILE, JOB, &["--through", "57720"]));

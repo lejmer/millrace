@@ -52,14 +52,11 @@ pub(super) fn run(
         let missing = || diagnostic(site, Fault::Missing.into(), false);
         let run = w.deployment(&module, Some(name), site)?.ok_or_else(missing)?;
 
+        let through = opts.horizon.deployment(&run)?;
+
         module = run.module;
 
         let policy = run.policy.ok_or_else(missing)?;
-        let through = opts.through.unwrap_or(run.through);
-
-        if through > run.through {
-            return Err(diagnostic(site, Fault::InvalidTime.into(), false).into());
-        }
 
         let job_hash = dataset::digest(&serde_json::to_vec(&run.job).map_err(io::Error::other)?);
         let policy_hash = dataset::digest(&serde_json::to_vec(&policy).map_err(io::Error::other)?);
@@ -73,14 +70,18 @@ pub(super) fn run(
         let overlay = std::fs::read(&policy).map_err(Problem::file(&policy))?;
         let manifest: Value = serde_json::from_slice(&bytes).map_err(|e| Problem::file(&path)(e.into()))?;
         let policy: Policy = serde_json::from_slice(&overlay).map_err(|e| Problem::file(&policy)(e.into()))?;
+        let clock = &manifest["scenario"];
+        let invalid = || diagnostic(site, Fault::InvalidTime.into(), false);
+        let start = clock["start"].as_u64().ok_or_else(invalid)?;
 
-        (
-            manifest,
-            policy,
-            opts.through,
-            dataset::digest(&bytes),
-            dataset::digest(&overlay),
-        )
+        let hz = clock["ticks_per_second"]
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .ok_or_else(invalid)?;
+
+        let through = opts.horizon.external(start, hz)?;
+
+        (manifest, policy, through, dataset::digest(&bytes), dataset::digest(&overlay))
     };
 
     if let Some(seed) = opts.seed {
@@ -188,6 +189,10 @@ pub(super) fn write(out: &mut impl Write, ui: &Report, r: &Comparison) -> io::Re
                 },
             ),
             (L::Clock, r.ticks_per_second.to_string()),
+            (
+                L::RunLength,
+                crate::presentation::quantity::run_length(r.start, r.through, r.ticks_per_second),
+            ),
             (L::Through, r.through.to_string()),
             (L::Periods, r.periods.to_string()),
             (L::Pairs, r.pairs.to_string()),

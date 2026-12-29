@@ -22,8 +22,24 @@ pub struct Deployment {
     pub module: String,
     pub job: Job,
     pub through: u64,
+    first: chrono::NaiveDate,
     pub policy: Option<Policy>,
     pub site: SourceSpan,
+}
+
+impl Deployment {
+    /// Inclusive end of a whole number of months from January 1 on this
+    /// deployment's UTC calendar. The compiled schedule covers one year.
+    pub fn through_months(&self, months: u32) -> Option<u64> {
+        if !(1..=12).contains(&months) {
+            return None;
+        }
+
+        let end = self.first.checked_add_months(chrono::Months::new(months))?;
+        let days = (end - self.first).num_days() as u64;
+
+        Some(days * 86_400 * u64::from(self.job.scenario.ticks_per_second) - 1)
+    }
 }
 
 fn error(n: Node<'_>, kind: E) -> Issue {
@@ -144,6 +160,7 @@ fn bind(workspace: &Workspace, index: &Index, root: Node<'_>) -> Checked<Deploym
         module: module.to_owned(),
         job,
         through: scope.calendar.end - 1,
+        first: scope.calendar.first,
         policy,
         site,
     })

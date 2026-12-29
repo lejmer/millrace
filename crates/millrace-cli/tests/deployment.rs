@@ -83,6 +83,104 @@ fn run(dir: &Path, args: &[&str]) -> Value {
 }
 
 #[test]
+fn calendar_lengths_follow_the_deployment_and_share_the_comparison_endpoint() {
+    let dir = project();
+    let path = dir.path();
+
+    let simulate = |duration| {
+        run(
+            path,
+            &[
+                "simulate", "trial.mr", "--for", duration, "--format", "json",
+            ],
+        )
+    };
+
+    let annual = run(path, &["simulate", "trial.mr", "--format", "json"]);
+
+    assert_eq!(simulate("1 year"), annual);
+    assert_eq!(simulate("12mo"), annual);
+    assert_eq!(simulate("366d"), annual);
+    assert_eq!(simulate("5 hours")["metadata"]["through"], 17_999_999);
+    assert_eq!(simulate("1.5h"), simulate("90 minutes"));
+    assert_eq!(simulate("1ms")["metadata"]["through"], 0);
+
+    let human = invoke(path, &["simulate", "trial.mr", "--for", "1.5h", "--locale", "en"]);
+
+    assert!(human.status.success());
+
+    assert!(
+        String::from_utf8_lossy(&human.stdout)
+            .lines()
+            .any(|row| row.contains("Planned duration") && row.ends_with("1h 30m"))
+    );
+
+    let paired = run(
+        path,
+        &[
+            "compare", "trial.mr", "Extended", "--for", "2mo", "--format", "json",
+        ],
+    );
+
+    assert_eq!(paired["comparison"]["periods"], 60);
+    assert_eq!(paired["comparison"]["through"], simulate("2 months")["metadata"]["through"]);
+
+    let ordinary = TRIAL.replace("2024", "2025").replace("day = 29", "day = 28");
+
+    fs::write(path.join("trial.mr"), ordinary).unwrap();
+    assert_eq!(simulate("1y"), simulate("365 days"));
+    assert_eq!(simulate("2mo"), simulate("59d"));
+}
+
+#[test]
+fn invalid_durations_never_publish_outputs() {
+    let dir = project();
+
+    for (duration, code) in [
+        ("0s", 2),
+        ("1", 2),
+        ("1.5mo", 2),
+        ("five hours", 2),
+        ("1us", 1),
+        ("367d", 1),
+        ("13mo", 1),
+        ("2 years", 1),
+        ("9223372036854775807s", 1),
+    ] {
+        let result = invoke(
+            dir.path(),
+            &[
+                "simulate",
+                "trial.mr",
+                "--for",
+                duration,
+                "--emit-job",
+                "job.json",
+                "-o",
+                "output",
+                "--diagnostic-format",
+                "json",
+            ],
+        );
+
+        assert_eq!(result.status.code(), Some(code), "{duration}");
+        assert!(!dir.path().join("job.json").exists());
+        assert!(!dir.path().join("output").exists());
+
+        if code == 1 {
+            let diagnostic: Value = serde_json::from_slice(&result.stderr).unwrap();
+
+            assert_eq!(diagnostic["code"], "MR-CLI004");
+            assert!(diagnostic["primary"].is_null());
+        }
+    }
+
+    let conflict = invoke(dir.path(), &["simulate", "trial.mr", "--through", "42", "--for", "5h"]);
+
+    assert_eq!(conflict.status.code(), Some(2));
+}
+
+#[test]
 fn inferred_calendar_and_explicit_replay_are_identical() {
     let dir = project();
     let path = dir.path();

@@ -115,8 +115,8 @@ JSON file beside its input with the same stem. Supply the inclusive
 horizon explicitly. The source and grants can live separately.
 
 ```sh
-millrace simulate examples/dynamics/circulation.mr --through 259199 -o results
-millrace simulate docs/language/examples/turns.mr --manifest examples/dynamics/turns.json --through 315359999 -o ten-years
+millrace simulate examples/dynamics/circulation.mr --for 3d -o results
+millrace simulate docs/language/examples/turns.mr --manifest examples/dynamics/turns.json --for 3650d -o ten-years
 millrace simulate examples/dynamics/funding.mr --through 57720 -o funding --output-format csv
 ```
 

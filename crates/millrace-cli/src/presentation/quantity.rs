@@ -3,6 +3,30 @@ use millrace::Cell;
 use millrace_messages::{Label, Locale};
 use millrace_symbols::{Measure, Type};
 
+/// Display the whole requested interval, even when paused within a batch.
+/// Calendar lengths are shown as their actual day count.
+pub(crate) fn run_length(start: u64, through: u64, hz: u32) -> String {
+    let ticks = through - start + 1;
+    let frequency = u64::from(hz);
+    let mut remaining = ticks;
+    let mut parts = Vec::with_capacity(4);
+
+    for (seconds, suffix) in [(86_400, "d"), (3600, "h"), (60, "m")] {
+        let unit = seconds * frequency;
+
+        if remaining >= unit {
+            parts.push(format!("{}{suffix}", remaining / unit));
+            remaining %= unit;
+        }
+    }
+
+    if remaining != 0 {
+        parts.push(format!("{}s", decimal(remaining.into(), hz.into(), 0)));
+    }
+
+    parts.join(" ")
+}
+
 pub(crate) fn parts(value: Cell) -> Option<(i128, i128)> {
     match value {
         Cell::Bool(_) => None,

@@ -143,14 +143,42 @@ directly. Select a policy explicitly to run just that arm.
 
 ```sh
 millrace simulate examples/sundvik/experiments.mr
+millrace simulate examples/sundvik/experiments.mr --for "5 hours"
+millrace simulate examples/sundvik/experiments.mr --for 1mo
 millrace simulate examples/sundvik/experiments.mr --experiment PayrollBridge --emit-job target/bridge.json
 ```
 
 With no name, select the unique local baseline. Multiple baselines require
 `--experiment NAME`. A source run defaults to the last tick of its year.
-Use `--through` to stop earlier, and `--seed` or `--replicate` to vary the
+Use `--for` or `--through` to stop earlier, and `--seed` or `--replicate` to vary the
 realisation. The optional job stores resolved run inputs. Replay it with
 the same sources, `--manifest target/bridge.json` and the inclusive horizon.
+
+### Choose the run length
+
+Use **`--for DURATION`** for a length measured from the original scenario
+start. Give a positive number with one unit, such as `5h`, `1.5h` or
+`"90 minutes"`. Quote values containing spaces. Use **`--through TICK`**
+for an absolute inclusive endpoint. The two options are mutually exclusive.
+
+| Unit | Short form | Meaning |
+| --- | --- | --- |
+| Nanosecond, microsecond, millisecond | `ns`, `us` or `µs`, `ms` | Exact subdivisions of a second |
+| Second, minute, hour | `s`, `m`, `h` | 1, 60 or 3,600 seconds |
+| Day, week | `d`, `w` | 24 hours or 7 days |
+| Month, year | `mo`, `y` | Whole calendar months or years from January 1 |
+
+Fixed lengths must give a whole number of ticks on the scenario clock.
+Millrace includes the first tick and excludes the next interval's first
+tick. At 1 Hz with a start of zero, `--for 5h` and `--through 17999`
+are identical. Starting at tick 57,300, `--for 421s` ends at tick 57,720.
+On resume, repeat the original duration. Time already simulated counts
+toward that total. The report shows the planned duration even when paused.
+
+The source calendar covers one year. `--for "1 year"` includes February 29
+in leap years, and `--for 1mo` covers January. A resolved JSON job carries
+ticks without a calendar origin. Give an explicit length such as `365d`
+or `366d` for those jobs. Neither form changes the simulation clock.
 
 An explicit manifest selects an external job. With no source baseline
 and no explicit selection the CLI looks for adjacent JSON. Supply the
@@ -572,8 +600,9 @@ seed, group, sampling period and requests stay fixed. Only named scalar
 economy metrics with untraced retention are eligible. The first pair uses the
 manifest replicate unless overridden by `--first-replicate`.
 
-External comparisons default to one complete period. `--through` is inclusive and must
-close a period. Sum flows and take final stocks or last-period observations,
+External comparisons default to one complete period. Both `--for` and
+`--through` must end on a complete period. For example, use `--for 1w`
+to compare seven daily periods. Sum flows and take final stocks or last-period observations,
 never carry an absent close forward. Exclude missing pairs per measure and
 show their actual denominator. `--replicates N` runs consecutive pairs. A
 paired standard error estimates simulation noise under independent replicates.
