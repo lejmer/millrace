@@ -33,6 +33,15 @@ bindings can point to `inspect` for the model's interface. Human navigation
 text stays out of JSON reports, JSON Lines events and structured diagnostics.
 Use `-q` to hide suggestions in a successful report.
 
+`inspect FILE TARGET` accepts a model, experiment, query or hypothesis.
+Only models accept `--out`. An unknown target (`MR-CLI001`) has no source
+location because the name came from the command line. An unsupported
+declaration (`MR-CLI002`) points to its name in the source. Both errors
+suggest inspection targets from the entry file in human output. Using
+`--out` on a study (`MR-CLI003`) reports an option error without a source
+location. Structured diagnostics use `primary: null` for these command-line
+errors without a source location.
+
 ### Source and package workflows
 
 ```sh

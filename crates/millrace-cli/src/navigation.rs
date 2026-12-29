@@ -210,8 +210,7 @@ impl Guide {
     pub fn new(command: &Command) -> Self {
         match command {
             Command::Verify { .. } => Self::Verify,
-            Command::Run { selection, .. } => Self::Run(selection.model.clone()),
-            Command::Inspect { selection, .. } => Self::Target(Action::Inspect, selection.model.clone()),
+            Command::Run { model, .. } => Self::Run(model.clone()),
             Command::Study { name, .. } | Command::Emit { name, .. } => Self::Target(Action::Study, name.clone()),
             Command::Eval { name, .. } => Self::Target(Action::Eval, name.clone()),
             _ => Self::Other,
@@ -219,6 +218,12 @@ impl Guide {
     }
 
     pub fn note(&self, w: &Workspace, locale: Locale, problem: &Problem, issue: Option<&Issue>) -> Option<String> {
+        if let Problem::UnknownInspectionTarget(name) | Problem::UnsupportedInspectionTarget { name, .. } = problem {
+            return alternatives(w, locale, name, Action::Inspect, L::AvailableTargets, |candidate| {
+                matches!(candidate, Action::Inspect | Action::Study)
+            });
+        }
+
         if let Problem::Io { error, .. } = problem {
             return match error.kind() {
                 io::ErrorKind::AlreadyExists => Some(locale.label(L::NewDestination).to_string()),
@@ -242,26 +247,7 @@ impl Guide {
             IssueKind::Unknown | IssueKind::InvalidCall | IssueKind::TypeMismatch
         ) && matches!(issue.detail(),IssueDetail::Source(s) if s.as_ref()==name)
         {
-            let parsed = w.parse(0, &|| false).ok()??;
-
-            let mut names = parsed
-                .tree
-                .roots()
-                .flat_map(|r| r.parts())
-                .filter_map(|node| Action::target(node, entry_point(node)?))
-                .filter_map(|(a, n)| (a == action && n != name).then_some(n))
-                .take(6)
-                .collect::<Vec<_>>();
-
-            if names.is_empty() {
-                return Some(format!("millrace help {}", action.command()));
-            }
-
-            if names.len() == 6 {
-                names[5] = "…";
-            }
-
-            return Some(format!("{}  {}", locale.label(action.label()), names.join(", ")));
+            return alternatives(w, locale, name, action, action.label(), |candidate| candidate == action);
         }
 
         if matches!(self, Self::Run(_))
@@ -274,4 +260,34 @@ impl Guide {
 
         None
     }
+}
+
+fn alternatives(
+    w: &Workspace,
+    locale: Locale,
+    name: &str,
+    action: Action,
+    label: L,
+    accepts: impl Fn(Action) -> bool,
+) -> Option<String> {
+    let parsed = w.parse(0, &|| false).ok()??;
+
+    let mut names = parsed
+        .tree
+        .roots()
+        .flat_map(|r| r.parts())
+        .filter_map(|node| Action::target(node, entry_point(node)?))
+        .filter_map(|(a, n)| (accepts(a) && n != name).then_some(n))
+        .take(6)
+        .collect::<Vec<_>>();
+
+    if names.is_empty() {
+        return Some(format!("millrace help {}", action.command()));
+    }
+
+    if names.len() == 6 {
+        names[5] = "…";
+    }
+
+    Some(format!("{}  {}", locale.label(label), names.join(", ")))
 }

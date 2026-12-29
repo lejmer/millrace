@@ -245,7 +245,12 @@ pub enum Command {
         #[command(flatten)]
         presentation: Presentation,
         #[command(flatten)]
-        selection: Selection,
+        input: Input,
+        /// Name of a model, experiment, query or hypothesis.
+        target: String,
+        /// Select one model output and its obligations. Only valid for models.
+        #[arg(long = "out", value_name = "NAME")]
+        output: Option<String>,
     },
     /// Run a model with named inputs and parameters.
     #[command(display_order = 3, before_long_help = help::RUN)]
@@ -253,7 +258,12 @@ pub enum Command {
         #[command(flatten)]
         presentation: Presentation,
         #[command(flatten)]
-        selection: Selection,
+        input: Input,
+        /// Name of a model in the entry module.
+        model: String,
+        /// Select one output and its obligations.
+        #[arg(long = "out", value_name = "NAME")]
+        output: Option<String>,
         /// Bind one or more inputs and parameters.
         #[arg(value_name = "NAME=VALUE")]
         bindings: Vec<Binding>,
@@ -338,17 +348,6 @@ pub struct Input {
     /// Additional module. Repeat to load several dependencies.
     #[arg(long = "lib", value_name = "FILE")]
     pub libraries: Vec<PathBuf>,
-}
-
-#[derive(Args)]
-pub struct Selection {
-    #[command(flatten)]
-    pub input: Input,
-    /// Name in the entry module.
-    pub model: String,
-    /// Select one output and its obligations.
-    #[arg(long = "out", value_name = "NAME")]
-    pub output: Option<String>,
 }
 
 #[derive(Debug, Clone)]

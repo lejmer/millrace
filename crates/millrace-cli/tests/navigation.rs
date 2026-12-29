@@ -10,6 +10,7 @@ const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 const CREDIT: &str = "examples/research/credit.mr";
 const STUDY: &str = "docs/language/examples/rebalancing.mr";
 const ALGEBRA: &str = "docs/language/examples/algebra.mr";
+const NORTH: &str = "examples/north/north.mr";
 
 fn invoke(cwd: impl AsRef<Path>, args: &[&str], code: i32) -> Output {
     let result = Command::new(env!("CARGO_BIN_EXE_millrace"))
@@ -219,6 +220,73 @@ fn suggestions_handle_paths_and_locales() {
 
     assert!(text(&unsafe_path.stdout).contains("millrace help inspect"));
     assert!(!text(&unsafe_path.stdout).contains("unsafe;name.mr"));
+}
+
+#[test]
+fn inspect_accepts_models_and_all_three_kinds_of_study() {
+    let missing = invoke(ROOT, &["inspect", NORTH], 2);
+    let help = invoke(ROOT, &["inspect", "--help"], 0);
+
+    assert!(text(&missing.stderr).contains("inspect <FILE> <TARGET>"));
+    assert!(text(&help.stdout).contains("model, experiment, query or hypothesis"));
+
+    let typo = invoke(ROOT, &["inspect", STUDY, "Unknown"], 1);
+    let run = invoke(ROOT, &["run", STUDY, "Unknown"], 1);
+
+    assert!(text(&run.stderr).contains("Available models  RebalancingFund"));
+    assert!(!text(&run.stderr).contains("LotSizeEffect"));
+
+    for name in [
+        "RebalancingFund",
+        "FirstBuyLot",
+        "LotSizeEffect",
+        "LargerLotsReduceDemand",
+    ] {
+        assert!(text(&typo.stderr).contains(name), "{name}");
+        invoke(ROOT, &["inspect", STUDY, name], 0);
+    }
+}
+
+#[test]
+fn inspect_distinguishes_a_missing_name_from_an_unsupported_declaration() {
+    let missing = invoke(ROOT, &["inspect", NORTH, "Tapef"], 1);
+    let unsupported = invoke(ROOT, &["inspect", NORTH, "Tape"], 1);
+
+    for result in [&missing, &unsupported] {
+        let error = text(&result.stderr);
+
+        assert!(error.contains("model, experiment, query or hypothesis"), "{error}");
+        assert!(error.contains("Available inspection targets  Valuation"), "{error}");
+        assert!(!error.contains("module north;"));
+    }
+
+    assert!(text(&missing.stderr).contains("Tapef"));
+    assert!(text(&unsupported.stderr).contains("export scenario Tape"));
+
+    for (name, code) in [("Tapef", "MR-CLI001"), ("Tape", "MR-CLI002")] {
+        let output = invoke(ROOT, &["inspect", NORTH, name, "--diagnostic-format=json"], 1);
+        let diagnostic: Value = serde_json::from_slice(&output.stderr).unwrap();
+
+        assert_eq!(diagnostic["code"], code);
+        assert!(!text(&output.stderr).contains("Valuation"));
+
+        if name == "Tape" {
+            assert!(diagnostic["message"].as_str().unwrap().contains("scenario"));
+
+            let range = &diagnostic["primary"]["bytes"];
+            let start = range[0].as_u64().unwrap() as usize;
+            let end = range[1].as_u64().unwrap() as usize;
+            let source = fs::read_to_string(Path::new(ROOT).join(NORTH)).unwrap();
+
+            assert_eq!(&source[start..end], name);
+        } else {
+            assert!(diagnostic["primary"].is_null());
+        }
+    }
+
+    let output = invoke(ROOT, &["inspect", NORTH, "Valuation", "--out", "price"], 1);
+
+    assert!(text(&output.stderr).contains("Omit --out"));
 }
 
 #[test]

@@ -2,7 +2,7 @@ use crate::command::{Command, Input};
 use millrace::BytecodeBackend;
 use millrace_diagnostics::{DiagnosticBag, Issue};
 use millrace_frontend::Workspace;
-use millrace_source::{SourceRevision, SourceSnapshot};
+use millrace_source::{SourceRevision, SourceSnapshot, SourceSpan};
 use millrace_syntax::Kind as K;
 use std::collections::{BTreeSet, VecDeque};
 use std::{
@@ -23,6 +23,13 @@ fn hex(hash: &[u8; 32]) -> String {
 }
 
 pub enum Problem {
+    UnknownInspectionTarget(String),
+    UnsupportedInspectionTarget {
+        name: String,
+        keyword: String,
+        site: SourceSpan,
+    },
+    StudyOutput,
     Reports(DiagnosticBag),
     Publication {
         reports: DiagnosticBag,
