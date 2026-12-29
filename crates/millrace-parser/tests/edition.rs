@@ -1,3 +1,6 @@
+#[path = "../../../tools/library/sources.rs"]
+mod sources;
+
 use millrace_parser::{Parsed, parse, reparse};
 use millrace_source::{SourceRevision, SourceSnapshot};
 use millrace_syntax::Kind;
@@ -21,13 +24,10 @@ fn edition_one() {
 
     let sources = [dir.join("examples"), dir.join("../../stdlib/std")];
 
-    for e in sources.into_iter().flat_map(|p| std::fs::read_dir(p).unwrap()) {
-        let path = e.unwrap().path();
-
-        if path.extension().is_none_or(|e| e != "mr") {
-            continue;
-        }
-
+    for path in sources
+        .into_iter()
+        .flat_map(|root| sources::discover(&root).unwrap().into_iter().map(move |file| root.join(file)))
+    {
         let s = std::fs::read_to_string(&path).unwrap();
         let p = read(&s);
 

@@ -12,12 +12,17 @@ type StudyResult = Result<Arc<BoundStudy>, Issue>;
 #[derive(Default, Clone)]
 pub struct Workspace {
     files: Directory<Arc<Document>>,
-    index: Arc<Query<millrace_binder::Index>>,
+    index: Arc<Query<WorkspaceIndex>>,
     pub(crate) procedures: Cache<String, crate::Procedures>,
     pub(crate) actors: Cache<millrace_symbols::Symbol, crate::dynamics::economy::ActorResult>,
     pub(crate) economies: Cache<millrace_symbols::Symbol, crate::dynamics::economy::EconomyResult>,
     studies: Cache<millrace_symbols::Symbol, StudyResult>,
     reports: Cache<u32, DiagnosticBag>,
+}
+
+struct WorkspaceIndex {
+    symbols: Arc<millrace_binder::Index>,
+    bundled: bool,
 }
 
 struct Document {
@@ -30,6 +35,10 @@ struct Document {
 
 impl Workspace {
     pub fn index(&self, c: &dyn Cancellation) -> Result<Arc<millrace_binder::Index>, Cancelled> {
+        Ok(self.workspace_index(c)?.symbols.clone())
+    }
+
+    fn workspace_index(&self, c: &dyn Cancellation) -> Result<Arc<WorkspaceIndex>, Cancelled> {
         self.index.get(c, |stop| {
             let mut trees = Vec::new();
 
@@ -43,13 +52,30 @@ impl Workspace {
 
             let mut index = millrace_binder::Index::build(trees, stop)?;
 
+            // Only reuse cross-module checks for the exact shipped namespace.
+            // Replacing, removing or augmenting any part invalidates that proof.
+            let mut embedded = 0;
+
             for (file, doc) in self.files.iter() {
-                if let Some(library) = doc.library.filter(|m| m.checked) {
-                    index.attach_library(file, &library.compiled);
+                if let Some(library) = doc.library {
+                    embedded += 1;
+
+                    if library.procedures == library::Procedures::Linked {
+                        index.attach_library(file, &library.compiled);
+                    }
                 }
             }
 
-            Ok(index)
+            let bundled = embedded == library::MODULES.len()
+                && index.diagnostics.is_empty()
+                && index
+                    .modules
+                    .keys()
+                    .filter(|name| *name == "std" || name.starts_with("std."))
+                    .count()
+                    == embedded;
+
+            Ok(WorkspaceIndex { symbols: Arc::new(index), bundled })
         })
     }
 
@@ -261,7 +287,8 @@ impl Workspace {
             return Ok(parsed.diagnostics.clone());
         }
 
-        let index = self.index(c)?;
+        let workspace = self.workspace_index(c)?;
+        let index = workspace.symbols.clone();
 
         let mut errors: Vec<_> = index
             .diagnostics
@@ -277,7 +304,14 @@ impl Workspace {
                 return Ok(DiagnosticBag::default());
             }
 
-            if let Some(result) = self.procedures(module, c)? {
+            let validated = workspace.bundled
+                && self
+                    .files
+                    .get(file)
+                    .and_then(|doc| doc.library)
+                    .is_some_and(|lib| lib.procedures == library::Procedures::Validated);
+
+            if !validated && let Some(result) = self.procedures(module, c)? {
                 match &*result {
                     Ok(checked) => {
                         errors.extend(checked.warnings.iter().filter(|e| e.span.source().file == file).cloned())

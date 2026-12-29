@@ -17,7 +17,8 @@ the release profile. Cargo rebuilds the bundled [library](../stdlib/README.md)
 when a module or its compiler changes. Fresh builds reuse the generated
 files under Cargo's output directory. Neither command installs anything.
 
-The task also passes the sorted sources to `millrace check --progress always -v`.
+The task and the frontend build share a recursive scan of `stdlib/std`.
+The task passes all sorted sources to `millrace check --progress always -v`.
 This explicit source check runs even on a fresh build. It uses the CLI's
 regular progress, diagnostics, elapsed time and module report. A failed
 build or check exits unsuccessfully. Normal compiler builds already include

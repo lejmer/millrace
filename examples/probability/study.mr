@@ -1,6 +1,6 @@
 module study;
 
-using std.finite;
+using std.probability.finite;
 using std.iteration;
 
 func doubled(pos x: rational) -> rational = x + x;
@@ -12,7 +12,7 @@ func shared_variance() -> rational
 {
     let x = coin(probability = 0.25);
 
-    return var(outcomes = x, observe = doubled);
+    return x.var(observe = doubled);
 }
 
 func independent_variance() -> rational
@@ -20,7 +20,7 @@ func independent_variance() -> rational
     let x = coin(probability = 0.25);
     let joint = product(left = x, right = x);
 
-    return var(outcomes = joint, observe = separate);
+    return joint.var(observe = separate);
 }
 
 func read_split(config: rational, index: int) -> Atom<rational>
@@ -83,5 +83,5 @@ func expected_peak() -> rational
     let joint = product(left = x, right = x);
     let start: rational = 0;
 
-    return expectation(outcomes = joint, context = start, observe = high_water);
+    return joint.expectation(context = start, observe = high_water);
 }

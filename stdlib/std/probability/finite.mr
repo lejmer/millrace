@@ -1,4 +1,4 @@
-module std.finite;
+module std.probability.finite;
 
 // A finite probability space plus an observable. Each index denotes
 // one elementary outcome, even when several give the same value.
@@ -15,6 +15,56 @@ export type Space<S, T>
     config: S;
     count: int;
     read: func(config: S, index: int) -> Atom<T>;
+
+    // Explicit context keeps the observable a non-capturing function.
+    func expectation<C>(
+        context: C,
+        observe: func(context: C, value: T) -> rational,
+    ) -> rational
+    {
+        let mut total: rational = 0;
+        let mut mass: rational = 0;
+
+        for i in 0..self.count
+        {
+            let atom = self.read(config = self.config, index = i);
+
+            if atom.weight > 0
+            {
+                total += atom.weight * observe(context = context, value = atom.value);
+                mass += atom.weight;
+            }
+        }
+
+        return normalized(total = total, mass = mass);
+    }
+
+    func var(
+        observe: func(pos x: T) -> rational,
+    ) -> rational
+    {
+        let mean = self.expectation(context = observe, observe = moment<T>);
+
+        return self.expectation(context = observe, observe = second<T>) - mean * mean;
+    }
+
+    func pmf(value: rational) -> rational
+        = self.expectation(context = value, observe = indicator);
+
+    func mean() -> rational
+        = self.expectation(context = 0, observe = identity_value);
+
+    func log_pmf(value: rational) -> real?
+    {
+        let mass = self.pmf(value = value);
+
+        if mass == 0
+        {
+            return none;
+        }
+
+        return ln(to_real(mass));
+    }
 }
 
 export type Pair<A, B>
@@ -88,30 +138,6 @@ export func product<S, A, R, B>(
     };
 }
 
-// Explicit context keeps the observable a non-capturing function.
-export func expectation<S, T, C>(
-    outcomes: Space<S, T>,
-    context: C,
-    observe: func(context: C, value: T) -> rational,
-) -> rational
-{
-    let mut total: rational = 0;
-    let mut mass: rational = 0;
-
-    for i in 0..outcomes.count
-    {
-        let atom = outcomes.read(config = outcomes.config, index = i);
-
-        if atom.weight > 0
-        {
-            total += atom.weight * observe(context = context, value = atom.value);
-            mass += atom.weight;
-        }
-    }
-
-    return normalized(total = total, mass = mass);
-}
-
 func normalized(total: rational, mass: rational) -> rational
     requires(mass == 1)
     = total;
@@ -132,21 +158,8 @@ func second<T>(
     return observed * observed;
 }
 
-export func var<S, T>(
-    outcomes: Space<S, T>,
-    observe: func(pos x: T) -> rational,
-) -> rational
-{
-    let mean = expectation(outcomes = outcomes, context = observe, observe = moment<T>);
-
-    return expectation(outcomes = outcomes, context = observe, observe = second<T>) - mean * mean;
-}
-
 func indicator(context: rational, value: rational) -> rational
     = if value == context then 1 else 0;
-
-export func pmf<S>(outcomes: Space<S, rational>, value: rational) -> rational
-    = expectation(outcomes = outcomes, context = value, observe = indicator);
 
 export func equivalent<S, R>(
     left: Space<S, rational>,
@@ -159,7 +172,7 @@ export func equivalent<S, R>(
     {
         let atom = left.read(config = left.config, index = i);
 
-        if pmf(outcomes = left, value = atom.value) != pmf(outcomes = right, value = atom.value)
+        if left.pmf(value = atom.value) != right.pmf(value = atom.value)
         {
             return false;
         }
@@ -168,22 +181,7 @@ export func equivalent<S, R>(
     return true;
 }
 
-export func mean<S>(pos outcomes: Space<S, rational>) -> rational
-    = expectation(outcomes = outcomes, context = 0, observe = identity_value);
-
 func identity_value(context: rational, value: rational) -> rational = value;
-
-export func log_pmf<S>(outcomes: Space<S, rational>, value: rational) -> real?
-{
-    let mass = pmf(outcomes = outcomes, value = value);
-
-    if mass == 0
-    {
-        return none;
-    }
-
-    return ln(to_real(mass));
-}
 
 export func compare<S, R>(
     left: Space<S, rational>,

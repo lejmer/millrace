@@ -26,11 +26,28 @@ see the missing operation diagnostic. The mapping needs no exponential
 rule while that output stays unused.
 
 [market.mr](market.mr) uses the same standard normal Z in both prices.
-`spread.result` is one realization. `spread via GaussianLaw` follows both
+`spread.result` is one realization. `spread via NormalLaw` follows both
 prices to Z before sampling. The weights on that coordinate subtract,
 so the mean is 20 and the variance is (5 - 3) squared, or 4. With two
 independent coordinates the variance would be 25 + 9 = 34. A quotient
 with a random denominator fails the handler's contract.
+
+Import `std.probability.normal` to get the sampler, the mapping and its
+result type together. The projection preserves the shared draw. Select
+the interpreted result before asking for its moments.
+
+```mr
+def interpreted = spread via NormalLaw;
+def distribution = interpreted.result;
+
+out expected: real = distribution.mean();
+out variance: real = distribution.var();
+```
+
+The same `Normal` value supports `distribution.pdf(value = 20.0)` and
+`distribution.cf(frequency = 0.5)`. Import `std.probability.finite` alongside it
+and `coin(probability = 0.25).mean()` resolves to the finite space's
+method in the same scope.
 
 [coins.mr](coins.mr) projects an ordered pair across two instances.
 Running the CLI gives a single joint draw. The
@@ -43,7 +60,8 @@ Use `fold_samples` with an explicit range for a streaming sample instead.
 
 ## Compare exact finite measures
 
-[std.finite](../../stdlib/std/finite.mr) describes an outcome by its value and rational weight.
+[std.probability.finite](../../stdlib/std/probability/finite.mr) describes
+an outcome by its value and rational weight.
 A `Space<S, T>` pairs a configuration with a function that reads one such
 outcome at a time. [study.mr](study.mr) uses a coin with probability 1/4.
 
@@ -131,7 +149,7 @@ Both versions specialize to the same six numerical operations as direct
 calls. The checked variants also evaluate the sampler's open-unit predicate
 with short-circuit semantics. Each test uses the same innovation design.
 
-Use `std.finite.compare` to compare complete finite rational masses.
+Use `std.probability.finite.compare` to compare complete finite rational masses.
 `std.probability.approx_equal` checks a numerical tolerance.
 `compare_interval` takes the limits of an independently constructed
 interval for the difference and a practical tolerance. An interval wholly

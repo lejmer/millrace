@@ -28,7 +28,7 @@ fn main() {
         ("empty", "module sample;"),
         (
             "one",
-            "module example; using std.random; const ok: bool = bernoulli(p = 0.75, u = 0.5);",
+            "module example; using std.probability.bernoulli; const ok: bool = bernoulli(p = 0.75, u = 0.5);",
         ),
         (
             "units",

@@ -162,7 +162,7 @@ V4. A1–A5 define the array built-ins and their labels. S9 defines
 | `ln(x)` | Natural logarithm of a strictly positive dimensionless real. Return a dimensionless real. |
 | `erfc(x)` | Complementary error function of a dimensionless real, evaluated directly including the positive tail. Return a dimensionless real. |
 | `sin(x)` | Sine of a dimensionless real in radians. Return a dimensionless real. |
-| `radix_two_fft(values)` | Forward unnormalised discrete transform of a dimensionless complex sequence. Require a power-of-two length of at least two. The exponent is -2 pi i k j / n. Reject nonfinite results. Use the public wrappers in `std.fourier`. |
+| `radix_two_fft(values)` | Forward unnormalised discrete transform of a dimensionless complex sequence. Require a power-of-two length of at least two. The exponent is -2 pi i k j / n. Reject nonfinite results. Use the public wrappers in `std.transforms.fourier`. |
 | `cos(x)` | Cosine of a dimensionless real in radians. Return a dimensionless real. |
 
 The grid consists of `anchor + k * step` for integer `k`. Require a

@@ -16,7 +16,10 @@ fn workspace(text: &str) -> Workspace {
 }
 
 fn compile(text: &str) -> Result<Simulation, Issue> {
-    let w = workspace(text);
+    compile_workspace(workspace(text))
+}
+
+fn compile_workspace(w: Workspace) -> Result<Simulation, Issue> {
     let site = w.source(1).unwrap().span(0..6).unwrap();
     let job: Job = serde_json::from_str(JOB).unwrap();
 
@@ -41,10 +44,18 @@ fn standard_library() {
 }
 
 fn evaluate(body: &str) -> Result<String, millrace_diagnostics::IssueKind> {
-    workspace(&format!("module direct; using std.random; {body}"))
-        .evaluate("direct", "answer")
-        .map(|d| d.to_string())
-        .map_err(|e| e.kind)
+    workspace(&format!(
+        "module direct;
+
+using std.probability.bernoulli;
+using std.probability.normal;
+using std.probability.pareto;
+
+{body}"
+    ))
+    .evaluate("direct", "answer")
+    .map(|d| d.to_string())
+    .map_err(|e| e.kind)
 }
 
 #[test]
@@ -118,7 +129,7 @@ fn reject_invalid_sample_sites() {
 
 #[test]
 fn named_components_coupling_and_replay() {
-    let original = include_str!("../../../stdlib/std/random.mr");
+    let original = include_str!("../../../stdlib/std/probability/normal.mr");
 
     let swapped = original.replace(
         "u = UniformOpen(0.0, 1.0), v = UniformOpen(0.0, 1.0)",
@@ -126,9 +137,12 @@ fn named_components_coupling_and_replay() {
     );
 
     let with = |lib: &str| {
-        let text = SOURCE.replace("using std.random;", &lib.replace("module std.random;", ""));
+        let w = workspace(SOURCE);
+        let index = w.index(&|| false).unwrap();
+        let file = index.tree("std.probability.normal").unwrap().source().revision().file;
+        let library = SourceSnapshot::new(SourceRevision { file, revision: 1 }, "normal.mr", lib).unwrap();
 
-        compile(&text).unwrap()
+        compile_workspace(w.update(library).unwrap()).unwrap()
     };
 
     let a = with(original);

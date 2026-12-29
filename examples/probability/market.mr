@@ -1,7 +1,6 @@
 module market;
 
-using std.random;
-using std.gaussian;
+using std.probability.normal;
 
 model Market
 {
@@ -16,9 +15,10 @@ model Analysis
     model prices: Market;
 
     def spread = prices(domestic - foreign);
-    def distribution = spread via GaussianLaw;
+    def interpreted = spread via NormalLaw;
+    def distribution = interpreted.result;
 
     out realized: real = spread.result;
-    out expected: real = mean(distribution.result);
-    out variance: real = var(distribution.result);
+    out expected: real = distribution.mean();
+    out variance: real = distribution.var();
 }

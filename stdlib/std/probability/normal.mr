@@ -1,0 +1,194 @@
+module std.probability.normal;
+
+using std.collections;
+using std.random;
+
+export func normal(mean: real, deviation: real, u: real, v: real) -> real
+    uses(u = UniformOpen(0.0, 1.0), v = UniformOpen(0.0, 1.0))
+    requires(deviation > 0.0, open_unit(u), open_unit(v))
+    = mean + deviation * sqrt(-2.0 * ln(u)) * cos(2.0 * pi * v);
+
+// Each coefficient multiplies one independent standard normal.
+// Repeated uses of the same coordinate add before squaring.
+export type Normal
+{
+    location: real;
+    weights: Map<int, real>;
+
+    func mean() -> real = self.location;
+
+    func covar(other: Self) -> real
+    {
+        let mut total: real = 0.0;
+
+        for term in entries<int, real>(self.weights)
+        {
+            total += term.value * weight(distribution = other, coordinate = term.item);
+        }
+
+        return total;
+    }
+
+    func var() -> real = self.covar(other = self);
+
+    func stdev() -> real = sqrt(self.var());
+
+    func corr(other: Self) -> real
+        requires(self.var() > 0.0, other.var() > 0.0)
+        = self.covar(other = other) / self.stdev() / other.stdev();
+
+    func log_pdf(value: real) -> real
+        requires(self.var() > 0.0)
+    {
+        let sigma = self.stdev();
+        let z = (value - self.mean()) / sigma;
+
+        return -0.5 * (ln(2.0 * pi) + z * z) - ln(sigma);
+    }
+
+    func pdf(value: real) -> real
+        = exp(self.log_pdf(value = value));
+
+    func cdf(value: real) -> real
+    {
+        if deterministic(self)
+        {
+            return if value < self.location then 0.0 else 1.0;
+        }
+
+        let z = (value - self.mean()) / self.stdev();
+
+        return 0.5 * erfc(-z / sqrt(2.0));
+    }
+
+    func log_laplace_transform(argument: real) -> real
+        = -argument * self.mean() + 0.5 * argument * argument * self.var();
+
+    func laplace_transform(argument: real) -> real
+        = exp(self.log_laplace_transform(argument = argument));
+
+    // Continuous logarithm anchored at zero, with unwrapped phase.
+    func log_cf(frequency: real) -> complex
+        = cartesian(
+            -0.5 * frequency * frequency * self.var(),
+            frequency * self.mean(),
+        );
+
+    func cf(frequency: real) -> complex
+    {
+        let exponent = self.log_cf(frequency = frequency);
+        let radius = exp(real_part(exponent));
+        let phase = imag_part(exponent);
+
+        return cartesian(radius * cos(phase), radius * sin(phase));
+    }
+}
+
+func weight(distribution: Normal, coordinate: int) -> real =
+    match distribution.weights.get(coordinate)
+    {
+        case ?found { yield found; }
+        case none { yield 0.0; }
+    };
+
+func deterministic(pos x: Normal) -> bool
+{
+    for term in entries<int, real>(x.weights)
+    {
+        if term.value != 0.0
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+func point_mass(pos x: real) -> Normal
+{
+    return Normal
+    {
+        location = x,
+        weights = Map<int, real>.empty(),
+    };
+}
+
+func innovation(coordinate: int, centre: Normal, scale: Normal) -> Normal
+    requires(deterministic(scale), scale.location > 0.0)
+{
+    let prior = weight(distribution = centre, coordinate = coordinate);
+
+    return Normal
+    {
+        location = centre.location,
+        weights = centre.weights.insert(coordinate, prior + scale.location),
+    };
+}
+
+func combine(left: Normal, right: Normal, sign: real) -> Normal
+{
+    let mut weights = left.weights;
+
+    for term in entries<int, real>(right.weights)
+    {
+        let prior = weight(distribution = left, coordinate = term.item);
+
+        weights = weights.insert(term.item, prior + sign * term.value);
+    }
+
+    return Normal
+    {
+        location = left.location + sign * right.location,
+        weights = weights,
+    };
+}
+
+func add(left: Normal, right: Normal) -> Normal
+    = combine(left = left, right = right, sign = 1.0);
+
+func subtract(left: Normal, right: Normal) -> Normal
+    = combine(left = left, right = right, sign = -1.0);
+
+func scale_by(distribution: Normal, factor: real) -> Normal
+{
+    let mut weights = Map<int, real>.empty();
+
+    for term in entries<int, real>(distribution.weights)
+    {
+        weights = weights.insert(term.item, factor * term.value);
+    }
+
+    return Normal
+    {
+        location = factor * distribution.location,
+        weights = weights,
+    };
+}
+
+func negate(pos x: Normal) -> Normal = scale_by(distribution = x, factor = -1.0);
+
+func multiply(left: Normal, right: Normal) -> Normal
+    requires(deterministic(left) || deterministic(right))
+{
+    if deterministic(left)
+    {
+        return scale_by(distribution = right, factor = left.location);
+    }
+
+    return scale_by(distribution = left, factor = right.location);
+}
+
+func divide(numerator: Normal, denominator: Normal) -> Normal
+    requires(deterministic(denominator), denominator.location != 0.0)
+    = scale_by(distribution = numerator, factor = 1.0 / denominator.location);
+
+export mapping NormalLaw: real -> Normal
+{
+    constant: point_mass;
+    sample normal: innovation;
+    +: add;
+    -: negate;
+    -: subtract;
+    *: multiply;
+    /: divide;
+}

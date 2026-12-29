@@ -322,8 +322,12 @@ the support of a value. A predicate cannot select a probability law.
 | `UniformOpen(lower, upper)` | Dimensionless `real`. Use the open uniform grid and endpoint checks in [Models](models.md). |
 | `UniformInt(low, high)` | Dimensionless `int`. Require integer bounds with low ≤ high. Draw uniformly over the inclusive interval without modulo bias. |
 
-The normative [std.random source](../../stdlib/std/random.mr) supplies
-`probability`, `open_unit`, `bernoulli`, `pareto` and `normal`. Calling
+[std.random](../../stdlib/std/random.mr) supplies the predicates
+`probability` and `open_unit`. Import each sampler from its own module
+under `std.probability`. The normative sources define
+[bernoulli](../../stdlib/std/probability/bernoulli.mr),
+[pareto](../../stdlib/std/probability/pareto.mr) and
+[normal](../../stdlib/std/probability/normal.mr). Calling
 `bernoulli` selects its parameter `p` and named innovation `u`. The built-in
 form uses `probability` and an anonymous draw. These have different
 replay addresses. The source functions define finite-precision transforms
