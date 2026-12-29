@@ -7,16 +7,18 @@ or replace `millrace` with `cargo run --locked -p millrace-cli --`.
 
 ```sh
 millrace check examples/north/north.mr
-millrace inspect examples/north/north.mr Valuation
+millrace inspect examples/north/north.mr Valuation -v
 millrace study examples/north/north.mr Valuation
 millrace study examples/north/north.mr Valuation --estimate forecast.history.price -o before
 millrace study examples/north/north.mr Valuation --estimate forecast.history.price --as-of 1036801 -o after --output-format csv
 ```
 
-Inspection resolves the study without opening either feed. Check the
+Inspection resolves the study without opening any feed. Check the
 mapped physical fields, the currency per instrument, the half-open
-training and scoring windows, and the valuation cutoff. Use
-`--format json` for full unit identities, scales and declaration sites,
+training and scoring windows, and the valuation cutoff. With `-v`,
+follow `closes.price` to its column mapping in [markets.mr](markets.mr)
+and `surface.chain` to its training interval in [north.mr](north.mr).
+Use `--format json` for full unit identities, scales and source ranges,
 or `-o plan` for the `observation_plan` table. Declared inputs include
 sources for optional fits. Inspection cannot establish the number of
 matching records or whether the files are readable.

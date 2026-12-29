@@ -96,6 +96,12 @@ and defaults without evaluating outputs. In verbose scalar graphs,
 demands only its selected arm. Procedure plans show compiled routine
 sizes, independent of how often the VM might call them.
 
+For a study, `inspect` shows the full observation plan without opening
+the data sources. Use `-v` for the declaration sites of datasets, columns,
+partitions and lookups. The terminal uses one-based line and column
+numbers. Structured output retains the original zero-based ranges.
+The plan hint belongs below the table and disappears in verbose mode.
+
 `run` and `eval` show up to 16 array elements in full. Larger arrays
 show their shape and a preview. Use `-v` for full values, source detail
 and linear solve evidence, or `--evidence` for solve detail alone.

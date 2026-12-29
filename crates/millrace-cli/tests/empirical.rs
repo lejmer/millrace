@@ -564,6 +564,58 @@ fn validation_refits_export_the_exact_history_of_each_fold() {
 }
 
 #[test]
+fn verbose_study_inspection_locates_declarations_without_opening_data() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("payoff.mr");
+
+    fs::write(&file, STUDY).unwrap();
+
+    let inspect = |locale: &str, options: &[&str]| {
+        let result = Command::new(env!("CARGO_BIN_EXE_millrace"))
+            .args([
+                "inspect",
+                "payoff.mr",
+                "Initial",
+                "--locale",
+                locale,
+                "--progress",
+                "never",
+            ])
+            .args(options)
+            .current_dir(dir.path())
+            .output()
+            .unwrap();
+
+        assert!(result.status.success(), "{result:?}");
+
+        String::from_utf8(result.stdout).unwrap()
+    };
+
+    let normal = inspect("en", &[]);
+    let verbose = inspect("en", &["-v"]);
+
+    for report in [&normal, &verbose] {
+        assert!(report.contains("Details") && report.contains("last_price"));
+        assert!(!report.contains("Show plan details") && !report.contains("prices.csv"));
+    }
+
+    assert!(normal.contains("use -v for declaration sites"));
+    assert!(!normal.contains("payoff.mr:"));
+    assert!(!verbose.contains("-v"));
+    assert!(verbose.contains("Declaration sites") && verbose.contains("quotes.price"));
+
+    let line = STUDY.lines().position(|line| line.contains("last_price")).unwrap() + 1;
+
+    assert!(verbose.contains(&format!("payoff.mr:{line}:5")));
+
+    let swedish = inspect("sv", &["--verbose", "--width", "45"]);
+
+    assert!(swedish.contains("Detaljer") && swedish.contains("Deklarationsplatser"));
+    assert!(!swedish.contains("-v"));
+    assert_eq!(inspect("en", &["--format", "json"]), inspect("en", &["--format", "json", "-v"]));
+}
+
+#[test]
 fn inspect_declared_inputs_without_access_to_files() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("payoff.mr");

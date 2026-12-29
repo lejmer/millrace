@@ -4,7 +4,8 @@ use millrace_host::empirical::inspection::{Plan, Row};
 use millrace_messages::Label as L;
 use millrace_results::{Cell::*, table};
 use serde_json::{Value, json};
-use std::io::Write;
+use std::io::{self, Write};
+use unicode_width::UnicodeWidthStr;
 
 fn unit_name(name: &str) -> &str {
     name.rsplit('.').next().unwrap_or(name)
@@ -72,6 +73,45 @@ fn summary(row: &Row) -> String {
     }
 }
 
+fn declaration_name(row: &Row) -> String {
+    match row.role {
+        "dataset" => row.source.to_owned(),
+        "lookup" => format!("{} → {}", row.source, row.name),
+        _ => {
+            let scope = row.details["sample"].as_str().unwrap_or(row.source);
+
+            format!("{scope}.{}", row.name)
+        }
+    }
+}
+
+fn declaration_sites(ui: &Report, out: &mut impl Write, rows: &[Row]) -> io::Result<()> {
+    ui.section(out, L::DeclarationSites)?;
+
+    let labels = ui.layout.names(rows.iter().map(declaration_name), 4);
+
+    for (i, row) in rows.iter().enumerate() {
+        let start = &row.site["range"]["start"];
+
+        let location = match (row.site["uri"].as_str(), start["line"].as_u64(), start["character"].as_u64()) {
+            (Some(path), Some(line), Some(column)) => {
+                let path = clean(path);
+
+                #[cfg(windows)]
+                let path = path.replace('\\', "/");
+
+                format!("{path}:{}:{}", line + 1, column + 1)
+            }
+            _ => "-".to_owned(),
+        };
+
+        write!(out, "    ")?;
+        labels.field(out, ui.layout, 4, i, location.width(), ui.layout.paint.value(&location))?;
+    }
+
+    Ok(())
+}
+
 pub(super) fn render(ui: &Report, plan: Plan, out: &mut impl Write) -> Result<()> {
     let options = &ui.options.dataset;
 
@@ -118,7 +158,17 @@ pub(super) fn render(ui: &Report, plan: Plan, out: &mut impl Write) -> Result<()
                 .collect::<Vec<_>>();
 
             ui.table(&mut out, &[L::Source, L::PlanRole, L::Name, L::Details], &rows)?;
-            writeln!(out, "\n    {}", ui.label(L::PlanOnly))?;
+
+            let mut hint = ui.label(L::PlanOnly);
+
+            if ui.options.feedback.verbose > 0 {
+                declaration_sites(ui, &mut out, &plan.rows)?;
+            } else if !ui.options.feedback.quiet {
+                hint.push_str(" · ");
+                hint.push_str(&ui.label(L::DeclarationHint));
+            }
+
+            ui.layout.hint(&mut out, 4, hint)?;
         }
 
         Ok(())

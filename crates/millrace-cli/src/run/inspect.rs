@@ -246,7 +246,7 @@ impl Report<'_> {
         }
 
         if !self.verbose {
-            self.layout.hint(out, 4, self.locale.label(L::Details))?;
+            self.layout.hint(out, 4, self.locale.label(L::PlanHint))?;
         }
 
         Ok(())
