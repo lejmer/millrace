@@ -35,6 +35,7 @@ fn generate(source: &str) -> String {
     let mut operations = BTreeSet::new();
     let mut constants = String::new();
     let mut providers = String::new();
+    let mut builtin_types = Vec::new();
     let mut declarations = String::new();
     let mut arms = String::new();
 
@@ -62,6 +63,8 @@ fn generate(source: &str) -> String {
 
                 if let Some(module) = module {
                     writeln!(providers, "pub const {id}: &str = {module:?};").unwrap();
+                } else if matches!(*shape, "Scalar" | "Aggregate") {
+                    builtin_types.push(format!("names::{id}"));
                 }
 
                 writeln!(
@@ -112,12 +115,16 @@ fn generate(source: &str) -> String {
     assert!(!declarations.is_empty() && !operations.is_empty());
 
     let variants = operations.into_iter().collect::<Vec<_>>().join(",");
+    let builtin_types = builtin_types.join(" | ");
 
     format!(
         "pub mod names {{ {constants} }}
         /// Declaring modules keyed by the same identifiers as the qualified names.
         pub mod providers {{ {providers} }}
         pub static DECLARATIONS:&[Declaration]=&[{declarations}];
+        pub fn is_builtin_type(name: &str) -> bool {{
+            matches!(name, {builtin_types})
+        }}
         #[derive(Debug,Clone,Copy,PartialEq,Eq)]
         pub enum Operation {{ {variants} }}
         pub fn method(receiver:&str,name:&str,module:&str)->Option<Method> {{

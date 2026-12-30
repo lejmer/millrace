@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { fileURLToPath, pathToFileURL } = require("node:url");
 const rpc = require("vscode-jsonrpc/node");
+const { checkHighlighting } = require("./highlighting.cjs");
 
 function position(text, index) {
     const lines = text.slice(0, index).split("\n");
@@ -172,6 +173,7 @@ async function exercise(connection, root, cli) {
     });
     assert.match(vector.contents.value, /vector<real, 2>/);
 
+    await checkHighlighting(connection, init.capabilities.semanticTokensProvider.legend, root, uri);
     await request("shutdown", null);
     await send("exit", {});
 }

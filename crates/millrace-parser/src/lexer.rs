@@ -50,6 +50,9 @@ macro_rules! lexicon {
         }
 
         #[cfg(test)]
+        const WORDS: &[(&str, T)] = &[$(($word, T::$keyword)),*];
+
+        #[cfg(test)]
         #[test]
         fn every_terminal_round_trips() {
             for kind in [$(T::$keyword,)* $(T::$symbol,)* T::One] {
@@ -373,7 +376,52 @@ pub(crate) fn scan(s: &str, start: usize, c: &dyn Cancellation) -> Result<Token,
 
 #[cfg(test)]
 mod tests {
-    use super::{T, scan};
+    use super::{T, WORDS, scan};
+    use millrace_source::{SourceRevision, SourceSnapshot};
+    use millrace_syntax::{Kind, SyntaxTree};
+
+    fn tree(text: &str) -> SyntaxTree {
+        let source = SourceSnapshot::new(SourceRevision { file: 1, revision: 1 }, "test", text).unwrap();
+        let parsed = crate::parse(source, &|| false).unwrap();
+
+        assert!(parsed.diagnostics.is_empty(), "{text}\n{:?}", parsed.diagnostics);
+
+        parsed.tree
+    }
+
+    #[test]
+    fn contextual_words_keep_their_lexical_kind_in_both_roles() {
+        let fixture = tree(include_str!("../tests/contextual.mr"));
+
+        for &(word, kind) in WORDS {
+            if !kind.is_identifier() {
+                continue;
+            }
+
+            let names = tree(&format!("module names;\n\nfunc echo({word}: int) -> int\n    = {word};\n"));
+            let roles = names.tokens().filter(|n| n.token_kind() == Some(kind)).map(|n| n.kind());
+
+            assert!(roles.eq([Kind::Identifier; 2]), "{word}");
+
+            // Only name resolution can distinguish a point origin from a bound name.
+            if kind == T::Origin {
+                continue;
+            }
+
+            let usage = if kind.nanos_per_unit().is_some() {
+                &tree(&format!("module clocks;\n\nconst step: Duration = 1 {word};\n"))
+            } else {
+                &fixture
+            };
+
+            assert!(
+                usage
+                    .tokens()
+                    .any(|t| t.token_kind() == Some(kind) && t.kind() == Kind::Keyword),
+                "{word}"
+            );
+        }
+    }
 
     #[test]
     fn lexical_boundaries() {

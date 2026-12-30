@@ -250,7 +250,18 @@ impl GreenBuilder {
     }
 
     pub fn token(&mut self, kind: TokenKind, width: u32) {
-        self.leaf(kind.category(), width);
+        self.push_token(kind, kind.category(), width)
+    }
+
+    /// A contextual word used as a name retains its exact lexical kind.
+    pub fn identifier(&mut self, kind: TokenKind, width: u32) {
+        debug_assert!(kind.is_identifier());
+
+        self.push_token(kind, Kind::Identifier, width)
+    }
+
+    fn push_token(&mut self, kind: TokenKind, category: Kind, width: u32) {
+        self.leaf(category, width);
 
         self.nodes.last_mut().unwrap().token = Some(kind)
     }

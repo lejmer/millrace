@@ -5,6 +5,7 @@ use millrace_syntax::{Kind as K, SyntaxNode as Node, SyntaxTree, TokenKind as To
 use std::collections::{BTreeMap as Map, BTreeSet as Set};
 use std::sync::Arc;
 
+use millrace_symbols::known::is_builtin_type;
 use millrace_symbols::{LexicalScope, ModuleScopes, Scope, Symbol};
 
 /// Visit declarations in source order. The initializer cannot see its let,
@@ -454,7 +455,7 @@ impl Index {
             let word = path(p);
 
             let Some(sym) = self.resolve(m, &word) else {
-                if !builtin(&word) && n.child(K::GenericList).is_none() {
+                if !is_builtin_type(&word) && n.child(K::GenericList).is_none() {
                     errors.push(issue(p, E::Unknown))
                 }
 
@@ -536,7 +537,7 @@ impl Index {
             let key = id.text();
 
             if keys.contains(key)
-                || builtin(key)
+                || is_builtin_type(key)
                 || matches!(key, "ordered_scalar" | "scalar")
                 || self.resolve(module, key).is_some()
             {
@@ -599,7 +600,7 @@ impl Index {
                 for p in t.descendants().filter(|n| n.kind() == K::Path) {
                     let reference = path(p);
 
-                    if !builtin(&reference)
+                    if !is_builtin_type(&reference)
                         && reference != "row"
                         && !keys.contains(reference.as_str())
                         && self.resolve(module, &reference).is_none()
@@ -686,6 +687,10 @@ impl Index {
                     if n.kind() == K::Path {
                         let full = path(n);
 
+                        if type_keyword(n, &full) {
+                            continue;
+                        }
+
                         if let Some(target) =
                             self.resolve(m, &full).and_then(|id| self.node(&id)).and_then(|n| n.name())
                         {
@@ -701,7 +706,9 @@ impl Index {
                         }
                     } else if n.kind() == K::Identifier {
                         if n.parent().is_some_and(|parent| {
-                            parent.kind() == K::Path && parent.parts().any(|p| p.token_kind() == Some(Token::Dot))
+                            parent.kind() == K::Path
+                                && (parent.parts().any(|p| p.token_kind() == Some(Token::Dot))
+                                    || type_keyword(parent, n.text()))
                         }) {
                             continue;
                         }
@@ -733,6 +740,54 @@ impl Index {
 
     pub fn definition(&self, span: SourceSpan) -> Option<SourceSpan> {
         self.links.get(&span).copied()
+    }
+
+    /// Resolve editor roles against the declaration, including across imports.
+    /// In a recovered tree, use the syntax at the occurrence as a fallback.
+    pub fn identifier_role(&self, tree: &SyntaxTree, site: Node<'_>) -> Option<K> {
+        let parent = site.parent()?;
+
+        let declaration = self.definition(site.span()).and_then(|span| {
+            let file = span.source().file;
+
+            let origin = if file == tree.source().revision().file {
+                tree
+            } else {
+                self.tree(self.module_for(file)?)?
+            };
+
+            origin.token_at(span.range().start)?.parent()
+        });
+
+        if let Some(owner) = declaration {
+            if owner.kind() == K::Generic && owner.parts().next()?.token_kind() != Some(Token::Const) {
+                return Some(K::Type);
+            }
+
+            return Some(owner.kind());
+        }
+
+        if parent.kind() == K::Path {
+            if parent.parts().nth(1).is_none() && type_keyword(parent, site.text()) {
+                return Some(K::Keyword);
+            }
+
+            if parent.parent().is_some_and(|n| n.kind() == K::Type)
+                && parent.significant().next_back()?.span() == site.span()
+            {
+                return Some(K::Type);
+            }
+        }
+
+        // An ordinary binding named origin takes precedence over the point origin.
+        if site.token_kind() == Some(Token::Origin)
+            && parent.kind() == K::Postfix
+            && parent.child(K::Arguments).is_none()
+        {
+            return Some(K::Keyword);
+        }
+
+        Some(parent.kind())
     }
 
     /// Scan existing edges on demand. Only token occurrences belong in a
@@ -822,6 +877,22 @@ fn prefixes(s: &str) -> impl Iterator<Item = &str> {
     std::iter::once(s).chain(s.rmatch_indices('.').map(|(i, _)| &s[..i]))
 }
 
-fn builtin(s: &str) -> bool {
-    matches!(s, "bool" | "int" | "rational" | "real" | "complex" | "vector" | "matrix")
+/// Only an unqualified type spelling can denote a primitive. A field,
+/// argument or ordinary expression with the same spelling is still a name.
+fn type_keyword(path: Node<'_>, name: &str) -> bool {
+    let Some(owner) = path.parent() else {
+        return false;
+    };
+
+    match owner.kind() {
+        K::Type => {
+            if owner.parts().next().and_then(|n| n.token_kind()) == Some(Token::View) {
+                name == "dataset" && owner.child(K::TypeArguments).is_some()
+            } else {
+                is_builtin_type(name)
+            }
+        }
+        K::Generic => is_builtin_type(name) || matches!(name, "scalar" | "ordered_scalar" | "dataset"),
+        _ => false,
+    }
 }
