@@ -136,10 +136,13 @@ model M
     #[test]
     fn arguments_follow_their_opening_line() {
         let expected = "module m;
+
+using std.probability.uniform;
+
 actor Home
 {
     sample savings: int =
-        UniformInt(
+        uniform_int(
             low = 500,
             high = 7500,
         ) independent;

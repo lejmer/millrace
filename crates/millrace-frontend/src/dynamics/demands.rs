@@ -39,24 +39,6 @@ pub(super) fn lower(
 
                 OutputShape::Sampler(ports)
             }
-            DemandKind::Mark { port, name, shared, law, arguments: args } => {
-                use sha2::{Digest, Sha256};
-
-                let id = shared.as_ref().unwrap_or(name);
-                let hash = Sha256::digest(id.as_bytes());
-                let mut arguments = [0; 3];
-
-                arguments[..args.len()].copy_from_slice(args);
-                outputs.push(scalar(d.entry)?);
-
-                OutputShape::Mark(millrace_execution_ir::dynamics::Mark {
-                    port: *port,
-                    site: u64::from_le_bytes(hash[..8].try_into().unwrap()),
-                    shared: shared.is_some(),
-                    law: *law,
-                    arguments,
-                })
-            }
             DemandKind::Event(endpoint) => {
                 for (_, ty) in &endpoint.fields {
                     outputs.push(boundary_kind(ty, units)?);

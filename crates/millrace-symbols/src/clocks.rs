@@ -41,9 +41,23 @@ pub enum Primitive {
     Integer(i64, i64),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CreationLaw {
-    Bernoulli,
-    Pick,
-    UniformInt,
+/// An innovation has a fixed support or receives its bounds from the caller.
+#[derive(Clone, Copy, Debug)]
+pub enum Draw {
+    Fixed(Primitive),
+    IntegerRange,
+}
+
+impl Draw {
+    pub fn integer(self) -> bool {
+        matches!(self, Self::Fixed(Primitive::Integer(..)) | Self::IntegerRange)
+    }
+
+    pub fn resolve(self, bounds: Option<(i64, i64)>) -> Option<Primitive> {
+        match (self, bounds) {
+            (Self::Fixed(primitive), None) => Some(primitive),
+            (Self::IntegerRange, Some((low, high))) if low <= high => Some(Primitive::Integer(low, high)),
+            _ => None,
+        }
+    }
 }

@@ -182,7 +182,7 @@ impl Pass<'_> {
 
         for statement in &f.body {
             match &statement.action {
-                Action::Set(i, Op::Port(_)) => {
+                Action::Set(i, Op::Port(_) | Op::IntegerDraw { .. }) => {
                     ports.push(*i);
 
                     site = Some(statement.site)
@@ -212,7 +212,8 @@ impl Pass<'_> {
 
         let key = Key::Sample(function.ok_or(at)?);
 
-        f.body.retain(|s| !matches!(s.action, Action::Set(_, Op::Port(_))));
+        f.body
+            .retain(|s| !matches!(s.action, Action::Set(_, Op::Port(_) | Op::IntegerDraw { .. })));
 
         self.replace_sample(f, callee, key, &ports, at)
     }
@@ -341,7 +342,7 @@ impl Pass<'_> {
                             body.push(s);
                             continue;
                         }
-                        Op::Literal(_) | Op::Port(_) | Op::Origin if changed => {
+                        Op::Literal(_) | Op::Port(_) | Op::IntegerDraw { .. } | Op::Origin if changed => {
                             let raw = slots.len();
 
                             slots.push(original[*dst].clone());

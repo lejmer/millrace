@@ -1,5 +1,8 @@
 module workforce;
 
+using std.probability.bernoulli;
+using std.probability.uniform;
+
 event Shift
 {
     duration: int;
@@ -59,8 +62,8 @@ actor Factory
 actor Worker
 {
     param limit: int;
-    sample overtime: int = UniformInt(low = 0, high = limit) independent;
-    sample busy: bool = Bernoulli(probability = 0.75) shared demand;
+    sample overtime: int = uniform_int(low = 0, high = limit) independent;
+    sample busy: bool = bernoulli(p = 0.75) shared demand;
     role schedule: Schedule(extra = if busy then overtime else 0);
     role clock: Clock;
 }

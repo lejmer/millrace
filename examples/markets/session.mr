@@ -1,6 +1,7 @@
 module session;
 
 using std.finance;
+using std.probability.bernoulli;
 
 unit SEK: Currency(2);
 unit ABC: Instrument;
@@ -86,9 +87,9 @@ mechanism Investor
 
     on arrival from orders
     {
-        sample side: bool = Bernoulli(probability = 0.5) independent;
-        sample large: bool = Bernoulli(probability = if risk > 1.0 then 0.6 else 0.2) independent;
-        sample participate: bool = Bernoulli(probability = participation) independent;
+        sample side: bool = bernoulli(p = 0.5) independent;
+        sample large: bool = bernoulli(p = if risk > 1.0 then 0.6 else 0.2) independent;
+        sample participate: bool = bernoulli(p = participation) independent;
 
         def size: Shares<ABC> = if large then (if wealth >= 20000 then 6 else 3) else 1;
         def limit: Price<SEK, ABC> = if side then 100.03 else 99.97;
@@ -134,9 +135,9 @@ mechanism Rebalance
 actor Client
 {
     param activity: real;
-    sample cohort: bool = Bernoulli(probability = 0.5) independent;
-    sample risk: real = Pick(low = 0.5, high = 1.5, probability = 0.4) independent;
-    sample capital: Money<SEK> = Pick(low = 5000, high = 25000, probability = 0.2) independent;
+    sample cohort: bool = bernoulli(p = 0.5) independent;
+    sample risk: real = pick(low = 0.5, high = 1.5, p = 0.4) independent;
+    sample capital: Money<SEK> = pick(low = 5000, high = 25000, p = 0.2) independent;
 
     res cash: Account<SEK> = account(opening = capital);
     role trade: Investor(activity = activity, risk = risk, cohort = cohort,

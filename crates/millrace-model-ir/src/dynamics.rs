@@ -152,13 +152,6 @@ pub struct HandlerDemandIr {
 }
 
 pub enum DemandKind {
-    Mark {
-        port: usize,
-        name: String,
-        shared: Option<String>,
-        law: crate::economy::CreationLaw,
-        arguments: Vec<usize>,
-    },
     Sampler {
         name: String,
         shared: Option<String>,

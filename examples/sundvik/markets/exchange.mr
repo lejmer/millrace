@@ -1,6 +1,7 @@
 module markets.exchange;
 
 using std.finance;
+using std.probability.bernoulli;
 using contracts;
 using markets.activity;
 using markets.execution;
@@ -90,8 +91,8 @@ export mechanism Investor
 
     on arrival from orders
     {
-        sample side: bool = Bernoulli(probability = activity.buyProbability) independent;
-        sample block: bool = Bernoulli(probability = activity.blockProbability) independent;
+        sample side: bool = bernoulli(p = activity.buyProbability) independent;
+        sample block: bool = bernoulli(p = activity.blockProbability) independent;
 
         model lot: RetailSize(block = block, large = activity.large);
 

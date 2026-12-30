@@ -15,7 +15,6 @@ pub(super) struct Demands<'a> {
     pub(super) expressions: Vec<(Node<'a>, T)>,
     pub(super) defaults: Map<String, usize>,
     entries: Vec<usize>,
-    pub(super) sample_entries: usize,
     samples: Vec<SampleIr>,
 }
 
@@ -51,7 +50,6 @@ impl<'a> Demands<'a> {
             let ty = world.types.resolve(&scope.symbol.module, type_node(member)?, &scope.env)?;
             let sample = sampling::Site { world, scope, members, ir, groups: &mut groups }.bind(member, &ty)?;
 
-            millrace_type_checker::dynamics::clocks::check_sample_literals(ir, &sample)?;
             self.samples.push(sample);
         }
 
@@ -261,14 +259,12 @@ pub fn bind_actor<'a>(index: &'a Index, id: Symbol, d: Node<'a>) -> Checked<Acto
         );
     }
 
-    demands.sample_entries = d
-        .parts()
-        .filter(|m| m.kind() == K::Sample)
-        .map(|m| sampling::entries(index, &id.module, m, false))
-        .sum();
-
     let creation = demands.finish(index, id, d)?;
     let mut samples = demands.samples;
+
+    for sample in &samples {
+        millrace_type_checker::routine::sampling::check_arguments(&creation.computation.routines, sample.entry, &[])?;
+    }
 
     samples.sort_by_key(|s| creation.ports[&s.name].0);
 

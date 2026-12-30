@@ -448,7 +448,7 @@ impl<'a> Builder<'_, 'a> {
     }
 
     fn arguments(&mut self, list: Node<'a>, inputs: &[Input], decl: Option<Instance<'a>>) -> Checked<Box<[Slot]>> {
-        self.bind_arguments(list, inputs, decl, &[])
+        self.bind_arguments(list, inputs, decl, None)
     }
 
     pub(super) fn bind_arguments(
@@ -456,50 +456,74 @@ impl<'a> Builder<'_, 'a> {
         list: Node<'a>,
         inputs: &[Input],
         decl: Option<Instance<'a>>,
-        provided: &[(usize, Slot)],
+        receiver: Option<Slot>,
     ) -> Checked<Box<[Slot]>> {
-        let labels = inputs.iter().map(|(key, _, pos)| (&**key, *pos)).collect::<Vec<_>>();
+        let visible = inputs.len() - usize::from(receiver.is_some());
+        let mut slots = self.explicit_arguments(list, &inputs[..visible], |_| true)?;
+
+        slots.extend(receiver.map(Some));
+
+        self.complete_arguments(list, inputs, decl, slots, receiver, |_, _, _| Ok(None))
+    }
+
+    /// Match only the parameters visible at the call site. Preserve written
+    /// order for evaluation and formal order for the resulting slots.
+    pub(super) fn explicit_arguments(
+        &mut self,
+        list: Node<'a>,
+        inputs: &[Input],
+        visible: impl Fn(usize) -> bool,
+    ) -> Checked<Vec<Option<Slot>>> {
         let mut slots = vec![None; inputs.len()];
 
-        for &(i, value) in provided {
-            slots[i] = Some(value);
+        let labels = inputs
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| visible(*i))
+            .map(|(_, (key, _, pos))| (&**key, *pos))
+            .collect::<Vec<_>>();
+
+        let positions =
+            (labels.len() != inputs.len()).then(|| (0..inputs.len()).filter(|&i| visible(i)).collect::<Vec<_>>());
+
+        for (j, e) in order(list, &labels)? {
+            let i = positions.as_ref().map_or(j, |v| v[j]);
+
+            slots[i] = Some(self.expect(e, &inputs[i].1)?);
         }
 
-        if provided.is_empty() {
-            for (i, e) in order(list, &labels)? {
-                slots[i] = Some(self.expect(e, &inputs[i].1)?);
-            }
-        } else {
-            // Hide implicit receivers and innovations from source arguments.
-            let visible: Vec<_> = (0..inputs.len()).filter(|&i| slots[i].is_none()).collect();
-            let reduced = visible.iter().map(|&i| labels[i]).collect::<Vec<_>>();
+        Ok(slots)
+    }
 
-            for (j, e) in order(list, &reduced)? {
-                let i = visible[j];
-
-                slots[i] = Some(self.expect(e, &inputs[i].1)?);
-            }
-        }
-
+    pub(super) fn complete_arguments(
+        &mut self,
+        list: Node<'a>,
+        inputs: &[Input],
+        decl: Option<Instance<'a>>,
+        mut slots: Vec<Option<Slot>>,
+        receiver: Option<Slot>,
+        mut generate: impl FnMut(&mut Self, usize, &[Option<Slot>]) -> Checked<Option<Slot>>,
+    ) -> Checked<Box<[Slot]>> {
         if slots.iter().any(Option::is_none) {
             let inst = decl.ok_or_else(|| issue(list, E::InvalidCall))?;
             let source = inst.source;
             let old = std::mem::replace(&mut self.inst, inst);
             let scope = std::mem::take(&mut self.scope);
 
-            self.receiver(source, provided.first().map(|&(_, slot)| slot))?;
+            self.receiver(source, receiver)?;
 
             for (i, p) in params(source).enumerate() {
                 let v = if let Some(v) = slots[i] {
                     v
+                } else if let Some(v) = generate(self, i, &slots)? {
+                    v
                 } else {
                     let e = expr(p).map_err(|_| issue(list, E::InvalidCall))?;
-                    let v = self.default_value(e, &inputs[i].1)?;
 
-                    slots[i] = Some(v);
-
-                    v
+                    self.default_value(e, &inputs[i].1)?
                 };
+
+                slots[i] = Some(v);
 
                 self.bind(p, v, false)?
             }

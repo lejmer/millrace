@@ -1,5 +1,8 @@
 module arrivals;
 
+using std.probability.bernoulli;
+using std.probability.uniform;
+
 event Report
 {
     lots: int;
@@ -19,8 +22,8 @@ mechanism Trading
 
     on arrival from orders
     {
-        sample small: bool = Bernoulli(probability = 0.75) independent;
-        sample lots: int = UniformInt(low = 1, high = if small then 2 else 8) independent;
+        sample small: bool = bernoulli(p = 0.75) independent;
+        sample lots: int = uniform_int(low = 1, high = if small then 2 else 8) independent;
 
         send report = Report { lots = lots };
     }

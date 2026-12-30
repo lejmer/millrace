@@ -1,6 +1,8 @@
 module households.household;
 
 using std.finance;
+using std.probability.bernoulli;
+using std.probability.uniform;
 using contracts;
 using households.consumption;
 using households.savings;
@@ -58,8 +60,8 @@ mechanism Budget
         model preference: BasketPreference(cash = cash);
 
         sample extra: bool =
-            Bernoulli(
-                probability = preference.extraProbability,
+            bernoulli(
+                p = preference.extraProbability,
             ) independent;
 
         model consumption: Consumption(
@@ -88,10 +90,10 @@ export actor Resident
 {
     param krona: Money<SEK> = 1;
 
-    sample buffer: bool = Bernoulli(probability = 0.25) independent;
+    sample buffer: bool = bernoulli(p = 0.25) independent;
 
     sample savings: int =
-        UniformInt(
+        uniform_int(
             low = if buffer then 8000 else 500,
             high = if buffer then 26000 else 7500,
         ) independent;
@@ -107,17 +109,17 @@ export actor Shareholder
 {
     param krona: Money<SEK> = 1;
 
-    sample buffer: bool = Bernoulli(probability = 0.45) independent;
+    sample buffer: bool = bernoulli(p = 0.45) independent;
 
     sample savings: int =
-        UniformInt(
+        uniform_int(
             low = if buffer then 18000 else 1500,
             high = if buffer then 95000 else 14000,
         ) independent;
 
     def liquid: Money<SEK> = krona * savings;
 
-    sample appetite: real = Pick(low = 0.4, high = 1.6, probability = 0.35) independent;
+    sample appetite: real = pick(low = 0.4, high = 1.6, p = 0.35) independent;
 
     res cash: Account<SEK> = account(opening = liquid);
 

@@ -34,9 +34,9 @@ the individual start events over two routes.
 millrace simulate examples/tour/charging.mr --for "1 day"
 ```
 
-With seed 41, 557 drivers charge in the evening and 443 at night.
-At 7 kW each for one hour, the two loads are 3,899 and 3,101 kW.
-At 4 MW of spare capacity, the evening leaves only 101 kW. Try another
+With seed 41, 618 drivers charge in the evening and 382 at night.
+At 7 kW each for one hour, the two loads are 4,326 and 2,674 kW.
+With 4 MW of spare capacity, the evening load exceeds it by 326 kW. Try another
 `--seed` or run for `"7 days"` with `-o charging-week` to save the daily
 counts. Each household charges once per day. Prices and congestion
 have no influence on these independent choices.

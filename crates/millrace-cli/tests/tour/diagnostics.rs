@@ -41,14 +41,22 @@ fn rejected(output: &Output, source: &Path, code: &str, focus: &str) -> Value {
 }
 
 fn change(name: &str, before: &str, after: &str) -> (tempfile::TempDir, std::path::PathBuf) {
+    change_all(name, &[(before, after)])
+}
+
+fn change_all(name: &str, edits: &[(&str, &str)]) -> (tempfile::TempDir, std::path::PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let original = example(name);
     let path = dir.path().join(original.file_name().unwrap());
-    let text = fs::read_to_string(original).unwrap().replace("\r\n", "\n");
+    let mut text = fs::read_to_string(original).unwrap().replace("\r\n", "\n");
 
-    assert_eq!(text.matches(before).count(), 1, "{name} needs one occurrence of {before}");
+    for &(before, after) in edits {
+        assert_eq!(text.matches(before).count(), 1, "{name} needs one occurrence of {before}");
 
-    fs::write(&path, text.replace(before, after)).unwrap();
+        text = text.replace(before, after);
+    }
+
+    fs::write(&path, text).unwrap();
 
     (dir, path)
 }
@@ -104,21 +112,25 @@ fn delivery_and_sampling_contracts() {
         "Calendar(",
     );
 
-    invalid("charging", "probability = 0.6", "probability = 1.6", "MR-B007", "1.6");
-    invalid("charging", "probability = 0.6", "probability = -0.1", "MR-B007", "-0.1");
+    invalid("charging", "p = 0.6", "p = 1.6", "MR-B007", "1.6");
+    invalid("charging", "p = 0.6", "p = -0.1", "MR-B007", "-0.1");
 
     invalid(
         "charging",
-        "at 18:00",
-        "process arrivals: CompoundPoisson(rate = per_second(0.1), high_probability = 1.2) independent;\n\n    on arrival from arrivals",
+        "at 18:00\n    {",
+        r#"process arrivals: Intensity(rate = per_second(0.1)) independent;
+
+    on arrival from arrivals
+    {
+        sample high: bool = bernoulli(p = 1.2) independent;"#,
         "MR-B007",
         "1.2",
     );
 
     invalid(
         "charging",
-        "Bernoulli(probability = 0.6)",
-        "Pick(low = false, high = true, probability = 2.0)",
+        "bernoulli(p = 0.6)",
+        "pick(low = false, high = true, p = 2.0)",
         "MR-B007",
         "2.0",
     );
@@ -126,18 +138,16 @@ fn delivery_and_sampling_contracts() {
     invalid(
         "charging",
         "actor Home\n{",
-        "actor Home\n{\n    sample rapid: bool = Bernoulli(probability = 1.2) independent;",
+        r#"actor Home
+{
+    sample rapid: bool = bernoulli(p = 1.2) independent;"#,
         "MR-B007",
         "1.2",
     );
 
-    let bounds = invalid(
-        "charging",
-        "sample immediate:",
-        "sample wait: int = UniformInt(low = 8, high = 2) independent;\n        sample immediate:",
-        "MR-B007",
-        "2",
-    );
+    let (_dir, path) = charging_with_wait("8", "2");
+
+    let bounds = rejected(&invoke(&path, "check", &[]), &path, "MR-B007", "2");
 
     assert_eq!(bounds["related"].as_array().unwrap().len(), 1);
 }
@@ -145,7 +155,7 @@ fn delivery_and_sampling_contracts() {
 #[test]
 fn inclusive_probabilities_and_dormant_samples_preserve_laziness() {
     for p in ["0.0", "1.0"] {
-        let (_dir, path) = change("charging", "probability = 0.6", &format!("probability = {p}"));
+        let (_dir, path) = change("charging", "p = 0.6", &format!("p = {p}"));
 
         let series = report(&invoke(&path, "simulate", &["--for", "1 day"]));
 
@@ -162,7 +172,9 @@ fn inclusive_probabilities_and_dormant_samples_preserve_laziness() {
     let (_dir, path) = change(
         "charging",
         "when (immediate)\n        {",
-        "when (false)\n        {\n            sample unused: bool = Bernoulli(probability = 1.5) independent;",
+        r#"when (false)
+        {
+            sample unused: bool = bernoulli(p = 1.5) independent;"#,
     );
 
     report(&invoke(&path, "simulate", &["--for", "1 day"]));
@@ -280,13 +292,21 @@ fn dynamic_requirements_reject_invalid_bindings() {
     rejected(&inverted, &path, "MR-R004", "PositiveSlope");
 }
 
+fn charging_with_wait(low: &str, high: &str) -> (tempfile::TempDir, std::path::PathBuf) {
+    let sample = format!("sample wait: int = uniform_int(low = {low}, high = {high}) independent;");
+
+    change_all(
+        "charging",
+        &[
+            ("using std.finance;", "using std.finance;\nusing std.probability.uniform;"),
+            ("when (immediate)", &format!("{sample}\n\n        when (immediate)")),
+        ],
+    )
+}
+
 #[test]
 fn live_sample_bounds_fail_only_when_the_invalid_draw_is_demanded() {
-    let (_dir, path) = change(
-        "charging",
-        "when (immediate)",
-        "sample wait: int = UniformInt(low = 1, high = if immediate then 0 else 1) independent;\n\n        when (immediate)",
-    );
+    let (_dir, path) = charging_with_wait("1", "if immediate then 0 else 1");
 
     report(&invoke(&path, "check", &[]));
 
@@ -294,7 +314,7 @@ fn live_sample_bounds_fail_only_when_the_invalid_draw_is_demanded() {
         &invoke(&path, "simulate", &["--for", "1 day"]),
         &path,
         "MR-D002",
-        "Electrification",
+        "sample wait:",
     );
 }
 

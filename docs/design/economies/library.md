@@ -32,24 +32,19 @@ specialized. Other calls infer types from inputs as in F1.
   effective interval and the initial ledger. `posted(pos H) -> M` and
   `available(pos H) -> M` are authorised entry-snapshot reads. The
   latter removes locked funds. Neither includes pending credits.
-- `std.stochastic` supplies `per_second(pos real) -> Rate`, an inverse
-  time quantity, and `Intensity(rate = Rate)`, a point clock yielding a
-  nominal arrival with its occurrence identity. Both require a finite
-  nonnegative rate. A clock with constant zero rate never fires.
-- `Bernoulli(probability = real)` returns a Boolean. `Pick(low = T,
-  high = T, probability = real)` chooses high on success and low
-  otherwise. Require p in [0,1]. For this profile use the same discrete
-  open uniform support as M5 and test U < p, making 0 and 1 deterministic.
-  `UniformInt(low = int, high = int)` is inclusive with rejection of
-  excess bit patterns, including at the endpoints. Reject reversed
-  limits. Named samples can return joint nominal marks in other profiles.
-- `CompoundPoisson(rate = Rate, high_probability = real)` emits marked
-  jumps with unit-exponential spacings in integrated time and independent
-  unit signs. The mark exposes `high: bool` for the positive jump, drawn
-  with the Bernoulli convention above. The cumulative process sums the
-  signs. This profile uses only its jump events. Use distinct component
-  addresses for times and marks. Pin the versioned exponential transform,
-  rounding, quantisation and solver settings with the realisation.
+- Use `per_second` for a rate and `Intensity(rate = rate)` for a point
+  clock. The scheduler requires a finite nonnegative rate. A clock with
+  constant zero rate never fires. Sample marks inside its handler.
+- `std.probability.bernoulli` provides `bernoulli(p = p)` and
+  `pick(low = a, high = b, p = p)`. Both use the same named open-unit
+  coordinate and require p in [0, 1]. For inclusive integer samples use
+  `uniform_int(low = a, high = b)` from `std.probability.uniform`. Only
+  the addressed primitive draws and unbiased rejection step require
+  engine support. The sampler contracts and transforms are source code.
+- For compound Poisson jumps, combine `Intensity` with an ordinary
+  handler sample. Choose the mark distribution and its sharing explicitly.
+  Keep separate addresses for times and marks. Pin the versioned exponential
+  transform, rounding, quantisation and solver settings with the realisation.
 - For all three examples start at UTC midnight, use every civil date,
   no offset change, admitted receipts only from configured links and
   grants covering the selected run. The deterministic control uses

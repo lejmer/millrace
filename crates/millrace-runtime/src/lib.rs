@@ -35,13 +35,14 @@ pub fn model_draw(
     root: millrace_symbols::dynamics::Realisation,
     occurrence: u64,
     draw: millrace_execution_ir::dynamics::DrawPort,
+    bounds: Option<(i64, i64)>,
 ) -> Option<millrace_expression_ir::routine::Data> {
     use millrace_numerics::Number;
     use millrace_symbols::dynamics::Value;
 
     let stream = millrace_stochastic::Stream::occurrence(root, 0, draw.site, draw.shared);
 
-    let value = match stream.primitive(occurrence, draw.primitive).ok()? {
+    let value = match stream.primitive(occurrence, draw.source.resolve(bounds)?).ok()? {
         Value::Real(x) => Number::Real(x),
         Value::Int(i) => Number::Int(i),
         _ => return None,

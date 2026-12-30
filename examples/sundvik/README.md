@@ -135,9 +135,9 @@ synthetic year, keeping a household reserve leads to more basket cuts
 and more borrowing by the cooperative. The first metric counts household
 checkout events, so the same person can appear in several months.
 With `--replicates 8` (seed 17, replicates 0–7), operators cut their
-baskets an average of 3,068 more times per year and the cooperative
-borrowed about SEK 139 million more per year. The paired standard
-errors were 244 checkouts and SEK 15.5 million. These figures describe
+baskets an average of 3,131 more times per year and the cooperative
+borrowed about SEK 105 million more per year. The paired standard
+errors were 351 checkouts and SEK 22.8 million. These figures describe
 variation under this synthetic model. They do not measure forecast
 accuracy for a real town.
 

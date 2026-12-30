@@ -53,7 +53,6 @@ pub struct Machines<'a> {
     revision: [u8; 32],
     kernels: &'a [RoutineKernelPlan],
     pub site: Option<millrace_source::SourceSpan>,
-    marks: Vec<Option<Data>>,
     machines: Vec<Machine<'a>>,
 }
 
@@ -70,11 +69,12 @@ impl<'a> Machines<'a> {
 
             if k.draws.windows(2).any(|w| w[0].port >= w[1].port)
                 || k.draws.iter().any(|d| {
-                    use millrace_symbols::{Domain, Type, clocks::Primitive};
+                    use millrace_symbols::{Domain, Type};
 
-                    let domain = match d.primitive {
-                        Primitive::Integer(..) => Domain::Int,
-                        Primitive::Open | Primitive::Interval(..) => Domain::Real,
+                    let domain = if d.source.integer() {
+                        Domain::Int
+                    } else {
+                        Domain::Real
                     };
 
                     program.ports.get(d.port) != Some(&Type::number(domain))
@@ -119,13 +119,7 @@ impl<'a> Machines<'a> {
             .map(|p| Machine::prepare(p, Limits::default()).ok_or(Fault::Exhausted))
             .collect::<Result<_, _>>()?;
 
-        Ok(Machines {
-            revision,
-            kernels,
-            site: None,
-            machines,
-            marks: Default::default(),
-        })
+        Ok(Machines { revision, kernels, site: None, machines })
     }
 }
 
@@ -138,20 +132,16 @@ impl Machines<'_> {
         let mut work = machine.begin_demands();
         let fault = std::cell::Cell::new(None);
 
-        let marks = &mut self.marks;
+        let mut demand = |id, local: &[millrace_execution_ir::dynamics::DrawPort]| {
+            let port = |i: usize, bounds| {
+                let draw = local.iter().find(|d| d.port == i).or_else(|| {
+                    let j = k.draws.binary_search_by_key(&i, |d| d.port).ok()?;
 
-        marks.clear();
+                    Some(&k.draws[j])
+                });
 
-        let mut demand = |id, values: &[Option<Data>]| {
-            let port = |i: usize| {
-                if let Some(Some(value)) = values.get(i) {
-                    return Some(value.clone());
-                }
-
-                let read = if let Ok(j) = k.draws.binary_search_by_key(&i, |d| d.port) {
-                    let d = k.draws[j];
-
-                    (inputs.draw)(d.site, d.shared, d.primitive)
+                let read = if let Some(d) = draw {
+                    (inputs.draw)(d.site, d.shared, d.source.resolve(bounds)?)
                 } else {
                     (inputs.read)(i)
                 };
@@ -183,7 +173,7 @@ impl Machines<'_> {
             results.clear();
 
             if let Some(before) = k.before {
-                demand(before, marks)?;
+                demand(before, &[])?;
             }
 
             for d in &k.demands {
@@ -204,32 +194,11 @@ impl Machines<'_> {
                 }
 
                 if let OutputShape::Sampler(ports) = &d.shape {
-                    for draw in ports {
-                        let value = (inputs.draw)(draw.site, draw.shared, draw.primitive)?;
-
-                        if marks.len() <= draw.port {
-                            marks.resize(draw.port + 1, None);
-                        }
-
-                        marks[draw.port] = Some(internal(value));
-                    }
-
-                    demand(d.entry, marks)?;
+                    demand(d.entry, ports)?;
                     continue;
                 }
 
-                if let OutputShape::Mark(mark) = d.shape {
-                    let data = transform(mark, inputs, &mut |i| demand(i, marks))?;
-                    let slots = &mut *marks;
-
-                    if slots.len() <= mark.port {
-                        slots.resize(mark.port + 1, None)
-                    }
-
-                    slots[mark.port] = Some(data);
-                }
-
-                let value = demand(d.entry, marks)?;
+                let value = demand(d.entry, &[])?;
 
                 if let OutputShape::Event(width) = d.shape {
                     let Data::Record(fields) = value else {
@@ -248,7 +217,7 @@ impl Machines<'_> {
                 }
             }
         } else {
-            demand(k.after, marks)?;
+            demand(k.after, &[])?;
         }
 
         Ok(())
@@ -267,51 +236,4 @@ impl Kernels for Machines<'_> {
     fn validate_post(&mut self, entry: u32, inputs: Ports<'_>) -> Result<(), Fault> {
         self.demand(entry, inputs, None)
     }
-}
-
-fn transform(
-    mark: millrace_execution_ir::dynamics::Mark,
-    inputs: Ports<'_>,
-    demand: &mut impl FnMut(usize) -> Result<Data, Fault>,
-) -> Result<Data, Fault> {
-    use millrace_symbols::clocks::{CreationLaw, Primitive};
-
-    let [a, b, c] = mark.arguments;
-
-    let choose = |probability| {
-        let Data::Num(Number::Real(p)) = probability else {
-            return Err(Fault::Type);
-        };
-
-        if !(0.0..=1.0).contains(&p) {
-            return Err(Fault::Numerical);
-        }
-
-        let Value::Real(u) = (inputs.draw)(mark.site, mark.shared, Primitive::Open)? else {
-            return Err(Fault::Kernel);
-        };
-
-        Ok(u < p)
-    };
-
-    Ok(match mark.law {
-        CreationLaw::Bernoulli => Data::Bool(choose(demand(a)?)?),
-        CreationLaw::Pick => {
-            let low = demand(a)?;
-            let high = demand(b)?;
-
-            if choose(demand(c)?)? {
-                high
-            } else {
-                low
-            }
-        }
-        CreationLaw::UniformInt => {
-            let (Data::Num(Number::Int(low)), Data::Num(Number::Int(high))) = (demand(a)?, demand(b)?) else {
-                return Err(Fault::Type);
-            };
-
-            internal((inputs.draw)(mark.site, mark.shared, Primitive::Integer(low, high))?)
-        }
-    })
 }

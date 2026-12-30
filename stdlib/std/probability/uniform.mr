@@ -1,0 +1,6 @@
+module std.probability.uniform;
+
+export func uniform_int(low: int, high: int, roll: int) -> int
+    uses(roll = UniformInt(low, high))
+    requires(low <= high, low <= roll, roll <= high)
+    = roll;

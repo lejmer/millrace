@@ -325,7 +325,7 @@ impl<'p> Machine<'p> {
         let mut site = None;
         let start = (*remaining).min(self.limits.work);
         let mut work = start;
-        let result = self.run(entry, args, &|_| None, &mut work, &mut site, observations);
+        let result = self.run(entry, args, &|_, _| None, &mut work, &mut site, observations);
 
         *remaining -= start - work;
 
@@ -353,13 +353,13 @@ impl<'p> Machine<'p> {
         ports: &[Option<V>],
         values: &mut Vec<V>,
     ) -> Result<(), Failure> {
-        self.activate_with(entries, &|i| ports.get(i).cloned().flatten(), values)
+        self.activate_with(entries, &|i, _| ports.get(i).cloned().flatten(), values)
     }
 
     pub fn activate_with(
         &mut self,
         entries: &[usize],
-        ports: &dyn Fn(usize) -> Option<V>,
+        ports: &dyn Fn(usize, Option<(i64, i64)>) -> Option<V>,
         values: &mut Vec<V>,
     ) -> Result<(), Failure> {
         self.reset();
@@ -391,7 +391,7 @@ impl<'p> Machine<'p> {
     pub(crate) fn demand(
         &mut self,
         id: usize,
-        ports: &dyn Fn(usize) -> Option<V>,
+        ports: &dyn Fn(usize, Option<(i64, i64)>) -> Option<V>,
         remaining: &mut usize,
     ) -> Result<V, Failure> {
         if let Some(&pos) = self.positions.get(id)
@@ -430,7 +430,7 @@ impl<'p> Machine<'p> {
             let touched = self.touched.len();
             let mut work = self.limits.work;
 
-            if let Err(failure) = self.demand(id, &|_| None, &mut work) {
+            if let Err(failure) = self.demand(id, &|_, _| None, &mut work) {
                 self.reset();
 
                 return Err((id, failure));
@@ -458,7 +458,7 @@ impl<'p> Machine<'p> {
         &mut self,
         entry: usize,
         args: &[V],
-        ports: &dyn Fn(usize) -> Option<V>,
+        ports: &dyn Fn(usize, Option<(i64, i64)>) -> Option<V>,
         work: &mut usize,
         site: &mut Option<SourceSpan>,
         mut observations: Option<&mut dyn Observations>,
@@ -647,8 +647,24 @@ impl<'p> Machine<'p> {
                     let value = match op {
                         Op::Literal(v) => v.clone(),
                         Op::Origin => origin(&procedure.slots[i as usize], work)?,
+                        Op::IntegerDraw { port, low, high } => {
+                            let lo = int(read(*low)?)?;
+                            let hi = int(read(*high)?)?;
+
+                            if lo > hi {
+                                return Err(Cause::Numeric(Fault::Domain));
+                            }
+
+                            let value = ports(*port, Some((lo, hi))).ok_or(Cause::MissingPort(*port))?;
+
+                            if !(lo..=hi).contains(&int(&value)?) {
+                                return Err(Cause::Numeric(Fault::Domain));
+                            }
+
+                            value
+                        }
                         Op::Port(port) => {
-                            let v = ports(*port).ok_or(Cause::MissingPort(*port))?;
+                            let v = ports(*port, None).ok_or(Cause::MissingPort(*port))?;
                             let ty = code.plan.ports.get(*port).ok_or(Cause::Invalid)?;
 
                             external(code.plan, ty, &v, self.limits.depth.min(128))?;

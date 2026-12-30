@@ -249,9 +249,7 @@ fn parameters_follow_dependencies_even_when_a_draw_is_uniform() {
     for text in [
         source.clone(),
         source.replace("risk = risk,", "risk = risk * 2.0,"),
-        source
-            .replace("count 1;", "count 20;")
-            .replace("probability = 0.4", "probability = 0.0"),
+        source.replace("count 1;", "count 20;").replace("p = 0.4", "p = 0.0"),
     ] {
         let mut baseline = job.clone();
 

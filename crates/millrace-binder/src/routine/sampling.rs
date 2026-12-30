@@ -2,13 +2,16 @@
 //! remains pure and has exactly its ordinary, fully explicit signature.
 use super::*;
 use crate::index::path;
-use millrace_model_ir::economy::{CreationLaw, Innovation, SampleIr, SampleTransform};
-use millrace_symbols::{MemberScope, clocks::Primitive};
+use millrace_model_ir::economy::{Innovation, SampleIr};
+use millrace_symbols::{
+    MemberScope,
+    clocks::{Draw, Primitive},
+};
 
 pub(super) struct Binding {
     parameter: usize,
     name: String,
-    primitive: Primitive,
+    recipe: Recipe,
     site: millrace_source::SourceSpan,
 }
 
@@ -34,7 +37,41 @@ fn literal(n: Node<'_>) -> Checked<String> {
     Ok(value)
 }
 
-fn primitive(binding: Node<'_>) -> Checked<Primitive> {
+#[derive(Clone, Copy)]
+enum Bound {
+    Literal(i64),
+    Parameter(usize),
+}
+
+#[derive(Clone, Copy)]
+enum Recipe {
+    Fixed(Primitive),
+    Integer(Bound, Bound),
+}
+
+fn bound(n: Node<'_>, inputs: &[call::Input]) -> Checked<Bound> {
+    let mut tokens = n.significant();
+
+    if let Some(id) = tokens.next()
+        && id.kind() == K::Identifier
+        && tokens.next().is_none()
+    {
+        let i = inputs
+            .iter()
+            .position(|(key, _, _)| &**key == id.text())
+            .ok_or_else(|| issue(n, E::Unknown))?;
+
+        if inputs[i].1 != T::number(D::Int) {
+            return Err(issue(n, E::TypeMismatch));
+        }
+
+        return Ok(Bound::Parameter(i));
+    }
+
+    literal(n)?.parse().map(Bound::Literal).map_err(|_| issue(n, E::Domain))
+}
+
+fn primitive(binding: Node<'_>, inputs: &[call::Input]) -> Checked<Recipe> {
     let law = binding.child(K::Path).ok_or_else(|| issue(binding, E::Missing))?;
     let list = binding.child(K::Arguments).ok_or_else(|| issue(binding, E::Missing))?;
 
@@ -50,31 +87,32 @@ fn primitive(binding: Node<'_>) -> Checked<Primitive> {
         [("lower", true), ("upper", true)]
     };
 
-    let mut values = [String::new(), String::new()];
+    let mut values = [None; 2];
 
     for (i, n) in call::order(list, &labels)? {
-        values[i] = literal(n)?;
+        values[i] = Some(n);
     }
 
-    let [a, b] = values;
+    let [Some(a), Some(b)] = values else {
+        return Err(issue(list, E::Missing));
+    };
 
     let domain = || issue(list, E::Domain);
 
-    if integer {
-        let low = a.parse().map_err(|_| domain())?;
-        let high = b.parse().map_err(|_| domain())?;
-
-        if low > high {
-            return Err(domain());
+    let primitive = if integer {
+        match (bound(a, inputs)?, bound(b, inputs)?) {
+            (Bound::Literal(low), Bound::Literal(high)) if low <= high => Primitive::Integer(low, high),
+            (Bound::Literal(_), Bound::Literal(_)) => return Err(domain()),
+            (low, high) => return Ok(Recipe::Integer(low, high)),
         }
-
-        Ok(Primitive::Integer(low, high))
     } else {
-        let low = a.parse().map_err(|_| domain())?;
-        let high = b.parse().map_err(|_| domain())?;
+        let low = literal(a)?.parse().map_err(|_| domain())?;
+        let high = literal(b)?.parse().map_err(|_| domain())?;
 
-        millrace_type_checker::dynamics::clocks::open_interval(low, high).ok_or_else(domain)
-    }
+        millrace_type_checker::dynamics::clocks::open_interval(low, high).ok_or_else(domain)?
+    };
+
+    Ok(Recipe::Fixed(primitive))
 }
 
 /// Check the clause even on an ordinary call or an unused declaration.
@@ -95,9 +133,9 @@ pub(super) fn bindings(n: Node<'_>, clause: Node<'_>, inputs: &[call::Input]) ->
             return Err(issue(item, E::InvalidCall).with_related(p.significant_span()));
         }
 
-        let primitive = primitive(item)?;
+        let recipe = primitive(item, inputs)?;
 
-        let want = if matches!(primitive, Primitive::Integer(..)) {
+        let want = if matches!(recipe, Recipe::Integer(..) | Recipe::Fixed(Primitive::Integer(..))) {
             D::Int
         } else {
             D::Real
@@ -110,7 +148,7 @@ pub(super) fn bindings(n: Node<'_>, clause: Node<'_>, inputs: &[call::Input]) ->
         let binding = Binding {
             parameter,
             name: key.into(),
-            primitive,
+            recipe,
             site: item.significant_span(),
         };
 
@@ -121,6 +159,20 @@ pub(super) fn bindings(n: Node<'_>, clause: Node<'_>, inputs: &[call::Input]) ->
 
     if bindings.is_empty() {
         return Err(issue(clause, E::Missing));
+    }
+
+    // Bounds are ordinary arguments. Innovations must never depend on the
+    // order in which the caller requests the components of a shared draw.
+    for binding in bindings.values() {
+        if let Recipe::Integer(a, b) = binding.recipe {
+            for bound in [a, b] {
+                if let Bound::Parameter(i) = bound
+                    && bindings.contains_key(&*inputs[i].0)
+                {
+                    return Err(issue(clause, E::InvalidCall));
+                }
+            }
+        }
     }
 
     Ok(bindings.into_values().collect())
@@ -138,14 +190,6 @@ pub(crate) fn couple(groups: &mut Groups, key: &str, layout: Vec<(String, bool)>
     Ok(())
 }
 
-pub(crate) fn entries(index: &Index, module: &str, n: Node<'_>, handler: bool) -> usize {
-    if n.child(K::Path).and_then(|p| index.resolve(module, &path(p))).is_some() {
-        1
-    } else {
-        usize::from(handler) + n.child(K::Arguments).map_or(0, |a| args(a).count())
-    }
-}
-
 pub(super) struct Site<'a, 'b> {
     pub world: &'b mut World<'a>,
     pub scope: &'b Instance<'a>,
@@ -156,69 +200,44 @@ pub(super) struct Site<'a, 'b> {
 
 impl<'a> Site<'a, '_> {
     pub fn bind(&mut self, member: Node<'a>, ty: &T) -> Checked<SampleIr> {
-        let mut paths = member.parts().filter(|p| p.kind() == K::Path).map(path);
-        let law = paths.next().ok_or_else(|| issue(member, E::Missing))?;
-        let shared = paths.next();
+        let mut b = Builder::definition(self.world, self.scope, self.members, "<sample>");
 
-        let transform = if let Some(symbol) = self.world.types.index.resolve(&self.scope.symbol.module, &law) {
-            let mut b = Builder::definition(self.world, self.scope, self.members, "<sample>");
+        let (symbol, shared) = b.resolve_sampler(member)?;
 
-            let (value, inputs) = b.sample_call(member, symbol, ty, &mut self.ir.ports)?;
+        let (value, inputs) = b.sample_call(member, symbol, ty, &mut self.ir.ports)?;
 
-            if let Some(group) = &shared {
-                let layout = inputs
-                    .iter()
-                    .map(|i| (i.name.clone(), matches!(i.primitive, Primitive::Integer(..))))
-                    .collect();
+        if let Some(group) = &shared {
+            let layout = inputs.iter().map(|i| (i.name.clone(), i.source.integer())).collect();
 
-                couple(self.groups, group, layout, member)?;
-            }
+            couple(self.groups, group, layout, member)?;
+        }
 
-            b.f.result = ty.clone();
-            b.push(member, Action::Return(value));
+        b.f.result = ty.clone();
+        b.push(member, Action::Return(value));
 
-            let entry = self.ir.entries.len();
+        let entry = self.ir.entries.len();
 
-            self.ir.entries.push(b.f);
-
-            SampleTransform::Function { entry, inputs }
-        } else {
-            let (law, params) = builtin(member, &law, ty)?;
-
-            if let Some(group) = &shared {
-                couple(
-                    self.groups,
-                    group,
-                    vec![(String::new(), law == CreationLaw::UniformInt)],
-                    member,
-                )?;
-            }
-
-            let mut arguments = Vec::with_capacity(params.len());
-
-            for (arg, t) in params {
-                let mut b = Builder::definition(self.world, self.scope, self.members, "<sample argument>");
-                let value = b.expect(expr(arg)?, &t)?;
-
-                b.f.result = t;
-                b.push(arg, Action::Return(value));
-                arguments.push(self.ir.entries.len());
-                self.ir.entries.push(b.f);
-            }
-
-            SampleTransform::Builtin { law, arguments }
-        };
+        self.ir.entries.push(b.f);
 
         Ok(SampleIr {
             name: name(member)?.into(),
             shared,
-            transform,
+            entry,
+            inputs,
             site: member.significant_span(),
         })
     }
 }
 
 impl<'a> Builder<'_, 'a> {
+    fn resolve_sampler(&self, site: Node<'a>) -> Checked<(Symbol, Option<String>)> {
+        let mut paths = site.parts().filter(|n| n.kind() == K::Path);
+        let source = paths.next().ok_or_else(|| issue(site, E::Missing))?;
+        let symbol = self.symbol(source, &path(source))?;
+
+        Ok((symbol, paths.next().map(path)))
+    }
+
     fn sample_call(
         &mut self,
         n: Node<'a>,
@@ -254,91 +273,74 @@ impl<'a> Builder<'_, 'a> {
         }
 
         let callee = self.emit(n, inst.signature.clone(), Op::Literal(V::Callable(self.world.first + index)));
-        let bindings = &self.world.samplers[&index];
-        let mut provided = Vec::with_capacity(bindings.len());
-        let mut inputs = Vec::with_capacity(bindings.len());
+        let mut generated = vec![None; params.len()];
+        let mut sources = Vec::new();
 
-        for binding in bindings.iter() {
-            let ty = params[binding.parameter].1.clone();
-            let port = ports.len();
+        // Ports are canonical by component name. Evaluate generated arguments
+        // in formal order so later defaults can use an earlier innovation.
+        for binding in &self.world.samplers[&index] {
+            generated[binding.parameter] = Some((ports.len(), binding.recipe));
+            ports.push(params[binding.parameter].1.clone());
+            sources.push(None);
+        }
 
-            ports.push(ty.clone());
-            provided.push((binding.parameter, port, ty));
+        let first = ports.len() - sources.len();
+        let slots = self.explicit_arguments(list, &params, |i| generated[i].is_none())?;
 
-            inputs.push(Innovation {
+        let arguments = self.complete_arguments(list, &params, Some(inst), slots, None, |builder, i, slots| {
+            let Some((port, recipe)) = generated[i] else {
+                return Ok(None);
+            };
+
+            let source = match recipe {
+                Recipe::Fixed(p) => Draw::Fixed(p),
+                Recipe::Integer(a, b) => {
+                    let mut bound = |v| match v {
+                        Bound::Parameter(i) => slots[i].ok_or_else(|| issue(n, E::InvalidCall)),
+                        Bound::Literal(x) => Ok(builder.emit(n, T::number(D::Int), Op::Literal(V::Num(N::Int(x))))),
+                    };
+
+                    let low = bound(a)?;
+                    let high = bound(b)?;
+
+                    if let (Some(&l), Some(&h)) = (builder.known.get(&low), builder.known.get(&high))
+                        && l <= h
+                    {
+                        Draw::Fixed(Primitive::Integer(l, h))
+                    } else {
+                        sources[port - first] = Some(Draw::IntegerRange);
+
+                        return Ok(Some(builder.emit(n, params[i].1.clone(), Op::IntegerDraw { port, low, high })));
+                    }
+                }
+            };
+
+            sources[port - first] = Some(source);
+
+            Ok(Some(builder.emit(n, params[i].1.clone(), Op::Port(port))))
+        })?;
+
+        let inputs = self.world.samplers[&index]
+            .iter()
+            .zip(sources)
+            .enumerate()
+            .map(|(i, (binding, source))| Innovation {
                 name: binding.name.clone(),
                 site: binding.site,
-                primitive: binding.primitive,
-                port,
-            });
-        }
+                source: source.expect("each generated parameter was bound"),
+                port: first + i,
+            })
+            .collect();
 
-        let supplied = provided
-            .into_iter()
-            .map(|(i, port, t)| (i, self.emit(n, t, Op::Port(port))))
-            .collect::<Vec<_>>();
-
-        let arguments = self.bind_arguments(list, &params, Some(inst), &supplied)?;
-
-        Ok((
-            self.emit(n, want.clone(), Op::Call { callee, arguments }),
-            inputs.into_boxed_slice(),
-        ))
+        Ok((self.emit(n, want.clone(), Op::Call { callee, arguments }), inputs))
     }
-}
-
-type BuiltinSignature<'a> = (CreationLaw, Vec<(Node<'a>, T)>);
-
-fn builtin<'a>(member: Node<'a>, law: &str, ty: &T) -> Checked<BuiltinSignature<'a>> {
-    let int = T::number(D::Int);
-    let real = T::number(D::Real);
-
-    let (kind, signature) = match law {
-        "Bernoulli" if *ty == T::Bool => (CreationLaw::Bernoulli, vec![("probability", real)]),
-        "UniformInt" if *ty == int => (CreationLaw::UniformInt, vec![("low", int.clone()), ("high", int)]),
-        "Pick" if matches!(ty, T::Number(..) | T::Bool) => (
-            CreationLaw::Pick,
-            vec![
-                ("low", ty.clone()),
-                ("high", ty.clone()),
-                ("probability", real),
-            ],
-        ),
-        "Pick" | "Bernoulli" | "UniformInt" => return Err(issue(member, E::TypeMismatch)),
-        _ => return Err(issue(member, E::Unknown)),
-    };
-
-    let mut supplied = Map::new();
-
-    for arg in args(member.child(K::Arguments).ok_or_else(|| issue(member, E::Missing))?) {
-        if supplied.insert(name(arg)?, arg).is_some() {
-            return Err(issue(arg, E::Duplicate));
-        }
-    }
-
-    let mut arguments = Vec::new();
-
-    for (k, t) in signature {
-        let arg = supplied.remove(k).ok_or_else(|| issue(member, E::Missing))?;
-
-        arguments.push((arg, t));
-    }
-
-    if !supplied.is_empty() {
-        return Err(issue(member, E::Unknown));
-    }
-
-    Ok((kind, arguments))
 }
 
 impl<'a> Builder<'_, 'a> {
     /// Preserve the source sampler and its ordered primitive ports. Only
     /// the activation supplies the random coordinates.
     pub(super) fn model_sample(&mut self, site: Node<'a>, ty: T, ir: &mut Routines, address: &str) -> Checked<()> {
-        let mut paths = site.parts().filter(|n| n.kind() == K::Path).map(path);
-        let source = paths.next().ok_or_else(|| issue(site, E::Missing))?;
-        let shared = paths.next();
-        let symbol = self.symbol(site, &source)?;
+        let (symbol, shared) = self.resolve_sampler(site)?;
 
         let (slot, inputs) = self.sample_call(site, symbol, &ty, &mut ir.ports)?;
 
@@ -349,10 +351,7 @@ impl<'a> Builder<'_, 'a> {
         let entry = ir.entries.len();
 
         let coordinate = if let Some(group) = &shared {
-            let layout = inputs
-                .iter()
-                .map(|i| (i.name.clone(), matches!(i.primitive, Primitive::Integer(..))))
-                .collect();
+            let layout = inputs.iter().map(|i| (i.name.clone(), i.source.integer())).collect();
 
             couple(&mut selections.groups, group, layout, site)?;
 
@@ -366,7 +365,8 @@ impl<'a> Builder<'_, 'a> {
         selections.samples.push(SampleIr {
             name: address.into(),
             shared,
-            transform: SampleTransform::Function { entry, inputs },
+            entry,
+            inputs,
             site: site.significant_span(),
         });
 

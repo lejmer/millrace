@@ -209,11 +209,11 @@ impl Worker<'_> {
         self.machine
             .activate_with(
                 &self.entries,
-                &|i| {
+                &|i, bounds| {
                     self.ports.get(i)?.clone().or_else(|| {
                         let j = p.draws.binary_search_by_key(&i, |d| d.port).ok()?;
 
-                        millrace_runtime::model_draw(self.realization, occurrence, p.draws[j])
+                        millrace_runtime::model_draw(self.realization, occurrence, p.draws[j], bounds)
                     })
                 },
                 &mut self.values,

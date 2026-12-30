@@ -1,6 +1,7 @@
 module businesses.firm;
 
 using std.finance;
+using std.probability.bernoulli;
 using contracts;
 using banking.bank;
 using businesses.employment;
@@ -81,7 +82,7 @@ mechanism Importer
 
     on invoice: Address
     {
-        sample held: bool = Bernoulli(probability = delayRisk) independent;
+        sample held: bool = bernoulli(p = delayRisk) independent;
 
         send release = Notice { late = held };
 

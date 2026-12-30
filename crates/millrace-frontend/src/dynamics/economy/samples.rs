@@ -1,9 +1,9 @@
 //! Evaluate creation in key order. All lanes reuse one VM and parameter
 //! frame. The first member supplies the template's ordinary fixed values.
-use super::super::{Number, Projection};
+use super::super::Projection;
 use super::*;
-use millrace_model_ir::economy::{CreationLaw, SampleIr, SampleTransform};
-use millrace_stochastic::{Address, Stream};
+use millrace_model_ir::economy::SampleIr;
+use millrace_stochastic::Stream;
 use millrace_symbols::dynamics::{MemberDomain, Realisation};
 use sha2::{Digest, Sha256};
 
@@ -17,70 +17,10 @@ fn identity(scope: &str, name: &str) -> u64 {
     u64::from_le_bytes(digest[..8].try_into().unwrap())
 }
 
-/// A transform can depend on earlier draws. A fixed transform is checked
-/// during selection analysis, even for an empty family.
-enum Transform {
-    Bernoulli(f64),
-    Pick(Data, Data, f64),
-    UniformInt(i64, i64),
-}
-
-impl Transform {
-    fn checked(law: CreationLaw, sample: &SampleIr, args: &[Data]) -> Result<Self, Issue> {
-        use Data::Num;
-        use Number::{Int, Real};
-
-        let probability = |p: &f64| (0.0..=1.0).contains(p);
-
-        match (law, args) {
-            (CreationLaw::Bernoulli, [Num(Real(p))]) if probability(p) => Ok(Self::Bernoulli(*p)),
-            (CreationLaw::Pick, [low, high, Num(Real(p))]) if probability(p) => {
-                Ok(Self::Pick(low.clone(), high.clone(), *p))
-            }
-            (CreationLaw::UniformInt, [Num(Int(lo)), Num(Int(hi))]) if lo <= hi => Ok(Self::UniformInt(*lo, *hi)),
-            _ => Err(Issue::new(sample.site, E::Domain)),
-        }
-    }
-
-    fn draw(&self, stream: Stream, key: u64, site: SourceSpan) -> Result<Data, Issue> {
-        let open = || stream.open(Address { occurrence: key, purpose: 0 });
-
-        match self {
-            Self::Bernoulli(p) => Ok(Data::Bool(open() < *p)),
-            Self::Pick(low, high, p) => Ok(if open() < *p {
-                high.clone()
-            } else {
-                low.clone()
-            }),
-            Self::UniformInt(lo, hi) => Ok(Data::Num(Number::Int(
-                stream.inclusive(key, *lo, *hi).map_err(|_| Issue::new(site, E::Domain))?,
-            ))),
-        }
-    }
-}
-
-fn arguments(setup: &mut Initializer<'_>, sample: &SampleIr) -> Result<Option<Transform>, Issue> {
-    let SampleTransform::Builtin { law, arguments } = &sample.transform else {
-        return Ok(None);
-    };
-
-    match setup.vm.activate_into(arguments, &setup.ports, &mut setup.results) {
-        Ok(()) => Transform::checked(*law, sample, &setup.results).map(Some),
-        Err(e) if matches!(e.cause, millrace_vm::procedure::Cause::MissingPort(_)) => Ok(None),
-        Err(e) => Err(procedure::failure(e, sample.site)),
-    }
-}
-
-pub(super) fn fixed_arguments(setup: &mut Initializer<'_>, sample: &SampleIr) -> Result<(), Issue> {
-    arguments(setup, sample).map(|_| ())
-}
-
 struct Draw<'a> {
     port: usize,
     sample: &'a SampleIr,
-    stream: Stream,
     components: Box<[Stream]>,
-    fixed: Option<Transform>,
     broadcast: Option<Data>,
 }
 
@@ -96,30 +36,26 @@ impl Draw<'_> {
             key
         };
 
-        if let SampleTransform::Function { entry, inputs } = &self.sample.transform {
-            for (input, stream) in inputs.iter().zip(&self.components) {
-                let value = stream
-                    .primitive(key, input.primitive)
-                    .map_err(|_| Issue::new(input.site, E::Domain))?;
-
-                setup.ports[input.port] = Some(millrace_vm::dynamics::internal(value));
+        let read = |port: usize, bounds| {
+            if let Some(value) = &setup.ports[port] {
+                return Some(value.clone());
             }
 
-            setup
-                .vm
-                .activate_into(&[*entry], &setup.ports, &mut setup.results)
-                .map_err(|e| procedure::failure(e, self.sample.site))?;
+            let i = port.checked_sub(self.sample.inputs.first()?.port)?;
+            let primitive = self.sample.inputs.get(i)?.source.resolve(bounds)?;
 
-            return setup.results.pop().ok_or_else(|| Issue::new(self.sample.site, E::Missing));
-        }
+            self.components[i]
+                .primitive(key, primitive)
+                .ok()
+                .map(millrace_vm::dynamics::internal)
+        };
 
-        if let Some(law) = &self.fixed {
-            return law.draw(self.stream, key, self.sample.site);
-        }
+        setup
+            .vm
+            .activate_with(&[self.sample.entry], &read, &mut setup.results)
+            .map_err(|e| procedure::failure(e, self.sample.site))?;
 
-        arguments(setup, self.sample)?
-            .ok_or_else(|| Issue::new(self.sample.site, E::Missing))?
-            .draw(self.stream, key, self.sample.site)
+        setup.results.pop().ok_or_else(|| Issue::new(self.sample.site, E::Missing))
     }
 }
 
@@ -197,43 +133,45 @@ pub(in crate::dynamics) fn materialize(
                 None => (identity(&qualified, &name), identity("site", &sample.name)),
             };
 
-            let stream = Stream::creation(root, scope, key, sample.shared.is_some());
-            let fixed = arguments(&mut setup, sample)?;
+            let components = sample
+                .inputs
+                .iter()
+                .map(|input| {
+                    let component = Sha256::new()
+                        .chain_update(key.to_le_bytes())
+                        .chain_update(input.name.as_bytes())
+                        .finalize();
 
-            let broadcast = if sample.shared.is_some() {
-                fixed.as_ref().map(|t| t.draw(stream, 0, sample.site)).transpose()?
-            } else {
-                None
-            };
+                    Stream::creation(
+                        root,
+                        scope,
+                        u64::from_le_bytes(component[..8].try_into().unwrap()),
+                        sample.shared.is_some(),
+                    )
+                })
+                .collect();
 
-            let components = match &sample.transform {
-                SampleTransform::Function { inputs, .. } => inputs
-                    .iter()
-                    .map(|input| {
-                        let component = Sha256::new()
-                            .chain_update(key.to_le_bytes())
-                            .chain_update(input.name.as_bytes())
-                            .finalize();
-
-                        Stream::creation(
-                            root,
-                            scope,
-                            u64::from_le_bytes(component[..8].try_into().unwrap()),
-                            sample.shared.is_some(),
-                        )
-                    })
-                    .collect(),
-                _ => Box::default(),
-            };
-
-            samples.push(Draw {
+            let mut draw = Draw {
                 components,
                 port: config.ports[&sample.name].0,
                 sample,
-                stream,
-                fixed,
-                broadcast,
-            });
+                broadcast: None,
+            };
+
+            if sample.shared.is_some() {
+                let ports =
+                    millrace_dependency_analysis::coefficient::ports(&config.computation.routines, sample.entry)
+                        .ok_or_else(|| Issue::new(sample.site, E::Missing))?;
+
+                if ports
+                    .iter()
+                    .all(|&port| setup.ports[port].is_some() || sample.inputs.iter().any(|i| i.port == port))
+                {
+                    draw.broadcast = Some(draw.evaluate(&mut setup, 0)?);
+                }
+            }
+
+            samples.push(draw);
         }
 
         result.families.sampled = true;

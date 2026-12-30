@@ -63,7 +63,7 @@ fn one_charge_per_household_replays_on_both_routes() {
 
     let count = |i: usize| series["last"][i]["value"]["Int"].as_u64().unwrap();
 
-    assert_eq!((count(0), count(1)), (557, 443));
+    assert_eq!((count(0), count(1)), (618, 382));
 }
 
 #[test]

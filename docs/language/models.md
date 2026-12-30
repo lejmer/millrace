@@ -494,25 +494,17 @@ authority through the family or by receiving a handle.
 A `sample` inside an actor binds a typed value once at creation. Its
 arguments may depend on other creation values including samples. Reject
 cycles. Declaration order does not determine evaluation order. Resolve
-a visible function by [F6](functions.md#f6-innovation-bindings) first.
-Only when the name is unresolved use the following built-in laws, whose
-arguments must each be supplied once by name.
-
-| Law | Result and rule |
-| --- | --- |
-| `Bernoulli(probability = p)` | Boolean true when U < p |
-| `Pick(low = a, high = b, probability = p)` | Boolean or numeric alternatives of the declared type. Return b when U < p and a otherwise |
-| `UniformInt(low = a, high = b)` | Dimensionless int, uniform over the inclusive interval. Require a ≤ b and use unbiased integer sampling |
-
-For the first two laws p is a finite real in [0, 1] and U is an open
-unit draw. Validate fixed arguments during scenario analysis. Check
-dependent arguments before publishing the run. A failed initialization
-creates no partial economy.
+the sampler as a visible function under [F6](functions.md#f6-innovation-bindings).
+For example, after `using std.probability.bernoulli;` an actor may declare
+`sample busy: bool = bernoulli(p = 0.75) shared demand;`. An absent
+import is a name error. Validate fixed arguments during scenario analysis,
+including for empty populations. Check dependent arguments before
+publishing the run. A failed initialization creates no partial economy.
 
 Use `independent` for a separate innovation at each named site and
 member. Use `shared demand` to share a primitive in this creation cohort
-across instances of the same actor template. Bernoulli and Pick may
-share U. UniformInt requires a separate group and uses the same addressed
+across instances of the same actor template. `bernoulli` and `pick` may
+share `u`. `uniform_int` requires a separate group and uses the same addressed
 integer stream with each site's bounds. Applying different transforms
 can give different results for the same shared innovation. An actor
 sample can feed a role parameter or a resource opening. Per-occurrence
@@ -528,7 +520,7 @@ group name), with occurrence zero. Purpose is zero. Use the existing
 open primitive for U and domain 5 for inclusive integers. Changing
 the realisation requires selecting the economy again.
 
-For an F6 function replace the site key for each innovation by the
+Replace the site key for each innovation by the
 first eight SHA-256 bytes of the little-endian eight-byte site key
 followed by the UTF-8 parameter name, read little-endian. Keep the scope,
 namespace, purpose and occurrence. Share inputs by component as in F6.
@@ -594,15 +586,28 @@ information or authority.
 Declare `process p: Law(...) independent;` or use `shared group` for a
 common threshold stream within an installed role family. Require exactly
 one `on x from p { ... }` in that mechanism. The process is private.
-Only the occurrence body can use the law's mark fields. The unmarked
-laws supply a trigger with no fields. Arguments are named and unique.
+The trigger has no fields. Declare any marks as ordinary samples inside
+the occurrence handler. Clock arguments are named and unique.
 
 | Law | Contract |
 | --- | --- |
 | `Replay()` | Consume a pinned nondecreasing list of absolute grid ticks at or after start. Preserve duplicate entries. Require `independent`. Each member receives the list. |
 | `Intensity(rate = r)` | Draw successive independent unit exponential thresholds in integrated hazard. |
-| `CompoundPoisson(rate = r, high_probability = p)` | Use the intensity clock. At each jump bind `x.high` to a Bernoulli mark with probability p on entry. The body determines the jump's economic effect. |
 | `Renewal(rate = r)` | Pin a named versioned adapter per installation. Map the unit exponential innovation and zero-based ordinal deterministically to a finite strictly positive integrated interval. Missing, mismatched or ambiguous implementations fail. |
+
+For a compound Poisson process with two possible marks, import
+`std.probability.bernoulli` and compose an intensity clock with a sampler.
+
+```mr
+process changes: Intensity(rate = per_second(intensity)) independent;
+
+on shock from changes
+{
+    sample high: bool = bernoulli(p = 0.25) independent;
+
+    send bulletin = Conditions { stress = high };
+}
+```
 
 `per_second(x)` takes a dimensionless real and constructs a real of
 dimension inverse time in seconds. A rate must have this type and be
@@ -633,29 +638,27 @@ restore at the same cut preserves pending deliveries and innovations.
 
 ### Occurrence samples and replay
 
-Use the M9 signatures for `sample` in a handler. Resolve local samples
-and definitions by dependency, including references in distribution
-arguments. Each active sample site binds once per occurrence. A false
-`when` suppresses the entire nested demand. Require distinct sample names
-within a handler, including nested blocks. An independent site uses
+Resolve a handler's sampler by the same module and visibility rules as
+any other function. Order local samples and definitions by dependency,
+including references in sampler arguments. Each active sample site
+binds once per occurrence. A false `when` suppresses the entire nested
+demand. Require distinct sample names within a handler, including nested
+blocks. An independent site uses
 the recipient identity, site name and causal occurrence. A shared site
 uses its group name and a common occurrence instead. Require a periodic,
 civil or shared process occasion for shared marks. Grouped and scalar
 execution must reproduce the same ordered envelopes, values and decisions.
 
-For an unguarded primitive sample, reject literal probabilities outside
-[0, 1] and reversed literal integer bounds during checking. The same
-probability rule applies to a compound Poisson mark. Check a dependent
+For an unguarded sample, reject provably false parameter requirements
+and reversed integer bounds during checking. Validate a dependent
 argument when its value is available. Preserve the guard on a nested
 sample so an inactive branch cannot fail a draw.
 
 Use the pinned M9 stream in namespaces 5 and 6 for independent and shared
 marks, respectively. Scope is the physical recipient identity or zero for
-a shared mark. The key is the low little-endian 64 bits of SHA-256 over
-the UTF-8 sample or group name. For an F6 function use H(sample or group
-name, innovation parameter name) from M9 for each component instead.
-The purpose is zero. Use namespaces 7 and
-8 for independent and shared thresholds, with scope zero, the physical
+a shared mark. Use H(sample or group name, innovation parameter name)
+from M9 for each component. The purpose is zero. Use namespaces 7 and 8
+for independent and shared thresholds, with scope zero, the physical
 route identity or the same hash of the qualified group, and the process
 ordinal. The occurrence key for a clock is domain 8 of the runtime
 occurrence function over template route identity and ordinal. Neither
