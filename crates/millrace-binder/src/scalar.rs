@@ -66,6 +66,31 @@ pub fn bind_model<'a>(
     name: &str,
     evaluate: crate::routine::model::EvaluateGroup,
 ) -> Checked<BoundModel> {
+    bind_model_with_types(index, module, name, evaluate, None)
+}
+
+/// Optional side output for editor queries. Keep type information out of
+/// execution graphs and avoid reimplementing inference in the frontend.
+pub fn model_member_types<'a>(
+    index: &'a Index,
+    module: &'a str,
+    name: &str,
+    evaluate: crate::routine::model::EvaluateGroup,
+) -> Checked<Map<String, T>> {
+    let mut types = Map::new();
+
+    bind_model_with_types(index, module, name, evaluate, Some(&mut types))?;
+
+    Ok(types)
+}
+
+fn bind_model_with_types<'a>(
+    index: &'a Index,
+    module: &'a str,
+    name: &str,
+    evaluate: crate::routine::model::EvaluateGroup,
+    mut types: Option<&mut Map<String, T>>,
+) -> Checked<BoundModel> {
     let id = index.resolve(module, name).ok_or_else(|| {
         Issue::source(
             index.tree(module).expect("known module").roots().next().unwrap().span(),
@@ -84,7 +109,7 @@ pub fn bind_model<'a>(
     // Nested models share the enclosing memoized routine graph. The compact
     // arithmetic representation handles flat selections only.
     if n.child(K::Instance).is_some() || crate::routine::model::requires_routines(index, &id, n) {
-        return crate::routine::model::bind(index, id, n, evaluate);
+        return crate::routine::model::bind(index, id, n, evaluate, types);
     }
 
     let initial = crate::routine::model::scalar_initializers(index, id.clone(), n, evaluate)?;
@@ -198,6 +223,10 @@ pub fn bind_model<'a>(
     let owner: std::sync::Arc<str> = id.qualified().into();
 
     for (&name, value) in &b.values {
+        if let Some(types) = types.as_mut() {
+            types.insert(name.to_owned(), value.1.clone());
+        }
+
         b.model
             .definitions
             .insert(millrace_symbols::Symbol::local(owner.clone(), name), value.0);

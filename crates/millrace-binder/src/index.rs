@@ -42,6 +42,7 @@ fn locals<'a>(
                 };
 
                 scope.declare(id.text(), visible, id.span());
+                link(id, id.span());
             }
             K::Postfix | K::Assign => {
                 if let Some(id) = n.parts().next().filter(|i| i.kind() == K::Identifier)
@@ -326,6 +327,25 @@ impl Index {
         Some(v)
     }
 
+    fn import_link(&mut self, site: Node<'_>, symbol: &Symbol) {
+        let last = |path: Node<'_>| path.parts().filter(|n| n.kind() == K::Identifier).last().map(|n| n.span());
+
+        let Some(declaration) = self.node(symbol) else {
+            return;
+        };
+
+        let target = if symbol.name.is_empty() {
+            declaration.child(K::Path).and_then(last)
+        } else {
+            declaration.name().map(|n| n.span())
+        };
+
+        if let Some(target) = target {
+            self.links.insert(last(site).unwrap_or_else(|| site.span()), target);
+            self.links.insert(target, target);
+        }
+    }
+
     fn imports(&mut self, m: &str, errors: &mut Vec<Issue>) {
         let tree = self.trees[m].clone();
 
@@ -356,6 +376,9 @@ impl Index {
             }
 
             let id = targets.into_iter().next().unwrap();
+
+            self.import_link(p, &id);
+
             let mut routes = Vec::new();
 
             if let Some(sel) = imp.child(K::Selection) {
@@ -368,6 +391,7 @@ impl Index {
                     }
 
                     if let Some(v) = self.follow(id.clone(), n.text()) {
+                        self.import_link(n, &v);
                         routes.push((format!("{full}.{}", n.text()), v, false));
                     } else {
                         errors.push(issue(n, E::Inaccessible))
@@ -660,12 +684,28 @@ impl Index {
 
                 for n in d.descendants() {
                     if n.kind() == K::Path {
+                        let full = path(n);
+
                         if let Some(target) =
-                            self.resolve(m, &path(n)).and_then(|id| self.node(&id)).and_then(|n| n.name())
+                            self.resolve(m, &full).and_then(|id| self.node(&id)).and_then(|n| n.name())
                         {
-                            self.links.insert(n.span(), target.span());
+                            let target = target.span();
+
+                            self.links.insert(n.span(), target);
+
+                            if full.contains('.')
+                                && let Some(last) = n.parts().filter(|p| p.kind() == K::Identifier).last()
+                            {
+                                self.links.insert(last.span(), target);
+                            }
                         }
                     } else if n.kind() == K::Identifier {
+                        if n.parent().is_some_and(|parent| {
+                            parent.kind() == K::Path && parent.parts().any(|p| p.token_kind() == Some(Token::Dot))
+                        }) {
+                            continue;
+                        }
+
                         if let Some(&target) = names.get(n.text()) {
                             self.links.insert(n.span(), target);
                         } else if let Some(target) =
@@ -674,6 +714,10 @@ impl Index {
                             self.links.insert(n.span(), target.span());
                         }
                     }
+                }
+
+                if let Some(id) = d.name() {
+                    self.links.insert(id.span(), id.span());
                 }
 
                 if let Some(block) = d.child(K::Block) {
@@ -691,6 +735,29 @@ impl Index {
         self.links.get(&span).copied()
     }
 
+    /// Scan existing edges on demand. Only token occurrences belong in a
+    /// references result, even if an enclosing path has a binding as well.
+    pub fn references<'a>(
+        &'a self,
+        target: SourceSpan,
+        include_declaration: bool,
+        stop: &'a dyn Cancellation,
+    ) -> impl Iterator<Item = SourceSpan> + 'a {
+        self.links
+            .iter()
+            .take_while(move |_| !stop.cancelled())
+            .filter_map(move |(&site, &dest)| {
+                if dest != target || (!include_declaration && site == target) {
+                    return None;
+                }
+
+                let tree = self.tree(self.module_for(site.source().file)?)?;
+                let token = tree.token_at(site.range().start)?;
+
+                (token.span() == site && token.kind() == K::Identifier).then_some(site)
+            })
+    }
+
     pub fn completions(&self, file: u32, at: usize) -> Set<&str> {
         let mut names = Set::new();
 
@@ -705,22 +772,50 @@ impl Index {
                     .map(String::as_str),
             );
 
-            if let Some(d) = t.roots().find(|r| r.range().contains(&at)).and_then(declaration) {
-                if let Some(block) = d.child(K::Block).filter(|b| b.range().contains(&at)) {
-                    names.extend(locals(block, at, |_, _| {}).names_at(at));
-                }
+            names.extend(local_completions(t, at));
+        }
 
-                names.extend(
-                    d.parts()
-                        .chain(d.child(K::Parameters).into_iter().flat_map(|p| p.parts()))
-                        .filter_map(|n| n.name())
-                        .map(|n| n.text()),
-                )
+        names
+    }
+
+    /// Recovered trees are excluded from semantic checking. Their declared
+    /// names and lexical scopes remain useful while typing incomplete syntax.
+    pub fn editor_completions<'a>(&'a self, tree: &'a SyntaxTree, at: usize) -> Set<&'a str> {
+        let file = tree.source().revision().file;
+
+        if self.module_for(file).is_some() {
+            return self.completions(file, at);
+        }
+
+        let mut names = local_completions(tree, at);
+
+        for declaration in tree.roots().filter(|n| n.kind() == K::Declaration).filter_map(declaration) {
+            if let Some(name) = declaration.name() {
+                names.insert(name.text());
             }
         }
 
         names
     }
+}
+
+fn local_completions(tree: &SyntaxTree, at: usize) -> Set<&str> {
+    let mut names = Set::new();
+
+    if let Some(d) = tree.roots().find(|r| r.range().contains(&at)).and_then(declaration) {
+        if let Some(block) = d.child(K::Block).filter(|b| b.range().contains(&at)) {
+            names.extend(locals(block, at, |_, _| {}).names_at(at));
+        }
+
+        names.extend(
+            d.parts()
+                .chain(d.child(K::Parameters).into_iter().flat_map(|p| p.parts()))
+                .filter_map(|n| n.name())
+                .map(|n| n.text()),
+        )
+    }
+
+    names
 }
 
 fn prefixes(s: &str) -> impl Iterator<Item = &str> {

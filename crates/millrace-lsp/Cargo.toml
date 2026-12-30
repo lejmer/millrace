@@ -18,3 +18,4 @@ millrace-messages.workspace = true
 millrace-diagnostics.workspace = true
 millrace-compilation.workspace = true
 serde_json="1"
+url = "2.5.8"

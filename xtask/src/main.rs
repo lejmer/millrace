@@ -2,6 +2,7 @@
 
 mod fmt;
 mod stdlib;
+mod vscode;
 
 use clap::{Parser, Subcommand};
 use std::path::Path;
@@ -16,6 +17,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Task {
+    /// Build and install the VS Code extension with its release language server.
+    Vscode(vscode::Options),
     /// Build the bundled standard library and check its sources with Millrace.
     Stdlib {
         /// Build the optimised toolchain.
@@ -36,6 +39,7 @@ fn main() -> ExitCode {
         .expect("xtask is a direct child of the workspace root");
 
     let result = match Cli::parse().task {
+        Task::Vscode(options) => vscode::run(root, options),
         Task::Stdlib { release } => stdlib::run(root, release),
         Task::Fmt { check } => fmt::run(root, check),
     };

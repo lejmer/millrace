@@ -1,3 +1,5 @@
 /target/
 .idea/
 __pycache__/
+/clients/vscode/node_modules/
+/clients/vscode/dist/

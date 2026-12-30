@@ -303,7 +303,35 @@ passes when both sides of an import are open. Start a fresh server with
 reports three unresolved imports (`MR-B002`). The CLI checks 18 files
 with no warnings. Use this discrepancy as the first regression case.
 
-### Build in this order
+### Implementation
+
+[Install the extension](../xtask.md#vs-code) with `cargo xtask vscode`.
+The [TypeScript client](../../clients/vscode/src/extension.ts) launches only
+the executable inside the VSIX, checks the server identity and version,
+and watches `.mr` files in trusted local workspaces. Changing workspace
+folders restarts the server with the current buffers. The log and restart
+commands remain available after a failed start.
+
+Each workspace folder owns a persistent frontend snapshot. The CLI
+and server share the import candidate walk in `millrace_frontend::imports`.
+Start at open files and follow declared paths only. Cache missing candidates
+until a file event arrives or the path becomes unreachable. Restrict disk
+reads to regular files inside the canonical workspace folder. Without a
+folder, use open buffers and the bundled standard library only. Opening an
+imported file overlays the disk revision. Closing it restores the disk
+source if another open file still needs it. Compare dependents in both
+revisions so a removed dependency still invalidates its importers.
+
+Requests use immutable snapshots. A changed project invalidates pending
+answers with LSP ContentModified. Diagnostics carry the document version,
+including in diagnostic data for clients that discard the envelope during
+conversion. The client also checks the buffer version after formatting.
+Hover requests infer model definitions through a lazy per-model side
+table. References search the existing binding links in the loaded graph.
+Unopened reverse dependents outside that graph are outside the search.
+Virtual `millrace:/std/…mr` documents resolve only to embedded sources.
+
+### Authoring requirements
 
 1. **Project loading.** Share project discovery and import resolution
    with the CLI. Keep unsaved buffers authoritative over disk snapshots.
