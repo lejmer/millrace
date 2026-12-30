@@ -1,0 +1,26 @@
+<idea-plugin>
+    <id>dev.millrace.language</id>
+    <name>Millrace</name>
+    <vendor>lejmer</vendor>
+    <version>@VERSION@</version>
+    <idea-version since-build="262"/>
+    <description>Author Millrace models and experiments with the bundled Millrace language server.</description>
+    <depends>com.intellij.modules.platform</depends>
+    <depends>com.intellij.modules.lsp</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <fileType name="Millrace" language="Millrace" extensions="mr"
+                  implementationClass="dev.millrace.MillraceFileType" fieldName="INSTANCE"/>
+        <lang.commenter language="Millrace" implementationClass="dev.millrace.LineComments"/>
+        <lang.parserDefinition language="Millrace" implementationClass="dev.millrace.EditorFile"/>
+        <lang.syntaxHighlighterFactory language="Millrace" implementationClass="dev.millrace.EditorHighlighter"/>
+        <lang.braceMatcher language="Millrace" implementationClass="dev.millrace.Brackets"/>
+        <lang.quoteHandler language="Millrace" implementationClass="dev.millrace.Quotes"/>
+        <platform.lsp.integrationProvider implementation="dev.millrace.MillraceProvider"/>
+    </extensions>
+
+    <actions>
+        <action id="Millrace.Restart" class="dev.millrace.RestartServer" text="Restart Millrace Language Server"/>
+        <action id="Millrace.Log" class="dev.millrace.ShowLog" text="Show Millrace Language Server Log"/>
+    </actions>
+</idea-plugin>

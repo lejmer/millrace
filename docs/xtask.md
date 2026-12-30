@@ -5,6 +5,49 @@ commands. The [Cargo alias](../.cargo/config.toml) builds and runs the
 [task runner](../xtask) with the pinned Rust toolchain. The toolchain
 includes rustfmt. No separate task runner installation is needed.
 
+## JetBrains IDEs
+
+Use an installed local JetBrains IDE with LSP support from the 2026.2
+series or newer. Extract the [Kotlin 2.5.0 compiler](https://github.com/JetBrains/kotlin/releases/tag/v2.5.0)
+archive `kotlin-compiler-2.5.0.zip` under `target/tools/` so that
+`target/tools/kotlinc/lib/kotlin-compiler.jar` exists. To keep the compiler
+across `cargo clean`, extract it elsewhere and set `KOTLIN_HOME` to the
+`kotlinc` directory or pass `--kotlin-home <directory>`.
+
+Close the target IDE before updating. Run one of the following commands
+and restart the IDE.
+
+```sh
+cargo xtask jetbrains --ide PyCharm
+cargo xtask jetbrains --ide RustRover
+cargo xtask jetbrains --ide "IntelliJ IDEA"
+```
+
+With no `--ide`, xtask uses `MILLRACE_IDE` or searches common installation
+directories, preferring PyCharm, then RustRover. Pass the IDE installation
+directory directly for a custom location or to select an exact version.
+Pass `--plugins-dir` to override the default per-version plugin directory.
+The installer only replaces a Millrace directory it recognises.
+
+The IDE provides its own Java runtime and compile classpath via
+`product-info.json`. The build uses the Kotlin compiler directly, targets
+JVM 21 and uses the IDE's Kotlin runtime. It selects Kotlin's standard JAR
+reader to avoid deprecated JVM calls in the experimental reader.
+Once the compiler and locked Cargo dependencies are available the build
+can run offline. No Gradle installation or separate IDE SDK is required.
+
+| Option | Effect |
+| --- | --- |
+| `--package` or `--package-only` | Write `target/millrace-jetbrains-<os>-<architecture>.zip` without installing. |
+| `--test-protocol` | Install the ZIP into a temporary directory and run the shared editor transcript against the extracted server. |
+| `--test` | Also compile a test-only plugin and launch an isolated headless IDE on a disposable Sundvik project. |
+
+Both editor test modes use Python 3 (`python` on Windows and `python3`
+elsewhere). The full test requires permission to bind the IDE's local
+instance socket. Failures retain the profile and `test.log` under the
+printed directory. The test plugin stays out of the release archive.
+See [editor usage and offline installation](../clients/jetbrains/README.md).
+
 ## VS Code
 
 Install Node.js 22 or newer with npm and put the VS Code CLI on `PATH`.
@@ -39,6 +82,7 @@ Investigate any trace originating in the build or the extension separately.
 | `cargo xtask vscode --test-protocol` | Install into a temporary profile, run the installed server and compare its diagnostics with the CLI. |
 | `cargo xtask vscode --test` | Also run the installed extension in an isolated desktop extension host. Requires a graphical session. |
 
+Both VS Code test modes also require Python 3 for the shared editor transcript.
 The tests use disposable copies of the examples and leave the normal
 profile alone. A failed installation or host run retains the test directory
 under `target/vscode-test-*` for its logs. A missing success marker fails
@@ -48,7 +92,7 @@ For offline installation, copy the VSIX to a machine with the same OS
 and architecture. Use **Extensions → Install from VSIX…** or
 `code --install-extension path/to/millrace-win32-x64.vsix --force` for
 a Windows x64 package. The extension needs no npm, Rust or separate
-Millrace installation at runtime. See the [editor checks](design/frontend.md#m110-vs-code-and-language-server-readiness).
+Millrace installation at runtime. See the [editor checks](design/frontend.md#m110-editor-and-language-server-readiness).
 
 ## Build and check the standard library
 

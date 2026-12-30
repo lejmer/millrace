@@ -7,7 +7,7 @@
 **Exit demonstration verified — [M10.8 model values and interpretations](design/interpretations.md).**
 
 **Then — [M11 integrated release](#m11-integrated-release).**
-Start with the [VS Code extension and language server](design/frontend.md#m110-vs-code-and-language-server-readiness)
+Start with the [VS Code and JetBrains clients and language server](design/frontend.md#m110-editor-and-language-server-readiness)
 so real editing sessions inform the compatibility freeze.
 Use the [M10.7 review](reviews/m107.md) and [CPU qualification](benchmarks/computation.md) in the freeze decision.
 Carry forward the [M10.6 review](reviews/m106.md), including the exact
@@ -384,10 +384,10 @@ interfaces. This milestone verifies integration across the preceding work.
 
 | Step | Deliverable | Acceptance |
 | --- | --- | --- |
-| M11.0 | Build the [VS Code extension and qualify the LSP](design/frontend.md#m110-vs-code-and-language-server-readiness) before the interface freeze. | Install a candidate VSIX in a clean profile. Open only Sundvik's entry file, navigate to an unopened dependency, edit it and recover from an error. Verify source diagnostics against the CLI and run the authoring tasks with users. |
-| M11.1 | Freeze a documented language and library version, package and extension manifests, compatibility policy, supported targets, wire and checkpoint versions. Include the supported VS Code, extension and server combinations. Resolve versioned external operations at preparation with signatures, authority and analytical capabilities. | Install from scratch. Rebuild a pinned study offline with its declared dependencies, data snapshots and provider versions. Migrate a supported earlier artifact and explicitly reject an incompatible dependency, checkpoint, protocol version or replay environment. |
+| M11.0 | [Qualify the LSP with VS Code and JetBrains IDEs](design/frontend.md#m110-editor-and-language-server-readiness) before the interface freeze. | Install the candidate VSIX and JetBrains ZIP in clean profiles. Open only Sundvik's entry file, navigate to an unopened dependency, edit it and recover from an error. Verify source diagnostics against the CLI and run the authoring tasks with users. |
+| M11.1 | Freeze a documented language and library version, package and extension manifests, compatibility policy, supported targets, wire and checkpoint versions. Include the supported IDE, extension and server combinations. Resolve versioned external operations at preparation with signatures, authority and analytical capabilities. | Install from scratch. Rebuild a pinned study offline with its declared dependencies, data snapshots and provider versions. Migrate a supported earlier artifact and explicitly reject an incompatible dependency, checkpoint, protocol version or replay environment. |
 | M11.2 | Reliability, resource limits and conformance suite. Combine generated valid and invalid programs, differential execution, parser and decoder fuzzing, long runs, fault injection, cancellation and repeated restore. | No partial publication, silent loss of audit records or unauthorised disclosure. Explain the first divergence. Account for retained memory after teardown. Publish repeatable test commands and unresolved platform gaps. |
-| M11.3 | Package the CLI, runtime, libraries, host, language server, VS Code extension (VSIX) and visual client. Publish the reference, tutorials, migration instructions, benchmark suite and reproducible research bundles. | A second environment installs the release VSIX offline and repeats the M11.0 editing session. Reconstruct the fund, interconnected economy and M10.6 pricing study from source, run the stochastic intervention, resume a checkpoint and verify the claim and counterexample. Compare economic results, visibility and cost to declared acceptance limits. |
+| M11.3 | Package the CLI, runtime, libraries, host, language server, VS Code extension (VSIX), JetBrains plugin (ZIP) and visual client. Publish the reference, tutorials, migration instructions, benchmark suite and reproducible research bundles. | A second environment installs both editor packages offline and repeats the M11.0 editing session. Reconstruct the fund, interconnected economy and M10.6 pricing study from source, run the stochastic intervention, resume a checkpoint and verify the claim and counterexample. Compare economic results, visibility and cost to declared acceptance limits. |
 
 ## Coverage and regression controls
 
@@ -406,5 +406,5 @@ index identifies where to verify each cross-cutting requirement.
 | A12–A13 replay and evidence | M4.9, M5.6, M8.4, M9–M11 | [Restore](design/restore.md), [results](design/results.md), first divergence and authorised views |
 | A14 falsifiability | M8.5–M8.7, M10.6f–k, M11.3 | Study manifest, counterexamples, observable tests and holdouts |
 | Empirical data and hybrid models | M10.6a–l | [Input, fitting and replay checks](design/empirical-data.md), information sets, sample membership, numerical controls and memory bounds |
-| External clients and authoring | M4, M10–M11 | [Frontend checks](design/language.md#acceptance-checks), [VS Code sessions and LSP traces](design/frontend.md#m110-vs-code-and-language-server-readiness), [client operations](design/axioms.md#interface-for-external-clients) and reconnect tests |
+| External clients and authoring | M4, M10–M11 | [Frontend checks](design/language.md#acceptance-checks), [Editor sessions and LSP traces](design/frontend.md#m110-editor-and-language-server-readiness), [client operations](design/axioms.md#interface-for-external-clients) and reconnect tests |
 | Compiler and runtime architecture | Every milestone | [AR09](design/architecture.md#ar09-acceptance-criteria), [storage costs](design/storage.md#acceptance), [P09](design/performance.md#p09-require-evidence-for-performance-sensitive-changes) and an architectural review |

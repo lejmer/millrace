@@ -8,6 +8,14 @@ Try [ten research questions](examples/tour/README.md) to see how to derive
 a threshold, challenge a hypothesis, design an experiment or replay a
 decision with the information available at the time.
 
+## Edit in a JetBrains IDE
+
+With the [Kotlin compiler and an installed IDE](docs/xtask.md#jetbrains-ides),
+run `cargo xtask jetbrains --ide PyCharm` or `cargo xtask jetbrains --ide RustRover`.
+Restart the IDE, open `examples/sundvik` and use **Go to Declaration** on
+`Sundvik` in `experiments.mr`. The [plugin](clients/jetbrains/README.md)
+includes the Millrace language server.
+
 ## Edit in VS Code
 
 From a checkout, run `cargo xtask vscode` with Rust, Node.js 22 or newer,
