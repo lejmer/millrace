@@ -331,6 +331,16 @@ table. References search the existing binding links in the loaded graph.
 Unopened reverse dependents outside that graph are outside the search.
 Virtual `millrace:/std/…mr` documents resolve only to embedded sources.
 
+The parser records a contextual word's grammatical role on the green
+leaf and retains its exact lexical token kind. In `time time: Instant;`,
+the first word is a keyword and the second names a field. The binding
+index resolves names for semantic highlighting, including imported
+declarations. Model, dataset and other type names use the LSP `type`
+category. Primitive types from the compiler catalogue use `keyword` in
+type positions. A parameter named `int` still receives `parameter` at
+its declaration and uses. Editors consume the server's legend and
+choose colours through their themes.
+
 ### Authoring requirements
 
 1. **Project loading.** Share project discovery and import resolution

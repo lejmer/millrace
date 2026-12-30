@@ -67,9 +67,10 @@ pub(super) fn snippet(paint: Palette, v: &View<'_>, site: SourceSpan) -> Snippet
         width += part.width();
 
         match token.token_kind() {
-            Some(TokenKind::Identifier | TokenKind::Baseline | TokenKind::Treatment) => {
+            Some(TokenKind::Baseline | TokenKind::Treatment) => {
                 write!(text, "{}", paint.name(part))
             }
+            _ if token.kind() == Kind::Identifier => write!(text, "{}", paint.name(part)),
             Some(
                 TokenKind::True
                 | TokenKind::False

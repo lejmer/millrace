@@ -1,3 +1,4 @@
+mod highlight;
 mod projects;
 
 use crate::send;
@@ -221,7 +222,7 @@ impl Server {
                             "documentFormattingProvider": true,
                             "semanticTokensProvider": {
                                 "legend": {
-                                    "tokenTypes": ["keyword", "variable", "number", "string", "comment", "operator", "type", "function", "parameter", "property", "namespace", "enumMember"],
+                                    "tokenTypes": highlight::LEGEND,
                                     "tokenModifiers": []
                                 },
                                 "full": true
@@ -398,84 +399,7 @@ fn present(snapshot: &Workspace, tree: &SyntaxTree, method: &str, c: &dyn Cancel
         return Value::Array(symbols);
     }
 
-    let Ok(index) = snapshot.index(c) else {
-        return Value::Null;
-    };
-
-    let mut data = Vec::new();
-
-    let (mut line, mut col) = (0, 0);
-
-    for t in tree.tokens() {
-        if c.cancelled() {
-            break;
-        }
-
-        let k = match t.kind() {
-            Kind::Keyword => 0,
-            Kind::Identifier => {
-                let owner = index
-                    .definition(t.span())
-                    .and_then(|span| {
-                        let file = span.source().file;
-
-                        let origin = if file == source.revision().file {
-                            tree
-                        } else {
-                            index.tree(index.module_for(file)?)?
-                        };
-
-                        origin.token_at(span.range().start)?.parent()
-                    })
-                    .or_else(|| t.parent());
-
-                match owner.map(|n| n.kind()) {
-                    Some(
-                        Kind::Model
-                        | Kind::Nominal
-                        | Kind::Point
-                        | Kind::Enum
-                        | Kind::Quantity
-                        | Kind::Event
-                        | Kind::Dataset
-                        | Kind::Unit
-                        | Kind::Dimension
-                        | Kind::Type
-                        | Kind::Alias,
-                    ) => 6,
-                    Some(Kind::Function | Kind::Method | Kind::Predicate) => 7,
-                    Some(Kind::Parameter | Kind::ParameterPort | Kind::Input) => 8,
-                    Some(Kind::Field | Kind::Output | Kind::Definition | Kind::Observation) => 9,
-                    Some(Kind::Path) => 10,
-                    Some(Kind::Variant) => 11,
-                    _ => 1,
-                }
-            }
-            Kind::Integer | Kind::Decimal | Kind::Clock => 2,
-            Kind::String => 3,
-            Kind::Comment => 4,
-            Kind::Symbol => 5,
-            _ => continue,
-        };
-
-        let p = source.position(t.range().start, Utf16).unwrap();
-
-        data.extend([
-            p.line - line,
-            if line == p.line {
-                p.character - col
-            } else {
-                p.character
-            },
-            t.text().encode_utf16().count() as u32,
-            k,
-            0,
-        ]);
-
-        (line, col) = (p.line, p.character)
-    }
-
-    json!({ "data": data })
+    highlight::tokens(snapshot, tree, c)
 }
 
 #[cfg(test)]

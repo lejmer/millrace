@@ -1,0 +1,58 @@
+module contextual;
+
+dataset Tick: Row
+{
+    key key: int;
+    time time: Instant;
+    available available: Instant;
+    revision revision: int;
+}
+
+mapping Columns: Tick
+{
+    value: "field" via Direction;
+}
+
+func draw() -> int
+    uses(roll = UniformInt(low = 1, high = 4))
+    = roll;
+
+actor Trader
+{
+    res balance: int = 0;
+    role desk: Desk;
+    sample risk: int = draw() independent;
+}
+
+model Stock
+{
+    state quantity: int = 1;
+    next quantity = quantity;
+
+    initial premise Ready = true;
+    institutional premise Open = true;
+    behavioural premise Active = true;
+    observation premise Current = true;
+
+    sample mark: int = draw() shared group;
+}
+
+mechanism Book
+{
+    out command book: Order;
+    process price: Diffusion() independent;
+
+    every 1 second after 1 minute
+    {
+        send book = next_order;
+    }
+}
+
+scenario Market
+{
+    data ticks: Tick = Csv("ticks.csv") via Columns;
+    actor desk: Desk;
+    pop traders: Trader count 10;
+    link orders: traders.orders -> desk.orders;
+    start desk.balance = 10;
+}

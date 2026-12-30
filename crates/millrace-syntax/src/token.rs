@@ -1,6 +1,6 @@
 use crate::Kind;
 
-/// Exact lexical kind. Contextual premise modifiers remain usable as names.
+/// Exact lexical kind. Contextual keywords remain usable as names.
 /// The grammar singles out the literal one in unit products.
 #[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Eq, PartialEq, Hash)]
 #[repr(u8)]
@@ -204,7 +204,7 @@ impl TokenKind {
             Self::Clock => Kind::Clock,
             Self::Invalid => Kind::Invalid,
             Self::Eof => Kind::Trailing,
-            kind if kind.is_identifier() => Kind::Identifier,
+            Self::Identifier => Kind::Identifier,
             Self::RangeInclusive
             | Self::Range
             | Self::Dot
@@ -249,6 +249,8 @@ impl TokenKind {
         }
     }
 
+    /// Whether this token is admissible in an identifier slot. Its actual
+    /// role is recorded by the parser in the green leaf's broad kind.
     pub fn is_identifier(self) -> bool {
         matches!(
             self,

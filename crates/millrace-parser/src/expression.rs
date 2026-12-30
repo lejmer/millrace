@@ -150,9 +150,8 @@ impl Parser<'_> {
 
                 self.end()
             }
-            _ if self.token().is_identifier() || self.token().is_integer() || self.at(TokenKind::Decimal) => {
-                self.bump()
-            }
+            _ if named => self.id(),
+            _ if self.token().is_integer() || self.at(TokenKind::Decimal) => self.bump(),
             _ => self.missing(ExpectedSyntax::Expression),
         }
 
@@ -292,7 +291,7 @@ impl Parser<'_> {
             p.start(K::Argument);
 
             if p.token().is_identifier() && p.next_is(TokenKind::Assign) {
-                p.bump();
+                p.id();
 
                 p.bump();
 

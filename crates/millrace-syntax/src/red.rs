@@ -171,40 +171,6 @@ impl<'a> SyntaxNode<'a> {
     }
 
     pub fn name(self) -> Option<Self> {
-        if self.kind() == Kind::EventOutput {
-            return self.parts().nth(2).filter(|n| n.kind() == Kind::Identifier);
-        }
-
-        if self.kind() == Kind::Premise {
-            return self
-                .parts()
-                .skip_while(|t| t.token_kind() != Some(crate::TokenKind::Premise))
-                .find(|n| n.kind() == Kind::Identifier);
-        }
-
-        if matches!(
-            self.kind(),
-            Kind::ResearchSample
-                | Kind::State
-                | Kind::Next
-                | Kind::Dataset
-                | Kind::Data
-                | Kind::Mapping
-                | Kind::DataRole
-                | Kind::Link
-                | Kind::Send
-                | Kind::Actor
-                | Kind::Resource
-                | Kind::Role
-                | Kind::Owner
-                | Kind::Population
-                | Kind::Sample
-                | Kind::Process
-                | Kind::Occurrence
-        ) {
-            return self.parts().nth(1).filter(|n| n.kind() == Kind::Identifier);
-        }
-
         self.child(Kind::Identifier)
     }
 

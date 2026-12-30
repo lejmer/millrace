@@ -374,6 +374,10 @@ impl<'a> Parser<'a> {
     pub fn bump(&mut self) {
         let t = self.get(0);
 
+        self.consume(t, t.kind)
+    }
+
+    fn consume(&mut self, t: Token, expected: TokenKind) {
         if t.kind == TokenKind::Eof {
             return;
         }
@@ -389,7 +393,14 @@ impl<'a> Parser<'a> {
             self.error(IssueKind::InvalidToken, None)
         }
 
-        self.builder.token(t.kind, (t.end - t.start) as u32);
+        let width = (t.end - t.start) as u32;
+
+        if expected == TokenKind::Identifier {
+            self.builder.identifier(t.kind, width);
+        } else {
+            self.builder.token(t.kind, width);
+        }
+
         self.cursor = t.end;
         self.look = [self.look[1], self.look[2], None];
         self.stats.tokens += 1;
@@ -428,16 +439,16 @@ impl<'a> Parser<'a> {
     }
 
     pub fn expect(&mut self, kind: TokenKind) {
-        let t = self.token();
+        let t = self.get(0);
 
         let ok = match kind {
-            TokenKind::Identifier => t.is_identifier(),
-            TokenKind::Integer => t.is_integer(),
-            _ => t == kind,
+            TokenKind::Identifier => t.kind.is_identifier(),
+            TokenKind::Integer => t.kind.is_integer(),
+            _ => t.kind == kind,
         };
 
         if ok {
-            self.bump()
+            self.consume(t, kind)
         } else {
             self.error(IssueKind::Expected, Some(kind));
             self.builder.leaf(Kind::Missing, 0);
