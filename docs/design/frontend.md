@@ -290,6 +290,66 @@ accepts one Content-Length per message, up to 8 KiB of headers including
 the separator and up to 64 MiB of JSON. Missing or ambiguous lengths
 terminate the stream because the next message boundary is unknown.
 
+## M11.0. VS Code and language server readiness
+
+The [first release](../roadmap.md#m11-integrated-release) requires an
+installable VS Code extension. Exercise it before M11.1 freezes the
+interfaces. Keep the stdio transcript and other editors supported.
+
+**Baseline.** At `a53fc25`, the [editor transcript](../../crates/millrace-lsp/tests/editor.py)
+passes when both sides of an import are open. Start a fresh server with
+`examples/sundvik` as the workspace folder and open only
+[`experiments.mr`](../../examples/sundvik/experiments.mr). The server
+reports three unresolved imports (`MR-B002`). The CLI checks 18 files
+with no warnings. Use this discrepancy as the first regression case.
+
+### Build in this order
+
+1. **Project loading.** Share project discovery and import resolution
+   with the CLI. Keep unsaved buffers authoritative over disk snapshots.
+   On close, restore the disk version if it exists. Invalidate affected
+   importers on edits, creates, deletes and renames. Isolate unrelated
+   workspace roots, including projects with identical module names.
+2. **VS Code client.** Put the extension in `clients/vscode/`. Register
+   `.mr` files, comments and bracket pairs. Use the standard language
+   client over stdio with `millrace-lsp`. Keep parsing, name resolution,
+   formatting and diagnostics in the shared Rust frontend. Provide a
+   server log, a restart command and actionable setup errors. Respect
+   workspace trust. Opening a document must never launch a study,
+   read research datasets or run a workspace-supplied executable.
+3. **Authoring.** Exercise highlighting, completion, document symbols,
+   go to definition, formatting and live diagnostics. Add hover with
+   inferred types and units, and find references across modules through
+   shared queries. Navigate standard library definitions as well as local
+   source. Preserve diagnostic codes, severity, related locations and
+   locale. Only publish results or apply edits for the current revision.
+
+### Release checks
+
+- **M11.0, installed editor.** Automate a VS Code extension host session
+  with the packaged VSIX in a clean profile. Open Sundvik's entry file
+  alone, follow `Sundvik` to its definition and change the export without
+  saving. Verify the importer updates, undo the edit and close the tab.
+  Repeat with an external file change. The project must recover without
+  a reload. Repeat the authoring tasks with users before the freeze.
+- **M11.0, diagnostic agreement.** Reuse the [research tour](../../examples/tour/README.md)
+  and [diagnostic cases](../../crates/millrace-cli/tests/tour/diagnostics.rs).
+  Remove the duration factor in the storage model. Check that the editor
+  and CLI identify the same unit mismatch on identical source, then fix
+  it and verify the error clears. Include warnings, Unicode, CRLF and
+  unsaved changes. Compare locations after converting byte spans to
+  UTF-16. Keep run-dependent findings separate from source diagnostics.
+- **M11.1–M11.2, compatibility and reliability.** Document supported
+  editor and server versions. Test absent and incompatible servers,
+  restart with dirty buffers, rapid edits, cancellation, stale replies
+  and shutdown. Retain the stdio transcript for protocol regressions.
+  Record cold start, edit-to-diagnostic latency, request latency and
+  retained memory over repeated open/edit/close cycles under [P09](performance.md#p09-require-evidence-for-performance-sensitive-changes).
+- **M11.3, distribution.** Supply the VSIX, matching server and offline
+  installation instructions for each supported target. Repeat the session
+  on a second machine with only release artifacts. Record versions,
+  commands and outcomes. Keep headless CLI use independent of VS Code.
+
 ## Symbol ownership
 
 `millrace-symbols` owns `Symbol`, `Scope`, `ModuleScopes`, generic
