@@ -1,0 +1,29 @@
+module satellite;
+
+using std.probability.normal;
+
+// Linearized range residuals in metres on opposite sides of a receiver.
+model Ranges
+{
+    sample clock: real = normal(mean = 0.0, deviation = 4.0) independent;
+    sample east_noise: real = normal(mean = 0.0, deviation = 3.0) independent;
+    sample west_noise: real = normal(mean = 0.0, deviation = 3.0) independent;
+
+    out east: real = clock + east_noise;
+    out west: real = clock + west_noise;
+}
+
+model Position
+{
+    model ranges: Ranges;
+
+    def location = ranges((east - west) * 0.5);
+    def common = ranges((east + west) * 0.5);
+
+    def position_law = location via NormalLaw;
+    def clock_law = common via NormalLaw;
+
+    out error: real = location.result;
+    out position_variance: real = position_law.result.var();
+    out clock_variance: real = clock_law.result.var();
+}

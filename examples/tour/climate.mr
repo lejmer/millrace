@@ -1,0 +1,42 @@
+module climate;
+
+// Temperature anomalies in K. The surface and deep ocean exchange heat.
+// Capacities are in watt-years per square metre per kelvin.
+func warming(forcing: real, exchange: real, horizon: int) -> real
+    requires(horizon > 0, exchange >= 0.0, exchange <= 1.0)
+{
+    let mut surface: real = 0.0;
+    let mut ocean: real = 0.0;
+
+    for year_index in 0..horizon
+    {
+        let transfer_rate: real = exchange * (surface - ocean);
+        let imbalance: real = forcing - surface * 1.2;
+
+        surface += (imbalance - transfer_rate) / 8.0;
+        ocean += transfer_rate / 100.0;
+    }
+
+    return surface;
+}
+
+model Approximation
+    requires(ValidComparison)
+{
+    param horizon: int;
+    param forcing: real;
+    param tolerance: real;
+    param limit: real;
+
+    premise ValidComparison = tolerance >= 0.0 && horizon > 0;
+
+    def coupled = warming(forcing = forcing, exchange = 0.7, horizon = horizon);
+    def reduced = warming(forcing = forcing, exchange = 0.0, horizon = horizon);
+    def close = max(coupled - reduced, reduced - coupled) <= tolerance;
+    def same_decision = (coupled >= limit) == (reduced >= limit);
+
+    out coupled: real;
+    out reduced: real;
+    out close: bool;
+    out same_decision: bool;
+}

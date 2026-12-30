@@ -1,0 +1,71 @@
+module sensors;
+
+// Two possible source locations on a bar. A common thermometer bias
+// cancels in a pairwise contrast. Each sensor has independent noise.
+func response(site: real, source: real) -> real
+{
+    let distance: real = site - source;
+
+    return 10.0 / (distance * distance + 1.0);
+}
+
+func separation(pos site: real) -> real
+    = response(site = site, source = 1.0) - response(site = site, source = 5.0);
+
+type Layout
+{
+    left: int;
+    right: int;
+    score: real;
+}
+
+func choose(budget: int) -> Layout
+    requires(budget >= 2)
+{
+    let cost: [int] = [1, 3, 1, 2, 1, 3, 1];
+    let variance: [real] = [1.0, 1.0, 2.0, 1.0, 2.0, 1.0, 1.0];
+
+    let mut best = Layout
+    {
+        left = 0,
+        right = 2,
+        score = -1.0,
+    };
+
+    for i in 0..length(cost)
+    {
+        let first = separation(to_real(i));
+
+        for j in (i + 1)..length(cost)
+        {
+            if cost[i] + cost[j] <= budget
+            {
+                let signal: real = first - separation(to_real(j));
+                let score: real = signal * signal / (variance[i] + variance[j]);
+
+                if score > best.score
+                {
+                    best = Layout
+                    {
+                        left = i,
+                        right = j,
+                        score = score,
+                    };
+                }
+            }
+        }
+    }
+
+    return best;
+}
+
+model Design
+{
+    param budget: int;
+
+    def selected = choose(budget = budget);
+
+    out left: int = selected.left;
+    out right: int = selected.right;
+    out score: real = selected.score;
+}

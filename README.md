@@ -4,6 +4,10 @@ Millrace is a programming language for modelling economic systems. You can
 write a decision rule in a `.mr` file, test it against data, and simulate
 how it affects other participants over time.
 
+Try [ten research questions](examples/tour/README.md) to see how to derive
+a threshold, challenge a hypothesis, design an experiment or replay a
+decision with the information available at the time.
+
 ## Run a model
 
 The [credit desk](examples/research/credit.mr) lends only when its funds

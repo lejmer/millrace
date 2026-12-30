@@ -14,7 +14,11 @@ impl<'a> Body<'a, '_> {
         members: &mut MemberScope,
         h: &mut HandlerIr,
         guard: Option<usize>,
-    ) {
+    ) -> Checked<()> {
+        if guard.is_none() {
+            millrace_type_checker::dynamics::clocks::check_sample_literals(self.ir, &sample)?;
+        }
+
         let SampleIr { name, shared, transform, .. } = sample;
         let key = name.clone();
 
@@ -41,6 +45,8 @@ impl<'a> Body<'a, '_> {
 
         members.insert(key, (entry, ty));
         h.entries.push(HandlerDemandIr { entry, guard, kind });
+
+        Ok(())
     }
 
     pub(super) fn sample(
@@ -70,9 +76,7 @@ impl<'a> Body<'a, '_> {
             return Err(issue(n, E::Inaccessible));
         }
 
-        self.mark(n, ty, sample, members, h, guard);
-
-        Ok(())
+        self.mark(n, ty, sample, members, h, guard)
     }
 
     pub(super) fn process(
@@ -122,7 +126,7 @@ impl<'a> Body<'a, '_> {
                         site: p.significant_span(),
                     };
 
-                    self.mark(p, T::Bool, mark, members, h, None);
+                    self.mark(p, T::Bool, mark, members, h, None)?;
                 }
 
                 if kind == "Renewal" {

@@ -1,0 +1,76 @@
+module inventory;
+
+using std.time;
+
+type Sales
+{
+    units: int;
+}
+
+dataset Orders: Sales
+{
+    key sequence: int;
+    time timestamp: Instant;
+    available published: Instant;
+    revision version: int;
+}
+
+model Warehouse
+    requires(Nonnegative)
+{
+    obs first_day: int;
+    obs second_day: int;
+
+    param opening: int;
+    param threshold: int;
+    param shipment: int;
+
+    premise Nonnegative =
+        first_day >= 0 && second_day >= 0 && opening >= 0 && shipment >= 0 && threshold >= 0;
+
+    // Lost sales are never backordered. An order arrives the next morning.
+    def remaining = max(0, opening - first_day);
+    def delivery = if remaining <= threshold then shipment else 0;
+    def available_stock = remaining + delivery;
+    def missed = max(0, first_day - opening) + max(0, second_day - available_stock);
+    def closing = max(0, available_stock - second_day);
+
+    out delivery: int;
+    out missed: int;
+    out closing: int;
+}
+
+const monday: Instant = origin<Instant> + 1 day;
+const tuesday: Instant = monday + 1 day;
+
+scenario Replay
+{
+    model shop: Warehouse;
+
+    data orders: Orders = Csv("data/orders.csv")
+    {
+        units: "requested";
+    }
+
+    bind shop.opening = 20;
+    bind shop.shipment = 10;
+}
+
+expt ReorderEarlier
+{
+    using Replay;
+
+    bind shop.first_day = orders.known_at(monday).asof(monday).required().units;
+    bind shop.second_day = orders.known_at(tuesday).asof(tuesday).required().units;
+
+    intervene shop.threshold
+    {
+        baseline = 5;
+        treatment = 8;
+    }
+
+    record shop.delivery;
+    record shop.missed;
+    record shop.closing;
+    explain difference;
+}
