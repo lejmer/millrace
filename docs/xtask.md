@@ -20,6 +20,19 @@ VSIX under `target/` and installs it using `code --install-extension` with
 `--force`. Reload open windows after installation. Use `--code code-insiders`
 (or the path to the CLI, including `.cmd` on Windows) for another installation.
 
+The build pins `@vscode/vsce` to `4.1.2-15`, a prerelease that uses
+Secretlint 14's built-in recommended rules and supports patched
+`minimatch` versions. Stable 4.1.1 still imports the deprecated preset.
+When moving back to a stable version, run `npm audit` in `clients/vscode`
+and repeat `cargo xtask vscode --test-protocol` from the repository root.
+
+If Node reports `DEP0169` during installation, set `NODE_OPTIONS` to
+`--trace-deprecation` for one run and check the stack. On VS Code 1.151.1,
+`cliProcessMain.js` calls `url.parse()` while fetching Marketplace metadata
+for the installed VSIX. See [the VS Code report](https://github.com/microsoft/vscode/issues/326998).
+Use `--package-only` to isolate the build from the editor installer.
+Investigate any trace originating in the build or the extension separately.
+
 | Command | Effect |
 | --- | --- |
 | `cargo xtask vscode --package-only` | Print the VSIX path without invoking VS Code. |
