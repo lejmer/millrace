@@ -18,6 +18,11 @@ Run the [probability examples](../examples/probability/README.md) and
 
 **Then — [M11 integrated release](roadmap.md#m11-integrated-release).**
 
+**M11.0 planned.** Build the [VS Code extension and qualify the language server](design/frontend.md#m110-vs-code-and-language-server-readiness)
+before M11.1 freezes interfaces. Start by resolving unopened imports
+in a fresh Sundvik workspace. A passing protocol transcript alone does
+not qualify the editor for release.
+
 **Exit demonstration verified · [M10.7 mathematical computation](design/computation.md).**
 The [architecture review](reviews/m107.md) maps all eleven exit checks to
 controls and records the fixes. Run [written numerical problems](../examples/numerics/README.md)
@@ -100,7 +105,7 @@ both when scope changes. Retain the prototype results as regression controls.
 | [M10.6](roadmap.md#m106-empirical-data-and-hybrid-modelling) | M5, M8, M9, M10, M10.5, UX1.1–8 | [Exit demonstration verified](reviews/m106.md) | Reproduce a hybrid pricing study from typed observations through fitting, simulation and holdout tests |
 | [M10.7](design/computation.md) | M9, M10.6 | [Exit demonstration verified](reviews/m107.md) | Reusable checked methods, source pricing and independent numerical verification |
 | [M10.8](design/interpretations.md) | M10.5, M10.6, M10.7 | [Exit demonstration verified](reviews/m108.md) | Typed projections, interpretations, exact joint enumeration, replay and evidence |
-| [M11](roadmap.md#m11-integrated-release) | M8, M9, M10, M10.5, M10.6, M10.7, M10.8, UX1 | Planned | Install, exchange, migrate and reproduce complete research programs across supported environments |
+| [M11](roadmap.md#m11-integrated-release) | M8, M9, M10, M10.5, M10.6, M10.7, M10.8, UX1 | Planned | Author and diagnose a project in VS Code, then install, exchange, migrate and reproduce complete research programs across supported environments |
 
 These are delivery dependencies. Work on independent foundations can
 start earlier. In particular P01–P09 apply throughout, and M4 establishes
