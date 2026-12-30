@@ -43,13 +43,31 @@ impl Workspace {
     fn workspace_index(&self, c: &dyn Cancellation) -> Result<Arc<WorkspaceIndex>, Cancelled> {
         self.index.get(c, |stop| {
             let mut trees = Vec::new();
+            let mut authored = std::collections::BTreeSet::new();
 
-            for (file, _) in self.files() {
+            for (file, doc) in self.files.iter() {
                 let p = self.parse(file, stop)?.unwrap();
+
+                if doc.library.is_none()
+                    && let Some(name) = library::standard_name(&p.tree)
+                {
+                    authored.insert(name);
+                }
 
                 if p.diagnostics.is_empty() {
                     trees.push(p.tree.clone())
                 }
+            }
+
+            // Editors can open standard modules after the bundle is installed.
+            // Keep the fallback in the snapshot for close/rename, but bind only
+            // the authored copies (including real duplicates) while present.
+            if !authored.is_empty() {
+                trees.retain(|tree| {
+                    let doc = self.files.get(tree.source().revision().file).unwrap();
+
+                    doc.library.is_none_or(|module| !authored.contains(module.compiled.module))
+                });
             }
 
             let mut index = millrace_binder::Index::build(trees, stop)?;
@@ -68,7 +86,8 @@ impl Workspace {
                 }
             }
 
-            let bundled = embedded == library::MODULES.len()
+            let bundled = authored.is_empty()
+                && embedded == library::MODULES.len()
                 && index.diagnostics.is_empty()
                 && index
                     .modules

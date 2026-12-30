@@ -84,6 +84,46 @@ const z: real = pareto(scale = 2.0, shape = 4.0, u = 0.2);
 }
 
 #[test]
+fn opening_a_standard_source_after_the_bundle_selects_its_own_file() {
+    let standard = Workspace::standard();
+    let index = standard.index(&|| false).unwrap();
+
+    for (id, library) in standard.files() {
+        let name = index.module_for(id).unwrap();
+        let open = standard.update(source(1, 0, library.text())).unwrap();
+        let selected = open.index(&|| false).unwrap();
+
+        assert_eq!(selected.module_for(1), Some(name));
+        assert_eq!(selected.module_for(id), None);
+        assert!(!selected.precompiled(name));
+        assert!(!open.diagnostics(1, &|| false).unwrap().has_errors(), "{name}");
+    }
+}
+
+#[test]
+fn broken_local_bodies_stay_visible_until_the_module_changes_or_closes() {
+    let standard = Workspace::standard();
+    let name = "std.random";
+    let broken = standard.update(source(1, 1, "module std.random;\n\nexport func bad(")).unwrap();
+
+    assert!(broken.diagnostics(1, &|| false).unwrap().has_errors());
+    assert!(broken.index(&|| false).unwrap().tree(name).is_none());
+
+    let repaired = broken
+        .update(source(1, 2, "module std.random;\n\nexport func bad() -> int = true;"))
+        .unwrap();
+
+    assert!(repaired.diagnostics(1, &|| false).unwrap().has_errors());
+    assert!(!repaired.index(&|| false).unwrap().precompiled(name));
+
+    let renamed = repaired.update(source(1, 3, "module local;")).unwrap();
+
+    for workspace in [renamed, repaired.remove(1), standard] {
+        assert!(workspace.index(&|| false).unwrap().precompiled(name));
+    }
+}
+
+#[test]
 fn edited_library_cannot_reuse_compiled_code_or_suppress_errors() {
     let w = Workspace::standard();
     let index = w.index(&|| false).unwrap();

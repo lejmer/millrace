@@ -44,6 +44,14 @@ impl Library {
     }
 }
 
+/// Use the declared path even when a later declaration has a syntax error.
+/// The editor must never substitute compiled code for a broken local body.
+pub(super) fn standard_name(tree: &SyntaxTree) -> Option<String> {
+    let path = tree.roots().next()?.child(Kind::Path)?;
+
+    (path.significant().next()?.text() == "std").then(|| path.significant().map(|t| t.text()).collect())
+}
+
 impl Workspace {
     pub fn standard() -> Self {
         Self::default().with_standard_library(0).expect("fresh workspace")
@@ -56,12 +64,8 @@ impl Workspace {
         for (id, _) in self.files() {
             let syntax = self.parse(id, &|| false).unwrap().unwrap();
 
-            if let Some(path) = syntax.tree.roots().next().and_then(|n| n.child(Kind::Path)) {
-                let mut words = path.significant();
-
-                if words.next().is_some_and(|t| t.text() == "std") {
-                    present.insert(path.significant().map(|t| t.text()).collect::<String>());
-                }
+            if let Some(name) = standard_name(&syntax.tree) {
+                present.insert(name);
             }
         }
 

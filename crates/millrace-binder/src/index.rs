@@ -254,6 +254,14 @@ impl Index {
             pending.extend(self.reverse.get(m).into_iter().flatten());
         }
 
+        // A rejected module has no import edge. Its duplicate diagnostic
+        // still depends on the declaration that currently owns the name.
+        for issue in self.diagnostics.iter() {
+            if issue.kind == E::Duplicate && issue.related.iter().any(|span| span.source().file == file) {
+                files.insert(issue.span.source().file);
+            }
+        }
+
         files.remove(&file);
 
         files

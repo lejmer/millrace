@@ -36,10 +36,67 @@ def fund_warning(report):
     assert "Beroende saknas" in report["diagnostics"][0]["message"]
 
 
+def check_standard_module_overlay() -> None:
+    path = Path("stdlib/std/collections.mr").resolve()
+    checkout = path.as_uri()
+    other = path.with_name("another.mr").as_uri()
+    bundled = "millrace:/std/collections.mr"
+    importer = path.with_name("consumer.mr").as_uri()
+    source = path.read_text(encoding="utf-8")
+
+    def open_file(uri: str, text: str) -> None:
+        send("textDocument/didOpen", dict(textDocument=dict(uri=uri, version=1, text=text)))
+
+    def check_definition(expected: str, *updated: str) -> None:
+        # A request after the edit also acts as a barrier for diagnostics.
+        send(
+            "textDocument/definition",
+            dict(
+                textDocument=dict(uri=importer),
+                position=dict(line=2, character=10),
+            ),
+            42,
+        )
+
+        cleared: set[str] = set()
+
+        while "params" in (message := receive()):
+            report = message["params"]
+            assert not report["diagnostics"], report
+            cleared.add(report["uri"])
+
+        assert {importer, *updated} <= cleared, cleared
+        assert message["result"]["uri"] == expected, message
+
+    open_file(importer, "module consumer;\n\nusing std.collections;\n")
+    check_definition(bundled)
+
+    open_file(checkout, source)
+    check_definition(checkout, checkout)
+
+    # A second authored declaration really is a duplicate.
+    open_file(other, source)
+    report = receive()["params"]
+    assert report["uri"] == other
+    (duplicate,) = report["diagnostics"]
+    assert duplicate["code"] == "MR-B001"
+    assert duplicate["relatedInformation"][0]["location"]["uri"] == checkout
+
+    send("textDocument/didClose", dict(textDocument=dict(uri=checkout)))
+    check_definition(other, checkout, other)
+
+    send("textDocument/didClose", dict(textDocument=dict(uri=other)))
+    check_definition(bundled, other)
+
+    send("textDocument/didClose", dict(textDocument=dict(uri=importer)))
+    assert not receive()["params"]["diagnostics"]
+
+
 try:
     send("initialize", dict(locale="sv-SE"), 1)
     assert receive()["result"]["capabilities"]["positionEncoding"] == "utf-16"
     send("initialized", {})
+    check_standard_module_overlay()
     # A rejected open must not leave a phantom document in the editor index.
     invalid = dict(uri="file:///invalid.mr")
     send("textDocument/didOpen", dict(textDocument=dict(**invalid, version=1)))
