@@ -173,6 +173,10 @@ fn shift(action: &mut Action, n: usize) {
                 | Operation::Wrap(i)
                 | Operation::Present(i)
                 | Operation::Payload(i) => *i += n,
+                Operation::IntegerDraw { low, high, .. } => {
+                    *low += n;
+                    *high += n;
+                }
                 Operation::Constant(_) | Operation::Literal(_) | Operation::Origin | Operation::Port(_) => {}
             }
         }

@@ -20,7 +20,7 @@ pub fn ports(ir: &Routines, entry: usize) -> Option<Vec<usize>> {
             for statement in block {
                 match &statement.action {
                     Action::Set(_, Operation::Constant(j)) => pending.push(*j),
-                    Action::Set(_, Operation::Port(j)) => {
+                    Action::Set(_, Operation::Port(j) | Operation::IntegerDraw { port: j, .. }) => {
                         ports.insert(*j);
                     }
                     Action::If { yes, no, .. } => {

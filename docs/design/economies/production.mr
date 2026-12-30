@@ -3,7 +3,7 @@ module production;
 using std.finance;
 using std.goods;
 using std.credit;
-using std.stochastic;
+using std.probability.bernoulli;
 
 unit SEK: Currency(2);
 unit Bread: Instrument;
@@ -16,11 +16,13 @@ event Conditions
 mechanism Weather
 {
     out event bulletin: Conditions;
-    process changes: CompoundPoisson(rate = per_second(0.000001), high_probability = 0.2) independent;
+    process changes: Intensity(rate = per_second(0.000001)) independent;
 
     on shock from changes
     {
-        send bulletin = Conditions { stress = shock.high };
+        sample high: bool = bernoulli(p = 0.2) independent;
+
+        send bulletin = Conditions { stress = high };
     }
 }
 

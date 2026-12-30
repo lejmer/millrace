@@ -2,7 +2,8 @@ module market;
 
 using std.finance;
 using std.exchange;
-using std.stochastic;
+using std.probability.bernoulli;
+using std.probability.uniform;
 
 unit SEK: Currency(2);
 unit ABC: Instrument;
@@ -37,8 +38,8 @@ mechanism Investor
 
     on arrival from opportunities
     {
-        sample buy: bool = Bernoulli(probability = 0.5) independent;
-        sample parts: int = UniformInt(low = 1, high = 4) independent;
+        sample buy: bool = bernoulli(p = 0.5) independent;
+        sample parts: int = uniform_int(low = 1, high = 4) independent;
 
         def budget = max(0, wealth) * risk * parts / 4;
         def limit = bounded_shift(mark, ticks = if buy then 2 else -2);
@@ -101,8 +102,8 @@ actor Client
     requires(activity >= 0.0)
 {
     param activity: real;
-    sample risk: rational = Pick(low = 0.01, high = 0.03, probability = 0.4) independent;
-    sample capital: Money<SEK> = Pick(low = 5_000, high = 25_000, probability = 0.2) independent;
+    sample risk: rational = pick(low = 0.01, high = 0.03, p = 0.4) independent;
+    sample capital: Money<SEK> = pick(low = 5_000, high = 25_000, p = 0.2) independent;
 
     res cash: Account<SEK> = account(opening = capital);
     res shares: Holding = position_in(cash, opening = 50);

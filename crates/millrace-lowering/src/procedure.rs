@@ -158,7 +158,7 @@ pub fn draw_port(
         port: input.port,
         site: u64::from_le_bytes(hash[..8].try_into().unwrap()),
         shared,
-        primitive: input.primitive,
+        source: input.source,
     }
 }
 
@@ -166,11 +166,9 @@ pub fn model_draws(graph: &millrace_model_ir::Computation) -> Vec<millrace_execu
     let mut draws = vec![];
 
     for sample in &graph.samples {
-        if let millrace_model_ir::economy::SampleTransform::Function { inputs, .. } = &sample.transform {
-            let id = sample.shared.as_ref().unwrap_or(&sample.name);
+        let id = sample.shared.as_ref().unwrap_or(&sample.name);
 
-            draws.extend(inputs.iter().map(|input| draw_port(id, sample.shared.is_some(), input)));
-        }
+        draws.extend(sample.inputs.iter().map(|input| draw_port(id, sample.shared.is_some(), input)));
     }
 
     draws.sort_unstable_by_key(|d| d.port);

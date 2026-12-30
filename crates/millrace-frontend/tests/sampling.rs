@@ -50,6 +50,7 @@ fn evaluate(body: &str) -> Result<String, millrace_diagnostics::IssueKind> {
 using std.probability.bernoulli;
 using std.probability.normal;
 using std.probability.pareto;
+using std.probability.uniform;
 
 {body}"
     ))
@@ -82,6 +83,115 @@ fn explicit_calls_do_not_consume_randomness() {
     for args in ["p = 0.5", "p = -0.5, u = 0.5", "p = 0.5, u = 1.0"] {
         assert!(evaluate(&format!("const answer: bool = bernoulli({args});")).is_err());
     }
+}
+
+#[test]
+fn sample_requires_a_visible_function() {
+    let source = SOURCE.replace("using std.probability.bernoulli;", "");
+    let boolean = "bernoulli(p = if shock > 0.0 then 0.2 else 0.05)";
+    let integer = "order_size(large = large)";
+
+    for (program, before, call) in [
+        (SOURCE, boolean, "Bernoulli(probability = 0.5)"),
+        (SOURCE, boolean, "Pick(low = false, high = true, probability = 0.5)"),
+        (&source, boolean, "bernoulli(p = 0.5)"),
+        (&source, boolean, "pick(low = false, high = true, p = 0.5)"),
+        (SOURCE, integer, "UniformInt(low = 1, high = 2)"),
+        (SOURCE, integer, "uniform_int(low = 1, high = 2)"),
+    ] {
+        let program = program.replace(before, call);
+        let issue = compile(&program).err().unwrap();
+
+        assert_eq!(issue.kind, millrace_diagnostics::IssueKind::Unknown, "{call}");
+        assert_eq!(&program[issue.span.range()], call.split_once('(').unwrap().0);
+    }
+}
+
+#[test]
+fn a_local_function_controls_the_sampler_and_its_contract() {
+    let source = SOURCE
+        .replace("using std.probability.bernoulli;", "")
+        .replace(
+            "func order_size",
+            r#"func bernoulli(p: real, u: real) -> bool
+    uses(u = UniformOpen(0.0, 1.0))
+    requires(p > 1.0)
+    = u < p;
+
+func order_size"#,
+        )
+        .replace("p = if shock > 0.0 then 0.2 else 0.05", "p = 2.0");
+
+    let sim = compile(&source).unwrap();
+    let mut run = Run::new(&sim.plan).unwrap();
+
+    run.advance(0, &mut sim.prepare().unwrap()).unwrap();
+    assert!(run.state()[..4].iter().all(|v| matches!(v, Value::Int(20 | 40))));
+
+    let invalid = source.replace("p = 2.0", "p = 0.5");
+
+    assert_eq!(compile(&invalid).err().unwrap().kind, millrace_diagnostics::IssueKind::Domain);
+}
+
+#[test]
+fn explicit_innovations_obey_the_same_contracts() {
+    assert_eq!(
+        evaluate("const answer: bool = pick(low = false, high = true, p = 0.5, u = 0.25);").unwrap(),
+        "true"
+    );
+
+    assert_eq!(
+        evaluate("const answer: int = pick(low = 1, high = 3, p = 0.5, u = 0.5);").unwrap(),
+        "1"
+    );
+
+    assert_eq!(
+        evaluate("const answer: int = uniform_int(low = -2, high = -2, roll = -2);").unwrap(),
+        "-2"
+    );
+
+    assert!(evaluate("const answer: int = uniform_int(low = 0, high = 1, roll = 2);").is_err());
+}
+
+#[test]
+fn user_sampler_can_size_an_integer_draw_from_an_ordinary_parameter() {
+    let source = SOURCE
+        .replace("large: bool, roll: int", "large: bool, cap: int, roll: int")
+        .replace("UniformInt(low = 1, high = 100)", "UniformInt(low = 1, high = cap)")
+        .replace(
+            "order_size(large = large)",
+            "order_size(large = large, cap = if large then 1 else 50)",
+        );
+
+    let sim = compile(&source).unwrap();
+    let mut run = Run::new(&sim.plan).unwrap();
+
+    run.advance(5000, &mut sim.prepare().unwrap()).unwrap();
+    assert!(run.state()[..4].iter().all(|v| matches!(v, Value::Int(1 | 2 | 20 | 40))));
+
+    for bound in ["roll", "unknown", "large"] {
+        let invalid = source.replace("high = cap", &format!("high = {bound}"));
+
+        assert!(compile(&invalid).is_err(), "{bound}");
+    }
+}
+
+#[test]
+fn defaults_can_supply_bounds_and_use_the_result() {
+    let source = SOURCE
+        .replace(
+            "large: bool, roll: int",
+            "large: bool, cap: int = 1, roll: int, copy: int = roll",
+        )
+        .replace("UniformInt(low = 1, high = 100)", "UniformInt(low = 1, high = cap)")
+        .replace("return 20;", "return copy;")
+        .replace("return if roll <= 70 then 1 else 5;", "return copy;");
+
+    let sim = compile(&source).unwrap();
+    let mut run = Run::new(&sim.plan).unwrap();
+
+    run.advance(0, &mut sim.prepare().unwrap()).unwrap();
+    assert!(run.state()[..4].iter().all(|v| matches!(v, Value::Int(1 | 2))));
 }
 
 #[test]
@@ -173,7 +283,9 @@ fn named_components_coupling_and_replay() {
 
 #[test]
 fn contracts_abort_atomically_and_guards_suppress_the_call() {
-    let bad = SOURCE.replace("deviation = 1.0", "deviation = -1.0");
+    assert!(compile(&SOURCE.replace("deviation = 1.0", "deviation = -1.0")).is_err());
+
+    let bad = SOURCE.replace("deviation = 1.0", "deviation = news - 1.0");
     let sim = compile(&bad).unwrap();
     let mut run = Run::new(&sim.plan).unwrap();
     let before = run.checkpoint().unwrap();

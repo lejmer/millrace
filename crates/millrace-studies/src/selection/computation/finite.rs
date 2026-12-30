@@ -6,7 +6,8 @@ use millrace_numerics::{Number, Rational};
 use millrace_symbols::clocks::Primitive;
 
 struct Branch {
-    ports: Vec<usize>,
+    coordinate: usize,
+    low: i64,
     value: i64,
     high: i64,
     parent: Rational,
@@ -23,7 +24,20 @@ impl Worker<'_> {
         self.bind(|id| inputs.get(&id).cloned())?;
 
         let p = self.prepared.program;
-        let mut ports = self.ports.clone();
+
+        // Index shared coordinates once. Each path fixes a coordinate's
+        // support on first demand, including for parameter-dependent bounds.
+        let mut coordinates = BTreeMap::new();
+        let mut ports = vec![None; self.ports.len()];
+
+        for draw in &p.draws {
+            let next = coordinates.len();
+            let coordinate = *coordinates.entry((draw.site, draw.shared)).or_insert(next);
+
+            ports[draw.port] = Some((coordinate, draw.source));
+        }
+
+        let mut active: Vec<Option<usize>> = vec![None; coordinates.len()];
         let mut stack: Vec<Branch> = vec![];
         let mut weight = Rational::ONE;
         let limit = || Issue::new(p.site, E::ResourceLimit);
@@ -32,7 +46,31 @@ impl Worker<'_> {
         loop {
             budget = budget.checked_sub(1).ok_or_else(limit)?;
 
-            match self.machine.activate_into(&self.entries, &ports, &mut values) {
+            let interval = std::cell::Cell::new(None);
+
+            let read = |i: usize, bounds| {
+                let Some((coordinate, source)) = *ports.get(i)? else {
+                    return self.ports[i].clone();
+                };
+
+                let Some(Primitive::Integer(low, high)) = source.resolve(bounds) else {
+                    return None;
+                };
+
+                let Some(index) = active[coordinate] else {
+                    interval.set(Some((coordinate, low, high)));
+
+                    return None;
+                };
+
+                let branch = &stack[index];
+
+                // Different supports can share a random stream at runtime,
+                // but cannot be enumerated as a single equiprobable integer.
+                ((low, high) == (branch.low, branch.high)).then_some(Data::Num(Number::Int(branch.value)))
+            };
+
+            match self.machine.activate_with(&self.entries, &read, &mut values) {
                 Ok(()) => {
                     let start = values.len() - 1 - p.roots.len();
 
@@ -43,14 +81,12 @@ impl Worker<'_> {
                         unreachable!()
                     };
 
-                    let Some(draw) = p.draws.iter().find(|d| d.port == index) else {
+                    let Some((coordinate, low, high)) = interval.get() else {
+                        if ports.get(index).is_some_and(Option::is_some) {
+                            return Err(Issue::new(f.site.unwrap_or(p.site), E::Unsupported));
+                        }
+
                         return Err(failure(f, p.site, false));
-                    };
-
-                    let unsupported = || Issue::new(f.site.unwrap_or(p.site), E::Unsupported);
-
-                    let Primitive::Integer(low, high) = draw.primitive else {
-                        return Err(unsupported());
                     };
 
                     let count = high.checked_sub(low).and_then(|n| n.checked_add(1)).ok_or_else(limit)?;
@@ -59,20 +95,8 @@ impl Worker<'_> {
                         return Err(limit());
                     }
 
-                    let mut group = vec![];
-
-                    for d in &p.draws {
-                        if (d.site, d.shared) == (draw.site, draw.shared) {
-                            if !matches!(d.primitive,Primitive::Integer(a,b) if (a,b)==(low,high)) {
-                                return Err(unsupported());
-                            }
-
-                            ports[d.port] = Some(Data::Num(Number::Int(low)));
-                            group.push(d.port);
-                        }
-                    }
-
-                    stack.push(Branch { ports: group, value: low, high, parent: weight });
+                    active[coordinate] = Some(stack.len());
+                    stack.push(Branch { coordinate, low, value: low, high, parent: weight });
                     weight = weight.checked_div(count.into()).map_err(|_| limit())?;
                     continue;
                 }
@@ -87,19 +111,12 @@ impl Worker<'_> {
                 if branch.value < branch.high {
                     branch.value += 1;
 
-                    for &i in &branch.ports {
-                        ports[i] = Some(Data::Num(Number::Int(branch.value)))
-                    }
-
                     break;
                 }
 
                 let branch = stack.pop().unwrap();
 
-                for i in branch.ports {
-                    ports[i] = None
-                }
-
+                active[branch.coordinate] = None;
                 weight = branch.parent;
             }
         }

@@ -56,6 +56,12 @@ pub fn bind_variant<'a>(
     let model = bind_inner(index, id, n, super::Target::Dynamic(&mut binding))?;
     let computation = model.computation.unwrap();
 
+    for demand in binding.handlers.iter().flat_map(|h| &h.entries) {
+        if demand.guard.is_none() && matches!(demand.kind, millrace_model_ir::dynamics::DemandKind::Sampler { .. }) {
+            millrace_type_checker::routine::sampling::check_arguments(&computation.routines, demand.entry, &[])?;
+        }
+    }
+
     let outputs = model
         .outputs
         .into_iter()

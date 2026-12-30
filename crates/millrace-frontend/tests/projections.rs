@@ -470,6 +470,48 @@ func square(pos x: real) -> real
 }
 
 #[test]
+fn conditional_integer_ranges_use_the_realized_bounds_for_each_branch() {
+    let source = r#"module ranges;
+
+using std.probability.uniform;
+
+model Experiment
+{
+    sample limit: int = uniform_int(low = 1, high = 2) independent;
+    sample left: int = uniform_int(low = 1, high = limit) shared same;
+    sample right: int = uniform_int(low = 1, high = limit) shared same;
+
+    out result_value: int = if left == right then left else 0;
+}
+"#;
+
+    run(source, "ranges", "Experiment", &["result_value"], |w, _| {
+        let probability = w
+            .fold_finite(&Default::default(), 6, Rational::from(0), |acc, row, weight| {
+                if row == [Data::Num(Number::Int(1))] {
+                    *acc = acc.checked_add(weight).unwrap();
+                }
+
+                Ok(())
+            })
+            .unwrap();
+
+        assert_eq!(probability, Rational::new(3, 4).unwrap());
+    });
+
+    let incompatible = source.replace(
+        "right: int = uniform_int(low = 1, high = limit)",
+        "right: int = uniform_int(low = 1, high = 2)",
+    );
+
+    run(&incompatible, "ranges", "Experiment", &["result_value"], |w, _| {
+        let issue = w.fold_finite(&Default::default(), 32, (), |_, _, _| Ok(())).unwrap_err();
+
+        assert_eq!(issue.kind, millrace_diagnostics::IssueKind::Unsupported);
+    });
+}
+
+#[test]
 fn enumeration_visits_only_live_coordinates() {
     let guarded = COINS.replace("first.face + second.face", "if first.face == 1 then second.face else 0");
 

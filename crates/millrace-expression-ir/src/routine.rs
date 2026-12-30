@@ -199,6 +199,12 @@ pub enum Operation {
     Constant(usize),
     /// Immutable port in the enclosing model activation.
     Port(usize),
+    /// Addressed integer innovation over the caller's inclusive interval.
+    IntegerDraw {
+        port: usize,
+        low: Slot,
+        high: Slot,
+    },
     Sequence(Box<[Slot]>),
     Record(Box<[Slot]>),
     Array(millrace_numerics::Shape, Domain, Box<[Slot]>),

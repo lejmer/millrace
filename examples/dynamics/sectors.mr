@@ -1,6 +1,7 @@
 module sectors;
 
 using std.finance;
+using std.probability.bernoulli;
 
 unit SEK: Currency(2);
 unit ABC: Instrument;
@@ -96,11 +97,13 @@ mechanism Weather
     param intensity: real;
     out event bulletin: Conditions;
 
-    process changes: CompoundPoisson(rate = per_second(intensity), high_probability = 0.25) independent;
+    process changes: Intensity(rate = per_second(intensity)) independent;
 
     on shock from changes
     {
-        send bulletin = Conditions { stress = shock.high };
+        sample stress: bool = bernoulli(p = 0.25) independent;
+
+        send bulletin = Conditions { stress = stress };
     }
 }
 

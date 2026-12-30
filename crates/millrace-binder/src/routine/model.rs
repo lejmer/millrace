@@ -332,7 +332,7 @@ enum Target<'a, 's> {
 
 fn bind_inner<'a>(index: &'a Index, id: Symbol, n: Node<'a>, mut target: Target<'_, 'a>) -> Checked<BoundModel> {
     let demands = match &target {
-        Target::Creation(d) => d.expressions.len() + d.sample_entries,
+        Target::Creation(d) => d.expressions.len(),
         _ => 0,
     };
 
@@ -373,9 +373,7 @@ fn bind_inner<'a>(index: &'a Index, id: Symbol, n: Node<'a>, mut target: Target<
             + guards.len()
             + 2
             + defaults
-            + dynamic
-                .as_ref()
-                .map_or(0, |_| activation::Binding::extra_entries(index, &scope.symbol.module, n))
+            + dynamic.as_ref().map_or(0, |_| activation::Binding::extra_entries(n))
     };
 
     let mut world = World::new(index, first);

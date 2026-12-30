@@ -39,7 +39,8 @@ both kinds of volatility in one program.
 | --- | --- |
 | [std.random](std/random.mr) | Validate inputs with `probability` and `open_unit`. |
 | [std.probability](std/probability.mr) | Compare values and intervals with `approx_equal` and `compare_interval`. The prelude provides `EvidenceStatus`. |
-| [std.probability.bernoulli](std/probability/bernoulli.mr) | Sample a Boolean with `bernoulli(p = p)`. |
+| [std.probability.bernoulli](std/probability/bernoulli.mr) | Sample a Boolean with `bernoulli(p = p)` or choose between two values with `pick(low = a, high = b, p = p)`. |
+| [std.probability.uniform](std/probability/uniform.mr) | Draw an integer with `uniform_int(low = a, high = b)`, including both endpoints. |
 | [std.probability.pareto](std/probability/pareto.mr) | Sample with `pareto(scale = s, shape = a)`. |
 | [std.probability.normal](std/probability/normal.mr) | Sample with `normal(mean = m, deviation = s)`. Interpret an affine projection via `NormalLaw` to obtain a `Normal` result. |
 | [std.probability.finite](std/probability/finite.mr) | Construct a weighted `Space` with `coin` or `product`, evaluate observables and compare exact masses. |
@@ -50,6 +51,13 @@ innovations. An ordinary call must supply them explicitly. The
 [trader scenario](../docs/language/examples/samplers.mr) imports three
 families together. The [market model](../examples/probability/market.mr)
 selects an analytic interpretation before evaluating the spread.
+
+When migrating older programs, import the relevant modules and replace
+`Bernoulli` and `Pick` with `bernoulli` and `pick`, changing the argument
+`probability` to `p`. Replace direct `UniformInt` samples with `uniform_int`.
+The engine addresses innovations by name (`u` or `roll` here). The same
+seed can give a different path after this migration. Keep the original
+source and compiler together to reproduce previous runs.
 
 Put each family's sampler, result type and interpretation in the same
 module when available. Use a snake_case module and sampler, a PascalCase

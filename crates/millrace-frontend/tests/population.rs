@@ -165,7 +165,7 @@ fn dependent_creation_and_distinct_targeted_ingress() {
         .replace("extra = if busy then overtime else 0", "extra = premium")
         .replace(
             "sample overtime:",
-            "sample premium: int = Pick(low = 0, high = overtime, probability = 1.0) independent; sample overtime:",
+            "sample premium: int = pick(low = 0, high = overtime, p = 1.0) independent;\n    sample overtime:",
         )
         .replace("low = 0, high = limit", "low = 4, high = limit");
 
@@ -199,6 +199,7 @@ fn dependent_creation_and_distinct_targeted_ingress() {
 
 const PAY: &str = r#"module workforce;
 using std.finance;
+using std.probability.bernoulli;
 unit SEK: Currency(2);
 event Pay { payer: Account<SEK>; payee: Account<SEK>; }
 mechanism Charge {
@@ -210,7 +211,7 @@ mechanism Charge {
     }
 }
 actor Client {
-    sample wealthy: bool = Bernoulli(probability = 0.5) independent;
+    sample wealthy: bool = bernoulli(p = 0.5) independent;
     res cash: Account<SEK> = account(opening = if wealthy then 5 else 2);
     role pay: Charge(wallet = cash, charge = 1);
 }

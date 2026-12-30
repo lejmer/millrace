@@ -280,7 +280,17 @@ impl Workspace {
                             vm.bind(|name| o.arguments.get(name).map(|&i| args[i].clone()), &ir.samples, o.site)?;
 
                             for sample in &ir.samples {
-                                samples::fixed_arguments(vm, sample)?;
+                                millrace_type_checker::routine::sampling::check_arguments(
+                                    &ir.creation.computation.routines,
+                                    sample.entry,
+                                    &vm.ports,
+                                )?;
+
+                                if let Err(error) = vm.vm.activate_into(&[sample.entry], &vm.ports, &mut vm.results)
+                                    && !matches!(error.cause, millrace_vm::procedure::Cause::MissingPort(_))
+                                {
+                                    return Err(procedure::failure(error, sample.site));
+                                }
                             }
 
                             deferred.insert(

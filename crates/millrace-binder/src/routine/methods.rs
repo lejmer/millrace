@@ -118,11 +118,7 @@ impl<'a> Builder<'_, 'a> {
 
         let callee = self.emit(member, inst.signature.clone(), Op::Literal(V::Callable(self.world.first + id)));
 
-        let arguments = if let Some(slot) = receiver {
-            self.bind_arguments(list, &inputs, Some(inst), &[(inputs.len() - 1, slot)])?
-        } else {
-            self.bind_arguments(list, &inputs, Some(inst), &[])?
-        };
+        let arguments = self.bind_arguments(list, &inputs, Some(inst), receiver)?;
 
         Ok(self.emit(list, (*out).clone(), Op::Call { callee, arguments }))
     }

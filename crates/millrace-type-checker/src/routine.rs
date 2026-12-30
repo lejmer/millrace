@@ -2,6 +2,7 @@ mod collections;
 mod information;
 pub mod inputs;
 pub mod interpretation;
+pub mod sampling;
 pub mod selections;
 
 pub use collections::collection_warnings;
@@ -122,6 +123,12 @@ fn block(
                     Operation::Payload(i) => matches!(read(i)?,Type::Nullable(inner) if **inner==*t),
                     Operation::Origin => matches!(t,Type::Point(p) if p.displacement.displacement()),
                     Operation::Port(i) => p.ports.get(*i) == Some(t),
+                    Operation::IntegerDraw { port, low, high } => {
+                        *t == Type::number(Domain::Int)
+                            && p.ports.get(*port) == Some(t)
+                            && read(low)? == t
+                            && read(high)? == t
+                    }
                     Operation::PerSecond(i) => t == &Type::rate() && read(i)? == &Type::number(Domain::Real),
                     Operation::Copy(i) => crate::assignable(t, read(i)?),
                     Operation::Constant(i) => p.entries.get(*i).is_some_and(|r| !r.callable && &r.result == t),
@@ -348,7 +355,13 @@ fn block(
                     || test.sources.iter().any(|source| match source {
                         FlowSource::Parameter(i) => *i >= f.parameters.len(),
                         FlowSource::Definition(i) => p.entries.get(*i).is_none_or(|f| {
-                            f.callable || !f.body.iter().any(|s| matches!(s.action, Action::Set(_, Operation::Port(_))))
+                            f.callable
+                                || !f.body.iter().any(|s| {
+                                    matches!(
+                                        s.action,
+                                        Action::Set(_, Operation::Port(_) | Operation::IntegerDraw { .. })
+                                    )
+                                })
                         }),
                     })
                 {

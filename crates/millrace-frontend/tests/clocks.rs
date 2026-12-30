@@ -311,11 +311,12 @@ fn pinned_leap_day_gap_fold_and_exclusive_stop() {
 #[test]
 fn shared_jump_marks_and_scalar_control() {
     let src = SOURCE
+        .replace(LAW, "Intensity(rate = per_second(4.0)) shared news")
         .replace(
-            LAW,
-            "CompoundPoisson(rate = per_second(4.0), high_probability = 0.4) shared news",
+            "sample small:",
+            "sample high: bool = bernoulli(p = 0.4) shared news;\n        sample small:",
         )
-        .replace("Report { lots = lots }", "Report { lots = if arrival.high then 2 else 1 }");
+        .replace("Report { lots = lots }", "Report { lots = if high then 2 else 1 }");
 
     let sim = compile(&src, job()).unwrap();
     let events = collect(&mut Run::new(&sim.plan).unwrap(), &mut sim.prepare().unwrap(), 100000);
@@ -428,7 +429,18 @@ fn empty_population_no_wakeups_and_guarded_marks() {
     run.advance(10000, &mut sim.prepare().unwrap()).unwrap();
     assert!(run.last_batch().is_none());
 
-    let src=listed().replace("sample small:","when (false) { sample invalid: int = UniformInt(low = 8, high = 1) independent; send report = Report { lots = invalid }; } sample small:");
+    let src = listed().replace(
+        "sample small:",
+        r#"when (false)
+        {
+            sample invalid: int = uniform_int(low = 8, high = 1) independent;
+
+            send report = Report { lots = invalid };
+        }
+
+        sample small:"#,
+    );
+
     let sim = compile(&src, replay(&[0])).unwrap();
     let mut run = Run::new(&sim.plan).unwrap();
 
@@ -486,10 +498,7 @@ fn decimal_grid_tie_and_duplicate_periods() {
 #[test]
 fn infer_one_grid_from_link_latency_and_population_clocks() {
     let source = SOURCE
-        .replace(
-            "module arrivals;",
-            "module arrivals; using std.finance; unit Coin: Currency(2);",
-        )
+        .replace("event Report", "using std.finance;\n\nunit Coin: Currency(2);\n\nevent Report")
         .replace("every 2 seconds after 0 seconds", "every 10 milliseconds after 2 milliseconds");
 
     let text = format!(

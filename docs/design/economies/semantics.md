@@ -29,7 +29,7 @@ grammar and the reserved set unchanged.
 | `every 5 minutes after 30 seconds { ... }` | Fixed elapsed period with an explicit first offset |
 | `process arrivals: Intensity(rate = rate) independent;` | Declare a persistent stochastic event source |
 | `on hit from arrivals { ... }` | Handle one occurrence, binding its mark to hit |
-| `sample side: bool = Bernoulli(probability = p) independent;` | Bind one named draw in this scope |
+| `sample side: bool = bernoulli(p = p) independent;` | Bind a draw from the imported sampler in this scope |
 | `when (p) { ... }` | Demand this group of proposals only if p holds |
 | `record firm.plan.balance every 24 hours;` | Research series of committed values |
 

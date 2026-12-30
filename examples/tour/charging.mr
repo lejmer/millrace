@@ -1,6 +1,7 @@
 module charging;
 
 using std.finance;
+using std.probability.bernoulli;
 
 unit SEK: Currency(2);
 
@@ -17,7 +18,7 @@ mechanism Charger
     // Each driver needs one hour of charging, either at peak or overnight.
     at 18:00
     {
-        sample immediate: bool = Bernoulli(probability = 0.6) independent;
+        sample immediate: bool = bernoulli(p = 0.6) independent;
 
         when (immediate)
         {

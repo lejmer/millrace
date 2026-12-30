@@ -281,9 +281,11 @@ Place one nonempty `uses` clause after the result type and before contracts.
 ```mr
 module trials;
 
+using std.random;
+
 func trial(p: real, u: real) -> bool
     uses(u = UniformOpen(0.0, 1.0))
-    requires(p >= 0.0 && p <= 1.0, u > 0.0 && u < 1.0)
+    requires(probability(p), open_unit(u))
     = u < p;
 ```
 
@@ -296,12 +298,15 @@ the support of a value. A predicate cannot select a probability law.
    Check declarations even without a sample site. Check type-dependent
    constraints at instantiation. The right side must be a primitive below.
    Accept positional or named bounds in F1 order, exactly once each.
-   Require numeric literals with an optional leading minus. Reject
-   nonfinite values, invalid bounds and incompatible types. No references,
-   recursive samplers or dependence on the order of bindings are allowed.
+   Use numeric literals with an optional leading minus. Each `UniformInt`
+   bound can also name an ordinary dimensionless `int` parameter of the
+   function. Supply it explicitly or use a default that precedes the
+   innovation in parameter order. Evaluate the argument once. Reject bounds
+   referring to innovations, invalid types, reversed intervals and nonfinite
+   values. Bindings cannot depend on their order or recursively sample.
 2. In `sample success: bool = trial(p = 0.75) independent;`, resolve the
    path by the usual module and visibility rules. A resolved symbol must
-   name a function with a clause. Never retry a failed call as a built-in.
+   name a function with a clause. An unresolved name is an error.
    Remove generated parameters before matching positional and named
    arguments and inferring generics. Require the instantiated result to
    match the declared sample type. Reject explicit overrides of generated
@@ -314,8 +319,11 @@ the support of a value. A predicate cannot select a probability law.
 4. Sharing couples the underlying stream for like-named components.
    Within a coupling group require the same set of component names and
    primitive kinds. Bounds and deterministic transformations can differ.
-   Anonymous built-in draws occupy a separate layout. Reordering bindings
-   leaves draws unchanged. Renaming a component changes its address.
+   Reordering bindings leaves draws unchanged. Renaming a component
+   changes its address. Exact finite enumeration conditions each integer
+   range on the preceding choices. If two uses of a shared component on
+   one path need different ranges, enumeration reports an unsupported
+   operation. It cannot count those uses as independent draws.
 
 | Primitive | Formal type and distribution |
 | --- | --- |
@@ -323,14 +331,17 @@ the support of a value. A predicate cannot select a probability law.
 | `UniformInt(low, high)` | Dimensionless `int`. Require integer bounds with low ≤ high. Draw uniformly over the inclusive interval without modulo bias. |
 
 [std.random](../../stdlib/std/random.mr) supplies the predicates
-`probability` and `open_unit`. Import each sampler from its own module
-under `std.probability`. The normative sources define
-[bernoulli](../../stdlib/std/probability/bernoulli.mr),
-[pareto](../../stdlib/std/probability/pareto.mr) and
-[normal](../../stdlib/std/probability/normal.mr). Calling
-`bernoulli` selects its parameter `p` and named innovation `u`. The built-in
-form uses `probability` and an anonymous draw. These have different
-replay addresses. The source functions define finite-precision transforms
+`probability` and `open_unit`. Import samplers explicitly.
+[std.probability.bernoulli](../../stdlib/std/probability/bernoulli.mr)
+defines `bernoulli(p = p)` and `pick(low = a, high = b, p = p)`.
+Both consume the named open-unit innovation `u`. The latter selects `b`
+on success and `a` otherwise. The alternatives must have the same type.
+[std.probability.uniform](../../stdlib/std/probability/uniform.mr)
+defines `uniform_int(low = a, high = b)` with the named integer
+innovation `roll`. An explicit call must supply `roll` in the inclusive
+interval. The same rules apply to [pareto](../../stdlib/std/probability/pareto.mr)
+and [normal](../../stdlib/std/probability/normal.mr) with their own named
+innovations. The source functions define finite-precision transforms
 of the open grid. No continuous law has infinite support on this grid.
 A sampler requiring a variable number of fresh draws, such as a general
 rejection loop, cannot be expressed by this clause.

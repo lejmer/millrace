@@ -6,3 +6,8 @@ export func bernoulli(p: real, u: real) -> bool
     uses(u = UniformOpen(0.0, 1.0))
     requires(probability(p), open_unit(u))
     = u < p;
+
+export func pick<T>(low: T, high: T, p: real, u: real) -> T
+    uses(u = UniformOpen(0.0, 1.0))
+    requires(probability(p), open_unit(u))
+    = if u < p then high else low;
