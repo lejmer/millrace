@@ -1,0 +1,4 @@
+timestamp,published,sequence,version,requested
+86400,86400,1,0,13
+86400,129600,1,1,16
+172800,172800,2,0,12

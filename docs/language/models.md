@@ -643,6 +643,12 @@ uses its group name and a common occurrence instead. Require a periodic,
 civil or shared process occasion for shared marks. Grouped and scalar
 execution must reproduce the same ordered envelopes, values and decisions.
 
+For an unguarded primitive sample, reject literal probabilities outside
+[0, 1] and reversed literal integer bounds during checking. The same
+probability rule applies to a compound Poisson mark. Check a dependent
+argument when its value is available. Preserve the guard on a nested
+sample so an inactive branch cannot fail a draw.
+
 Use the pinned M9 stream in namespaces 5 and 6 for independent and shared
 marks, respectively. Scope is the physical recipient identity or zero for
 a shared mark. The key is the low little-endian 64 bits of SHA-256 over

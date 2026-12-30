@@ -1,0 +1,45 @@
+module traffic;
+
+// Two parallel routes each have one fixed and one congestible leg.
+// The shortcut joins the two congestible legs at zero cost.
+model Commute
+    requires(AllPreferShortcut)
+{
+    in drivers: rational;
+
+    param shortcut: bool;
+    param fixed_minutes: rational;
+
+    def full = drivers / 100;
+
+    premise AllPreferShortcut = drivers > 0 && full < fixed_minutes;
+
+    def split = fixed_minutes + full / 2;
+    def joined = full + full;
+    def travel_time = if shortcut then joined else split;
+
+    out travel_time: rational;
+}
+
+scenario Morning
+{
+    model road: Commute;
+
+    bind road.fixed_minutes = 45;
+}
+
+hyp AddingCapacityNeverHurts
+{
+    using Morning;
+
+    domain road.drivers in { 2000, 3000, 4000 };
+
+    intervene road.shortcut
+    {
+        baseline = false;
+        treatment = true;
+    }
+
+    expect treatment.road.travel_time <= baseline.road.travel_time;
+    find counterexample;
+}

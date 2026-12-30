@@ -1,0 +1,78 @@
+module charging;
+
+using std.finance;
+
+unit SEK: Currency(2);
+
+event Load
+{
+    kilowatts: int;
+}
+
+mechanism Charger
+{
+    out event start: Load;
+    out event later: Load;
+
+    // Each driver needs one hour of charging, either at peak or overnight.
+    at 18:00
+    {
+        sample immediate: bool = Bernoulli(probability = 0.6) independent;
+
+        when (immediate)
+        {
+            send start = Load { kilowatts = 7 };
+        }
+
+        when (!immediate)
+        {
+            send later = Load { kilowatts = 7 };
+        }
+    }
+}
+
+mechanism Meter
+{
+    on connection: Load
+    {
+        def valid = connection.kilowatts > 0;
+        check valid;
+    }
+}
+
+actor Home
+{
+    role car: Charger;
+}
+
+actor Substation
+{
+    role meter: Meter;
+}
+
+scenario City
+{
+    pop homes: Home count 1000;
+    actor grid: Substation;
+
+    link peak: homes.car.start -> grid.meter.connection;
+    link deferred: homes.car.later -> grid.meter.connection delay 5 hours;
+}
+
+expt Electrification
+{
+    using City;
+
+    bind calendar =
+        Calendar(
+            year = 2025,
+            currency = SEK,
+            granularity = 1 second,
+            period = 24 hours,
+            seed = 41,
+            closed = [],
+        );
+
+    record evening = Traffic(peak);
+    record night = Traffic(deferred);
+}

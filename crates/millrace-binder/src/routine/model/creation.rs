@@ -51,6 +51,7 @@ impl<'a> Demands<'a> {
             let ty = world.types.resolve(&scope.symbol.module, type_node(member)?, &scope.env)?;
             let sample = sampling::Site { world, scope, members, ir, groups: &mut groups }.bind(member, &ty)?;
 
+            millrace_type_checker::dynamics::clocks::check_sample_literals(ir, &sample)?;
             self.samples.push(sample);
         }
 

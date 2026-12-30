@@ -1,5 +1,9 @@
 # Millrace examples
 
+Start with [ten things you can do with Millrace](tour/README.md).
+Each study includes a command, a result to check and a deliberate
+mistake you can make to see how the tool responds.
+
 ## Run the examples
 
 Run commands from the repository root. To use the CLI from this checkout,

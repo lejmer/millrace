@@ -1,0 +1,23 @@
+module factory;
+
+// At the mid-shift inspection an overfull queue forces a shutdown.
+// The remaining four intervals are spent clearing the line.
+model Assembly
+    requires(ValidLine)
+{
+    in speed: int;
+
+    param packing: int = 10;
+    param buffer: int = 6;
+
+    premise ValidLine = speed >= 0 && packing > 0 && buffer >= 0;
+
+    def packed = min(speed, packing);
+    def queued = (speed - packed) * 4;
+    def shutdown = queued > buffer;
+    def finished = packed * (if shutdown then 4 else 8);
+    def below_target = finished < 60;
+
+    out finished: int;
+    out below_target: bool;
+}

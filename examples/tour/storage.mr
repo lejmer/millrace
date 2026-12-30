@@ -1,0 +1,44 @@
+module storage;
+
+dim Energy;
+dim Elapsed;
+
+unit MWh: Energy;
+unit Hour: Elapsed;
+
+qty Power = rational[MWh / Hour];
+
+// Constant shortfall during a wind lull. Energy in MWh, power in MW.
+model Island
+    requires(Physical)
+{
+    in stored: rational[MWh];
+
+    param efficiency: rational;
+    param shortfall: Power;
+    param lull_hours: rational[Hour];
+
+    premise Physical = efficiency > 0 && efficiency <= 1 && shortfall > 0 && lull_hours > 0;
+
+    def margin = stored * efficiency - lull_hours * shortfall;
+
+    out margin: rational[MWh];
+}
+
+scenario WindLull
+{
+    model grid: Island;
+
+    bind grid.efficiency = 0.8;
+    bind grid.shortfall = 6;
+    bind grid.lull_hours = 12;
+}
+
+query Reserve
+{
+    using WindLull;
+
+    target grid.margin >= 0;
+    derive grid.stored;
+    explain derivation;
+}

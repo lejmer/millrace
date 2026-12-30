@@ -1,0 +1,19 @@
+module conductivity;
+
+// A steady slab with a common thermometer offset.
+// Columns are 1 and heat flux times thickness. The slope is 1 / k.
+model Slab
+{
+    in design: matrix<real, 4, 2>;
+    in temperature_drop: vector<real, 4>;
+
+    def fit = design \ temperature_drop;
+
+    premise PositiveSlope = fit[1] > 0.0;
+
+    def conductivity = 1.0 / fit[1];
+
+    out offset: real = fit[0];
+    out conductivity: real
+        requires(PositiveSlope);
+}
