@@ -1,0 +1,6 @@
+{
+  "name": "millrace-test-host",
+  "publisher": "lejmer",
+  "version": "0.0.0",
+  "engines": { "vscode": "^1.90.0" }
+}

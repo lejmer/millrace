@@ -3,7 +3,6 @@ use millrace::BytecodeBackend;
 use millrace_diagnostics::{DiagnosticBag, Issue};
 use millrace_frontend::Workspace;
 use millrace_source::{SourceRevision, SourceSnapshot, SourceSpan};
-use millrace_syntax::Kind as K;
 use std::collections::{BTreeSet, VecDeque};
 use std::{
     io::{self, Write},
@@ -150,50 +149,8 @@ fn load_with_progress(
         if syntax.diagnostics.has_errors() {
             errors.push(syntax.diagnostics.clone());
         } else {
-            // A file declaring a.b.c under a/b/ belongs to the project root
-            // above those directories. A standalone file keeps its own directory.
-            let folder = p.parent().unwrap_or(Path::new(""));
-            let mut root = folder;
-
-            if let Some(header) = syntax.tree.roots().next().and_then(|n| n.child(K::Path)) {
-                let segments: Vec<_> = header.parts().filter(|n| n.kind() == K::Identifier).collect();
-
-                for segment in segments.iter().rev().skip(1) {
-                    if root.file_name() != Some(std::ffi::OsStr::new(segment.text())) {
-                        root = folder;
-                        break;
-                    }
-
-                    root = root.parent().unwrap_or(folder);
-                }
-            }
-
-            // Probe only prefixes named in imports, including module.member.
-            // The binder diagnoses ambiguous exports.
-            for import in syntax.tree.roots().filter(|n| n.kind() == K::Import) {
-                let Some(path) = import.child(K::Path) else {
-                    continue;
-                };
-
-                let Some(module) = path.name() else {
-                    continue;
-                };
-
-                if module.text() == "std" {
-                    continue;
-                }
-
-                let mut prefix = root.to_path_buf();
-
-                for part in path.parts().filter(|n| n.kind() == K::Identifier) {
-                    prefix.push(part.text());
-
-                    let candidate = prefix.with_extension("mr");
-
-                    if !candidate.is_file() {
-                        continue;
-                    }
-
+            for candidate in millrace_frontend::imports::import_candidates(&p, &syntax.tree) {
+                if candidate.is_file() {
                     let key = candidate.canonicalize().map_err(Problem::file(&candidate))?;
 
                     if seen.insert(key) {

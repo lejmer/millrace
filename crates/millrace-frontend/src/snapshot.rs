@@ -18,6 +18,8 @@ pub struct Workspace {
     pub(crate) economies: Cache<millrace_symbols::Symbol, crate::dynamics::economy::EconomyResult>,
     studies: Cache<millrace_symbols::Symbol, StudyResult>,
     reports: Cache<u32, DiagnosticBag>,
+    pub(crate) member_types:
+        Cache<millrace_symbols::Symbol, std::collections::BTreeMap<String, millrace_symbols::Type>>,
 }
 
 struct WorkspaceIndex {
@@ -108,6 +110,7 @@ impl Workspace {
         next.economies = Arc::default();
         next.studies = Arc::default();
         next.reports = Arc::default();
+        next.member_types = Arc::default();
 
         next.files.insert(
             id,
@@ -132,6 +135,7 @@ impl Workspace {
         next.economies = Arc::default();
         next.studies = Arc::default();
         next.reports = Arc::default();
+        next.member_types = Arc::default();
         next.files.remove(id);
 
         next

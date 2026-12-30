@@ -5,7 +5,7 @@ mod scalar;
 mod text;
 
 pub use index::Index;
-pub use scalar::{BoundModel, bind_model};
+pub use scalar::{BoundModel, bind_model, model_member_types};
 
 mod types;
 

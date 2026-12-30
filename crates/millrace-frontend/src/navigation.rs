@@ -64,7 +64,128 @@ fn role(kind: K) -> Option<&'static str> {
     })
 }
 
+fn axis_label(axis: &millrace_symbols::Axis) -> String {
+    use millrace_symbols::{Axis, CoordinateSpace};
+
+    match axis {
+        Axis::Size(n) => n.to_string(),
+        Axis::Dynamic => "_".into(),
+        Axis::Space(space) => match &**space {
+            CoordinateSpace::Extent(name, _) | CoordinateSpace::Labelled(name, _) => name.to_string(),
+        },
+    }
+}
+
+fn type_label(ty: &millrace_symbols::Type) -> String {
+    use millrace_symbols::Type;
+
+    match ty {
+        Type::Bool => "bool".into(),
+        Type::Number(domain, measure) => {
+            let name = match domain {
+                millrace_symbols::Domain::ExactComplex => "complex<rational>".into(),
+                _ => format!("{domain:?}").to_lowercase(),
+            };
+
+            let units = measure
+                .0
+                .iter()
+                .map(|(basis, power)| {
+                    let name = &basis.identity;
+
+                    if power.denominator() != 1 {
+                        format!("{name}^({}/{})", power.numerator(), power.denominator())
+                    } else if power.numerator() != 1 {
+                        format!("{name}^{}", power.numerator())
+                    } else {
+                        name.to_string()
+                    }
+                })
+                .collect::<Vec<_>>();
+
+            if units.is_empty() {
+                name
+            } else {
+                format!("{name}[{}]", units.join(" * "))
+            }
+        }
+        Type::Sequence(inner) => format!("[{}]", type_label(inner)),
+        Type::Vector(inner, size, row) => {
+            let suffix = if *row {
+                ", row"
+            } else {
+                ""
+            };
+
+            format!("vector<{}, {}{suffix}>", type_label(inner), axis_label(size))
+        }
+        Type::Matrix(inner, rows, columns) => {
+            format!("matrix<{}, {}, {}>", type_label(inner), axis_label(rows), axis_label(columns))
+        }
+        Type::Point(point) => point.identity.to_string(),
+        Type::Nullable(inner) => format!("{}?", type_label(inner)),
+        Type::Tuple(items) => format!("({})", items.iter().map(type_label).collect::<Vec<_>>().join(", ")),
+        _ => ty.label(),
+    }
+}
+
 impl Workspace {
+    /// Resolve a declaration in its original revision. Infer unannotated
+    /// model members together, lazily, without retaining a second model IR.
+    pub fn hover(&self, target: SourceSpan, stop: &dyn millrace_base::Cancellation) -> Option<String> {
+        let name = self.source_text(target)?;
+        let file = target.source().file;
+        let parsed = self.parse(file, stop).ok()??;
+        let declaration = parsed.tree.token_at(target.range().start)?.parent()?;
+        let label = role(declaration.kind()).unwrap_or("local");
+
+        if declaration.kind() == K::Path {
+            return Some(format!("module {}", declaration.trimmed()));
+        }
+
+        let mut text = format!("{label} {name}");
+
+        if let Some(parameters) = declaration.child(K::Parameters) {
+            text.push_str(parameters.trimmed());
+        }
+
+        if let Some(annotation) = declaration.child(K::Type) {
+            text.push_str(if declaration.child(K::Parameters).is_some() {
+                " -> "
+            } else {
+                ": "
+            });
+
+            text.push_str(annotation.trimmed());
+        } else if let Some(model) = declaration.parent().filter(|n| n.kind() == K::Model)
+            && declaration.kind() == K::Definition
+        {
+            let index = self.index(stop).ok()?;
+            let module = index.module_for(file)?;
+            let owner = model.name()?.text();
+            let symbol = index.resolve(module, owner)?;
+            let query = self.member_types.lock().unwrap().entry(symbol).or_default().clone();
+
+            let types = query
+                .get(stop, |cancel| {
+                    cancel.check()?;
+
+                    Ok(
+                        millrace_binder::model_member_types(&index, module, owner, crate::procedure::evaluate_group)
+                            .unwrap_or_default(),
+                    )
+                })
+                .ok()?;
+
+            if let Some(ty) = types.get(name) {
+                text.push_str(": ");
+                text.push_str(&type_label(ty));
+            }
+        }
+
+        Some(text)
+    }
+
     pub fn locate(&self, file: u32, position: Position) -> Option<(SourceSpan, SourceSpan)> {
         let source = self.source(file)?;
         let at = source.offset(position, Utf16)?;

@@ -8,6 +8,14 @@ Try [ten research questions](examples/tour/README.md) to see how to derive
 a threshold, challenge a hypothesis, design an experiment or replay a
 decision with the information available at the time.
 
+## Edit in VS Code
+
+From a checkout, run `cargo xtask vscode` with Rust, Node.js 22 or newer,
+npm and the VS Code `code` command available. Reload VS Code and open
+`examples/sundvik` as a trusted folder. Open `experiments.mr` and press
+F12 on `Sundvik` to navigate to its declaration. The extension includes
+the language server. See [installation and tests](docs/xtask.md#vs-code).
+
 ## Run a model
 
 The [credit desk](examples/research/credit.mr) lends only when its funds

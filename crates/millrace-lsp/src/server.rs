@@ -1,8 +1,10 @@
+mod projects;
+
 use crate::send;
 use millrace_base::Cancellation;
 use millrace_compilation::CancellationToken;
 use millrace_frontend::{Workspace, format_tree};
-use millrace_messages::{Locale, render};
+use millrace_messages::Locale;
 use millrace_source::{Encoding::Utf16, Position, SourceRevision, SourceSnapshot};
 use millrace_syntax::{Kind, SyntaxTree};
 use serde_json::{Value, json};
@@ -15,9 +17,7 @@ type Job = Box<dyn FnOnce() -> io::Result<()> + Send>;
 
 pub struct Server {
     host: Option<std::sync::Arc<std::sync::Mutex<millrace_host::Host>>>,
-    workspace: Workspace,
-    ids: BTreeMap<String, u32>,
-    next: u32,
+    projects: projects::Projects,
     locale: Locale,
     pending: BTreeMap<String, (CancellationToken, std::sync::Weak<()>)>,
     queue: Option<SyncSender<Job>>,
@@ -39,9 +39,7 @@ impl Default for Server {
 
         Self {
             host: None,
-            workspace: Workspace::standard(),
-            ids: BTreeMap::new(),
-            next: 0,
+            projects: projects::Projects::default(),
             locale: Locale::default(),
             pending: BTreeMap::new(),
             queue: Some(tx),
@@ -161,79 +159,6 @@ impl Server {
         Ok(())
     }
 
-    fn replace_document(&mut self, file: u32, next: Workspace) -> io::Result<()> {
-        // Use both revisions. A renamed or removed module can lose its
-        // incoming edges in the new graph, while new modules gain edges.
-        let mut affected = self.workspace.dependents(file);
-
-        affected.extend(next.dependents(file));
-        self.workspace = next;
-
-        for (uri, id) in &self.ids {
-            if *id == file || affected.contains(id) {
-                self.publish(uri, *id)?;
-            }
-        }
-
-        Ok(())
-    }
-
-    fn publish(&self, uri: &str, file: u32) -> io::Result<()> {
-        use millrace_diagnostics::DiagnosticOutcome;
-
-        let source = self.workspace.source(file).expect("open document");
-        let diagnostics = self.workspace.diagnostics(file, &|| false).unwrap();
-
-        let reports: Vec<_> = diagnostics
-            .iter()
-            .map(|d| {
-                let severity = match d.kind.outcome() {
-                    DiagnosticOutcome::Warning => 2,
-                    DiagnosticOutcome::OpenObligation => 3,
-                    _ => 1,
-                };
-
-                let related: Vec<_> = d
-                    .related
-                    .iter()
-                    .filter_map(|span| {
-                        self.workspace.source_text(*span)?;
-
-                        let document = self.workspace.source(span.source().file)?;
-
-                        let (uri, _) = self.ids.iter().find(|(_, id)| **id == span.source().file)?;
-
-                        let location = json!({
-                            "uri": uri,
-                            "range": range(document, span.range())
-                        });
-
-                        Some(json!({ "location": location, "message": render(d, self.locale) }))
-                    })
-                    .collect();
-
-                json!({
-                    "relatedInformation": related,
-                    "range": range(source, d.span.range()),
-                    "code": d.kind.code(),
-                    "severity": severity,
-                    "source": "millrace",
-                    "message": render(d, self.locale)
-                })
-            })
-            .collect();
-
-        send(json!({
-            "jsonrpc": "2.0",
-            "method": "textDocument/publishDiagnostics",
-            "params": {
-                "uri": uri,
-                "version": source.revision().revision,
-                "diagnostics": reports
-            }
-        }))
-    }
-
     pub fn handle(&mut self, m: Value) -> io::Result<bool> {
         let p = &m["params"];
         let id = &m["id"];
@@ -277,12 +202,16 @@ impl Server {
                 }
             }
             "initialize" => {
+                self.projects.initialize(p);
                 self.locale = Locale::select(p["locale"].as_str().unwrap_or(""));
 
                 answer(
                     id,
                     json!({
+                        "serverInfo": {"name": "millrace-lsp", "version": env!("CARGO_PKG_VERSION")},
                         "capabilities": {
+                            "hoverProvider": true,
+                            "referencesProvider": true,
                             "textDocumentSync": { "openClose": true, "change": 2 },
                             "positionEncoding": "utf-16",
                             "experimental":{"millraceHost":1},
@@ -292,7 +221,7 @@ impl Server {
                             "documentFormattingProvider": true,
                             "semanticTokensProvider": {
                                 "legend": {
-                                    "tokenTypes": ["keyword", "variable", "number", "string", "comment", "operator"],
+                                    "tokenTypes": ["keyword", "variable", "number", "string", "comment", "operator", "type", "function", "parameter", "property", "namespace", "enumMember"],
                                     "tokenModifiers": []
                                 },
                                 "full": true
@@ -313,50 +242,35 @@ impl Server {
                 }
             }
             "textDocument/didOpen" | "textDocument/didChange" => {
-                if method.ends_with("didChange") && !self.ids.contains_key(uri) {
-                    return Ok(true);
-                }
-
-                let existing = self.ids.get(uri).copied();
-
-                let Some(file) = existing.or_else(|| self.next.checked_add(1)) else {
-                    return Ok(true);
-                };
-
-                if let Some(source) = update(self.workspace.source(file), file, uri, p)
-                    && let Ok(next) = self.workspace.update(source)
-                {
-                    if existing.is_none() {
-                        self.next = file;
-                        self.ids.insert(uri.to_owned(), file);
-                    }
-
-                    self.replace_document(file, next)?;
+                self.projects.change(uri, p, method.ends_with("didOpen"), self.locale)?;
+            }
+            "textDocument/didClose" => self.projects.close(uri, self.locale)?,
+            "workspace/didChangeWatchedFiles" => {
+                for uri in p["changes"].as_array().into_iter().flatten().filter_map(|f| f["uri"].as_str()) {
+                    self.projects.watched(uri, self.locale)?;
                 }
             }
-            "textDocument/didClose" => {
-                send(json!({
-                    "jsonrpc": "2.0",
-                    "method": "textDocument/publishDiagnostics",
-                    "params": { "uri": uri, "diagnostics": [] }
-                }))?;
-
-                if let Some(file) = self.ids.remove(uri) {
-                    self.replace_document(file, self.workspace.remove(file))?;
+            "millrace/library" => {
+                if let Some(doc) = self.projects.library_source(p["uri"].as_str().unwrap_or_default()) {
+                    answer(id, json!(doc.text()))?;
+                } else {
+                    error(id, -32602, "Unknown library module")?;
                 }
             }
-            "textDocument/documentSymbol"
+            "textDocument/hover"
+            | "textDocument/references"
+            | "textDocument/documentSymbol"
             | "textDocument/semanticTokens/full"
             | "textDocument/definition"
             | "textDocument/completion"
             | "textDocument/formatting" => {
-                let Some(&file) = self.ids.get(uri) else {
+                let Some((snapshot, file, generation)) = self.projects.snapshot(uri) else {
                     error(id, -32602, "Document is closed")?;
 
                     return Ok(true);
                 };
 
-                let snapshot = self.workspace.clone();
+                let include_declaration = p["context"]["includeDeclaration"].as_bool().unwrap_or(false);
                 let position = p["position"].clone();
                 let request = id.clone();
                 let method = method.to_string();
@@ -364,11 +278,15 @@ impl Server {
                 self.submit(id, move |token| {
                     let id = request;
 
+                    if generation.strong_count() == 0 {
+                        return error(&id, -32801, "Content modified");
+                    }
+
                     let Ok(Some(parsed)) = snapshot.parse(file, &token) else {
                         return error(&id, -32800, "Cancelled");
                     };
 
-                    let result = if method.ends_with("definition") || method.ends_with("completion") {
+                    let result = if matches!(method.as_str(), "textDocument/definition" | "textDocument/completion" | "textDocument/hover" | "textDocument/references") {
                         let Some(at) = offset(parsed.tree.source(), &position) else {
                             return error(&id, -32602, "Invalid position");
                         };
@@ -380,25 +298,45 @@ impl Server {
                         if method.ends_with("completion") {
                             Value::Array(
                                 index
-                                    .completions(file, at)
+                                    .editor_completions(&parsed.tree, at)
                                     .into_iter()
                                     .map(|name| json!({ "label": name }))
                                     .collect(),
                             )
-                        } else if let Some(dest) = parsed.tree.token_at(at).and_then(|n| index.definition(n.span()))
+                        } else if let Some(site) = parsed.tree.token_at(at)
+                            && let Some(dest) = index.definition(site.span())
                             && snapshot.source_text(dest).is_some()
                             && let Some(source) = snapshot.source(dest.source().file)
                         {
-                            json!({ "uri": source.origin(), "range": range(source, dest.range()) })
+                            if method.ends_with("hover") {
+                                snapshot.hover(dest, &token).map_or(Value::Null, |label| json!({
+                                    "contents": { "kind": "plaintext", "value": label },
+                                    "range": range(parsed.tree.source(), site.range())
+                                }))
+                            } else if method.ends_with("references") {
+                                let mut locations = Vec::new();
+
+                                for span in index.references(dest, include_declaration, &token) {
+                                    if let Some(document) = snapshot.source(span.source().file) {
+                                        locations.push(json!({"uri": projects::document_uri(document), "range": range(document, span.range())}));
+                                    }
+                                }
+
+                                Value::Array(locations)
+                            } else {
+                                json!({ "uri": projects::document_uri(source), "range": range(source, dest.range()) })
+                            }
                         } else {
                             Value::Null
                         }
                     } else {
-                        present(&parsed.tree, &method, &token)
+                        present(&snapshot, &parsed.tree, &method, &token)
                     };
 
                     if token.cancelled() {
                         error(&id, -32800, "Cancelled")
+                    } else if generation.strong_count() == 0 {
+                        error(&id, -32801, "Content modified")
                     } else {
                         answer(&id, result)
                     }
@@ -412,7 +350,7 @@ impl Server {
     }
 }
 
-fn present(tree: &SyntaxTree, method: &str, c: &dyn Cancellation) -> Value {
+fn present(snapshot: &Workspace, tree: &SyntaxTree, method: &str, c: &dyn Cancellation) -> Value {
     let source = tree.source();
 
     if method.ends_with("formatting") {
@@ -460,6 +398,10 @@ fn present(tree: &SyntaxTree, method: &str, c: &dyn Cancellation) -> Value {
         return Value::Array(symbols);
     }
 
+    let Ok(index) = snapshot.index(c) else {
+        return Value::Null;
+    };
+
     let mut data = Vec::new();
 
     let (mut line, mut col) = (0, 0);
@@ -471,7 +413,44 @@ fn present(tree: &SyntaxTree, method: &str, c: &dyn Cancellation) -> Value {
 
         let k = match t.kind() {
             Kind::Keyword => 0,
-            Kind::Identifier => 1,
+            Kind::Identifier => {
+                let owner = index
+                    .definition(t.span())
+                    .and_then(|span| {
+                        let file = span.source().file;
+
+                        let origin = if file == source.revision().file {
+                            tree
+                        } else {
+                            index.tree(index.module_for(file)?)?
+                        };
+
+                        origin.token_at(span.range().start)?.parent()
+                    })
+                    .or_else(|| t.parent());
+
+                match owner.map(|n| n.kind()) {
+                    Some(
+                        Kind::Model
+                        | Kind::Nominal
+                        | Kind::Point
+                        | Kind::Enum
+                        | Kind::Quantity
+                        | Kind::Event
+                        | Kind::Dataset
+                        | Kind::Unit
+                        | Kind::Dimension
+                        | Kind::Type
+                        | Kind::Alias,
+                    ) => 6,
+                    Some(Kind::Function | Kind::Method | Kind::Predicate) => 7,
+                    Some(Kind::Parameter | Kind::ParameterPort | Kind::Input) => 8,
+                    Some(Kind::Field | Kind::Output | Kind::Definition | Kind::Observation) => 9,
+                    Some(Kind::Path) => 10,
+                    Some(Kind::Variant) => 11,
+                    _ => 1,
+                }
+            }
             Kind::Integer | Kind::Decimal | Kind::Clock => 2,
             Kind::String => 3,
             Kind::Comment => 4,

@@ -314,13 +314,19 @@ pub(crate) fn scalar_initializers<'a>(
         .collect()
 }
 
-pub(crate) fn bind<'a>(index: &'a Index, id: Symbol, n: Node<'a>, evaluate: EvaluateGroup) -> Checked<BoundModel> {
-    bind_inner(index, id, n, Target::Pure(evaluate))
+pub(crate) fn bind<'a>(
+    index: &'a Index,
+    id: Symbol,
+    n: Node<'a>,
+    evaluate: EvaluateGroup,
+    types: Option<&mut Map<String, T>>,
+) -> Checked<BoundModel> {
+    bind_inner(index, id, n, Target::Pure(evaluate, types))
 }
 
 enum Target<'a, 's> {
     Creation(&'a mut creation::Demands<'s>),
-    Pure(EvaluateGroup),
+    Pure(EvaluateGroup, Option<&'a mut Map<String, T>>),
     Dynamic(&'a mut activation::Binding),
 }
 
@@ -330,9 +336,10 @@ fn bind_inner<'a>(index: &'a Index, id: Symbol, n: Node<'a>, mut target: Target<
         _ => 0,
     };
 
-    let mut dynamic = match &mut target {
-        Target::Dynamic(b) => Some(&mut **b),
-        Target::Pure(_) | Target::Creation(_) => None,
+    let (mut dynamic, mut types) = match &mut target {
+        Target::Dynamic(b) => (Some(&mut **b), None),
+        Target::Pure(_, types) => (None, types.as_deref_mut()),
+        Target::Creation(_) => (None, None),
     };
 
     let mut model = BoundModel::default();
@@ -483,6 +490,11 @@ fn bind_inner<'a>(index: &'a Index, id: Symbol, n: Node<'a>, mut target: Target<
         let routine = b.f;
 
         world.projections.remember(entry, &routine);
+
+        if let Some(types) = types.as_mut() {
+            types.insert(key.to_owned(), routine.result.clone());
+        }
+
         members.insert(key.to_owned(), (entry, routine.result.clone()));
         ir.entries.push(routine);
     }
@@ -561,7 +573,7 @@ fn bind_inner<'a>(index: &'a Index, id: Symbol, n: Node<'a>, mut target: Target<
 
     if let Target::Dynamic(binding) = target {
         binding.defaults = keys.into_iter().enumerate().map(|(i, k)| (k.to_owned(), i)).collect();
-    } else if let Target::Pure(evaluate) = target
+    } else if let Target::Pure(evaluate, _) = target
         && defaults > 0
     {
         let defaults: Vec<_> = keys

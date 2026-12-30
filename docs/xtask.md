@@ -5,6 +5,38 @@ commands. The [Cargo alias](../.cargo/config.toml) builds and runs the
 [task runner](../xtask) with the pinned Rust toolchain. The toolchain
 includes rustfmt. No separate task runner installation is needed.
 
+## VS Code
+
+Install Node.js 22 or newer with npm and put the VS Code CLI on `PATH`.
+Use a local desktop installation of VS Code 1.90 or later.
+
+```sh
+cargo xtask vscode
+```
+
+This builds the locked release server, restores the locked npm packages,
+type-checks and bundles the TypeScript client, packages the host-specific
+VSIX under `target/` and installs it using `code --install-extension` with
+`--force`. Reload open windows after installation. Use `--code code-insiders`
+(or the path to the CLI, including `.cmd` on Windows) for another installation.
+
+| Command | Effect |
+| --- | --- |
+| `cargo xtask vscode --package-only` | Print the VSIX path without invoking VS Code. |
+| `cargo xtask vscode --test-protocol` | Install into a temporary profile, run the installed server and compare its diagnostics with the CLI. |
+| `cargo xtask vscode --test` | Also run the installed extension in an isolated desktop extension host. Requires a graphical session. |
+
+The tests use disposable copies of the examples and leave the normal
+profile alone. A failed installation or host run retains the test directory
+under `target/vscode-test-*` for its logs. A missing success marker fails
+the task even when the editor launcher exits with status zero.
+
+For offline installation, copy the VSIX to a machine with the same OS
+and architecture. Use **Extensions → Install from VSIX…** or
+`code --install-extension path/to/millrace-win32-x64.vsix --force` for
+a Windows x64 package. The extension needs no npm, Rust or separate
+Millrace installation at runtime. See the [editor checks](design/frontend.md#m110-vs-code-and-language-server-readiness).
+
 ## Build and check the standard library
 
 ```sh
