@@ -322,6 +322,14 @@ imported file overlays the disk revision. Closing it restores the disk
 source if another open file still needs it. Compare dependents in both
 revisions so a removed dependency still invalidates its importers.
 
+An explicitly supplied standard module takes precedence over its bundled
+counterpart regardless of load order. Match the declared module path, so
+an unsaved edit to `stdlib/std/collections.mr` becomes the definition of
+`std.collections` in that workspace. A broken body still shadows the bundle.
+Renaming or closing the last local declaration restores the bundled module.
+Two authored declarations of the same module still produce `MR-B001`.
+Read-only library documents continue to show the shipped sources.
+
 Requests use immutable snapshots. A changed project invalidates pending
 answers with LSP ContentModified. Diagnostics carry the document version,
 including in diagnostic data for clients that discard the envelope during
