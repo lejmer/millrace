@@ -1,6 +1,10 @@
 //! Repository maintenance tasks.
 
+mod editor;
 mod fmt;
+mod jetbrains;
+#[path = "../../tools/library/sources.rs"]
+mod sources;
 mod stdlib;
 mod vscode;
 
@@ -17,6 +21,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Task {
+    /// Bundle and install Millrace for a local JetBrains IDE.
+    Jetbrains(jetbrains::Options),
     /// Build and install the VS Code extension with its release language server.
     Vscode(vscode::Options),
     /// Build the bundled standard library and check its sources with Millrace.
@@ -39,6 +45,7 @@ fn main() -> ExitCode {
         .expect("xtask is a direct child of the workspace root");
 
     let result = match Cli::parse().task {
+        Task::Jetbrains(options) => jetbrains::run(root, options).map_err(|error| error.to_string()),
         Task::Vscode(options) => vscode::run(root, options),
         Task::Stdlib { release } => stdlib::run(root, release),
         Task::Fmt { check } => fmt::run(root, check),

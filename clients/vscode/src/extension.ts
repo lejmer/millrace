@@ -5,14 +5,12 @@ let client: LanguageClient | undefined;
 
 export async function activate(context: vscode.ExtensionContext) {
     const log = vscode.window.createOutputChannel("Millrace");
-    const watcher = vscode.workspace.createFileSystemWatcher("**/*.mr");
     const binary = process.platform === "win32" ? "millrace-lsp.exe" : "millrace-lsp";
     const command = context.asAbsolutePath(`dist/${binary}`);
 
     const server = new LanguageClient("millrace", "Millrace", { command }, {
         documentSelector: ["file", "untitled", "millrace"].map(scheme => ({ scheme, language: "millrace" })),
         outputChannel: log,
-        synchronize: { fileEvents: watcher },
         middleware: {
             // The language client converts push diagnostics individually and
             // discards the envelope version. The server repeats it in data.
@@ -68,7 +66,6 @@ export async function activate(context: vscode.ExtensionContext) {
 
     context.subscriptions.push(
         log,
-        watcher,
         vscode.commands.registerCommand("millrace.restart", start),
         vscode.commands.registerCommand("millrace.log", () => log.show()),
         vscode.workspace.onDidChangeWorkspaceFolders(start),

@@ -1,4 +1,5 @@
 //! Package for the current host. The extension never searches PATH for a server.
+use crate::editor::{self, step};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -39,23 +40,6 @@ fn platform() -> Result<String, String> {
     Ok(format!("{os}-{arch}"))
 }
 
-fn step(label: &str, command: &mut Command) -> Result<(), String> {
-    eprintln!("{label}");
-
-    let status = command.status().map_err(|error| {
-        format!(
-            "Could not launch {} for {label}: {error}",
-            command.get_program().to_string_lossy()
-        )
-    })?;
-
-    if !status.success() {
-        return Err(format!("{label} failed ({status})"));
-    }
-
-    Ok(())
-}
-
 pub fn run(root: &Path, options: Options) -> Result<(), String> {
     let platform = platform()?;
     let target = root.join("target");
@@ -76,25 +60,7 @@ pub fn run(root: &Path, options: Options) -> Result<(), String> {
         command
     };
 
-    let mut cargo = Command::new(env!("CARGO"));
-
-    cargo
-        .current_dir(root)
-        .args([
-            "build",
-            "--release",
-            "--locked",
-            "-p",
-            "millrace-lsp",
-            "--target-dir",
-        ])
-        .arg(&target);
-
-    if options.test || options.test_protocol {
-        cargo.args(["-p", "millrace-cli"]);
-    }
-
-    step("Building the language server", &mut cargo)?;
+    let binary = editor::build(root, options.test || options.test_protocol)?;
 
     step(
         "Installing locked client dependencies",
@@ -103,8 +69,7 @@ pub fn run(root: &Path, options: Options) -> Result<(), String> {
 
     step("Building the VS Code client", npm().args(["run", "build"]))?;
 
-    std::fs::copy(target.join("release").join(&server), dist.join(&server))
-        .map_err(|e| format!("Could not stage {server}: {e}"))?;
+    std::fs::copy(binary, dist.join(&server)).map_err(|e| format!("Could not stage {server}: {e}"))?;
 
     step(
         "Packaging the extension",
@@ -169,6 +134,8 @@ fn test(code: &Path, client: &Path, vsix: &Path, target: &Path, editor: bool) ->
         .join("dist");
 
     let suffix = std::env::consts::EXE_SUFFIX;
+
+    editor::test_server(target.parent().unwrap(), &dist.join(format!("millrace-lsp{suffix}")))?;
 
     step(
         "Checking the installed server against the CLI",

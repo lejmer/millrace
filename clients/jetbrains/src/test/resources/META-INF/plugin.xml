@@ -1,0 +1,12 @@
+<idea-plugin>
+    <id>dev.millrace.test</id>
+    <name>Millrace editor tests</name>
+    <vendor>lejmer</vendor>
+    <version>1</version>
+    <depends>dev.millrace.language</depends>
+    <depends>com.intellij.modules.lsp</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <appStarter id="millrace-test" implementation="dev.millrace.test.EditorTest" internal="true"/>
+    </extensions>
+</idea-plugin>

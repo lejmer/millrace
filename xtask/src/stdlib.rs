@@ -1,7 +1,5 @@
 //! Cargo owns artifact freshness. The regular CLI owns all Millrace output.
-#[path = "../../tools/library/sources.rs"]
-mod sources;
-
+use crate::sources;
 use std::path::Path;
 use std::process::Command;
 

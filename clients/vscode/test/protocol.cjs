@@ -47,9 +47,15 @@ async function exercise(connection, root, cli) {
     const diagnostics = () => latest.get(uri(main)).diagnostics;
 
     connection.onNotification("textDocument/publishDiagnostics", report => latest.set(report.uri, report));
+    let watcher;
+    connection.onRequest("client/registerCapability", ({ registrations }) => {
+        watcher = registrations.find(item => item.method === "workspace/didChangeWatchedFiles");
+        return null;
+    });
     connection.listen();
 
     const init = await request("initialize", {
+        capabilities: { workspace: { didChangeWatchedFiles: { dynamicRegistration: true } } },
         workspaceFolders: ["sundvik", "other"].map(name => ({ name, uri: uri(path.join(root, name)) })),
     });
 
@@ -57,6 +63,7 @@ async function exercise(connection, root, cli) {
     await send("initialized", {});
     await send("textDocument/didOpen", { textDocument: { ...doc.textDocument, version: 1, text: source } });
     assert.ok((await flush()).some(symbol => symbol.name === "Annual"));
+    assert.deepEqual(watcher.registerOptions.watchers, [{ globPattern: "**/*.mr" }]);
     assert.deepEqual(diagnostics(), []);
 
     const target = await request("textDocument/definition", site);

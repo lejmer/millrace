@@ -24,6 +24,7 @@ pub struct Server {
     queue: Option<SyncSender<Job>>,
     worker: Option<thread::JoinHandle<io::Result<()>>>,
     shutdown: bool,
+    register_watcher: bool,
 }
 
 impl Default for Server {
@@ -46,6 +47,7 @@ impl Default for Server {
             queue: Some(tx),
             worker: Some(worker),
             shutdown: false,
+            register_watcher: false,
         }
     }
 }
@@ -168,6 +170,15 @@ impl Server {
 
         self.pending.retain(|_, (_, owner)| owner.strong_count() > 0);
 
+        // A JSON-RPC response is never itself a request.
+        if m.get("method").is_none() && (m.get("result").is_some() || m.get("error").is_some()) {
+            if id == "millrace/watch" && !m["error"].is_null() {
+                eprintln!("Client declined file watching: {}", m["error"]);
+            }
+
+            return Ok(true);
+        }
+
         if self.shutdown && method != "exit" {
             if !id.is_null() {
                 error(id, -32600, "Shutdown")?
@@ -204,6 +215,10 @@ impl Server {
             }
             "initialize" => {
                 self.projects.initialize(p);
+
+                self.register_watcher =
+                    p["capabilities"]["workspace"]["didChangeWatchedFiles"]["dynamicRegistration"] == true;
+
                 self.locale = Locale::select(p["locale"].as_str().unwrap_or(""));
 
                 answer(
@@ -230,6 +245,20 @@ impl Server {
                         }
                     }),
                 )?
+            }
+            "initialized" if std::mem::take(&mut self.register_watcher) => {
+                send(json!({
+                    "jsonrpc": "2.0",
+                    "id": "millrace/watch",
+                    "method": "client/registerCapability",
+                    "params": {
+                        "registrations": [{
+                            "id": "millrace-sources",
+                            "method": "workspace/didChangeWatchedFiles",
+                            "registerOptions": { "watchers": [{ "globPattern": "**/*.mr" }] }
+                        }]
+                    }
+                }))?;
             }
             "shutdown" => {
                 self.shutdown = true;

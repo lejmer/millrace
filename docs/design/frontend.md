@@ -290,10 +290,10 @@ accepts one Content-Length per message, up to 8 KiB of headers including
 the separator and up to 64 MiB of JSON. Missing or ambiguous lengths
 terminate the stream because the next message boundary is unknown.
 
-## M11.0. VS Code and language server readiness
+## M11.0. Editor and language server readiness
 
-The [first release](../roadmap.md#m11-integrated-release) requires an
-installable VS Code extension. Exercise it before M11.1 freezes the
+The [first release](../roadmap.md#m11-integrated-release) requires installable
+VS Code and JetBrains clients. Exercise both before M11.1 freezes the
 interfaces. Keep the stdio transcript and other editors supported.
 
 **Baseline.** At `a53fc25`, the [editor transcript](../../crates/millrace-lsp/tests/editor.py)
@@ -341,6 +341,29 @@ type positions. A parameter named `int` still receives `parameter` at
 its declaration and uses. Editors consume the server's legend and
 choose colours through their themes.
 
+### JetBrains integration
+
+The [Kotlin plugin](../../clients/jetbrains/README.md) uses the IntelliJ
+Platform LSP client. The IDE needs a file in its program structure interface
+(PSI) to apply the language's editor actions. Keep the PSI flat. A small
+lexer distinguishes comments and quoted text from delimiters for local
+pairing and editing. Rust owns grammatical roles and name resolution.
+Enable semantic tokens explicitly for Millrace files and use the native
+theme keys. Preserve diagnostic codes and offer navigation to related spans.
+
+Start the bundled server over stdio in trusted projects. When an IDE opens
+a folder without content roots, send the project directory as the workspace
+folder. The server registers a single `**/*.mr` watch after initialisation
+with clients advertising dynamic watch support. Both editors use this
+registration. IDE document versions guard published diagnostics, and the
+server rejects requests invalidated by edits to dependencies.
+
+The plugin JAR carries the standard library source from the same checkout.
+Map `millrace:/std/…mr` to read-only JAR entries and back. Only standard
+module paths are accepted. This keeps navigation synchronous in the IDE
+without a blocking server request. VS Code uses the asynchronous
+`millrace/library` provider.
+
 ### Authoring requirements
 
 1. **Project loading.** Share project discovery and import resolution
@@ -348,7 +371,7 @@ choose colours through their themes.
    On close, restore the disk version if it exists. Invalidate affected
    importers on edits, creates, deletes and renames. Isolate unrelated
    workspace roots, including projects with identical module names.
-2. **VS Code client.** Put the extension in `clients/vscode/`. Register
+2. **Editor clients.** Keep each integration under `clients/`. Register
    `.mr` files, comments and bracket pairs. Use the standard language
    client over stdio with `millrace-lsp`. Keep parsing, name resolution,
    formatting and diagnostics in the shared Rust frontend. Provide a
@@ -364,8 +387,9 @@ choose colours through their themes.
 
 ### Release checks
 
-- **M11.0, installed editor.** Automate a VS Code extension host session
-  with the packaged VSIX in a clean profile. Open Sundvik's entry file
+- **M11.0, installed editors.** Run `cargo xtask vscode --test` and
+  `cargo xtask jetbrains --test` with the packaged VSIX and ZIP in
+  separate clean profiles. In each editor, open Sundvik's entry file
   alone, follow `Sundvik` to its definition and change the export without
   saving. Verify the importer updates, undo the edit and close the tab.
   Repeat with an external file change. The project must recover without
@@ -383,10 +407,10 @@ choose colours through their themes.
   and shutdown. Retain the stdio transcript for protocol regressions.
   Record cold start, edit-to-diagnostic latency, request latency and
   retained memory over repeated open/edit/close cycles under [P09](performance.md#p09-require-evidence-for-performance-sensitive-changes).
-- **M11.3, distribution.** Supply the VSIX, matching server and offline
+- **M11.3, distribution.** Supply the VSIX, JetBrains ZIP, matching server and offline
   installation instructions for each supported target. Repeat the session
   on a second machine with only release artifacts. Record versions,
-  commands and outcomes. Keep headless CLI use independent of VS Code.
+  commands and outcomes. Keep headless CLI use independent of either editor.
 
 ## Symbol ownership
 
