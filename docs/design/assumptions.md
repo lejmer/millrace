@@ -517,8 +517,9 @@ order in that answer. Recompute when the domain or background changes.
 
 Use [MinimalSearch](../../crates/millrace-hypotheses/src/sparse.rs)
 when only the minimal supports are needed. It shares the dense path's
-definedness checks and certified partition. One machine word holds the
-candidate mask. `advance(limit, emit)` bounds branch visits and streams
+definedness checks and certified partition. Candidate sets store a single word
+inline or a slice of words sized from the premise count. Use
+`selection(indices)` to form a set and `indices()` to inspect one. `advance(limit, emit)` bounds branch visits and streams
 only inhabited supports with negative witnesses for every single
 deletion. Use `witness(mask, prediction)` for the same representatives
 as the dense analysis. Retain the search object to continue.
@@ -531,8 +532,8 @@ minimal support belongs to exactly one branch. No positive case means
 no extension can be inhabited. An entailed mask excludes every strict
 superset from minimality. Only an empty frontier establishes completeness.
 
-The sparse path bounds live traversal storage by the candidate count
-and holds the partition once. Its worst-case time remains exponential.
+For K premises the frontier holds at most max(1, K) branches, each
+with two masks of ceil(K / word bits) words, and shares one partition. Its worst-case time remains exponential.
 Complete subset export still requires the dense analysis. See the
 [controls](../benchmarks/m3-followup.md) for the crossover.
 

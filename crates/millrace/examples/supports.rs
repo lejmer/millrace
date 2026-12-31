@@ -46,10 +46,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             .map_err(|e| format!("{e:?}"))?;
 
         let mut masks = Vec::new();
-        let mut visits = sparse.advance(1, |mask| masks.push(mask));
+        let mut visits = sparse.advance(1, |mask| masks.push(mask.as_word().unwrap()));
 
         println!("After one branch the remaining search is {:?}", sparse.frontier());
-        visits += sparse.advance(research::BUDGET.subsets - 1, |mask| masks.push(mask));
+        visits += sparse.advance(research::BUDGET.subsets - 1, |mask| masks.push(mask.as_word().unwrap()));
 
         if !sparse.is_complete() {
             return Err(format!("Open branches {:?}", sparse.frontier()).into());

@@ -261,7 +261,7 @@ fn sparse_search_resumes_and_matches_dense_evidence_for_every_mask() {
             let mut found = Vec::new();
 
             while !sparse.is_complete() {
-                assert_eq!(sparse.advance(1, |m| found.push(m)), 1);
+                assert_eq!(sparse.advance(1, |m| found.push(m.as_word().unwrap())), 1);
                 assert!(sparse.frontier().len() <= k as usize);
 
                 for m in dense.minimal_supports().filter(|m| !found.contains(m)) {
@@ -269,7 +269,9 @@ fn sparse_search_resumes_and_matches_dense_evidence_for_every_mask() {
                         sparse
                             .frontier()
                             .iter()
-                            .filter(|b| m & b.required == b.required && m & !(b.required | b.optional) == 0)
+                            .filter(|b| b.required.indices().all(|i| m & (1 << i) != 0)
+                                && (0..k as usize)
+                                    .all(|i| m & (1 << i) == 0 || b.required.contains(i) || b.optional.contains(i)))
                             .count(),
                         1
                     );
@@ -280,10 +282,10 @@ fn sparse_search_resumes_and_matches_dense_evidence_for_every_mask() {
             assert_eq!(found, dense.minimal_supports().collect::<Vec<_>>());
 
             for m in 0..=dense.subset_count() {
-                assert_eq!(sparse.outcome(m), dense.outcome(m));
+                assert_eq!(sparse.outcome(&m.into()), dense.outcome(m));
 
                 for prediction in [false, true] {
-                    assert_eq!(sparse.witness(m, prediction), dense.witness(m, prediction));
+                    assert_eq!(sparse.witness(&m.into(), prediction), dense.witness(m, prediction));
                 }
             }
         }
@@ -291,25 +293,34 @@ fn sparse_search_resumes_and_matches_dense_evidence_for_every_mask() {
 }
 
 #[test]
-fn sparse_search_is_bounded_by_mask_width_without_a_power_set_allocation() {
+fn sparse_search_crosses_word_boundaries_without_a_power_set_allocation() {
     let q = threshold::query();
     let fixed = threshold::background(10_000_000, 2500);
 
-    for k in [usize::BITS, usize::BITS + 1] {
+    for k in [usize::BITS, usize::BITS + 1, 2 * usize::BITS + 3] {
         let model = candidates::expanded(k.into());
         let selection = validate_outputs(model.as_ir(), &[q.root]).unwrap();
         let proof = derive_threshold(&selection, q, &fixed, 128).unwrap();
-        let result = millrace::MinimalSearch::new(proof, research::domain(&[1, 2]), 512);
+        let mut search = millrace::MinimalSearch::new(proof, research::domain(&[1, 2]), 512).unwrap();
+        let mut supports = Vec::new();
 
-        if k > usize::BITS {
-            assert!(matches!(result, Err(SearchError::SubsetLimit { .. })));
-        } else {
-            let mut search = result.unwrap();
-            let mut count = 0;
+        while !search.is_complete() {
+            assert!(search.advance(3, |set| supports.push(set)) > 0);
+        }
 
-            search.advance(4096, |_| count += 1);
-            assert!(search.is_complete());
-            assert_eq!(count, 2 * (k - 3));
+        assert_eq!(supports.len(), 2 * (k as usize - 3));
+        assert!(supports.iter().any(|set| set.contains(k as usize - 1)));
+        assert!(search.selection([k as usize]).is_none());
+
+        for set in supports {
+            assert_eq!(search.outcome(&set), Some(SubsetOutcome::Entailed));
+            assert!(search.witness(&set, true).is_some());
+
+            for removed in set.indices() {
+                let smaller = search.selection(set.indices().filter(|&i| i != removed)).unwrap();
+
+                assert!(search.witness(&smaller, false).is_some());
+            }
         }
     }
 }
