@@ -106,6 +106,9 @@ pub enum Command {
         /// Create a new editable module when a mechanism is reproduced.
         #[arg(long)]
         emit: Option<PathBuf>,
+        /// Compare an emitted module with a verified research bundle.
+        #[arg(long, conflicts_with_all = ["assumptions", "bundle", "emit"])]
+        verify_source: Option<PathBuf>,
         /// List effective code and data assumptions matching a substring.
         #[arg(long, conflicts_with = "emit", num_args = 0..=1, default_missing_value = "")]
         assumptions: Option<String>,

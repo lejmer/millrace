@@ -250,6 +250,50 @@ fn discovery_checks_typed_cross_axis_supports_at_every_grid_point() {
 }
 
 #[test]
+fn host_cancellation_before_the_label_reservation_spends_no_history() {
+    use millrace_frontend::research::{Control, Stage};
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let w = workspace(include_str!("../../../examples/research/credit.mr"));
+
+    let mut job: serde_json::Value =
+        serde_json::from_str(include_str!("../../../examples/research/credit.json")).unwrap();
+
+    job["registration"] = serde_json::json!({"series":"synthetic", "protocol":"loss", "authority":"desk"});
+
+    let directory = tempfile::tempdir().unwrap();
+    let cancelled = AtomicBool::new(false);
+
+    let control = Control {
+        expected: None,
+        history: Some(directory.path()),
+        stop: &|| cancelled.load(Ordering::Relaxed),
+    };
+
+    let error = w
+        .run_research(
+            "research.credit",
+            serde_json::from_value(job).unwrap(),
+            &BytecodeBackend { instruction_limit: 1000 },
+            w.source(1).unwrap().span(0..0).unwrap(),
+            control,
+            |stage| {
+                if matches!(stage, Stage::Validate) {
+                    cancelled.store(true, Ordering::Relaxed);
+                }
+            },
+        )
+        .unwrap_err();
+
+    assert!(matches!(
+        error.kind,
+        millrace_diagnostics::IssueKind::Dynamics(millrace_diagnostics::dynamics::Fault::Cancellation, _)
+    ));
+
+    assert_eq!(directory.path().read_dir().unwrap().count(), 0);
+}
+
+#[test]
 fn historical_consumers_follow_the_effective_binding() {
     let w = workspace(include_str!("../../../examples/research/credit.mr"));
 

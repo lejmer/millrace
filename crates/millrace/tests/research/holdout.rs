@@ -34,6 +34,90 @@ fn data() -> Dataset {
 const RULE: Threshold = Threshold { cut: 1, high: true };
 
 #[test]
+fn imported_disclosure_can_only_weaken_an_existing_local_classification() {
+    use exposure::{Disclosure, Registration, Reservation};
+
+    let dir = tempfile::tempdir().unwrap();
+    let d = data();
+
+    let reg = Registration {
+        series: "one".into(),
+        protocol: "fixed".into(),
+        authority: "fixture".into(),
+    };
+
+    let attempt = |reused| {
+        Reservation {
+            observer: 0,
+            request: [1; 32],
+            reused,
+            stop: &|| false,
+        }
+        .commit(dir.path(), &reg, &d, &Default::default())
+        .unwrap()
+    };
+
+    assert_eq!(attempt(false), Disclosure::Registered);
+    assert_eq!(attempt(true), Disclosure::Reused);
+    assert_eq!(attempt(false), Disclosure::Reused);
+    assert_eq!(attempt(true), Disclosure::Reused);
+
+    let path = dir.path().read_dir().unwrap().next().unwrap().unwrap().path();
+
+    assert_eq!(path.metadata().unwrap().len(), 2 * (81 + 8 * d.decisions.len() as u64));
+}
+
+#[test]
+fn history_cancellation_and_changed_outcomes_cannot_commit_a_retry() {
+    use exposure::{Disclosure, Registration, Reservation, reserve};
+    use std::io::ErrorKind;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut d = data();
+
+    d.decisions = (0..4096).collect();
+
+    let reg = Registration {
+        series: "one".into(),
+        protocol: "fixed".into(),
+        authority: "fixture".into(),
+    };
+
+    assert_eq!(reserve(root, &reg, &d, 0, [1; 32]).unwrap(), Disclosure::Registered);
+
+    let path = root.read_dir().unwrap().next().unwrap().unwrap().path();
+    let bytes = std::fs::read(&path).unwrap();
+    let calls = AtomicUsize::new(0);
+    let cancel = || calls.fetch_add(1, Ordering::Relaxed) >= 5;
+
+    let attempted = Reservation {
+        request: [2; 32],
+        observer: 0,
+        reused: false,
+        stop: &cancel,
+    };
+
+    let attempt = || attempted.commit(root, &reg, &d, &Default::default());
+
+    assert_eq!(attempt().unwrap_err().kind(), ErrorKind::Interrupted);
+
+    calls.store(0, Ordering::Relaxed);
+
+    let lock = std::fs::File::open(&path).unwrap();
+
+    lock.lock().unwrap();
+    assert_eq!(attempt().unwrap_err().kind(), ErrorKind::Interrupted);
+    drop(lock);
+
+    d.horizon += 1;
+    assert_eq!(reserve(root, &reg, &d, 0, [1; 32]).unwrap_err().kind(), ErrorKind::InvalidData);
+    assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    assert_eq!(reserve(root, &reg, &d, 0, [2; 32]).unwrap(), Disclosure::Reused);
+}
+
+#[test]
 fn joins_detect_future_predictors_revisions_and_training_label_leakage() {
     let evaluate = |d: &Dataset| d.evaluate(RULE, &[0, 1], 2, 0.05);
     let mut d = data();

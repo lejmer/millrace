@@ -45,3 +45,18 @@ and run it again. With no funds above the reserve, `lend` is `false`.
 
 See the [language guide](docs/design/syntax.md) to write your own model
 or explore the [worked examples](examples/README.md).
+
+## Reproduce the credit experiment
+
+The adjacent manifest describes the search and the held-out observations.
+Capture the experiment and check that an emitted module still matches it.
+
+```sh
+cargo run --locked --release -p millrace-cli -- research examples/research/credit.mr --bundle credit.mrb --emit proxy.mr
+cargo run --locked --release -p millrace-cli -- research credit.mrb --verify-source proxy.mr
+```
+
+The example reports descriptive losses because it has no registered
+holdout history. See [registered research](docs/language/empirical.md#registered-threshold-research)
+for the conditions on confidence bounds. Keep bundles private because
+they include the study's inputs.

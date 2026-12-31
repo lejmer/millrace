@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+millrace-base.workspace = true
 millrace-results.workspace = true
 millrace-accounting.workspace = true
 sha2.workspace = true

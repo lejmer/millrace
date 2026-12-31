@@ -17,11 +17,13 @@ Run the [probability examples](../examples/probability/README.md) and
 [matched pricing probe](../examples/probability/performance.md).
 
 **In progress — [M10.9 experimental safety](roadmap.md#m109-experimental-safety).**
-The [audit and regression register](reviews/m109.md) tracks the controls
-implemented in a–l, including calibrated inputs, registered holdout use,
-proof checks and offline reconstruction. The [release review](reviews/m109.md#architecture-review-and-release-decision)
-keeps M11.1 blocked on the remaining cross-system guarantees and independent
-qualification against the [A15 design](design/experimental-safety.md).
+The [review follow-up](reviews/m109.md#review-follow-up) records the
+implemented checks and the boundaries of each guarantee. It covers fitted
+inputs, trust revisions, provider identity, joint exposure, propagation
+of numerical bounds, checked reports and offline research replay.
+The [release review](reviews/m109.md#architecture-review-and-release-decision)
+keeps M11.1 blocked pending independent reconstruction and qualification
+of the remaining routes against the [A15 design](design/experimental-safety.md).
 
 **Then — [M11 integrated release](roadmap.md#m11-integrated-release).**
 

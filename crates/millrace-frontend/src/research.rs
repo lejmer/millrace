@@ -6,11 +6,10 @@ use crate::Workspace;
 use millrace_assumption_ir::register::{Content, Context, Rule};
 use millrace_assumption_resolver::register::Register;
 use millrace_backend::Backend;
+use millrace_base::{Cancellation, Cancelled};
 use millrace_compilation::validate_outputs;
 use millrace_diagnostics::{Issue, IssueKind as E};
-use millrace_experiments::empirical::exposure::{
-    Disclosure, Memberships, Registration, reserve_with_history, validate_groups,
-};
+use millrace_experiments::empirical::exposure::{Disclosure, Memberships, Registration, Reservation, validate_groups};
 use millrace_experiments::empirical::fit::{FeatureFit, Fit};
 use millrace_experiments::empirical::{Dataset, Failure, Score};
 use millrace_hypotheses::discovery::{Candidate, Discovery, Threshold};
@@ -140,6 +139,18 @@ pub struct ResearchEvidence {
 pub struct Seal {
     evidence: [u8; 32],
     reused: bool,
+}
+
+/// Trusted host inputs. A submitted manifest cannot redirect the journal
+/// or supply its own replay result.
+pub struct Control<'a> {
+    pub history: Option<&'a std::path::Path>,
+    pub expected: Option<Seal>,
+    pub stop: &'a dyn Cancellation,
+}
+
+fn interrupted(site: SourceSpan) -> Issue {
+    Issue::new(site, E::Dynamics(millrace_diagnostics::dynamics::Fault::Cancellation, false))
 }
 
 impl Report {
@@ -306,6 +317,7 @@ fn points(
     registry: &Register,
     site: SourceSpan,
     backend: &dyn Backend,
+    stop: &dyn Cancellation,
 ) -> Result<Observations, Issue> {
     let invalid = || Issue::new(site, E::TypeMismatch);
 
@@ -396,6 +408,7 @@ fn points(
     let mut values = Vec::with_capacity(job.domain.len());
 
     for &x in &job.domain {
+        stop.check().map_err(|_| interrupted(site))?;
         fixed.insert(*port, Cell::Int(x));
 
         let Cell::Bool(v) = worker.evaluate(&fixed)?[root] else {
@@ -465,7 +478,9 @@ impl Workspace {
         site: SourceSpan,
         progress: impl FnMut(Stage),
     ) -> Result<Report, Issue> {
-        self.run_research(module, job, backend, site, None, progress)
+        let control = Control { history: None, expected: None, stop: &|| false };
+
+        self.run_research(module, job, backend, site, control, progress)
     }
 
     /// Recompute before granting callers access to any finding. Imported
@@ -476,10 +491,15 @@ impl Workspace {
         mut job: Job,
         backend: &dyn Backend,
         site: SourceSpan,
-        expected: Option<Seal>,
+        control: Control<'_>,
         mut progress: impl FnMut(Stage),
     ) -> Result<Report, Issue> {
+        let Control { history, expected, stop } = control;
+        let cancelled = |_: Cancelled| interrupted(site);
+
         let finish = |evidence| {
+            stop.check().map_err(cancelled)?;
+
             let report = Report(evidence);
 
             if let Some(seal) = expected
@@ -491,7 +511,7 @@ impl Workspace {
             Ok(report)
         };
 
-        let index = self.index(&|| false).unwrap();
+        let index = self.index(stop).map_err(cancelled)?;
         let bad = || Issue::new(site, E::InvalidCall);
 
         if job.version != 1
@@ -516,7 +536,7 @@ impl Workspace {
             return Err(bad());
         }
 
-        let model = self.model(module, &job.model, &|| false).unwrap().ok_or_else(bad)?;
+        let model = self.model(module, &job.model, stop).map_err(cancelled)?.ok_or_else(bad)?;
         let m = model.as_ref().as_ref().map_err(Clone::clone)?;
         let mut hash = Sha256::new().chain_update(b"millrace.threshold-research.v1");
 
@@ -528,25 +548,29 @@ impl Workspace {
 
         progress(Stage::Evaluate);
 
-        let values = points(m, &job, &registry, site, backend)?;
+        let values = points(m, &job, &registry, site, backend, stop)?;
 
         progress(Stage::Discover);
 
         let mut search = Discovery::new(values.points, job.domain.len() * 2 + job.hints.len()).map_err(|_| bad())?;
 
         for &hint in job.hints.iter().take(job.budget) {
+            stop.check().map_err(cancelled)?;
             search.hint(hint).map_err(|_| bad())?;
         }
 
         search
-            .advance(job.budget.saturating_sub(job.hints.len()), &|| false)
+            .advance(job.budget.saturating_sub(job.hints.len()), stop)
             .map_err(|_| bad())?;
+
+        stop.check().map_err(cancelled)?;
 
         let complete = search.complete();
         let duplicates = search.duplicates();
         let ranked = search.into_ranked();
 
         for (id, file) in self.files() {
+            stop.check().map_err(cancelled)?;
             hash.update(id.to_le_bytes());
             hash.update((file.text().len() as u64).to_le_bytes());
             hash.update(file.text().as_bytes());
@@ -615,8 +639,9 @@ impl Workspace {
         let rule = chosen.mechanism;
 
         progress(Stage::Verify);
+        stop.check().map_err(cancelled)?;
         report.selected = Some(rule);
-        report.source = Some(generate::checked(self, module, &job, &report.assumptions, rule, backend, site)?);
+        report.source = Some(generate::checked(self, module, &job, &report, rule, backend, site)?);
         report.status = Status::SimulationOnly;
 
         if let (Some(proxy), Some(data)) = (&job.proxy, &job.dataset)
@@ -639,19 +664,22 @@ impl Workspace {
                 report.status = Status::RejectedData(reason);
             } else {
                 if let Some(registration) = &report.registration {
-                    let history = std::env::var_os("MILLRACE_HISTORY").ok_or_else(|| Issue::new(site, E::Missing))?;
+                    let history = history.ok_or_else(|| Issue::new(site, E::Missing))?;
 
-                    report.disclosure = reserve_with_history(
-                        std::path::Path::new(&history),
-                        registration,
-                        data,
-                        job.context.observer,
-                        fingerprint,
-                        &report.memberships,
-                        expected.is_some_and(|seal| seal.reused),
-                    )
-                    .map_err(|_| Issue::new(site, E::InvalidCall))?;
+                    report.disclosure = Reservation {
+                        request: fingerprint,
+                        observer: job.context.observer,
+                        reused: expected.is_some_and(|seal| seal.reused),
+                        stop,
+                    }
+                    .commit(history, registration, data, &report.memberships)
+                    .map_err(|e| match e.kind() {
+                        std::io::ErrorKind::Interrupted => interrupted(site),
+                        _ => Issue::new(site, E::InvalidCall),
+                    })?;
                 }
+
+                stop.check().map_err(cancelled)?;
 
                 let looks = if report.disclosure == Disclosure::Registered {
                     job.looks.as_slice()
