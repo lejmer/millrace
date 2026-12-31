@@ -225,6 +225,11 @@ impl Machines<'_> {
 }
 
 impl Kernels for Machines<'_> {
+    fn configuration(&self) -> [u8; 32] {
+        // All semantic inputs are already in the compiled revision.
+        [0; 32]
+    }
+
     fn revision(&self) -> [u8; 32] {
         self.revision
     }

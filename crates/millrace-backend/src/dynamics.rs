@@ -13,6 +13,10 @@ pub struct Ports<'a> {
 }
 
 pub trait Kernels {
+    /// External configuration and initial provider state, independent
+    /// of the compiled revision and of resettable evaluation scratch.
+    fn configuration(&self) -> [u8; 32];
+
     fn revision(&self) -> [u8; 32];
 
     fn evaluate(&mut self, entry: u32, inputs: Ports<'_>, results: &mut Vec<Option<Value>>) -> Result<(), Fault>;
@@ -21,6 +25,10 @@ pub trait Kernels {
 }
 
 impl Kernels for () {
+    fn configuration(&self) -> [u8; 32] {
+        [0; 32]
+    }
+
     fn revision(&self) -> [u8; 32] {
         [0; 32]
     }

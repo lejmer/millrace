@@ -108,6 +108,14 @@ fn listed_bursts_match_scalar_and_survive_pending_report() {
 struct Fixed(f64);
 
 impl RenewalLaw for Fixed {
+    fn configuration(&self) -> [u8; 32] {
+        let mut key = [0; 32];
+
+        key[..8].copy_from_slice(&self.0.to_le_bytes());
+
+        key
+    }
+
     fn name(&self) -> &str {
         "fixed"
     }
@@ -154,6 +162,11 @@ fn residual_at_discontinuity_veto_restore_and_grid_tie() {
 
     assert_eq!(err.fault, Fault::Cancellation);
     assert_eq!(run.checkpoint().unwrap(), before);
+
+    assert!(matches!(
+        Run::restore_with_adapters(p, &before, &[], &[&Fixed(1.)]),
+        Err(e) if e.fault == Fault::Revision
+    ));
 
     let mut other = Run::restore_with_adapters(p, &before, &[], &[&law]).unwrap();
     let events = collect(&mut run, &mut vm, 3525);

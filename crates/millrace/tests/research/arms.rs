@@ -133,6 +133,43 @@ fn coupled_input_and_policy_changes_preserve_the_design() {
     assert_eq!(activated.len(), 4);
     assert_ne!(activated[1], activated[2]);
     assert_eq!(activated[1], activated[3]);
+
+    // Same compiled revision, different private provider configuration.
+    use millrace::dynamics::{Kernels, Ports};
+
+    struct Adapter(u8);
+
+    impl Kernels for Adapter {
+        fn configuration(&self) -> [u8; 32] {
+            [self.0; 32]
+        }
+
+        fn revision(&self) -> [u8; 32] {
+            [0; 32]
+        }
+
+        fn evaluate(&mut self, _: u32, _: Ports<'_>, _: &mut Vec<Option<Value>>) -> Result<(), Fault> {
+            Err(Fault::Kernel)
+        }
+
+        fn validate_post(&mut self, _: u32, _: Ports<'_>) -> Result<(), Fault> {
+            Err(Fault::Kernel)
+        }
+    }
+
+    let mut revision = 0;
+
+    let result = p.evaluate(
+        &[],
+        |_| {
+            revision += 1;
+
+            Adapter(revision)
+        },
+        |_| panic!("incompatible arm was published"),
+    );
+
+    assert_eq!(result.unwrap_err().fault, Fault::Revision);
 }
 
 #[test]

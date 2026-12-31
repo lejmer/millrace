@@ -33,6 +33,10 @@ pub struct Trial<'a> {
 }
 
 pub trait CustomLaw: Send + Sync {
+    /// Stable identity of the implementation and every fixed input.
+    /// Equal versions with different parameters must differ here.
+    fn configuration(&self) -> [u8; 32];
+
     fn interpretation(&self) -> Interpretation;
 
     /// Value at the proposed endpoint and a nonnegative local error estimate.

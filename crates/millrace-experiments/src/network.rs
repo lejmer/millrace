@@ -170,6 +170,12 @@ impl<'a> Study<'a> {
         }
 
         let mut machines = plans.map(|pair| pair.map(&mut kernels));
+        let configuration = machines[0][0].configuration();
+
+        if machines.iter().flatten().any(|worker| worker.configuration() != configuration) {
+            return Err(Fault::Revision.into());
+        }
+
         let mut control = Cdf::default();
         let mut shock = Cdf::default();
         let mut response = Cdf::default();
@@ -186,6 +192,12 @@ impl<'a> Study<'a> {
                     let mut run = Run::replicate(p, laws, root)?;
 
                     run.advance(self.horizon, adapter)?;
+
+                    if adapter.configuration() != configuration {
+                        return Err(Fault::Revision.into());
+                    }
+
+                    run.provider_identity()?;
 
                     for m in map {
                         *value = value.checked_add(m.observe(&run)?).ok_or(Fault::Numerical)?;
