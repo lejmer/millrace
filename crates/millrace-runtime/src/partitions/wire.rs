@@ -14,7 +14,7 @@ pub(super) struct Request<'a, T = Vec<Change>> {
     pub index: usize,
     pub epoch: u64,
     pub horizon: u64,
-    pub attempt: u32,
+    pub attempt: u64,
     pub image: &'a [u8],
     pub changes: T,
 }

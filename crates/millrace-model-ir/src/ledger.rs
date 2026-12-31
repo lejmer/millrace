@@ -45,7 +45,7 @@ pub struct ClaimIr {
     pub payee: AccountId,
     pub amount_minor: i64,
     /// Required for competing claims on the same payer. Lowest rank first.
-    pub priority: Option<u32>,
+    pub priority: Option<u64>,
     pub notice: Option<NoticeIr>,
 }
 

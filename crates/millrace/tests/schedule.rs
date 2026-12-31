@@ -118,7 +118,7 @@ fn rank_resolves_only_the_due_inbox_and_insertion_order_has_no_effect() {
 
         for n in order {
             let (port, batch, rank) = match n {
-                1 => (POLICY, 1, Some(90)),
+                1 => (POLICY, 1, Some(u64::MAX)),
                 2 => (POLICY, 1, Some(10)),
                 3 => (POLICY, 2, Some(10)),
                 _ => (DIRECT, 1, None),

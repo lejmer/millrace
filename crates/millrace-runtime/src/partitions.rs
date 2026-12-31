@@ -25,7 +25,7 @@ pub struct Limits {
     /// Maximum combined committed image and separately the speculative image.
     pub cut_bytes: usize,
     pub message_bytes: usize,
-    pub attempts: u32,
+    pub attempts: u64,
     pub steps: u64,
 }
 
@@ -51,7 +51,7 @@ enum Payload<'a> {
 
 #[derive(Default)]
 struct Slot {
-    attempt: u32,
+    attempt: u64,
     request: Option<[u8; 32]>,
     edits: Option<[u8; 32]>,
     result: Option<Vec<u8>>,

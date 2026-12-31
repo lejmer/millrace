@@ -47,7 +47,7 @@ pub enum ScheduleError {
         inbox: InboxId,
         first: DeliveryId,
         second: DeliveryId,
-        rank: u32,
+        rank: u64,
     },
 }
 

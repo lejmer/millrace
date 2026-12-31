@@ -130,7 +130,7 @@ pub struct PaymentDecision {
     pub payer: AccountId,
     pub payee: AccountId,
     pub amount_minor: i64,
-    pub priority: Option<u32>,
+    pub priority: Option<u64>,
     pub opening_cash: i64,
     pub payer_after: i64,
     pub payee_after: i64,
