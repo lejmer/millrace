@@ -9,29 +9,29 @@ pub use millrace_rational::Rational;
 /// An epoch-relative clock with an integral number of ticks per second.
 /// Every admitted tick can be recovered exactly as a language Instant.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Frequency(std::num::NonZeroU32);
+pub struct Frequency(std::num::NonZeroU64);
 
 impl Frequency {
-    pub const SECOND: Self = Self(std::num::NonZeroU32::MIN);
+    pub const SECOND: Self = Self(std::num::NonZeroU64::MIN);
 
     pub fn from_step(step: Rational) -> Option<Self> {
         if step.numerator() != 1 {
             return None;
         }
 
-        Some(Self(std::num::NonZeroU32::new(step.denominator().try_into().ok()?)?))
+        Some(Self(std::num::NonZeroU64::new(step.denominator().try_into().ok()?)?))
     }
 
-    pub fn hz(self) -> u32 {
+    pub fn hz(self) -> u64 {
         self.0.get()
     }
 
     pub fn grid(self) -> Grid {
-        Grid(Rational::new(1, i64::from(self.hz())).unwrap())
+        Grid(Rational::new(1, self.hz() as i64).unwrap())
     }
 
     pub fn elapsed(self, tick: u64) -> Option<Rational> {
-        Rational::new(i64::try_from(tick).ok()?, i64::from(self.hz())).ok()
+        Rational::new(i64::try_from(tick).ok()?, self.hz() as i64).ok()
     }
 }
 
@@ -92,6 +92,16 @@ fn gcd(mut a: u64, mut b: u64) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exact_subnanosecond_frequency() {
+        let step = Rational::new(1, 10_000_000_000).unwrap();
+        let hz = Frequency::from_step(step).unwrap();
+
+        assert_eq!(hz.hz(), 10_000_000_000);
+        assert_eq!(hz.elapsed(1), Some(step));
+        assert_eq!(hz.grid().ticks(step), Some(1));
+    }
 
     #[test]
     fn exact_subdivisions_and_horizon() {

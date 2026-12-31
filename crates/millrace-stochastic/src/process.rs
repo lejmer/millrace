@@ -24,7 +24,7 @@ pub struct Interpretation {
 pub struct Trial<'a> {
     pub from: u64,
     pub to: u64,
-    pub hz: u32,
+    pub hz: u64,
     pub value: f64,
     pub history: &'a [HistoryPoint],
     pub stream: Option<Stream>,

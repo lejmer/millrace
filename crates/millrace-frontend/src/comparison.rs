@@ -135,7 +135,7 @@ pub struct Comparison {
     pub realisation: Realisation,
     pub start: u64,
     pub through: u64,
-    pub ticks_per_second: u32,
+    pub ticks_per_second: u64,
     pub period: u64,
     pub periods: u64,
     pub pairs: u64,

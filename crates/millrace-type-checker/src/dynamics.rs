@@ -313,7 +313,7 @@ fn resolve_date(
     date: &millrace_model_ir::dynamics::Date,
     resolution: Resolution,
     minute: u16,
-    hz: u32,
+    hz: u64,
 ) -> Result<Option<u64>, Fault> {
     require(
         minute < 1440
@@ -340,7 +340,7 @@ fn resolve_date(
         .checked_add_signed(i64::from(minute) * 60 - i64::from(offset))
         .ok_or(Fault::Calendar)?;
 
-    let tick = second.checked_mul(hz.into()).ok_or(Fault::InvalidTime)?;
+    let tick = second.checked_mul(hz).ok_or(Fault::InvalidTime)?;
 
     Ok(Some(tick))
 }
@@ -349,7 +349,7 @@ pub fn civil_ticks(
     input: &[millrace_model_ir::dynamics::Date],
     resolution: Resolution,
     minute: u16,
-    hz: u32,
+    hz: u64,
     start: u64,
 ) -> Result<Vec<u64>, Fault> {
     let mut ticks = Vec::new();

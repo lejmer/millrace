@@ -69,7 +69,7 @@ pub struct DynamicPlanTables {
     pub refinement_class: [u8; 32],
     pub kernel_revision: [u8; 32],
     pub revision: u64,
-    pub hz: u32,
+    pub hz: u64,
     pub start: u64,
     pub batch_limit: u64,
     pub work_limit: u64,

@@ -76,7 +76,7 @@ pub enum HorizonError {
     Missing,
     CalendarRequired,
     OutsideCalendar,
-    Misaligned(u32),
+    Misaligned(u64),
     Overflow,
 }
 
@@ -102,19 +102,19 @@ impl Horizon {
 
     /// An omitted horizon is meaningful for a paired comparison, where
     /// the prepared observation grid supplies the first period end.
-    pub fn external(&self, start: u64, hz: u32) -> Result<Option<u64>, HorizonError> {
+    pub fn external(&self, start: u64, hz: u64) -> Result<Option<u64>, HorizonError> {
         let seconds = match self.duration {
             None => return Ok(self.through),
             Some(Duration::Months(_)) => return Err(HorizonError::CalendarRequired),
             Some(Duration::Seconds(seconds)) => seconds,
         };
 
-        if hz == 0 || !u64::from(hz).is_multiple_of(seconds.denominator() as u64) {
+        if hz == 0 || !hz.is_multiple_of(seconds.denominator() as u64) {
             return Err(HorizonError::Misaligned(hz));
         }
 
         // [start, start + ticks) includes the start, even for a resumed run.
-        let ticks = Rational::new(1, hz.into())
+        let ticks = Rational::new(1, i64::try_from(hz).map_err(|_| HorizonError::Overflow)?)
             .ok()
             .and_then(Grid::new)
             .and_then(|grid| grid.ticks(seconds))

@@ -15,7 +15,7 @@ struct Metadata<'a> {
     manifest: [u8; 32],
     start: u64,
     through: u64,
-    ticks_per_second: u32,
+    ticks_per_second: u64,
     trace_retained: bool,
     actors: Actors<'a>,
     accounts: &'a [Account],

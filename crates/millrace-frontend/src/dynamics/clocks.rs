@@ -73,9 +73,17 @@ impl Settings {
 
                     Source::Listed(ticks)
                 } else {
-                    let day = 86400 * u64::from(hz);
-                    let time = u64::from(minute) * 60 * u64::from(hz);
-                    let first = s.start + (time + day - s.start % day) % day;
+                    let day = hz.checked_mul(86_400).ok_or(Fault::InvalidTime)?;
+                    let time = u64::from(minute) * 60 * hz;
+                    let offset = s.start % day;
+
+                    let delta = if time >= offset {
+                        time - offset
+                    } else {
+                        day - (offset - time)
+                    };
+
+                    let first = s.start.checked_add(delta).ok_or(Fault::InvalidTime)?;
 
                     Source::Periodic { first, period: day }
                 };

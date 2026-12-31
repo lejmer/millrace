@@ -21,8 +21,8 @@ pub(super) struct Flow {
 }
 
 impl Flow {
-    fn anchored_value(&self, tick: u64, hz: u32, start: u64) -> f64 {
-        self.anchor.value + self.rate * (tick.saturating_sub(self.anchor.tick.max(start)) as f64 / f64::from(hz))
+    fn anchored_value(&self, tick: u64, hz: u64, start: u64) -> f64 {
+        self.anchor.value + self.rate * (tick.saturating_sub(self.anchor.tick.max(start)) as f64 / hz as f64)
     }
 
     fn hit(&self, next: f64) -> bool {
@@ -185,7 +185,7 @@ impl<'a> Solver<'a> {
         from: u64,
         to: u64,
     ) -> Result<(bool, f64), Fault> {
-        let h = (to - from) as f64 / f64::from(plan.hz);
+        let h = (to - from) as f64 / plan.hz as f64;
         let mut accepted = true;
         let mut maximum = 0.0f64;
 
@@ -218,7 +218,7 @@ impl<'a> Solver<'a> {
                     continue;
                 }
 
-                (a, b, (b - a) as f64 / f64::from(clock.ticks_per_unit))
+                (a, b, (b - a) as f64 / clock.ticks_per_unit as f64)
             } else {
                 (from, to, h)
             };

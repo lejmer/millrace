@@ -14,7 +14,7 @@ use millrace_vm::procedure::{Limits, Machine};
 
 const TERMS: &str = include_str!("../../../examples/empirical/activity.mr");
 const RENKO: &str = include_str!("../../../examples/empirical/renko.mr");
-const FREQUENCY: u32 = 16;
+const FREQUENCY: u64 = 16;
 
 fn workspace() -> Workspace {
     let mut w = Workspace::standard();
@@ -62,7 +62,7 @@ fn process(key: u64, dynamics: Dynamics, driver: Option<usize>) -> Process {
         integral: Integral::Pathwise,
         driver,
         tolerance: 1e-8,
-        max_step: FREQUENCY.into(),
+        max_step: FREQUENCY,
         jumps: vec![],
         links: vec![],
         clock: None,
@@ -199,7 +199,7 @@ fn simulate(restart: bool, mut emit: impl FnMut(u64, i64, i64)) {
         assert!((1.0..=9_007_199_254_740_992.).contains(&price));
 
         let time = Data::Num(Number::Ratio(
-            millrace_numerics::Rational::new(tick as i64, FREQUENCY.into()).unwrap(),
+            millrace_numerics::Rational::new(tick as i64, FREQUENCY as i64).unwrap(),
         ));
 
         let inputs = [

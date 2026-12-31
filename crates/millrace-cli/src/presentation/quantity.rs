@@ -5,14 +5,15 @@ use millrace_symbols::{Measure, Type};
 
 /// Display the whole requested interval, even when paused within a batch.
 /// Calendar lengths are shown as their actual day count.
-pub(crate) fn run_length(start: u64, through: u64, hz: u32) -> String {
+pub(crate) fn run_length(start: u64, through: u64, hz: u64) -> String {
     let ticks = through - start + 1;
-    let frequency = u64::from(hz);
     let mut remaining = ticks;
     let mut parts = Vec::with_capacity(4);
 
     for (seconds, suffix) in [(86_400, "d"), (3600, "h"), (60, "m")] {
-        let unit = seconds * frequency;
+        let Some(unit) = hz.checked_mul(seconds) else {
+            continue;
+        };
 
         if remaining >= unit {
             parts.push(format!("{}{suffix}", remaining / unit));

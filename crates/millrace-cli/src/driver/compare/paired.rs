@@ -114,10 +114,7 @@ fn resolve(w: &mut Workspace, input: &Path, name: Option<&str>, opts: Pairing) -
         let invalid = || diagnostic(site, Fault::InvalidTime.into(), false);
         let start = clock["start"].as_u64().ok_or_else(invalid)?;
 
-        let hz = clock["ticks_per_second"]
-            .as_u64()
-            .and_then(|n| u32::try_from(n).ok())
-            .ok_or_else(invalid)?;
+        let hz = clock["ticks_per_second"].as_u64().ok_or_else(invalid)?;
 
         let through = opts.horizon.external(start, hz)?;
 
