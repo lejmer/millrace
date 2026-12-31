@@ -106,6 +106,14 @@ pub(super) fn metadata(v: &View<'_>, finding: &Finding) -> Value {
 
     let filters: Vec<_> = s.filters.iter().map(|t| v.text(t.site)).collect();
 
+    let conditions: Vec<_> = s
+        .guards
+        .iter()
+        .map(|t| v.text(t.site))
+        .chain(s.requirements.iter().map(|o| v.text(o.predicate.site)))
+        .chain(s.information.iter().map(|i| v.text(i.site)))
+        .collect();
+
     let candidates: Vec<_> = s
         .candidates
         .iter()
@@ -138,6 +146,7 @@ pub(super) fn metadata(v: &View<'_>, finding: &Finding) -> Value {
         "source":{"path":source.origin(),"bytes":[s.declaration.range().start,s.declaration.range().end]},
         "scenario":scenarios,"model":format!("{}.{}",s.model.module,s.model.name),"instance":s.instance,
         "inputs":inputs,"outputs":outputs,"records":records,"given":filters,"target":s.target.map(|t|v.text(t.site)),
+        "conditions":conditions,
         "variable":variable,"parameter":parameter,"candidates":candidates,"premises":premises,"resumed":v.resumed,
         "limits":{"steps":v.budget.steps,"branches":v.budget.subsets,"cases":v.budget.cases}
     })

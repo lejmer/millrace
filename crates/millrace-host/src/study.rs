@@ -263,6 +263,7 @@ fn context(rev: &Revision, set: &ResultSet) -> Value {
         .chain(&s.guards)
         .chain(s.requirements.iter().map(|r| &r.predicate))
         .map(|t| text(t.site))
+        .chain(s.information.iter().map(|i| text(i.site)))
         .collect();
 
     json!({"premises":premises,"conditions":conditions,"target":s.target.as_ref().and_then(|t|text(t.site)),
