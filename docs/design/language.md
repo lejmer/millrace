@@ -1,4 +1,4 @@
-# Millrace as a programming language for economic systems
+# Millrace as a model-oriented scientific programming language
 
 **Design contract under [AR02](architecture.md#ar02-one-language-many-frontends).**
 The [proof of concept](../implementation.md) implements the Rust API.
@@ -10,7 +10,7 @@ This document sets the architectural and frontend acceptance checks.
 A researcher should be able to take a mechanism proposed by the hypothesis
 generator, read its assumptions, change one rule in source and rerun the
 experiment. The resulting explanation should identify the changed rule
-and the first economic decision it affected.
+and the first decision it affected.
 
 ## Language axiom — a small, composable core
 
