@@ -62,11 +62,10 @@ pub struct Options {
     #[arg(
         help_heading = "Save tables",
         long,
-        default_value_t = Selection::default().rows as u32,
+        default_value_t = std::num::NonZeroUsize::new(Selection::default().rows).unwrap(),
         requires = "destination",
-        value_parser = clap::value_parser!(u32).range(1..=1048576),
     )]
-    batch_rows: u32,
+    batch_rows: std::num::NonZeroUsize,
 }
 
 impl Default for Options {
@@ -77,7 +76,7 @@ impl Default for Options {
             output_format: Format::default(),
             tables: vec![],
             columns: vec![],
-            batch_rows: Selection::default().rows as u32,
+            batch_rows: std::num::NonZeroUsize::new(Selection::default().rows).unwrap(),
         }
     }
 }
@@ -107,7 +106,7 @@ impl Options {
                 self.tables.clone()
             },
             columns: self.columns.clone(),
-            rows: self.batch_rows as usize,
+            rows: self.batch_rows.get(),
         };
 
         Publication::create(path, encoding, schemas, &selection)

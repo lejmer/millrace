@@ -28,7 +28,7 @@ impl Selection {
         let invalid = |value: &str| io::Error::new(io::ErrorKind::InvalidInput, format!("{} · {value:?}", bad()));
         let mut names = BTreeMap::new();
 
-        if !(1..=1048576).contains(&self.rows) {
+        if self.rows == 0 {
             return Err(bad());
         }
 

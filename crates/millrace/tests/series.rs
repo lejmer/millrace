@@ -50,6 +50,16 @@ fn spec() -> SeriesIr {
 }
 
 #[test]
+fn series_names_have_no_byte_quota() {
+    let plan = compile_scenario(releases()).unwrap();
+    let mut request = spec();
+
+    request.arm = "forecast".repeat(100);
+    request.requests[0].name = "observation".repeat(100);
+    Plan::bind(&plan, request).unwrap();
+}
+
+#[test]
 fn revisions_have_availability_time_and_no_retroactive_effect() {
     let p = compile_scenario(releases()).unwrap();
     let grid = Plan::bind(&p, spec()).unwrap();
