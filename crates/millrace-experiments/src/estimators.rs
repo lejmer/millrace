@@ -90,9 +90,9 @@ impl Design {
         let points = match rule {
             Rule::Independent => 1,
             Rule::Antithetic => 2,
-            Rule::Stratified(n) if (2..=1 << 24).contains(&n) => n,
+            Rule::Stratified(n) if n >= 2 => n,
             Rule::Lattice { points, generators }
-                if (2..=1 << 24).contains(&points)
+                if points >= 2
                     && points.is_power_of_two()
                     && generators.len() == scratch.len()
                     && generators.iter().all(|g| g % 2 == 1) =>

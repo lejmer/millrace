@@ -39,11 +39,11 @@ impl Budget {
         rows: usize,
         mut evaluate: impl FnMut(usize, Stream, u64, &mut [f64]) -> Result<(), Failure>,
     ) -> Result<Fit, Failure> {
-        if !(2..=512).contains(&candidates)
-            || !(1..=1 << 20).contains(&rows)
-            || !(2..=1 << 48).contains(&self.maximum)
+        if candidates < 2
+            || rows == 0
+            || !(2..=1 << 53).contains(&self.maximum)
             || !(2..=self.maximum).contains(&self.first)
-            || !(2..=1 << 48).contains(&self.verification)
+            || !(2..=1 << 53).contains(&self.verification)
             || self.width <= 0.
             || !self.width.is_finite()
             || self.errors <= 0.
@@ -52,11 +52,22 @@ impl Budget {
             return Err(Failure::InvalidSettings);
         }
 
-        let mut a = vec![0.; rows];
+        // Counts enter the moment update as binary64. Each complete
+        // unit needs two distinct addresses, and every candidate is scored.
+        let pairs = candidates.checked_mul(candidates - 1).ok_or(Failure::InvalidSettings)? / 2;
+        let mut differences = Vec::new();
+
+        differences.try_reserve_exact(pairs).map_err(|_| Failure::InvalidSettings)?;
+        differences.resize(pairs, Moments::default());
+
+        let mut a = Vec::new();
+
+        a.try_reserve_exact(rows).map_err(|_| Failure::InvalidSettings)?;
+        a.resize(rows, 0.);
+
         let mut b = vec![0.; rows];
         let mut values = vec![0.; candidates];
         let mut stats = vec![Moments::default(); candidates];
-        let mut differences = vec![Moments::default(); candidates * (candidates - 1) / 2];
 
         let mut loss = |candidate, stream: Stream, i: u64| {
             a.fill(f64::NAN);
@@ -148,7 +159,9 @@ impl Budget {
             units: completed,
             verification,
             verification_units: self.verification,
-            evaluations: 2 * (completed + self.verification) * candidates as u64,
+            evaluations: (2 * (completed + self.verification))
+                .checked_mul(candidates as u64)
+                .ok_or(Failure::InvalidSettings)?,
             resolved: separated && confirmed && self.errors * verification.standard_error <= self.width,
         })
     }

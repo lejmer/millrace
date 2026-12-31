@@ -32,11 +32,7 @@ impl Mesh {
         let dx = self.spacing;
         let dt = self.horizon / self.steps as f64;
 
-        if n < 3
-            || upper.len() != n
-            || !(dt > 0. && dt.is_finite() && dx > 0. && dx.is_finite())
-            || self.steps > 1 << 30
-        {
+        if n < 3 || upper.len() != n || !(dt > 0. && dt.is_finite() && dx > 0. && dx.is_finite()) {
             return Err(Failure::InvalidSettings);
         }
 
