@@ -163,6 +163,17 @@ fn vintage_visibility_priority_and_conflicting_origins() {
         ..first.clone()
     };
 
+    let mut revision = corrected.clone();
+
+    revision.dependencies.push("sizing".into());
+
+    let circular = Register::build(vec![revision, first.clone(), second.clone(), downstream.clone()]).unwrap();
+    let mut withdrawn = corrected.clone();
+
+    withdrawn.value = Content::Unresolved;
+    withdrawn.alternatives.clear();
+
+    let revoked = Register::build(vec![withdrawn, first.clone(), second.clone(), downstream.clone()]).unwrap();
     let registry = Register::build(vec![corrected, first, second, downstream]).unwrap();
 
     let c = Context {
@@ -174,6 +185,17 @@ fn vintage_visibility_priority_and_conflicting_origins() {
     };
 
     let effective = registry.evidence(["sizing".to_owned()], c).unwrap();
+    let later = Context { known: 20, ..c };
+
+    for history in [&circular, &revoked] {
+        assert!(history.evidence(["sizing".to_owned()], c).is_ok());
+        assert!(history.evidence(["sizing".to_owned()], later).is_err());
+    }
+
+    assert!(matches!(
+        circular.evidence(["sizing".to_owned()], later),
+        Err(Conflict::Circular(_))
+    ));
 
     assert_eq!(
         effective.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),

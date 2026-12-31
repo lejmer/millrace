@@ -11,6 +11,7 @@ pub enum Conflict {
     Revision(String, String),
     Unit(String, String),
     Dependency(String),
+    Circular(String),
 }
 
 #[derive(Debug)]
@@ -32,6 +33,8 @@ impl Register {
 
         for (i, r) in entries.iter().enumerate() {
             if r.start >= r.end
+                || (r.category == "attestation"
+                    && (r.evidence.is_empty() || r.evidence.iter().any(|reference| reference.trim().is_empty())))
                 || [
                     &r.id,
                     &r.target,
@@ -148,19 +151,38 @@ impl Register {
     /// revisions. Never substitute a different ID for a pinned dependency.
     pub fn evidence(&self, targets: impl IntoIterator<Item = String>, c: Context) -> Result<Vec<&Rule>, Conflict> {
         let mut selected = BTreeMap::new();
+        let mut active = BTreeSet::new();
         let mut pending = Vec::new();
 
         for name in targets {
-            pending.push(self.resolve(&name, c).ok_or(Conflict::Dependency(name))?);
+            pending.push((self.resolve(&name, c).ok_or(Conflict::Dependency(name))?, false));
         }
 
-        while let Some(r) = pending.pop() {
-            if selected.insert(&r.target, r).is_some() {
+        // Only active revisions participate. A diamond is legitimate,
+        // a back edge to a premise still being justified is circular.
+        while let Some((r, exiting)) = pending.pop() {
+            if exiting {
+                active.remove(&r.target);
+                selected.insert(&r.target, r);
                 continue;
             }
 
+            if selected.contains_key(&r.target) {
+                continue;
+            }
+
+            if r.value == Content::Unresolved {
+                return Err(Conflict::Dependency(r.id.clone()));
+            }
+
+            if !active.insert(&r.target) {
+                return Err(Conflict::Circular(r.id.clone()));
+            }
+
+            pending.push((r, true));
+
             for id in &r.dependencies {
-                pending.push(self.effective(id, c).ok_or_else(|| Conflict::Dependency(id.clone()))?);
+                pending.push((self.effective(id, c).ok_or_else(|| Conflict::Dependency(id.clone()))?, false));
             }
         }
 
