@@ -15,7 +15,7 @@ use audit::Audit;
 use book::Book;
 use millrace_base::Cancellation;
 use millrace_compilation::CancellationToken;
-use millrace_protocol::host::{Command, FRAME, PAGE, Request, Target, VERSION};
+use millrace_protocol::host::{Command, PAGE, Request, Target, VERSION};
 use serde_json::{Value, json};
 use sessions::{Cursor, Session, Sessions, secret};
 use std::io;
@@ -108,13 +108,9 @@ impl Host {
     }
 
     fn handle(&mut self, frame: &[u8], wire: &mut Option<Vec<u8>>, token: CancellationToken) -> Value {
-        let result = if frame.len() > FRAME {
-            Err(fail("frame"))
-        } else {
-            serde_json::from_slice(frame)
-                .map_err(|_| fail("request"))
-                .and_then(|r| self.dispatch(r, wire, token))
-        };
+        let result = serde_json::from_slice(frame)
+            .map_err(|_| fail("request"))
+            .and_then(|r| self.dispatch(r, wire, token));
 
         match result {
             Ok(value) => {

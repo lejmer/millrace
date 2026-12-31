@@ -508,3 +508,16 @@ fn paired_decisions_are_invariant_to_an_unavailable_correction() {
     assert_eq!(original["eligible"], 1);
     assert_eq!(original["context"]["conditions"].as_array().unwrap().len(), 2);
 }
+
+#[test]
+fn frame_size_does_not_change_command_semantics() {
+    let (mut host, hello) = Host::open(None, usize::MAX, 256).unwrap();
+
+    let request = json!({"v":1,"session":hello["session"],"key":hello["key"],"command":{"op":"list"}});
+    let mut frame = serde_json::to_vec(&request).unwrap();
+    let expected = host.request(&frame);
+
+    assert!(expected.get("ok").is_some());
+    frame.resize((8 << 20) + 1, b' ');
+    assert_eq!(host.request(&frame), expected);
+}

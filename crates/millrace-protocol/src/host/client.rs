@@ -1,5 +1,5 @@
 //! Typed request writer shared by embedded and separate-process clients.
-use super::{Command, FRAME, VERSION};
+use super::{Command, VERSION};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::io::{self, BufRead, Write};
@@ -69,10 +69,6 @@ impl Client {
         };
 
         let bytes = serde_json::to_vec(&frame).map_err(io::Error::other)?;
-
-        if bytes.len() >= FRAME {
-            return Err(io::ErrorKind::InvalidInput.into());
-        }
 
         let mut reply = exchange(&bytes)?;
 

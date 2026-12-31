@@ -6,7 +6,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub const VERSION: u32 = 1;
-pub const FRAME: usize = 8 << 20;
 pub const PAGE: usize = 256;
 
 #[derive(Deserialize)]

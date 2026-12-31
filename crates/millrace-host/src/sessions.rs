@@ -35,10 +35,6 @@ pub struct Sessions {
 
 impl Sessions {
     pub fn issue(&mut self, grant: Option<Target>, actor: Option<u32>) -> Reply {
-        if self.active.len() >= 256 {
-            return Err(fail("capacity"));
-        }
-
         let key = secret()?;
         let verifier = Sha256::digest(key.as_bytes()).into();
         let session = self.next.checked_add(1).ok_or_else(|| fail("capacity"))?;

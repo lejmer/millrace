@@ -3,7 +3,7 @@
 mod recover;
 
 use crate::{Reply, fail};
-use millrace_protocol::host::{Command, FRAME};
+use millrace_protocol::host::Command;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -47,7 +47,7 @@ pub(crate) fn fingerprint(value: &Value) -> [u8; 32] {
 
 pub fn encode(retry: Option<&str>, c: &Command) -> Reply<Vec<u8>> {
     let result = if let Some(id) = retry {
-        if id.is_empty() || id.len() > 128 {
+        if id.is_empty() {
             return Err(fail("retry"));
         }
 
@@ -76,8 +76,12 @@ impl Audit {
         Ok(None)
     }
 
-    fn overhead(&self) -> usize {
-        BASE + if self.extended {
+    fn overhead(&self, n: usize) -> usize {
+        BASE + if n >= u32::MAX as usize {
+            8
+        } else {
+            0
+        } + if self.extended {
             EXTRA
         } else {
             0
@@ -85,13 +89,13 @@ impl Audit {
     }
 
     fn accept(&mut self, bytes: Vec<u8>, check: [u8; 32], extra: usize) {
-        self.remaining -= bytes.len() + self.overhead() + extra;
+        self.remaining -= bytes.len() + self.overhead(bytes.len()) + extra;
         self.records.push(bytes);
         self.last = check;
     }
 
     pub fn reserve(&self, bytes: &[u8]) -> Reply<()> {
-        if bytes.len() > FRAME || bytes.len() + self.overhead() > self.remaining {
+        if bytes.len() + self.overhead(bytes.len()) > self.remaining {
             return Err(fail("audit_full"));
         }
 
@@ -106,7 +110,12 @@ impl Audit {
         growth: usize,
         anchor: &[u8],
     ) -> Reply<()> {
-        let image = if self.extended && anchor.len() <= self.remaining - bytes.len() - self.overhead() {
+        // Embedded images only accelerate recovery. Larger checkpoints
+        // remain reproducible from the authoritative commands.
+        let image = if self.extended
+            && u32::try_from(anchor.len()).is_ok()
+            && anchor.len() <= self.remaining - bytes.len() - self.overhead(bytes.len())
+        {
             anchor
         } else {
             &[]
@@ -130,7 +139,14 @@ impl Audit {
             self.fenced = true;
 
             let mut append = || -> io::Result<()> {
-                file.write_all(&(bytes.len() as u32).to_le_bytes())?;
+                let n = u32::try_from(bytes.len()).unwrap_or(u32::MAX);
+
+                file.write_all(&n.to_le_bytes())?;
+
+                if n == u32::MAX {
+                    file.write_all(&(bytes.len() as u64).to_le_bytes())?;
+                }
+
                 file.write_all(&bytes)?;
                 file.write_all(&result)?;
                 file.write_all(header)?;

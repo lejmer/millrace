@@ -324,7 +324,7 @@ impl Live<'_> {
             Action::Step { through, unit } => (*through, self.run.plan().work_limit, Some(*unit)),
         };
 
-        if horizon < self.run.tick() || horizon > 1 << 62 || quantum == 0 || unit.is_none() && quantum > 65536 {
+        if horizon < self.run.tick() || horizon > 1 << 62 || quantum == 0 {
             return Err(fail("range"));
         }
 

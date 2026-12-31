@@ -5,21 +5,21 @@ use serde_json::Value;
 use std::io::{self, BufRead, Read, Write};
 
 fn read_message(input: &mut impl BufRead) -> io::Result<Option<Value>> {
-    const HEADER_LIMIT: u64 = 8192;
-
-    let mut headers = (&mut *input).take(HEADER_LIMIT);
+    let mut started = false;
     let mut length = None;
 
     loop {
         let mut line = String::new();
 
-        if headers.read_line(&mut line)? == 0 {
-            return if headers.limit() == HEADER_LIMIT {
+        if input.read_line(&mut line)? == 0 {
+            return if !started {
                 Ok(None)
             } else {
                 Err(io::ErrorKind::UnexpectedEof.into())
             };
         }
+
+        started = true;
 
         if !line.ends_with('\n') {
             return Err(io::ErrorKind::InvalidData.into());
@@ -40,9 +40,12 @@ fn read_message(input: &mut impl BufRead) -> io::Result<Option<Value>> {
         }
     }
 
-    let mut bytes = vec![0; length.filter(|n| *n <= 64 * 1024 * 1024).ok_or(io::ErrorKind::InvalidData)?];
+    let length = length.ok_or(io::ErrorKind::InvalidData)?;
+    let mut bytes = Vec::new();
 
-    input.read_exact(&mut bytes)?;
+    if input.take(length as u64).read_to_end(&mut bytes)? != length {
+        return Err(io::ErrorKind::UnexpectedEof.into());
+    }
 
     Ok(Some(serde_json::from_slice(&bytes)?))
 }
@@ -87,11 +90,15 @@ mod tests {
     }
 
     #[test]
-    fn reject_ambiguous_truncated_and_unbounded_headers() {
+    fn accept_long_complete_headers_and_reject_ambiguous_or_incomplete_frames() {
+        let complete = "X: header\r\n".repeat(900) + "Content-Length: 2\r\n\r\n{}";
+
+        assert_eq!(read_message(&mut complete.as_bytes()).unwrap(), Some(serde_json::json!({})));
+
         for input in [
             "Content-Length: 2\r\nContent-Length: 2\r\n\r\n{}".to_owned(),
             "Content-Length: 2\r\n".to_owned(),
-            "X: header\r\n".repeat(900) + "Content-Length: 2\r\n\r\n{}",
+            "Content-Length: 67108865\r\n\r\n{}".to_owned(),
         ] {
             assert!(read_message(&mut input.as_bytes()).is_err());
         }

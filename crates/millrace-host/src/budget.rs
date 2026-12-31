@@ -4,7 +4,7 @@ use crate::{Reply, book::Book, fail};
 use millrace_protocol::host::{Command, Target};
 use std::collections::BTreeMap;
 
-pub const DEFAULT: usize = 1 << 30;
+pub const DEFAULT: usize = usize::MAX;
 const EXECUTOR: usize = 2 << 20;
 pub(crate) const STUDY: usize = 16 << 20;
 
@@ -43,11 +43,15 @@ impl Budget {
     pub fn read(&self, cmd: &Command) -> Reply<usize> {
         use Command::*;
 
+        if self.limit == DEFAULT {
+            return Ok(DEFAULT);
+        }
+
         let scratch = match cmd {
             // Small interactive attachments and transient decoder scratch.
-            StudyInputs { steps, .. } => (256 << 20usize) + STUDY + steps.min(&1_000_000) * 160,
+            StudyInputs { steps, .. } => ((256 << 20usize) + STUDY).saturating_add(steps.saturating_mul(160)),
             Study { steps, .. } => STUDY.saturating_add(steps.saturating_mul(160)),
-            CompareStudies { steps, .. } => 2 * STUDY + steps.min(&1_000_000).saturating_mul(320),
+            CompareStudies { steps, .. } => (2 * STUDY).saturating_add(steps.saturating_mul(320)),
             StudyPlan { revision, .. } | Inspect { revision } | Generate { revision, .. } => {
                 self.model(*revision)?.saturating_mul(4)
             }

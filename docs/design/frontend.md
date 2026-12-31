@@ -286,8 +286,7 @@ discard stale formatting responses if its buffer changed while waiting.
 Editor and embedded host requests share a 32-job queue. A full queue
 returns JSON-RPC error `-32000` so the reader can still accept cancellation.
 Only an accepted source update registers a document. The stdio reader
-accepts one Content-Length per message, up to 8 KiB of headers including
-the separator and up to 64 MiB of JSON. Missing or ambiguous lengths
+accepts one Content-Length per message and allocates as bytes arrive. Missing or ambiguous lengths
 terminate the stream because the next message boundary is unknown.
 
 ## M11.0. Editor and language server readiness
