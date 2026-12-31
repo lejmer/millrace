@@ -1,8 +1,11 @@
 # Millrace
 
-Millrace is a programming language for modelling economic systems. You can
-write a decision rule in a `.mr` file, test it against data, and simulate
-how it affects other participants over time.
+Millrace is a model-oriented scientific programming language designed for
+experimental safety.
+
+Define models, state assumptions, design experiments and test hypotheses in
+the same language. Millrace checks for contradictory assumptions, broken
+dependencies and information leaks that could invalidate your conclusions.
 
 Try [ten research questions](examples/tour/README.md) to see how to derive
 a threshold, challenge a hypothesis, design an experiment or replay a
