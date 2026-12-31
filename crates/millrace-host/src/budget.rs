@@ -5,8 +5,9 @@ use millrace_protocol::host::{Command, Target};
 use std::collections::BTreeMap;
 
 pub const DEFAULT: usize = usize::MAX;
-const EXECUTOR: usize = 2 << 20;
-pub(crate) const STUDY: usize = 16 << 20;
+// One shared executor per active revision. Its platform stack belongs to
+// the OS. Price the resident handles, with model and live state below.
+const EXECUTOR: usize = size_of::<crate::run::Worker>() + size_of::<crate::run::Table<'static>>();
 
 #[derive(Default)]
 pub struct Budget {
@@ -31,7 +32,7 @@ impl Budget {
 
     fn model(&self, revision: u64) -> Reply<usize> {
         self.models
-            .get(revision.wrapping_sub(1) as usize)
+            .get(crate::book::position(revision, "revision")?)
             .copied()
             .ok_or_else(|| fail("revision"))
     }
@@ -48,25 +49,22 @@ impl Budget {
         }
 
         let scratch = match cmd {
-            StudyInputs { inputs, .. } => inputs.iter().fold(STUDY, |total, (name, hex)| {
+            StudyInputs { revision, inputs, .. } => inputs.iter().fold(self.model(*revision)?, |total, (name, hex)| {
                 total
                     .saturating_add(name.len())
                     .saturating_add(hex.len())
                     .saturating_add(hex.len() / 2)
             }),
-            Study { .. } => STUDY,
-            CompareStudies { .. } => 2 * STUDY,
+            Study { revision, .. } => self.model(*revision)?,
+            CompareStudies { left, right, .. } => self.model(*left)?.saturating_add(self.model(*right)?),
             StudyPlan { revision, .. } | Inspect { revision } | Generate { revision, .. } => {
                 self.model(*revision)?.saturating_mul(4)
             }
-            Research { revision, .. } => self.model(*revision)?.saturating_add(STUDY),
-            Series { target, .. } => self
-                .run(*target)
-                .saturating_mul(2)
-                .saturating_add(self.model(target.revision)?)
-                .saturating_add(2 << 20),
-            Explain { target, .. } => self.run(*target).saturating_mul(2).saturating_add(self.model(target.revision)?),
-            Compare { .. } => 2 << 20,
+            Research { revision, .. } => self.model(*revision)?,
+            Series { target, .. } | Explain { target, .. } => {
+                self.run(*target).saturating_mul(2).saturating_add(self.model(target.revision)?)
+            }
+            Compare { left, right } => self.run(*left).saturating_add(self.run(*right)),
             _ => 0,
         };
 
@@ -96,22 +94,27 @@ impl Book {
 
         // A retryable record also keeps the original response and lookup key.
         let receipt = if bytes.starts_with(b"[") {
-            4096
+            size_of::<(String, usize, serde_json::Value)>().saturating_add(encoded)
         } else {
             0
         };
 
-        let audit = encoded.saturating_add(128 + receipt);
+        let audit = encoded.saturating_add(size_of::<Vec<u8>>()).saturating_add(receipt);
 
         let cost = match &c {
             Build { files, .. } | Refactor { files, .. } => {
                 let source: usize = files.iter().map(|f| f.text.len()).sum();
 
-                (64 << 10) + source.saturating_mul(32) + encoded.saturating_mul(6)
+                size_of::<crate::model::Revision>()
+                    .saturating_add(source.saturating_mul(32))
+                    .saturating_add(encoded.saturating_mul(6))
             }
-            Edit { base, text, .. } => self.budget.model(*base)?.saturating_add(text.len() * 32),
+            Edit { base, text, .. } => self.budget.model(*base)?.saturating_add(text.len().saturating_mul(32)),
             Start { revision } | Branch { target: Target { revision, .. }, .. } => {
-                let mut bytes = self.budget.model(*revision)?;
+                let mut bytes = self
+                    .budget
+                    .model(*revision)?
+                    .saturating_add(size_of::<crate::run::Live<'static>>());
 
                 if let Branch { checkpoint, .. } = c {
                     bytes = bytes.saturating_add(self.image_size(checkpoint)?.saturating_mul(3));
@@ -136,8 +139,10 @@ impl Book {
             0
         };
 
+        // The request decoder has its own admission step. At publication
+        // the canonical command is live alongside the retained journal copy.
         let extra = if model {
-            encoded.saturating_mul(20)
+            encoded
         } else {
             0
         };

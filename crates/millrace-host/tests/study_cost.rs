@@ -41,7 +41,7 @@ fn scenario(limit: usize, count: usize, width: usize, compare: bool) -> Value {
 
 #[test]
 fn more_rows_or_wider_values_can_exhaust_a_fixed_allowance() {
-    let limit = 19 << 20;
+    let limit = 3 << 20;
 
     assert_eq!(scenario(limit, 2000, 1, false)["ok"]["case_count"], 2000);
     assert_eq!(scenario(limit, 2000, 8, false)["error"]["code"], "memory");
@@ -50,6 +50,6 @@ fn more_rows_or_wider_values_can_exhaust_a_fixed_allowance() {
 
 #[test]
 fn comparison_admits_both_reports_together() {
-    assert_eq!(scenario(36 << 20, 2000, 1, true)["error"]["code"], "memory");
-    assert_eq!(scenario(40 << 20, 2000, 1, true)["ok"]["verdict"], "identical");
+    assert_eq!(scenario(4 << 20, 2000, 1, true)["error"]["code"], "memory");
+    assert_eq!(scenario(8 << 20, 2000, 1, true)["ok"]["verdict"], "identical");
 }

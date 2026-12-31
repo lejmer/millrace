@@ -150,7 +150,9 @@ fn wire_and_tree_agree_on_tails_and_actor_scope() {
 
 #[test]
 fn cancelled_reads_and_byte_refusals_do_not_publish() {
-    let (mut host, h) = Host::with_budget(None, 1 << 20, 256, 180_000).unwrap();
+    let limit = 180_000;
+
+    let (mut host, h) = Host::with_budget(None, 1 << 20, 256, limit).unwrap();
 
     let command = build(1);
 
@@ -167,12 +169,23 @@ fn cancelled_reads_and_byte_refusals_do_not_publish() {
         "cancelled"
     );
 
-    assert_eq!(
-        request(&mut host, &h, json!({"op":"start","revision":1}))["error"]["code"],
-        "memory"
-    );
+    // A small live run fits. Bound the loop by the budget itself, since
+    // every accepted command consumes at least its encoded length.
+    let mut accepted = 0;
 
-    assert_eq!(request(&mut host, &h, json!({"op":"list"}))["ok"]["audit"], 1);
+    for _ in 0..limit {
+        let start = request(&mut host, &h, json!({"op":"start","revision":1}));
+
+        if start.get("error").is_some() {
+            assert_eq!(start["error"]["code"], "memory");
+            break;
+        }
+
+        accepted += 1;
+    }
+
+    assert!(accepted > 0 && accepted < limit);
+    assert_eq!(request(&mut host, &h, json!({"op":"list"}))["ok"]["audit"], accepted + 1);
 }
 
 #[test]
