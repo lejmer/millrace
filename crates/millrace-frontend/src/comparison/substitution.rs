@@ -195,7 +195,7 @@ impl Assessment<'_> {
             let tolerance = self.tolerances.get(&m.name).copied();
 
             let verdict = match (tolerance, baseline, response) {
-                (Some(t), Some(base), Some(effect)) if base.pairs == reference.pairs => t.assess(base, effect, m.scale),
+                (Some(t), Some(base), Some(_)) if base.pairs == reference.pairs => errors.assess(t, m.scale, [0.; 2]),
                 _ => Verdict::Inconclusive,
             };
 
