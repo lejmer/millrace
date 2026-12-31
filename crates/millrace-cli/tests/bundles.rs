@@ -269,6 +269,11 @@ fn forward_path_checkpoint_and_offline_risk_comparison() {
 
     for pair in full["paired"].as_array().unwrap() {
         assert_eq!(pair["zero_rate"], 0.03);
+        assert_eq!(pair["law_identity"], "unverified");
+
+        let expected = pair["alternative"].as_f64().unwrap() - pair["analytic_alternative"].as_f64().unwrap();
+
+        assert!((pair["alternative_residual"].as_f64().unwrap() - expected).abs() < 1e-10);
         assert!(pair["analytic_alternative"].as_f64().unwrap() > pair["analytic_control"].as_f64().unwrap());
     }
 

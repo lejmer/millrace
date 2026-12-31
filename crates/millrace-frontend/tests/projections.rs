@@ -497,6 +497,23 @@ model Experiment
             .unwrap();
 
         assert_eq!(probability, Rational::new(3, 4).unwrap());
+
+        use millrace_studies::Atom::Integer;
+
+        let site = workspace(source).source(1).unwrap().span(0..0).unwrap();
+        let inputs = Default::default();
+
+        let mut law = std::collections::BTreeMap::from([
+            (vec![Integer(1)], probability),
+            (vec![Integer(2)], Rational::new(1, 4).unwrap()),
+        ]);
+
+        assert!(w.check_finite_law(&inputs, 6, &law, site).unwrap());
+        assert!(w.check_finite_law(&inputs, 1, &law, site).is_err());
+        law.values_mut().for_each(|mass| *mass = Rational::HALF);
+        assert!(!w.check_finite_law(&inputs, 6, &law, site).unwrap());
+        law.pop_last();
+        assert!(w.check_finite_law(&inputs, 6, &law, site).is_err());
     });
 
     let incompatible = source.replace(

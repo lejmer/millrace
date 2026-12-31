@@ -1,4 +1,7 @@
 //! Worker-local, bit-sensitive rebinding with forward and reverse products.
+mod enclosure;
+
+pub use enclosure::{Enclosure, Enclosures};
 use millrace_execution_ir::kernel_math::{Kernel, Op, Problem};
 use std::f64::consts::FRAC_2_SQRT_PI;
 

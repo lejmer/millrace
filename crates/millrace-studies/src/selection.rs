@@ -1,5 +1,8 @@
 //! Public selection boundary for arithmetic kernels and general pure computations.
 mod computation;
+mod law;
+
+pub use law::Atom;
 
 pub(crate) use computation::failure;
 

@@ -141,6 +141,9 @@ fn paired(pair: &Simulation) -> Value {
         "control":r.baseline.mean,"control_error":r.baseline.standard_error,
         "alternative":r.alternative.mean,"alternative_error":r.alternative.standard_error,
         "difference":r.difference.mean,"standard_error":r.difference.standard_error,
+        "control_residual":r.sampled_control.then_some(r.discrepancies[0]),
+        "alternative_residual":r.discrepancies[1],"paired_residual":r.discrepancies[2],
+        "law_identity":"unverified",
     })
 }
 
