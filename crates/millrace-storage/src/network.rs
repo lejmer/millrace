@@ -10,12 +10,12 @@ pub struct Visits {
     pub links: usize,
 }
 
-const END: u32 = u32::MAX;
+const END: usize = usize::MAX;
 
 #[derive(Default)]
 struct Lists {
-    first: Vec<u32>,
-    neighbours: Vec<(u32, u32)>,
+    first: Vec<usize>,
+    neighbours: Vec<(usize, usize)>,
 }
 
 impl Lists {
@@ -26,41 +26,41 @@ impl Lists {
         }
     }
 
-    fn set(&mut self, head: u32, item: u32, enabled: bool) {
-        let first = &mut self.first[head as usize];
+    fn set(&mut self, head: usize, item: usize, enabled: bool) {
+        let first = &mut self.first[head];
 
         if enabled {
-            self.neighbours[item as usize] = (END, *first);
+            self.neighbours[item] = (END, *first);
 
             if *first != END {
-                self.neighbours[*first as usize].0 = item;
+                self.neighbours[*first].0 = item;
             }
 
             *first = item;
         } else {
-            let (prev, next) = self.neighbours[item as usize];
+            let (prev, next) = self.neighbours[item];
 
             if prev == END {
                 *first = next;
             } else {
-                self.neighbours[prev as usize].1 = next;
+                self.neighbours[prev].1 = next;
             }
 
             if next != END {
-                self.neighbours[next as usize].0 = prev;
+                self.neighbours[next].0 = prev;
             }
         }
     }
 
-    fn items(&self, head: u32) -> impl Iterator<Item = usize> + '_ {
-        let mut i = self.first[head as usize];
+    fn items(&self, head: usize) -> impl Iterator<Item = usize> + '_ {
+        let mut i = self.first[head];
 
         std::iter::from_fn(move || {
             if i == END {
                 return None;
             }
 
-            let here = i as usize;
+            let here = i;
 
             i = self.neighbours[here].1;
 
@@ -97,8 +97,8 @@ impl Life {
 #[derive(Clone, Copy)]
 struct Vertex {
     life: Life,
-    incoming: u32,
-    outgoing: u32,
+    incoming: usize,
+    outgoing: usize,
     revision: u64,
 }
 
@@ -145,7 +145,7 @@ impl Index {
         };
 
         for (i, e) in p.links.iter().enumerate().filter(|(_, e)| e.active) {
-            result.edges.set(e.from, i as u32, true);
+            result.edges.set(e.from as usize, i, true);
             result.vertices[e.to as usize].incoming += 1;
 
             let source = &mut result.vertices[e.from as usize];
@@ -153,7 +153,7 @@ impl Index {
             if source.outgoing == 0 {
                 result
                     .publishers
-                    .set(p.bindings[e.from as usize].unwrap().trigger, e.from, true);
+                    .set(p.bindings[e.from as usize].unwrap().trigger as usize, e.from as usize, true);
             }
 
             source.outgoing += 1;
@@ -163,14 +163,14 @@ impl Index {
     }
 
     pub fn publishers(&self, route: u32) -> impl Iterator<Item = usize> + '_ {
-        self.publishers.items(route)
+        self.publishers.items(route as usize)
     }
 
-    pub fn outgoing(&self, role: u32) -> impl Iterator<Item = usize> + '_ {
+    pub fn outgoing(&self, role: usize) -> impl Iterator<Item = usize> + '_ {
         self.edges.items(role)
     }
 
-    pub fn degrees(&self, i: usize) -> (u32, u32) {
+    pub fn degrees(&self, i: usize) -> (usize, usize) {
         let v = self.vertices[i];
 
         (v.incoming, v.outgoing)
@@ -276,7 +276,7 @@ impl Index {
             } else {
                 let d = p.definitions[p.roles[i].definition as usize];
 
-                if d.input.is_some_and(|input| !input.mode.accepts(v.incoming as usize))
+                if d.input.is_some_and(|input| !input.mode.accepts(v.incoming))
                     || v.outgoing > 1 && d.output.is_some_and(|o| o.port.channel == Channel::Request)
                 {
                     return Err(Fault::Conflict);
@@ -289,14 +289,14 @@ impl Index {
 
         for &(i, v) in &work.vertices {
             if (self.vertices[i].outgoing == 0) != (v.outgoing == 0) {
-                self.publishers.set(p.bindings[i].unwrap().trigger, i as u32, v.outgoing != 0);
+                self.publishers.set(p.bindings[i].unwrap().trigger as usize, i, v.outgoing != 0);
             }
 
             self.vertices[i] = v;
         }
 
         for &(i, on) in &work.edges {
-            self.edges.set(p.links[i].from, i as u32, on);
+            self.edges.set(p.links[i].from as usize, i, on);
 
             self.links[i] = if on {
                 Life::Live

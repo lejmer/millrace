@@ -52,16 +52,6 @@ fn response(s: &ScenarioIr, o: Output, policy: &Response) -> Result<(), Fault> {
 pub(super) fn validate_network(s: &ScenarioIr, n: &NetworkIr) -> Result<(), Failure> {
     require(!n.subsystems.is_empty() && n.bindings.len() == n.roles.len(), Fault::Missing)?;
 
-    for size in [
-        n.subsystems.len(),
-        n.roles.len(),
-        n.links.len(),
-        n.definitions.len(),
-        s.routes.len(),
-    ] {
-        require(size < u32::MAX as usize, Fault::Exhausted)?;
-    }
-
     require_distinct(n.subsystems.iter().map(|s| s.key))?;
     require_distinct(n.definitions.iter().map(|d| d.key))?;
     require_distinct(n.roles.iter().map(|r| r.key))?;
