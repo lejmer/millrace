@@ -11,18 +11,16 @@ pub fn emit_procedures(plan: &ProcedurePlan, limit: usize) -> Option<Code<'_>> {
         let mut body = Vec::with_capacity(f.steps.len());
 
         for (_, step) in &f.steps {
-            let u = |n: usize| u32::try_from(n).ok();
-
-            body.push(match *step {
-                Step::Set(i, _) => I::Eval(u(i)?),
-                Step::Assert(i, _) => I::Assert(u(i)?),
-                Step::Return(i) => I::Return(u(i)?),
-                Step::Unless(i, j) => I::Unless(u(i)?, u(j)?),
-                Step::While { test, exit, .. } => I::While(u(test)?, u(exit)?),
-                Step::Jump(i) | Step::Resume(i) => I::Jump(u(i)?),
-                Step::Leave(to, n) => I::Leave(u(to)?, u(n)?),
-                Step::Iterate { item, exit, .. } => I::Iterate(u(item)?, u(exit)?),
-                Step::Advance(i) => I::Advance(u(i)?),
+            body.push(match step {
+                Step::Set(..) => I::Eval,
+                Step::Assert(..) => I::Assert,
+                Step::Return(_) => I::Return,
+                Step::Unless(..) => I::Unless,
+                Step::While { .. } => I::While,
+                Step::Jump(_) | Step::Resume(_) => I::Jump,
+                Step::Leave(..) => I::Leave,
+                Step::Iterate { .. } => I::Iterate,
+                Step::Advance(_) => I::Advance,
             })
         }
 

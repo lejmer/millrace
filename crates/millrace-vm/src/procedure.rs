@@ -541,17 +541,17 @@ impl<'p> Machine<'p> {
             let reg = &self.registers[f.base..];
             let read = |i: usize| get(reg, i);
 
-            let yes = |i: u32| -> Result<bool, Cause> {
-                if let V::Bool(v) = read(i as usize)? {
+            let yes = |i: usize| -> Result<bool, Cause> {
+                if let V::Bool(v) = read(i)? {
                     Ok(*v)
                 } else {
                     Err(Cause::Invalid)
                 }
             };
 
-            match code.routines[f.id][pc] {
-                I::Return(i) => {
-                    let value = read(i as usize)?.clone();
+            match (code.routines[f.id][pc], step) {
+                (I::Return, Step::Return(i)) => {
+                    let value = read(*i)?.clone();
 
                     conform(&procedure.result, &value)?;
 
@@ -575,44 +575,40 @@ impl<'p> Machine<'p> {
 
                     self.registers[frame.destination] = Some(value)
                 }
-                I::Unless(i, j) => {
-                    if !yes(i)? {
-                        f.pc = j as usize
+                (I::Unless, Step::Unless(i, j)) => {
+                    if !yes(*i)? {
+                        f.pc = *j
                     }
                 }
-                I::While(i, j) => {
-                    if yes(i)? {
+                (I::While, Step::While { test: i, exit: j, .. }) => {
+                    if yes(*i)? {
                         charge(work)?;
                     } else {
-                        f.pc = j as usize
+                        f.pc = *j
                     }
                 }
-                I::Jump(j) => f.pc = j as usize,
-                I::Leave(j, n) => {
+                (I::Jump, Step::Jump(j) | Step::Resume(j)) => f.pc = *j,
+                (I::Leave, Step::Leave(j, n)) => {
                     let depth = self
                         .loops
                         .len()
-                        .checked_sub(n as usize)
+                        .checked_sub(*n)
                         .filter(|&depth| depth >= f.loops)
                         .ok_or(Cause::Invalid)?;
 
                     self.loops.truncate(depth);
-                    f.pc = j as usize;
+                    f.pc = *j;
                 }
-                I::Assert(i) => {
-                    if !yes(i)? {
-                        return Err(if matches!(step, Step::Assert(_, true)) {
+                (I::Assert, Step::Assert(i, is_static)) => {
+                    if !yes(*i)? {
+                        return Err(if *is_static {
                             Cause::Static
                         } else {
                             Cause::Contract
                         });
                     }
                 }
-                I::Iterate(slot, exit) => {
-                    let Step::Iterate { source, end, inclusive, .. } = step else {
-                        return Err(Cause::Invalid);
-                    };
-
+                (I::Iterate, Step::Iterate { item: slot, exit, source, end, inclusive, .. }) => {
                     let seq = read(*source)?;
 
                     let (first, last) = if let Some(j) = end {
@@ -630,7 +626,7 @@ impl<'p> Machine<'p> {
                     };
 
                     if current > last || (current == last && !*inclusive) {
-                        f.pc = exit as usize;
+                        f.pc = *exit;
                         self.loops.pop();
                         continue;
                     }
@@ -643,30 +639,27 @@ impl<'p> Machine<'p> {
                         item(seq, current as usize)?
                     };
 
-                    self.registers[f.base + slot as usize] = Some(value)
+                    self.registers[f.base + *slot] = Some(value)
                 }
-                I::Advance(to) => {
+                (I::Advance, Step::Advance(to)) => {
                     let counter = self.loops.last_mut().ok_or(Cause::Invalid)?;
 
                     if let Some(next) = counter.i.checked_add(1) {
                         counter.i = next;
 
-                        f.pc = to as usize
+                        f.pc = *to
                     } else {
                         self.loops.pop();
                     }
                 }
-                I::Invariant(i) if reg[i as usize].is_some() => continue,
-                I::Invariant(i) | I::Eval(i) => {
-                    let dst = f.base + i as usize;
-
-                    let Step::Set(_, op) = step else {
-                        return Err(Cause::Invalid);
-                    };
+                (I::Invariant, Step::Set(i, _)) if reg[*i].is_some() => continue,
+                (I::Invariant | I::Eval, Step::Set(i, op)) => {
+                    let i = *i;
+                    let dst = f.base + i;
 
                     let value = match op {
                         Op::Literal(v) => v.clone(),
-                        Op::Origin => origin(&procedure.slots[i as usize], work)?,
+                        Op::Origin => origin(&procedure.slots[i], work)?,
                         Op::IntegerDraw { port, low, high } => {
                             let lo = int(read(*low)?)?;
                             let hi = int(read(*high)?)?;
@@ -747,7 +740,7 @@ impl<'p> Machine<'p> {
                         }
                         Op::Apply(B::Project, operands, _) => {
                             let (V::View(view), V::Callable(id), Type::View(schema)) =
-                                (read(operands[0])?, read(operands[1])?, &procedure.slots[i as usize])
+                                (read(operands[0])?, read(operands[1])?, &procedure.slots[i])
                             else {
                                 return Err(Cause::Invalid);
                             };
@@ -837,7 +830,7 @@ impl<'p> Machine<'p> {
                                     // The stepping routine returns into the destination.
                                     // Re-enter this instruction until the first absent step.
                                     if let Some(active) = buffers.last_mut().filter(|b| b.destination == dst) {
-                                        match read(i as usize)? {
+                                        match read(i)? {
                                             V::Absent => {
                                                 let buffer = buffers.pop().ok_or(Cause::Invalid)?;
 
@@ -897,7 +890,7 @@ impl<'p> Machine<'p> {
 
                                         value
                                     } else {
-                                        read(i as usize)?.clone()
+                                        read(i)?.clone()
                                     };
 
                                     if view.projections().is_empty() {
@@ -1007,7 +1000,7 @@ impl<'p> Machine<'p> {
                             continue;
                         }
                         Op::Record(slots) => {
-                            if let Some(kind) = millrace_symbols::known::collection(&procedure.slots[i as usize]) {
+                            if let Some(kind) = millrace_symbols::known::collection(&procedure.slots[i]) {
                                 if !slots.is_empty() {
                                     return Err(Cause::Invalid);
                                 }
@@ -1077,9 +1070,10 @@ impl<'p> Machine<'p> {
                         }
                     };
 
-                    conform(&procedure.slots[i as usize], &value)?;
+                    conform(&procedure.slots[i], &value)?;
                     self.registers[dst] = Some(value);
                 }
+                _ => return Err(Cause::Invalid),
             }
         }
     }
