@@ -166,7 +166,6 @@ export func to_posix(pos value: Instant) -> rational
     requires(to_utc(value).second < 60)
 {
     let elapsed_seconds = (value - origin<Instant>) / 1 second;
-
     let correction: rational = offset(civil_day(elapsed_seconds));
 
     return elapsed_seconds - correction;

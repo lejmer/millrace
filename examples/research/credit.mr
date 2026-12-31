@@ -4,6 +4,7 @@ model Credit
     requires(ValidReserve)
 {
     in funds: int;
+
     param reserve: int;
 
     @origin("Credit desk rule")
@@ -12,5 +13,6 @@ model Credit
     institutional premise ValidReserve = reserve > 0;
 
     def lend = funds > reserve;
+
     out lend: bool;
 }

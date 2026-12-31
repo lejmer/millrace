@@ -14,6 +14,7 @@ model Slab
     def conductivity = 1.0 / fit[1];
 
     out offset: real = fit[0];
+
     out conductivity: real
         requires(PositiveSlope);
 }

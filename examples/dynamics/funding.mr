@@ -31,11 +31,15 @@ mechanism Settlement
 mechanism Fund
 {
     in cash: Money<SEK>;
+
     on notice: Receipt;
 
     state count: int = 0;
+
     next count = count + 1;
+
     out receipts: int = count;
+
     def liquid = cash >= 100;
 
     at 16:00
@@ -47,6 +51,8 @@ mechanism Fund
 model Shock
 {
     driver innovation: UniformOpen(0, 1);
+
     def centred = innovation - 0.5;
+
     out centred: real;
 }

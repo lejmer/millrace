@@ -90,6 +90,7 @@ func switched(parameters: [real], inputs: PricingInputs) -> real
 func regime(parameters: [real], inputs: PricingInputs) -> real
 {
     let low = diffusion(parameters = parameters, inputs = inputs);
+
     let high = branch(
         inputs = inputs,
         factor = 1.0,
@@ -134,11 +135,13 @@ func jump(parameters: [real], inputs: PricingInputs) -> real
 {
     let loss = loss_size(parameters = parameters, inputs = inputs);
     let variance = parameters[0] ^ 2 * inputs.years;
+
     let good = branch(
         inputs = inputs,
         factor = upside(loss = loss, probability = inputs.probability),
         variance = variance,
     );
+
     let bad = branch(inputs = inputs, factor = 1.0 - loss, variance = variance);
 
     return (1.0 - inputs.probability) * good + inputs.probability * bad;

@@ -16,6 +16,7 @@ export func group_by<S, T, K, A>(
     for item in source
     {
         let key = key_of(item);
+
         let previous = match groups.get(key)
         {
             case ?found { yield found.value; }

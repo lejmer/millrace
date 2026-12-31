@@ -39,6 +39,8 @@ query Reserve
     using WindLull;
 
     target grid.margin >= 0;
+
     derive grid.stored;
+
     explain derivation;
 }

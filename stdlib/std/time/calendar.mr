@@ -148,6 +148,7 @@ export func from_ordinal(pos n: int) -> Date
 export func weekday(pos d: Date) -> Weekday
 {
     let n = ordinal(d);
+
     let names = [
         Weekday.Monday,
         Weekday.Tuesday,

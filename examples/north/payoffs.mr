@@ -15,6 +15,7 @@ export func spread_error(price: real, midpoint: real, half_spread: real) -> real
 export model Call
 {
     obs spot: Price<SEK, North>;
+
     param strike: Price<SEK, North>;
 
     out intrinsic: rational[SEK / North] = if spot > strike then spot - strike else 0;

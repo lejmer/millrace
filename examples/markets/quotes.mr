@@ -24,6 +24,7 @@ event Order
 mechanism Dealer
 {
     in generation: int;
+
     out command quotes: Pair;
 
     at 00:00
@@ -41,6 +42,7 @@ mechanism Dealer
 mechanism Client
 {
     in generation: int;
+
     out command orders: Order;
 
     at 00:01

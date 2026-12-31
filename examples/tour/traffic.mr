@@ -41,5 +41,6 @@ hyp AddingCapacityNeverHurts
     }
 
     expect treatment.road.travel_time <= baseline.road.travel_time;
+
     find counterexample;
 }

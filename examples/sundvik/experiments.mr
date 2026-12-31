@@ -52,6 +52,7 @@ expt Annual
     // Supply chain and working capital.
     bind Basket = Asset(issuer = north, mark = 4200);
     bind store = Position(account = north.cash, asset = Basket, opening = 0);
+
     bind lots =
         Workshop(
             position = store,
@@ -78,6 +79,7 @@ expt Annual
 
     // Market access and settlement.
     bind North = Asset(issuer = north, mark = 100);
+
     bind equities =
         OrderBook(
             operator = exchange.cash,
@@ -160,6 +162,7 @@ expt Annual
     bind engineers.market.closing = TradingDays(time = 15:30);
     bind engineers.market.bell = TradingDays(time = 16:30);
     bind fund.manager.rebalance = TradingDays(time = 16:10);
+
     bind dealer.maker.refresh =
         TradingDays(
             time = 09:00,

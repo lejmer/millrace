@@ -95,6 +95,7 @@ event Address
 mechanism Weather
 {
     param intensity: real;
+
     out event bulletin: Conditions;
 
     process changes: Intensity(rate = per_second(intensity)) independent;
@@ -112,6 +113,7 @@ mechanism Funding
     in cash: Money<SEK>;
     in stock: Shares<Bread>;
     in collateral: Shares<ABC>;
+
     state stressed: bool = false;
 
     out command credit: Credit;
@@ -182,8 +184,10 @@ mechanism Workshop
 mechanism Bank
 {
     in debt: Money<SEK>;
+
     state issued: int = 0;
     state failures: int = 0;
+
     out command delinquent: Claim;
     out command loss: Claim;
 
@@ -240,7 +244,9 @@ mechanism Bank
 mechanism Household
 {
     in cash: Money<SEK>;
+
     out command orders: Purchase;
+
     state stressed: bool = false;
 
     on news: Conditions
@@ -263,7 +269,9 @@ mechanism Household
 mechanism FixedBasket
 {
     in cash: Money<SEK>;
+
     out command orders: Purchase;
+
     state reports: int = 0;
 
     on news: Conditions
@@ -287,7 +295,9 @@ mechanism Remit
 {
     in cash: Money<SEK>;
     in wallet: Account<SEK>;
+
     param one: Money<SEK> = 1;
+
     out event first: Address;
     out event repeat: Address;
 
@@ -310,6 +320,7 @@ mechanism Remit
 mechanism Liquidity
 {
     state stressed: bool = false;
+
     out command quotes: Pair;
 
     on news: Conditions
@@ -332,6 +343,7 @@ mechanism Liquidity
 actor Firm
 {
     res cash: Account<SEK> = account(opening = 0);
+
     role plan: Funding(cash = available(cash), stock = inventory(cash), collateral = inventory(cash));
     role bakery: Workshop;
     role tax: Remit(wallet = cash, cash = available(cash));

@@ -54,6 +54,7 @@ export type ValuationSpec
     tolerance: real;
     evaluations: int;
     expectation: func(parameters: [real], inputs: PricingInputs) -> real;
+
     realization: func(
         parameters: [real],
         inputs: PricingInputs,
@@ -61,6 +62,7 @@ export type ValuationSpec
         shock: real,
         rate_shock: real,
     ) -> real;
+
     density: func(
         parameters: [real],
         inputs: PricingInputs,
@@ -68,6 +70,7 @@ export type ValuationSpec
         shock: real,
         rate_shock: real,
     ) -> real;
+
     discount: func(
         parameters: [real],
         inputs: PricingInputs,

@@ -74,5 +74,6 @@ expt ReorderEarlier
     record shop.delivery;
     record shop.missed;
     record shop.closing;
+
     explain difference;
 }

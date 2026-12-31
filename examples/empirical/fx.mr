@@ -53,6 +53,7 @@ expt Retrospective
     }
 
     bind conversion.amount = 1000;
+
     bind conversion.fixing =
         january.history.known_at(release).asof(release).required().rate;
 

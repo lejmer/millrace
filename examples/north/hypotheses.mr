@@ -10,6 +10,7 @@ hyp OriginalFloor
     bind option.spot = forecast.history.known_at(decision).asof(decision).required().price;
 
     expect option.intrinsic >= 4;
+
     find counterexample;
 }
 
@@ -21,5 +22,6 @@ hyp RevisedFloor
         forecast.history.known_at(decision + 1 second).asof(decision).required().price;
 
     expect option.intrinsic >= 4;
+
     find counterexample;
 }

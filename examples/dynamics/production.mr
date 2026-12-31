@@ -35,9 +35,10 @@ mechanism Manager
     in stressed: bool;
     in generation: int;
     in cash: Money<SEK>;
-    param one: Money<SEK> = 1;
     in wallet: Account<SEK>;
     in treasury: Account<SEK>;
+
+    param one: Money<SEK> = 1;
 
     out command credit: Advance;
     out command work: Shift;
@@ -74,6 +75,7 @@ mechanism Manager
 mechanism Consumer
 {
     in stressed: bool;
+
     out command orders: Purchase;
 
     at 12:00
@@ -85,9 +87,10 @@ mechanism Consumer
 
 mechanism Treasury
 {
-    param one: Money<SEK> = 1;
     in wallet: Account<SEK>;
     in family: Account<SEK>;
+
+    param one: Money<SEK> = 1;
 
     at 09:00
     {

@@ -121,8 +121,11 @@ export mechanism Investor
 mechanism Liquidity
 {
     in held: Shares<North>;
+
     state stress: bool = false;
+
     out command quotes: Pair;
+
     process refresh: Replay() independent;
 
     on release: Notice
