@@ -27,7 +27,6 @@ fn walk(body: &[Statement], visit: &mut impl FnMut(&Statement, &FlowCheck) -> Re
 
 pub(super) fn discharge(p: &Routines, checks: Vec<usize>) -> Result<Cow<'_, Routines>> {
     let mut rewritten = Cow::Borrowed(p);
-    let mut budget = 1_000_000;
 
     for id in checks {
         let routine = &p.entries[id];
@@ -36,7 +35,7 @@ pub(super) fn discharge(p: &Routines, checks: Vec<usize>) -> Result<Cow<'_, Rout
         let mut residual = false;
 
         walk(&routine.body, &mut |s, test| {
-            let mut cases = paths::violations(p, id, s, test, &mut budget)?;
+            let mut cases = paths::violations(p, id, s, test)?;
             let mut code = Vec::new();
 
             for terms in cases.drain(..) {

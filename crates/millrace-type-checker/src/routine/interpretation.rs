@@ -65,7 +65,6 @@ impl Interpretation {
             base,
             clones: BTreeMap::new(),
             pending: vec![(source, destination)],
-            remaining: 1_000_000,
             sample_handler: None,
         };
 
@@ -73,11 +72,6 @@ impl Interpretation {
 
         while let Some((src, dst)) = pass.pending.pop() {
             let mut f = ir.entries[src].clone();
-            let site = f.body.first().map(|s| s.site);
-
-            if let Some(site) = site {
-                pass.remaining = pass.remaining.checked_sub(f.slots.len()).ok_or(site)?;
-            }
 
             f.parameters = self.parameters(&f.parameters);
             f.result = self.ty(&f.result);
@@ -114,7 +108,6 @@ struct Pass<'a> {
     base: usize,
     clones: BTreeMap<usize, usize>,
     pending: Vec<(usize, usize)>,
-    remaining: usize,
     sample_handler: Option<(usize, usize, usize, SourceSpan)>,
 }
 
@@ -125,10 +118,6 @@ impl Pass<'_> {
     fn entry(&mut self, ir: &mut Routines, id: usize, at: SourceSpan) -> Result<usize, SourceSpan> {
         if let Some(&known) = self.clones.get(&id) {
             return Ok(known);
-        }
-
-        if self.clones.len() >= 65536 {
-            return Err(at);
         }
 
         let index = ir.entries.len();
@@ -260,8 +249,6 @@ impl Pass<'_> {
 
         for mut s in std::mem::take(body) {
             let site = s.site;
-
-            self.remaining = self.remaining.checked_sub(1).ok_or(site)?;
 
             match &mut s.action {
                 Action::If { test, yes, no } => {

@@ -70,7 +70,7 @@ fn apply(op: Builtin, args: &[usize], slots: &[Option<Fact>], site: Option<Sourc
 struct Probe<'a> {
     ir: &'a Routines,
     ports: &'a [Option<Data>],
-    remaining: usize,
+    active: std::collections::BTreeSet<usize>,
 }
 
 impl Probe<'_> {
@@ -79,11 +79,21 @@ impl Probe<'_> {
             return Ok(None);
         };
 
-        if depth >= 32 || routine.slots.len() > self.remaining || args.len() != routine.parameters.len() {
+        if args.len() != routine.parameters.len() || !self.active.insert(entry) {
             return Ok(None);
         }
 
-        self.remaining -= routine.slots.len();
+        // Recursive edges need the live VM check. A long acyclic prefix
+        // is still decidable, regardless of the number of slots visited.
+        let result = millrace_base::on_stack(|| self.evaluate(entry, args, depth));
+
+        self.active.remove(&entry);
+
+        result
+    }
+
+    fn evaluate(&mut self, entry: usize, args: &[Option<Fact>], depth: usize) -> Result<Option<Fact>, Issue> {
+        let routine = &self.ir.entries[entry];
 
         let mut slots = vec![None; routine.slots.len()];
 
@@ -96,12 +106,6 @@ impl Probe<'_> {
                 pending.pop();
                 continue;
             };
-
-            if self.remaining == 0 {
-                return Ok(None);
-            }
-
-            self.remaining -= 1;
 
             let origin = (depth == 0).then_some(*site);
 
@@ -168,5 +172,5 @@ impl Probe<'_> {
 }
 
 pub fn check_arguments(ir: &Routines, entry: usize, ports: &[Option<Data>]) -> Result<(), Issue> {
-    Probe { ir, ports, remaining: 4096 }.call(entry, &[], 0).map(|_| ())
+    Probe { ir, ports, active: Default::default() }.call(entry, &[], 0).map(|_| ())
 }

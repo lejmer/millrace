@@ -198,14 +198,13 @@ argument. A record field selection follows that field and the choice of
 record. A literal contributes no sources.
 
 The procedure checker accepts a whole `depends_on` or `depends_only_on`
-condition with optional negation. It specializes a bounded analysis at
+condition with optional negation. It specializes a path analysis at
 each clause, following direct calls, immutable definitions, Boolean
 requirements, branches and early exits. Data never needs an extra
 runtime provenance field. Failed proofs under `static requires`,
 opaque calls, loops in the proof and paths that cannot be distinguished
-safely are rejected. The current bounds are 256 alternatives per step,
-32 nested calls and control scopes, and a shared million-unit proof
-budget for a routine group. These are compiler limits.
+safely are rejected. A recursive call encountered during a proof is
+opaque. Acyclic calls and branches are followed to completion.
 
 Availability and observer checks currently use the study boundary.
 The study checker accepts ports and the scalar expression graph with

@@ -353,3 +353,53 @@ fn handler_definition_contract_aborts_before_any_effect() {
     assert!(run.step(0, &mut sim.prepare().unwrap()).is_err());
     assert_eq!(run.checkpoint().unwrap(), before);
 }
+
+#[test]
+fn distant_constant_sampler_bounds_still_fail_at_compile_time() {
+    use std::fmt::Write;
+
+    let mut source =
+        String::from("module probe;\n\nusing std.probability.uniform;\n\nfunc step0(x: int) -> int = x;\n");
+
+    for i in 1..=64 {
+        writeln!(source, "\nfunc step{i}(x: int) -> int = step{}(x = x);", i - 1).unwrap();
+    }
+
+    source.push_str(
+        r#"
+event Reading
+{
+    value: int;
+}
+
+mechanism Clock
+{
+    out event tick: Reading;
+
+    at 18:00
+    {
+        sample y: int =
+            uniform_int(
+                low = step64(x = 5),
+                high = 1,
+            ) independent;
+
+        send tick = Reading { value = y };
+    }
+}
+"#,
+    );
+
+    let diagnostics = workspace(&source).0.diagnostics(1, &|| false).unwrap();
+
+    assert!(
+        diagnostics
+            .iter()
+            .any(|issue| issue.kind == millrace_diagnostics::IssueKind::Domain),
+        "{diagnostics:?}"
+    );
+
+    let valid = source.replace("high = 1", "high = 5");
+
+    assert!(!workspace(&valid).0.diagnostics(1, &|| false).unwrap().has_errors());
+}
