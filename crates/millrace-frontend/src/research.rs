@@ -228,6 +228,7 @@ fn dependencies(m: &BoundModel, roots: &[millrace_core::RootId], site: SourceSpa
 }
 
 struct Observations {
+    assumptions: Vec<Rule>,
     output: Dependencies,
     contracts: Dependencies,
     points: Vec<(i64, bool)>,
@@ -267,6 +268,21 @@ fn points(
         return Err(Issue::new(site, E::InvalidCall));
     }
 
+    let targets = [&output, &contracts].into_iter().flat_map(|d| {
+        d.inputs
+            .iter()
+            .filter(|n| **n != job.input)
+            .cloned()
+            .chain(d.shared_predicates.iter().map(|name| format!("code.{}.{name}", job.model)))
+    });
+
+    let assumptions = registry
+        .evidence(targets, job.context)
+        .map_err(|_| Issue::new(site, E::Missing))?
+        .into_iter()
+        .cloned()
+        .collect();
+
     let mut fixed = BTreeMap::new();
 
     for (name, (id, ty)) in &m.ports {
@@ -302,7 +318,7 @@ fn points(
         values.push((x, v));
     }
 
-    Ok(Observations { output, contracts, points: values })
+    Ok(Observations { assumptions, output, contracts, points: values })
 }
 
 impl Workspace {
@@ -415,21 +431,6 @@ impl Workspace {
 
         let family = job.prior_trials.checked_add(ranked.len()).ok_or_else(bad)?;
 
-        let targets = [&values.output, &values.contracts].into_iter().flat_map(|d| {
-            d.inputs
-                .iter()
-                .filter(|n| **n != job.input)
-                .cloned()
-                .chain(d.shared_predicates.iter().map(|name| format!("code.{}.{name}", job.model)))
-        });
-
-        let assumptions = registry
-            .evidence(targets, job.context)
-            .map_err(|_| Issue::new(site, E::Missing))?
-            .into_iter()
-            .cloned()
-            .collect();
-
         let mut report = Report {
             method: "finite-int-threshold-v1",
             fingerprint: format!("{:x}", hash.finalize()),
@@ -444,7 +445,7 @@ impl Workspace {
                 "majority_train_paired_hoeffding_family_v1"
             },
             context: job.context,
-            assumptions,
+            assumptions: values.assumptions,
             output_dependencies: values.output,
             contract_dependencies: values.contracts,
             module: module.to_owned(),
