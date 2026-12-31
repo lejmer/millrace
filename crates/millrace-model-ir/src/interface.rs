@@ -42,7 +42,7 @@ pub struct Premise {
     pub test: Arg,
     pub definition: SourceSpan,
     pub category: String,
-    pub revision: u32,
+    pub revision: u64,
     pub origin: Option<String>,
     pub rationale: Option<String>,
 }

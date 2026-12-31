@@ -288,7 +288,7 @@ fn summary_equality_includes_hidden_tail_balances() {
     command["manifest"]["scenario"]["accounts"][299]["opening"] = json!(0);
     client.send(command).unwrap();
 
-    let mut start = |revision: u32| client.send(json!({"op":"start","revision":revision})).unwrap()["target"].take();
+    let mut start = |revision: u64| client.send(json!({"op":"start","revision":revision})).unwrap()["target"].take();
     let left = start(1);
     let right = start(2);
     let comparison = client.send(json!({"op":"compare","left":left,"right":right})).unwrap();

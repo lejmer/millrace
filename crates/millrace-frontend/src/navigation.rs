@@ -186,7 +186,7 @@ impl Workspace {
         Some(text)
     }
 
-    pub fn locate(&self, file: u32, position: Position) -> Option<(SourceSpan, SourceSpan)> {
+    pub fn locate(&self, file: u64, position: Position) -> Option<(SourceSpan, SourceSpan)> {
         let source = self.source(file)?;
         let at = source.offset(position, Utf16)?;
         let parsed = self.parse(file, &|| false).ok()??;

@@ -81,7 +81,7 @@ pub fn localized_diagnostic(w: &Workspace, d: &Issue, locale: Locale) -> Value {
 }
 
 impl Revision {
-    pub fn build(revision: u32, files: Vec<Document>, manifest: Option<Value>) -> Reply<Self> {
+    pub fn build(revision: u64, files: Vec<Document>, manifest: Option<Value>) -> Reply<Self> {
         if files.is_empty() {
             return Err(fail("files"));
         }
@@ -91,7 +91,7 @@ impl Revision {
         for (i, d) in files.into_iter().enumerate() {
             let source = SourceSnapshot::new(
                 SourceRevision {
-                    file: u32::try_from(i).map_err(|_| fail("files"))?,
+                    file: u64::try_from(i).map_err(|_| fail("files"))?,
                     revision,
                 },
                 d.uri.as_str(),
@@ -102,7 +102,7 @@ impl Revision {
             w = w.update(source).map_err(|_| fail("source"))?;
         }
 
-        w = w.with_standard_library(u32::MAX).map_err(|_| fail("library"))?;
+        w = w.with_standard_library(u64::MAX).map_err(|_| fail("library"))?;
 
         Self::compile(w, manifest.map(Manifest::pack).transpose()?.map(Arc::new))
     }
@@ -160,7 +160,7 @@ impl Revision {
         })
     }
 
-    pub fn edit(&self, revision: u32, id: &str, text: &str) -> Reply<Self> {
+    pub fn edit(&self, revision: u64, id: &str, text: &str) -> Reply<Self> {
         let elements = self.workspace.elements();
         let mut matches = elements.iter().filter(|e| e.id == id);
         let element = matches.next().ok_or_else(|| fail("element"))?;
@@ -190,13 +190,13 @@ impl Revision {
         Ok(next)
     }
 
-    pub fn source(&self, file: u32) -> Reply {
+    pub fn source(&self, file: u64) -> Reply {
         let s = self.workspace.source(file).ok_or_else(|| fail("file"))?;
 
         Ok(json!({"uri":s.origin(),"text":s.text(),"version":s.revision().revision}))
     }
 
-    pub fn locate(&self, file: u32, line: u32, character: u32) -> Reply {
+    pub fn locate(&self, file: u64, line: u32, character: u32) -> Reply {
         let (site, dest) = self
             .workspace
             .locate(file, Position { line, character })

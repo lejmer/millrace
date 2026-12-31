@@ -62,7 +62,7 @@ pub enum Content {
     Integer(i64),
     Boolean(bool),
     Expression {
-        file: u32,
+        file: u64,
         start: u64,
         end: u64,
     },

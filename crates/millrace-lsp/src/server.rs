@@ -82,9 +82,9 @@ fn offset(s: &SourceSnapshot, p: &Value) -> Option<usize> {
     )
 }
 
-fn update(old: Option<&SourceSnapshot>, file: u32, uri: &str, p: &Value) -> Option<SourceSnapshot> {
+fn update(old: Option<&SourceSnapshot>, file: u64, uri: &str, p: &Value) -> Option<SourceSnapshot> {
     let d = &p["textDocument"];
-    let revision = d["version"].as_u64()?.try_into().ok()?;
+    let revision = d["version"].as_u64()?;
     let make = |text: &str| SourceSnapshot::new(SourceRevision { file, revision }, uri, text).ok();
 
     if let Some(t) = d["text"].as_str() {

@@ -29,7 +29,7 @@ impl Budget {
         }
     }
 
-    fn model(&self, revision: u32) -> Reply<usize> {
+    fn model(&self, revision: u64) -> Reply<usize> {
         self.models
             .get(revision.wrapping_sub(1) as usize)
             .copied()

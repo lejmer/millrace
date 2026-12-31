@@ -11,7 +11,15 @@ fn invalid() -> io::Error {
 }
 
 fn put(out: &mut impl Write, bytes: &[u8]) -> io::Result<()> {
-    out.write_all(&u32::try_from(bytes.len()).map_err(|_| invalid())?.to_le_bytes())?;
+    // Keep short packages byte-identical. The escape admits one canonical
+    // extended encoding for every length beyond the compact range.
+    let length = u32::try_from(bytes.len()).unwrap_or(u32::MAX);
+
+    out.write_all(&length.to_le_bytes())?;
+
+    if length == u32::MAX {
+        out.write_all(&(bytes.len() as u64).to_le_bytes())?;
+    }
 
     out.write_all(bytes)
 }
@@ -27,7 +35,17 @@ fn take<'a>(s: &mut &'a [u8], n: usize) -> io::Result<&'a [u8]> {
 fn field<'a>(s: &mut &'a [u8]) -> io::Result<&'a [u8]> {
     let n = u32::from_le_bytes(take(s, 4)?.try_into().unwrap());
 
-    take(s, n as usize)
+    if n != u32::MAX {
+        return take(s, n as usize);
+    }
+
+    let wide = u64::from_le_bytes(take(s, 8)?.try_into().unwrap());
+
+    if wide < u64::from(u32::MAX) {
+        return Err(invalid());
+    }
+
+    take(s, usize::try_from(wide).map_err(|_| invalid())?)
 }
 
 fn digest(m: &[u8], src: &[u8]) -> [u8; 32] {
@@ -68,7 +86,7 @@ impl Workspace {
         }
 
         let mut workspace = Self::default();
-        let mut file = 0u32;
+        let mut file = 0u64;
         let mut previous = "";
 
         loop {
@@ -126,6 +144,18 @@ impl Workspace {
 mod tests {
     use super::Workspace;
     use millrace_source::{SourceRevision, SourceSnapshot};
+
+    #[test]
+    fn extended_lengths_must_be_canonical_and_fit_the_input() {
+        let mut bytes = u32::MAX.to_le_bytes().to_vec();
+
+        bytes.extend(1u64.to_le_bytes());
+        bytes.push(42);
+        assert!(super::field(&mut bytes.as_slice()).is_err());
+
+        bytes[4..12].copy_from_slice(&(u64::from(u32::MAX) + 1).to_le_bytes());
+        assert!(super::field(&mut bytes.as_slice()).is_err());
+    }
 
     #[test]
     fn round_trip() {

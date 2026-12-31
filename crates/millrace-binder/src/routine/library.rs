@@ -14,7 +14,7 @@ pub struct CompiledModule {
 
 impl Index {
     /// An authored replacement, including an edited snapshot, must bind from source.
-    pub fn attach_library(&mut self, file: u32, library: &'static CompiledModule) {
+    pub fn attach_library(&mut self, file: u64, library: &'static CompiledModule) {
         if let Some(tree) = self.tree(library.module)
             && tree.source().revision().file == file
             && tree.source().text() == library.source

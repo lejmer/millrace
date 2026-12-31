@@ -211,7 +211,7 @@ impl SourceSnapshot {
         self.text().is_char_boundary(byte).then_some(byte)
     }
 
-    pub fn edit(&self, revision: u32, span: SourceSpan, replacement: &str) -> Result<Self, SourceError> {
+    pub fn edit(&self, revision: u64, span: SourceSpan, replacement: &str) -> Result<Self, SourceError> {
         if revision <= self.revision().revision || span.source() != self.revision() {
             return Err(SourceError::StaleRevision);
         }

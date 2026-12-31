@@ -66,7 +66,7 @@ struct Manifest<J, M = String, P = Vec<Pin>> {
     entry: String,
     name: String,
     job: J,
-    modules: Vec<(u32, M)>,
+    modules: Vec<(u64, M)>,
     embedded: bool,
     inputs: P,
 }
@@ -139,7 +139,7 @@ impl<J: DeserializeOwned, R: Read> Replay<J, R> {
             workspace = workspace.update(doc).map_err(|_| invalid())?;
         }
 
-        let workspace = workspace.with_standard_library(u32::MAX).map_err(|_| invalid())?;
+        let workspace = workspace.with_standard_library(u64::MAX).map_err(|_| invalid())?;
         let index = workspace.index(&|| false).map_err(|_| invalid())?;
 
         if index.diagnostics.has_errors() || index.module_for(0) != Some(manifest.entry.as_str()) {

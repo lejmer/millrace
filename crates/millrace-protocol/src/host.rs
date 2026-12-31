@@ -23,7 +23,7 @@ pub struct Request<'a> {
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Target {
-    pub revision: u32,
+    pub revision: u64,
     pub run: u64,
 }
 
@@ -56,49 +56,49 @@ pub enum Command {
         session: u64,
     },
     Build {
-        base: u32,
+        base: u64,
         files: Vec<Document>,
         manifest: Option<Value>,
     },
     Refactor {
-        base: u32,
+        base: u64,
         files: Vec<Document>,
         manifest: Option<Value>,
         moves: std::collections::BTreeMap<String, String>,
     },
     Edit {
-        base: u32,
+        base: u64,
         element: String,
         text: String,
     },
     StudyPlan {
-        revision: u32,
+        revision: u64,
         name: String,
         #[serde(default)]
         offset: usize,
     },
     Inspect {
-        revision: u32,
+        revision: u64,
     },
     Source {
-        revision: u32,
-        file: u32,
+        revision: u64,
+        file: u64,
     },
     Locate {
-        revision: u32,
-        file: u32,
+        revision: u64,
+        file: u64,
         line: u32,
         character: u32,
     },
     Study {
-        revision: u32,
+        revision: u64,
         name: String,
         steps: usize,
         #[serde(default)]
         offset: usize,
     },
     StudyInputs {
-        revision: u32,
+        revision: u64,
         name: String,
         steps: usize,
         #[serde(default)]
@@ -106,21 +106,21 @@ pub enum Command {
         inputs: Vec<(String, String)>,
     },
     CompareStudies {
-        left: u32,
-        right: u32,
+        left: u64,
+        right: u64,
         name: String,
         steps: usize,
     },
     Generate {
-        revision: u32,
+        revision: u64,
         name: String,
     },
     Research {
-        revision: u32,
+        revision: u64,
         job: Value,
     },
     Start {
-        revision: u32,
+        revision: u64,
     },
     Snapshot {
         target: Target,

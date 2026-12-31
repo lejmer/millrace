@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 const VM: BytecodeBackend = BytecodeBackend::UNMETERED;
 
 pub struct ResultSet {
-    pub revision: u32,
+    pub revision: u64,
     pub name: String,
     pub steps: usize,
     captures: Option<Value>,
@@ -33,7 +33,7 @@ pub struct ResultSet {
 impl Revision {
     pub fn evaluate(
         &self,
-        revision: u32,
+        revision: u64,
         name: String,
         steps: usize,
         token: &dyn millrace_base::Cancellation,

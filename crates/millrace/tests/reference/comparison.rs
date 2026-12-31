@@ -89,7 +89,7 @@ fn lot_change_distinguishes_cost_quantity_and_presence_on_realised_paths() {
 #[test]
 fn fixed_lot_revisions_have_evidence_without_a_column_or_a_realised_read() {
     let plans = [1, 2].map(|size| {
-        let m = fund::build_with_lot(BindingSource::Fixed(Integer(size)), size as u32).unwrap();
+        let m = fund::build_with_lot(BindingSource::Fixed(Integer(size)), size as u64).unwrap();
 
         compile_outputs(m.as_ir(), &[fund::OUTPUTS[1]]).unwrap()
     });

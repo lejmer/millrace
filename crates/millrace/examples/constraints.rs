@@ -11,7 +11,7 @@ use millrace::{
 
 const OPEN: AssumptionRef = AssumptionRef { id: AssumptionId(100), revision: 2 };
 
-fn scenario(revision: u32) -> Result<ModelIr, Box<dyn Error>> {
+fn scenario(revision: u64) -> Result<ModelIr, Box<dyn Error>> {
     let mut model = fund::build_model()?;
 
     model.declare_assumption(AssumptionIr {

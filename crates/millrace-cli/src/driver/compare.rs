@@ -92,7 +92,7 @@ pub(super) fn execute(w: &mut super::Workspace, cmd: Command, out: &mut impl Wri
 
             let files = vec![Document { uri: path.to_string_lossy().into_owned(), text }];
 
-            revisions.push(ask(&Request::Build { base: base as u32, files, manifest: None })?);
+            revisions.push(ask(&Request::Build { base: base as u64, files, manifest: None })?);
         }
 
         progress.phase(&mut out, Phase::Comparing, &clean(&name))?;

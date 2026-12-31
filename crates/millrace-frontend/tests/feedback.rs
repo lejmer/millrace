@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 const FUND: &str = include_str!("../../../docs/language/examples/rebalancing.mr");
 const MODULE: &str = "research.rebalancing";
 
-fn doc(text: &str, revision: u32) -> SourceSnapshot {
+fn doc(text: &str, revision: u64) -> SourceSnapshot {
     SourceSnapshot::new(SourceRevision { file: 1, revision }, "fund.mr", text).unwrap()
 }
 
