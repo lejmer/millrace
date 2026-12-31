@@ -66,5 +66,48 @@ interval can miss short peaks.
 
 These controls do not measure editor tail latency, client backpressure,
 third-party providers, multi-worker fault recovery or sustained contention.
-Those rows of [P09 qualification](../design/experimental-safety.md#performance-qualification)
-remain open.
+The review below adds a stalled-consumer control. The wider [P09 qualification](../design/experimental-safety.md#performance-qualification)
+remains open.
+
+## Review measurements
+
+Repeated with the review changes to study comparison, fit checking and
+scoring. Use the same baseline library, fixtures and compiler as above.
+Build the following release harnesses and run their binaries in alternating
+order. Run observation twice, once without arguments and once with
+`--studies`. Discard the first launch of each pair. The table gives
+median (range) over three further launches in milliseconds. Use the
+second, edited workspace for calibration and simulation.
+
+```sh
+cargo bench --locked --no-run -p millrace --bench research --bench compile -p millrace-host --bench observation --bench north --bench history
+```
+
+| Workload | Before | Review |
+| --- | ---: | ---: |
+| North cold bind | 5.26 (4.71–5.96) | 4.38 (4.06–4.67) |
+| North whitespace edit | 2.60 (2.51–2.91) | 2.48 (2.40–2.61) |
+| Calibrate | 1.23 (1.04–1.49) | 1.16 (1.11–1.19) |
+| Simulate 8,192 | 14.11 (13.76–17.47) | 14.27 (13.66–14.55) |
+| Capture 524,288 rows | 13.75 (13.49–16.32) | 13.62 (13.22–17.26) |
+| Replay harness, 100,000 pairs | 30.60 (30.54–35.96) | 31.65 (30.93–35.66) |
+| Compare 32,768 cases, eight outputs | 69.56 (63.63–70.21) | 70.94 (64.21–73.33) |
+| Stalled client, 32,768 | 19.19 (16.04–21.23) | 17.90 (17.39–17.94) |
+| Live client, 32,768 | 138.94 (138.64–150.08) | 144.44 (135.50–149.55) |
+| Score 65,536 | 4.09 (4.03–5.21) | 3.84 (3.75–4.11) |
+| Reject future predictor 65,536 | 3.73 (3.54–4.99) | 4.09 (3.95–4.90) |
+
+Warm North queries allocated zero bytes and had a pooled median of
+200 ns on both builds. The fund compilation harness reports median
+1,436 ns versus 1,462 ns per call, with the same 2,280 allocated plan
+bytes. Scoring and rejection each requested 5,505,024 bytes. The paired
+history loop allocated nothing, retained a 480-byte checkpoint and
+repeated the same mean after restore. The observation harness requires
+the same terminal result for live, stalled, direct and absent consumers.
+At width eight the comparison requested 73,488,253 bytes, 64 more than
+the baseline. That is cumulative allocation traffic, not resident memory.
+
+These checks include a single stalled consumer. They do not measure
+concurrent remote clients, external-provider latency, full IDE sessions,
+or the cost of large fitted dependency graphs. The short runs do not
+establish an improvement or a regression in throughput.

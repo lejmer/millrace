@@ -199,7 +199,7 @@ millrace compare examples/dynamics/sectors.mr --against examples/dynamics/tight.
 | study | `cases`, `bindings`, `derivation`, `supports`, `removals`, `witnesses`. Each proof is exported during search. Partial searches have status `partial`. Resuming lists new proofs with segment-local IDs. Witness ordinal zero certifies consistency. |
 | compare studies | `comparison` and `differences`. Host v1 supplies the first differing case with all available arm values from both sides. Evidence and exclusions can differ independently. |
 | compare policies | `interventions` and `effects` with per-metric denominators. `decisions` contains the first explained pair. Substitution adds `accuracy` and `costs`. Divide estimates by 10 raised to `scale`. Accuracy limits are already in display units or percent. Missing values are null. [Interpretation](cli.md#paired-simulation). |
-| research | `assumptions`, `references`, `candidates`, `domain`, `scores`, `training`, `holdout`, `excluded`, `blocks`. The sibling JSON is the default job. With `--assumptions` only the matching rules and references are available. |
+| research | `assumptions`, `references`, `candidates`, `domain`, `scores`, `training`, `holdout`, `excluded`, `blocks`, `looks`. Scores carry disclosure, method, scope, fingerprint and alpha. Each planned look has a cumulative decision count and nullable gain and radius. Unreached looks and reused outcomes have null bounds. The sibling JSON is the default job. With `--assumptions` only the matching rules and references are available. |
 
 For a run, evaluation or inspection, join on `binding_id`. Index
 `metadata.types` with that ID for the complete domain, axes and unit

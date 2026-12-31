@@ -15,6 +15,32 @@ fn run(args: &[&str]) -> String {
 const CREDIT: &str = "examples/research/credit.mr";
 
 #[test]
+fn matching_counterexamples_do_not_erase_a_changed_population() {
+    let dir = tempfile::tempdir().unwrap();
+    let changed = dir.path().join("traffic.mr");
+    let source = include_str!("../../../examples/tour/traffic.mr");
+
+    std::fs::write(&changed, source.replace("2000, 3000, 4000", "3000, 4000")).unwrap();
+
+    let result = run(&[
+        "compare",
+        "examples/tour/traffic.mr",
+        changed.to_str().unwrap(),
+        "AddingCapacityNeverHurts",
+        "--format",
+        "json",
+    ]);
+
+    let doc: serde_json::Value = serde_json::from_str(&result).unwrap();
+    let comparison = &doc["comparison"];
+
+    assert_eq!(comparison["changed"], 0);
+    assert_eq!(comparison["left_eligible"], 3);
+    assert_eq!(comparison["right_eligible"], 2);
+    assert_eq!(comparison["verdict"], "different");
+}
+
+#[test]
 fn discovery_distinguishes_model_fit_and_prediction() {
     let text = run(&["research", CREDIT]);
 
@@ -24,6 +50,7 @@ fn discovery_distinguishes_model_fit_and_prediction() {
         "7 / 12",
         "+33.33 pp",
         "Insufficient evidence",
+        "Untracked",
         "funds = 4",
         "no causal claim",
     ] {

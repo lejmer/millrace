@@ -13,9 +13,11 @@ use millrace_frontend::{
     comparison::{Comparison, Experiment, Policy},
     dynamics::diagnostic,
 };
+use millrace_host::empirical::bundle::{Replay, write_project};
 use millrace_messages::Label as L;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::{
     io::{self, Write},
     path::Path,
@@ -31,18 +33,56 @@ pub(super) struct ResultSet {
     pub audit: Option<millrace_frontend::comparison::substitution::Audit>,
 }
 
-pub(super) fn run(
-    w: &mut Workspace,
-    input: &Path,
-    name: Option<&str>,
-    opts: Pairing,
-    ui: &Report,
-    progress: &mut Monitor,
-    out: &mut impl Write,
-) -> Result<ResultSet> {
-    let file = clean(&input.to_string_lossy());
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Invocation {
+    module: String,
+    manifest: Value,
+    policy: Policy,
+    through: Option<u64>,
+    manifest_sha256: String,
+    policy_sha256: String,
+    explain: bool,
+    replicates: std::num::NonZeroUsize,
+    substitute: Option<String>,
+    tolerance: Vec<String>,
+}
 
-    progress.phase(out, Phase::Compiling, &file)?;
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Archive<T> {
+    invocation: T,
+    expected: [u8; 32],
+}
+
+impl ResultSet {
+    fn fingerprint(&mut self) -> io::Result<[u8; 32]> {
+        // Elapsed time is measured afresh. Keep both work counts, peak
+        // pending counts, tolerances and every effect in the comparison.
+        let timing = self.audit.as_mut().map(|a| {
+            (
+                std::mem::take(&mut a.reference_cost.elapsed_ns),
+                std::mem::take(&mut a.replacement_cost.elapsed_ns),
+            )
+        });
+
+        let mut digest = Sha256::new();
+        let result = serde_json::to_writer(&mut digest, &self);
+
+        if let Some((a, b)) = timing
+            && let Some(audit) = &mut self.audit
+        {
+            audit.reference_cost.elapsed_ns = a;
+            audit.replacement_cost.elapsed_ns = b;
+        }
+
+        result?;
+
+        Ok(digest.finalize().into())
+    }
+}
+
+fn resolve(w: &mut Workspace, input: &Path, name: Option<&str>, opts: Pairing) -> Result<Invocation> {
     load(w, [input])?;
 
     let mut module = entry(w);
@@ -96,22 +136,108 @@ pub(super) fn run(
             .ok_or_else(|| diagnostic(site, Fault::Missing.into(), false))? = json!(first);
     }
 
+    Ok(Invocation {
+        module,
+        manifest,
+        policy,
+        through,
+        manifest_sha256,
+        policy_sha256,
+        explain: opts.explain,
+        replicates: opts.replicates.unwrap_or(std::num::NonZeroUsize::MIN),
+        substitute: opts.substitute,
+        tolerance: opts.tolerance,
+    })
+}
+
+pub(super) fn run(
+    w: &mut Workspace,
+    input: &Path,
+    name: Option<&str>,
+    mut opts: Pairing,
+    ui: &Report,
+    progress: &mut Monitor,
+    out: &mut impl Write,
+) -> Result<ResultSet> {
+    let file = clean(&input.to_string_lossy());
+
+    progress.phase(out, Phase::Compiling, &file)?;
+
+    let destination = opts.bundle.take();
+
+    if let Some(path) = &destination {
+        crate::driver::check_bundle_destination(path)?;
+    }
+
+    let (invocation, expected) = if input.extension().is_some_and(|ext| ext == "mrb") {
+        let invalid = || Problem::file(input)(io::ErrorKind::InvalidInput.into());
+
+        if destination.is_some()
+            || opts.horizon.specified()
+            || opts.replicates.is_some()
+            || opts.seed.is_some()
+            || opts.first_replicate.is_some()
+            || opts.explain
+            || opts.against.is_some()
+            || opts.substitute.is_some()
+        {
+            return Err(invalid());
+        }
+
+        let file = std::fs::File::open(input).map_err(Problem::file(input))?;
+
+        let (workspace, replay) =
+            Replay::<Archive<Invocation>, _>::open(file, name.ok_or_else(invalid)?).map_err(Problem::file(input))?;
+
+        let archive = replay.into_project().map_err(Problem::file(input))?;
+
+        *w = workspace;
+
+        (archive.invocation, Some(archive.expected))
+    } else {
+        (resolve(w, input, name, opts)?, None)
+    };
+
+    let capture = if let Some(path) = destination {
+        let subject = name.unwrap_or(&invocation.policy.arm).to_owned();
+        let value = serde_json::to_value(&invocation).map_err(io::Error::other)?;
+
+        Some((path, subject, value))
+    } else {
+        None
+    };
+
+    let Invocation {
+        module,
+        manifest,
+        policy,
+        through,
+        manifest_sha256,
+        policy_sha256,
+        explain,
+        replicates,
+        substitute,
+        tolerance,
+    } = invocation;
+
+    let site = w.source(0).unwrap().span(0..0).unwrap();
+
     progress.phase(out, Phase::Preparing, &module)?;
 
     let mut experiment = Experiment::new(w, &module, site, manifest, policy, through)?;
 
-    if opts.explain {
+    if explain {
         experiment.explain_first();
     }
 
     progress.phase(out, Phase::Comparing, &module)?;
 
-    let total = opts.replicates.get();
+    let total = replicates.get();
 
     let mut update = |completed| progress.update(out, Count::Cases { completed, total: Some(total) });
 
-    let (comparison, audit) = if let Some(spec) = opts.substitute {
-        let mut assessment = super::substitution::prepare(experiment, &spec, &opts.tolerance, site)?;
+    let (comparison, audit) = if let Some(spec) = substitute {
+        let mut assessment = super::substitution::prepare(experiment, &spec, &tolerance, site)?;
 
         for completed in 1..=total {
             assessment.next_pair()?;
@@ -130,7 +256,7 @@ pub(super) fn run(
         (experiment.finish(), None)
     };
 
-    let result = ResultSet {
+    let mut result = ResultSet {
         v: VERSION,
         sources: dataset::sources(w),
         manifest_sha256,
@@ -138,6 +264,21 @@ pub(super) fn run(
         comparison,
         audit,
     };
+
+    if let Some(expected) = expected
+        && expected != result.fingerprint()?
+    {
+        return Err(millrace_diagnostics::Issue::new(site, millrace_diagnostics::IssueKind::InputChanged).into());
+    }
+
+    if let Some((path, subject, invocation)) = capture {
+        let archive = Archive { invocation, expected: result.fingerprint()? };
+
+        progress.phase(out, Phase::Saving, &clean(&path.to_string_lossy()))?;
+
+        super::publish(&path, |out| write_project(w, &subject, &archive, out, &|| false))
+            .map_err(Problem::file(&path))?;
+    }
 
     if let Some(dest) = &ui.options.dataset.destination {
         progress.phase(out, Phase::Saving, &clean(&dest.to_string_lossy()))?;

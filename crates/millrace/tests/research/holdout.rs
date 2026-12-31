@@ -189,3 +189,34 @@ fn overlapping_labels_require_membership_in_the_same_block() {
     assert_eq!(evaluate(&[9, 21]).unwrap().effective_sample_size, Some(2.));
     assert_eq!(evaluate(&[9, 12]).unwrap_err(), Failure::Dependence);
 }
+
+#[test]
+fn planned_looks_charge_the_entire_family_and_stop_without_using_later_losses() {
+    let mut d = data();
+
+    // All holdout labels are positive and the training majority is negative.
+    for feature in &mut d.features {
+        feature.value = Some(1);
+    }
+
+    for label in &mut d.labels {
+        label.value = Some(i64::from(label.event >= d.split));
+    }
+
+    d.labels.last_mut().unwrap().value = None;
+
+    let score = d.evaluate_plan(RULE, &[0, 1], 2, 0.05, None, &[5, 16, 32]).unwrap();
+
+    assert_eq!(score.family, 6);
+    assert_eq!(score.holdout.len(), 16);
+    assert_eq!(score.looks.len(), 2);
+    assert!(score.looks[0].radius > 1.);
+    assert!((score.radius.unwrap() - (120_f64.ln() / 8.).sqrt()).abs() < 1e-14);
+
+    d.independent_holdout = false;
+
+    assert_eq!(
+        d.evaluate_plan(RULE, &[0, 1], 2, 0.05, Some(&[9, 57]), &[5, 32]).unwrap_err(),
+        Failure::Dependence,
+    );
+}

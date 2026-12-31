@@ -600,6 +600,27 @@ seed, group, sampling period and requests stay fixed. Only named scalar
 economy metrics with untraced retention are eligible. The first pair uses the
 manifest replicate unless overridden by `--first-replicate`.
 
+Use `--bundle rent.mrb` on a paired comparison to capture the project,
+resolved job, policy, horizon, random coordinates, pairing options and
+expected result digest. Replay with the same executable in a clean
+directory. Name the experiment, or the policy arm for an external job.
+
+```sh
+millrace compare examples/sundvik/experiments.mr RentBuffer --bundle rent.mrb
+millrace compare rent.mrb RentBuffer
+millrace compare examples/dynamics/sectors.mr --against examples/dynamics/tight.json --bundle policy.mrb
+millrace compare policy.mrb tight --format json
+```
+
+Changing the execution settings on replay is an error. The comparison
+checks the entire result before displaying or exporting it. Substitution
+timings are measured again and excluded from equality. Transitions,
+peak pending work, tolerances and decisions must still match. Archive
+creation writes one new file exclusively. Use a separate replay for
+table export. The bundle contains source and configuration, including
+external policy values. Share it only with authorised recipients.
+Checksums detect drift. They do not authenticate the author.
+
 External comparisons default to one complete period. Both `--for` and
 `--through` must end on a complete period. For example, use `--for 1w`
 to compare seven daily periods. Sum flows and take final stocks or last-period observations,

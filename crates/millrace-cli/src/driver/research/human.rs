@@ -1,7 +1,7 @@
 use super::{Report, clean};
 use millrace::inference::{
     Content, Rule,
-    empirical::{Failure, Improvement, Score},
+    empirical::{Failure, Improvement, Score, exposure::Disclosure},
 };
 use millrace_frontend::research::{Report as Research, Status};
 use millrace_messages::Label as L;
@@ -103,10 +103,21 @@ fn score(out: &mut impl Write, ui: &Report, r: &Research, s: &Score) -> io::Resu
 
     ui.section(out, L::Statistical)?;
 
+    let disclosure = match r.disclosure {
+        Disclosure::Registered => L::Registered,
+        Disclosure::Untracked => L::Untracked,
+        Disclosure::Reused => L::Reused,
+    };
+
     let mut stats = vec![
+        (L::Disclosure, ui.label(disclosure)),
         (L::ConfidenceAlpha, r.alpha.to_string()),
         (L::Family, s.family.to_string()),
     ];
+
+    if !r.planned_looks.is_empty() {
+        stats.push((L::Looks, format!("{} / {}", s.looks.len(), r.planned_looks.len())));
+    }
 
     if let Some(size) = s.effective_sample_size {
         let condition = if s.independent_blocks.is_some() {
@@ -132,6 +143,9 @@ fn score(out: &mut impl Write, ui: &Report, r: &Research, s: &Score) -> io::Resu
     ui.fields(out, &stats)?;
 
     match s.improvement() {
+        Improvement::Supported if r.disclosure == Disclosure::Untracked => {
+            ui.verdict(out, None, L::ConditionalGain)?;
+        }
         Improvement::Supported => ui.verdict(out, Some(true), L::Supported)?,
         Improvement::Insufficient => ui.verdict(out, None, L::Insufficient)?,
         Improvement::DescriptiveOnly => ui.verdict(out, None, L::Descriptive)?,

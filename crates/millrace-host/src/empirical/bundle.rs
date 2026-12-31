@@ -139,6 +139,14 @@ impl<J: DeserializeOwned, R: Read> Replay<J, R> {
         Ok((workspace, Self { manifest, body: reader }))
     }
 
+    pub fn into_project(mut self) -> io::Result<J> {
+        if !self.manifest.embedded || !self.manifest.inputs.is_empty() || self.body.read(&mut [0])? != 0 {
+            return Err(invalid());
+        }
+
+        Ok(self.manifest.job)
+    }
+
     pub fn job(&self) -> &J {
         &self.manifest.job
     }
@@ -369,32 +377,7 @@ impl Capture {
         mut out: impl Write,
         stop: &dyn Cancellation,
     ) -> io::Result<()> {
-        let index = workspace.index(stop).map_err(|_| invalid())?;
-        let entry = index.module_for(0).ok_or_else(invalid)?;
-        let modules = workspace.authored_files().map(|(id, doc)| (id, doc.text())).collect::<Vec<_>>();
-        let mut header = Vec::new();
-
-        if modules.is_empty() || modules.len() > 65536 || modules.iter().any(|(id, _)| *id >= 65536) {
-            return Err(invalid());
-        }
-
-        let manifest = Manifest {
-            runtime: Runtime::current()?,
-            entry: entry.to_owned(),
-            name: name.to_owned(),
-            job,
-            modules,
-            embedded,
-            inputs: &self.inputs,
-        };
-
-        let mut writer = Header(&mut header);
-
-        serde_json::to_writer(&mut writer, &manifest)?;
-        out.write_all(MAGIC)?;
-        out.write_all(&(header.len() as u32).to_le_bytes())?;
-        out.write_all(&header)?;
-        out.write_all(&Sha256::digest(&header))?;
+        write_header(workspace, name, job, embedded, &self.inputs, &mut out, stop)?;
 
         if embedded {
             for (i, pin) in self.inputs.iter().enumerate() {
@@ -408,6 +391,57 @@ impl Capture {
 
         Ok(())
     }
+}
+
+/// Source-only projects share the checked header and runtime identity
+/// with empirical captures. No paths or external inputs may be resolved.
+pub fn write_project(
+    workspace: &Workspace,
+    name: &str,
+    job: &impl Serialize,
+    out: impl Write,
+    stop: &dyn Cancellation,
+) -> io::Result<()> {
+    write_header(workspace, name, job, true, &[], out, stop)
+}
+
+fn write_header(
+    workspace: &Workspace,
+    name: &str,
+    job: &impl Serialize,
+    embedded: bool,
+    inputs: &[Pin],
+    mut out: impl Write,
+    stop: &dyn Cancellation,
+) -> io::Result<()> {
+    let index = workspace.index(stop).map_err(|_| invalid())?;
+    let entry = index.module_for(0).ok_or_else(invalid)?;
+    let modules = workspace.authored_files().map(|(id, doc)| (id, doc.text())).collect::<Vec<_>>();
+    let mut header = Vec::new();
+
+    if modules.is_empty() || modules.len() > 65536 || modules.iter().any(|(id, _)| *id >= 65536) {
+        return Err(invalid());
+    }
+
+    let manifest = Manifest {
+        runtime: Runtime::current()?,
+        entry: entry.to_owned(),
+        name: name.to_owned(),
+        job,
+        modules,
+        embedded,
+        inputs,
+    };
+
+    let mut writer = Header(&mut header);
+
+    serde_json::to_writer(&mut writer, &manifest)?;
+    out.write_all(MAGIC)?;
+    out.write_all(&(header.len() as u32).to_le_bytes())?;
+    out.write_all(&header)?;
+    out.write_all(&Sha256::digest(&header))?;
+
+    Ok(())
 }
 
 struct Header<'a>(&'a mut Vec<u8>);
