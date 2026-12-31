@@ -23,7 +23,7 @@ impl Time {
         if delay == 0 {
             Some(Self::new(self.tick, self.batch.checked_add(1)?))
         } else {
-            Some(Self::new(self.tick.checked_add(delay).filter(|&t| t <= 1 << 62)?, 0))
+            Some(Self::new(self.tick.checked_add(delay).filter(|&t| t <= i64::MAX as u64)?, 0))
         }
     }
 }

@@ -125,7 +125,7 @@ impl<'p> Coordinator<'p> {
     /// speculative interval discards that interval immediately. Keep later
     /// exchanges and same-tick peers even if an earlier barrier arrives.
     pub fn depend(&mut self, edge: Dependency) -> Result<(), Fault> {
-        if edge.tick <= self.tick() || edge.tick > 1 << 62 {
+        if edge.tick <= self.tick() || edge.tick > i64::MAX as u64 {
             return Err(Fault::Late);
         }
 
@@ -169,7 +169,7 @@ impl<'p> Coordinator<'p> {
     /// A tighter horizon invalidates every tentative result, including
     /// replies still in transit. No partial sequence reaches the next cut.
     pub fn begin(&mut self, horizon: u64) -> Result<(), Fault> {
-        if horizon <= self.cut.tick || horizon > 1 << 62 || self.barrier().is_some_and(|e| horizon > e.tick) {
+        if horizon <= self.cut.tick || horizon > i64::MAX as u64 || self.barrier().is_some_and(|e| horizon > e.tick) {
             return Err(Fault::Late);
         }
 
@@ -402,7 +402,10 @@ impl<'p> Coordinator<'p> {
 
         if cut.edges.len() > limits.dependencies
             || cut.edges.iter().any(|e| {
-                e.tick < cut.tick || e.tick > 1 << 62 || e.producer >= studies.len() || e.consumer >= studies.len()
+                e.tick < cut.tick
+                    || e.tick > i64::MAX as u64
+                    || e.producer >= studies.len()
+                    || e.consumer >= studies.len()
             })
         {
             return Err(Fault::Checkpoint.into());

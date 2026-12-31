@@ -26,8 +26,8 @@ def simulation_clock(plan, requested):
         return None
     through = requested if requested is not None else plan.get("first_period_end")
     start = plan["start"]
-    if through is None or not start <= through <= 1 << 62:
-        raise ValueError(f"Use --through with an inclusive tick between {start} and {1 << 62} "
+    if through is None or not start <= through <= (1 << 63) - 1:
+        raise ValueError(f"Use --through with an inclusive tick between {start} and {(1 << 63) - 1} "
                          f"({plan['hz']} Hz).")
     return through
 

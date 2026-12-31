@@ -135,7 +135,7 @@ impl<'a> Study<'a> {
             || !(0.0..=1.0).contains(&self.tolerance)
             || !(self.alpha > 0. && self.alpha < 1.)
             || self.horizon < base.start
-            || self.horizon > 1 << 62
+            || self.horizon > i64::MAX as u64
         {
             return Err(Fault::Invariant.into());
         }

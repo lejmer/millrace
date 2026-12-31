@@ -423,7 +423,7 @@ pub fn validate_members(
     ingress: &std::collections::BTreeMap<u64, u32>,
 ) -> Result<ValidatedScenario, Failure> {
     require(
-        s.ticks_per_second != 0 && s.batch_limit != 0 && s.work_limit != 0 && s.start <= 1 << 62,
+        s.ticks_per_second != 0 && s.batch_limit != 0 && s.work_limit != 0 && s.start <= i64::MAX as u64,
         Fault::InvalidTime,
     )?;
 
@@ -521,7 +521,7 @@ pub fn validate_members(
         for action in &r.actions {
             if let EffectIr::Observe { process, through: end, value } = action.effect {
                 require(action.when.is_none() && matches!(value, ReadIr::Field(_)), Fault::Incompatible)?;
-                require((s.start..=1 << 62).contains(&end), Fault::InvalidTime)?;
+                require((s.start..=i64::MAX as u64).contains(&end), Fault::InvalidTime)?;
                 require(observed.insert(process), Fault::Conflict)?;
                 through.resize(s.processes.len(), s.start);
                 through[process as usize] = end;
@@ -552,7 +552,7 @@ pub fn validate_members(
         let r = get(&s.routes, event.route)?;
 
         require(
-            event.at.tick >= s.start && event.occurred <= event.at.tick && event.at.tick <= 1 << 62,
+            event.at.tick >= s.start && event.occurred <= event.at.tick && event.at.tick <= i64::MAX as u64,
             Fault::InvalidTime,
         )?;
 

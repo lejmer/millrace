@@ -224,7 +224,7 @@ impl Prepared {
         if ticks.is_empty()
             || ticks[0] < s.start
             || ticks.windows(2).any(|p| p[0] >= p[1])
-            || *ticks.last().unwrap() > 1 << 62
+            || *ticks.last().unwrap() > i64::MAX as u64
         {
             return Err(Fault::InvalidTime.into());
         }

@@ -568,7 +568,7 @@ impl Projection {
             let delay = link
                 .delay
                 .ticks(s.ticks_per_second)
-                .filter(|t| *t <= 1 << 62)
+                .filter(|t| *t <= i64::MAX as u64)
                 .ok_or_else(|| Issue::new(link.site, E::Dynamics(Fault::InvalidTime, false)))?;
 
             result.sends.entry(link.source.clone()).or_default().push((id, delay));

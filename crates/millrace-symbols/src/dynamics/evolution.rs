@@ -48,13 +48,14 @@ impl TimeChange {
 
             product.checked_shr(shift as u32).unwrap_or(0)
         } else {
-            if -shift > 10 {
+            // A normal significand has 53 bits. Larger shifts cannot fit an int tick.
+            if -shift > (i64::BITS - 1 - f64::MANTISSA_DIGITS) as i32 {
                 return None;
             }
 
             product << (-shift)
         };
 
-        (ticks <= 1 << 62).then_some(ticks as u64)
+        (ticks <= i64::MAX as u128).then_some(ticks as u64)
     }
 }

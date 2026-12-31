@@ -298,7 +298,11 @@ impl Live<'_> {
                 return Ok(None);
             }
             Action::Intervene { after, changes } => {
-                if *after <= self.run.tick() || *after > 1 << 62 || changes.is_empty() || self.intervention.is_some() {
+                if *after <= self.run.tick()
+                    || *after > i64::MAX as u64
+                    || changes.is_empty()
+                    || self.intervention.is_some()
+                {
                     return Err(fail("effective_time"));
                 }
 
@@ -324,7 +328,7 @@ impl Live<'_> {
             Action::Step { through, unit } => (*through, self.run.plan().work_limit, Some(*unit)),
         };
 
-        if horizon < self.run.tick() || horizon > 1 << 62 || quantum == 0 {
+        if horizon < self.run.tick() || horizon > i64::MAX as u64 || quantum == 0 {
             return Err(fail("range"));
         }
 

@@ -2,7 +2,7 @@
 //! holds the earliest tick below it. Left-to-right traversal preserves
 //! cursor order for ties without consuming anything on a failed attempt.
 
-// Valid ticks are at most 2^62, including for restored predictions.
+// Every valid tick fits a nonnegative Millrace int, so this sentinel is disjoint.
 const NEVER: u64 = u64::MAX;
 
 pub(super) struct Deadlines {

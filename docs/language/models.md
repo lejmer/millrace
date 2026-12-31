@@ -729,7 +729,7 @@ An `expt` containing a `record p every duration;` request is a periodic
 experiment. Require exactly one `using` of an economy scenario and one
 or more such requests. Reject other items, duplicate paths and a mix of
 periodic and ordinary requests. All durations must be equal after unit
-conversion, positive and exactly representable in 1 through 2^62 ticks
+conversion, positive and exactly representable in 1 through 2^63 − 1 ticks
 of the selected run. The job must select the same scenario.
 
 ```millrace

@@ -6,7 +6,7 @@ use millrace_symbols::dynamics::{Kind, Value};
 use std::collections::BTreeSet;
 
 pub fn check(p: &DynamicPlan, ir: &SeriesIr) -> Result<Vec<Kind>, Fault> {
-    if ir.period == 0 || ir.period > (1 << 62) {
+    if ir.period == 0 || ir.period > (i64::MAX as u64) {
         return Err(Fault::InvalidTime);
     }
 

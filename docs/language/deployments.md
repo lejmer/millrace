@@ -95,7 +95,7 @@ values in that year. Its default is empty.
 Duration fields take closed expressions of type `std.time.Duration`.
 Evaluate them once during preparation, including named constants and
 rational subdivisions. Require an exact nonnegative number of ticks up
-to and including 2^62. A granularity of `1 second / 3_000_000_000`
+to and including 2^63 − 1. A granularity of `1 second / 3_000_000_000`
 can represent both 1 nanosecond and 1/60 second. A clock literal
 `HH:MM` as a primary expression is valid only in the clock fields below.
 It denotes UTC hours and minutes on the selected date.
