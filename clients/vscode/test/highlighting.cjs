@@ -132,6 +132,69 @@ scenario Trial
     roles("sample", "parameter");
     roles("Signal", "type", "type");
     roles("signal", "variable");
+
+    const collision = path.join(root, "other", "collision.mr");
+    const source = `module collision;
+
+using std.time.calendar;
+
+type Reading
+{
+    price: int;
+}
+
+func price(value: int) -> int
+    = value;
+
+func make(price: int) -> Reading
+    = Reading { price = price };
+
+func total(reading: Reading) -> int
+    = price(value = reading.price);
+
+func day_of(pos instant: DateTime) -> int
+    = instant.date.day;
+`;
+    const collisionRoles = await open(collision, source);
+
+    collisionRoles("price", "property", "function", "parameter", "property", "parameter", "function", "property");
+    collisionRoles("date", "property");
+    collisionRoles("day", "property");
+
+    const textDocument = { uri: uri(collision) };
+    const lines = source.split("\n");
+    const at = (phrase, word) => {
+        const line = lines.findIndex(text => text.includes(phrase));
+        return { line, character: lines[line].indexOf(phrase) + phrase.indexOf(word) };
+    };
+    const field = at("    price: int;", "price");
+    const access = at("reading.price", "price");
+    const label = at("price = price", "price");
+
+    for (const position of [access, label]) {
+        const location = await connection.sendRequest("textDocument/definition", { textDocument, position });
+        assert.deepEqual(location.range.start, field);
+    }
+
+    const references = await connection.sendRequest("textDocument/references", {
+        textDocument,
+        position: field,
+        context: { includeDeclaration: false },
+    });
+
+    assert.deepEqual(references.map(location => location.range.start), [label, access]);
+
+    for (const word of ["date", "day"]) {
+        const location = await connection.sendRequest("textDocument/definition", {
+            textDocument,
+            position: at("instant.date.day", word),
+        });
+
+        assert.equal(location.uri, "millrace:/std/time/calendar.mr");
+        const calendar = await connection.sendRequest("millrace/library", { uri: location.uri });
+        const line = calendar.split(/\r?\n/)[location.range.start.line];
+        assert.ok(line.trimStart().startsWith(`${word}:`), line);
+    }
 }
 
 module.exports = { checkHighlighting };

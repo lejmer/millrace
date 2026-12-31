@@ -1,7 +1,10 @@
-//! Open buffers overlay the reachable files in each workspace folder.
+//! Open buffers overlay the reachable files in each Millrace project.
 //! A changed import graph is rebuilt from cached edges, never a directory scan.
 use super::{range, send, update};
-use millrace_frontend::{Workspace, imports::import_candidates};
+use millrace_frontend::{
+    Workspace,
+    imports::{import_candidates, project_root},
+};
 use millrace_messages::{Locale, render};
 use millrace_source::{SourceRevision, SourceSnapshot};
 use serde_json::{Value, json};
@@ -40,7 +43,10 @@ pub(super) struct Projects {
     library: OnceLock<Workspace>,
     library_generation: Arc<()>,
     roots: Vec<PathBuf>,
-    folders: BTreeMap<Option<PathBuf>, Project>,
+    // Workspace folders delimit authorised disk access. Each can contain
+    // many independent module namespaces, even with identical file names.
+    projects: BTreeMap<Option<PathBuf>, Project>,
+    open: BTreeMap<String, Option<PathBuf>>,
 }
 
 impl Projects {
@@ -81,8 +87,9 @@ impl Projects {
             return Some((self.library.get()?.clone(), file, Arc::downgrade(&self.library_generation)));
         }
 
-        let project = self.folders.get(&self.folder(uri))?;
-        let file = project.files.get(&key(uri))?;
+        let id = key(uri);
+        let project = self.projects.get(self.open.get(&id)?)?;
+        let file = project.files.get(&id)?;
 
         file.open
             .then(|| (project.workspace.clone(), file.id, Arc::downgrade(&project.generation)))
@@ -93,56 +100,111 @@ impl Projects {
             return Ok(());
         }
 
-        let root = self.folder(uri);
         let id = key(uri);
+        let folder = self.folder(uri);
+
+        if !opening && !self.open.contains_key(&id) {
+            return Ok(());
+        }
+
+        let path = local(uri);
+
+        let initial = self
+            .open
+            .get(&id)
+            .cloned()
+            .or_else(|| {
+                self.projects
+                    .iter()
+                    .find_map(|(root, p)| (p.files.contains_key(&id) || p.missing.contains(&id)).then(|| root.clone()))
+            })
+            .unwrap_or_else(|| {
+                folder.as_ref()?;
+
+                Some(path.as_ref()?.parent()?.to_owned())
+            });
+
+        let library = self.library.get_or_init(Workspace::standard);
+        let project = self.projects.get(&initial);
+        let current = project.and_then(|p| p.files.get(&id));
+        let base = project.map_or(library, |p| &p.workspace);
+
+        let Some(mut file) = current.map(|f| f.id).or_else(|| project.map_or(0, |p| p.next).checked_add(1)) else {
+            return Ok(());
+        };
+
+        let Some(source) = update(base.source(file), file, uri, params) else {
+            return Ok(());
+        };
+
+        let base = if opening && current.is_some_and(|f| !f.open) {
+            base.remove(file)
+        } else {
+            base.clone()
+        };
+
+        let Ok(mut next) = base.update(source) else {
+            return Ok(());
+        };
+
+        // Use the compiler's root rule even when the editor opened an
+        // empty buffer and the qualified module header arrived in an edit.
+        let mut root = initial.clone();
+
+        if let (Some(folder), Some(path)) = (&folder, path) {
+            let parsed = next.parse(file, &|| false).unwrap().unwrap();
+            let candidate = project_root(&path, &parsed.tree);
+
+            if candidate.starts_with(folder)
+                && initial.as_deref() != Some(candidate)
+                && !project.is_some_and(|p| p.imports(&id))
+            {
+                root = Some(candidate.to_owned());
+            }
+        }
+
+        if root != initial {
+            // File IDs and revision histories are local to each workspace.
+            let destination = self.projects.get(&root);
+
+            let Some(fresh) = destination.map_or(0, |p| p.next).checked_add(1) else {
+                return Ok(());
+            };
+
+            let source = next.source(file).unwrap();
+            let revision = SourceRevision { file: fresh, ..source.revision() };
+            let migrated = SourceSnapshot::new(revision, uri, source.text()).unwrap();
+
+            file = fresh;
+            next = destination.map_or(library, |p| &p.workspace).update(migrated).unwrap();
+
+            if current.is_some() {
+                self.release(&id, &initial, locale)?;
+            }
+        }
+
+        let library = self.library.get().unwrap();
 
         let project = self
-            .folders
+            .projects
             .entry(root.clone())
-            .or_insert_with(|| Project::new(root, self.library.get_or_init(Workspace::standard).clone()));
+            .or_insert_with(|| Project::new(folder, library.clone()));
 
-        let current = project.files.get(&id);
+        let previous = std::mem::replace(&mut project.workspace, next);
 
-        if !opening && !current.is_some_and(|f| f.open) {
-            return Ok(());
-        }
+        project.next = project.next.max(file);
+        self.open.insert(id.clone(), root);
+        project.register(id, file, true);
 
-        let Some(file) = current.map(|f| f.id).or_else(|| project.next.checked_add(1)) else {
-            return Ok(());
-        };
-
-        let Some(source) = update(project.workspace.source(file), file, uri, params) else {
-            return Ok(());
-        };
-
-        let previous = project.workspace.clone();
-
-        if opening && current.is_some_and(|f| !f.open) {
-            project.workspace = project.workspace.remove(file);
-        }
-
-        if let Ok(next) = project.workspace.update(source) {
-            project.workspace = next;
-            project.next = project.next.max(file);
-            project.register(id, file, true);
-            project.refresh(&previous, file, locale)?;
-        }
-
-        Ok(())
+        project.refresh(&previous, file, locale)
     }
 
     pub fn close(&mut self, uri: &str, locale: Locale) -> io::Result<()> {
-        let root = self.folder(uri);
-
-        let Some(project) = self.folders.get_mut(&root) else {
-            return Ok(());
-        };
-
         let id = key(uri);
 
-        if !project.files.get(&id).is_some_and(|f| f.open) {
+        let Some(root) = self.open.remove(&id) else {
             return Ok(());
-        }
+        };
 
         send(json!({
             "jsonrpc": "2.0",
@@ -150,42 +212,47 @@ impl Projects {
             "params": { "uri": uri, "diagnostics": [] }
         }))?;
 
+        self.release(&id, &root, locale)
+    }
+
+    fn release(&mut self, id: &str, root: &Option<PathBuf>, locale: Locale) -> io::Result<()> {
+        let project = self.projects.get_mut(root).expect("project for open buffer");
         let previous = project.workspace.clone();
-        let file = project.discard(&id);
+        let file = project.discard(id);
 
         if project.files.values().any(|f| f.open) {
             project.refresh(&previous, file, locale)?;
         } else {
-            self.folders.remove(&root);
+            self.projects.remove(root);
         }
 
         Ok(())
     }
 
     pub fn watched(&mut self, uri: &str, locale: Locale) -> io::Result<()> {
-        let root = self.folder(uri);
-
-        let Some(project) = self.folders.get_mut(&root) else {
-            return Ok(());
-        };
-
         let id = key(uri);
 
-        if project.files.get(&id).is_some_and(|f| f.open) {
+        if self.open.contains_key(&id) {
             return Ok(());
         }
 
-        let previous = project.workspace.clone();
+        for project in self.projects.values_mut() {
+            if !project.files.contains_key(&id) && !project.missing.remove(&id) {
+                continue;
+            }
 
-        let file = if project.files.contains_key(&id) {
-            project.discard(&id)
-        } else if project.missing.remove(&id) {
-            0
-        } else {
-            return Ok(());
-        };
+            let previous = project.workspace.clone();
 
-        project.refresh(&previous, file, locale)
+            let file = if project.files.contains_key(&id) {
+                project.discard(&id)
+            } else {
+                0
+            };
+
+            project.refresh(&previous, file, locale)?;
+        }
+
+        Ok(())
     }
 }
 
@@ -214,6 +281,12 @@ impl Project {
             missing: BTreeSet::new(),
             next: 0,
         }
+    }
+
+    // Keep an imported provider in the importing graph while its header
+    // is incomplete or renamed. Falling back to disk would mask the edit.
+    fn imports(&self, uri: &str) -> bool {
+        self.missing.contains(uri) || self.files.values().any(|file| file.imports.iter().any(|path| path == uri))
     }
 
     fn register(&mut self, uri: String, id: u32, open: bool) {
