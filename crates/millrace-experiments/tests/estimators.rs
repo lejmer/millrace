@@ -156,3 +156,25 @@ fn one_advance_per_interval_and_path() {
 
     assert_eq!(work, 30);
 }
+
+#[test]
+fn candidate_count_comes_from_the_design() {
+    let budget = Budget {
+        first: 2,
+        maximum: 2,
+        verification: 2,
+        width: 1.,
+        errors: 2.,
+    };
+
+    let result = budget
+        .fit(DESIGN, 513, 1, |k, _, _, out| {
+            out[0] = k as f64;
+
+            Ok(())
+        })
+        .unwrap();
+
+    assert_eq!(result.evaluations, 2 * 4 * 513);
+    assert!(result.resolved);
+}

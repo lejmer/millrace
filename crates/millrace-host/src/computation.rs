@@ -32,12 +32,12 @@ fn real(name: &'static str, x: f64) -> Field {
     }
 }
 
-fn count(name: &'static str, n: u64) -> Field {
-    Field {
+fn count(name: &'static str, n: u64, site: SourceSpan) -> Result<Field, Issue> {
+    Ok(Field {
         name,
         ty: Type::number(Domain::Int),
-        value: Data::Num(Number::Int(n as i64)),
-    }
+        value: Data::Num(Number::Int(i64::try_from(n).map_err(|_| Issue::new(site, E::ResourceLimit))?)),
+    })
 }
 
 fn vector(values: Vec<f64>) -> Field {
@@ -81,15 +81,24 @@ impl Arguments<'_> {
         }
     }
 
-    fn size(&self, i: usize, limit: usize) -> Result<usize, Issue> {
+    fn size(&self, i: usize) -> Result<usize, Issue> {
         let Some(Data::Num(Number::Int(x))) = self.fields.get(i) else {
             return Err(self.invalid());
         };
 
-        usize::try_from(*x)
-            .ok()
-            .filter(|n| *n <= limit)
-            .ok_or_else(|| Issue::new(self.site, E::ResourceLimit))
+        usize::try_from(*x).ok().ok_or_else(|| Issue::new(self.site, E::ResourceLimit))
+    }
+
+    fn buffer<T: Clone>(&self, n: usize, zero: T) -> Result<Vec<T>, Issue> {
+        let mut values = Vec::new();
+
+        values
+            .try_reserve_exact(n)
+            .map_err(|_| Issue::new(self.site, E::ResourceLimit))?;
+
+        values.resize(n, zero);
+
+        Ok(values)
     }
 
     fn kernel(&self, i: usize) -> Result<Kernel, Issue> {
@@ -135,7 +144,7 @@ impl Arguments<'_> {
             lower: self.number(0)?,
             upper: self.number(1)?,
             tolerance: self.number(2)?,
-            evaluations: self.size(3, 1 << 26)?,
+            evaluations: self.size(3)?,
         };
 
         let plan = self.kernel(4)?;
@@ -149,7 +158,7 @@ impl Arguments<'_> {
                 real("parameter", fit.parameter),
                 real("loss", fit.loss),
                 real("width", fit.width),
-                count("evaluations", fit.evaluations as u64),
+                count("evaluations", fit.evaluations as u64, self.site)?,
             ]);
         }
 
@@ -165,7 +174,7 @@ impl Arguments<'_> {
         Ok(vec![
             real("value", estimate.value),
             real("error_estimate", estimate.error_estimate),
-            count("evaluations", estimate.evaluations as u64),
+            count("evaluations", estimate.evaluations as u64, self.site)?,
         ])
     }
 
@@ -175,16 +184,16 @@ impl Arguments<'_> {
             frequency_step: self.number(1)?,
         };
 
-        let n = self.size(2, 1 << 18)?;
+        let n = self.size(2)?;
 
         let (a, b) = (self.kernel(3)?, self.kernel(4)?);
 
         let (mut cosine, mut sine) = (Evaluator::new(&a), Evaluator::new(&b));
 
-        let mut out = vec![0.; n];
+        let mut out = self.buffer(n, 0.)?;
 
         let step = grid
-            .invert(&mut vec![(0., 0.); n], &mut out, |u| {
+            .invert(&mut self.buffer(n, (0., 0.))?, &mut out, |u| {
                 Ok((self.invoke(&mut cosine, &[u])?, self.invoke(&mut sine, &[u])?))
             })
             .map_err(|e| self.failure(e))?;
@@ -197,14 +206,10 @@ impl Arguments<'_> {
             start: self.number(0)?,
             spacing: self.number(1)?,
             horizon: self.number(2)?,
-            steps: self.size(3, 1 << 24)?,
+            steps: self.size(3)?,
         };
 
-        let n = self.size(4, 1 << 18)?;
-
-        if mesh.steps.saturating_mul(n) > 1 << 27 {
-            return Err(Issue::new(self.site, E::ResourceLimit));
-        }
+        let n = self.size(4)?;
 
         let plans = (5..12).map(|i| self.kernel(i)).collect::<Result<Vec<_>, _>>()?;
         let mut functions = plans.iter().map(Evaluator::new).collect::<Vec<_>>();
@@ -213,14 +218,17 @@ impl Arguments<'_> {
             return Err(self.invalid());
         };
 
-        let mut values = (0..n)
-            .map(|i| self.invoke(terminal, &[mesh.start + mesh.spacing * i as f64]))
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| self.failure(e))?;
+        let mut values = self.buffer(n, 0.)?;
+
+        for (i, value) in values.iter_mut().enumerate() {
+            *value = self
+                .invoke(terminal, &[mesh.start + mesh.spacing * i as f64])
+                .map_err(|e| self.failure(e))?;
+        }
 
         mesh.evolve(
             &mut values,
-            &mut vec![0.; n],
+            &mut self.buffer(n, 0.)?,
             |t| Ok((self.invoke(left, &[t])?, self.invoke(right, &[t])?)),
             |t, x| {
                 Ok(Generator {
@@ -257,12 +265,8 @@ impl Arguments<'_> {
 
     fn expectation(&self) -> Result<Vec<Field>, Issue> {
         let design = self.design()?;
-        let units = self.size(1, 1 << 26)?;
-        let points = self.size(2, 1 << 24)?;
-
-        if units.saturating_mul(points) > 1 << 27 {
-            return Err(Issue::new(self.site, E::ResourceLimit));
-        }
+        let units = self.size(1)?;
+        let points = self.size(2)?;
 
         let generator = [1, ((points as f64 * 0.6180339887498949) as u64) | 1];
 
@@ -284,10 +288,10 @@ impl Arguments<'_> {
         Ok(vec![
             real("mean", result.estimate.mean),
             real("standard_error", result.estimate.standard_error),
-            count("seed", design.root.seed),
-            count("points", points as u64),
-            count("replications", result.independent_units),
-            count("evaluations", result.evaluations),
+            count("seed", design.root.seed, self.site)?,
+            count("points", points as u64, self.site)?,
+            count("replications", result.independent_units, self.site)?,
+            count("evaluations", result.evaluations, self.site)?,
         ])
     }
 
@@ -299,16 +303,12 @@ impl Arguments<'_> {
         };
 
         let budget = Budget {
-            first: self.size(2, 1 << 24)? as u64,
-            maximum: self.size(3, 1 << 24)? as u64,
-            verification: self.size(4, 1 << 24)? as u64,
+            first: self.size(2)? as u64,
+            maximum: self.size(3)? as u64,
+            verification: self.size(4)? as u64,
             width: self.number(5)?,
             errors: self.number(6)?,
         };
-
-        if values.len() > 512 || (budget.maximum + budget.verification) * (values.len() as u64).pow(2) > 1 << 28 {
-            return Err(Issue::new(self.site, E::ResourceLimit));
-        }
 
         let candidates = values
             .iter()
@@ -357,10 +357,10 @@ impl Arguments<'_> {
             real("training_error", result.training.standard_error),
             real("verification_loss", result.verification.mean),
             real("verification_error", result.verification.standard_error),
-            count("seed", design.root.seed),
-            count("training_units", result.units),
-            count("verification_units", result.verification_units),
-            count("evaluations", result.evaluations),
+            count("seed", design.root.seed, self.site)?,
+            count("training_units", result.units, self.site)?,
+            count("verification_units", result.verification_units, self.site)?,
+            count("evaluations", result.evaluations, self.site)?,
         ])
     }
 }

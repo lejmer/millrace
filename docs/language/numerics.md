@@ -38,14 +38,14 @@ measurement with `resolved = false`. Never treat that candidate as confirmed.
   bounds and reports the best evaluation and the final bracket width.
   Width is in parameter units. It is not a bound on the loss.
 - Each of these methods uses an absolute tolerance and counts function
-  evaluations including endpoints. At most 2²⁶ evaluations can be requested.
+  evaluations including endpoints.
 - `Derivative` computes the value and forward derivative at `point_value`.
   Active indicators, ties of min or max and square roots at zero fail.
 - `Spectrum` inverts a transform with convention F(u) = ∫ exp(iux) f(x) dx.
   Supply its real and imaginary parts as `cosine` and `sine`. Require
   conjugate symmetry. The real part of the trapezoidal sum of
   F(u) exp(−iux) on u = j Δu for 0 ≤ j < N is scaled by Δu/π.
-  Both endpoints have half weight. Use a power of two from 2 through 2¹⁸.
+  Both endpoints have half weight. Use a power of two of at least 2.
   The N samples start at `start` with spacing 2π/(N Δu).
   Check truncation and periodic aliasing separately.
 - `Parabolic` advances in time to maturity t from zero to `horizon`.
@@ -53,8 +53,8 @@ measurement with `resolved = false`. Never treat that candidate as confirmed.
   − killing × v + source_term. Use terminal values at t = 0 and
   Dirichlet boundaries at each new level. The fully implicit update
   uses centred diffusion and one-sided drift in the generator direction.
-  Require nonnegative variance and 1 + Δt × killing > 0. Use 3 through
-  2¹⁸ nodes, at most 2²⁴ steps and at most 2²⁷ node-steps.
+  Require nonnegative variance and 1 + Δt × killing > 0. Use at least three
+  nodes and a positive step count.
   The report gives the final grid. Refine spacing, boundaries and time
   step to assess discretisation error.
 
@@ -69,10 +69,10 @@ its reflection. For larger powers of two use a randomly shifted rank-one
 lattice with generators 1 and floor(0.6180339887498949 × points) rounded
 up to an odd integer. Each replication receives a separate shift.
 The reported standard error uses independent replication averages.
-Allow 2 through 2²⁶ replications, at most 2²⁴ points per replication and
-at most 2²⁷ evaluations.
+Use at least two replications. Counts used directly in binary64 moment
+updates must be exactly representable throughout the accumulation.
 
-`NoisyFit` compares 2 through 512 scalar candidates in declaration order.
+`NoisyFit` compares at least two scalar candidates in declaration order.
 The residual function receives a trial, an open uniform and an independent
 standard normal. For each independent unit, multiply two independent
 residuals for that trial. Under finite second moments this estimates the
@@ -87,9 +87,7 @@ verification loss standard error times `errors` must also be at most
 `resolved` true only if all three checks pass. The procedure does not
 assign a confidence level to repeated comparisons.
 
-Each stage requires at least two units and permits at most 2²⁴. The
-sum of maximum and verification units times the square of the candidate
-count cannot exceed 2²⁸. Evaluation count includes both halves of each
+Each stage requires at least two units. Evaluation count includes both halves of each
 unit for all candidates in both stages.
 
 ## Numerical diagnostics
