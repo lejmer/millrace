@@ -53,13 +53,14 @@ impl Serialize for Row<'_> {
 struct Records<'a, 'p> {
     live: &'a Live<'p>,
     start: usize,
+    count: usize,
 }
 
 impl Serialize for Records<'_, '_> {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         let run = &self.live.run;
 
-        s.collect_seq(run.trace().from_index(self.start).take(PAGE).map(|record| {
+        s.collect_seq(run.trace().from_index(self.start).take(self.count).map(|record| {
             let event = match record.outcome {
                 Outcome::Market(i) => Some(&run.market().events[i]),
                 _ => None,
@@ -95,9 +96,23 @@ impl Live<'_> {
             return Err(fail("range"));
         }
 
+        // A successor advances its cursor to the current snapshot. Include
+        // every intervening record, even when it spans several trace pages.
+        let count = if meta.is_some() {
+            self.run.trace().len() - start
+        } else {
+            PAGE
+        };
+
         let meta = meta.unwrap_or_else(|| json!({"offset":start}));
 
-        emit(Page { meta, records: Records { live: self, start } }, wire)
+        emit(
+            Page {
+                meta,
+                records: Records { live: self, start, count },
+            },
+            wire,
+        )
     }
 
     pub fn columns(&self, version: u64, offset: usize, wire: Buffer) -> Encoded {

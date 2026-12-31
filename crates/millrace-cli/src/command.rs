@@ -58,7 +58,7 @@ pub enum Command {
         #[arg(long, default_value_t = usize::MAX, hide_default_value = true)]
         memory_bytes: usize,
         /// Maximum unconsumed evidence records per reader before resync.
-        #[arg(long, default_value_t = 256)]
+        #[arg(long, default_value_t = usize::MAX, hide_default_value = true)]
         lag: usize,
     },
     /// Compare study revisions or simulate a policy change.

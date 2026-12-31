@@ -15,7 +15,7 @@ use audit::Audit;
 use book::Book;
 use millrace_base::Cancellation;
 use millrace_compilation::CancellationToken;
-use millrace_protocol::host::{Command, PAGE, Request, Target, VERSION};
+use millrace_protocol::host::{Command, Request, Target, VERSION};
 use serde_json::{Value, json};
 use sessions::{Cursor, Session, Sessions, secret};
 use std::io;
@@ -49,7 +49,7 @@ impl Host {
         lag: usize,
         memory: usize,
     ) -> io::Result<(Self, Value)> {
-        if !(1..=PAGE).contains(&lag) {
+        if lag == 0 {
             return Err(io::ErrorKind::InvalidInput.into());
         }
 

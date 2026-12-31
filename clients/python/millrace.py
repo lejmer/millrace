@@ -61,8 +61,12 @@ def report_failure(error):
 class Connection:
     """One trusted private transport. Each request and reply is indivisible."""
 
-    def __init__(self, executable="millrace", *, store=None, lag=256, memory_bytes=None, locale=None):
-        args = [executable, "host", "--lag", str(lag)]
+    def __init__(self, executable="millrace", *, store=None, lag: Optional[int] = None, memory_bytes=None, locale=None):
+        args = [executable, "host"]
+
+        if lag is not None:
+            args.extend(["--lag", str(lag)])
+
         if locale is not None:
             args.extend(["--locale", locale, "--client-labels"])
         if store is not None:
