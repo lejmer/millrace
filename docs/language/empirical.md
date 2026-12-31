@@ -839,3 +839,36 @@ folds. The per-activation limits still apply. Unconstrained payloads
 skip this step. Lower-level Rust builders accepting a raw snapshot and
 column IDs must supply their own schema guarantees. Use the checked
 projection when consuming written contracts.
+
+## Registered threshold research
+
+The threshold research manifest accepts a `registration` object.
+
+```json
+{
+  "series": "plant-a.shift-outcomes",
+  "protocol": "shift-speed-2026-12",
+  "authority": "plant-a release register, revision 4"
+}
+```
+
+Set `MILLRACE_HISTORY` to an existing private directory shared by all
+processes that analyse the series. Use a filesystem with exclusive file
+locks. The series identifies original outcomes across renamed predictors,
+revisions, exports and recipients. The authority is accountable for that
+identity and prior external use. The executable never chooses a storage
+path from a submitted manifest.
+
+A registered attempt reserves decision plus horizon for **all** its
+labels before scoring. The history records observer and request digest,
+including protocol, job and source. A conflicting holdout receives
+`reused` and descriptive losses only. An identical request retains its
+original classification. A damaged history blocks scoring. Keep this
+directory independent of run checkpoints. Copying or deleting the
+directory breaks continuity. Registration describes local exposure under
+the declared identity and does not attest to outside history.
+
+Without registration the report says `untracked`. The sampling calculation
+is conditional on the supplied design and cannot establish fresh access.
+Within one declared independent block, overlapping labels are allowed.
+An overlap across blocks invalidates their declared independence.

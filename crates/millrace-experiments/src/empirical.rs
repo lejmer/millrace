@@ -3,6 +3,8 @@
 use millrace_hypotheses::discovery::Threshold;
 use serde::{Deserialize, Serialize};
 
+pub mod exposure;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Missing {
     Reject,
@@ -198,6 +200,7 @@ impl Dataset {
         let mut holdout = vec![];
         let mut excluded = vec![];
         let mut last = None;
+        let mut block = 0;
 
         for &t in &self.decisions {
             let end = t.checked_add(self.horizon).ok_or(Failure::Range(t))?;
@@ -208,8 +211,14 @@ impl Dataset {
             }
 
             if !training {
-                if last.is_some_and(|x| x > t) {
+                let boundary = blocks.is_none_or(|starts| starts.get(block) == Some(&t));
+
+                if boundary && last.is_some_and(|x| x > t) {
                     return Err(Failure::Dependence);
+                }
+
+                if boundary && blocks.is_some() {
+                    block += 1;
                 }
 
                 last = Some(end);
