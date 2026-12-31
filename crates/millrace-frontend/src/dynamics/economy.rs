@@ -269,10 +269,6 @@ impl Workspace {
 
                             let count = u32::try_from(n).map_err(|_| Issue::new(o.site, E::Domain))?;
 
-                            if u64::from(count) > millrace_model_ir::economy::MAX_MEMBERS {
-                                return Err(Issue::new(o.site, E::ResourceLimit));
-                            }
-
                             counts.insert(key.clone(), count);
                         }
 

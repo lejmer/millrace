@@ -403,3 +403,101 @@ mechanism Clock
 
     assert!(!workspace(&valid).0.diagnostics(1, &|| false).unwrap().has_errors());
 }
+
+#[test]
+fn same_instant_forwarding_can_cross_many_actors_and_replay() {
+    use std::fmt::Write;
+
+    let mut source = String::from(
+        r#"module pipeline;
+
+using std.finance;
+
+unit SEK: Currency(2);
+
+event Load
+{
+    value: int;
+}
+
+mechanism Forward
+{
+    out event next: Load;
+
+    on arrival: Load
+    {
+        send next = Load { value = arrival.value };
+    }
+}
+
+actor Node
+{
+    role relay: Forward;
+}
+
+mechanism Receiver
+{
+    on arrival: Load
+    {
+        def valid = arrival.value == 7;
+        check valid;
+    }
+}
+
+actor Sink
+{
+    role relay: Receiver;
+}
+
+scenario Chain
+{
+    actor node64: Sink;
+"#,
+    );
+
+    for i in 0..64 {
+        writeln!(source, "    actor node{i}: Node;").unwrap();
+    }
+
+    source.push_str("\n    start node0.relay.arrival = Load { value = 7 };\n");
+
+    for i in 0..64 {
+        writeln!(source, "    link hop{i}: node{i}.relay.next -> node{}.relay.arrival;", i + 1).unwrap();
+    }
+
+    source.push_str(
+        r#"}
+
+expt Delivery
+{
+    using Chain;
+
+    bind calendar =
+        Calendar(
+            year = 2025,
+            currency = SEK,
+            granularity = 1 second,
+            period = 24 hours,
+            seed = 41,
+            closed = [],
+        );
+
+    record arrivals = Traffic(hop63);
+}
+"#,
+    );
+
+    let (w, site) = workspace(&source);
+
+    let deployment = w.deployment("pipeline", None, site).unwrap().unwrap();
+    let sim = w.simulation("pipeline", deployment.job, site).unwrap();
+    let mut run = Run::new(&sim.plan).unwrap();
+
+    run.advance(0, &mut sim.prepare().unwrap()).unwrap();
+    assert_eq!(run.last_batch(), Some(Time::new(0, 64)));
+
+    let image = run.checkpoint().unwrap();
+    let replay = Run::restore(&sim.plan, &image).unwrap();
+
+    assert_eq!(replay.checkpoint().unwrap(), image);
+}

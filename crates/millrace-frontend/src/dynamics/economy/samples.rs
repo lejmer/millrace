@@ -69,17 +69,10 @@ pub(in crate::dynamics) fn materialize(
     site: SourceSpan,
 ) -> Result<(), Issue> {
     let mut domains = Map::new();
-    let mut total = 0u64;
 
     for (name, &count) in &economy.counts {
         if !economy.owners.contains_key(name) && !economy.deferred.contains_key(name) {
             return Err(Issue::new(site, E::Unknown));
-        }
-
-        total += count as u64;
-
-        if total > millrace_model_ir::economy::MAX_MEMBERS {
-            return Err(Issue::new(site, E::ResourceLimit));
         }
 
         let mut keys = Vec::new();

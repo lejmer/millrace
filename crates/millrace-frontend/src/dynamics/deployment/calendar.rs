@@ -148,7 +148,7 @@ impl Calendar {
         Ok(self.trading.iter().map(|day| (day + open, day + close)).collect())
     }
 
-    pub fn dates(&self, call: &mut Call<'_>, remaining: &mut usize) -> Checked<Vec<u64>> {
+    pub fn dates(&self, call: &mut Call<'_>) -> Checked<Vec<u64>> {
         let time = self.at(call.take("time")?)?;
         let site = call.site;
         let invalid = || error(site, E::Domain);
@@ -156,8 +156,6 @@ impl Calendar {
 
         if call.name == "Monthly" {
             let day = call.take("day")?.integer()?;
-
-            *remaining = remaining.checked_sub(12).ok_or_else(limit)?;
 
             return (1..=12)
                 .map(|month| {
@@ -181,15 +179,15 @@ impl Calendar {
             (0, 1)
         };
 
-        // Bound the entire selection before collecting even one dense interval.
+        // Check the actual allocation before collecting even one dense interval.
         let total = usize::try_from(count)
             .ok()
             .and_then(|n| n.checked_mul(self.trading.len()))
             .ok_or_else(limit)?;
 
-        *remaining = remaining.checked_sub(total).ok_or_else(limit)?;
+        let mut ticks = Vec::new();
 
-        let mut ticks = Vec::with_capacity(total);
+        ticks.try_reserve_exact(total).map_err(|_| limit())?;
 
         for &day in &self.trading {
             ticks.extend((0..count).map(|slot| day + time + step * slot));

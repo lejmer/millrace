@@ -200,8 +200,8 @@ impl<'a> Scope<'a> {
         }
 
         s.revision = 1;
-        s.batch_limit = 32;
-        s.work_limit = 50_000_000;
+        s.batch_limit = u32::MAX;
+        s.work_limit = u64::MAX;
         s.retention = Retention::Required { archive: vec![], trace: false };
         s.ticks_per_second = calendar.hz;
         s.realisation.seed = header.optional("seed").map(Value::integer).transpose()?.unwrap_or(0);
@@ -234,7 +234,6 @@ impl<'a> Scope<'a> {
 
         let mut services = Services::default();
         let mut issues = vec![];
-        let mut remaining = 1_000_000;
         let mut serials = BTreeSet::new();
 
         for (name, value) in definition.bindings {
@@ -266,7 +265,7 @@ impl<'a> Scope<'a> {
                     });
                 }
                 "Monthly" | "TradingDays" => {
-                    let ticks = self.calendar.dates(&mut call, &mut remaining)?;
+                    let ticks = self.calendar.dates(&mut call)?;
 
                     selection.clocks.replay.insert(name, ticks);
                 }

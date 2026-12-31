@@ -16,7 +16,6 @@ const MAGIC: &[u8; 8] = b"MRDYN005";
 // Preserve the ordinary image byte-for-byte. An external cut additionally
 // requires live trade IDs and one verified settlement frontier per venue.
 const ARCHIVED: &[u8; 8] = b"MRDYNARC";
-const LIMIT: u64 = 512 * 1024 * 1024;
 
 /// Bind only selected adapters in plan order. Registry order and unused
 /// providers have no effect on a replay. Ordinary images keep their identity.
@@ -95,19 +94,18 @@ impl<'a> Run<'a> {
 
     fn encode(&self, magic: &[u8; 8], contents: impl serde::Serialize, limit: usize) -> Result<Vec<u8>, Fault> {
         let size = bincode::DefaultOptions::new()
-            .with_limit(LIMIT)
             .serialized_size(&contents)
             .map_err(|_| Fault::Checkpoint)?;
 
-        if size > LIMIT {
-            return Err(Fault::Checkpoint);
-        }
+        let total = usize::try_from(size)
+            .ok()
+            .and_then(|n| n.checked_add(72))
+            .filter(|&n| n <= limit)
+            .ok_or(Fault::Exhausted)?;
 
-        if size as usize + 72 > limit {
-            return Err(Fault::Exhausted);
-        }
+        let mut bytes = Vec::new();
 
-        let mut bytes = Vec::with_capacity(size as usize + 72);
+        bytes.try_reserve_exact(total).map_err(|_| Fault::Exhausted)?;
 
         bytes.extend_from_slice(magic);
         bytes.extend_from_slice(&identity(self.plan, self.provider_identity()?));
@@ -161,7 +159,7 @@ impl<'a> Run<'a> {
         renewals: &[&'a dyn super::RenewalLaw],
         root: Option<&Path>,
     ) -> Result<Self, Failure> {
-        if bytes.len() < 72 || bytes.len() as u64 > LIMIT + 72 || (&bytes[..8] != MAGIC && &bytes[..8] != ARCHIVED) {
+        if bytes.len() < 72 || (&bytes[..8] != MAGIC && &bytes[..8] != ARCHIVED) {
             return Err(Fault::Checkpoint.into());
         }
 
@@ -175,7 +173,9 @@ impl<'a> Run<'a> {
             return Err(Fault::Revision.into());
         }
 
-        let decoder = bincode::DefaultOptions::new().with_limit(LIMIT).reject_trailing_bytes();
+        let decoder = bincode::DefaultOptions::new()
+            .with_limit((body.len() - 40) as u64)
+            .reject_trailing_bytes();
 
         let (mut data, Pending(queue), seals) = if &body[..8] == ARCHIVED {
             type Archived = (Snapshot, Pending, Box<millrace_markets::Outstanding>, Vec<Seal>);

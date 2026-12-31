@@ -55,16 +55,9 @@ pub fn validate(s: &ScenarioIr, f: &FamiliesIr) -> Result<(), Fault> {
         singleton(get(&s.market.positions, shop.position)?.account)?;
     }
 
-    let mut total = 0u64;
-
     for (&actor, d) in &f.domains {
         get(&s.actors, actor)?;
-        total += d.count as u64;
-
-        require(
-            d.count > 0 && total <= millrace_model_ir::economy::MAX_MEMBERS,
-            Fault::Exhausted,
-        )?;
+        require(d.count > 0, Fault::Exhausted)?;
 
         require(
             d.keys.is_empty() || d.keys.len() == d.count as usize && d.keys.windows(2).all(|p| p[0] < p[1]),

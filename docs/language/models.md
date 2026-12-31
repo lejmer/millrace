@@ -456,8 +456,8 @@ ungrouped effects. Scheduled activations keep their separate scope.
 
 `pop workers: Worker(limit = 4) count 12;` declares a family of distinct
 owners. Use a dimensionless, nonnegative, run-fixed integer for the count.
-It must fit u32. The current engine admits at most 1,000,000 population
-members in a selection. Zero still checks the template, known law domains
+The member index is a u32 within each family. Distinct families have
+independent index spaces. Zero still checks the template, known law domains
 and links. It creates no grants, state, draws or deliveries. Named actor
 arguments broadcast. Each member has private role state and resources.
 The [shift example](examples/population.mr) and [manifest](../../examples/dynamics/population.json)

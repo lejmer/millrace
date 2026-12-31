@@ -135,9 +135,6 @@ pub struct DeferredIr {
     pub roles: Map<String, Symbol>,
 }
 
-/// Admission bound for a single fixed population selection across families.
-pub const MAX_MEMBERS: u64 = 1_000_000;
-
 /// Sparse exceptions to a shared scalar layout. Keys are local template
 /// indices. Uniform values stay in the template, even for large domains.
 #[derive(Default, serde::Serialize)]
