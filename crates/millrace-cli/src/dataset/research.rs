@@ -11,7 +11,7 @@ fn rules() -> [Schema; 2] {
             revision: U64, target: Utf8, category: Utf8, statement: Utf8, unit: Utf8, rationale: Utf8, origin:
             Utf8, start: U64, end: U64, available: U64, entity: U64 true, information: U64 true, private_to:
             U64 true, priority: U64, kind: Utf8, integer: I64 true, boolean: Bool true, file_id: U64 true,
-            byte_start: U64 true, byte_end: U64 true, calibration: Utf8 true),
+            byte_start: U64 true, byte_end: U64 true, calibration: Utf8 true, expires: U64 true, withdrawn: U64 true),
         table!("references", "Ordered rule references and alternatives", [rule_id, revision, kind, ordinal],
             ["assumptions"], rule_id: Utf8, revision: U64, kind: Utf8, ordinal: U64, target: Utf8 true,
             target_revision: U64 true, alternative: I64 true),
@@ -61,12 +61,20 @@ fn rule(data: &mut Dataset, r: &Rule) -> std::io::Result<()> {
             start,
             end,
             r.calibration.as_deref().map_or(Null, Text),
+            r.trust.expires.map_or(Null, U64),
+            r.trust.withdrawn.map_or(Null, U64),
         ],
     )?;
 
     for (kind, items) in [("dependency", &r.dependencies), ("evidence", &r.evidence)] {
         for (i, s) in items.iter().enumerate() {
-            data.push(1, &[id, revision, Text(kind), U64(i as u64), Text(s), Null, Null])?;
+            let pin = if kind == "dependency" {
+                r.trust.revisions.get(s).copied().map_or(Null, U64)
+            } else {
+                Null
+            };
+
+            data.push(1, &[id, revision, Text(kind), U64(i as u64), Text(s), pin, Null])?;
         }
     }
 
@@ -137,7 +145,7 @@ pub fn save(
         table!("scores", "Out-of-sample evaluation", [split], [], split: U64, as_of: U64, training: U64,
             null_prediction: Bool, misses: U64, null_misses: U64, family: U64, gain: F64, radius: F64 true,
             effective_sample_size: F64 true, beats_null: Bool, refuted: Bool, adapter: U64,
-            disclosure: Utf8, method: Utf8, fingerprint: Utf8, alpha: F64, scope: Utf8),
+            disclosure: Utf8, method: Utf8, fingerprint: Utf8, alpha: F64, scope: Utf8, equivalence_margin: F64 true, equivalent_loss: Bool true),
         table!("training", "Training vintages", [ordinal], ["scores"], ordinal: U64, event: U64, available: U64,
             revision: U64, integer: I64 true),
         table!("holdout", "Predictions and joined point-in-time vintages", [ordinal], ["scores"], ordinal: U64,
@@ -202,6 +210,8 @@ pub fn save(
                 Text(&r.fingerprint),
                 F64(r.alpha),
                 Text(r.claim_scope),
+                r.equivalence_margin.map_or(Null, F64),
+                r.equivalent_loss.map_or(Null, Bool),
             ],
         )?;
 
@@ -284,10 +294,15 @@ pub fn save(
         "disclosure":r.disclosure,
         "planned_looks":r.planned_looks,
         "fits":r.fits,
+        "feature_fits":r.feature_fits,
+        "memberships":r.memberships,
+        "generated_source_sha256":r.source.as_ref().map(|s| digest(s.as_bytes())),
         "score_method":r.score_method,
         "family":r.family,
         "duplicates":r.duplicates,
         "alpha":r.alpha,
+        "equivalence_margin":r.equivalence_margin,
+        "equivalent_loss":r.equivalent_loss,
         "proxy":r.proxy,
         "vintage":r.vintage,
         "fingerprint":r.fingerprint,

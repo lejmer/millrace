@@ -115,6 +115,10 @@ fn score(out: &mut impl Write, ui: &Report, r: &Research, s: &Score) -> io::Resu
         (L::Family, s.family.to_string()),
     ];
 
+    if let Some(margin) = r.equivalence_margin {
+        stats.push((L::LossMargin, margin.to_string()));
+    }
+
     if !r.planned_looks.is_empty() {
         stats.push((L::Looks, format!("{} / {}", s.looks.len(), r.planned_looks.len())));
     }
@@ -149,6 +153,14 @@ fn score(out: &mut impl Write, ui: &Report, r: &Research, s: &Score) -> io::Resu
         Improvement::Supported => ui.verdict(out, Some(true), L::Supported)?,
         Improvement::Insufficient => ui.verdict(out, None, L::Insufficient)?,
         Improvement::DescriptiveOnly => ui.verdict(out, None, L::Descriptive)?,
+    }
+
+    if let Some(supported) = r.equivalent_loss {
+        if supported {
+            ui.verdict(out, Some(true), L::EquivalentLoss)?;
+        } else {
+            ui.verdict(out, None, L::UncertainLoss)?;
+        }
     }
 
     if let Some(miss) = s.first_miss() {
