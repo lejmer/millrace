@@ -173,3 +173,29 @@ fn checked_selection_keeps_proof_scope_and_rejects_stale_guard_indices() {
     assert!(analyze_information(bound.model(), &edited).is_err());
     assert_eq!(plan.obligations().count(), 2);
 }
+
+#[test]
+fn a_missing_hypothesis_cannot_be_proved_by_an_ir_client() {
+    use millrace_studies::study::{Budget, check, run};
+
+    let workspace = project(include_str!("../../../examples/tour/traffic.mr"));
+
+    let bound = workspace
+        .study("traffic", "AddingCapacityNeverHurts", &|| false)
+        .unwrap()
+        .unwrap()
+        .unwrap();
+
+    let mut study = bound.study.clone();
+    let backend = millrace_vm::BytecodeBackend { instruction_limit: 1_000_000 };
+
+    let report = run(bound.model(), &study, &backend, Budget::default()).unwrap();
+
+    assert_eq!(report.eligible, 3);
+    assert_eq!(report.cases.len(), 1);
+
+    study.target = None;
+
+    assert!(check(bound.model(), &study, &backend).is_err());
+    assert!(run(bound.model(), &study, &backend, Budget::default()).is_err());
+}

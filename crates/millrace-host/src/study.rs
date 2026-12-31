@@ -135,6 +135,7 @@ impl Revision {
         let mut result = json!({
             "name": name, "revision": results.revision, "steps": results.steps, "offset": offset,
             "site": location(w, bound.study.site), "finding": results.outcome,
+            "eligible":report.eligible, "domain_complete":report.domain_complete,
             "case_count": report.cases.len(), "excluded": report.excluded, "diagnostics": diagnostics
         });
 

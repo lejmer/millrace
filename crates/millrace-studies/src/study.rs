@@ -90,6 +90,11 @@ pub enum Capability {
 }
 
 pub struct Report {
+    /// Eligible evaluations, including rows discarded after refutation
+    /// and witnesses represented by a compact support partition.
+    pub eligible: usize,
+    /// Domain coverage is independent of support-search completion.
+    pub domain_complete: bool,
     pub capability: Capability,
     pub finding: Finding,
     pub cases: Vec<Case>,
@@ -194,9 +199,32 @@ fn selected<'a>(model: &'a BoundModel, study: &Study) -> Result<Option<ModelProg
     )
 }
 
+/// A missing proposition must never turn into a vacuous proof, even
+/// when a programmatic author bypasses the text binder.
+fn validate_request(study: &Study) -> Result<(), Issue> {
+    use millrace_model_ir::study::Form;
+
+    let valid = match study.request {
+        Request::Record => study.form == Form::Experiment && !study.records.is_empty(),
+        Request::Prove => study.form != Form::Experiment,
+        Request::Counterexample => study.form == Form::Hypothesis,
+        Request::Supports | Request::Derive(_) => study.form == Form::Query,
+    };
+
+    if !valid
+        || study.target.is_some() != (study.request != Request::Record)
+        || (study.request != Request::Supports && !study.candidates.is_empty())
+    {
+        return Err(Issue::new(study.site, E::Existing(Code::InvalidExperiment)));
+    }
+
+    Ok(())
+}
+
 /// Validate the fixed study configuration before a symbolic or concrete request.
 /// Keep the per-arm checks on the activation path.
 pub fn check(model: &BoundModel, study: &Study, backend: &dyn Backend) -> Result<Vec<Issue>, Issue> {
+    validate_request(study)?;
     information::check(model, study)?;
 
     for (producer, site) in study.producers.values() {
@@ -313,6 +341,8 @@ fn execute(
     mut storage: Storage<'_>,
     mut observe: impl FnMut(Progress),
 ) -> Result<Report, Issue> {
+    validate_request(study)?;
+
     if let Some((_, site)) = study
         .producers
         .values()
@@ -349,6 +379,8 @@ fn execute(
     };
 
     let mut report = Report {
+        eligible: 0,
+        domain_complete: cases.count == 0,
         capability,
         finding: Finding::Empty,
         cases: vec![],
@@ -505,6 +537,8 @@ fn execute(
                 continue 'point;
             }
 
+            report.eligible += 1;
+
             let yes = if let Some(target) = study.target {
                 case.test(target)?
             } else {
@@ -518,6 +552,7 @@ fn execute(
             }
 
             if !yes && matches!(study.request, Request::Counterexample | Request::Prove) {
+                report.domain_complete = exhaustive && i + 1 == cases.count && index + 1 == points.len();
                 report.finding = Finding::Refuted;
                 report.cases.clear();
                 report.cases.push(case);
@@ -548,6 +583,8 @@ fn execute(
     if !exhaustive {
         return open(report);
     }
+
+    report.domain_complete = true;
 
     if !ordinals.is_empty() {
         report.finding = Finding::Frontier(Box::new(SupportStudy {
