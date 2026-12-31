@@ -16,8 +16,6 @@ pub(super) fn validate_advances(
         return Ok(Vec::new());
     }
 
-    u32::try_from(count).map_err(|_| LedgerError::TooManyClaims(count))?;
-
     let calendar = schedule.deliveries();
 
     // Bulk indexes bound temporary storage by the rule count, even

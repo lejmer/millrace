@@ -24,9 +24,6 @@ pub fn render_ledger(error: &LedgerError, locale: Locale) -> String {
             payer: &payer.0.to_string(),
             at: &instant(at),
         }),
-        LedgerError::TooManyAccounts(count) => locale.text(Message::TooManyAccounts { count: &count.to_string() }),
-        LedgerError::TooManyClaims(count) => locale.text(Message::TooManyClaims { count: &count.to_string() }),
-        LedgerError::TooManyDeliveries(count) => locale.text(Message::TooManyDeliveries { count: &count.to_string() }),
         LedgerError::InvalidRequestInbox(inbox) => locale.text(Message::RequestInbox { inbox: &inbox.0.to_string() }),
         LedgerError::NegativeOpening(account) => {
             locale.text(Message::NegativeOpening { account: &account.0.to_string() })

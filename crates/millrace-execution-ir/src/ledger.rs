@@ -104,10 +104,7 @@ impl SettlementPlan {
         let accounts = &tables.accounts;
         let claims = &tables.claims;
 
-        if [accounts.len(), claims.len(), schedule.deliveries().len()]
-            .into_iter()
-            .any(|len| u32::try_from(len).is_err())
-            || accounts.windows(2).any(|p| p[0].id >= p[1].id)
+        if accounts.windows(2).any(|p| p[0].id >= p[1].id)
             || claims.windows(2).any(|p| p[0].id >= p[1].id)
             || !accounts
                 .iter()

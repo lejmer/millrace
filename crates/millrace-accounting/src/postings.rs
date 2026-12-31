@@ -8,7 +8,7 @@ use crate::PostingError;
 pub(crate) enum WriteSet {
     Sorted(Vec<(AccountSlot, i64)>),
     Grouped {
-        positions: Box<[u32]>,
+        positions: Box<[usize]>,
         active: Vec<AccountSlot>,
         amounts: Vec<i128>,
     },
@@ -51,15 +51,15 @@ impl WriteSet {
             Self::Grouped { positions, active, amounts } => {
                 for (slot, delta) in [(payer, -amount), (payee, amount)] {
                     let position = &mut positions[slot.index()];
-                    let index = *position as usize;
+                    let index = *position;
 
                     // The reverse check invalidates stale positions even after
                     // a failed or forgotten attempt. No population reset.
                     if active.get(index) == Some(&slot) {
                         amounts[index] += i128::from(delta);
                     } else {
-                        // At most one entry per validated u32 account slot.
-                        *position = active.len() as u32;
+                        // At most one entry per account slot.
+                        *position = active.len();
                         active.push(slot);
                         amounts.push(i128::from(delta));
                     }

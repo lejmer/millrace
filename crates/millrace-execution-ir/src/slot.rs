@@ -1,19 +1,19 @@
-use std::num::NonZeroU32;
+use std::num::NonZeroUsize;
 
-// Store index + 1 so an absent reference fits in the same four bytes.
-// The maximum row count is u32::MAX. Stable economic IDs stay independent.
+// Store index + 1 so an absent reference fits in one machine word.
+// Stable economic IDs stay independent of these private table offsets.
 macro_rules! slot {
     ($name:ident) => {
         #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
-        pub struct $name(NonZeroU32);
+        pub struct $name(NonZeroUsize);
 
         impl $name {
             pub fn new(index: usize) -> Option<Self> {
-                let one_based = u32::try_from(index).ok()?.checked_add(1)?;
-                Some(Self(NonZeroU32::new(one_based)?))
+                let one_based = index.checked_add(1)?;
+                Some(Self(NonZeroUsize::new(one_based)?))
             }
             pub fn index(self) -> usize {
-                (self.0.get() - 1) as usize
+                self.0.get() - 1
             }
         }
     };
@@ -37,12 +37,12 @@ mod tests {
 
     #[test]
     fn zero_is_reserved_without_losing_the_first_or_last_row() {
-        let limit = u32::MAX as usize;
+        let limit = usize::MAX;
 
         assert_eq!(AccountSlot::new(0).unwrap().index(), 0);
         assert_eq!(ClaimSlot::new(limit - 1).unwrap().index(), limit - 1);
         assert!(DeliverySlot::new(limit).is_none());
         assert!(ReaderSlot::new(usize::MAX).is_none());
-        assert_eq!(size_of::<Option<NoticeSlot>>(), 4);
+        assert_eq!(size_of::<Option<NoticeSlot>>(), size_of::<usize>());
     }
 }

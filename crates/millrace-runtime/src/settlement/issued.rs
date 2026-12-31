@@ -45,7 +45,7 @@ impl Issued {
         self.words[index / 64] & (1 << (index % 64)) != 0
     }
 
-    /// Find a successor in at most six levels for a u32 slot domain.
+    /// Find a successor in logarithmically many 64-way summary levels.
     pub(super) fn next_from(&self, index: usize) -> Option<usize> {
         successor(&self.words, self.leaves, index)
     }
