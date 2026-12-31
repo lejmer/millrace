@@ -478,3 +478,33 @@ fn study_inputs_are_request_local_and_replace_neither_the_source_nor_the_cache()
 
     assert_eq!(initial, client.send(run("Initial", good)).unwrap());
 }
+
+#[test]
+fn paired_decisions_are_invariant_to_an_unavailable_correction() {
+    let mut client = Client::open();
+    let source = include_str!("../../../examples/tour/inventory.mr");
+
+    client
+        .send(json!({"op":"build","files":[{"uri":"inventory.mr","text":source}],"manifest":null,"base":0}))
+        .unwrap();
+
+    let mut study = |csv: &str| {
+        let data = csv.as_bytes().iter().map(|b| format!("{b:02x}")).collect::<String>();
+
+        client
+            .send(json!({
+                "op":"study_inputs","name":"ReorderEarlier","steps":100,"revision":1,"inputs":[["orders",data]]
+            }))
+            .unwrap()
+    };
+
+    let csv = include_str!("../../../examples/tour/data/orders.csv");
+    let original = study(csv);
+    let revised = study(&csv.replace(",1,16", ",1,9999"));
+    let visible = study(&csv.replace(",0,13", ",0,16"));
+
+    assert_eq!(original["cases"], revised["cases"]);
+    assert_ne!(original["cases"], visible["cases"]);
+    assert_eq!(original["eligible"], 1);
+    assert_eq!(original["context"]["conditions"].as_array().unwrap().len(), 2);
+}

@@ -49,6 +49,45 @@ def fund_warning(report):
     assert "Beroende saknas" in report["diagnostics"][0]["message"]
 
 
+def check_decision_cutoff() -> None:
+    source = Path("examples/tour/inventory.mr").read_text(encoding="utf-8")
+    uri = "file:///inventory.mr"
+    document = {"uri": uri}
+    late = source.replace("known_at(monday)", "known_at(tuesday)")
+
+    send(
+        "textDocument/didOpen",
+        dict(textDocument=dict(uri=uri, version=1, text=source)),
+    )
+
+    assert not receive()["params"]["diagnostics"]
+
+    for version, text in enumerate([late, source], start=2):
+        send(
+            "textDocument/didChange",
+            dict(
+                textDocument=dict(uri=uri, version=version),
+                contentChanges=[dict(text=text)],
+            ),
+        )
+
+        report = receive()["params"]
+        assert report["version"] == version
+
+        if version == 2:
+            issue = report["diagnostics"][0]
+            start = issue["range"]["start"]
+            line = source.splitlines()[start["line"]]
+
+            assert issue["code"] == "MR-C005"
+            assert line[start["character"]:].startswith("available_at(")
+        else:
+            assert not report["diagnostics"]
+
+    send("textDocument/didClose", dict(textDocument=document))
+    assert not receive()["params"]["diagnostics"]
+
+
 def check_standard_module_overlay() -> None:
     path = Path("stdlib/std/collections.mr").resolve()
     checkout = path.as_uri()
@@ -118,6 +157,7 @@ try:
 
     send("initialized", {})
     check_standard_module_overlay()
+    check_decision_cutoff()
 
     # A rejected open must not leave a phantom document in the editor index.
     invalid = dict(uri="file:///invalid.mr")
