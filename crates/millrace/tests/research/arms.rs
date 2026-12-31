@@ -46,6 +46,16 @@ fn deadline_policy_holds_and_adaptation_are_separate_arms() {
     assert_eq!(prepare(vec![adaptive.clone()]).err().unwrap().fault, Fault::Conflict);
     adaptive.holds.clear();
 
+    let mut undeclared = adaptive.clone();
+
+    undeclared.coupled.clear();
+    assert_eq!(prepare(vec![undeclared]).err().unwrap().fault, Fault::Conflict);
+
+    let mut ambiguous = adaptive.clone();
+
+    ambiguous.coupled.push(ambiguous.coupled[0].clone());
+    assert_eq!(prepare(vec![ambiguous]).err().unwrap().fault, Fault::Conflict);
+
     let mut broken = frozen.clone();
 
     broken.coupled = adaptive.coupled.clone();
@@ -105,10 +115,11 @@ fn coupled_input_and_policy_changes_preserve_the_design() {
     };
 
     let p = Prepared::compile(s, vec![a], vec![4, 7, 11], vec![Measure::Debt(0)]).unwrap();
+    let mut activated = vec![];
 
     p.evaluate(
         &[],
-        |_| (),
+        |plan| activated.push(plan.digest),
         |c| {
             assert_eq!(c.baseline, [400; 3]);
             assert_eq!(c.treatment, [0; 3]);
@@ -118,6 +129,10 @@ fn coupled_input_and_policy_changes_preserve_the_design() {
         },
     )
     .unwrap();
+
+    assert_eq!(activated.len(), 4);
+    assert_ne!(activated[1], activated[2]);
+    assert_eq!(activated[1], activated[3]);
 }
 
 #[test]

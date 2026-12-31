@@ -129,12 +129,24 @@ fn prepare_arm(pool: &mut Pool<'_>, arm: &Arm, ticks: &[u64]) -> Result<Path, Fa
         }
     }
 
+    let mut declared = BTreeSet::new();
+
     for group in &arm.coupled {
         let unique: BTreeSet<_> = group.iter().copied().collect();
 
-        if unique.len() < 2 || unique.len() != group.len() || !unique.is_subset(&changes) {
+        if unique.len() < 2
+            || unique.len() != group.len()
+            || !unique.is_subset(&changes)
+            || !unique.is_disjoint(&declared)
+        {
             return Err(Fault::Conflict.into());
         }
+
+        declared.extend(unique);
+    }
+
+    if changes.len() > 1 && declared != changes {
+        return Err(Fault::Conflict.into());
     }
 
     policies.sort_unstable_by_key(|x| (x.0, x.1));
@@ -317,6 +329,7 @@ impl Prepared {
 
                 if let Some((_, next)) = swaps.next_if(|p| p.0 == self.ticks[*i]) {
                     run.substitute(run.sequence(), next)?;
+                    worker = kernels(next);
                 }
 
                 (run, i + 1)
@@ -330,6 +343,7 @@ impl Prepared {
 
                 if let Some((_, next)) = swaps.next_if(|p| p.0 == tick) {
                     run.substitute(run.sequence(), next)?;
+                    worker = kernels(next);
                 }
             }
 
