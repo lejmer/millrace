@@ -897,6 +897,42 @@ holdout or two independent units. Registered uses also reserve those
 identities across different outcome series. A failure during reservation
 can spend access, but no result is released until all reservations succeed.
 
+### Prediction loss equivalence
+
+The optional manifest field `equivalence_margin` gives a prespecified
+absolute difference in expected error rates, strictly between zero and
+one. For example, 0.02 means two percentage points. At each planned
+look the same simultaneous interval now supports both the improvement
+and equivalence decisions. Charge each tail half the family alpha.
+Report `equivalent_loss` as true only when the interval lies strictly
+inside the symmetric margin. False means insufficient support. A null
+means the comparison was absent or the confidence bound was withheld.
+This tests predictive loss against the majority-training baseline.
+
+### Offline threshold research
+
+```sh
+millrace research examples/research/credit.mr --bundle credit.mrb
+millrace research credit.mrb --format json
+```
+
+Keep bundles private. They include the source modules, manifest and all
+submitted observation vintages. External CSV and Parquet inputs are
+staged once and read from that snapshot. The same executable must
+reconstruct the complete finding, including generated source and active
+trust records, before publishing it. Code without an explicit origin
+uses the declaring module as its portable source label. A replay accepts
+no replacement source, manifest or observation path. Use trusted archives.
+Checksums establish agreement with a rerun, not authorship.
+
+Registered replay requires the recipient's history. A reused finding
+stays descriptive in an empty history. A previously registered result
+that conflicts with the recipient's prior exposure fails verification.
+All reservations precede publication, so interruption can consume a
+reservation. Retry the identical request. Each file or directory is
+published separately without overwriting an existing destination.
+This does not synchronise disconnected histories outside this import.
+
 ### Frozen calibration records
 
 A threshold study that supplies a rule's `calibration` must resolve that

@@ -100,6 +100,9 @@ pub enum Command {
         /// Load feature and label vintages from Parquet or CSV with empty inline series.
         #[arg(long, conflicts_with = "assumptions")]
         observations: Option<PathBuf>,
+        /// Seal the source, manifest, observations and finding for offline replay.
+        #[arg(long, conflicts_with = "assumptions", value_name = "FILE.mrb")]
+        bundle: Option<PathBuf>,
         /// Create a new editable module when a mechanism is reproduced.
         #[arg(long)]
         emit: Option<PathBuf>,

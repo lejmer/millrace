@@ -351,6 +351,105 @@ fn shared_shocks_survive_renaming_and_a_different_recipient() {
 }
 
 #[test]
+fn offline_research_joins_both_histories_before_publication() {
+    use sha2::{Digest, Sha256};
+    use std::fs;
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let first = tempfile::tempdir().unwrap();
+    let second = tempfile::tempdir().unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let source = root.join("credit.mr");
+    let manifest = root.join("credit.json");
+    let csv = root.join("feed.csv");
+
+    fs::write(&source, SOURCE).unwrap();
+    fs::write(&csv, include_str!("../../../examples/research/credit.csv")).unwrap();
+
+    let invoke = |history: &tempfile::TempDir, args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_millrace"))
+            .current_dir(root)
+            .env("MILLRACE_HISTORY", history.path())
+            .args(["research", "--format", "json"])
+            .args(args)
+            .output()
+            .unwrap()
+    };
+
+    let report = |output: std::process::Output| {
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+
+    let capture = |name: &str| {
+        let mut job: Value = serde_json::from_str(JOB).unwrap();
+
+        job["registration"] = json!({"series":"synthetic", "protocol":name, "authority":"desk"});
+        job["memberships"] = json!({"shock:opening":[10]});
+        job["dataset"]["features"] = json!([]);
+        job["dataset"]["labels"] = json!([]);
+        fs::write(&manifest, job.to_string()).unwrap();
+
+        report(invoke(&first, &["credit.mr", "--observations", "feed.csv", "--bundle", name]))
+    };
+
+    let fresh = capture("one.mrb");
+    let spent = capture("two.mrb");
+
+    assert_eq!(fresh["disclosure"], "registered");
+    assert_eq!(spent["disclosure"], "reused");
+
+    for path in [source, manifest, csv] {
+        fs::remove_file(path).unwrap();
+    }
+
+    assert_eq!(report(invoke(&second, &["one.mrb"])), fresh);
+    assert_eq!(report(invoke(&second, &["two.mrb"])), spent);
+    assert_eq!(report(invoke(&other, &["two.mrb"])), spent);
+    assert_eq!(report(invoke(&other, &["two.mrb"])), spent);
+
+    // Conflicting recipient history cannot be overwritten by the sender.
+    assert!(!invoke(&other, &["one.mrb", "--output", "conflict"]).status.success());
+    assert!(!root.join("conflict").exists());
+    assert!(!invoke(&second, &["one.mrb", "--manifest", "other.json"]).status.success());
+
+    let original = fs::read(root.join("one.mrb")).unwrap();
+    let path = root.join("changed.mrb");
+
+    let rejected = || {
+        assert!(!invoke(&second, &["changed.mrb", "--emit", "generated.mr"]).status.success());
+        assert!(!root.join("generated.mr").exists());
+    };
+
+    fs::write(&path, &original[..original.len() - 1]).unwrap();
+    rejected();
+
+    let mut changed = original.clone();
+
+    *changed.last_mut().unwrap() ^= 1;
+    fs::write(&path, changed).unwrap();
+    rejected();
+
+    // Even a well-formed header with a new checksum must match the rerun.
+    let end = 16 + u32::from_le_bytes(original[12..16].try_into().unwrap()) as usize;
+    let mut header: Value = serde_json::from_slice(&original[16..end]).unwrap();
+
+    header["job"]["seal"]["evidence"] = json!(vec![0_u8; 32]);
+
+    let body = serde_json::to_vec(&header).unwrap();
+    let mut edited = original[..12].to_vec();
+
+    edited.extend((body.len() as u32).to_le_bytes());
+    edited.extend(&body);
+    edited.extend(Sha256::digest(&body));
+    edited.extend(&original[end + 32..]);
+    fs::write(&path, edited).unwrap();
+    rejected();
+}
+
+#[test]
 fn equivalent_prediction_loss_requires_positive_evidence_and_fresh_exposure() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("credit.mr");

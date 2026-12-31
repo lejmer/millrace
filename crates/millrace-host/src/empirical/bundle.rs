@@ -4,11 +4,14 @@
 //!
 //! Use only with trusted research projects. Hashes detect drift. They do
 //! not establish who wrote a project or grant read access to a directory.
+mod research;
+
 use super::{E, Issue, Producer, Study, inspection::sources};
 use crate::snapshots;
 use millrace_base::Cancellation;
 use millrace_frontend::Workspace;
 use millrace_source::{SourceRevision, SourceSnapshot};
+pub use research::Research;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use sha2::{Digest, Sha256};
 use std::{
