@@ -130,7 +130,7 @@ impl Dispatch {
                 });
             }
 
-            for j in index.outgoing(i as u32) {
+            for j in index.outgoing(i) {
                 let link = p.links[j];
                 let target = p.roles[link.to as usize];
                 let mode = p.definitions[target.definition as usize].input.unwrap().mode;

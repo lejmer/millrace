@@ -16,11 +16,11 @@ fn prepare(
     let role = p.roles[sink];
     let contract = p.definitions[role.definition as usize].input.ok_or(Fault::Missing)?;
 
-    if !p.contains(scope, sink as u32)
+    if !p.contains(scope, sink)
         || contract.mode != Multiplicity::Sum
         || old.is_empty()
         || new.is_empty()
-        || index.degrees(sink).0 as usize != old.len()
+        || index.degrees(sink).0 != old.len()
     {
         return Err(Fault::Incompatible);
     }
@@ -42,10 +42,10 @@ fn prepare(
             let b = p.bindings[j].ok_or(Fault::Missing)?;
 
             if link.to as usize != sink
-                || !p.contains(scope, link.from)
+                || !p.contains(scope, link.from as usize)
                 || source.inbox.is_some()
                 || index.connected(i) == entering
-                || index.degrees(j).1 != u32::from(!entering)
+                || index.degrees(j).1 != usize::from(!entering)
                 || *binding.get_or_insert(b) != b
             {
                 return Err(Fault::Incompatible);

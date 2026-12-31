@@ -7,14 +7,14 @@ use std::ops::Range;
 #[derive(Debug)]
 pub struct NetworkPlan {
     pub subsystems: Box<[Subsystem]>,
-    pub intervals: Box<[Range<u32>]>,
+    pub intervals: Box<[Range<usize>]>,
     pub definitions: Box<[Definition]>,
     pub roles: Box<[Role]>,
     pub bindings: Box<[Option<Binding>]>,
     pub links: Box<[Link]>,
     pub responses: Box<[ResponsePlan]>,
-    pub role_keys: Box<[(u64, u32)]>,
-    pub link_keys: Box<[(u64, u32)]>,
+    pub role_keys: Box<[(u64, usize)]>,
+    pub link_keys: Box<[(u64, usize)]>,
     pub interface: [u8; 32],
 }
 
@@ -27,10 +27,10 @@ pub struct Boundary {
 }
 
 impl NetworkPlan {
-    pub fn contains(&self, subsystem: u32, role: u32) -> bool {
+    pub fn contains(&self, subsystem: u32, role: usize) -> bool {
         self.intervals.get(subsystem as usize).is_some_and(|range| {
             self.roles
-                .get(role as usize)
+                .get(role)
                 .is_some_and(|r| range.contains(&self.intervals[r.subsystem as usize].start))
         })
     }
@@ -39,14 +39,14 @@ impl NetworkPlan {
         self.role_keys
             .binary_search_by_key(&key, |x| x.0)
             .ok()
-            .map(|i| self.role_keys[i].1 as usize)
+            .map(|i| self.role_keys[i].1)
     }
 
     pub fn link(&self, key: u64) -> Option<usize> {
         self.link_keys
             .binary_search_by_key(&key, |x| x.0)
             .ok()
-            .map(|i| self.link_keys[i].1 as usize)
+            .map(|i| self.link_keys[i].1)
     }
 }
 

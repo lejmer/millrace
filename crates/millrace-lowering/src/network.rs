@@ -6,7 +6,7 @@ use millrace_model_ir::network::NetworkIr;
 // followed by prefix assignment works even for deeply nested economies.
 pub(super) fn lower_network(n: NetworkIr, interface: [u8; 32]) -> Box<NetworkPlan> {
     let count = n.subsystems.len();
-    let mut sizes = vec![1u32; count];
+    let mut sizes = vec![1usize; count];
 
     for (i, s) in n.subsystems.iter().enumerate().skip(1).rev() {
         sizes[s.parent.unwrap() as usize] += sizes[i];
@@ -15,7 +15,7 @@ pub(super) fn lower_network(n: NetworkIr, interface: [u8; 32]) -> Box<NetworkPla
     let mut cursors = vec![1; count];
     let mut intervals = Vec::with_capacity(count);
 
-    intervals.push(0..count as u32);
+    intervals.push(0..count);
 
     for (i, s) in n.subsystems.iter().enumerate().skip(1) {
         let parent = s.parent.unwrap() as usize;
@@ -26,8 +26,8 @@ pub(super) fn lower_network(n: NetworkIr, interface: [u8; 32]) -> Box<NetworkPla
         intervals.push(start..cursors[parent]);
     }
 
-    fn index(keys: impl Iterator<Item = u64>) -> Box<[(u64, u32)]> {
-        let mut keys: Vec<_> = keys.enumerate().map(|(i, k)| (k, i as u32)).collect();
+    fn index(keys: impl Iterator<Item = u64>) -> Box<[(u64, usize)]> {
+        let mut keys: Vec<_> = keys.enumerate().map(|(i, k)| (k, i)).collect();
 
         keys.sort_unstable();
 

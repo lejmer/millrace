@@ -207,9 +207,9 @@ impl<'a> Run<'a> {
                 return None;
             }
 
-            let outgoing = p.contains(subsystem, e.from);
+            let outgoing = p.contains(subsystem, e.from as usize);
 
-            (outgoing != p.contains(subsystem, e.to)).then(|| Boundary {
+            (outgoing != p.contains(subsystem, e.to as usize)).then(|| Boundary {
                 link: e.key,
                 from: p.roles[e.from as usize].key,
                 to: p.roles[e.to as usize].key,
