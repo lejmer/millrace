@@ -328,6 +328,10 @@ fn changed_hazard_and_simultaneous_crossing() {
 struct Delay;
 
 impl CustomLaw for Delay {
+    fn configuration(&self) -> [u8; 32] {
+        [8; 32]
+    }
+
     fn interpretation(&self) -> Interpretation {
         Interpretation {
             law: 8,

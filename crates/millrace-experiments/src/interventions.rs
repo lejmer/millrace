@@ -294,6 +294,16 @@ impl Prepared {
         let mut baseline = vec![];
         let mut prefix = None;
         let mut worker = kernels(&self.baseline.initial);
+        let configuration = worker.configuration();
+        let providers = base.provider_identity()?;
+
+        let bind = |worker: &K, run: &Run<'_>| -> Result<(), Fault> {
+            if worker.configuration() != configuration || run.provider_identity()? != providers {
+                return Err(Fault::Revision);
+            }
+
+            Ok(())
+        };
 
         let observe = |r: &Run<'_>, out: &mut Vec<i128>| -> Result<(), Fault> {
             for m in &self.measures {
@@ -312,6 +322,7 @@ impl Prepared {
             }
         }
 
+        bind(&worker, &base)?;
         drop(worker);
 
         let mut treatment = Vec::with_capacity(baseline.len());
@@ -337,15 +348,21 @@ impl Prepared {
                 (Run::with_laws(&path.initial, laws)?, 0)
             };
 
+            bind(&worker, &run)?;
+
             for &tick in &self.ticks[start..] {
                 run.advance(tick, &mut worker)?;
                 observe(&run, &mut treatment)?;
 
                 if let Some((_, next)) = swaps.next_if(|p| p.0 == tick) {
+                    bind(&worker, &run)?;
                     run.substitute(run.sequence(), next)?;
                     worker = kernels(next);
+                    bind(&worker, &run)?;
                 }
             }
+
+            bind(&worker, &run)?;
 
             emit(Comparison {
                 declaration: arm,

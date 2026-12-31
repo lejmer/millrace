@@ -130,6 +130,7 @@ pub struct Run<'a> {
     archive: Option<Box<archive::Archive>>,
     batch: Batch,
     solver: Solver<'a>,
+    providers: Option<[u8; 32]>,
     due: Vec<Delivery>,
 }
 
@@ -168,10 +169,12 @@ impl<'a> Run<'a> {
         }
 
         let solver = Solver::new(plan, laws, realisation)?;
+        let clocks = clocks::Book::new(plan, renewals, None)?;
 
         let mut run = Self {
             plan,
-            clocks: clocks::Book::new(plan, renewals, None)?,
+            providers: checkpoint::providers(&solver, clocks.as_deref()),
+            clocks,
             inputs: plan.shared_inputs().unwrap_or_default(),
             queue: if plan.shared_inputs().is_some() {
                 Queue::default()
@@ -207,6 +210,14 @@ impl<'a> Run<'a> {
         run.initial_guards()?;
 
         Ok(run)
+    }
+
+    pub fn provider_identity(&self) -> Result<Option<[u8; 32]>, Fault> {
+        if self.providers.is_some() && self.providers != checkpoint::providers(&self.solver, self.clocks.as_deref()) {
+            return Err(Fault::Revision);
+        }
+
+        Ok(self.providers)
     }
 
     pub fn realisation(&self) -> millrace_symbols::dynamics::Realisation {

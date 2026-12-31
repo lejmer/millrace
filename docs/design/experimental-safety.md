@@ -285,6 +285,14 @@ them. Missing evidence cannot silently become an assertion of independence.
 
 ## ES03. Experimental isolation
 
+The dynamic kernel contract separates compiled revision from provider
+configuration. The latter identifies private fixed inputs and initial
+state and excludes reusable scratch. Paired arms require identical
+configuration across bindings and migrations. Custom process and renewal
+providers identify their implementation and fixed parameters. Checkpoints
+bind only selected providers, in plan order. A dishonest provider that
+misstates its configuration violates the external trust contract.
+
 **M10.9e.** Freeze a comparison design before executing the arms. Record
 the population, estimand (the quantity being compared), intervention
 targets, baseline bindings, initial state, shared and independent inputs,

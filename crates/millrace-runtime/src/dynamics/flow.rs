@@ -68,6 +68,13 @@ pub(super) struct Solver<'a> {
 }
 
 impl<'a> Solver<'a> {
+    pub(super) fn providers(&self) -> impl Iterator<Item = (usize, [u8; 32])> + '_ {
+        self.laws
+            .iter()
+            .enumerate()
+            .filter_map(|(i, law)| Some((i, law.as_ref()?.configuration())))
+    }
+
     pub fn new(
         plan: &DynamicPlan,
         laws: &[&'a dyn CustomLaw],

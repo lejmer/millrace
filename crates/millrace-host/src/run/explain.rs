@@ -14,6 +14,10 @@ struct Probe<'a, K> {
 }
 
 impl<K: Kernels> Kernels for Probe<'_, K> {
+    fn configuration(&self) -> [u8; 32] {
+        self.inner.configuration()
+    }
+
     fn revision(&self) -> [u8; 32] {
         self.inner.revision()
     }

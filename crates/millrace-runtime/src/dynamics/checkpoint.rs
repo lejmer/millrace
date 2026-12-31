@@ -18,6 +18,31 @@ const MAGIC: &[u8; 8] = b"MRDYN005";
 const ARCHIVED: &[u8; 8] = b"MRDYNARC";
 const LIMIT: u64 = 512 * 1024 * 1024;
 
+/// Bind only selected adapters in plan order. Registry order and unused
+/// providers have no effect on a replay. Ordinary images keep their identity.
+pub(super) fn providers(solver: &Solver<'_>, clocks: Option<&super::clocks::Book<'_>>) -> Option<[u8; 32]> {
+    let processes = solver.providers().map(|(i, key)| (0_u8, i, key));
+    let renewals = clocks.into_iter().flat_map(|book| book.providers()).map(|(i, key)| (1, i, key));
+    let mut digest = None;
+
+    for (kind, index, key) in processes.chain(renewals) {
+        let hash = digest.get_or_insert_with(Sha256::new);
+
+        hash.update([kind]);
+        hash.update((index as u64).to_le_bytes());
+        hash.update(key);
+    }
+
+    digest.map(|hash| hash.finalize().into())
+}
+
+fn identity(plan: &DynamicPlan, providers: Option<[u8; 32]>) -> [u8; 32] {
+    match providers {
+        None => plan.digest,
+        Some(key) => Sha256::new().chain_update(plan.digest).chain_update(key).finalize().into(),
+    }
+}
+
 // The decoder caps initial reservation for untrusted lengths. Subsequent
 // geometric growth can leave almost another entire log in spare capacity.
 // Trim only large excesses after validation, without touching small inboxes.
@@ -85,7 +110,7 @@ impl<'a> Run<'a> {
         let mut bytes = Vec::with_capacity(size as usize + 72);
 
         bytes.extend_from_slice(magic);
-        bytes.extend_from_slice(&self.plan.digest);
+        bytes.extend_from_slice(&identity(self.plan, self.provider_identity()?));
 
         bincode::DefaultOptions::new()
             .serialize_into(&mut bytes, &contents)
@@ -146,7 +171,7 @@ impl<'a> Run<'a> {
             return Err(Fault::Checkpoint.into());
         }
 
-        if body[8..40] != plan.digest {
+        if laws.is_empty() && renewals.is_empty() && body[8..40] != plan.digest {
             return Err(Fault::Revision.into());
         }
 
@@ -235,6 +260,12 @@ impl<'a> Run<'a> {
         super::network::Network::rebuild(plan, data.network.as_deref_mut(), data.tick, data.sequence)?;
 
         let solver = Solver::new(plan, laws, data.realisation)?;
+        let clocks = super::clocks::Book::new(plan, renewals, Some(&data))?;
+        let providers = providers(&solver, clocks.as_deref());
+
+        if body[8..40] != identity(plan, providers) {
+            return Err(Fault::Revision.into());
+        }
 
         solver.validate_restored(plan, &data.flows, data.tick)?;
 
@@ -265,7 +296,8 @@ impl<'a> Run<'a> {
 
         Ok(Self {
             archive,
-            clocks: super::clocks::Book::new(plan, renewals, Some(&data))?,
+            clocks,
+            providers,
             plan,
             data,
             queue,

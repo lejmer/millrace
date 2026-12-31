@@ -13,6 +13,9 @@ use millrace_symbols::clocks::{Clock, Source};
 /// Pure transformation of a unit exponential innovation into a positive
 /// integrated waiting time. Implementations must pin their replay version.
 pub trait RenewalLaw: Send + Sync {
+    /// Include the implementation and all fixed threshold parameters.
+    fn configuration(&self) -> [u8; 32];
+
     fn name(&self) -> &str;
 
     fn version(&self) -> u32;
@@ -117,6 +120,13 @@ pub(super) struct Book<'a> {
 }
 
 impl<'a> Book<'a> {
+    pub(super) fn providers(&self) -> impl Iterator<Item = (usize, [u8; 32])> + '_ {
+        self.laws
+            .iter()
+            .enumerate()
+            .filter_map(|(i, law)| Some((i, law.as_ref()?.configuration())))
+    }
+
     pub fn new(
         plan: &'a DynamicPlan,
         laws: &[&'a dyn RenewalLaw],
