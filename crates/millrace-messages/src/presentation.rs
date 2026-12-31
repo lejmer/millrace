@@ -15,7 +15,7 @@ macro_rules! labels {
 }
 
 impl Locale {
-    pub fn misaligned_duration(self, hz: u32) -> String {
+    pub fn misaligned_duration(self, hz: u64) -> String {
         self.text(Message::UiMisalignedDuration { hz: &hz.to_string() })
     }
 

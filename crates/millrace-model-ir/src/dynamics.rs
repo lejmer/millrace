@@ -15,7 +15,7 @@ pub struct ScenarioIr {
     #[serde(default)]
     pub market: crate::market::MarketIr,
     pub revision: u64,
-    pub ticks_per_second: u32,
+    pub ticks_per_second: u64,
     pub start: u64,
     pub batch_limit: u64,
     pub work_limit: u64,
@@ -197,7 +197,7 @@ impl Duration {
         Self { amount, nanos: 1_000_000_000 }
     }
 
-    pub fn ticks(self, hz: u32) -> Option<u64> {
+    pub fn ticks(self, hz: u64) -> Option<u64> {
         let v = (self.amount as u128 * self.nanos as u128).checked_mul(hz as u128)?;
 
         if hz == 0 || !v.is_multiple_of(1_000_000_000) {

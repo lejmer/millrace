@@ -24,7 +24,7 @@ fn elapsed(index: &Index, module: &str, value: Value<'_>) -> Checked<Rational> {
 pub(super) struct Calendar {
     durations: BTreeMap<SourceSpan, Rational>,
     grid: Grid,
-    pub hz: u32,
+    pub hz: u64,
     pub end: u64,
     pub(super) first: NaiveDate,
     trading: Vec<u64>,
@@ -70,8 +70,6 @@ impl Calendar {
             }
         }
 
-        // Deployment plans also address whole seconds through their u32
-        // frequency, even if a particular calendar only uses whole days.
         let grid = if let Some(step) = call.optional("granularity") {
             Grid::new(elapsed(index, module, step)?).ok_or_else(|| error(step.0, E::Domain))?
         } else {
@@ -80,7 +78,7 @@ impl Calendar {
             Grid::infer(durations.values().copied().chain([alignment.step()])).ok_or_else(invalid)?
         };
 
-        let hz = grid.ticks(1.into()).and_then(|v| u32::try_from(v).ok()).ok_or_else(invalid)?;
+        let hz = grid.ticks(1.into()).ok_or_else(invalid)?;
 
         if !(1..=9999).contains(&year) {
             return Err(invalid());
@@ -94,8 +92,13 @@ impl Calendar {
             365
         };
 
-        let day_ticks = 86400 * u64::from(hz);
-        let end = days * day_ticks;
+        let day_ticks = hz.checked_mul(86_400).ok_or_else(invalid)?;
+
+        let end = day_ticks
+            .checked_mul(days)
+            .filter(|&t| t <= i64::MAX as u64 + 1)
+            .ok_or_else(invalid)?;
+
         let mut closed = BTreeSet::new();
 
         if let Some(holidays) = call.optional("closed") {
@@ -134,7 +137,7 @@ impl Calendar {
     }
 
     fn at(&self, value: Value<'_>) -> Checked<u64> {
-        Ok(value.minute()? * 60 * u64::from(self.hz))
+        Ok(value.minute()? * 60 * self.hz)
     }
 
     pub fn sessions(&self, call: &mut Call<'_>) -> Checked<Vec<(u64, u64)>> {
@@ -161,7 +164,7 @@ impl Calendar {
                 .map(|month| {
                     let d = NaiveDate::from_ymd_opt(self.first.year(), month, day).ok_or_else(invalid)?;
 
-                    Ok(u64::from(d.ordinal0()) * 86400 * u64::from(self.hz) + time)
+                    Ok(u64::from(d.ordinal0()) * 86400 * self.hz + time)
                 })
                 .collect();
         }

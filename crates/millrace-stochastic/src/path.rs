@@ -21,11 +21,11 @@ pub enum Increment {
 pub struct Path {
     stream: Stream,
     coupling: Coupling,
-    hz: u32,
+    hz: u64,
 }
 
 impl Path {
-    pub fn new(driver: &Driver, root: Realisation, hz: u32) -> Result<Self, RandomError> {
+    pub fn new(driver: &Driver, root: Realisation, hz: u64) -> Result<Self, RandomError> {
         crate::validate(driver)?;
 
         if hz == 0 || matches!(driver.law, millrace_symbols::dynamics::Law::Unresolved) {

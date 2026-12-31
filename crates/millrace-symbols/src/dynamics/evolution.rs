@@ -12,7 +12,7 @@ pub enum Quantization {
 #[serde(deny_unknown_fields)]
 pub struct TimeChange {
     pub process: usize,
-    pub ticks_per_unit: u32,
+    pub ticks_per_unit: u64,
     pub quantization: Quantization,
 }
 

@@ -24,27 +24,27 @@ impl Cursor {
         }
     }
 
-    fn elapsed(&self, tick: u64, hz: u32) -> f64 {
+    fn elapsed(&self, tick: u64, hz: u64) -> f64 {
         // Multiply integral ticks first. Rounding seconds first would put
         // a threshold of 29 at rate 100 one tick late on a 100 Hz grid.
         let dt = (tick - self.anchor) as f64;
         let scaled = self.rate * dt;
 
         if scaled.is_finite() {
-            scaled / f64::from(hz)
+            scaled / hz as f64
         } else {
-            self.rate * (dt / f64::from(hz))
+            self.rate * (dt / hz as f64)
         }
     }
 
     /// Find the first representable crossing, including an exact grid tie.
     /// Check the quotient against the same arithmetic used during integration.
-    fn crossing(&self, hz: u32) -> Option<u64> {
+    fn crossing(&self, hz: u64) -> Option<u64> {
         if self.rate == 0. {
             return None;
         }
 
-        let delta = (self.remaining / self.rate * f64::from(hz)).ceil() as u64;
+        let delta = (self.remaining / self.rate * hz as f64).ceil() as u64;
         let guess = self.anchor.saturating_add(delta.max(1)).min(LIMIT);
         let reached = |tick| self.elapsed(tick, hz) >= self.remaining;
 
@@ -71,7 +71,7 @@ impl Cursor {
         Some(hi)
     }
 
-    pub(super) fn predict(&self, c: &Clock, hz: u32) -> Option<u64> {
+    pub(super) fn predict(&self, c: &Clock, hz: u64) -> Option<u64> {
         let tick = match &c.source {
             Source::Listed(times) => *times.get(usize::try_from(self.ordinal).ok()?)?,
             Source::Periodic { first, period } => first.checked_add(period.checked_mul(self.ordinal)?)?,

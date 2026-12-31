@@ -38,7 +38,7 @@ impl Deployment {
         let end = self.first.checked_add_months(chrono::Months::new(months))?;
         let days = (end - self.first).num_days() as u64;
 
-        Some(days * 86_400 * u64::from(self.job.scenario.ticks_per_second) - 1)
+        (days * 86_400).checked_mul(self.job.scenario.ticks_per_second)?.checked_sub(1)
     }
 }
 
@@ -230,7 +230,7 @@ impl<'a> Scope<'a> {
             provider: None,
         };
 
-        selection.clocks.max_error_ns = Some(1_000_000_000_u64.div_ceil(u64::from(self.calendar.hz)));
+        selection.clocks.max_error_ns = Some(1_000_000_000_u64.div_ceil(self.calendar.hz));
 
         let mut services = Services::default();
         let mut issues = vec![];
