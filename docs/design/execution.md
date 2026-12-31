@@ -63,7 +63,7 @@ with different identities remain two orders.
 ### Fixed external calendar
 
 M2.1 represents a `LogicalInstant` as elapsed whole seconds from scenario
-start (`u64`) and a batch index (`u32`). The C7 example starts at midnight
+start (`u64`) and a batch index (`u64`). The C7 example starts at midnight
 on one scenario day. All inputs are on this grid. Civil time conversion,
 off-grid input and continuous triggers are outside this first scheduler.
 

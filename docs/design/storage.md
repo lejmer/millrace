@@ -150,7 +150,7 @@ A full burst visits O(C) nodes. Restoring cursors rebuilds the index.
 Only cursor values enter the checkpoint.
 
 The [state write set](../../crates/millrace-runtime/src/dynamics/writes.rs)
-uses a u32 reverse index up to the largest touched slot and a reusable
+uses an address-sized reverse index up to the largest touched slot and a reusable
 dense row log up to the maximum simultaneous writes. A row is live
 only if it exists and points back to the requested slot. This permits
 constant-time reset and lookup after growth, immediate duplicate

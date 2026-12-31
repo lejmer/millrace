@@ -80,7 +80,7 @@ Janiform calibration follows from a component benchmark.
 ## The real kernel interface
 
 Use `Workspace::selected_function` and pass its entry to
-`millrace::specialize`. The admitted ABI consists of up to 64 dimensionless
+`millrace::specialize`. The admitted ABI consists of dimensionless
 real arguments and one dimensionless real result. Perform dimensional
 normalisation at the boundary. Straight-line arithmetic, direct calls,
 constant integer powers, min/max, contracts, sqrt, cos, exp, ln and erfc
@@ -97,8 +97,9 @@ of unity at a cost of 24 bytes per frequency. Changing the grid needs a
 new plan. The caller budgets sample and output arrays separately.
 
 `Evaluator::value` compares argument bits. An unchanged call runs no
-operations. A changed call scans the masks and evaluates only affected
-nodes. Failure invalidates all cached values. `jvp` takes a direction,
+operations. A changed call propagates activity and evaluates only affected nodes.
+Small interfaces use a word mask. Wider interfaces propagate activity
+through the schedule using reusable scratch. Failure invalidates all cached values. `jvp` takes a direction,
 `vjp` writes derivatives for the requested parameter prefix. Integer
 choices and branch-dependent programs require a different representation.
 At a tie or singular square root affecting an active input differentiation
@@ -112,7 +113,7 @@ The caller owns innovations and may reuse the same schedule across trials.
 ## Native batches
 
 `millrace::native::kernel_math::generate_batch` accepts a specialised
-kernel up to 1024 operations. Include its generated Rust source in a
+kernel. Include its generated Rust source in a
 trusted consumer build. Bind `IDENTITY` and `evaluate` using
 `LinkedBatch::bind`. The bound evaluator accepts one equal-length slice
 per input and a provisional output slice. Never publish failed batches.

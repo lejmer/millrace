@@ -638,7 +638,7 @@ Repeat the negative tests after optimisation, restore and export.
 
 Publish the audit matrix, safety arguments for each rule and its
 composition with the others, language and library conformance results,
-reproduction commands, measured costs and a review against A01–A15,
+reproduction commands, measured costs and a review against A01–A16,
 AR01–AR09 and P01–P09. For each enforcement boundary explain why an
 invalid value or stronger claim cannot pass, which assumptions are trusted
 and how changing them invalidates the dependent result. Test that removing

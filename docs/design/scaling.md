@@ -78,9 +78,8 @@ Refresh them together and run `cargo xtask fmt` after a generator change.
 
 The adapter emits checked Rust integer and rational operations and
 Boolean branches in demand order. It only shares definitions visible
-in the current scope. It limits the sum of input, step, output,
-requirement and emitted definition counts to 16,384, with demand depth
-at most 96. A deeper or larger plan can use the VM. Native preparation
+in the current scope. Generation follows the supplied plan and uses
+additional stack segments on demand. Native preparation
 checks the layout, physical capacity, binding authority, types and
 the fingerprint of the generated body before returning a program.
 A compatible body can bind new values because the frame reads the

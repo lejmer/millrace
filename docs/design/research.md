@@ -237,7 +237,9 @@ residual and its Jacobian row in physical parameter order. Divide
 both by the same known noise scale when fitting independent Gaussian
 observations. The cost is the sum of squared residuals. Use an explicit
 start, finite box, positive projected-gradient tolerance and evaluation
-budget. The small-system profile covers 1 through 16 parameters.
+budget. The solver sizes its reusable workspace from the parameter
+count. The triangular factor takes quadratic space. Streaming rows
+avoids storing the complete Jacobian.
 
 Each pass scales the Jacobian by box widths and updates a triangular
 factor with Givens rotations. The damped Gauss–Newton step freezes

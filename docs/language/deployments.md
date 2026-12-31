@@ -78,7 +78,8 @@ units. Reject overflow or fractional minor units without rounding.
 `Calendar` requires `year` (1 through 9999), `currency` (a unit of
 `std.finance.Currency`) and `period` (a positive duration dividing the
 year exactly). An optional `granularity` is a positive duration whose
-reciprocal in seconds fits a nonzero unsigned 32-bit integer `hz`.
+reciprocal in seconds is an exact positive integer `hz`. Every tick
+of the selected calendar must fit the nonnegative integer timeline.
 By default use the greatest common divisor of one second, the calendar
 period, declared service delays, workshop periods and schedule intervals.
 Additional mechanism requirements must align or preparation fails.
@@ -108,9 +109,9 @@ Bind a `Replay()` occurrence path to one of these schedules.
   both `interval` and `until` repeats from t by the positive interval
   strictly before the later end clock. Restart the sequence each day.
 
-Expand to ordered absolute ticks before execution. The combined limit is
-1,000,000 replay entries per selection. Reject excess work without
-truncating a schedule.
+Expand to ordered absolute ticks before execution. Compute the required
+capacity from the supplied schedules and check it before expansion.
+Report overflow or reservation failure without truncating the schedule.
 
 ## D3. Authority and services
 
