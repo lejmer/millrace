@@ -51,14 +51,14 @@ pub fn feasible(p: &JointProblem, values: &[i64]) -> bool {
 }
 
 impl Search {
-    /// The validator bounds recursion and ensures each endpoint belongs to the grid.
+    /// The validator ensures each endpoint belongs to the grid.
     pub fn solve(&mut self, p: &JointProblem) -> Result<&[i64], SolveError> {
         self.visited = 0;
         self.used_fallback = false;
         self.candidate.clear();
         self.answer.clear();
 
-        match self.visit(p) {
+        match self.search(p) {
             Err(SolveError::Budget) if p.selection == Selection::Any && p.fallback.is_some() => {
                 let alternative = p.fallback.as_deref().unwrap();
 
@@ -77,47 +77,59 @@ impl Search {
         }
     }
 
-    fn visit(&mut self, p: &JointProblem) -> Result<bool, SolveError> {
-        if self.visited == p.budget {
-            return Err(SolveError::Budget);
-        }
+    fn search(&mut self, p: &JointProblem) -> Result<(), SolveError> {
+        let descending = p.selection == Selection::LexicographicMax;
 
-        self.visited += 1;
-
-        if !possible(p, &self.candidate)? {
-            return Ok(false);
-        }
-
-        let Some(v) = p.variables.get(self.candidate.len()) else {
-            if !self.answer.is_empty() {
-                return Err(SolveError::Ambiguous);
-            }
-
-            self.answer.extend_from_slice(&self.candidate);
-
-            return Ok(p.selection != Selection::Unique);
-        };
-
-        let (mut x, last, step) = if p.selection == Selection::LexicographicMax {
-            (v.upper, v.lower, -v.step)
-        } else {
-            (v.lower, v.upper, v.step)
-        };
-
+        // The current prefix is also the DFS stack. Visit a prefix exactly
+        // once, including the root and any pruned or complete assignments.
         loop {
-            self.candidate.push(x);
-
-            if self.visit(p)? {
-                return Ok(true);
+            if self.visited == p.budget {
+                return Err(SolveError::Budget);
             }
 
-            self.candidate.pop();
+            self.visited += 1;
 
-            if x == last {
-                return Ok(false);
+            if possible(p, &self.candidate)? {
+                if let Some(v) = p.variables.get(self.candidate.len()) {
+                    self.candidate.push(if descending {
+                        v.upper
+                    } else {
+                        v.lower
+                    });
+
+                    continue;
+                }
+
+                if !self.answer.is_empty() {
+                    return Err(SolveError::Ambiguous);
+                }
+
+                self.answer.extend_from_slice(&self.candidate);
+
+                if p.selection != Selection::Unique {
+                    return Ok(());
+                }
             }
 
-            x = x.checked_add(step).ok_or(SolveError::Overflow)?;
+            // Advance the deepest variable with an unexplored sibling.
+            loop {
+                let Some(x) = self.candidate.pop() else {
+                    return Ok(());
+                };
+
+                let v = &p.variables[self.candidate.len()];
+
+                let (last, step) = if descending {
+                    (v.lower, -v.step)
+                } else {
+                    (v.upper, v.step)
+                };
+
+                if x != last {
+                    self.candidate.push(x.checked_add(step).ok_or(SolveError::Overflow)?);
+                    break;
+                }
+            }
         }
     }
 }
