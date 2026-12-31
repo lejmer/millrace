@@ -9,7 +9,7 @@ pub(super) type Hash = [u8; 32];
 
 // A fixed-width bincode (u64, Trade) with a present settlement time.
 // Check the encoder length, never rely on Rust layout.
-const PAYLOAD: usize = 8 + 3 * 4 + 5 * 8 + 3 * (8 + 4) + 1;
+const PAYLOAD: usize = 8 + 3 * 4 + 5 * 8 + 3 * (8 + 8) + 1;
 const BODY: usize = 32 + PAYLOAD;
 pub(super) const ROW: usize = BODY + 32;
 

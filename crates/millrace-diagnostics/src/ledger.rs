@@ -16,7 +16,7 @@ pub enum LedgerError {
     },
     UnsupportedResponse {
         debt: ClaimId,
-        batches: u32,
+        batches: u64,
     },
     InvalidDrawInbox(ClaimId),
     DuplicateClaim(ClaimId),

@@ -141,7 +141,7 @@ impl Cursor {
         }
 
         loop {
-            if self.ordinal - first >= u64::from(c.budget) {
+            if self.ordinal - first >= c.budget {
                 return Err(Fault::Exhausted);
             }
 

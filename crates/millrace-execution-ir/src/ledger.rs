@@ -18,7 +18,7 @@ pub struct NoticePlan {
     pub claim: ClaimSlot,
     // Split the instant so the claim slot occupies the alignment gap.
     second: u64,
-    batch: u32,
+    batch: u64,
 }
 
 impl NoticePlan {

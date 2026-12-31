@@ -210,10 +210,7 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
             .map(|path| (path, run.tick(), run.last_batch().filter(|at| at.tick == run.tick())));
 
         let target = match pause_after.as_slice() {
-            [tick, batch] => Some(Time::new(
-                *tick,
-                u32::try_from(*batch).map_err(|_| error(Fault::InvalidTime.into()))?,
-            )),
+            [tick, batch] => Some(Time::new(*tick, *batch)),
             _ => None,
         };
 

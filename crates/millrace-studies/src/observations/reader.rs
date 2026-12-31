@@ -138,7 +138,7 @@ impl<'a> Reader<'a> {
             return Ok(None);
         }
 
-        let decision = self.decision.min(Time::new(at as u64, u32::MAX));
+        let decision = self.decision.min(Time::new(at as u64, u64::MAX));
         let mut first = 0;
         let mut last = cutoff.map_or(u64::MAX as i128, |q| self.index(q, false)).min(u64::MAX as i128);
 

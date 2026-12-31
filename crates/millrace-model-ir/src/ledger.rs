@@ -72,7 +72,7 @@ pub struct AdvanceIr {
     pub offer: DeliveryId,
     pub guard: AdvanceGuardIr,
     /// Relative to offer delivery. Only the immediate successor is supported.
-    pub response_batches: u32,
+    pub response_batches: u64,
     pub request: OccurrenceId,
     pub delivery: DeliveryId,
     pub inbox: InboxId,

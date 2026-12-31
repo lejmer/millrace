@@ -105,7 +105,7 @@ struct Snapshot {
     tick: u64,
     last: Option<Time>,
     sequence: u64,
-    same_time: u32,
+    same_time: u64,
     next: u64,
     state: Vec<Value>,
     market: millrace_markets::State,

@@ -7,7 +7,7 @@ pub struct Clock {
     pub source: Source,
     /// Repeating deterministic triggers share one cursor across a family.
     pub grouped: bool,
-    pub budget: u32,
+    pub budget: u64,
     pub stop_before: Option<u64>,
 }
 

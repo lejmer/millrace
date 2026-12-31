@@ -5,7 +5,7 @@ use millrace_core::ClaimId;
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct LogicalInstant {
     pub second: u64,
-    pub batch: u32,
+    pub batch: u64,
 }
 
 impl LogicalInstant {

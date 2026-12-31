@@ -15,11 +15,11 @@ pub const OFFER: InboxId = InboxId(5);
 pub const DRAW: InboxId = InboxId(6);
 pub const START: u64 = DEADLINE - 120;
 
-pub fn at(second: u64, batch: u32) -> LogicalInstant {
+pub fn at(second: u64, batch: u64) -> LogicalInstant {
     LogicalInstant { second, batch }
 }
 
-pub fn build(delay_seconds: u64, check_batch: u32) -> Result<ModelIr, Box<dyn Error>> {
+pub fn build(delay_seconds: u64, check_batch: u64) -> Result<ModelIr, Box<dyn Error>> {
     let mut model = scenario::build(Timing {
         settlement: at(DEADLINE + 60, 0),
         check_batch,

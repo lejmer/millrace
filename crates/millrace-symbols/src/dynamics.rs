@@ -11,11 +11,11 @@ use serde::{Deserialize, Serialize};
 pub struct Time {
     pub tick: u64,
     #[serde(default)]
-    pub batch: u32,
+    pub batch: u64,
 }
 
 impl Time {
-    pub const fn new(tick: u64, batch: u32) -> Self {
+    pub const fn new(tick: u64, batch: u64) -> Self {
         Self { tick, batch }
     }
 
@@ -273,7 +273,7 @@ pub struct Guard {
     pub initially_active: bool,
     pub rearm: bool,
     pub route: u32,
-    pub batch: u32,
+    pub batch: u64,
 }
 
 impl Guard {

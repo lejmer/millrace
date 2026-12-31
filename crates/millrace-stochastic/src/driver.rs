@@ -94,7 +94,7 @@ impl Stream {
             component: None,
         };
 
-        let address = Address { occurrence: at.tick, purpose: u64::from(at.batch) };
+        let address = Address { occurrence: at.tick, purpose: at.batch };
 
         items.shuffle(&mut stream.generator(1, address));
     }

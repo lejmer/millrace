@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize, Serializer};
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 struct Span {
     tick: u64,
-    batch: u32,
+    batch: u64,
     route: u32,
     sequence: u64,
     delivery: u64,

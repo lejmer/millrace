@@ -697,7 +697,7 @@ fn dense_notice_suffix_preserves_batch_boundaries_and_delivery_order_on_retry() 
         .map(|(i, id)| {
             let mut route = notice(id, 5);
 
-            route.available.batch = u32::from(i >= 2);
+            route.available.batch = u64::from(i >= 2);
 
             (
                 ClaimId(i as u64),

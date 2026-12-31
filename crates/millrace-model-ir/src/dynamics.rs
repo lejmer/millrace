@@ -17,7 +17,7 @@ pub struct ScenarioIr {
     pub revision: u64,
     pub ticks_per_second: u32,
     pub start: u64,
-    pub batch_limit: u32,
+    pub batch_limit: u64,
     pub work_limit: u64,
     pub actors: Vec<String>,
     #[serde(default)]
@@ -65,7 +65,7 @@ pub struct RouteIr {
 pub struct CalendarIr {
     pub route: u32,
     pub minute: u16,
-    pub batch: u32,
+    pub batch: u64,
     pub dates: Vec<Date>,
     pub resolution: Resolution,
 }

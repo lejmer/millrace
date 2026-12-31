@@ -19,7 +19,7 @@ const DIRECT: InboxId = InboxId(2);
 const SETTLED: OccurrenceId = OccurrenceId(7);
 const CLAIM: EventPayload = EventPayload::Claim(ClaimId(7));
 
-fn at(second: u64, batch: u32) -> LogicalInstant {
+fn at(second: u64, batch: u64) -> LogicalInstant {
     LogicalInstant { second, batch }
 }
 
@@ -354,7 +354,7 @@ fn empty_calendar_and_last_representable_instant_need_no_sentinels() {
     assert!(EventQueue::new(&empty).stage_next(u64::MAX).is_none());
 
     let mut model = notification().into_ir();
-    let last = at(u64::MAX, u32::MAX);
+    let last = at(u64::MAX, u64::MAX);
 
     model.schedule.deliveries.insert(DeliveryId(1), delivery(POLICY, last));
 

@@ -37,7 +37,7 @@ pub fn sek(amount: i64) -> Value {
 }
 
 /// Accounts and actors have the same slots. Claims are single-use.
-pub fn funding(delay: u64, batch: u32) -> ScenarioIr {
+pub fn funding(delay: u64, batch: u64) -> ScenarioIr {
     let (buyer, fund, lender) = (0, 1, 2);
 
     let account = |owner, opening: i64| Account {

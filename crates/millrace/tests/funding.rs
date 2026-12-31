@@ -427,7 +427,7 @@ fn reject_forged_or_unobservable_requests_before_execution() -> Result {
 
     let mut ir = build(60, 1)?;
 
-    ir.schedule.deliveries.get_mut(&DeliveryId(106)).unwrap().available.batch = u32::MAX;
+    ir.schedule.deliveries.get_mut(&DeliveryId(106)).unwrap().available.batch = u64::MAX;
     assert!(matches!(compile_settlement(&ir), Err(LedgerError::InvalidOffer(DEBT))));
 
     Ok(())

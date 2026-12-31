@@ -278,11 +278,11 @@ pub fn snapshot(
                 I64(t.fee),
                 I64(t.collateral),
                 U64(t.filled.tick),
-                id(t.filled.batch),
+                U64(t.filled.batch),
                 U64(t.due.tick),
-                id(t.due.batch),
+                U64(t.due.batch),
                 t.settled.map_or(Null, |v| U64(v.tick)),
-                t.settled.map_or(Null, |v| id(v.batch))
+                t.settled.map_or(Null, |v| U64(v.batch))
             );
         }
     }

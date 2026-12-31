@@ -71,7 +71,7 @@ pub struct DynamicPlanTables {
     pub revision: u64,
     pub hz: u32,
     pub start: u64,
-    pub batch_limit: u32,
+    pub batch_limit: u64,
     pub work_limit: u64,
     pub actors: Box<[String]>,
     pub state: Box<[State]>,
