@@ -22,7 +22,7 @@ struct Builder<'a> {
     plan: &'a ProcedurePlan,
     inputs: usize,
     nodes: Vec<Node>,
-    remaining: usize,
+    active: std::collections::BTreeSet<usize>,
     records: Vec<Vec<Binding>>,
 }
 
@@ -30,9 +30,7 @@ pub fn specialize(plan: &ProcedurePlan, entry: usize) -> Result<Kernel, Problem>
     let f = plan.routines.get(entry).ok_or(Problem::Shape)?;
     let inputs = f.parameters.len();
 
-    if inputs > 64
-        || f.result != Type::number(Domain::Real)
-        || f.parameters.iter().any(|(_, ty, _)| *ty != Type::number(Domain::Real))
+    if f.result != Type::number(Domain::Real) || f.parameters.iter().any(|(_, ty, _)| *ty != Type::number(Domain::Real))
     {
         return Err(Problem::Unsupported(f.steps.first().map(|s| s.0)));
     }
@@ -70,15 +68,14 @@ pub fn specialize_record(
         || rest.iter().any(|(_, ty, _)| *ty != real)
         || parameters == 0
         || fields == 0
-        || parameters > 64
-        || fields > 64
-        || rest.len() > 64
-        || parameters + fields + rest.len() > 64
     {
         return Err(Problem::Shape);
     }
 
-    let inputs = parameters + fields + rest.len();
+    let inputs = parameters
+        .checked_add(fields)
+        .and_then(|n| n.checked_add(rest.len()))
+        .ok_or(Problem::Shape)?;
 
     let mut args = vec![
         Binding::Group(0, parameters),
@@ -95,11 +92,11 @@ fn finish(plan: &ProcedurePlan, entry: usize, inputs: usize, args: &[Binding]) -
         plan,
         inputs,
         nodes: vec![],
-        remaining: 262144,
+        active: Default::default(),
         records: vec![],
     };
 
-    let Binding::Value(output) = builder.inline(entry, args, 0)? else {
+    let Binding::Value(output) = builder.inline(entry, args)? else {
         return Err(Problem::Shape);
     };
 
@@ -108,29 +105,31 @@ fn finish(plan: &ProcedurePlan, entry: usize, inputs: usize, args: &[Binding]) -
 
 impl Builder<'_> {
     fn push(&mut self, site: SourceSpan, op: Op, a: usize, b: usize) -> Result<Binding, Problem> {
-        if self.nodes.len() >= 65536 {
-            return Err(Problem::Limit);
-        }
-
-        let index = self.inputs + self.nodes.len();
+        let index = self.inputs.checked_add(self.nodes.len()).ok_or(Problem::Limit)?;
 
         self.nodes.push(Node { op, a, b, site });
 
         Ok(Binding::Value(index))
     }
 
-    fn inline(&mut self, entry: usize, args: &[Binding], depth: usize) -> Result<Binding, Problem> {
-        let f = self.plan.routines.get(entry).ok_or(Problem::Shape)?;
-
-        if depth >= 48
-            || f.slots.len() > self.remaining
-            || args.len() != f.parameters.len()
-            || args.len() > f.slots.len()
-        {
-            return Err(Problem::Limit);
+    fn inline(&mut self, entry: usize, args: &[Binding]) -> Result<Binding, Problem> {
+        if !self.active.insert(entry) {
+            return Err(Problem::Unsupported(self.plan.routines[entry].steps.first().map(|s| s.0)));
         }
 
-        self.remaining -= f.slots.len();
+        let result = millrace_base::on_stack(|| self.expand(entry, args));
+
+        self.active.remove(&entry);
+
+        result
+    }
+
+    fn expand(&mut self, entry: usize, args: &[Binding]) -> Result<Binding, Problem> {
+        let f = self.plan.routines.get(entry).ok_or(Problem::Shape)?;
+
+        if args.len() != f.parameters.len() || args.len() > f.slots.len() {
+            return Err(Problem::Shape);
+        }
 
         let mut slots = vec![None; f.slots.len()];
 
@@ -162,7 +161,6 @@ impl Builder<'_> {
             }
 
             pc += 1;
-            self.remaining = self.remaining.checked_sub(1).ok_or(Problem::Limit)?;
 
             let unsupported = Problem::Unsupported(Some(site));
             let read = |i: usize| slots.get(i).copied().flatten().ok_or(unsupported);
@@ -230,8 +228,6 @@ impl Builder<'_> {
                 Operation::Literal(Data::Callable(id)) => Binding::Function(*id),
                 Operation::Copy(i) => read(*i)?,
                 Operation::Record(items) => {
-                    self.remaining = self.remaining.checked_sub(items.len()).ok_or(Problem::Limit)?;
-
                     let fields = items.iter().map(|i| read(*i)).collect::<Result<Vec<_>, _>>()?;
                     let record = self.records.len();
 
@@ -274,7 +270,7 @@ impl Builder<'_> {
 
                     Binding::Value(start + j)
                 }
-                Operation::Constant(id) => self.inline(*id, &[], depth + 1)?,
+                Operation::Constant(id) => self.inline(*id, &[])?,
                 Operation::Call { callee, arguments } => {
                     let Binding::Function(id) = read(*callee)? else {
                         return Err(unsupported);
@@ -282,7 +278,7 @@ impl Builder<'_> {
 
                     let actual = arguments.iter().map(|&i| read(i)).collect::<Result<Vec<_>, _>>()?;
 
-                    self.inline(id, &actual, depth + 1)?
+                    self.inline(id, &actual)?
                 }
                 Operation::Apply(B::Pow, ids, _) if ids.len() == 2 => {
                     let Binding::Integer(n) = read(ids[1])? else {

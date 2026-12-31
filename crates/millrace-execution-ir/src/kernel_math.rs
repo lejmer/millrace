@@ -55,13 +55,13 @@ pub struct Kernel {
     inputs: usize,
     nodes: Box<[Node]>,
     masks: Box<[u64]>,
-    guards: Box<[u32]>,
+    guards: Box<[usize]>,
     output: usize,
 }
 
 impl Kernel {
     pub fn checked(inputs: usize, nodes: Vec<Node>, output: usize) -> Result<Self, Problem> {
-        if inputs > 64 || nodes.len() > 65536 || output >= inputs + nodes.len() {
+        if output >= inputs.checked_add(nodes.len()).ok_or(Problem::Shape)? {
             return Err(Problem::Shape);
         }
 
@@ -80,9 +80,14 @@ impl Kernel {
             return Err(Problem::Shape);
         }
 
-        let mut masks = Vec::with_capacity(inputs + nodes.len());
+        let mut masks = Vec::new();
 
-        masks.extend((0..inputs).map(|i| 1u64 << i));
+        let compact = inputs <= u64::BITS as usize;
+
+        if compact {
+            masks.try_reserve_exact(inputs + nodes.len()).map_err(|_| Problem::Limit)?;
+            masks.extend((0..inputs).map(|i| 1u64 << i));
+        }
 
         let mut guards = Vec::new();
         let mut stack = vec![];
@@ -92,7 +97,7 @@ impl Kernel {
         let mut closed = vec![false; nodes.len()];
 
         if nodes.iter().any(|n| matches!(n.op, Op::Gate(_))) {
-            guards.resize(nodes.len(), u32::MAX);
+            guards.resize(nodes.len(), usize::MAX);
         }
 
         for (i, node) in nodes.iter().enumerate() {
@@ -105,7 +110,7 @@ impl Kernel {
             }
 
             if let Some(&(gate, _)) = stack.last() {
-                guards[i] = gate as u32;
+                guards[i] = gate;
             }
 
             if let Op::Gate(positive) = node.op {
@@ -119,15 +124,15 @@ impl Kernel {
 
                 0
             } else {
-                if node.a >= masks.len() || node.b >= masks.len() {
+                if node.a >= inputs + i || node.b >= inputs + i {
                     return Err(Problem::Shape);
                 }
 
                 for operand in [node.a, node.b] {
                     if let Some(&gate) = guards.get(operand.wrapping_sub(inputs))
-                        && gate != u32::MAX
-                        && closed[gate as usize - inputs]
-                        && !(matches!(node.op, Op::Join(_)) && node.b == operand && gate as usize == node.a)
+                        && gate != usize::MAX
+                        && closed[gate - inputs]
+                        && !(matches!(node.op, Op::Join(_)) && node.b == operand && gate == node.a)
                     {
                         return Err(Problem::Shape);
                     }
@@ -147,15 +152,21 @@ impl Kernel {
                     _ => {}
                 }
 
-                masks[node.a] | masks[node.b]
+                if compact {
+                    masks[node.a] | masks[node.b]
+                } else {
+                    0
+                }
             };
 
-            let control = guards.get(i).filter(|g| **g != u32::MAX).map_or(0, |g| masks[*g as usize]);
+            if compact {
+                let control = guards.get(i).filter(|g| **g != usize::MAX).map_or(0, |g| masks[*g]);
 
-            masks.push(mask | control);
+                masks.push(mask | control);
+            }
         }
 
-        if !stack.is_empty() || guards.get(output.wrapping_sub(inputs)).is_some_and(|g| *g != u32::MAX) {
+        if !stack.is_empty() || guards.get(output.wrapping_sub(inputs)).is_some_and(|g| *g != usize::MAX) {
             return Err(Problem::Shape);
         }
 
@@ -169,7 +180,7 @@ impl Kernel {
     }
 
     pub fn guard(&self, index: usize) -> Option<usize> {
-        self.guards.get(index).filter(|g| **g != u32::MAX).map(|g| *g as usize)
+        self.guards.get(index).filter(|g| **g != usize::MAX).copied()
     }
 
     pub fn nodes(&self) -> &[Node] {
@@ -184,10 +195,22 @@ impl Kernel {
         self.output
     }
 
-    /// Reject discontinuous dependencies before the first solver trial.
-    pub fn check_derivative(&self, active: u64) -> Result<(), Problem> {
+    pub fn slots(&self) -> usize {
+        self.inputs + self.nodes.len()
+    }
+
+    /// Check differentiation with respect to the leading parameters.
+    pub fn check_derivative(&self, parameters: usize) -> Result<(), Problem> {
+        if parameters > self.inputs {
+            return Err(Problem::Shape);
+        }
+
+        let mut active = self.activity();
+
+        active.select(|i| i < parameters);
+
         for (i, node) in self.nodes.iter().enumerate() {
-            if matches!(node.op, Op::Indicator) && self.masks[self.inputs + i] & active != 0 {
+            if matches!(node.op, Op::Indicator) && active.contains(self.inputs + i) {
                 return Err(Problem::Nondifferentiable(node.site));
             }
         }
@@ -195,7 +218,63 @@ impl Kernel {
         Ok(())
     }
 
-    pub fn dependencies(&self) -> &[u64] {
-        &self.masks
+    pub fn activity(&self) -> Activity<'_> {
+        Activity {
+            plan: self,
+            selected: 0,
+            flags: if self.masks.is_empty() {
+                vec![false; self.slots()]
+            } else {
+                vec![]
+            },
+        }
+    }
+}
+
+/// A word mask for small kernels. For wider graphs propagate activity
+/// through the DAG in one pass, without a slots-by-inputs bit matrix.
+pub struct Activity<'a> {
+    plan: &'a Kernel,
+    selected: u64,
+    flags: Vec<bool>,
+}
+
+impl Activity<'_> {
+    pub fn select(&mut self, mut include: impl FnMut(usize) -> bool) -> bool {
+        if self.flags.is_empty() {
+            self.selected = 0;
+
+            for i in 0..self.plan.inputs {
+                if include(i) {
+                    self.selected |= 1u64 << i;
+                }
+            }
+
+            return self.selected != 0;
+        }
+
+        let mut any = false;
+
+        for i in 0..self.plan.inputs {
+            self.flags[i] = include(i);
+            any |= self.flags[i];
+        }
+
+        for (i, node) in self.plan.nodes.iter().enumerate() {
+            let data = !matches!(node.op, Op::Constant(_)) && (self.flags[node.a] || self.flags[node.b]);
+
+            self.flags[self.plan.inputs + i] = data || self.plan.guard(i).is_some_and(|g| self.flags[g]);
+        }
+
+        any
+    }
+
+    #[inline]
+    pub fn contains(&self, slot: usize) -> bool {
+        if self.flags.is_empty() {
+            self.plan.masks[slot] & self.selected != 0
+        } else {
+            self.flags[slot]
+        }
     }
 }

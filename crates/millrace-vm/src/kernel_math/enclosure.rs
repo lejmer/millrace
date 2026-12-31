@@ -52,7 +52,7 @@ impl<'a> Enclosures<'a> {
     pub fn new(plan: &'a Kernel) -> Self {
         Self {
             plan,
-            slots: vec![Enclosure::point(0.); plan.dependencies().len()],
+            slots: vec![Enclosure::point(0.); plan.slots()],
         }
     }
 

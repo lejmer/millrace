@@ -143,7 +143,7 @@ impl Surface {
                 return Err(Rejection::Incompatible);
             }
 
-            model.expectation.check_derivative((1 << n) - 1).map_err(Rejection::Kernel)?;
+            model.expectation.check_derivative(n).map_err(Rejection::Kernel)?;
 
             let mut prices = Evaluator::new(&model.expectation);
             let mut selected = None;

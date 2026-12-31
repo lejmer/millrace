@@ -2,25 +2,27 @@
 mod enclosure;
 
 pub use enclosure::{Enclosure, Enclosures};
-use millrace_execution_ir::kernel_math::{Kernel, Op, Problem};
+use millrace_execution_ir::kernel_math::{Activity, Kernel, Op, Problem};
 use std::f64::consts::FRAC_2_SQRT_PI;
 
 pub struct Evaluator<'a> {
     plan: &'a Kernel,
     primal: Vec<f64>,
     derivative: Vec<f64>,
+    activity: Activity<'a>,
     valid: bool,
     work: usize,
 }
 
 impl<'a> Evaluator<'a> {
     pub fn new(plan: &'a Kernel) -> Self {
-        let n = plan.dependencies().len();
+        let n = plan.slots();
 
         Self {
             plan,
             primal: vec![0.; n],
             derivative: vec![0.; n],
+            activity: plan.activity(),
             valid: false,
             work: 0,
         }
@@ -37,24 +39,23 @@ impl<'a> Evaluator<'a> {
             return Err(Problem::Shape);
         }
 
-        let mut changed = 0;
+        let changed = self.activity.select(|i| {
+            let different = self.primal[i].to_bits() != inputs[i].to_bits();
 
-        for (i, &x) in inputs.iter().enumerate() {
-            if self.primal[i].to_bits() != x.to_bits() {
-                changed |= 1u64 << i;
-                self.primal[i] = x;
-            }
-        }
+            self.primal[i] = inputs[i];
+
+            different
+        });
 
         self.work = 0;
 
         let reuse = std::mem::take(&mut self.valid);
 
-        if !reuse || changed != 0 {
+        if !reuse || changed {
             for (index, node) in plan.nodes().iter().enumerate() {
                 let dst = inputs.len() + index;
 
-                if reuse && plan.dependencies()[dst] & changed == 0 {
+                if reuse && !self.activity.contains(dst) {
                     continue;
                 }
 
@@ -118,18 +119,12 @@ impl<'a> Evaluator<'a> {
 
         self.derivative[..inputs.len()].copy_from_slice(direction);
 
-        let mut active = 0u64;
-
-        for (i, &d) in direction.iter().enumerate() {
-            if d != 0. {
-                active |= 1 << i
-            }
-        }
+        self.activity.select(|i| direction[i] != 0.);
 
         for (i, node) in self.plan.nodes().iter().enumerate() {
             let dst = inputs.len() + i;
 
-            if self.plan.dependencies()[dst] & active == 0 {
+            if !self.activity.contains(dst) {
                 self.derivative[dst] = 0.;
                 continue;
             }
@@ -156,11 +151,7 @@ impl<'a> Evaluator<'a> {
             return Err(Problem::Shape);
         }
 
-        let active = if out.len() == 64 {
-            u64::MAX
-        } else {
-            (1u64 << out.len()) - 1
-        };
+        self.activity.select(|i| i < out.len());
 
         self.derivative.fill(0.);
         self.derivative[self.plan.output()] = seed;
@@ -168,7 +159,7 @@ impl<'a> Evaluator<'a> {
         for (i, node) in self.plan.nodes().iter().enumerate().rev() {
             let dst = inputs.len() + i;
 
-            if self.plan.dependencies()[dst] & active == 0 {
+            if !self.activity.contains(dst) {
                 continue;
             }
 
@@ -177,7 +168,7 @@ impl<'a> Evaluator<'a> {
             let (a, b) = self.partials(i)?;
 
             for (src, w) in [(node.a, a), (node.b, b)] {
-                if self.plan.dependencies()[src] & active != 0 {
+                if self.activity.contains(src) {
                     self.derivative[src] += w * d;
 
                     if !self.derivative[src].is_finite() {
@@ -335,7 +326,7 @@ fn execute(
 pub struct Repeated<'a> {
     plan: &'a Kernel,
     primal: Vec<f64>,
-    schedule: Vec<u16>,
+    schedule: Vec<usize>,
     fixed: usize,
     valid: bool,
     bound: bool,
@@ -344,19 +335,15 @@ pub struct Repeated<'a> {
 impl<'a> Repeated<'a> {
     pub fn new(plan: &'a Kernel, varying: usize) -> Result<Self, Problem> {
         let fixed = plan.inputs().checked_sub(varying).ok_or(Problem::Shape)?;
-        let mask = u64::MAX.checked_shl(fixed as u32).unwrap_or(0);
-        let dynamic = &plan.dependencies()[plan.inputs()..];
-        let mut schedule = Vec::with_capacity(dynamic.iter().filter(|&&m| m & mask != 0).count());
+        let mut active = plan.activity();
 
-        for (i, &m) in dynamic.iter().enumerate() {
-            if m & mask != 0 {
-                schedule.push(i as u16)
-            }
-        }
+        active.select(|i| i >= fixed);
+
+        let schedule = (0..plan.nodes().len()).filter(|i| active.contains(plan.inputs() + i)).collect();
 
         Ok(Self {
             plan,
-            primal: vec![0.; plan.dependencies().len()],
+            primal: vec![0.; plan.slots()],
             schedule,
             fixed,
             valid: false,
@@ -389,8 +376,6 @@ impl<'a> Repeated<'a> {
 
         if self.valid {
             for &i in &self.schedule {
-                let i = i as usize;
-
                 execute(self.plan, &mut self.primal, self.plan.nodes()[i], inputs + i)?;
             }
         } else {
