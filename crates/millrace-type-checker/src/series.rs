@@ -10,7 +10,7 @@ pub fn check(p: &DynamicPlan, ir: &SeriesIr) -> Result<Vec<Kind>, Fault> {
         return Err(Fault::InvalidTime);
     }
 
-    let valid = |s: &str| !s.trim().is_empty() && s.len() <= 128 && !s.chars().any(char::is_control);
+    let valid = |s: &str| !s.trim().is_empty() && !s.chars().any(char::is_control);
 
     if !valid(&ir.arm) || ir.requests.is_empty() {
         return Err(Fault::Missing);

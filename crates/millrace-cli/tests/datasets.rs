@@ -62,6 +62,15 @@ fn default_parquet_and_explicit_csv_are_exclusive() {
 }
 
 #[test]
+fn batch_size_is_a_positive_request_without_an_admission_ceiling() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("batches");
+
+    assert!(!run(&path).arg("--batch-rows=0").output().unwrap().status.success());
+    assert!(run(&path).arg("--batch-rows=1048577").output().unwrap().status.success());
+}
+
+#[test]
 fn failed_pause_leaves_no_dataset() {
     let tmp = tempfile::tempdir().unwrap();
     let dest = tmp.path().join("results");
