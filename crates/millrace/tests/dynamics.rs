@@ -8,6 +8,21 @@ use millrace::dynamics::{
 use scenario::{DEADLINE, delivery, funding, route, sek};
 
 #[test]
+fn same_tick_successors_use_the_entire_event_counter() {
+    let batch = u64::from(u32::MAX) + 1;
+    let at = Time::new(DEADLINE, batch);
+
+    assert_eq!(Time::new(DEADLINE, batch - 1).after(0), Some(at));
+    assert_eq!(Time::new(DEADLINE, u64::MAX).after(0), None);
+
+    let plan = compile_scenario(funding(120, batch)).unwrap();
+    let mut run = Run::new(&plan).unwrap();
+
+    run.advance(DEADLINE, &mut ()).unwrap();
+    assert!(run.trace().iter().any(|event| event.at == at));
+}
+
+#[test]
 fn continuous_capacity_deadline_and_disclosure() {
     for (delay, batch, cash) in [(60, 1, 100), (120, 1, 60), (120, 2, 100)] {
         for split in [600, 31, 1] {

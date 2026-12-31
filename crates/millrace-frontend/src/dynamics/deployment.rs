@@ -200,7 +200,7 @@ impl<'a> Scope<'a> {
         }
 
         s.revision = 1;
-        s.batch_limit = u32::MAX;
+        s.batch_limit = u64::MAX;
         s.work_limit = u64::MAX;
         s.retention = Retention::Required { archive: vec![], trace: false };
         s.ticks_per_second = calendar.hz;

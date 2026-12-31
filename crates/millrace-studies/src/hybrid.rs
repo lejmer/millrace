@@ -130,7 +130,7 @@ impl Feed<'_> {
         let end = self.deliveries.end;
 
         let cutoff = if end.batch == 0 {
-            Time::new(end.tick - 1, u32::MAX)
+            Time::new(end.tick - 1, u64::MAX)
         } else {
             Time::new(end.tick, end.batch - 1)
         };

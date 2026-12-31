@@ -55,7 +55,7 @@ fn fixture(n: u64, wide: bool) -> ModelIr {
             if wide {
                 0
             } else {
-                2 * i as u32
+                2 * i as u64
             },
         );
 

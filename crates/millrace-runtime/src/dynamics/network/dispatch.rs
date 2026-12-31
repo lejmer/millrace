@@ -209,7 +209,7 @@ impl Dispatch {
                 // The reduction owns one occurrence per source batch.
                 // Regrouping its contributors must not resample consumers.
                 let at = due[first.parent].at;
-                let key = occurrence(5, &[first.target, at.tick, u64::from(at.batch)]);
+                let key = occurrence(5, &[first.target, at.tick, at.batch]);
 
                 let total = if plan.trace {
                     let mut total = 0i128;

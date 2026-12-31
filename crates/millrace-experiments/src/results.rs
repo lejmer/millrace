@@ -96,7 +96,7 @@ pub fn committed(out: &mut impl Sink, run: &Run<'_>, commit: &Commit) -> io::Res
             U64(d.id),
             U64(run.sequence()),
             U64(d.at.tick),
-            id(d.at.batch),
+            U64(d.at.batch),
             U64(d.occurred),
             U64(d.occurrence),
             U64(d.revision),
@@ -114,7 +114,7 @@ pub fn committed(out: &mut impl Sink, run: &Run<'_>, commit: &Commit) -> io::Res
     for (i, r) in commit.records().iter().enumerate() {
         macro_rules! fact {
             ($table:ident,$($x:expr),+ $(,)?) => {
-                row!(out,$table,U64(r.sequence),index(i),U64(r.at.tick),id(r.at.batch),U64(r.delivery),id(r.route),$($x),+)
+                row!(out,$table,U64(r.sequence),index(i),U64(r.at.tick),U64(r.at.batch),U64(r.delivery),id(r.route),$($x),+)
             };
         }
 
@@ -138,7 +138,7 @@ pub fn committed(out: &mut impl Sink, run: &Run<'_>, commit: &Commit) -> io::Res
                 U64(r.sequence),
                 index(i),
                 U64(r.at.tick),
-                id(r.at.batch),
+                U64(r.at.batch),
                 U64(r.delivery),
                 id(r.route),
                 id(s)
@@ -157,7 +157,7 @@ pub fn committed(out: &mut impl Sink, run: &Run<'_>, commit: &Commit) -> io::Res
                     U64(r.sequence),
                     index(i),
                     U64(r.at.tick),
-                    id(r.at.batch),
+                    U64(r.at.batch),
                     U64(r.delivery),
                     id(r.route),
                     key
@@ -336,7 +336,7 @@ pub fn sample(out: &mut impl Sink, grid: &crate::series::Plan, s: crate::series:
         w.map_or(Null, |e| U64(e.revision)),
         w.map_or(Null, |e| U64(e.occurred)),
         w.map_or(Null, |e| U64(e.visible.tick)),
-        w.map_or(Null, |e| id(e.visible.batch)),
+        w.map_or(Null, |e| U64(e.visible.batch)),
         w.and_then(|e| e.precedence).map_or(Null, id),
         kind,
         integer,

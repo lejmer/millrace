@@ -107,7 +107,7 @@ fn guard_has_no_host_columns_or_implicit_access_to_either_party() -> Result {
 fn unsupported_delays_fail_even_for_a_suppressed_draw_and_last_successor_executes() -> Result {
     let mut ir = build(241, 1)?;
 
-    for batches in [0, 2, u32::MAX] {
+    for batches in [0, 2, u64::MAX] {
         rule(&mut ir).response_batches = batches;
 
         assert!(matches!(compile_settlement(&ir),
@@ -116,14 +116,14 @@ fn unsupported_delays_fail_even_for_a_suppressed_draw_and_last_successor_execute
 
     let mut ir = build(60, 1)?;
 
-    ir.schedule.deliveries.get_mut(&DeliveryId(106)).unwrap().available.batch = u32::MAX - 1;
+    ir.schedule.deliveries.get_mut(&DeliveryId(106)).unwrap().available.batch = u64::MAX - 1;
 
     experiment(&ir, 1, |context| {
         let mut run = context.start(1, 128)?;
 
         driver::step(&mut run)?;
         driver::step(&mut run)?;
-        assert_eq!(run.settlement().next_instant(), Some(at(START + 60, u32::MAX)));
+        assert_eq!(run.settlement().next_instant(), Some(at(START + 60, u64::MAX)));
         driver::step(&mut run)?;
         assert_eq!(run.settlement().outstanding(DEBT), Some(4000));
 

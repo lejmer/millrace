@@ -14,7 +14,7 @@ pub struct Settings {
     pub replay: Map<String, Vec<u64>>,
     pub adapters: Map<String, Adapter>,
     pub stop_before: Map<String, u64>,
-    pub burst_limit: Option<u32>,
+    pub burst_limit: Option<u64>,
     pub scalar: bool,
     pub max_error_ns: Option<u64>,
 }
@@ -167,7 +167,7 @@ impl Settings {
             source,
             stop_before,
             grouped: !self.scalar,
-            budget: self.burst_limit.unwrap_or(u32::MAX),
+            budget: self.burst_limit.unwrap_or(u64::MAX),
         });
 
         Ok(route)

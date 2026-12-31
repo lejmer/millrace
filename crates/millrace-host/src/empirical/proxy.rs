@@ -84,7 +84,7 @@ pub fn attach(
     // Transfer the complete vintage history to the trusted scorer, which
     // enforces a different knowledge boundary at each decision and split.
     let all = |_, f: Fact| Some(f.available);
-    let view = snapshot.view(Time::new(u64::MAX, u32::MAX), &all);
+    let view = snapshot.view(Time::new(u64::MAX, u64::MAX), &all);
     let mut work = limits.rows;
 
     let mut transfer = |entity| {

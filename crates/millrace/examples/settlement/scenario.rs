@@ -33,7 +33,7 @@ pub(crate) fn sek(minor_units: i64) -> EventPayload {
 
 pub struct Timing {
     pub settlement: LogicalInstant,
-    pub check_batch: u32,
+    pub check_batch: u64,
     pub notice: LogicalInstant,
 }
 

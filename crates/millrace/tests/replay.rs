@@ -13,7 +13,7 @@ use scenario::{AMOUNT, CASH, CHECKER, DEADLINE, FUND, NOTICE, POLICY, SHORTFALL,
 const REV: ReplayRevision = ReplayRevision { model: 7, data: 9, calendar: 23 };
 const ONE: Selection<'static> = Selection::Dense { start: 0, count: 1 };
 
-fn timing(payment: u32, check: u32) -> Timing {
+fn timing(payment: u64, check: u64) -> Timing {
     Timing {
         settlement: LogicalInstant { second: DEADLINE, batch: payment },
         check_batch: check,
@@ -23,8 +23,8 @@ fn timing(payment: u32, check: u32) -> Timing {
 
 fn with_context<T>(
     scheduled: bool,
-    payment: u32,
-    check: u32,
+    payment: u64,
+    check: u64,
     width: usize,
     work: impl FnOnce(ReplayContext<'_>) -> T,
 ) -> T {
