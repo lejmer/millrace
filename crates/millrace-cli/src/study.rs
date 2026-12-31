@@ -14,7 +14,7 @@ use crate::{
 use millrace::{
     BoundModel, InputId,
     inference::Proof,
-    study::{Budget, Capability, Case, Derivation, Finding, Read, Report, Request, Study, Witnesses},
+    study::{Budget, Capability, Case, Derivation, Finding, Read, Request, Study, StudyEvidence, Witnesses},
 };
 use millrace_diagnostics::Issue;
 use millrace_frontend::Workspace;
@@ -90,7 +90,7 @@ pub struct Summary {
 }
 
 impl Summary {
-    pub fn new(report: &Report) -> Self {
+    pub fn new(report: &StudyEvidence) -> Self {
         Self {
             eligible: report.eligible,
             domain_complete: report.domain_complete,
@@ -121,7 +121,7 @@ impl Output {
         }
     }
 
-    pub fn begin(&mut self, out: &mut impl Write, v: &View<'_>, report: &Report) -> Result<()> {
+    pub fn begin(&mut self, out: &mut impl Write, v: &View<'_>, report: &StudyEvidence) -> Result<()> {
         match self {
             Self::Human(h) => h.begin(out, v, &report.finding, report.cases.len()),
             Self::Machine(m) => m.begin(out, v, &report.finding),

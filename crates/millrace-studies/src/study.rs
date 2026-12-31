@@ -89,7 +89,18 @@ pub enum Capability {
     CounterexampleOnly,
 }
 
-pub struct Report {
+pub struct Report(StudyEvidence);
+
+impl std::ops::Deref for Report {
+    type Target = StudyEvidence;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+#[non_exhaustive]
+pub struct StudyEvidence {
     /// Eligible evaluations, including rows discarded after refutation
     /// and witnesses represented by a compact support partition.
     pub eligible: usize,
@@ -100,6 +111,14 @@ pub struct Report {
     pub cases: Vec<Case>,
     pub excluded: usize,
     pub diagnostics: Vec<Issue>,
+}
+
+impl Report {
+    /// Transfer the retained rows and search cursor to a streaming consumer.
+    /// Detached evidence cannot be promoted back into a checked report.
+    pub fn into_evidence(self) -> StudyEvidence {
+        self.0
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -378,7 +397,7 @@ fn execute(
         _ => Capability::ExactFinite,
     };
 
-    let mut report = Report {
+    let mut report = StudyEvidence {
         eligible: 0,
         domain_complete: cases.count == 0,
         capability,
@@ -389,10 +408,10 @@ fn execute(
     };
 
     if cases.count == 0 {
-        return Ok(report);
+        return Ok(Report(report));
     }
 
-    let open = |mut report: Report| {
+    let open = |mut report: StudyEvidence| {
         report.finding = Finding::Open;
 
         report.diagnostics.push(Issue::new(
@@ -404,7 +423,7 @@ fn execute(
             }),
         ));
 
-        Ok(report)
+        Ok(Report(report))
     };
 
     if token.cancelled() {
@@ -441,7 +460,7 @@ fn execute(
 
         report.finding = Finding::Derived(proof);
 
-        return Ok(report);
+        return Ok(Report(report));
     }
 
     let stages = demand::compile(&safety, &cases, backend)?;
@@ -557,7 +576,7 @@ fn execute(
                 report.cases.clear();
                 report.cases.push(case);
 
-                return Ok(report);
+                return Ok(Report(report));
             }
 
             if study.request == Request::Supports {
@@ -592,11 +611,11 @@ fn execute(
             witnesses: Witnesses { cases, ordinals, axis: axis_values },
         }));
 
-        return Ok(report);
+        return Ok(Report(report));
     }
 
     if report.cases.is_empty() {
-        return Ok(report);
+        return Ok(Report(report));
     }
 
     report.finding = match study.request {
@@ -633,5 +652,5 @@ fn execute(
         Request::Derive(_) => unreachable!(),
     };
 
-    Ok(report)
+    Ok(Report(report))
 }

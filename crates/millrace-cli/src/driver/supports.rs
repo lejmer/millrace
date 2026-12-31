@@ -348,7 +348,7 @@ fn run(
 
     let mut writing = Ok(());
 
-    let mut report = study::prepare_observed(model, study, &backend(), budget, &|| false, |event| {
+    let report = study::prepare_observed(model, study, &backend(), budget, &|| false, |event| {
         if writing.is_ok() {
             writing = match event {
                 Progress::Evaluating => progress.phase(out, Phase::Running, &name),
@@ -361,6 +361,7 @@ fn run(
     writing?;
     progress.pause();
 
+    let mut report = report.into_evidence();
     let mut tables = crate::study::Tables::new(&presentation.dataset)?;
     let digest = (save.is_some() || resume.is_some()).then(|| support_revision(w, &name, study));
 

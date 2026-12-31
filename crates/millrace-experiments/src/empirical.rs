@@ -69,7 +69,20 @@ pub struct Look {
 }
 
 #[derive(Debug, Serialize)]
-pub struct Score {
+#[serde(transparent)]
+pub struct Score(ScoreEvidence);
+
+impl std::ops::Deref for Score {
+    type Target = ScoreEvidence;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[non_exhaustive]
+pub struct ScoreEvidence {
     pub looks: Vec<Look>,
     pub training: usize,
     pub null_prediction: bool,
@@ -351,7 +364,7 @@ impl Dataset {
         let effective_sample_size = (blocks.is_some() || self.independent_holdout).then_some(n * n / squares as f64);
         let radius = effective_sample_size.map(radius_at);
 
-        Ok(Score {
+        Ok(Score(ScoreEvidence {
             looks: completed,
             training: train.len(),
             training_vintages: train,
@@ -371,7 +384,7 @@ impl Dataset {
             adapter: self.adapter,
             beats_null: radius.is_some_and(|r| gain > r),
             refuted: misses > 0,
-        })
+        }))
     }
 }
 
@@ -386,6 +399,15 @@ pub enum Improvement {
 }
 
 impl Score {
+    /// Downgrade the entire inferential record if disclosure cannot be established.
+    pub fn descriptive(mut self) -> Self {
+        self.0.looks.clear();
+        self.0.radius = None;
+        self.0.beats_null = false;
+
+        self
+    }
+
     pub fn improvement(&self) -> Improvement {
         match (self.radius, self.beats_null) {
             (None, _) => Improvement::DescriptiveOnly,

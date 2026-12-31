@@ -27,6 +27,8 @@ use std::collections::BTreeMap;
 #[serde(deny_unknown_fields)]
 pub struct Job {
     #[serde(default)]
+    pub equivalence_margin: Option<f64>,
+    #[serde(default)]
     pub memberships: Memberships,
     #[serde(default)]
     pub feature_fits: Vec<FeatureFit>,
@@ -83,7 +85,22 @@ pub enum Status {
 }
 
 #[derive(Debug, Serialize)]
-pub struct Report {
+#[serde(transparent)]
+pub struct Report(ResearchEvidence);
+
+impl std::ops::Deref for Report {
+    type Target = ResearchEvidence;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[non_exhaustive]
+pub struct ResearchEvidence {
+    pub equivalence_margin: Option<f64>,
+    pub equivalent_loss: Option<bool>,
     pub memberships: Memberships,
     pub feature_fits: Vec<FeatureFit>,
     pub fits: BTreeMap<String, Fit>,
@@ -116,6 +133,18 @@ pub struct Report {
     pub alpha: f64,
     pub family: usize,
     pub status: Status,
+}
+
+impl Report {
+    /// Commits to the checked scope, disclosure, inputs, selection and outcomes.
+    /// This checksum is for comparison with a rerun, never authentication.
+    pub fn evidence_digest(&self) -> Result<[u8; 32], bincode::Error> {
+        let mut hash = Sha256::new().chain_update(b"millrace.threshold-evidence.v1");
+
+        bincode::serialize_into(&mut hash, self)?;
+
+        Ok(hash.finalize().into())
+    }
 }
 
 /// A named code premise keeps its declaration span and the exact predicate
@@ -426,6 +455,9 @@ impl Workspace {
         let bad = || Issue::new(site, E::InvalidCall);
 
         if job.version != 1
+            || job
+                .equivalence_margin
+                .is_some_and(|m| !(0. < m && m < 1.) || job.alpha * 0.5 == 0.)
             || (!job.looks.is_empty() && (job.registration.is_none() || job.dataset.is_none() || job.proxy.is_none()))
             || job.domain.len() < 2
             || job.domain.len() > 65536
@@ -486,7 +518,9 @@ impl Workspace {
 
         job.fits.retain(|name, _| values.active_fits.contains(name));
 
-        let mut report = Report {
+        let mut report = ResearchEvidence {
+            equivalence_margin: job.equivalence_margin,
+            equivalent_loss: None,
             memberships: std::mem::take(&mut job.memberships),
             feature_fits: std::mem::take(&mut job.feature_fits),
             fits: std::mem::take(&mut job.fits),
@@ -527,7 +561,7 @@ impl Workspace {
         };
 
         if !complete {
-            return Ok(report);
+            return Ok(Report(report));
         }
 
         let Some(chosen) = report.ranked.iter().find(|c| {
@@ -535,7 +569,7 @@ impl Workspace {
         }) else {
             report.status = Status::NoMatch;
 
-            return Ok(report);
+            return Ok(Report(report));
         };
 
         let rule = chosen.mechanism;
@@ -584,11 +618,19 @@ impl Workspace {
                     &[]
                 };
 
+                // Both claims use the same simultaneous interval. Charge
+                // both tails at every look, including early stopping.
+                let alpha = if job.equivalence_margin.is_some() {
+                    job.alpha * 0.5
+                } else {
+                    job.alpha
+                };
+
                 report.status = match data.evaluate_plan(
                     rule,
                     &job.domain,
                     family,
-                    job.alpha,
+                    alpha,
                     job.independent_blocks.as_deref(),
                     looks,
                 ) {
@@ -600,8 +642,12 @@ impl Workspace {
                                 "majority_train_descriptive_untracked"
                             };
 
-                            score.radius = None;
-                            score.beats_null = false;
+                            score = score.descriptive();
+                        }
+
+                        if let (Some(margin), Some(radius)) = (report.equivalence_margin, score.radius) {
+                            report.equivalent_loss =
+                                Some((score.gain.abs().next_up() + radius.next_up()).next_up() < margin);
                         }
 
                         Status::Evaluated(score)
@@ -611,6 +657,6 @@ impl Workspace {
             }
         }
 
-        Ok(report)
+        Ok(Report(report))
     }
 }

@@ -454,6 +454,17 @@ regularisation and unqualified precision gained through display rounding.
 
 ## ES06. Evidential soundness
 
+Study reports, research reports and prediction scores expose read-only
+evidence. A streaming client can consume a study to take ownership of
+its rows and cursor. Detached rows cannot construct a checked report.
+Prediction manifests can declare an `equivalence_margin` strictly between
+zero and one in absolute error-rate units. Spend half the family alpha
+on each tail at every planned look. Require the entire simultaneous
+gain interval strictly inside the symmetric margin. A false result means
+insufficient evidence. A missing result means no applicable bound or no
+declared margin. This comparison concerns expected predictive loss against
+the training baseline. It grants no causal, structural or law equivalence.
+
 **M10.9h.** Treat a finding as a typed claim with a verifiable evidence
 record. Include its proposition, quantifier, population, eligible and
 excluded cases, information boundary, time horizon, intervention, method,

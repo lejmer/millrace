@@ -351,6 +351,75 @@ fn shared_shocks_survive_renaming_and_a_different_recipient() {
 }
 
 #[test]
+fn equivalent_prediction_loss_requires_positive_evidence_and_fresh_exposure() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("credit.mr");
+    let manifest = file.with_extension("json");
+
+    std::fs::write(&file, SOURCE).unwrap();
+
+    let mut job: Value = serde_json::from_str(JOB).unwrap();
+
+    job["registration"] = json!({"series":"synthetic", "protocol":"loss", "authority":"desk"});
+
+    let data = &mut job["dataset"];
+
+    data["as_of"] = json!(2100);
+    data["decisions"] = json!((1..=1000).map(|i| 2 * i).collect::<Vec<_>>());
+
+    for (name, offset) in [("features", 0), ("labels", 1)] {
+        let rows = (1..=1000)
+            .map(|i| {
+                let t = i * 2 + offset;
+
+                json!({"event":t, "available":t, "revision":1, "value":0})
+            })
+            .collect::<Vec<_>>();
+
+        data[name] = json!(rows);
+    }
+
+    let mut check = |margin: f64, history: &str| {
+        job["equivalence_margin"] = json!(margin);
+        std::fs::write(&manifest, job.to_string()).unwrap();
+
+        let root = dir.path().join(history);
+
+        std::fs::create_dir_all(&root).unwrap();
+
+        let result = Command::new(env!("CARGO_BIN_EXE_millrace"))
+            .env("MILLRACE_HISTORY", root)
+            .args(["research", "--format", "json"])
+            .arg(&file)
+            .output()
+            .unwrap();
+
+        assert!(result.status.success(), "{result:?}");
+
+        serde_json::from_slice::<Value>(&result.stdout).unwrap()
+    };
+
+    let wide = check(0.2, "one");
+
+    assert_eq!(wide["equivalent_loss"], true);
+    assert_eq!(wide["status"]["Evaluated"]["beats_null"], false);
+    assert_eq!(check(0.01, "two")["equivalent_loss"], false);
+    assert_eq!(check(0.2, "two")["equivalent_loss"], Value::Null);
+
+    job["equivalence_margin"] = json!(1.);
+    std::fs::write(&manifest, job.to_string()).unwrap();
+
+    let invalid = Command::new(env!("CARGO_BIN_EXE_millrace"))
+        .env("MILLRACE_HISTORY", dir.path())
+        .arg("research")
+        .arg(&file)
+        .output()
+        .unwrap();
+
+    assert!(!invalid.status.success());
+}
+
+#[test]
 fn competing_protocols_share_one_durable_disclosure_history() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("credit.mr");
@@ -444,6 +513,10 @@ fn competing_protocols_share_one_durable_disclosure_history() {
         assert!(output.status.success(), "{output:?}");
 
         let scores = std::fs::read_to_string(destination.join("scores.csv")).unwrap();
+        let rules = std::fs::read_to_string(destination.join("assumptions.csv")).unwrap();
+
+        assert!(rules.lines().next().unwrap().ends_with("expires,withdrawn"));
+
         let looks = std::fs::read_to_string(destination.join("looks.csv")).unwrap();
         let report = collect(invoke(name));
 
