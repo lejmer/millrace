@@ -57,12 +57,12 @@ pub struct Limits {
 impl Default for Limits {
     fn default() -> Self {
         Self {
-            depth: 256,
-            work: 1_000_000,
-            instructions: 1_000_000,
+            depth: usize::MAX,
+            work: usize::MAX,
+            instructions: usize::MAX,
             solve: Default::default(),
-            evidence_entries: 1_048_576,
-            registers: 1_048_576,
+            evidence_entries: usize::MAX,
+            registers: usize::MAX,
         }
     }
 }
@@ -218,41 +218,61 @@ fn conform(t: &Type, v: &V) -> Result<(), Cause> {
 
 /// Raw inputs have no proof of nominal construction. Decode such inputs
 /// through a typed constructor before allowing a field access.
-fn external(plan: &ProcedurePlan, t: &Type, v: &V, depth: usize) -> Result<(), Cause> {
-    if depth == 0 {
-        return Err(Cause::Limit);
-    }
+fn external<'a>(plan: &ProcedurePlan, mut t: &'a Type, mut v: &'a V) -> Result<(), Cause> {
+    // Keep only unfinished sibling ranges. Scalar inputs and singleton
+    // chains take no allocation, and data nesting consumes no call frames.
+    let mut pending = Vec::new();
 
-    conform(t, v)?;
+    loop {
+        conform(t, v)?;
 
-    match (t, v) {
-        (Type::Nullable(_), V::Absent) => {}
-        (Type::Nullable(inner), v) => return external(plan, inner, v, depth - 1),
-        (Type::Sequence(item), V::List(values)) => {
-            for value in values.iter() {
-                external(plan, item, value, depth - 1)?;
+        match (t, v) {
+            (Type::Nullable(_), V::Absent) => {}
+            (Type::Nullable(inner), _) => {
+                t = inner;
+                continue;
             }
-        }
-        (Type::Model(..), _) | (_, V::Bound(_)) => return Err(Cause::Invalid),
-        (Type::Callable(inputs, out), V::Callable(id)) => {
-            let callee = plan.routines.get(*id).ok_or(Cause::Invalid)?;
+            (Type::Sequence(item), V::List(values)) => {
+                if let Some((first, rest)) = values.split_first() {
+                    if !rest.is_empty() {
+                        pending.push((item.as_ref(), rest));
+                    }
 
-            if !callee.callable || &callee.parameters != inputs || callee.result != **out {
-                return Err(Cause::Invalid);
+                    t = item;
+                    v = first;
+                    continue;
+                }
             }
-        }
-        (_, V::View(v)) if !v.projections().is_empty() || v.cursor().is_some() => return Err(Cause::Invalid),
-        (_, V::Record(_) | V::Collection(_)) => return Err(Cause::Invalid),
-        (_, V::Num(Number::Real(x))) if !x.is_finite() => {
-            return Err(Cause::Numeric(Fault::Domain));
-        }
-        (_, V::Num(Number::Complex(x, y))) if !x.is_finite() || !y.is_finite() => {
-            return Err(Cause::Numeric(Fault::Domain));
-        }
-        _ => {}
-    }
+            (Type::Model(..), _) | (_, V::Bound(_)) => return Err(Cause::Invalid),
+            (Type::Callable(inputs, out), V::Callable(id)) => {
+                let callee = plan.routines.get(*id).ok_or(Cause::Invalid)?;
 
-    Ok(())
+                if !callee.callable || &callee.parameters != inputs || callee.result != **out {
+                    return Err(Cause::Invalid);
+                }
+            }
+            (_, V::View(v)) if !v.projections().is_empty() || v.cursor().is_some() => return Err(Cause::Invalid),
+            (_, V::Record(_) | V::Collection(_)) => return Err(Cause::Invalid),
+            (_, V::Num(Number::Real(x))) if !x.is_finite() => {
+                return Err(Cause::Numeric(Fault::Domain));
+            }
+            (_, V::Num(Number::Complex(x, y))) if !x.is_finite() || !y.is_finite() => {
+                return Err(Cause::Numeric(Fault::Domain));
+            }
+            _ => {}
+        }
+
+        let Some((item, rest)) = pending.pop() else {
+            return Ok(());
+        };
+
+        t = item;
+        v = &rest[0];
+
+        if rest.len() > 1 {
+            pending.push((item, &rest[1..]));
+        }
+    }
 }
 
 impl<'p> Machine<'p> {
@@ -492,7 +512,7 @@ impl<'p> Machine<'p> {
         self.registers.resize(root.slots.len(), None);
 
         for (i, v) in args.iter().enumerate() {
-            external(code.plan, &root.slots[i], v, self.limits.depth.min(128))?;
+            external(code.plan, &root.slots[i], v)?;
 
             self.registers[i] = Some(v.clone())
         }
@@ -667,7 +687,7 @@ impl<'p> Machine<'p> {
                             let v = ports(*port, None).ok_or(Cause::MissingPort(*port))?;
                             let ty = code.plan.ports.get(*port).ok_or(Cause::Invalid)?;
 
-                            external(code.plan, ty, &v, self.limits.depth.min(128))?;
+                            external(code.plan, ty, &v)?;
 
                             v
                         }

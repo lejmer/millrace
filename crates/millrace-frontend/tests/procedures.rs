@@ -1995,3 +1995,26 @@ fn bulk_membership_preserves_query_order_across_sets_maps_and_removal() {
 
     assert_eq!(value(&source.replace("[3, 5, 9]", &probes)), Ok("129".into()));
 }
+
+#[test]
+fn default_evaluation_handles_deep_calls_and_long_finite_loops() {
+    let source = r#"
+func count(pos x: int) -> int = if x > 0 then count(x - 1) + 1 else 0;
+
+func sum_to(n: int) -> int
+{
+    let mut total: int = 0;
+
+    for i in 0..n
+    {
+        total += i;
+    }
+
+    return total;
+}
+
+const answer: int = sum_to(n = 1000000) + count(512);
+"#;
+
+    assert_eq!(value(source).unwrap(), "499999500512");
+}

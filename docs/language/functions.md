@@ -122,8 +122,9 @@ at the original state. The [observation example](../../examples/empirical/renko.
 carries economic time, publication and source identity explicitly.
 
 Recursion, including indirect recursion, is permitted in function bodies.
-A run declares a positive maximum call depth and a positive work allowance
-per root evaluation. Count entry to each source callable, including
+A caller may explicitly specify a positive maximum call depth or work
+allowance per root evaluation. By default execution proceeds without
+an imposed quota. Count entry to each source callable, including
 predicates, and each entered loop iteration as one unit. Include calls in
 contracts and defaults. Count the outermost call at depth one. Diagnose
 an exhausted budget before the next entry. Shared definitions are demanded

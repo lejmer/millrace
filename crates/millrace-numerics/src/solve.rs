@@ -18,9 +18,9 @@ pub struct SolveBudget {
 impl Default for SolveBudget {
     fn default() -> Self {
         Self {
-            entries: 1_048_576,
-            operations: 16_777_216,
-            bits: 16384,
+            entries: usize::MAX,
+            operations: usize::MAX,
+            bits: u64::MAX,
         }
     }
 }
