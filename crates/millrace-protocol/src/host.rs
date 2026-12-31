@@ -143,7 +143,7 @@ pub enum Command {
         target: Target,
         name: String,
         first: u64,
-        periods: u32,
+        periods: u64,
         #[serde(default)]
         offset: usize,
         #[serde(default)]
@@ -190,10 +190,10 @@ pub enum Action {
     Pause,
     Resume {
         through: u64,
-        quantum: u32,
+        quantum: u64,
     },
     Continue {
-        quantum: u32,
+        quantum: u64,
     },
     Step {
         through: u64,
