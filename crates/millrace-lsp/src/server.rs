@@ -14,6 +14,7 @@ use std::io;
 use std::sync::mpsc::{SyncSender, TrySendError, sync_channel};
 use std::thread;
 
+type Response = Result<Value, (i64, &'static str)>;
 type Job = Box<dyn FnOnce() -> io::Result<()> + Send>;
 
 pub struct Server {
@@ -124,7 +125,7 @@ impl Server {
     fn submit(
         &mut self,
         id: &Value,
-        run: impl FnOnce(CancellationToken) -> io::Result<()> + Send + 'static,
+        run: impl FnOnce(CancellationToken) -> Response + Send + 'static,
     ) -> io::Result<()> {
         let key = id.to_string();
 
@@ -132,28 +133,37 @@ impl Server {
             return error(id, -32600, "Request ID already in use");
         }
 
-        match self.enqueue(key, run) {
+        let request = id.clone();
+
+        match self.enqueue(key, run, move |result| match result {
+            Ok(value) => answer(&request, value),
+            Err((code, message)) => error(&request, code, message),
+        }) {
             Ok(()) => Ok(()),
             Err(TrySendError::Full(_)) => error(id, -32000, "Request queue full"),
             Err(TrySendError::Disconnected(_)) => Err(io::ErrorKind::BrokenPipe.into()),
         }
     }
 
-    // Never block the reader behind work it may need to cancel. The pending
-    // table retains a token only until the job finishes or is rejected.
+    // Never block the reader behind work it may need to cancel.
     fn enqueue(
         &mut self,
         key: String,
-        run: impl FnOnce(CancellationToken) -> io::Result<()> + Send + 'static,
+        run: impl FnOnce(CancellationToken) -> Response + Send + 'static,
+        reply: impl FnOnce(Response) -> io::Result<()> + Send + 'static,
     ) -> Result<(), TrySendError<Job>> {
         let token = CancellationToken::default();
         let owner = std::sync::Arc::new(());
         let pending = (token.clone(), std::sync::Arc::downgrade(&owner));
 
         let job: Job = Box::new(move || {
-            let _owner = owner;
+            let result = run(token);
 
-            run(token)
+            // The client may reuse its ID as soon as the response arrives,
+            // even while this worker is still releasing the response buffers.
+            drop(owner);
+
+            reply(result)
         });
 
         self.queue.as_ref().unwrap().try_send(job)?;
@@ -197,16 +207,15 @@ impl Server {
             "millrace/host" if !id.is_null() => {
                 if let Some(host) = self.host.clone() {
                     let frame = serde_json::to_vec(p)?;
-                    let request_id = id.clone();
 
                     self.submit(id, move |token| {
-                        let mut host = host.lock().map_err(|_| io::ErrorKind::BrokenPipe)?;
+                        let mut host = host.lock().map_err(|_| (-32603, "Host unavailable"))?;
                         let response = host.cancellable(&frame, token);
 
                         if response["error"]["code"] == "cancelled" {
-                            error(&request_id, -32800, "Cancelled")
+                            Err((-32800, "Cancelled"))
                         } else {
-                            answer(&request_id, response)
+                            Ok(response)
                         }
                     })?;
                 } else {
@@ -302,35 +311,41 @@ impl Server {
 
                 let include_declaration = p["context"]["includeDeclaration"].as_bool().unwrap_or(false);
                 let position = p["position"].clone();
-                let request = id.clone();
                 let method = method.to_string();
 
                 self.submit(id, move |token| {
-                    let id = request;
-
                     if generation.strong_count() == 0 {
-                        return error(&id, -32801, "Content modified");
+                        return Err((-32801, "Content modified"));
                     }
 
                     let Ok(Some(parsed)) = snapshot.parse(file, &token) else {
-                        return error(&id, -32800, "Cancelled");
+                        return Err((-32800, "Cancelled"));
                     };
 
                     let result = if matches!(method.as_str(), "textDocument/definition" | "textDocument/completion" | "textDocument/hover" | "textDocument/references") {
                         let Some(at) = offset(parsed.tree.source(), &position) else {
-                            return error(&id, -32602, "Invalid position");
+                            return Err((-32602, "Invalid position"));
                         };
 
                         let Ok(index) = snapshot.index(&token) else {
-                            return error(&id, -32800, "Cancelled");
+                            return Err((-32800, "Cancelled"));
                         };
 
                         if method.ends_with("completion") {
                             Value::Array(
                                 index
-                                    .editor_completions(&parsed.tree, at)
+                                    .completion_declarations(&parsed.tree, at)
                                     .into_iter()
-                                    .map(|name| json!({ "label": name }))
+                                    .take_while(|_| !token.cancelled())
+                                    .map(|(name, declaration)| {
+                                        let mut item = json!({ "label": name });
+
+                                        if let Some(text) = declaration.documentation() {
+                                            item["documentation"] = json!({ "kind": "plaintext", "value": text });
+                                        }
+
+                                        item
+                                    })
                                     .collect(),
                             )
                         } else if let Some(site) = parsed.tree.token_at(at)
@@ -364,11 +379,11 @@ impl Server {
                     };
 
                     if token.cancelled() {
-                        error(&id, -32800, "Cancelled")
+                        Err((-32800, "Cancelled"))
                     } else if generation.strong_count() == 0 {
-                        error(&id, -32801, "Content modified")
+                        Err((-32801, "Content modified"))
                     } else {
-                        answer(&id, result)
+                        Ok(result)
                     }
                 })?;
             }
@@ -436,6 +451,39 @@ mod tests {
     use super::*;
 
     #[test]
+    fn request_id_is_reusable_as_soon_as_the_reply_is_visible() {
+        let mut server = Server::default();
+
+        let (ready, wait) = sync_channel(0);
+
+        let (finish, hold) = sync_channel(0);
+
+        server
+            .enqueue(
+                "1".into(),
+                |_| Ok(Value::Null),
+                move |_| {
+                    ready.send(()).unwrap();
+
+                    let _ = hold.recv();
+
+                    Ok(())
+                },
+            )
+            .unwrap();
+
+        wait.recv().unwrap();
+
+        server
+            .handle(json!({"method": "$/cancelRequest", "params": {"id": 1}}))
+            .unwrap();
+
+        assert!(server.pending.is_empty());
+
+        finish.send(()).unwrap();
+    }
+
+    #[test]
     fn cancellation_reaches_the_admitted_job_when_the_queue_is_full() {
         let mut server = Server::default();
 
@@ -444,14 +492,18 @@ mod tests {
         server.queue = Some(sender);
 
         server
-            .submit(&json!(1), |token| {
-                assert!(token.cancelled());
+            .enqueue(
+                "1".into(),
+                |token| {
+                    assert!(token.cancelled());
 
-                Ok(())
-            })
+                    Ok(Value::Null)
+                },
+                |_| Ok(()),
+            )
             .unwrap();
 
-        let rejected = server.enqueue("2".into(), |_| panic!("rejected work executed"));
+        let rejected = server.enqueue("2".into(), |_| panic!("rejected work executed"), |_| Ok(()));
 
         assert!(matches!(rejected, Err(TrySendError::Full(_))));
         assert_eq!(server.pending.len(), 1);

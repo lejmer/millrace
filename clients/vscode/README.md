@@ -6,6 +6,11 @@ Use Go to Definition, Find All References, Hover, completion, Outline,
 semantic highlighting and Format Document. Source diagnostics appear
 in Problems. Opening a file does not run experiments or read their datasets.
 
+Place `///` lines immediately above a declaration to document it.
+Use a bare `///` between paragraphs. Hover over the name or a reference
+to see its documentation, including fields and parameters. Completion
+suggestions also carry documentation when available.
+
 One workspace folder can contain several Millrace projects. For example,
 open North and Sundvik together and use Go to Definition on `contracts`
 in either project. Each resolves to its own module, just as in the CLI.

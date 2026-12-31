@@ -630,6 +630,12 @@ impl Index {
         let mut selections = Vec::new();
 
         for (m, t) in &self.trees {
+            if let Some(header) = t.roots().next().and_then(|n| n.child(K::Path))
+                && let Some(last) = header.parts().filter(|n| n.kind() == K::Identifier).last()
+            {
+                self.links.insert(last.span(), last.span());
+            }
+
             for d in t.roots().filter(|n| n.kind() == K::Declaration).filter_map(declaration) {
                 stop.check()?;
 
@@ -645,40 +651,20 @@ impl Index {
 
                 let mut outputs = Set::new();
 
-                for n in d.parts().chain(d.child(K::Parameters).into_iter().flat_map(|p| p.parts())) {
-                    if !matches!(
-                        n.kind(),
-                        K::Input
-                            | K::ParameterPort
-                            | K::Observation
-                            | K::Output
-                            | K::Definition
-                            | K::Instance
-                            | K::Premise
-                            | K::Field
-                            | K::Method
-                            | K::Variant
-                            | K::Parameter
-                            | K::State
-                            | K::Driver
-                            | K::Constant
-                            | K::Resource
-                            | K::Link
-                            | K::Owner
-                            | K::Population
-                            | K::Sample
-                            | K::Role
-                            | K::EventOutput
-                            | K::Trigger
-                            | K::Occurrence
-                            | K::Process
-                    ) {
+                for n in scope_members(d) {
+                    if matches!(n.kind(), K::Generic | K::DataRole) {
                         continue;
                     }
 
                     let Some(id) = n.name() else {
                         continue;
                     };
+
+                    if matches!(n.kind(), K::Data | K::ResearchSample) {
+                        // These declarations have their own validation in the study binder.
+                        names.insert(id.text(), id.span());
+                        continue;
+                    }
 
                     if n.kind() == K::Output {
                         if !outputs.insert(id.text()) {
@@ -696,8 +682,30 @@ impl Index {
                 }
 
                 let mut expressions = Vec::new();
+                let mut nested = Vec::new();
+                let mut has_locals = false;
 
                 for n in d.descendants() {
+                    // Names inside methods, lambdas and effect bodies belong
+                    // to that scope even when a sibling uses the same spelling.
+                    while nested.last().is_some_and(|(end, _)| *end <= n.range().start) {
+                        nested.pop();
+                    }
+
+                    if matches!(n.kind(), K::Method | K::Lambda | K::Effects) {
+                        let mut inner = Map::new();
+
+                        for child in scope_members(n) {
+                            if let Some(id) = child.name() {
+                                inner.insert(id.text(), id.span());
+                            }
+                        }
+
+                        nested.push((n.range().end, inner));
+                    }
+
+                    has_locals |= matches!(n.kind(), K::Let | K::Loop);
+
                     if n.kind() == K::Postfix
                         && n.parts().any(|part| {
                             matches!(part.kind(), K::Member | K::Initializer)
@@ -729,16 +737,35 @@ impl Index {
                             }
                         }
                     } else if n.kind() == K::Identifier {
-                        if n.parent().is_some_and(|parent| {
-                            matches!(parent.kind(), K::Member | K::Argument | K::ColumnMap | K::DataRole)
-                                || parent.kind() == K::Path
-                                    && (parent.parts().any(|p| p.token_kind() == Some(Token::Dot))
-                                        || type_keyword(parent, n.text()))
-                        }) {
+                        let Some(parent) = n.parent() else {
+                            continue;
+                        };
+
+                        if matches!(
+                            parent.kind(),
+                            K::Parameter | K::Partition | K::Generic | K::Output | K::Method | K::DataRole
+                        ) {
+                            if parent.name().is_some_and(|id| id.span() == n.span()) {
+                                self.links.insert(n.span(), n.span());
+                            }
+
                             continue;
                         }
 
-                        if let Some(&target) = names.get(n.text()) {
+                        if matches!(parent.kind(), K::Member | K::Argument | K::ColumnMap)
+                            || parent.kind() == K::Path
+                                && (parent.parts().any(|p| p.token_kind() == Some(Token::Dot))
+                                    || type_keyword(parent, n.text()))
+                        {
+                            continue;
+                        }
+
+                        if let Some(&target) = nested
+                            .iter()
+                            .rev()
+                            .find_map(|(_, scope)| scope.get(n.text()))
+                            .or_else(|| names.get(n.text()))
+                        {
                             self.links.insert(n.span(), target);
                         } else if let Some(target) =
                             self.resolve(m, n.text()).and_then(|id| self.node(&id)).and_then(|n| n.name())
@@ -752,8 +779,8 @@ impl Index {
                     self.links.insert(id.span(), id.span());
                 }
 
-                if let Some(block) = d.child(K::Block) {
-                    locals(block, usize::MAX, |id, target| {
+                if has_locals {
+                    locals(d, usize::MAX, |id, target| {
                         self.links.insert(id.span(), target);
                     });
                 }
@@ -856,63 +883,122 @@ impl Index {
     }
 
     pub fn completions(&self, file: u64, at: usize) -> Set<&str> {
-        let mut names = Set::new();
-
-        if let Some((m, t)) = self.trees.iter().find(|(_, t)| t.source().revision().file == file) {
-            let scope = &self.modules[m];
-
-            names.extend(
-                scope
-                    .visible
-                    .keys()
-                    .filter(|s| !scope.ambiguous.contains(*s))
-                    .map(String::as_str),
-            );
-
-            names.extend(local_completions(t, at));
-        }
-
-        names
+        self.module_for(file)
+            .and_then(|module| self.tree(module))
+            .map(|tree| self.editor_completions(tree, at))
+            .unwrap_or_default()
     }
 
-    /// Recovered trees are excluded from semantic checking. Their declared
-    /// names and lexical scopes remain useful while typing incomplete syntax.
     pub fn editor_completions<'a>(&'a self, tree: &'a SyntaxTree, at: usize) -> Set<&'a str> {
-        let file = tree.source().revision().file;
+        self.completion_declarations(tree, at).into_keys().collect()
+    }
 
-        if self.module_for(file).is_some() {
-            return self.completions(file, at);
-        }
+    /// Keep a borrowed declaration with each label. Inner bindings replace
+    /// outer ones, including their documentation. No strings survive the query.
+    pub fn completion_declarations<'a>(&'a self, tree: &'a SyntaxTree, at: usize) -> Map<&'a str, Node<'a>> {
+        let mut items = Map::new();
 
-        let mut names = local_completions(tree, at);
+        if let Some(module) = self.module_for(tree.source().revision().file) {
+            let scope = &self.modules[module];
 
-        for declaration in tree.roots().filter(|n| n.kind() == K::Declaration).filter_map(declaration) {
-            if let Some(name) = declaration.name() {
-                names.insert(name.text());
+            for (name, symbol) in &scope.visible {
+                if !scope.ambiguous.contains(name)
+                    && let Some(node) = self.node(symbol)
+                {
+                    items.insert(name.as_str(), node);
+                }
+            }
+        } else {
+            // Recovered trees still supply names while editing.
+            for node in tree.roots().filter(|n| n.kind() == K::Declaration).filter_map(declaration) {
+                if let Some(name) = node.name() {
+                    items.insert(name.text(), node);
+                }
             }
         }
 
-        names
+        if let Some(site) = tree.token_at(at) {
+            let scopes = std::iter::successors(Some(site), |node| node.parent())
+                .filter(|node| {
+                    matches!(node.kind(), K::Method | K::Lambda | K::Effects)
+                        || node.parent().is_some_and(|parent| parent.kind() == K::Declaration)
+                })
+                .collect::<Vec<_>>();
+
+            for scope in scopes.into_iter().rev() {
+                for member in scope_members(scope) {
+                    if let Some(name) = member.name() {
+                        items.insert(name.text(), member);
+                    }
+                }
+
+                if let Some(block) = scope.child(K::Block).filter(|b| b.range().contains(&at)) {
+                    let local = locals(block, at, |_, _| {});
+
+                    for name in local.names_at(at) {
+                        if let Some(site) = local.lookup(name, at)
+                            && let Some(node) = tree.token_at(site.range().start).and_then(|id| id.parent())
+                        {
+                            items.insert(name, node);
+                        }
+                    }
+                }
+            }
+        }
+
+        items
     }
 }
 
-fn local_completions(tree: &SyntaxTree, at: usize) -> Set<&str> {
-    let mut names = Set::new();
-
-    if let Some(d) = tree.roots().find(|r| r.range().contains(&at)).and_then(declaration) {
-        if let Some(block) = d.child(K::Block).filter(|b| b.range().contains(&at)) {
-            names.extend(locals(block, at, |_, _| {}).names_at(at));
-        }
-
-        names.extend(
-            d.parts()
-                .chain(d.child(K::Parameters).into_iter().flat_map(|p| p.parts()))
-                .filter_map(|n| n.name())
-                .map(|n| n.text()),
+fn scope_members(scope: Node<'_>) -> impl Iterator<Item = Node<'_>> {
+    scope
+        .parts()
+        .filter(|node| {
+            matches!(
+                node.kind(),
+                K::Input
+                    | K::ParameterPort
+                    | K::Observation
+                    | K::Output
+                    | K::Definition
+                    | K::Instance
+                    | K::Premise
+                    | K::Field
+                    | K::Method
+                    | K::Variant
+                    | K::Parameter
+                    | K::State
+                    | K::Driver
+                    | K::Constant
+                    | K::Resource
+                    | K::Link
+                    | K::Owner
+                    | K::Population
+                    | K::Sample
+                    | K::Role
+                    | K::EventOutput
+                    | K::Trigger
+                    | K::Occurrence
+                    | K::Process
+                    | K::Data
+                    | K::ResearchSample
+                    | K::DataRole
+            )
+        })
+        .chain(
+            scope
+                .child(K::Parameters)
+                .into_iter()
+                .flat_map(|p| p.parts())
+                .filter(|p| p.kind() == K::Parameter),
         )
-    }
-
-    names
+        .chain(
+            scope
+                .child(K::GenericList)
+                .into_iter()
+                .flat_map(|p| p.parts())
+                .filter(|p| p.kind() == K::Generic),
+        )
 }
 
 fn prefixes(s: &str) -> impl Iterator<Item = &str> {

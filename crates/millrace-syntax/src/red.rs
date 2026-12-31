@@ -181,6 +181,53 @@ impl<'a> SyntaxNode<'a> {
         self.tokens().filter(|n| !n.kind().trivia())
     }
 
+    /// Read only the declaration's leading trivia, including the export
+    /// modifier's trivia. Never retain a copy in the green tree or the IR.
+    pub fn documentation(self) -> Option<String> {
+        let owner = match self.parent() {
+            Some(parent) if matches!(parent.kind(), Kind::Declaration | Kind::Header) => parent,
+            _ => self,
+        };
+
+        let start = owner.range().start;
+        let end = owner.significant().next()?.range().start;
+        let leading = &self.source.text()[start..end];
+
+        // A noninitial node starts immediately after a previous token.
+        // Its first line can only contain trailing comments on that token.
+        let leading = if start == 0 {
+            leading
+        } else {
+            leading.split_once('\n')?.1
+        };
+
+        let (lines, _) = leading.rsplit_once('\n')?;
+
+        let mut length = 0;
+
+        for line in lines.rsplit('\n') {
+            if !line.trim_start_matches([' ', '\t']).starts_with("///") {
+                break;
+            }
+
+            length += line.len() + usize::from(length != 0);
+        }
+
+        let block = &lines[lines.len() - length..];
+        let mut text = String::with_capacity(block.len());
+
+        for line in block.lines() {
+            let body = line.trim_start_matches([' ', '\t']).strip_prefix("///")?;
+
+            text.push_str(body.strip_prefix(' ').unwrap_or(body).trim_end_matches('\r'));
+            text.push('\n');
+        }
+
+        text.pop();
+
+        (!text.trim().is_empty()).then_some(text)
+    }
+
     /// Highlight only authored tokens. Leading trivia belongs to the lossless tree.
     pub fn significant_span(self) -> SourceSpan {
         let mut tokens = self.significant();

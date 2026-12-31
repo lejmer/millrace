@@ -32,15 +32,23 @@ remains independent.
 
 **Then — [M11 integrated release](roadmap.md#m11-integrated-release).**
 
-**M11.0 implemented, editor qualification open.** Both the
-[VS Code extension](../clients/vscode/README.md) and the
-[JetBrains plugin](../clients/jetbrains/README.md) bundle the matching
-server. Both installed Windows x64 servers pass the Sundvik and CLI
-agreement transcript. The packaged JetBrains plugin also passes the
-in-process editor checks on PyCharm 2026.3.2 and RustRover 2026.3.3.
-Run the [VS Code](xtask.md#vs-code) and [JetBrains](xtask.md#jetbrains-ides)
-standalone host tests and complete the [authoring sessions](design/frontend.md#m110-editor-and-language-server-readiness)
-before M11.1 freezes interfaces.
+**M11.0 implemented, interactive performance accepted.** The maintainer
+tested RustRover and VS Code and found live diagnostics effectively
+immediate in both. The [VS Code extension](../clients/vscode/README.md)
+and [JetBrains plugin](../clients/jetbrains/README.md) now expose
+[declaration documentation](design/frontend.md#declaration-documentation)
+through their shared server. Both packaged Windows x64 servers passed
+the editor and project transcripts, including unsaved edits to an imported
+declaration's documentation and agreement with the CLI.
+
+The earlier in-process checks passed on PyCharm 2026.3.2 and RustRover
+2026.3.3. The new documentation assertions still need the full
+[VS Code](xtask.md#vs-code) and [JetBrains](xtask.md#jetbrains-ides)
+host runs. Here VS Code exited before running the suite and RustRover
+could not bind its local startup socket. Repeat the
+[authoring tasks](design/frontend.md#m110-editor-and-language-server-readiness)
+with the candidate packages before M11.1. The interactive feedback
+does not measure concurrent remote clients or qualify other platforms.
 
 **Exit demonstration verified · [M10.7 mathematical computation](design/computation.md).**
 The [architecture review](reviews/m107.md) maps all eleven exit checks to

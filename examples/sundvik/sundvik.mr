@@ -5,6 +5,7 @@ using banking.bank;
 using businesses.firm;
 using markets.exchange;
 
+/// Connects 10,000 residents to employers, banks and the local exchange.
 export scenario Sundvik
 {
     pop operators: Resident count 3000;

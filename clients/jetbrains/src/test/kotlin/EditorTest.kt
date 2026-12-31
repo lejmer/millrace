@@ -200,10 +200,11 @@ class EditorTest : ModernApplicationStarter() {
         check(uses.any { it.uri == providerUri } && uses.any { it.uri == document.uri })
 
         val hover = client.sendRequest { it.textDocumentService.hover(HoverParams(document, site)) }
-        check(hover?.contents?.right?.value?.contains("Sundvik") == true) { "Missing hover: $hover" }
+        check(hover?.contents?.right?.value?.contains("10,000 residents") == true) { "Missing hover: $hover" }
 
         val completions = client.sendRequest { it.textDocumentService.completion(CompletionParams(document, site)) }
-        check(completions?.left.orEmpty().any { it.label == "Sundvik" })
+        val scenario = completions?.left.orEmpty().single { it.label == "Sundvik" }
+        check(scenario.documentation?.right?.value?.contains("10,000 residents") == true)
 
         val formatting = DocumentFormattingParams(document, FormattingOptions(4, true))
         checkNotNull(client.sendRequest { it.textDocumentService.formatting(formatting) })

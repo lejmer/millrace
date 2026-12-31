@@ -49,6 +49,81 @@ def fund_warning(report):
     assert "Beroende saknas" in report["diagnostics"][0]["message"]
 
 
+def check_documentation() -> None:
+    uri = "file:///quotes.mr"
+    document = {"uri": uri}
+    source = """module quotes;
+
+using std.probability.bernoulli;
+
+/// Best available quote.
+type Quote
+{
+    /// Price in öre.
+    ///
+    ///   Per share.
+    price: int;
+}
+
+func read(quote: Quote) -> int
+    = quote.price;
+"""
+
+    def check_hover(needle: str, expected: str) -> None:
+        lines = source.splitlines()
+        line = next(i for i, text in enumerate(lines) if needle in text)
+
+        send(
+            "textDocument/hover",
+            dict(
+                textDocument=document,
+                position=dict(line=line, character=lines[line].index(needle)),
+            ),
+            52,
+        )
+
+        contents = receive()["result"]["contents"]
+
+        assert contents == {"kind": "plaintext", "value": expected}, contents
+
+    send(
+        "textDocument/didOpen",
+        dict(textDocument=dict(uri=uri, version=1, text=source.replace("\n", "\r\n"))),
+    )
+
+    assert not receive()["params"]["diagnostics"]
+
+    check_hover("price;", "field price: int\n\nPrice in öre.\n\n  Per share.")
+    check_hover("price:", "field price: int\n\nPrice in öre.\n\n  Per share.")
+
+    send(
+        "textDocument/completion",
+        dict(textDocument=document, position=dict(line=13, character=6)),
+        53,
+    )
+
+    entries = {item["label"]: item for item in receive()["result"]}
+
+    assert entries["Quote"]["documentation"]["value"] == "Best available quote."
+    assert "uniform draw" in entries["bernoulli"]["documentation"]["value"]
+    assert "documentation" not in entries["quote"]
+
+    send(
+        "textDocument/didChange",
+        dict(
+            textDocument=dict(uri=uri, version=2),
+            contentChanges=[dict(text=source.replace("öre", "cents"))],
+        ),
+    )
+
+    assert not receive()["params"]["diagnostics"]
+
+    check_hover("price;", "field price: int\n\nPrice in cents.\n\n  Per share.")
+    send("textDocument/didClose", dict(textDocument=document))
+
+    assert not receive()["params"]["diagnostics"]
+
+
 def check_decision_cutoff() -> None:
     source = Path("examples/tour/inventory.mr").read_text(encoding="utf-8")
     uri = "file:///inventory.mr"
@@ -157,6 +232,7 @@ try:
 
     send("initialized", {})
     check_standard_module_overlay()
+    check_documentation()
     check_decision_cutoff()
 
     # A rejected open must not leave a phantom document in the editor index.
@@ -302,7 +378,11 @@ try:
 
     def host(op, **args):
         send("millrace/host", dict(**auth, command=dict(op=op, **args)), 31)
-        return receive()["result"]["ok"]
+        response = receive()
+
+        assert "result" in response, response
+
+        return response["result"]["ok"]
 
     text = Path("docs/language/examples/rebalancing.mr").read_text(encoding="utf-8")
 
