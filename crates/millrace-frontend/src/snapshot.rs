@@ -346,7 +346,7 @@ impl Workspace {
 
             use millrace_syntax::Kind as K;
 
-            let backend = millrace_vm::BytecodeBackend { instruction_limit: 1_000_000 };
+            let backend = millrace_vm::BytecodeBackend::UNMETERED;
 
             for d in parsed.tree.roots().flat_map(|r| r.parts()).filter(|n| {
                 matches!(

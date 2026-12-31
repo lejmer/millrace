@@ -202,7 +202,7 @@ fn publish(path: &Path, write: impl FnOnce(&mut std::fs::File) -> io::Result<()>
 }
 
 pub(crate) fn backend() -> BytecodeBackend {
-    BytecodeBackend { instruction_limit: 1_000_000 }
+    BytecodeBackend::UNMETERED
 }
 
 #[test]

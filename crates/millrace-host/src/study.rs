@@ -17,7 +17,7 @@ use millrace_protocol::{
 };
 use serde_json::{Value, json};
 
-const VM: BytecodeBackend = BytecodeBackend { instruction_limit: 1_000_000 };
+const VM: BytecodeBackend = BytecodeBackend::UNMETERED;
 
 pub struct ResultSet {
     pub revision: u32,

@@ -20,6 +20,12 @@ pub struct BytecodeBackend {
     pub instruction_limit: usize,
 }
 
+impl BytecodeBackend {
+    /// Emit as much code as the selected plan needs. Hosts can still
+    /// request a smaller instruction budget explicitly.
+    pub const UNMETERED: Self = Self { instruction_limit: usize::MAX };
+}
+
 struct Program<'plan> {
     verified: VerifiedBytecodeProgram<'plan>,
     layout: Layout<'plan>,
