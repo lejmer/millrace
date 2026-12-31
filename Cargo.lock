@@ -1611,6 +1611,7 @@ dependencies = [
  "millrace-assumption-ir",
  "millrace-assumption-resolver",
  "millrace-assumption-solver",
+ "millrace-base",
  "millrace-core",
  "millrace-dependency-analysis",
  "millrace-diagnostics",

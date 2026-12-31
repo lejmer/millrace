@@ -77,7 +77,7 @@ struct Probe<'a> {
     program: &'a Routines,
     site: &'a Statement,
     test: &'a FlowCheck,
-    remaining: &'a mut usize,
+    active: std::collections::BTreeSet<usize>,
     writes: Vec<u8>,
 }
 
@@ -101,20 +101,21 @@ fn writes(body: &[Statement], counts: &mut [u8]) {
     }
 }
 
-pub(super) fn violations(
-    program: &Routines,
-    root: usize,
-    site: &Statement,
-    test: &FlowCheck,
-    remaining: &mut usize,
-) -> Result<Vec<Terms>> {
+pub(super) fn violations(program: &Routines, root: usize, site: &Statement, test: &FlowCheck) -> Result<Vec<Terms>> {
     let routine = &program.entries[root];
     let mut counts = vec![0; routine.slots.len()];
 
     counts[..routine.parameters.len()].fill(1);
     writes(&routine.body, &mut counts);
 
-    let probe = &mut Probe { program, site, test, remaining, writes: counts };
+    let probe = &mut Probe {
+        program,
+        site,
+        test,
+        active: [root].into(),
+        writes: counts,
+    };
+
     let mut state = probe.frame(root)?;
 
     for (i, (_, ty, _)) in routine.parameters.iter().enumerate() {
@@ -125,7 +126,7 @@ pub(super) fn violations(
         }
     }
 
-    let exits = probe.run(root, &routine.body, vec![state], 0, 0)?;
+    let exits = probe.run(root, &routine.body, vec![state], 0)?;
     let mut passed = Vec::new();
     let mut failed = Vec::new();
     let mut skipped = false;
@@ -156,8 +157,6 @@ pub(super) fn violations(
         let mut required = vec![];
 
         for ok in &passed {
-            probe.charge(terms.len() + ok.len())?;
-
             let witness = terms
                 .iter()
                 .find(|(slot, v)| ok.contains(&(*slot, !*v)))
@@ -166,10 +165,6 @@ pub(super) fn violations(
             if !required.contains(witness) {
                 required.push(*witness);
             }
-        }
-
-        if required.len() > 48 {
-            return Err(RoutineError::Limit(site.site));
         }
 
         *terms = required;
@@ -182,20 +177,12 @@ pub(super) fn violations(
 }
 
 impl<'a> Probe<'a> {
-    fn charge(&mut self, n: usize) -> Result<()> {
-        *self.remaining = self.remaining.checked_sub(n).ok_or(RoutineError::Limit(self.site.site))?;
-
-        Ok(())
-    }
-
     fn marked(&self, origin: FlowSource) -> bool {
         self.test.sources.contains(&origin) != self.test.only
     }
 
     fn frame(&mut self, id: usize) -> Result<State> {
         let count = self.program.entries[id].slots.len();
-
-        self.charge(count + 1)?;
 
         Ok(State {
             slots: vec![Value::default(); count],
@@ -206,18 +193,7 @@ impl<'a> Probe<'a> {
         })
     }
 
-    fn run(
-        &mut self,
-        id: usize,
-        body: &[Statement],
-        mut paths: Vec<State>,
-        depth: usize,
-        nesting: usize,
-    ) -> Result<Vec<State>> {
-        if depth + nesting > 32 {
-            return Err(RoutineError::Limit(self.site.site));
-        }
-
+    fn run(&mut self, id: usize, body: &[Statement], mut paths: Vec<State>, depth: usize) -> Result<Vec<State>> {
         for statement in body {
             if paths.iter().all(|s| !matches!(s.exit, Exit::Next)) {
                 break;
@@ -226,8 +202,6 @@ impl<'a> Probe<'a> {
             let mut next = Vec::new();
 
             for mut state in paths {
-                self.charge(1)?;
-
                 if !matches!(state.exit, Exit::Next) {
                     next.push(state);
                     continue;
@@ -248,7 +222,6 @@ impl<'a> Probe<'a> {
                                 state.slots[*callee].marked,
                                 state,
                                 depth,
-                                nesting,
                                 &mut next,
                             )?;
 
@@ -256,7 +229,7 @@ impl<'a> Probe<'a> {
                         }
 
                         if let Op::Constant(target) = op {
-                            self.invoke(id, *dst, *target, &[], false, state, depth, nesting, &mut next)?;
+                            self.invoke(id, *dst, *target, &[], false, state, depth, &mut next)?;
                             continue;
                         }
 
@@ -283,7 +256,7 @@ impl<'a> Probe<'a> {
                     }
                     Action::Block { result, body } => {
                         let outer = state.control;
-                        let mut cases = self.run(id, body, vec![state], depth, nesting + 1)?;
+                        let mut cases = millrace_base::on_stack(|| self.run(id, body, vec![state], depth))?;
                         let joined = cases.iter().all(|s| matches!(s.exit, Exit::Yield(_, 0)));
 
                         for mut s in cases.drain(..) {
@@ -313,8 +286,6 @@ impl<'a> Probe<'a> {
                             && yes.iter().any(|s| std::ptr::eq(s, self.site));
 
                         for (desired, arm) in [(true, yes), (false, no)] {
-                            self.charge(state.slots.len() + state.facts.len())?;
-
                             let mut branch = state.clone();
 
                             if !branch.assume(*test, desired) {
@@ -325,7 +296,7 @@ impl<'a> Probe<'a> {
                                 branch.control |= branch.slots[*test].marked;
                             }
 
-                            next.extend(self.run(id, arm, vec![branch], depth, nesting + 1)?);
+                            next.extend(millrace_base::on_stack(|| self.run(id, arm, vec![branch], depth))?);
                         }
 
                         if next[first..].iter().all(|s| matches!(s.exit, Exit::Next)) {
@@ -340,10 +311,6 @@ impl<'a> Probe<'a> {
                 }
 
                 next.push(state);
-            }
-
-            if next.len() > 256 {
-                return Err(RoutineError::Limit(self.site.site));
             }
 
             paths = next;
@@ -374,9 +341,12 @@ impl<'a> Probe<'a> {
         choice: bool,
         state: State,
         depth: usize,
-        nesting: usize,
         out: &mut Vec<State>,
     ) -> Result<()> {
+        if !self.active.insert(target) {
+            return Err(RoutineError::Information(self.site.site));
+        }
+
         let mut frame = self.frame(target)?;
 
         for (&slot, arg) in args.iter().zip(&mut frame.slots) {
@@ -387,12 +357,14 @@ impl<'a> Probe<'a> {
 
         let body = &self.program.entries[target].body;
 
-        for result in self.run(target, body, vec![frame], depth + 1, nesting)? {
+        let results = millrace_base::on_stack(|| self.run(target, body, vec![frame], depth + 1))?;
+
+        self.active.remove(&target);
+
+        for result in results {
             let Exit::Return(value) = result.exit else {
                 return Err(RoutineError::Information(self.site.site));
             };
-
-            self.charge(state.slots.len() + result.facts.len())?;
 
             let mut s = state.clone();
 
@@ -431,7 +403,6 @@ impl<'a> Probe<'a> {
             },
             Op::Interpret { model, .. } => v.marked = slots[*model].marked,
             Op::Bind { model, values } => {
-                self.charge(values.len())?;
                 v.marked = slots[*model].marked || values.iter().any(|(_, i)| slots[*i].marked);
             }
             Op::IntegerDraw { low, high, .. } => {
@@ -454,7 +425,6 @@ impl<'a> Probe<'a> {
                 };
             }
             Op::Apply(_, args, _) | Op::Array(_, _, args) | Op::Record(args) | Op::Sequence(args) => {
-                self.charge(args.len())?;
                 v.marked = args.iter().any(|i| slots[*i].marked);
 
                 if matches!(op, Op::Record(_)) {
