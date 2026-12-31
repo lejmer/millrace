@@ -473,7 +473,7 @@ impl<'a> Types<'a> {
 
                 for field in n.parts().filter(|v| v.kind() == K::Variant) {
                     let name = field.name().ok_or_else(|| issue(field, E::Missing))?.text();
-                    let code = u32::try_from(variants.len()).map_err(|_| issue(field, E::ResourceLimit))?;
+                    let code = variants.len();
 
                     let label: Arc<str> = name.into();
                     let member = millrace_symbols::Variant { owner: owner.clone(), label: label.clone(), code };

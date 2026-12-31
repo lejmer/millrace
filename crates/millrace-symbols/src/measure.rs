@@ -201,7 +201,7 @@ pub struct Enumeration {
 pub struct Variant {
     pub owner: Arc<str>,
     pub label: Arc<str>,
-    pub code: u32,
+    pub code: usize,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

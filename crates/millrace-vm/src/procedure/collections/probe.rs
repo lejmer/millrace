@@ -4,7 +4,7 @@ use millrace_expression_ir::routine::Collection;
 fn integer(value: &V) -> Option<u64> {
     match value {
         V::Num(Number::Int(i)) => Some(*i as u64),
-        V::Variant(v) => Some(u64::from(v.code)),
+        V::Variant(v) => Some(v.code as u64),
         _ => None,
     }
 }

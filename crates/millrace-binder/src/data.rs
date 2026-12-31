@@ -370,14 +370,14 @@ pub(crate) fn encoding(index: &Index, module: &str, decl: Node<'_>) -> Checked<(
 
             let code = raw.parse::<i64>().map_err(|_| issue(value, E::Domain))?;
 
-            numbers.insert(code, variant.code as usize).is_some()
+            numbers.insert(code, variant.code).is_some()
         } else {
             let value = entry
                 .parts()
                 .find(|p| matches!(p.kind(), K::String | K::Path))
                 .ok_or_else(|| issue(entry, E::Missing))?;
 
-            labels.insert(text(index, module, value)?, variant.code as usize).is_some()
+            labels.insert(text(index, module, value)?, variant.code).is_some()
         };
 
         if duplicate {

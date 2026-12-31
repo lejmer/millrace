@@ -36,7 +36,7 @@ fn chain(prices: &[i64], purpose: Purpose, cutoff: u64) -> Result<Surface, Error
         .enumerate()
         .map(|(i, &sequence)| Fact {
             key: Key { entity: 1, event: 0, sequence: sequence as u64 },
-            revision: u32::from(i == prices.len()),
+            revision: u64::from(i == prices.len()),
             available: Time::new(
                 if i == prices.len() {
                     5
@@ -255,7 +255,7 @@ fn forward_strip_uses_only_visible_segments_and_never_extrapolates() {
         .enumerate()
         .map(|(i, sequence)| Fact {
             key: Key { entity: 0, event: 10, sequence },
-            revision: u32::from(i == 2),
+            revision: u64::from(i == 2),
             available: Time::new(
                 if i == 2 {
                     11

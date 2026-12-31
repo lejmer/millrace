@@ -384,7 +384,7 @@ fn projected_views_only_decode_and_validate_the_visible_vintage() {
         .enumerate()
         .map(|(i, t)| Fact {
             key: Key { entity: 0, event: 10, sequence: 42 },
-            revision: i as u32,
+            revision: i as u64,
             available: Time::new(t, 1),
         })
         .collect();
