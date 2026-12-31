@@ -362,6 +362,10 @@ pub fn check(model: &BoundModel, study: &Study) -> Result<(), Issue> {
 }
 
 pub fn analyze_information<'a>(model: &'a BoundModel, study: &'a Study) -> Result<InformationPlan<'a>, Issue> {
+    if let Some(site) = study.origins.mismatch(study) {
+        return Err(Issue::new(site, E::Existing(Code::RequirementViolated)));
+    }
+
     let ctx = Context { model, study, case: None };
     let mut scratch = Scratch::default();
     let mut evidence = Vec::with_capacity(study.information.len());

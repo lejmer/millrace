@@ -151,6 +151,10 @@ fn resolve(
 ) -> Result<Cow<'_, Study>, Issue> {
     // Pin each source once. One unrestricted query disables pruning for
     // all sibling reads. Each view still enforces its own actual bounds.
+    if let Some(site) = study.origins.mismatch(study) {
+        return Err(Issue::new(site, E::InputChanged));
+    }
+
     let mut windows = BTreeMap::<SourceSpan, Option<Interval>>::new();
 
     for (producer, _) in study.producers.values() {

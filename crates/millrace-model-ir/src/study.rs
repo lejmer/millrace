@@ -4,6 +4,7 @@ use millrace_expression_ir::Comparison;
 use millrace_source::SourceSpan;
 use millrace_symbols::{ScalarValue as Value, Symbol};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Producer {
@@ -102,6 +103,7 @@ pub enum Form {
 
 #[derive(Clone, Debug)]
 pub struct Study {
+    pub origins: ObservationOrigins,
     pub samples: crate::data::Samples,
     pub form: Form,
     pub declaration: SourceSpan,
@@ -119,4 +121,40 @@ pub struct Study {
     pub target: Option<Test>,
     pub inclusions: Vec<(Symbol, SourceSpan)>,
     pub explain: bool,
+}
+
+/// Bind source uses before preparation. Sharing a value (including a
+/// constant-folded result) does not transfer or erase its dependencies.
+#[derive(Clone, Debug)]
+pub struct ObservationOrigins(Vec<(InputId, SourceSpan, Arc<crate::data::Lookup>)>);
+
+impl ObservationOrigins {
+    pub fn capture(producers: &BTreeMap<InputId, (Producer, SourceSpan)>) -> Self {
+        Self(
+            producers
+                .iter()
+                .filter_map(|(&port, (producer, site))| {
+                    let Producer::Observation { query, .. } = producer else {
+                        return None;
+                    };
+
+                    Some((port, *site, query.clone()))
+                })
+                .collect(),
+        )
+    }
+
+    pub fn mismatch(&self, study: &Study) -> Option<SourceSpan> {
+        for (port, site, original) in &self.0 {
+            let Some((Producer::Observation { query, .. }, active)) = study.producers.get(port) else {
+                return Some(*site);
+            };
+
+            if active != site || !(Arc::ptr_eq(query, original) || query == original) {
+                return Some(*site);
+            }
+        }
+
+        None
+    }
 }

@@ -23,6 +23,15 @@ pub struct Input {
     pub label_revision: Option<u64>,
 }
 
+/// A precomputed feature consumes its fitted transform at decision time.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FeatureFit {
+    pub decision: u64,
+    pub revision: u64,
+    pub fit: String,
+}
+
 impl Series<'_> {
     fn check_revision(&self, event: u64, cutoff: u64, revision: u64) -> Result<(), Failure> {
         let end = self
@@ -50,6 +59,15 @@ impl Dataset {
         fits: &'a BTreeMap<String, Fit>,
         roots: impl IntoIterator<Item = (&'a str, u64)>,
     ) -> Result<BTreeSet<&'a str>, Failure> {
+        self.check_lineage(fits, roots, &[])
+    }
+
+    pub fn check_lineage<'a>(
+        &self,
+        fits: &'a BTreeMap<String, Fit>,
+        roots: impl IntoIterator<Item = (&'a str, u64)>,
+        derived: &'a [FeatureFit],
+    ) -> Result<BTreeSet<&'a str>, Failure> {
         let mut pending = roots
             .into_iter()
             .map(|(name, cutoff)| (name, cutoff, false))
@@ -57,7 +75,7 @@ impl Dataset {
 
         let mut checked = BTreeSet::new();
 
-        if pending.is_empty() {
+        if pending.is_empty() && derived.is_empty() {
             return Ok(checked);
         }
 
@@ -66,7 +84,26 @@ impl Dataset {
         }
 
         let visible = |r: &&super::Observation| r.event < self.split && r.available < self.split;
-        let features = Series::index(self.features.iter().filter(visible).collect())?;
+
+        let features = if derived.is_empty() {
+            Series::index(self.features.iter().filter(visible).collect())?
+        } else {
+            Series::index(self.features.iter().filter(|r| r.available <= r.event).collect())?
+        };
+
+        let mut transforms = BTreeMap::new();
+
+        for use_site in derived {
+            let t = use_site.decision;
+
+            if self.decisions.binary_search(&t).is_err() || transforms.insert(t, use_site.fit.as_str()).is_some() {
+                return Err(Failure::Schema);
+            }
+
+            features.check_revision(t, t, use_site.revision)?;
+            pending.push((use_site.fit.as_str(), t, false));
+        }
+
         let labels = Series::index(self.labels.iter().filter(visible).collect())?;
         let mut visiting = BTreeSet::new();
 
@@ -96,6 +133,8 @@ impl Dataset {
                 return Err(Failure::Schema);
             }
 
+            pending.push((name, cutoff, true));
+
             for row in &fit.inputs {
                 let t = row.decision;
 
@@ -104,6 +143,10 @@ impl Dataset {
                 }
 
                 features.check_revision(t, t, row.feature_revision)?;
+
+                if let Some(&transform) = transforms.get(&t) {
+                    pending.push((transform, t, false));
+                }
 
                 if let Some(revision) = row.label_revision {
                     let end = t.checked_add(self.horizon).ok_or(Failure::Range(t))?;
@@ -116,7 +159,6 @@ impl Dataset {
                 }
             }
 
-            pending.push((name, cutoff, true));
             pending.extend(fit.parents.iter().map(|parent| (parent.as_str(), fit.frozen, false)));
         }
 

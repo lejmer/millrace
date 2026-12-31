@@ -459,6 +459,9 @@ fn calibrated_rule_cannot_hide_a_late_label_behind_a_parent_fit() {
     assert_eq!(clean["fits"]["balances"], job["fits"]["balances"]);
     assert_eq!(clean["selected"]["cut"], 3);
 
+    job["feature_fits"] = json!([{"decision": 10, "revision": 1, "fit": "limit"}]);
+    assert_eq!(run(SOURCE, &job)["feature_fits"], job["feature_fits"]);
+
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("credit.mr");
     let manifest = dir.path().join("credit.json");
@@ -466,15 +469,17 @@ fn calibrated_rule_cannot_hide_a_late_label_behind_a_parent_fit() {
     std::fs::write(&file, SOURCE).unwrap();
 
     for (field, replacement) in [
-        ("/inputs/0/decision", json!(10)),
-        ("/inputs/0/decision", json!(8)),
-        ("/inputs/0/feature_revision", json!(2)),
-        ("/inputs/0/label_revision", json!(2)),
-        ("/frozen", json!(6)),
+        ("/feature_fits/0/decision", json!(8)),
+        ("/feature_fits/0/revision", json!(2)),
+        ("/fits/balances/inputs/0/decision", json!(10)),
+        ("/fits/balances/inputs/0/decision", json!(8)),
+        ("/fits/balances/inputs/0/feature_revision", json!(2)),
+        ("/fits/balances/inputs/0/label_revision", json!(2)),
+        ("/fits/balances/frozen", json!(6)),
     ] {
         let mut changed = job.clone();
 
-        *changed["fits"]["balances"].pointer_mut(field).unwrap() = replacement;
+        *changed.pointer_mut(field).unwrap() = replacement;
         std::fs::write(&manifest, changed.to_string()).unwrap();
 
         let rejected = Command::new(env!("CARGO_BIN_EXE_millrace"))
