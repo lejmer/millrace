@@ -1,4 +1,4 @@
-use super::{Audit, CURRENT, EXTRA, FRAME, OLD, checksum, fingerprint};
+use super::{Audit, CURRENT, EXTRA, OLD, checksum, fingerprint};
 use crate::book::{Book, Recovery};
 use millrace_protocol::host::Command;
 use std::{
@@ -62,7 +62,6 @@ impl Audit {
 
         let mut entries = Vec::new();
         let mut consumed = 8;
-        let mut images = 0usize;
         let mut pending = BTreeMap::<u64, Vec<usize>>::new();
 
         // Verify the whole chain before executing any command. A checkpoint may
@@ -72,9 +71,26 @@ impl Audit {
 
             file.read_exact(&mut length)?;
 
-            let n = u32::from_le_bytes(length) as usize;
+            let n = match u32::from_le_bytes(length) {
+                u32::MAX => {
+                    let mut wide = [0; 8];
 
-            if n > FRAME || n + audit.overhead() > audit.remaining {
+                    file.read_exact(&mut wide)?;
+
+                    let n = u64::from_le_bytes(wide);
+
+                    if n < u64::from(u32::MAX) {
+                        return Err(InvalidData.into());
+                    }
+
+                    usize::try_from(n).map_err(|_| InvalidData)?
+                }
+                n => n as usize,
+            };
+
+            let minimum = n.checked_add(audit.overhead(n)).ok_or(InvalidData)?;
+
+            if minimum > audit.remaining || minimum as u64 > size - consumed || minimum > book.budget.limit {
                 return Err(InvalidData.into());
             }
 
@@ -94,11 +110,15 @@ impl Audit {
             let growth = usize::try_from(u64::from_le_bytes(meta[..8].try_into().unwrap())).map_err(|_| InvalidData)?;
             let len = u32::from_le_bytes(meta[8..].try_into().unwrap()) as usize;
 
-            images = images.checked_add(len).ok_or(InvalidData)?;
+            let total = minimum.checked_add(len).ok_or(InvalidData)?;
 
-            if images > 256 << 20
-                || len > audit.remaining - n - audit.overhead()
-                || consumed as usize + len + n > book.budget.limit
+            if total > audit.remaining
+                || total as u64 > size - consumed
+                || total
+                    > book
+                        .budget
+                        .limit
+                        .saturating_sub(usize::try_from(consumed).map_err(|_| InvalidData)?)
             {
                 return Err(InvalidData.into());
             }
@@ -149,7 +169,7 @@ impl Audit {
                 _ => {}
             }
 
-            consumed += (n + audit.overhead() + len) as u64;
+            consumed += total as u64;
             audit.accept(bytes, check, len);
         }
 

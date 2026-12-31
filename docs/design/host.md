@@ -290,7 +290,7 @@ to return. The tree provides keyboard access to the graph's declarations.
 
 An action is a JSON object with `kind` and the following fields.
 
-- `resume` takes inclusive `through` and `quantum` of 1–65,536 engine
+- `resume` takes inclusive `through` and `quantum` of one or more engine
   transitions. `continue` takes only `quantum`. Send it while `running`
   contains the horizon. Each request yields at a committed boundary.
   The work limit spans the whole continuation chain.
@@ -336,14 +336,16 @@ checkpoint digest.
 
 ## Recovery and capacity
 
-Audited commands reserve capacity before mutation. The default 64 MiB
+Audited commands reserve capacity before mutation. An explicit audit
 budget charges canonical command bytes and 68 bytes of framing in memory
 or in a legacy store. New stores charge 80 bytes of framing and the size
-of any embedded image. On `audit_full` reads remain available. Restart
+of any embedded image. Commands at least u32::MAX bytes long use that
+length marker and an additional little-endian u64 length word. Images
+that cannot fit the optional image field are recovered by replay. On `audit_full` reads remain available. Restart
 with a larger audit budget for a durable store.
 
 For safe retransmission choose an application-unique `retry` string
-of 1–128 UTF-8 bytes before sending an audited command. Use it on the
+of nonzero length before sending an audited command. Use it on the
 envelope, outside `command`. An identical canonical command returns its
 original reply, including the original version, even after restart.
 Reusing the ID with different arguments fails with `retry_conflict`.
@@ -380,14 +382,9 @@ Checksums detect accidental corruption. A trusted storage owner must
 prevent replacement, truncation to an older complete prefix and hostile
 rewrites. This release offers no cross-version journal migration.
 
-Requests must fit in 8 MiB including the pipe terminator. Oversize or
-unterminated pipe frames close the transport. Each build accepts up to
-256 documents. A host admits 256 revisions, 16 revisions with executors,
-128 runs, 256 live sessions including the owner and 256 saved images
-totalling at most 256 MiB. A study admits at most one million derivation
-steps.
-
-The default 1 GiB memory allowance covers estimated reservations. Inspect
+Pipe requests end with a newline. Unterminated frames close the transport.
+Document, revision, executor, session and checkpoint counts grow with usage.
+The host applies admission estimates when given a memory budget. Inspect
 `list.memory` for retained reservations and the limit in bytes. Admission
 prices source, encoded input, prepared execution, history growth, saved
 images and temporary work for compilation, studies, comparisons and

@@ -52,10 +52,10 @@ pub enum Command {
         #[arg(long)]
         store: Option<PathBuf>,
         /// Replay journal size limit in bytes.
-        #[arg(long, default_value_t = 64<<20)]
+        #[arg(long, default_value_t = usize::MAX, hide_default_value = true)]
         audit_bytes: usize,
         /// Aggregate host admission budget in bytes.
-        #[arg(long, default_value_t = 1<<30)]
+        #[arg(long, default_value_t = usize::MAX, hide_default_value = true)]
         memory_bytes: usize,
         /// Maximum unconsumed evidence records per reader before resync.
         #[arg(long, default_value_t = 256)]

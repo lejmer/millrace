@@ -1,8 +1,8 @@
 use super::Host;
 use millrace_compilation::CancellationToken;
-use millrace_protocol::host::{FRAME, Request};
+use millrace_protocol::host::Request;
 use serde::Deserialize;
-use std::io::{self, BufRead, Read, Write};
+use std::io::{self, BufRead, Write};
 use std::path::Path;
 use std::sync::mpsc::{self, SyncSender};
 
@@ -22,7 +22,7 @@ fn read(mut input: impl BufRead, send: SyncSender<Work>) -> io::Result<()> {
     loop {
         let mut buf = Vec::new();
 
-        if (&mut input).take(FRAME as u64).read_until(b'\n', &mut buf)? == 0 {
+        if input.read_until(b'\n', &mut buf)? == 0 {
             return Ok(());
         }
 

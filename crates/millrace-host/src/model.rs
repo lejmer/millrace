@@ -82,16 +82,22 @@ pub fn localized_diagnostic(w: &Workspace, d: &Issue, locale: Locale) -> Value {
 
 impl Revision {
     pub fn build(revision: u32, files: Vec<Document>, manifest: Option<Value>) -> Reply<Self> {
-        if files.is_empty() || files.len() > 256 {
+        if files.is_empty() {
             return Err(fail("files"));
         }
 
         let mut w = Workspace::default();
 
         for (i, d) in files.into_iter().enumerate() {
-            let source =
-                SourceSnapshot::new(SourceRevision { file: i as u32, revision }, d.uri.as_str(), d.text.as_str())
-                    .map_err(|_| fail("source"))?;
+            let source = SourceSnapshot::new(
+                SourceRevision {
+                    file: u32::try_from(i).map_err(|_| fail("files"))?,
+                    revision,
+                },
+                d.uri.as_str(),
+                d.text.as_str(),
+            )
+            .map_err(|_| fail("source"))?;
 
             w = w.update(source).map_err(|_| fail("source"))?;
         }

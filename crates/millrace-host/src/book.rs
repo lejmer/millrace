@@ -23,7 +23,6 @@ pub struct Book {
     runs: Vec<u32>,
     dormant: BTreeMap<u32, Vec<Entry>>,
     saved: Vec<(Target, Arc<Saved>)>,
-    saved_bytes: usize,
 }
 
 impl Book {
@@ -69,11 +68,7 @@ impl Book {
             return Err(fail("stale_revision"));
         }
 
-        if base >= 256 {
-            return Err(fail("capacity"));
-        }
-
-        Ok(base + 1)
+        base.checked_add(1).ok_or_else(|| fail("capacity"))
     }
 
     fn install(&mut self, m: Revision) -> Reply {
@@ -89,12 +84,6 @@ impl Book {
 
     fn start(&mut self, revision: u32, image: Option<Arc<Saved>>) -> Reply {
         let sim = self.model(revision)?.simulation.clone().ok_or_else(|| fail("manifest"))?;
-
-        if self.runs.iter().filter(|&&r| r != 0).count() >= 128
-            || self.workers.len() >= 16 && !self.workers.contains_key(&revision)
-        {
-            return Err(fail("capacity"));
-        }
 
         let run = self.runs.len() as u64 + 1;
 
@@ -221,24 +210,15 @@ impl Book {
                 Ok(json!({"released":target}))
             }
             Checkpoint { target, version } => {
-                if self.saved.len() >= 256 {
-                    return Err(fail("capacity"));
-                }
-
-                let limit = (256 << 20) - self.saved_bytes;
-
                 let saved = self.worker(target)?.ask(move |t| match recovery {
-                    Recovery::Image(image) if image.len() <= limit.min(available) => {
-                        t.restore(target.run, version, image)
-                    }
-                    Recovery::Execute => t.get(target.run)?.save(target.run, version, limit, available),
+                    Recovery::Image(image) if image.len() <= available => t.restore(target.run, version, image),
+                    Recovery::Execute => t.get(target.run)?.save(target.run, version, available, available),
                     _ => Err(fail("checkpoint")),
                 })?;
 
                 let bytes = saved.bytes();
                 let digest = saved.digest();
 
-                self.saved_bytes += bytes;
                 self.budget.used += bytes;
                 self.saved.push((target, Arc::new(saved)));
 

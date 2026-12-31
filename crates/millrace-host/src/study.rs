@@ -40,10 +40,6 @@ impl Revision {
         retention: &mut study::Retention,
         inputs: Option<Vec<(String, String)>>,
     ) -> Reply<ResultSet> {
-        if steps > 1_000_000 {
-            return Err(fail("limit"));
-        }
-
         let w = &self.workspace;
         let error = |d| json!({"code":"study","diagnostics":[diagnostic(w,&d)]});
 

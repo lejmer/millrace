@@ -70,7 +70,7 @@ pub(super) fn execute(w: &mut super::Workspace, cmd: Command, out: &mut impl Wri
     monitor.start(out, "compare", &clean(&name))?;
 
     monitor.run(out, |progress, mut out| {
-        let (mut host, grant) = Host::open(None, 64 << 20, 256)?;
+        let (mut host, grant) = Host::open(None, usize::MAX, 256)?;
 
         if presentation.format == OutputFormat::Human {
             host.set_study_locale(ui.locale);

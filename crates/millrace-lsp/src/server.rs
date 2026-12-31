@@ -189,7 +189,7 @@ impl Server {
 
         match method {
             "millrace/openHost" if !id.is_null() && self.host.is_none() => {
-                let (host, hello) = millrace_host::Host::open(None, 64 << 20, 256)?;
+                let (host, hello) = millrace_host::Host::open(None, usize::MAX, 256)?;
 
                 self.host = Some(std::sync::Arc::new(std::sync::Mutex::new(host)));
                 answer(id, hello)?;
