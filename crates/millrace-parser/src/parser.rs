@@ -44,7 +44,7 @@ pub fn reparse(source: SourceSnapshot, previous: Option<&Parsed>, c: &dyn Cancel
         for (start, block) in old.tree.blocks() {
             c.check()?;
 
-            let end = (*start + block.width()) as usize;
+            let end = *start + block.width();
 
             if block.kind() == Kind::Trailing || text.get(prefix..end) != prev.get(prefix..end) {
                 break;
@@ -65,7 +65,7 @@ pub fn reparse(source: SourceSnapshot, previous: Option<&Parsed>, c: &dyn Cancel
         for (start, _) in old.tree.blocks().iter().rev() {
             c.check()?;
 
-            let start = *start as usize;
+            let start = *start;
 
             if start < prefix || end - start > head - prefix {
                 break;
@@ -320,7 +320,7 @@ impl<'a> Parser<'a> {
         // A single run (usually whitespace) needs no second scan.
         // Mixed trivia is replayed to bound the cursor's retained storage.
         if let Some(kind) = next.leading {
-            self.builder.token(kind, (end - self.cursor) as u32);
+            self.builder.token(kind, end - self.cursor);
             self.cursor = end;
             return;
         }
@@ -333,7 +333,7 @@ impl<'a> Parser<'a> {
             }
 
             self.cursor = t.end;
-            self.builder.token(t.kind, (t.end - t.start) as u32);
+            self.builder.token(t.kind, t.end - t.start);
         }
     }
 
@@ -391,7 +391,7 @@ impl<'a> Parser<'a> {
             self.error(IssueKind::InvalidToken, None)
         }
 
-        let width = (t.end - t.start) as u32;
+        let width = t.end - t.start;
 
         if expected == TokenKind::Identifier {
             self.builder.identifier(t.kind, width);

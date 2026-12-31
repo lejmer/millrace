@@ -55,7 +55,7 @@ impl<'a> Files<'a> for Sources<'_> {
     }
 
     fn line_index(&'a self, id: SourceRevision, byte: usize) -> Result<usize, Error> {
-        Ok(self.snapshot(id)?.line_starts().partition_point(|&b| b as usize <= byte) - 1)
+        Ok(self.snapshot(id)?.line_starts().partition_point(|&b| b <= byte) - 1)
     }
 
     fn line_range(&'a self, id: SourceRevision, line: usize) -> Result<Range<usize>, Error> {
@@ -66,9 +66,9 @@ impl<'a> Files<'a> for Sources<'_> {
             .get(line)
             .ok_or(Error::LineTooLarge { given: line, max: offsets.len() - 1 })?;
 
-        let end = offsets.get(line + 1).map_or(doc.text().len(), |v| *v as usize);
+        let end = offsets.get(line + 1).copied().unwrap_or(doc.text().len());
 
-        Ok(start as usize..end)
+        Ok(start..end)
     }
 }
 

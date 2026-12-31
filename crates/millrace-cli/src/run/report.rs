@@ -263,7 +263,7 @@ impl<'a> Location<'a> {
 
         Location {
             path: file.origin(),
-            line: file.line_starts().partition_point(|&b| b as usize <= range.start),
+            line: file.line_starts().partition_point(|&b| b <= range.start),
             bytes: [range.start, range.end],
         }
     }

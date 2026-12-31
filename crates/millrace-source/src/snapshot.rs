@@ -25,15 +25,15 @@ pub enum SourceError {
 
 #[derive(Debug)]
 struct Lines {
-    starts: Vec<u32>,
+    starts: Vec<usize>,
     wide: Vec<Width>,
 }
 
 #[derive(Debug)]
 struct Width {
-    end: u32,
-    extra16: u32,
-    extra32: u32,
+    end: usize,
+    extra16: usize,
+    extra32: usize,
 }
 
 impl Lines {
@@ -45,20 +45,20 @@ impl Lines {
 
         for (i, c) in s.char_indices() {
             if c == '\n' {
-                starts.push(i as u32 + 1);
+                starts.push(i + 1);
             }
 
             if !c.is_ascii() {
-                extra16 += (c.len_utf8() - c.len_utf16()) as u32;
-                extra32 += c.len_utf8() as u32 - 1;
-                wide.push(Width { end: (i + c.len_utf8()) as u32, extra16, extra32 });
+                extra16 += c.len_utf8() - c.len_utf16();
+                extra32 += c.len_utf8() - 1;
+                wide.push(Width { end: i + c.len_utf8(), extra16, extra32 });
             }
         }
 
         Self { starts, wide }
     }
 
-    fn units(&self, byte: u32, e: Encoding) -> u32 {
+    fn units(&self, byte: usize, e: Encoding) -> usize {
         if e == Encoding::Utf8 {
             return byte;
         }
@@ -105,8 +105,6 @@ impl SourceSnapshot {
     ) -> Result<Self, SourceError> {
         let text = text.into();
 
-        u32::try_from(text.len()).map_err(|_| SourceError::TooLarge)?;
-
         Ok(Self(Arc::new(Data {
             revision,
             origin: origin.into(),
@@ -144,16 +142,16 @@ impl SourceSnapshot {
     }
 
     /// Start offsets, including a final empty line after a trailing newline.
-    pub fn line_starts(&self) -> &[u32] {
+    pub fn line_starts(&self) -> &[usize] {
         &self.lines().starts
     }
 
     fn line_range(&self, line: usize) -> Option<Range<usize>> {
         let starts = &self.lines().starts;
-        let start = *starts.get(line)? as usize;
+        let start = *starts.get(line)?;
 
         let end = if let Some(&next) = starts.get(line + 1) {
-            let lf = next as usize - 1;
+            let lf = next - 1;
 
             if lf > start && self.text().as_bytes()[lf - 1] == b'\r' {
                 lf - 1
@@ -173,7 +171,7 @@ impl SourceSnapshot {
         }
 
         let lines = self.lines();
-        let line = lines.starts.partition_point(|&b| b as usize <= offset) - 1;
+        let line = lines.starts.partition_point(|&b| b <= offset) - 1;
         let range = self.line_range(line)?;
 
         if offset > range.end {
@@ -181,17 +179,17 @@ impl SourceSnapshot {
         }
 
         Some(Position {
-            line: line as u32,
-            character: lines.units(offset as u32, e) - lines.units(range.start as u32, e),
+            line: line.try_into().ok()?,
+            character: (lines.units(offset, e) - lines.units(range.start, e)).try_into().ok()?,
         })
     }
 
     pub fn offset(&self, p: Position, e: Encoding) -> Option<usize> {
         let range = self.line_range(p.line as usize)?;
         let lines = self.lines();
-        let target = lines.units(range.start as u32, e).checked_add(p.character)?;
+        let target = lines.units(range.start, e).checked_add(p.character as usize)?;
 
-        if target > lines.units(range.end as u32, e) {
+        if target > lines.units(range.end, e) {
             return None;
         }
 
@@ -208,7 +206,7 @@ impl SourceSnapshot {
             0
         } else {
             extra(&lines.wide[i - 1])
-        })? as usize;
+        })?;
 
         self.text().is_char_boundary(byte).then_some(byte)
     }
@@ -225,8 +223,6 @@ impl SourceSnapshot {
         let n = (self.text().len() - r.len())
             .checked_add(replacement.len())
             .ok_or(SourceError::TooLarge)?;
-
-        u32::try_from(n).map_err(|_| SourceError::TooLarge)?;
 
         let mut s = String::with_capacity(n);
 

@@ -158,53 +158,117 @@ impl Kind {
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Eq, PartialEq)]
-pub struct GreenBlock(pub(crate) Arc<[Entry]>);
+pub struct GreenBlock(Storage);
+
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Eq, PartialEq)]
+enum Storage {
+    Compact(Arc<[Entry<u32>]>),
+    Wide(Arc<[Entry]>),
+}
 
 impl GreenBlock {
-    pub fn width(&self) -> u32 {
-        self.0[0].end
+    // All offsets are relative to one block and bounded by its root.
+    // The parent sentinel consumes one index, never a byte position.
+    fn freeze(nodes: &[Entry]) -> Self {
+        if nodes.len() > u32::MAX as usize || nodes[0].end > u32::MAX as usize {
+            return Self(Storage::Wide(Arc::from(nodes)));
+        }
+
+        let compact = nodes
+            .iter()
+            .map(|e| Entry {
+                kind: e.kind,
+                token: e.token,
+                start: e.start as u32,
+                end: e.end as u32,
+                after: e.after as u32,
+                parent: e.parent as u32,
+            })
+            .collect();
+
+        Self(Storage::Compact(compact))
+    }
+
+    pub(crate) fn entry(&self, index: usize) -> Entry {
+        match &self.0 {
+            Storage::Wide(nodes) => nodes[index],
+            Storage::Compact(nodes) => {
+                let e = nodes[index];
+
+                Entry {
+                    kind: e.kind,
+                    token: e.token,
+                    start: e.start as usize,
+                    end: e.end as usize,
+                    after: e.after as usize,
+                    parent: if e.parent == u32::MAX {
+                        usize::MAX
+                    } else {
+                        e.parent as usize
+                    },
+                }
+            }
+        }
+    }
+
+    pub(crate) fn partition(&self, offset: usize) -> usize {
+        match &self.0 {
+            Storage::Wide(nodes) => nodes.partition_point(|e| e.start <= offset),
+            Storage::Compact(nodes) => nodes.partition_point(|e| e.start as usize <= offset),
+        }
+    }
+
+    pub fn width(&self) -> usize {
+        self.entry(0).end
     }
 
     pub fn kind(&self) -> Kind {
-        self.0[0].kind
+        self.entry(0).kind
     }
 
     pub fn ptr_eq(&self, b: &Self) -> bool {
-        Arc::ptr_eq(&self.0, &b.0)
+        match (&self.0, &b.0) {
+            (Storage::Compact(a), Storage::Compact(b)) => Arc::ptr_eq(a, b),
+            (Storage::Wide(a), Storage::Wide(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        }
     }
 
     pub fn bytes(&self) -> usize {
-        std::mem::size_of_val(&*self.0)
+        match &self.0 {
+            Storage::Compact(a) => std::mem::size_of_val(&**a),
+            Storage::Wide(a) => std::mem::size_of_val(&**a),
+        }
     }
 
     pub fn entries(&self) -> usize {
-        self.0.len()
+        self.entry(0).after
     }
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct Entry {
+pub(crate) struct Entry<I = usize> {
     pub kind: Kind,
     pub token: Option<TokenKind>,
-    pub start: u32,
-    pub end: u32,
-    pub after: u32,
-    pub parent: u32,
+    pub start: I,
+    pub end: I,
+    pub after: I,
+    pub parent: I,
 }
 
 /// Build a preorder arena. Subtree end indices allow constant-time sibling jumps.
 #[derive(Default)]
 pub struct GreenBuilder {
     nodes: Vec<Entry>,
-    cursor: u32,
-    parent: Option<u32>,
+    cursor: usize,
+    parent: Option<usize>,
 }
 
 /// A position within the current open parent of a green block.
 pub struct Checkpoint {
     len: usize,
-    cursor: u32,
-    parent: Option<u32>,
+    cursor: usize,
+    parent: Option<usize>,
 }
 
 impl GreenBuilder {
@@ -225,7 +289,7 @@ impl GreenBuilder {
     }
 
     pub fn start(&mut self, kind: Kind) {
-        let i = u32::try_from(self.nodes.len()).expect("syntax block capacity");
+        let i = self.nodes.len();
 
         self.nodes.push(Entry {
             kind,
@@ -233,40 +297,40 @@ impl GreenBuilder {
             start: self.cursor,
             end: self.cursor,
             after: i + 1,
-            parent: self.parent.unwrap_or(u32::MAX),
+            parent: self.parent.unwrap_or(usize::MAX),
         });
 
         self.parent = Some(i)
     }
 
     pub fn finish(&mut self) {
-        let i = self.parent.expect("unbalanced green builder") as usize;
-        let len = self.nodes.len() as u32;
+        let i = self.parent.expect("unbalanced green builder");
+        let len = self.nodes.len();
         let node = &mut self.nodes[i];
 
         node.after = len;
         node.end = self.cursor;
-        self.parent = (node.parent != u32::MAX).then_some(node.parent);
+        self.parent = (node.parent != usize::MAX).then_some(node.parent);
     }
 
-    pub fn token(&mut self, kind: TokenKind, width: u32) {
+    pub fn token(&mut self, kind: TokenKind, width: usize) {
         self.push_token(kind, kind.category(), width)
     }
 
     /// A contextual word used as a name retains its exact lexical kind.
-    pub fn identifier(&mut self, kind: TokenKind, width: u32) {
+    pub fn identifier(&mut self, kind: TokenKind, width: usize) {
         debug_assert!(kind.is_identifier());
 
         self.push_token(kind, Kind::Identifier, width)
     }
 
-    fn push_token(&mut self, kind: TokenKind, category: Kind, width: u32) {
+    fn push_token(&mut self, kind: TokenKind, category: Kind, width: usize) {
         self.leaf(category, width);
 
         self.nodes.last_mut().unwrap().token = Some(kind)
     }
 
-    pub fn leaf(&mut self, kind: Kind, width: u32) {
+    pub fn leaf(&mut self, kind: Kind, width: usize) {
         self.start(kind);
         self.cursor = self.cursor.checked_add(width).expect("source exceeds byte limit");
 
@@ -275,17 +339,17 @@ impl GreenBuilder {
 
     pub fn seal(&mut self) -> GreenBlock {
         assert!(self.parent.is_none() && !self.nodes.is_empty());
-        assert_eq!(self.nodes[0].after as usize, self.nodes.len());
+        assert_eq!(self.nodes[0].after, self.nodes.len());
         self.cursor = 0;
 
         // Elide single-operand precedence levels. Rebuild parent/sibling
         // links in place using the retained ancestors as a stack.
-        let mut active = u32::MAX;
+        let mut active = usize::MAX;
         let mut written = 0;
 
         for i in 0..self.nodes.len() {
-            while active != u32::MAX && self.nodes[active as usize].after == i as u32 {
-                let e = &mut self.nodes[active as usize];
+            while active != usize::MAX && self.nodes[active].after == i {
+                let e = &mut self.nodes[active];
 
                 e.after = written;
                 active = e.parent;
@@ -303,21 +367,47 @@ impl GreenBuilder {
 
             e.parent = active;
             active = written;
-            self.nodes[written as usize] = e;
+            self.nodes[written] = e;
             written += 1;
         }
 
-        while active != u32::MAX {
-            let e = &mut self.nodes[active as usize];
+        while active != usize::MAX {
+            let e = &mut self.nodes[active];
 
             e.after = written;
             active = e.parent;
         }
 
-        let block = GreenBlock(Arc::from(&self.nodes[..written as usize]));
+        let block = GreenBlock::freeze(&self.nodes[..written]);
 
         self.nodes.clear();
 
         block
+    }
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn block_width_is_independent_of_entry_count() {
+        let mut builder = GreenBuilder::default();
+
+        for width in [u32::MAX as usize, u32::MAX as usize + 1, 42] {
+            builder.start(Kind::Sum);
+            builder.leaf(Kind::Identifier, width);
+            builder.leaf(Kind::Identifier, 0);
+            builder.finish();
+
+            let block = builder.seal();
+
+            assert_eq!(block.width(), width);
+            assert_eq!(block.entry(0).parent, usize::MAX);
+            assert_eq!(block.entry(2).parent, 0);
+            assert_eq!(block.partition(width - 1), 2);
+            assert_eq!(block.partition(width), 3);
+            assert_eq!(matches!(block.0, Storage::Compact(_)), width <= u32::MAX as usize);
+        }
     }
 }

@@ -63,8 +63,8 @@ pub enum Content {
     Boolean(bool),
     Expression {
         file: u32,
-        start: u32,
-        end: u32,
+        start: u64,
+        end: u64,
     },
     Unresolved,
 }
