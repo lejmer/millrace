@@ -55,3 +55,7 @@ test = true
 [[example]]
 name = "releases"
 test = true
+
+[[bench]]
+name = "exposure"
+harness = false
