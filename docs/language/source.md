@@ -195,6 +195,5 @@ and compare by exact UTF-8 bytes. No runtime strings are allocated.
 
 Origin and rationale metadata accept one literal or a reference to a text
 constant. Reject empty labels. Metadata never establishes a proof or grants
-access to observations. Folded values are limited to 1 MiB per string and
-64 MiB of distinct contents per workspace. Limit recursive resolution
-to 128 active declarations.
+access to observations. Intern equal folded strings within a workspace. Reject dependency cycles
+and diagnose allocation failure separately from invalid string contents.

@@ -68,7 +68,6 @@ fn resolve<'a>(
     parent: &Instance<'a>,
     site: Node<'a>,
     address: &str,
-    entries: usize,
     local: bool,
 ) -> Checked<Instance<'a>> {
     let target = site.child(K::Path).ok_or_else(|| issue(site, E::Missing))?;
@@ -106,10 +105,6 @@ fn resolve<'a>(
     }
 
     let expansion = &mut world.composition;
-
-    if expansion.active.len() >= 32 || expansion.instances.len() >= 65536 || entries > 1_000_000 {
-        return Err(issue(site, E::ResourceLimit));
-    }
 
     let instance_info = millrace_model_ir::ModelUse {
         site: site.significant_span(),
@@ -167,7 +162,7 @@ pub(super) fn install<'a>(
             .strip_suffix('.')
             .is_some_and(|key| world.composition.instances.get(key).is_some_and(|p| p.local));
 
-    let child = resolve(world, parent, site, &address, ir.entries.len(), local)?;
+    let child = resolve(world, parent, site, &address, local)?;
     let source = child.source;
     let mut members = MemberScope::new();
     let mut supplied = Map::new();
@@ -189,7 +184,10 @@ pub(super) fn install<'a>(
         let kind = decl.kind();
 
         if kind == K::Instance {
-            install(world, &child, &mut members, ir, decl, &qualified, dynamic.as_deref_mut())?;
+            millrace_base::on_stack(|| {
+                install(world, &child, &mut members, ir, decl, &qualified, dynamic.as_deref_mut())
+            })?;
+
             continue;
         }
 

@@ -45,7 +45,6 @@ struct Folder {
     active: BTreeSet<Symbol>,
     pool: BTreeSet<Text>,
     values: BTreeMap<Symbol, Result<Text, Issue>>,
-    bytes: usize,
 }
 
 impl Folder {
@@ -59,15 +58,11 @@ impl Folder {
             .filter(|n| n.kind() == K::TextConstant)
             .ok_or_else(|| issue(site, E::TypeMismatch))?;
 
-        if self.active.len() >= 128 {
-            return Err(issue(n, E::ResourceLimit));
-        }
-
         if !self.active.insert(id.clone()) {
             return Err(issue(site, E::Cycle).with_related(n.significant_span()));
         }
 
-        let result = self.initializer(index, &id.module, n);
+        let result = millrace_base::on_stack(|| self.initializer(index, &id.module, n));
 
         self.active.remove(&id);
         self.values.insert(id, result.clone());
@@ -87,22 +82,13 @@ impl Folder {
                 self.fold(index, key, part)?
             };
 
-            if item.len() > (1 << 20) - value.len() {
-                return Err(issue(part, E::ResourceLimit));
-            }
-
+            value.try_reserve(item.len()).map_err(|_| issue(part, E::ResourceLimit))?;
             value.push_str(&item);
         }
 
         if let Some(text) = self.pool.get(value.as_str()) {
             return Ok(text.clone());
         }
-
-        if value.len() > (64 << 20) - self.bytes {
-            return Err(issue(n, E::ResourceLimit));
-        }
-
-        self.bytes += value.len();
 
         let text: Text = value.into();
 

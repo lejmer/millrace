@@ -30,10 +30,6 @@ impl Request {
                 continue;
             }
 
-            if table.len() >= 1024 {
-                return Err(Issue::new(self.rules.site, E::ResourceLimit));
-            }
-
             let dst = ir.entries.len();
             let original = f.parameters.clone();
 

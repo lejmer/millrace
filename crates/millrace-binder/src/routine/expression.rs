@@ -12,17 +12,13 @@ fn literal(n: Node<'_>) -> bool {
 
 impl<'a> Builder<'_, 'a> {
     pub(super) fn value(&mut self, n: Node<'a>, want: Option<&T>) -> Checked<Slot> {
-        if self.depth >= 96 {
-            return Err(issue(n, E::ResourceLimit));
-        }
-
         if self.depth == 0 {
             self.snapshot_reads = n.descendants().any(|e| e.kind() == K::Assign);
         }
 
         self.depth += 1;
 
-        let r = self.inner(n, want);
+        let r = millrace_base::on_stack(|| self.inner(n, want));
 
         self.depth -= 1;
 

@@ -183,7 +183,6 @@ pub(crate) struct Parser<'a> {
     pub cursor: usize,
     look: [Option<Token>; 3],
     cancelled: bool,
-    depth: u16,
     stats: ParseStats,
 }
 
@@ -197,7 +196,6 @@ impl<'a> Parser<'a> {
             cursor: 0,
             look: [None; 3],
             cancelled: false,
-            depth: 0,
             stats: ParseStats::default(),
         }
     }
@@ -494,15 +492,7 @@ impl<'a> Parser<'a> {
     }
 
     pub fn nested(&mut self, f: fn(&mut Self)) {
-        if self.depth >= 64 {
-            self.error(IssueKind::DepthLimit, None);
-            self.skip();
-            return;
-        }
-
-        self.depth += 1;
-        f(self);
-        self.depth -= 1;
+        millrace_base::on_stack(|| f(self));
     }
 
     pub fn path(&mut self) {

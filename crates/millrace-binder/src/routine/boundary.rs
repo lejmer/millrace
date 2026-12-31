@@ -123,7 +123,9 @@ impl<'a> Builder<'_, 'a> {
     }
 
     pub(super) fn check_quantity(&mut self, mut symbol: Symbol, mut actuals: Vec<T>, slot: Slot) -> Checked<()> {
-        for _ in 0..64 {
+        let mut visited = std::collections::BTreeSet::new();
+
+        while visited.insert(symbol.clone()) {
             let Some(source) = self.world.types.index.node(&symbol) else {
                 return Ok(());
             };

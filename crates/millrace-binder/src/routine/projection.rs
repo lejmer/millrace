@@ -153,10 +153,6 @@ impl<'a> Builder<'_, 'a> {
         let t = T::Model(f.parameters.clone(), f.result.clone().into());
         let index = self.world.projections.pending.len();
 
-        if index >= 65536 {
-            return Err(issue(site, E::ResourceLimit));
-        }
-
         self.world.projections.pending.push(f);
 
         Ok(self.emit(site, t, Op::Literal(V::Callable(BASE + index))))

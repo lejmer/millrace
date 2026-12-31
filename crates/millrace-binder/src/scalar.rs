@@ -32,7 +32,6 @@ struct Binder<'a> {
     values: Map<&'a str, Value>,
     active: Set<&'a str>,
     locals: Map<String, Value>,
-    depth: usize,
 }
 
 fn repr(t: &T, n: Node<'_>) -> Checked<ValueType> {
@@ -122,7 +121,6 @@ fn bind_model_with_types<'a>(
         values: Map::new(),
         active: Set::new(),
         locals: Map::new(),
-        depth: 0,
     };
 
     let mut outputs = vec![];
@@ -465,15 +463,7 @@ impl<'a> Binder<'a> {
     }
 
     fn expr(&mut self, n: Node<'a>, want: Option<&T>) -> Checked<Value> {
-        if self.depth >= 96 {
-            return Err(issue(n, E::ResourceLimit));
-        }
-
-        self.depth += 1;
-
-        let r = self.inner(n, want);
-
-        self.depth -= 1;
+        let r = millrace_base::on_stack(|| self.inner(n, want));
 
         if let Ok(v) = &r {
             self.model.uses.insert(n.span(), v.0);
