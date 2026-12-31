@@ -1,3 +1,5 @@
+mod members;
+
 use millrace_base::{Cancellation, Cancelled};
 use millrace_diagnostics::{DiagnosticBag, Issue, IssueKind as E};
 use millrace_source::SourceSpan;
@@ -625,8 +627,10 @@ impl Index {
     }
 
     fn local_links(&mut self, errors: &mut Vec<Issue>, stop: &dyn Cancellation) -> Result<(), Cancelled> {
+        let mut selections = Vec::new();
+
         for (m, t) in &self.trees {
-            for d in t.roots().filter_map(declaration) {
+            for d in t.roots().filter(|n| n.kind() == K::Declaration).filter_map(declaration) {
                 stop.check()?;
 
                 let mut names = Map::new();
@@ -691,7 +695,19 @@ impl Index {
                     }
                 }
 
+                let mut expressions = Vec::new();
+
                 for n in d.descendants() {
+                    if n.kind() == K::Postfix
+                        && n.parts().any(|part| {
+                            matches!(part.kind(), K::Member | K::Initializer)
+                                || part.kind() == K::Arguments
+                                    && part.parts().any(|a| a.kind() == K::Argument && a.name().is_some())
+                        })
+                    {
+                        expressions.push(n);
+                    }
+
                     if n.kind() == K::Path {
                         let full = path(n);
 
@@ -714,9 +730,10 @@ impl Index {
                         }
                     } else if n.kind() == K::Identifier {
                         if n.parent().is_some_and(|parent| {
-                            parent.kind() == K::Path
-                                && (parent.parts().any(|p| p.token_kind() == Some(Token::Dot))
-                                    || type_keyword(parent, n.text()))
+                            matches!(parent.kind(), K::Member | K::Argument | K::ColumnMap | K::DataRole)
+                                || parent.kind() == K::Path
+                                    && (parent.parts().any(|p| p.token_kind() == Some(Token::Dot))
+                                        || type_keyword(parent, n.text()))
                         }) {
                             continue;
                         }
@@ -740,6 +757,14 @@ impl Index {
                         self.links.insert(id.span(), target);
                     });
                 }
+
+                // Resolve labels only after shadowing and local receivers
+                // have been bound. One pass serves all editor queries.
+                for expr in expressions {
+                    self.member_links(m, t, d, expr, &mut selections);
+                }
+
+                self.links.extend(selections.drain(..));
             }
         }
 
@@ -750,29 +775,38 @@ impl Index {
         self.links.get(&span).copied()
     }
 
+    fn linked_owner<'a>(&'a self, tree: &'a SyntaxTree, site: Node<'_>) -> Option<Node<'a>> {
+        let span = self.definition(site.span())?;
+        let file = span.source().file;
+
+        let origin = if file == tree.source().revision().file {
+            tree
+        } else {
+            self.tree(self.module_for(file)?)?
+        };
+
+        origin.token_at(span.range().start)?.parent()
+    }
+
     /// Resolve editor roles against the declaration, including across imports.
     /// In a recovered tree, use the syntax at the occurrence as a fallback.
     pub fn identifier_role(&self, tree: &SyntaxTree, site: Node<'_>) -> Option<K> {
         let parent = site.parent()?;
 
-        let declaration = self.definition(site.span()).and_then(|span| {
-            let file = span.source().file;
-
-            let origin = if file == tree.source().revision().file {
-                tree
-            } else {
-                self.tree(self.module_for(file)?)?
-            };
-
-            origin.token_at(span.range().start)?.parent()
-        });
-
-        if let Some(owner) = declaration {
+        if let Some(owner) = self.linked_owner(tree, site) {
             if owner.kind() == K::Generic && owner.parts().next()?.token_kind() != Some(Token::Const) {
                 return Some(K::Type);
             }
 
             return Some(owner.kind());
+        }
+
+        if parent.kind() == K::Argument {
+            return Some(if parent.parent()?.kind() == K::Initializer {
+                K::Field
+            } else {
+                K::Parameter
+            });
         }
 
         if parent.kind() == K::Path {

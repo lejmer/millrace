@@ -7,6 +7,10 @@ For a prebuilt ZIP, choose **Settings → Plugins → ⚙ → Install Plugin fro
 and select the archive for the OS and architecture of the IDE. Restart
 the IDE. The plugin includes the language server and its standard library.
 
+You can open the whole repository and work in North and Sundvik together.
+The server uses the same module roots as the CLI. Each project resolves
+its own `contracts` module, including unsaved edits to that module.
+
 Try opening [Sundvik](../../examples/sundvik) as a project. Open only
 `experiments.mr` and use **Go to Declaration** on `Sundvik`. Rename the
 scenario in the provider without saving. Check that the importer reports

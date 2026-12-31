@@ -56,7 +56,10 @@ async function exercise(connection, root, cli) {
 
     const init = await request("initialize", {
         capabilities: { workspace: { didChangeWatchedFiles: { dynamicRegistration: true } } },
-        workspaceFolders: ["sundvik", "other"].map(name => ({ name, uri: uri(path.join(root, name)) })),
+        workspaceFolders: [root, path.join(root, "other")].map(folder => ({
+            name: path.basename(folder),
+            uri: uri(folder),
+        })),
     });
 
     assert.equal(init.serverInfo.name, "millrace-lsp");
@@ -64,6 +67,78 @@ async function exercise(connection, root, cli) {
     await send("textDocument/didOpen", { textDocument: { ...doc.textDocument, version: 1, text: source } });
     assert.ok((await flush()).some(symbol => symbol.name === "Annual"));
     assert.deepEqual(watcher.registerOptions.watchers, [{ globPattern: "**/*.mr" }]);
+    assert.deepEqual(diagnostics(), []);
+
+    // Independent projects inside one IDE folder both declare contracts
+    // and hypotheses. Their open overlays must stay in their own graphs.
+    const siblings = [
+        "north/north.mr",
+        "north/hypotheses.mr",
+        "sundvik/contracts.mr",
+        "sundvik/hypotheses.mr",
+        "sundvik/sundvik.mr",
+        "sundvik/banking/bank.mr",
+    ];
+
+    for (const relative of siblings) {
+        const file = path.join(root, relative);
+        const text = fs.readFileSync(file, "utf8");
+
+        await send("textDocument/didOpen", { textDocument: { uri: uri(file), version: 1, text } });
+        await flush();
+        assert.deepEqual(latest.get(uri(file)).diagnostics, [], relative);
+        assert.deepEqual(diagnostics(), [], relative);
+    }
+
+    for (const relative of ["north/north.mr", "sundvik/banking/bank.mr"]) {
+        const file = path.join(root, relative);
+        const text = fs.readFileSync(file, "utf8");
+        const definition = await request("textDocument/definition", {
+            textDocument: { uri: uri(file) },
+            position: position(text, text.indexOf("contracts")),
+        });
+
+        assert.equal(
+            path.relative(root, fileURLToPath(definition.uri)),
+            path.join(relative.split("/")[0], "contracts.mr"),
+        );
+    }
+
+    // The header can arrive after didOpen. The new nested file must
+    // resolve against the same unsaved project as the existing bank.
+    const nested = { uri: uri(path.join(root, "sundvik", "banking", "draft.mr")) };
+    await send("textDocument/didOpen", { textDocument: { ...nested, version: 1, text: "" } });
+    await send("textDocument/didChange", {
+        textDocument: { ...nested, version: 2 },
+        contentChanges: [{ text: "module banking.draft;\n\nusing contracts;\n" }],
+    });
+    await flush();
+    assert.deepEqual(latest.get(nested.uri).diagnostics, []);
+
+    const contracts = path.join(root, "sundvik", "contracts.mr");
+    const editContracts = async (version, text) => {
+        await send("textDocument/didChange", {
+            textDocument: { uri: uri(contracts), version },
+            contentChanges: [{ text }],
+        });
+        await flush();
+    };
+
+    await editContracts(2, "module renamed;\n");
+    assert.ok(latest.get(nested.uri).diagnostics.some(d => d.code === "MR-B002"));
+    assert.ok(diagnostics().some(d => d.code === "MR-B002"));
+    assert.deepEqual(latest.get(uri(path.join(root, "north", "north.mr"))).diagnostics, []);
+
+    await editContracts(3, fs.readFileSync(contracts, "utf8"));
+    assert.deepEqual(latest.get(nested.uri).diagnostics, []);
+    assert.deepEqual(diagnostics(), []);
+    await send("textDocument/didClose", { textDocument: nested });
+
+    for (const relative of siblings.reverse()) {
+        await send("textDocument/didClose", { textDocument: { uri: uri(path.join(root, relative)) } });
+    }
+
+    await flush();
     assert.deepEqual(diagnostics(), []);
 
     const target = await request("textDocument/definition", site);
@@ -193,10 +268,15 @@ async function main() {
         new rpc.StreamMessageReader(child.stdout),
         new rpc.StreamMessageWriter(child.stdin),
     );
-    const timeout = setTimeout(() => child.kill(), 30000);
+    const timeout = setTimeout(() => {
+        console.error("Language server timed out during the project transcript");
+        process.exitCode = 1;
+        child.kill();
+    }, 60000);
 
     try {
         fs.cpSync("examples/sundvik", path.join(root, "sundvik"), { recursive: true });
+        fs.cpSync("examples/north", path.join(root, "north"), { recursive: true });
         fs.mkdirSync(path.join(root, "other"));
         const exit = once(child, "exit");
         await exercise(connection, root, cli);

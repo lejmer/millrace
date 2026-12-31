@@ -42,7 +42,9 @@ fn identifier(role: Option<Kind>) -> Highlight {
         ) => Highlight::Type,
         Some(Function | Method | Predicate) => Highlight::Function,
         Some(Parameter | ParameterPort | Input) => Highlight::Parameter,
-        Some(Field | Output | Definition | Observation | State | Resource | DataRole | Member) => Highlight::Property,
+        Some(Field | Output | Definition | Observation | State | Resource | DataRole | Member | ColumnMap) => {
+            Highlight::Property
+        }
         Some(Path) => Highlight::Namespace,
         Some(Variant) => Highlight::EnumMember,
         _ => Highlight::Variable,

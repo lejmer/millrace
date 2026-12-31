@@ -6,6 +6,10 @@ Use Go to Definition, Find All References, Hover, completion, Outline,
 semantic highlighting and Format Document. Source diagnostics appear
 in Problems. Opening a file does not run experiments or read their datasets.
 
+One workspace folder can contain several Millrace projects. For example,
+open North and Sundvik together and use Go to Definition on `contracts`
+in either project. Each resolves to its own module, just as in the CLI.
+
 The extension includes its own language server. Install the VSIX built
 for your platform with **Extensions → Install from VSIX…**. No separate
 CLI installation is needed. Use **Millrace: Show Server Log** to inspect
