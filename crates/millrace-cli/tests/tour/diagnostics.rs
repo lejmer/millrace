@@ -237,6 +237,26 @@ fn procedural_contracts_names_and_control_flow() {
     invalid("climate", "return surface;", "", "MR-B005", "{");
 }
 
+#[test]
+fn order_time_is_distinct_from_the_retrospective_cutoff() {
+    let (_dir, path) = with_orders("known_at(monday)", "known_at(tuesday)");
+
+    rejected(&invoke(&path, "check", &[]), &path, "MR-C005", "available_at");
+
+    let source = fs::read_to_string(&path).unwrap();
+    let retrospective = source.replace("shop.delivery, monday", "shop.delivery, tuesday");
+
+    fs::write(&path, retrospective).unwrap();
+
+    let output = invoke(&path, "study", &["ReorderEarlier"]);
+    let case = &report(&output)["items"][0];
+
+    for arm in ["baseline", "treatment"] {
+        assert_eq!(case[arm]["inputs"]["first_day"]["int"], 16);
+        assert_eq!(case[arm]["outputs"]["missed"]["int"], 0);
+    }
+}
+
 fn with_orders(before: &str, after: &str) -> (tempfile::TempDir, std::path::PathBuf) {
     let (dir, path) = change("inventory", before, after);
 

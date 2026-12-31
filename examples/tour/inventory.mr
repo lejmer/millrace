@@ -57,6 +57,8 @@ scenario Replay
 }
 
 expt ReorderEarlier
+    ensures(available_at(baseline.shop.delivery, monday))
+    ensures(available_at(treatment.shop.delivery, monday))
 {
     using Replay;
 
