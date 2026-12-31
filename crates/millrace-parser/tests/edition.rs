@@ -87,14 +87,14 @@ fn edits_match_full_rebuild() {
 }
 
 #[test]
-fn nesting_limit_and_recovery() {
+fn deep_nesting_and_recovery() {
     let p = read(&format!(
         "module m; const x: int = {}0{}; const a: int = ; const b: int = 1;",
         "(".repeat(300),
         ")".repeat(300)
     ));
 
-    assert!(p.diagnostics.iter().len() > 1);
+    assert_eq!(p.diagnostics.iter().len(), 1);
 
     assert!(p.tree.roots().any(|r| {
         r.descendants()

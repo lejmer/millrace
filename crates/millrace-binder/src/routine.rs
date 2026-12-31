@@ -153,10 +153,6 @@ impl<'a> World<'a> {
             return Ok(*i);
         }
 
-        if self.entries.len() >= 65536 {
-            return Err(issue(at, E::ResourceLimit));
-        }
-
         let result = if n.kind() == K::Nominal {
             T::Nominal(symbol.qualified().into(), key.1.clone().into())
         } else if n.kind() == K::Predicate {

@@ -330,7 +330,7 @@ impl Binding {
         };
 
         let mut fields = vec![];
-        let v = boundary(b, decl, &ty, ir, &mut fields, 0)?;
+        let v = boundary(b, decl, &ty, ir, &mut fields, &mut Vec::new())?;
 
         if let Some(t) = decl.child(K::Type) {
             b.quantity(t, v)?;
@@ -440,15 +440,13 @@ fn boundary<'a>(
     ty: &T,
     ir: &mut Routines,
     fields: &mut Vec<T>,
-    depth: usize,
+    path: &mut Vec<T>,
 ) -> Checked<usize> {
-    if depth > 64 {
-        return Err(issue(n, E::DepthLimit));
-    }
-
     if let T::Nominal(k, _) = ty
         && k.as_ref() != millrace_symbols::known::names::ACCOUNT
     {
+        crate::types::enter_record(path, ty, n)?;
+
         let (inst, inner) = b.fields(ty, n)?;
 
         if !matches!(inst.source.kind(), K::Event | K::Nominal) || inst.source.child(K::Contract).is_some() {
@@ -458,8 +456,10 @@ fn boundary<'a>(
         let mut slots = vec![];
 
         for (_, t, _) in inner {
-            slots.push(boundary(b, n, &t, ir, fields, depth + 1)?);
+            slots.push(millrace_base::on_stack(|| boundary(b, n, &t, ir, fields, path))?);
         }
+
+        path.pop();
 
         return Ok(b.emit(n, ty.clone(), Op::Record(slots.into())));
     }

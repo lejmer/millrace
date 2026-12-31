@@ -53,12 +53,16 @@ fn power_integer(token: Node<'_>, negative: bool) -> Option<i64> {
 pub struct Types<'a> {
     pub index: &'a Index,
     instances: TypeInstances,
-    depth: usize,
+    active: BTreeSet<Symbol>,
 }
 
 impl<'a> Types<'a> {
     pub fn new(index: &'a Index) -> Self {
-        Self { index, instances: Map::new(), depth: 0 }
+        Self {
+            index,
+            instances: Map::new(),
+            active: BTreeSet::new(),
+        }
     }
 
     pub fn count(&self) -> usize {
@@ -90,13 +94,7 @@ impl<'a> Types<'a> {
     }
 
     fn resolve_context(&mut self, m: &str, n: Node<'_>, env: &Parameters, argument: bool) -> Checked<T> {
-        if self.depth >= 64 {
-            return Err(issue(n, E::Cycle));
-        }
-
-        self.depth += 1;
-
-        let r = self.inner(m, n, env).and_then(|ty| {
+        millrace_base::on_stack(|| self.inner(m, n, env)).and_then(|ty| {
             if matches!(ty, T::Schema(_)) && !argument {
                 return Err(issue(n, E::TypeMismatch));
             }
@@ -113,11 +111,7 @@ impl<'a> Types<'a> {
             }
 
             Ok(T::Nullable(ty.into()))
-        });
-
-        self.depth -= 1;
-
-        r
+        })
     }
 
     fn inner(&mut self, m: &str, n: Node<'_>, env: &Parameters) -> Checked<T> {
@@ -429,7 +423,21 @@ impl<'a> Types<'a> {
         Ok(env)
     }
 
-    pub fn instantiate(&mut self, id: &Symbol, mut args: Vec<T>, origin: Node<'_>) -> Checked<T> {
+    pub fn instantiate(&mut self, id: &Symbol, args: Vec<T>, origin: Node<'_>) -> Checked<T> {
+        // Resolve arguments before entering this declaration. A return to
+        // its body (even with growing substitutions) is a real cycle.
+        if !self.active.insert(id.clone()) {
+            return Err(issue(origin, E::Cycle));
+        }
+
+        let result = self.instantiate_body(id, args, origin);
+
+        self.active.remove(id);
+
+        result
+    }
+
+    fn instantiate_body(&mut self, id: &Symbol, mut args: Vec<T>, origin: Node<'_>) -> Checked<T> {
         let n = self.index.node(id).ok_or_else(|| issue(origin, E::Unknown))?;
         let m = &id.module;
         let env = self.parameters(m, n, &mut args)?;
@@ -570,7 +578,7 @@ impl<'a> Types<'a> {
         };
 
         if let Some(collection) = millrace_symbols::known::collection(&result) {
-            self.check_key(collection.key, origin, &mut BTreeSet::new(), 0)?;
+            self.check_key(collection.key, origin, &mut BTreeSet::new(), &mut Vec::new())?;
         }
 
         self.instances.insert(key, result.clone());
@@ -580,13 +588,7 @@ impl<'a> Types<'a> {
 }
 
 impl Types<'_> {
-    /// Check a closed key once per specialization. Limit expansion of
-    /// recursively growing nominal records and retain the offending field.
-    fn check_key(&mut self, ty: &T, at: Node<'_>, done: &mut BTreeSet<T>, depth: usize) -> Checked<()> {
-        if depth >= 64 {
-            return Err(issue(at, E::ResourceLimit));
-        }
-
+    fn check_key(&mut self, ty: &T, at: Node<'_>, done: &mut BTreeSet<T>, path: &mut Vec<T>) -> Checked<()> {
         if done.contains(ty) {
             return Ok(());
         }
@@ -594,13 +596,15 @@ impl Types<'_> {
         match ty {
             T::Bool | T::Number(..) | T::Enum(_) => {}
             T::Nullable(inner) | T::Vector(inner, ..) | T::Matrix(inner, ..) | T::Sequence(inner) => {
-                self.check_key(inner, at, done, depth + 1)?;
+                millrace_base::on_stack(|| self.check_key(inner, at, done, path))?;
             }
-            T::Point(p) => self.check_key(&p.displacement, at, done, depth + 1)?,
+            T::Point(p) => millrace_base::on_stack(|| self.check_key(&p.displacement, at, done, path))?,
             T::Nominal(name, args)
                 if millrace_symbols::known::collection(ty).is_none()
                     && millrace_symbols::known::iteration(ty).is_none() =>
             {
+                enter_record(path, ty, at)?;
+
                 let (module, label) = name.rsplit_once('.').ok_or_else(|| issue(at, E::Unknown))?;
 
                 let symbol = Symbol::local(module, label);
@@ -617,8 +621,8 @@ impl Types<'_> {
                     let t = field.child(K::Type).filter(|_| field.kind() == K::Field).unwrap_or(field);
                     let member = self.resolve(module, t, &env)?;
 
-                    self.check_key(&member, at, done, depth + 1).map_err(|e| {
-                        if depth == 0 {
+                    millrace_base::on_stack(|| self.check_key(&member, at, done, path)).map_err(|e| {
+                        if path.len() == 1 {
                             e.with_related(field.significant_span())
                         } else {
                             e
@@ -626,6 +630,7 @@ impl Types<'_> {
                     })?;
                 }
 
+                path.pop();
                 done.insert(ty.clone());
             }
             _ => return Err(issue(at, E::TypeMismatch)),
@@ -633,4 +638,33 @@ impl Types<'_> {
 
         Ok(())
     }
+}
+
+/// A nested wrapper such as Box<Box<int>> consumes an argument. An
+/// expansion that returns to the declaration without descending into
+/// an argument would require an infinite inline representation.
+pub(crate) fn enter_record(path: &mut Vec<T>, ty: &T, site: Node<'_>) -> Checked<()> {
+    let T::Nominal(name, _) = ty else {
+        unreachable!()
+    };
+
+    if let Some(T::Nominal(_, args)) = path.iter().rev().find(|t| matches!(t, T::Nominal(n, _) if n == name)) {
+        let mut pending = args.iter().collect::<Vec<_>>();
+
+        loop {
+            match pending.pop() {
+                None => return Err(issue(site, E::Cycle)),
+                Some(t) if t == ty => break,
+                Some(T::Nominal(_, args) | T::Tuple(args)) => pending.extend(args.iter()),
+                Some(T::Nullable(inner) | T::Sequence(inner) | T::Vector(inner, ..) | T::Matrix(inner, ..)) => {
+                    pending.push(inner)
+                }
+                _ => {}
+            }
+        }
+    }
+
+    path.push(ty.clone());
+
+    Ok(())
 }

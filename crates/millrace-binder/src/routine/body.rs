@@ -385,14 +385,10 @@ impl<'a> Builder<'_, 'a> {
             return Err(issue(n, E::Cycle));
         }
 
-        if self.invariants.len() >= 64 {
-            return Err(issue(n, E::ResourceLimit));
-        }
-
         self.invariants.push(key);
 
         let previous = std::mem::replace(&mut self.scope, scope);
-        let r = self.obligations(n, false);
+        let r = millrace_base::on_stack(|| self.obligations(n, false));
 
         self.scope = previous;
         self.invariants.pop();
