@@ -13,7 +13,7 @@ own institutions, behaviour, constraints and sources of uncertainty. For
 example, the engine must enforce a declared trading calendar. Whether a market
 closes overnight belongs to the model.
 
-The identifiers A01–A14 are stable references for design discussions, tests and
+The identifiers A01–A15 are stable references for design discussions, tests and
 diagnostics. These are design requirements for the engine under development.
 
 ## Model structure
@@ -160,6 +160,28 @@ Separate evidence for a mechanism from evidence for a tradable edge. The
 latter requires a specified benchmark, execution costs, risk exposure and
 validation that accounts for the hypothesis search. Failure to reject a
 mechanism alone establishes neither profitability nor truth.
+
+### A15. Experimental safety
+
+Millrace must prevent acceptance of a result that violates an applicable
+information, temporal, dimensional, accounting, stochastic, numerical,
+contractual or experimental requirement. A conclusion must state its
+domain of validity and stay within the strength of its evidence.
+
+Reject established violations during compilation. Require proof where
+the rule is static. Carry every remaining executable check with its guard
+and enforce it before dependent publication. Withhold a conclusion when
+its required evidence is unresolved. Preserve valid negative findings.
+
+Make every external assumption explicit, scoped and traceable through
+all dependent results. Trust cannot override a failed check or manufacture
+evidence. Composition, abstraction, substitution, optimisation, replay
+and changes of representation must preserve these guarantees.
+
+The [experimental safety design](experimental-safety.md) defines the seven
+obligations and their Edition 1 release tests. The guarantee concerns
+the declared experiment under its recorded premises. The premises and
+the model's adequacy in the world remain open to scientific challenge.
 
 ## Interface for external clients
 

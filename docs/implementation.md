@@ -16,6 +16,12 @@ The [architecture review](reviews/m108.md) covers the release limits.
 Run the [probability examples](../examples/probability/README.md) and
 [matched pricing probe](../examples/probability/performance.md).
 
+**Next — [M10.9 experimental safety](roadmap.md#m109-experimental-safety).**
+Start with the whole-language audit in M10.9a. The
+[A15 design](design/experimental-safety.md) sets the Edition 1 acceptance
+criteria. The existing controls are inputs to that audit. Qualification
+of ES01–ES07 and closure of every finding are still ahead.
+
 **Then — [M11 integrated release](roadmap.md#m11-integrated-release).**
 
 **M11.0 implemented, editor qualification open.** Both the
@@ -110,7 +116,8 @@ both when scope changes. Retain the prototype results as regression controls.
 | [M10.6](roadmap.md#m106-empirical-data-and-hybrid-modelling) | M5, M8, M9, M10, M10.5, UX1.1–8 | [Exit demonstration verified](reviews/m106.md) | Reproduce a hybrid pricing study from typed observations through fitting, simulation and holdout tests |
 | [M10.7](design/computation.md) | M9, M10.6 | [Exit demonstration verified](reviews/m107.md) | Reusable checked methods, source pricing and independent numerical verification |
 | [M10.8](design/interpretations.md) | M10.5, M10.6, M10.7 | [Exit demonstration verified](reviews/m108.md) | Typed projections, interpretations, exact joint enumeration, replay and evidence |
-| [M11](roadmap.md#m11-integrated-release) | M8, M9, M10, M10.5, M10.6, M10.7, M10.8, UX1 | In progress | Author and diagnose a project in VS Code and JetBrains IDEs, then install, exchange, migrate and reproduce complete research programs across supported environments |
+| [M10.9](roadmap.md#m109-experimental-safety) | M8–M10.8 | Planned, required for Edition 1 | Enforce ES01–ES07 across every entry point, reproduce accepted and rejected studies, and close the [safety review](design/experimental-safety.md#release-decision) |
+| [M11](roadmap.md#m11-integrated-release) | M8–M10.9, UX1 | M11.0 in progress, M11.1 gated by M10.9 | Author and diagnose a project in VS Code and JetBrains IDEs, then install, exchange, migrate and reproduce complete research programs and their safety evidence across supported environments |
 
 These are delivery dependencies. Work on independent foundations can
 start earlier. In particular P01–P09 apply throughout, and M4 establishes

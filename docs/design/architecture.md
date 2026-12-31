@@ -196,6 +196,14 @@ and preserve each deduction's premises, guards and source references.
 An analysis can return unknown. A required safety obligation must be
 discharged, preserved as a permitted dynamic check or rejected.
 
+[A15 experimental safety](experimental-safety.md) applies from the
+original use to the published claim. Preserve information dependencies,
+experimental roles, scoped trust, numerical guarantees and evidence
+through both lowering stages. Every removed check needs a justification
+under the selected revisions. The runtime can enforce the residual checks
+without rebuilding the semantic graph. A client cannot upgrade an outcome
+or remove the conditions attached to it.
+
 For example, the positive domains of price and shares per lot establish a
 positive product on successful evaluation. The result depends on both
 input declarations. A fact confined to an open venue cannot justify
@@ -1417,6 +1425,7 @@ requirements for the implementation, not measured results.
 
 | Change or test | Required evidence |
 | --- | --- |
+| Change any route from an input to a finding | Apply the [experimental safety controls](experimental-safety.md#adversarial-conformance). Compare permissions, obligations, scoped trust, uncertainty and claim strength across frontends, plans, execution, restore and export. |
 | Change binding | Compare reordered declarations, missing names and original use locations. Measure full and incremental construction work and retained storage. |
 | Rewrite a plan | Compare the unchanged plan and the new revision at branch and arithmetic boundaries, including competing faults. Recover every contributing use after fusion and splitting. |
 | Return an execution finding to research | Change one supporting premise and require independent revalidation. A plan-only discovery cannot silently widen the claim. |

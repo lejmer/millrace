@@ -599,13 +599,28 @@ For a compound Poisson process with two possible marks, import
 `std.probability.bernoulli` and compose an intensity clock with a sampler.
 
 ```mr
-process changes: Intensity(rate = per_second(intensity)) independent;
+module weather;
 
-on shock from changes
+using std.probability.bernoulli;
+
+event Conditions
 {
-    sample high: bool = bernoulli(p = 0.25) independent;
+    stress: bool;
+}
 
-    send bulletin = Conditions { stress = high };
+mechanism Weather
+{
+    param intensity: real;
+    out event bulletin: Conditions;
+
+    process changes: Intensity(rate = per_second(intensity)) independent;
+
+    on shock from changes
+    {
+        sample high: bool = bernoulli(p = 0.25) independent;
+
+        send bulletin = Conditions { stress = high };
+    }
 }
 ```
 
