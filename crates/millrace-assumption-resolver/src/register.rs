@@ -33,6 +33,9 @@ impl Register {
 
         for (i, r) in entries.iter().enumerate() {
             if r.start >= r.end
+                || r.trust.expires.is_some_and(|at| at <= r.available)
+                || r.trust.withdrawn.is_some_and(|at| at < r.available)
+                || r.trust.revisions.keys().any(|id| !r.dependencies.contains(id))
                 || (r.category == "attestation"
                     && (r.evidence.is_empty() || r.evidence.iter().any(|reference| reference.trim().is_empty())))
                 || [
@@ -171,7 +174,7 @@ impl Register {
                 continue;
             }
 
-            if r.value == Content::Unresolved {
+            if !r.usable_at(c.known) {
                 return Err(Conflict::Dependency(r.id.clone()));
             }
 
@@ -182,7 +185,20 @@ impl Register {
             pending.push((r, true));
 
             for id in &r.dependencies {
-                pending.push((self.effective(id, c).ok_or_else(|| Conflict::Dependency(id.clone()))?, false));
+                let dependency = self.effective(id, c).ok_or_else(|| Conflict::Dependency(id.clone()))?;
+
+                // A revised attestation cannot silently rejustify a value
+                // computed under an earlier version of the same proposition.
+                let pin = r.trust.revisions.get(id);
+
+                if pin.is_some_and(|&revision| revision != dependency.revision)
+                    || dependency.category == "attestation" && pin.is_none()
+                    || pin.is_some() && !dependency.usable_at(r.available)
+                {
+                    return Err(Conflict::Dependency(id.clone()));
+                }
+
+                pending.push((dependency, false));
             }
         }
 

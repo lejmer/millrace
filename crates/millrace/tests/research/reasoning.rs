@@ -120,6 +120,7 @@ fn vintage_visibility_priority_and_conflicting_origins() {
         calibration: None,
         evidence: vec![],
         dependencies: vec![],
+        trust: Default::default(),
     };
 
     let second = Rule {
@@ -180,6 +181,29 @@ fn vintage_visibility_priority_and_conflicting_origins() {
     withdrawn.alternatives.clear();
 
     let revoked = Register::build(vec![withdrawn, first.clone(), second.clone(), downstream.clone()]).unwrap();
+
+    let mut vendor = second.clone();
+
+    vendor.category = "attestation".into();
+    vendor.evidence = vec!["venue publication".into()];
+    vendor.trust.expires = Some(22);
+
+    let mut frozen = downstream.clone();
+
+    frozen.available = 10;
+    frozen.trust.revisions.insert(vendor.id.clone(), 1);
+
+    let mut amended = vendor.clone();
+
+    amended.available = 19;
+    amended.revision = 2;
+
+    let expired = Register::build(vec![first.clone(), vendor.clone(), frozen.clone()]).unwrap();
+    let replaced = Register::build(vec![first.clone(), vendor.clone(), amended, frozen.clone()]).unwrap();
+
+    vendor.trust.withdrawn = Some(15);
+
+    let suspended = Register::build(vec![first.clone(), vendor, frozen]).unwrap();
     let registry = Register::build(vec![corrected, first, second, downstream]).unwrap();
 
     let c = Context {
@@ -192,6 +216,14 @@ fn vintage_visibility_priority_and_conflicting_origins() {
 
     let effective = registry.evidence(["sizing".to_owned()], c).unwrap();
     let later = Context { known: 20, ..c };
+
+    for (history, cutoff) in [(&expired, 22), (&replaced, 19), (&suspended, 15)] {
+        let query = |known| history.evidence(["sizing".to_owned()], Context { known, ..c });
+
+        assert!(query(cutoff - 1).is_ok());
+        assert!(query(cutoff).is_err());
+        assert!(query(12).is_ok());
+    }
 
     for history in [&circular, &revoked] {
         assert!(history.evidence(["sizing".to_owned()], c).is_ok());
@@ -314,6 +346,7 @@ fn historical_sweep_agrees_with_pairwise_scope_and_time_checks() {
         calibration: None,
         evidence: vec![],
         dependencies: vec![],
+        trust: Default::default(),
     };
 
     let selectors = [None, Some(0), Some(1)];

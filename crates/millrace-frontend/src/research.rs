@@ -163,6 +163,7 @@ fn catalogue(w: &Workspace, m: &BoundModel, job: &mut Job, site: SourceSpan) -> 
             calibration: None,
             evidence: vec![],
             dependencies: vec![],
+            trust: Default::default(),
         });
     }
 
@@ -198,6 +199,7 @@ fn catalogue(w: &Workspace, m: &BoundModel, job: &mut Job, site: SourceSpan) -> 
             calibration: None,
             evidence: vec![],
             dependencies: vec![],
+            trust: Default::default(),
         });
     }
 

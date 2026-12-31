@@ -171,6 +171,7 @@ fn history(n: u32) {
         calibration: None,
         evidence: vec![],
         dependencies: vec![],
+        trust: Default::default(),
     };
 
     let rows = (0..n)
