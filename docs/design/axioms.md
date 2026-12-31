@@ -1,17 +1,18 @@
 # Millrace design axioms
 
-Millrace models an economy as a changing network of participants, resources,
-contracts and mechanisms. The same model should support simulation, visual
-inspection, debugging and the generation of testable hypotheses.
+A Millrace model should support simulation, visual inspection, debugging
+and the generation of testable hypotheses. For example, a model of an
+economy can describe a changing network of participants, resources,
+contracts and mechanisms.
 
 Every frontend shares the same [semantic IR](architecture.md#ar01-semantic-ir-execution-ir-and-runtime-state).
 The guarantees below apply equally to a program built in Rust, lowered
 from text or produced by a hypothesis generator.
 
-These axioms govern the **framework**. Each simulated **economy** supplies its
-own institutions, behaviour, constraints and sources of uncertainty. For
-example, the engine must enforce a declared trading calendar. Whether a market
-closes overnight belongs to the model.
+These axioms govern the **framework**. Each **model** specifies its own
+behaviour, constraints and sources of uncertainty. For example, the
+engine must enforce a declared trading calendar. Whether a market closes
+overnight belongs to the model.
 
 The identifiers A01–A16 are stable references for design discussions, tests and
 diagnostics. These are design requirements for the engine under development.

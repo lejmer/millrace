@@ -3,13 +3,14 @@
 **Binding from the first prototype** · [Design axioms](axioms.md) ·
 [Performance rules](performance.md) · [Execution semantics](execution.md)
 
-Millrace is a programming language for economic systems with a headless
-Rust engine. The Rust API and textual frontend share semantic IR.
+Millrace is a model-oriented scientific programming language designed for
+[experimental safety](experimental-safety.md). Its headless Rust engine
+uses the same semantic IR for the Rust API and the textual frontend.
 The default backend is a vectorised bytecode virtual machine (VM).
 A linked Rust backend can run supported numerical kernels.
 
-**The model defines the economics. The plan describes the computation.
-A backend evaluates batches. The runtime alone commits economic effects.**
+**The model defines the system under study. The plan describes the computation.
+A backend evaluates batches. The runtime alone commits effects.**
 
 The requirements AR01–AR09 govern implementations and reviews. The linked
 specifications define observable behaviour and P01–P09 govern cost. A change

@@ -1,8 +1,8 @@
 # Millrace language design and syntax
 
-**Guide to [Millrace Edition 1](../language/README.md).** Millrace is one
-language for describing economic systems, expressing algorithms and asking
-research questions. The specification defines the grammar and semantics.
+**Guide to [Millrace Edition 1](../language/README.md).** In Millrace you
+can define a model, express an algorithm and specify a research question
+in the same language. The specification defines the grammar and semantics.
 The Rust API runs today. The [implementation boundary](#implementation-boundary)
 tracks which features still require compiler or runtime work.
 
@@ -10,7 +10,7 @@ The [implementation roadmap](../roadmap.md) tracks the full scope. M4
 covers written programs and the compiler, M5–M7 cover state, time and
 interacting economies, and M8 extends the initial research operations.
 The [compiler contract](architecture.md#two-lowering-stages) specifies
-how all frontends reach the same validated economic definitions.
+how all frontends reach the same validated model definitions.
 
 [Declaration structure](#declaration-structure) · [Names and types](#names-and-types) ·
 [Models](#models-and-quantities) · [Contracts](#premises-and-contracts) ·
