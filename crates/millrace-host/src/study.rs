@@ -72,8 +72,8 @@ impl Revision {
 
         let outcome = report.finding.outcome();
 
-        // The fixed study allowance includes one ordinary reply. Very wide
-        // interfaces can exceed it even with a bounded number of rows.
+        // Estimate only the projected page. Its width and retained rows
+        // are independent of the requested search budget.
         let rows = report.cases.len().min(PAGE);
 
         let width = m
@@ -84,7 +84,7 @@ impl Revision {
 
         let page = width.saturating_mul(rows).saturating_mul(2);
 
-        if page.saturating_sub(crate::budget::STUDY) > retention.remaining() {
+        if page > retention.remaining() {
             return Err(fail("memory"));
         }
 

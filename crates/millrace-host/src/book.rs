@@ -7,7 +7,7 @@ use millrace_protocol::host::{Command, PAGE, Target};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, sync::Arc};
 
-fn position(id: u64, error: &str) -> Reply<usize> {
+pub(crate) fn position(id: u64, error: &str) -> Reply<usize> {
     id.checked_sub(1)
         .and_then(|offset| usize::try_from(offset).ok())
         .ok_or_else(|| fail(error))

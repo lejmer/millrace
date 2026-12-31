@@ -392,8 +392,11 @@ images and temporary work for compilation, studies, comparisons and
 explanation. The [pricing rules](../../crates/millrace-host/src/budget.rs)
 are scheduling estimates. They cannot bound RSS, allocator slack, all
 nested payloads or compiler caches. A failed reservation returns `memory`.
-When the user requests memory accounting, reserve 16 MiB per study for
-preparation and scratch, and charge inputs by encoded and decoded size.
+When the user requests memory accounting, charge preparation against the
+model reservation for each selected revision and charge attachments by
+encoded and decoded size. Series, explanation and comparison costs follow
+the selected live states. Charge the shared executor handles once per
+active revision. OS stack reservations are outside this accounting.
 Charge the retained derivation by allocated step capacity. A requested
 step count is a logical stopping condition and requires no preallocation.
 After live-run reservations, the residual allowance covers both reports
