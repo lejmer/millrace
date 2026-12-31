@@ -1,4 +1,5 @@
 //! Randomness is addressed by semantic occurrence, never by evaluation order.
+mod count;
 mod driver;
 mod path;
 mod process;

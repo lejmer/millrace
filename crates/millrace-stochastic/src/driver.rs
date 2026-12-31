@@ -3,7 +3,7 @@ use num_rational::BigRational;
 use num_traits::ToPrimitive;
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha12Rng;
-use rand_distr::{Distribution, Exp1, Poisson, StandardNormal};
+use rand_distr::{Distribution, Exp1, StandardNormal};
 use sha2::{Digest, Sha256};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -166,7 +166,7 @@ pub fn validate(d: &Driver) -> Result<(), RandomError> {
         Law::Normal { mean, deviation } => mean.is_finite() && deviation.is_finite() && deviation > 0.0,
         Law::Exponential { rate } => rate > 0.0 && rate.is_finite(),
         Law::Gamma { activity, scale } => activity > 0.0 && activity.is_finite() && scale > 0.0 && scale.is_finite(),
-        Law::Poisson { mean } => mean > 0.0 && mean <= 1e12,
+        Law::Poisson { mean } => mean > 0.0 && mean <= crate::count::EXACT,
         Law::Recorded(x) => x.is_finite(),
         Law::Levy | Law::Unresolved => true,
     };
@@ -187,9 +187,7 @@ pub fn sample(d: &Driver, root: Realisation, a: Address) -> Result<f64, RandomEr
 
             x / rate
         }
-        Law::Poisson { mean } => Poisson::new(mean)
-            .map_err(|_| RandomError::InvalidLaw)?
-            .sample(&mut s.generator(5, a)),
+        Law::Poisson { mean } => crate::count::draw(mean, &mut s.generator(5, a))?,
         Law::Gamma { activity, scale } => rand_distr::Gamma::new(activity, scale)
             .map_err(|_| RandomError::InvalidLaw)?
             .sample(&mut s.generator(12, a)),

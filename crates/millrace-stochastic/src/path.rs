@@ -1,7 +1,7 @@
 //! A canonical forest with roots [0,1), [1,2), [2,4), ... in economic ticks.
 //! Every split conditions on its parent. Query order and the run horizon do not select a path.
 use millrace_symbols::dynamics::{Coupling, Driver, Realisation};
-use rand_distr::{Beta, Binomial, Distribution, Gamma, Poisson};
+use rand_distr::{Beta, Binomial, Distribution, Gamma};
 
 use crate::{Address, RandomError, Stream};
 
@@ -56,39 +56,45 @@ impl Path {
         let mut total = 0.0;
 
         while cursor < end {
-            let left = if cursor == 0 {
+            let mut left = if cursor == 0 {
                 0
             } else {
                 1 << (63 - cursor.leading_zeros())
             };
 
-            let len = left.max(1);
+            let mut len = left.max(1);
+
+            // Large absolute dates must not force a one-tick request to
+            // sample an inexact root count. Split the canonical root into
+            // independent aligned roots, regardless of the queried interval.
+            if let Increment::Count { intensity } = kind {
+                while len > 1 && intensity * (len as f64 / self.hz as f64) > crate::count::EXACT {
+                    len /= 2;
+                }
+
+                left = cursor & !(len - 1);
+            }
+
             let duration = len as f64 / self.hz as f64;
             let address = Address { occurrence: left, purpose: len };
 
             let parent = match kind {
                 Increment::Brownian => self.stream.gaussian(6, address, self.coupling) * duration.sqrt(),
                 Increment::Count { intensity } => {
-                    let mean = intensity * duration;
-
-                    if !(0.0..=1e12).contains(&mean) {
-                        return Err(RandomError::InvalidLaw);
-                    }
-
-                    if mean == 0.0 {
-                        0.0
-                    } else {
-                        Poisson::new(mean)
-                            .map_err(|_| RandomError::InvalidLaw)?
-                            .sample(&mut self.stream.generator(7, address))
-                    }
+                    crate::count::draw(intensity * duration, &mut self.stream.generator(7, address))?
                 }
                 Increment::Gamma { activity, scale } => Gamma::new(activity * duration, scale)
                     .map_err(|_| RandomError::InvalidLaw)?
                     .sample(&mut self.stream.generator(8, address)),
             };
 
-            total += self.part(kind, left, len, parent, cursor, end.min(left + len))?;
+            let part = self.part(kind, left, len, parent, cursor, end.min(left + len))?;
+
+            if matches!(kind, Increment::Count { .. }) && part > crate::count::EXACT - total {
+                return Err(RandomError::NonFinite);
+            }
+
+            total += part;
             cursor = left + len;
         }
 

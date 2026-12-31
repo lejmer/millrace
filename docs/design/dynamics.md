@@ -207,7 +207,12 @@ powers of two. At a midpoint the conditional Brownian half has mean half
 the parent and variance one quarter of the duration. Split Poisson counts
 binomially and gamma mass with a beta fraction. Obtain the right child by
 subtraction. Overlapping requests reuse those same addressed innovations.
-Summation order can change low bits. Poisson root means above 10^12 fail.
+Summation order can change low bits. Count roots too large for exact binary64 integer
+coordinates split into aligned independent dyadic roots before sampling.
+The split depends only on intensity, clock rate and absolute position.
+A single-tick mean, draw or sum beyond the consecutive integer range
+fails. For large means outside the original sampler domain, use Hörmann
+transformed rejection with centered proposals and stable log probabilities.
 
 ### Replay and experiments
 

@@ -219,6 +219,44 @@ fn bridge_innovations_have_the_conditional_split_law() {
 }
 
 #[test]
+fn poisson_counts_above_the_old_cutoff_replay_and_split_exactly() {
+    let mean = 2e13;
+    let law = driver(0, Law::Poisson { mean });
+    let root = Realisation::default();
+    let path = Path::new(&law, root, 1).unwrap();
+    let count = Increment::Count { intensity: mean };
+
+    for start in [4, 1 << 60] {
+        let whole = path.increment(count, start, start + 4).unwrap();
+        let first = path.increment(count, start, start + 1).unwrap();
+        let rest = path.increment(count, start + 1, start + 4).unwrap();
+
+        assert_eq!(whole, first + rest);
+        assert_eq!(whole.fract(), 0.);
+    }
+
+    let mut sum = 0.;
+    let mut squares = 0.;
+
+    for occurrence in 0..4096 {
+        let address = Address { occurrence, purpose: 0 };
+        let draw = sample(&law, root, address).unwrap();
+        let z = (draw - mean) / mean.sqrt();
+
+        assert_eq!(draw.fract(), 0.);
+        sum += z;
+        squares += z * z;
+    }
+
+    assert!((sum / 4096.).abs() < 0.08);
+    assert!((squares / 4096. - 1.).abs() < 0.12);
+
+    let tiny = driver(0, Law::Poisson { mean: 1e-30 });
+
+    assert_eq!(sample(&tiny, root, Address { occurrence: 0, purpose: 0 }).unwrap(), 0.);
+}
+
+#[test]
 fn jump_increments_and_compensated_measure() {
     for (law, kind, dynamics) in [
         (
