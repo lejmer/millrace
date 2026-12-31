@@ -97,11 +97,10 @@ actual Rust layout and end-to-end access cost after every compaction.
 
 The [plan tables](../../crates/millrace-execution-ir/src/ledger.rs)
 use [typed slots](../../crates/millrace-execution-ir/src/slot.rs) with a
-checked one-based u32 representation. Zero denotes absence. Each settlement
-account, claim and calendar table supports at most 4,294,967,295 rows.
-The highest legal zero-based index is 4,294,967,294. Limits apply to row
-counts. Stable IDs retain their full u64 domain. A plan with too many rows
-fails validation before lowering. Optional reader and notice tables contain
+checked one-based address-sized representation. Zero denotes absence.
+A slot and its optional form both occupy one machine word. The count of
+rows addressable by a table follows its allocation. Stable IDs retain
+their full u64 domain. Optional reader and notice tables contain
 one row per declaration. Readers follow account order. M2.2.1c puts
 notice routes in delivery order and checks both directions of the
 claim-to-notice mapping.
@@ -186,7 +185,7 @@ separate future work from delivery history. Bits stay set so the latest
 publication remains readable. All consumed slots precede the pending
 minimum because each new issue is strictly later than its payment.
 Stage finds the due prefix by skipping empty words via the summaries.
-At most six levels cover the u32 domain. Commit advances the minimum
+Each level summarizes groups of 64 words. Commit advances the minimum
 then merges the new issues. An abort needs no queue edits.
 
 The [inbox iterator](../../crates/millrace-runtime/src/settlement/notices.rs)
@@ -208,21 +207,21 @@ For F offers with at most A simultaneously available, execution lowering
 orders the [rules](../../crates/millrace-execution-ir/src/advance.rs) by
 offer time, request recipient, inbox and request delivery ID. The amount
 and parties come from the shared offer delivery. A second array of F
-four-byte slots supports stable debt ID lookup in O(log(F + 1)). The
+address-sized slots supports stable debt ID lookup in O(log(F + 1)). The
 runtime advances a cursor only through due rules. A notice guard reads
 one route time and at most one issued bit. A comparison reads two
 amounts by slot. Both take constant time per due offer.
 
-M2.5d stores the guard inline. On the [measured target](../benchmarks/policy.md)
-each immutable row occupies 56 bytes, including 12 bytes for the guard.
-The increase is 8F bytes shared by all runs. Direct notice slots remove
+The guard lives inline. [Earlier measurements](../benchmarks/policy.md)
+used compact indices. Use the actual target layout for row and index
+costs with address-sized slots. Direct notice slots remove
 a claim lookup. The offer supplies the response instant through its
 checked successor. No timing array, per-guard heap object or private
 observation buffer is needed.
 
 A request always reaches its lender in the next batch at the same second.
 No intervening instant is possible. The [runtime](../../crates/millrace-runtime/src/settlement/draws.rs)
-rotates three lists of at most A four-byte slots for the latest delivery,
+rotates three lists of at most A address-sized slots for the latest delivery,
 pending requests and staged requests. A recipient lookup costs two binary
 searches over the applicable list, followed by one reconstruction per
 returned delivery. A suppressed offer adds no entry. The runtime keeps
@@ -336,7 +335,8 @@ there. Clearing the two active lengths invalidates all stale positions,
 even after a failed attempt. No epoch wrap or population reset is needed.
 Only accepted endpoints populate the list. Reconcile and publish U rows.
 Check errors in stable account order by retaining the lowest invalid
-slot. Each sum has at most a u32 count of i64 contributions and fits i128.
+slot. The count of i64 contributions is bounded by the addressable
+transfer table, so each sum fits i128 on 32-bit and 64-bit targets.
 
 Otherwise sort only the 2P accepted deltas and fold equal slots in place.
 This avoids a table sized by unrelated accounts. Both paths validate

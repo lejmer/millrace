@@ -116,6 +116,5 @@ pub(super) fn balance_currency(model: &ModelIr, reader: InstanceId, account: Acc
     let a = ledger.accounts.get(&account)?;
     let owner = model.schedule.inboxes.get(&ledger.requests)?.recipient;
 
-    (ledger.accounts.len() <= u32::MAX as usize && (reader == owner || a.reader == Some(reader)))
-        .then_some(ledger.currency)
+    (reader == owner || a.reader == Some(reader)).then_some(ledger.currency)
 }

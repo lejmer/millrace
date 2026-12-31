@@ -86,7 +86,7 @@ impl SettlementPlan {
             return Some(self);
         }
 
-        if !self.advances().is_empty() || u32::try_from(rows.len()).is_err() {
+        if !self.advances().is_empty() {
             return None;
         }
 

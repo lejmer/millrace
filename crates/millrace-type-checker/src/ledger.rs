@@ -115,18 +115,8 @@ impl NoticeOrder {
     }
 }
 
-fn check_capacity(accounts: usize, claims: usize, deliveries: usize) -> Result<(), LedgerError> {
-    u32::try_from(accounts).map_err(|_| LedgerError::TooManyAccounts(accounts))?;
-    u32::try_from(claims).map_err(|_| LedgerError::TooManyClaims(claims))?;
-    u32::try_from(deliveries).map_err(|_| LedgerError::TooManyDeliveries(deliveries))?;
-
-    Ok(())
-}
-
 pub fn validate_settlement(model: &ModelIr) -> Result<ValidatedSettlement<'_>, LedgerError> {
     let ledger = model.ledger.as_ref().ok_or(LedgerError::MissingLedger)?;
-
-    check_capacity(ledger.accounts.len(), ledger.claims.len(), model.schedule.deliveries.len())?;
 
     let schedule = validate_schedule(model).map_err(LedgerError::Schedule)?;
     let ports = &model.schedule.inboxes;
@@ -248,19 +238,4 @@ pub fn validate_settlement(model: &ModelIr) -> Result<ValidatedSettlement<'_>, L
         notice_count,
         reader_count,
     })
-}
-
-#[cfg(all(test, target_pointer_width = "64"))]
-mod tests {
-    use super::{LedgerError, check_capacity};
-
-    #[test]
-    fn excessive_table_lengths_fail_before_lowering() {
-        let max = u32::MAX as usize;
-
-        assert_eq!(check_capacity(max, max, max), Ok(()));
-        assert_eq!(check_capacity(max + 1, 0, 0), Err(LedgerError::TooManyAccounts(max + 1)));
-        assert_eq!(check_capacity(0, max + 1, 0), Err(LedgerError::TooManyClaims(max + 1)));
-        assert_eq!(check_capacity(0, 0, max + 1), Err(LedgerError::TooManyDeliveries(max + 1)));
-    }
 }
