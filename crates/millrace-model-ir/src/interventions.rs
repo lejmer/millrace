@@ -51,6 +51,8 @@ pub struct Arm {
     pub name: String,
     pub edits: Vec<Edit>,
     pub holds: Vec<Target>,
+    /// Partition the changed targets of a joint intervention. Repeated
+    /// scheduled replacements of one policy still have a single target.
     pub coupled: Vec<Vec<Target>>,
     /// None shares all original addresses. A distinct group redraws all.
     pub independent_group: Option<u64>,
