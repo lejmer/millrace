@@ -6,9 +6,14 @@
 
 **Exit demonstration verified — [M10.8 model values and interpretations](design/interpretations.md).**
 
+**Next — [M10.9 experimental safety](#m109-experimental-safety).**
+Make [A15](design/axioms.md#a15-experimental-safety) a condition of Edition 1.
+Begin with the audit of every path from authored inputs to reported claims.
+
 **Then — [M11 integrated release](#m11-integrated-release).**
-Start with the [VS Code and JetBrains clients and language server](design/frontend.md#m110-editor-and-language-server-readiness)
-so real editing sessions inform the compatibility freeze.
+Continue [editor qualification](design/frontend.md#m110-editor-and-language-server-readiness)
+alongside M10.9. Repeat the authoring tasks with the safety diagnostics
+before the compatibility freeze.
 Use the [M10.7 review](reviews/m107.md) and [CPU qualification](benchmarks/computation.md) in the freeze decision.
 Carry forward the [M10.6 review](reviews/m106.md), including the exact
 scope of the empirical workflows. [UX1.9 participant validation](reviews/ux19.md#participant-follow-up)
@@ -50,7 +55,7 @@ frontend, generated programs and Rust API must agree on the economics.
   invalidation and replay. Publish the workload, toolchain, hardware,
   uncertainty and trade-offs. Preserve earlier evidence as a control.
 - Close **each milestone** with an architectural review against AR01–AR09,
-  A01–A14 and P01–P09. Exercise counterexamples and compare costs against
+  A01–A15 and P01–P09. Exercise counterexamples and compare costs against
   the baseline. Rank findings by consequence, link every finding to a fix
   and rerun its acceptance check. Record any unresolved item and its
   owner before claiming completion. Research limits such as an undecidable
@@ -371,11 +376,50 @@ and the [cost checks](design/empirical-data.md#cost-and-replay) throughout.
 | e | Affine Gaussian interpretation | Distinguish shared and independent spreads and reject a random denominator |
 | f | General compiler performance | Match the guarded VM and native paths and specialize record callbacks without per-price allocation |
 
+## M10.9. Experimental safety
+
+**Edition 1 requirement.** Deliver the complete
+[experimental safety design](design/experimental-safety.md) for all
+Edition 1 constructs, standard library operations, authoring paths,
+providers, backends and result formats. Earlier milestones supply controls
+and known limits. Reopen any implementation that loses a guarantee.
+Neither a warning, blanket rejection of valid programs nor an unsupported
+diagnostic for a required feature satisfies the milestone.
+
+Work in dependency order. Each step includes the corresponding language
+rules, authoring and inspection, implementation, adversarial tests and
+cost evidence. Keep the existing four diagnostic outcomes. Record the
+verified scope and remaining work in the [register](implementation.md#milestones).
+
+| Step | Deliverable | Acceptance |
+| --- | --- | --- |
+| M10.9a | [Whole-language audit](design/experimental-safety.md#audit-and-scope) and safety specification | Trace every ES01–ES07 requirement across all entry points. Reproduce each gap, assign a fix and establish both positive and negative controls. |
+| M10.9b | [Shared analysis and enforcement](design/experimental-safety.md#compiler-and-runtime) | Preserve identity, scope, guards, dependency evidence and remaining checks through composition, both lowerings, caching and execution. Compare equivalent text, Rust, visual and generated programs. |
+| M10.9c | [ES01 information safety](design/experimental-safety.md#es01-information-safety) | Reject future, revised, privileged, indirect and fitted-data leakage. Perturb inaccessible history and check that authorised decisions remain unchanged. |
+| M10.9d | [ES02 assumptions and trust](design/experimental-safety.md#es02-assumption-safety) | Enforce requirements in their actual scope. Reject stale, circular and contradictory evidence. Trace every external premise through a library, replacement and exported finding. |
+| M10.9e | [ES03 experimental isolation](design/experimental-safety.md#es03-experimental-isolation) | Verify declared differences, shared drivers, observer rights and initial conditions before comparing arms. Reconcile simultaneous effects and roll back a failed batch. |
+| M10.9f | [ES04 statistical validity](design/experimental-safety.md#es04-statistical-validity) | Enforce partition, horizon, dependence, search, stopping and holdout rules across sessions. Independently reproduce a valid adaptive study and detect concealed reuse. |
+| M10.9g | [ES05 numerical safety](design/experimental-safety.md#es05-numerical-safety) | Propagate method prerequisites and error through downstream claims. Test rank, convergence, identification, discretisation, stochastic laws and decisions near thresholds against independent answers. |
+| M10.9h | [ES06 evidential soundness](design/experimental-safety.md#es06-evidential-soundness) | Check claim scope and evidence independently. Distinguish invalid studies, negative results, empty populations and incomplete searches. Reject unjustified promotion to proof, confirmation or causation. |
+| M10.9i | [ES07 reproducibility](design/experimental-safety.md#es07-reproducibility) | Rebuild from a sealed bundle, resume under a different worker schedule, locate a changed input and reproduce a failed check without reusing protected evidence. |
+| M10.9j | [Cross-system conformance](design/experimental-safety.md#adversarial-conformance) | Run the complete mutation suite against every supported route, including external operations, both editors, remote clients and reimported tables. Verify diagnostic locations, authorised explanations and atomic publication. |
+| M10.9k | [Performance qualification](design/experimental-safety.md#performance-qualification) | Meet P01–P09 with matched release measurements of compiler, VM, engine, storage and clients. Verify incremental invalidation, bounded memory, replay and failure costs. |
+| M10.9l | [Independent reconstruction and architecture review](design/experimental-safety.md#release-decision) | Reconstruct the end-to-end controls, close every audit and review finding with a regression test, and publish the requirement-to-evidence matrix. Block M11.1 until it passes. |
+
+**Exit demonstration.** An independent researcher reproduces a paired
+Sundvik intervention and a historical forecast from pinned inputs,
+challenges an assumption, detects a contaminated fit and recovers a valid
+negative finding. They can identify what was proved, checked, estimated,
+trusted and left open without inspecting compiler code.
+
 ## M11. Integrated release
 
 Before freezing interfaces, review Edition 1 readiness against the
-specification and real research projects. Include M10.6 through M10.8 evidence for
+specification and real research projects. Include M10.6 through M10.9 evidence for
 expressiveness, scientific correctness, architecture, cost and usability.
+M11.0 may proceed in parallel. Require M10.9l before M11.1. Repeat the
+safety suite under M11.2 fault injection and on the M11.3 distribution,
+including offline installation and migration. A regression blocks release.
 Resolve the remaining feature decisions and repeat participant tasks.
 
 **Exit demonstration.** Reproduce the complete research workflow on a clean
@@ -405,6 +449,7 @@ index identifies where to verify each cross-cutting requirement.
 | A11 resolution | M7.4, M9.2–M9.4 | Migration inventories and response comparisons |
 | A12–A13 replay and evidence | M4.9, M5.6, M8.4, M9–M11 | [Restore](design/restore.md), [results](design/results.md), first divergence and authorised views |
 | A14 falsifiability | M8.5–M8.7, M10.6f–k, M11.3 | Study manifest, counterexamples, observable tests and holdouts |
+| A15 experimental safety | M10.9a–l, M11.0–M11.3 | [Safety qualification](design/experimental-safety.md#release-decision), adversarial controls, trusted premises, claim evidence, replay and closure of every finding |
 | Empirical data and hybrid models | M10.6a–l | [Input, fitting and replay checks](design/empirical-data.md), information sets, sample membership, numerical controls and memory bounds |
 | External clients and authoring | M4, M10–M11 | [Frontend checks](design/language.md#acceptance-checks), [Editor sessions and LSP traces](design/frontend.md#m110-editor-and-language-server-readiness), [client operations](design/axioms.md#interface-for-external-clients) and reconnect tests |
 | Compiler and runtime architecture | Every milestone | [AR09](design/architecture.md#ar09-acceptance-criteria), [storage costs](design/storage.md#acceptance), [P09](design/performance.md#p09-require-evidence-for-performance-sensitive-changes) and an architectural review |

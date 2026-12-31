@@ -179,6 +179,22 @@ use and relevant related declarations. Locate source by revision and
 half-open UTF-8 byte interval. Include authorised instance, time and values
 when available. Use stable IDs for generated or unavailable source.
 
+### Experimental safety across chapters
+
+Apply [A15](../design/axioms.md#a15-experimental-safety) to the entire
+dependency chain of each result. A successful compilation admits the
+selected computation with its remaining checks. A successful run establishes
+the checks exercised on that path. A scientific claim additionally requires
+evidence for its stated scope. Neither success transfers an assumption to
+another scope or converts a conditional result into an unconditional one.
+
+The [Edition 1 safety requirements](../design/experimental-safety.md) apply
+jointly with the chapter rules. For example, disjoint economic windows
+under E3 satisfy one condition. Confirmation also requires admissible
+preprocessing, label horizons, selection history and statistical evidence.
+See [M10.9](../roadmap.md#m109-experimental-safety) for delivery and
+qualification before the interface freeze.
+
 ## Checking the documents
 
 Run `python docs/language/check.py` with Python 3.10 or later from the
