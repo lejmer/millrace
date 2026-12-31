@@ -88,15 +88,11 @@ fn decode(
     events: Option<Interval>,
     read: impl FnOnce(&Format, &Mapping, Limits) -> Result<Snapshot, Error>,
 ) -> Result<Snapshot, Issue> {
-    let mut limits = Limits::default();
+    let limits = Limits::default();
 
     let format = match source.provider {
         Provider::Parquet => {
             use millrace_symbols::time::Coordinate;
-
-            // Indexed capture bounds retained file storage independently
-            // of the file length. Keep the existing decoded row/cell limits.
-            limits.bytes = usize::try_from(16_u64 << 30).unwrap_or(usize::MAX);
 
             let clock = crate::snapshots::utc_clock(Coordinate::seconds(0), source.frequency.grid())
                 .map_err(|_| Issue::new(source.site, E::Domain))?;
@@ -375,7 +371,7 @@ impl<'a> Training<'a> {
             &|_, f: Fact| Some(f.available),
             id,
             &self.partition.source,
-            Limits::default().cells * 16,
+            usize::MAX,
             run,
         )
         .map_err(|error| {

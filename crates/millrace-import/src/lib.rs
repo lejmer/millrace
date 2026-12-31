@@ -60,9 +60,9 @@ pub struct Limits {
 impl Default for Limits {
     fn default() -> Self {
         Self {
-            bytes: 64 << 20,
-            rows: 1_000_000,
-            cells: 10_000_000,
+            bytes: usize::MAX,
+            rows: usize::MAX,
+            cells: usize::MAX,
             batch: 4096,
         }
     }

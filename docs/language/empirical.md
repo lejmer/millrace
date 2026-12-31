@@ -29,7 +29,7 @@ snapshot per preparation. CSV uses UTF-8, comma separators, double quotes
 and decimal points. Quote the entire field and double embedded quotes.
 Only a delimiter or the end of the record may follow a closing quote.
 A quoted field can span lines. Check quoting even for ignored columns.
-The reader limits a logical record to 8 MiB and 65,536 columns. When
+When
 reporting malformed quoting (`MR-D004`), count records from the header
 and columns in physical order, both from zero. For an invalid value
 (`MR-D005`) count data rows from zero, excluding the CSV header. Keep
@@ -526,10 +526,8 @@ full-file copy or temporary file is necessary. A changing file during
 the initial scan still requires the provider to guarantee a consistent
 snapshot, for example by publishing immutable files via atomic rename.
 
-Written studies accept Parquet files up to 16 GiB on 64-bit targets.
-Individual byte requests and selected compressed and uncompressed column
-chunks have a 64 MiB limit. CSV and the fixed-horizon research adapter
-retain the 64 MiB default file budget. Metadata and decoder workspace
+Study imports apply byte, row and cell quotas only when explicitly supplied.
+Record and column chunk sizes follow the input format. Metadata and decoder workspace
 remain additional costs. See the [10 GiB run](../benchmarks/history.md).
 
 ### UTC-adjusted Parquet timestamps
@@ -832,9 +830,7 @@ Structural decoding checks remain mandatory throughout the input scan.
 
 The binder emits the same field checks as a written constructor. The
 study host passes individual fields in declaration order, with one VM
-worker and argument buffer per projection. A projection shares a limit
-of 160 million work units across its row checks, including validation
-folds. The per-activation limits still apply. Unconstrained payloads
+worker and argument buffer per projection. Projection work is independent of the import cell quota. Unconstrained payloads
 skip this step. Lower-level Rust builders accepting a raw snapshot and
 column IDs must supply their own schema guarantees. Use the checked
 projection when consuming written contracts.

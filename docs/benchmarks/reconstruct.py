@@ -86,7 +86,10 @@ def readings(path: Path) -> Iterator[dict[str, str]]:
         assert stream.read(12) == b"MillraceMRB1"
 
         size = int.from_bytes(stream.read(4), "little")
-        assert 0 < size <= 64 << 20
+        if size == 0xFFFF_FFFF:
+            size = int.from_bytes(stream.read(8), "little")
+
+        assert size > 0
 
         raw = stream.read(size)
         assert stream.read(32) == hashlib.sha256(raw).digest()

@@ -1,12 +1,9 @@
 //! Guard the permissive CSV decoder at its existing buffered read boundary.
-//! Bound a single logical record, including ignored columns and quoted lines.
+//! Track logical records across ignored columns and quoted newlines.
 use crate::Csv;
 use millrace_base::Cancellation;
 use millrace_import::{Cursor, Error, Input};
 use std::io::{self, Read};
-
-const MAX_RECORD: usize = 8 << 20;
-const MAX_COLUMNS: usize = 65_536;
 
 #[derive(Clone, Copy, PartialEq)]
 enum State {
@@ -71,10 +68,6 @@ impl<'a> Checked<'a> {
 
             self.length += 1;
 
-            if self.length > MAX_RECORD {
-                return Err(Error::Budget);
-            }
-
             self.state = if b == self.dialect.quote {
                 match self.state {
                     State::Start | State::Closing => State::Quoted,
@@ -85,10 +78,6 @@ impl<'a> Checked<'a> {
                 State::Quoted
             } else if b == self.dialect.delimiter {
                 self.column += 1;
-
-                if self.column >= MAX_COLUMNS {
-                    return Err(Error::Budget);
-                }
 
                 State::Start
             } else if self.state == State::Closing {

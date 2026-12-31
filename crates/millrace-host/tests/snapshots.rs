@@ -661,10 +661,24 @@ fn validate_quotes_and_admit_records_before_decoder_growth() {
     assert_eq!(read(&decode(&input).unwrap(), 11), read(&decode(CSV).unwrap(), 11));
 
     let long = CSV.replace("11,0,0", &format!("11,\"{}\",0", "x".repeat(8 << 20)));
-    let wide = format!("{}\n", ",".repeat(65_536));
+    let mut wide = String::new();
+
+    for (row, line) in CSV.lines().enumerate() {
+        wide.push_str(line);
+
+        for i in 0..65536 {
+            wide.push(',');
+
+            if row == 0 {
+                wide.push_str(&format!("extra{i}"));
+            }
+        }
+
+        wide.push('\n');
+    }
 
     for s in [&long, &wide] {
-        assert!(matches!(decode(s), Err(Error::Budget)));
+        assert_eq!(read(&decode(s).unwrap(), 11), read(&decode(CSV).unwrap(), 11));
     }
 }
 
