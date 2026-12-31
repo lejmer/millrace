@@ -102,8 +102,8 @@ impl Book {
 /// lookup also checks the key. Reset and publication never scan capacity.
 #[derive(Default)]
 struct Overlay<T> {
-    indices: Vec<u32>,
-    edits: Vec<(u32, T)>,
+    indices: Vec<usize>,
+    edits: Vec<(usize, T)>,
 }
 
 impl<T: Copy> Overlay<T> {
@@ -113,25 +113,23 @@ impl<T: Copy> Overlay<T> {
     }
 
     fn get(&self, key: usize) -> Option<T> {
-        self.edits
-            .get(self.indices[key] as usize)
-            .and_then(|&(k, v)| (k as usize == key).then_some(v))
+        self.edits.get(self.indices[key]).and_then(|&(k, v)| (k == key).then_some(v))
     }
 
     fn set(&mut self, key: usize, value: T) {
-        if let Some((id, old)) = self.edits.get_mut(self.indices[key] as usize)
-            && *id as usize == key
+        if let Some((id, old)) = self.edits.get_mut(self.indices[key])
+            && *id == key
         {
             *old = value;
         } else {
-            self.indices[key] = self.edits.len() as u32;
-            self.edits.push((key as u32, value));
+            self.indices[key] = self.edits.len();
+            self.edits.push((key, value));
         }
     }
 
     fn commit(&self, target: &mut [T]) {
         for &(i, v) in &self.edits {
-            target[i as usize] = v
+            target[i] = v
         }
     }
 }
