@@ -842,6 +842,14 @@ projection when consuming written contracts.
 
 ## Registered threshold research
 
+Declare precomputed predictor uses in the job's `feature_fits` array.
+Each entry identifies the decision, selected feature revision and named
+fit, for example `{"decision":10,"revision":1,"fit":"limit"}`. The fitted
+transform must be frozen by that decision. Its training inputs also
+consume their own transforms. Cycles, missing parents, stale revisions
+and late labels invalidate the study before publication. A detached
+number cannot certify the history of external preprocessing.
+
 The threshold research manifest accepts a `registration` object.
 
 ```json

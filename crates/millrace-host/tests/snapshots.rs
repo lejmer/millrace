@@ -238,6 +238,13 @@ fn written_sources_produce_identical_storage_units_and_vintages() {
             assert_eq!(r.observations[0].revision, version);
             assert_eq!(r.value, ScalarValue::Ratio { numerator: price, denominator: 1 });
 
+            let mut detached = prepared.clone().into_owned();
+
+            detached.producers.get_mut(&spot).unwrap().0 = Producer::Fixed(r.value);
+
+            assert!(millrace::study::analyze_information(study.model(), &detached).is_err());
+            assert!(millrace_host::empirical::prepare(dir.path(), &detached, &|| false).is_err());
+
             let mut changed = prepared.into_owned();
 
             let Producer::Observation { query, .. } = &mut changed.producers.get_mut(&spot).unwrap().0 else {
@@ -251,6 +258,7 @@ fn written_sources_produce_identical_storage_units_and_vintages() {
             let backend = millrace_vm::BytecodeBackend { instruction_limit: 1_000_000 };
 
             millrace::study::check(study.model(), &study.study, &backend).unwrap();
+            assert!(millrace::study::check(study.model(), &detached, &backend).is_err());
             assert!(millrace::study::check(study.model(), &changed, &backend).is_err());
         }
     }

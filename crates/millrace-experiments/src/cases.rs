@@ -57,6 +57,13 @@ impl Interval {
 
 impl Cases {
     pub fn build(study: &Study, limit: usize) -> Result<Self, Issue> {
+        if let Some(site) = study.origins.mismatch(study) {
+            return Err(Issue::new(
+                site,
+                E::Existing(millrace_diagnostics::DiagnosticCode::RequirementViolated),
+            ));
+        }
+
         let mut out = Self {
             fixed: Map::new(),
             treatment: Map::new(),

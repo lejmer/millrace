@@ -9,7 +9,7 @@ use millrace_backend::Backend;
 use millrace_compilation::validate_outputs;
 use millrace_diagnostics::{Issue, IssueKind as E};
 use millrace_experiments::empirical::exposure::{Disclosure, Registration, reserve};
-use millrace_experiments::empirical::fit::Fit;
+use millrace_experiments::empirical::fit::{FeatureFit, Fit};
 use millrace_experiments::empirical::{Dataset, Failure, Score};
 use millrace_hypotheses::discovery::{Candidate, Discovery, Threshold};
 use millrace_model_ir::BoundModel;
@@ -24,6 +24,8 @@ use std::collections::BTreeMap;
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Job {
+    #[serde(default)]
+    pub feature_fits: Vec<FeatureFit>,
     #[serde(default)]
     pub fits: BTreeMap<String, Fit>,
     #[serde(default)]
@@ -78,6 +80,7 @@ pub enum Status {
 
 #[derive(Debug, Serialize)]
 pub struct Report {
+    pub feature_fits: Vec<FeatureFit>,
     pub fits: BTreeMap<String, Fit>,
     pub planned_looks: Vec<usize>,
     pub disclosure: Disclosure,
@@ -301,14 +304,14 @@ fn points(
         .filter_map(|rule| rule.calibration.as_deref().map(|name| (name, rule.available)))
         .peekable();
 
-    let active_fits = if roots.peek().is_some() {
+    let active_fits = if roots.peek().is_some() || !job.feature_fits.is_empty() {
         if job.proxy.as_ref().is_none_or(|proxy| proxy.observer != job.context.observer) {
             return Err(Issue::new(site, E::Inaccessible));
         }
 
         let data = job.dataset.as_ref().ok_or_else(|| Issue::new(site, E::Missing))?;
 
-        data.check_fits(&job.fits, roots)
+        data.check_lineage(&job.fits, roots, &job.feature_fits)
             .map_err(|_| Issue::new(site, E::InvalidObservation))?
             .into_iter()
             .map(str::to_owned)
@@ -477,6 +480,7 @@ impl Workspace {
         job.fits.retain(|name, _| values.active_fits.contains(name));
 
         let mut report = Report {
+            feature_fits: std::mem::take(&mut job.feature_fits),
             fits: std::mem::take(&mut job.fits),
             planned_looks: job.looks.clone(),
             disclosure: Disclosure::Untracked,

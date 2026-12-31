@@ -271,6 +271,10 @@ impl Capture {
         mut body: Option<&mut dyn Read>,
         stop: &dyn Cancellation,
     ) -> Result<Self, Issue> {
+        if let Some(site) = study.origins.mismatch(study) {
+            return Err(Issue::new(site, E::InputChanged));
+        }
+
         let spool = tempfile::tempdir().map_err(|_| Issue::new(study.site, E::ResourceLimit))?;
         let mut inputs = Vec::new();
         let mut names = BTreeMap::new();
@@ -356,6 +360,8 @@ impl Capture {
                 }
             }
         }
+
+        study.origins = millrace_model_ir::study::ObservationOrigins::capture(&study.producers);
 
         Ok(Self { spool, inputs, study })
     }

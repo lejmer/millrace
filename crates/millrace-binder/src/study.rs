@@ -504,6 +504,7 @@ impl<'a> Expanded<'a> {
         use millrace_model_ir::study::Form;
 
         Ok(Study {
+            origins: millrace_model_ir::study::ObservationOrigins::capture(&producers),
             samples,
             form: match form {
                 K::Experiment => Form::Experiment,
