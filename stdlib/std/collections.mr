@@ -14,9 +14,13 @@ export type Set<K>
         = Set<K> {};
 }
 
+/// A key and its associated value, yielded together by entries.
 export type Entry<K, V>
 {
+    /// The key in the original map.
     item: K;
+
+    /// The value stored under this key.
     value: V;
 }
 

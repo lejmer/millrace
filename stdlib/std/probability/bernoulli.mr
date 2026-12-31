@@ -2,11 +2,13 @@ module std.probability.bernoulli;
 
 using std.random;
 
+/// Returns true with probability p using the supplied uniform draw u.
 export func bernoulli(p: real, u: real) -> bool
     uses(u = UniformOpen(0.0, 1.0))
     requires(probability(p), open_unit(u))
     = u < p;
 
+/// Selects high with probability p and low otherwise.
 export func pick<T>(low: T, high: T, p: real, u: real) -> T
     uses(u = UniformOpen(0.0, 1.0))
     requires(probability(p), open_unit(u))

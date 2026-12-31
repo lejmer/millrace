@@ -371,6 +371,17 @@ module paths are accepted. This keeps navigation synchronous in the IDE
 without a blocking server request. VS Code uses the asynchronous
 `millrace/library` provider.
 
+### Declaration documentation
+
+Read [documentation comments](../language/source.md#l1-source-and-token-selection)
+from the leading trivia of the resolved declaration in the immutable
+syntax snapshot. An exported declaration includes its outer modifier.
+The hover appends the text below the signature. Completion uses the
+visible declaration for each label, so local bindings take precedence.
+Both use plain text, including for third-party sources. Protocol clients
+need no independent comment parser. No documentation strings enter the
+execution plan or the retained symbol tables.
+
 ### Authoring requirements
 
 1. **Project loading.** Share project discovery and import resolution

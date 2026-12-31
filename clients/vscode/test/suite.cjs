@@ -48,6 +48,13 @@ async function exercise(folder) {
     assert.equal(path.basename(target.uri.fsPath), "sundvik.mr");
     assert.deepEqual(issues(), []);
 
+    const [scenario] = await run("vscode.executeHoverProvider", main.uri, site);
+    assert.match(JSON.stringify(scenario.contents), /10,000 residents/);
+
+    const suggestions = await run("vscode.executeCompletionItemProvider", main.uri, site);
+    const sundvik = suggestions.items.find(item => item.label === "Sundvik");
+    assert.match(JSON.stringify(sundvik.documentation), /10,000 residents/);
+
     const refs = await run("vscode.executeReferenceProvider", main.uri, site);
     assert.ok(refs.some(ref => ref.uri.toString() === main.uri.toString()));
     assert.ok(refs.some(ref => ref.uri.toString() === target.uri.toString()));

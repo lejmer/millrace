@@ -9,9 +9,38 @@ and lone carriage returns. Do not normalise text. At each position take
 the longest complete match for a trivia or token alternative. A line
 comment consumes from `//` up to the line ending or end of file. `///`
 is documentation trivia. Spaces, tabs, LF and CRLF separate tokens.
-Discard trivia after retaining source positions. It cannot join two
+Retain trivia for tooling and ignore it for evaluation. It cannot join two
 fragments into one token. Block comments and implicit semicolons are
 invalid. A position with no possible token is a lexical error.
+
+A contiguous group of `///` lines immediately before a declaration
+documents that declaration. This includes the module header, exported
+declarations and declarations inside other declarations, including
+fields, variants, parameters, local bindings and model members. Put
+documentation above any modifiers and premise metadata. An ordinary
+comment, a blank source line or another token ends the group. A comment
+following code on the same line cannot document the next declaration.
+Unattached comments are legal.
+
+Remove the indentation before each `///`, the marker and one optional
+ASCII space. Preserve further indentation. Join lines with LF, including
+empty `///` lines between paragraphs. Treat whitespace-only documentation
+as absent. The text belongs to the source revision of the declaration.
+It cannot change binding, contracts or execution.
+
+```millrace
+/// A price observed at the exchange.
+export type Quote
+{
+    /// Best price a buyer is willing to pay.
+    ///
+    /// Measured in öre per share.
+    bid: int;
+
+    /// Best price a seller is willing to accept.
+    ask: int;
+}
+```
 
 A word starts with an ASCII letter. Case is significant. The reserved
 words are exactly the alphabetic terminals of [syntax.ebnf](syntax.ebnf)

@@ -129,3 +129,171 @@ fn projected_observations_require_simulation() {
     assert!(matches!(entries.next(), Some(EntryPoint::Simulation)));
     assert!(matches!(entries.next(), Some(EntryPoint::Standalone)));
 }
+
+fn hover_at(workspace: &Workspace, file: u64, needle: &str) -> String {
+    let source = workspace.source(file).unwrap();
+    let offset = source.text().rfind(needle).unwrap();
+    let parsed = workspace.parse(file, &|| false).unwrap().unwrap();
+    let site = parsed.tree.token_at(offset).unwrap().span();
+    let target = workspace.index(&|| false).unwrap().definition(site).expect(needle);
+
+    workspace.hover(target, &|| false).expect(needle)
+}
+
+#[test]
+fn documentation_follows_declarations_across_modules_and_shadowing() {
+    let library = r#"/// Market data.
+module prices;
+
+/// A quote in öre.
+///
+///   One unit per tick.
+export type Quote
+{
+    /// Last trade.
+    price: int;
+
+    /// Adds the fee.
+    func adjusted(
+        /// Fee per trade.
+        fee: int,
+    ) -> int
+    {
+        /// Full cost.
+        let cost = self.price + fee;
+
+        return cost;
+    }
+}
+
+/// A different symbol.
+export func price() -> int = 0;
+
+export enum Side
+{
+    /// Buy side.
+    Bid;
+    Ask;
+}
+"#;
+
+    let client = r#"module client;
+
+using prices;
+
+func read(quote: Quote) -> int
+    = quote.price;
+
+func create() -> Quote
+    = Quote { price = 3 };
+
+func adjusted(quote: Quote) -> int
+    = quote.adjusted(fee = 2);
+
+func direction() -> Side
+    = Side.Bid;
+"#;
+
+    for newline in ["\n", "\r\n"] {
+        let w = files(&[&library.replace('\n', newline), client]);
+
+        for (file, needle, expected) in [
+            (0, "prices;", "module prices\n\nMarket data."),
+            (0, "price()", "function price() -> int\n\nA different symbol."),
+            (0, "price +", "field price: int\n\nLast trade."),
+            (0, "fee;", "parameter fee: int\n\nFee per trade."),
+            (0, "cost;", "local cost\n\nFull cost."),
+            (1, "Quote)", "type Quote\n\nA quote in öre.\n\n  One unit per tick."),
+            (1, "price;", "field price: int\n\nLast trade."),
+            (1, "price =", "field price: int\n\nLast trade."),
+            (1, "fee =", "parameter fee: int\n\nFee per trade."),
+            (1, "Bid;", "variant Bid\n\nBuy side."),
+        ] {
+            assert_eq!(hover_at(&w, file, needle), expected, "{needle}");
+        }
+
+        let method = hover_at(&w, 1, "adjusted(fee");
+
+        assert!(method.ends_with("\n\nAdds the fee."));
+        assert!(!method.contains("Fee per trade."));
+    }
+}
+
+#[test]
+fn documentation_never_drifts_between_declarations_or_revisions() {
+    let source = r#"module docs;
+
+model Book
+{
+    /// Orphaned.
+
+    in x: int; /// Trailing.
+    in y: int;
+
+    /// Detached.
+    // Ordinary.
+    in z: int;
+
+    /// Total.
+    out total: int = x + y + z;
+}
+"#;
+
+    let w = files(&[source]);
+
+    for name in ["x:", "y:", "z:"] {
+        assert!(!hover_at(&w, 0, name).contains('\n'));
+    }
+
+    let next = w.update(doc(0, 2, &source.replace("/// Total.", "// Removed."))).unwrap();
+
+    assert_eq!(hover_at(&next, 0, "total:"), "output total: int");
+    assert_eq!(hover_at(&w, 0, "total:"), "output total: int\n\nTotal.");
+}
+
+#[test]
+fn documentation_distinguishes_outputs_and_inputs_from_other_names() {
+    let source = r#"module energy;
+
+/// Price feed.
+dataset Prices: Price
+{
+    /// Publication sequence.
+    key sequence: int;
+}
+
+model Plant
+{
+    /// Grid limit.
+    in limit: int;
+
+    /// Net load.
+    def load = limit - 1;
+
+    /// The published result.
+    out load: int;
+}
+
+scenario Replay
+{
+    /// Physical source.
+    data prices: Prices = Csv("prices.csv")
+    {
+        value: "spot";
+    }
+}
+"#;
+
+    let w = files(&[source]);
+
+    for (needle, documentation) in [
+        ("Prices:", "Price feed."),
+        ("sequence:", "Publication sequence."),
+        ("limit -", "Grid limit."),
+        ("load =", "Net load."),
+        ("load:", "The published result."),
+        ("prices:", "Physical source."),
+    ] {
+        assert!(hover_at(&w, 0, needle).ends_with(documentation), "{needle}");
+    }
+}

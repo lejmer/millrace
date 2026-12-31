@@ -146,6 +146,18 @@ async function exercise(connection, root, cli) {
     const original = fs.readFileSync(provider, "utf8");
     const broken = original.replace("scenario Sundvik", "scenario Renamed");
     const overlay = { uri: uri(provider) };
+    const hover = async () => (await request("textDocument/hover", site)).contents.value;
+    assert.match(await hover(), /10,000 residents/);
+
+    const revised = original.replace("10,000 residents", "ten thousand residents");
+    await send("textDocument/didOpen", { textDocument: { ...overlay, version: 1, text: revised } });
+    await flush();
+    assert.match(await hover(), /ten thousand residents/);
+
+    await send("textDocument/didClose", { textDocument: overlay });
+    await flush();
+    assert.match(await hover(), /10,000 residents/);
+
     const locations = await request("textDocument/references", { ...site, context: { includeDeclaration: true } });
 
     assert.ok(locations.some(loc => loc.uri === target.uri));

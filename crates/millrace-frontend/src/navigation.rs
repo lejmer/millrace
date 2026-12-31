@@ -129,6 +129,31 @@ fn type_label(ty: &millrace_symbols::Type) -> String {
     }
 }
 
+/// Do not leak a nested parameter's documentation into its owner's label.
+fn append_signature(text: &mut String, node: SyntaxNode<'_>) {
+    let mut space = false;
+    let base = text.len();
+
+    for token in node.tokens() {
+        match token.kind() {
+            K::Comment => continue,
+            K::Space => space = true,
+            _ => {
+                if space
+                    && text.len() != base
+                    && !text.ends_with('(')
+                    && token.token_kind() != Some(millrace_syntax::TokenKind::RightParen)
+                {
+                    text.push(' ');
+                }
+
+                text.push_str(token.text());
+                space = false;
+            }
+        }
+    }
+}
+
 impl Workspace {
     /// Resolve a declaration in its original revision. Infer unannotated
     /// model members together, lazily, without retaining a second model IR.
@@ -137,16 +162,26 @@ impl Workspace {
         let file = target.source().file;
         let parsed = self.parse(file, stop).ok()??;
         let declaration = parsed.tree.token_at(target.range().start)?.parent()?;
-        let label = role(declaration.kind()).unwrap_or("local");
 
-        if declaration.kind() == K::Path {
-            return Some(format!("module {}", declaration.trimmed()));
-        }
+        let label = match declaration.kind() {
+            K::Parameter => "parameter",
+            K::Generic => "generic parameter",
+            K::Let | K::Loop => "local",
+            K::Data => "data",
+            K::DataRole => "dataset role",
+            K::ResearchSample => "sample",
+            K::Partition => "partition",
+            kind => role(kind).unwrap_or("local"),
+        };
 
-        let mut text = format!("{label} {name}");
+        let mut text = if declaration.kind() == K::Path {
+            format!("module {}", declaration.trimmed())
+        } else {
+            format!("{label} {name}")
+        };
 
         if let Some(parameters) = declaration.child(K::Parameters) {
-            text.push_str(parameters.trimmed());
+            append_signature(&mut text, parameters);
         }
 
         if let Some(annotation) = declaration.child(K::Type) {
@@ -156,7 +191,7 @@ impl Workspace {
                 ": "
             });
 
-            text.push_str(annotation.trimmed());
+            append_signature(&mut text, annotation);
         } else if let Some(model) = declaration.parent().filter(|n| n.kind() == K::Model)
             && declaration.kind() == K::Definition
         {
@@ -181,6 +216,11 @@ impl Workspace {
                 text.push_str(": ");
                 text.push_str(&type_label(ty));
             }
+        }
+
+        if let Some(documentation) = declaration.documentation() {
+            text.push_str("\n\n");
+            text.push_str(&documentation);
         }
 
         Some(text)
