@@ -70,8 +70,21 @@ impl Cases {
             let too_many = || Issue::new(site, E::ResourceLimit);
 
             let axis = match p {
-                Producer::Observation { evidence, .. } => {
+                Producer::Observation { query, evidence } => {
                     if let Some(reading) = evidence {
+                        if !std::sync::Arc::ptr_eq(query, &reading.query) && query != &reading.query
+                            || reading.observations.iter().any(|row| {
+                                row.available > query.decision
+                                    || query.partition.as_ref().is_some_and(|p| !(p.start..p.end).contains(&row.event))
+                            })
+                        {
+                            return Err(Issue::new(
+                                site,
+                                E::Existing(millrace_diagnostics::DiagnosticCode::RequirementViolated),
+                            )
+                            .with_related(reading.query.source.site));
+                        }
+
                         out.fixed.insert(id, cell(reading.value, site)?);
                     }
 
