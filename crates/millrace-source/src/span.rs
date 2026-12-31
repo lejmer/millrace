@@ -10,8 +10,8 @@ pub struct SourceRevision {
 #[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Eq, PartialEq, Hash, Ord, PartialOrd)]
 pub struct SourceSpan {
     source: SourceRevision,
-    start: u32,
-    end: u32,
+    start: usize,
+    end: usize,
 }
 
 impl SourceSpan {
@@ -20,7 +20,7 @@ impl SourceSpan {
     }
 
     pub fn range(self) -> Range<usize> {
-        self.start as usize..self.end as usize
+        self.start..self.end
     }
 }
 
@@ -35,8 +35,8 @@ impl<'a> SourceFile<'a> {
 
         Some(SourceSpan {
             source: self.revision,
-            start: range.start.try_into().ok()?,
-            end: range.end.try_into().ok()?,
+            start: range.start,
+            end: range.end,
         })
     }
 

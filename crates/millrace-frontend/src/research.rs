@@ -243,8 +243,8 @@ fn catalogue(w: &Workspace, module: &str, m: &BoundModel, job: &mut Job, site: S
             unit: "bool".into(),
             value: Content::Expression {
                 file,
-                start: at.range().start as u32,
-                end: at.range().end as u32,
+                start: at.range().start as u64,
+                end: at.range().end as u64,
             },
             start: 0,
             end: u64::MAX,

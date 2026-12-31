@@ -30,8 +30,8 @@ fn rule(data: &mut Dataset, r: &Rule) -> std::io::Result<()> {
             Null,
             Null,
             U64(file.into()),
-            U64(start.into()),
-            U64(end.into()),
+            U64(start),
+            U64(end),
         ],
         Content::Unresolved => [Text("unresolved"), Null, Null, Null, Null, Null],
     };

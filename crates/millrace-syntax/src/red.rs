@@ -7,12 +7,12 @@ use std::sync::Arc;
 #[derive(Clone, Debug)]
 pub struct SyntaxTree {
     source: SourceSnapshot,
-    blocks: Arc<[(u32, GreenBlock)]>,
+    blocks: Arc<[(usize, GreenBlock)]>,
 }
 
 impl SyntaxTree {
     pub fn new(source: SourceSnapshot, blocks: Vec<GreenBlock>) -> Self {
-        let mut offset = 0u32;
+        let mut offset = 0usize;
 
         let blocks = blocks
             .into_iter()
@@ -25,7 +25,7 @@ impl SyntaxTree {
             })
             .collect();
 
-        assert_eq!(offset as usize, source.text().len());
+        assert_eq!(offset, source.text().len());
 
         Self { source, blocks }
     }
@@ -34,7 +34,7 @@ impl SyntaxTree {
         &self.source
     }
 
-    pub fn blocks(&self) -> &[(u32, GreenBlock)] {
+    pub fn blocks(&self) -> &[(usize, GreenBlock)] {
         &self.blocks
     }
 
@@ -90,22 +90,17 @@ impl SyntaxTree {
     }
 
     pub fn token_at(&self, offset: usize) -> Option<SyntaxNode<'_>> {
-        let i = self
-            .blocks
-            .partition_point(|(start, _)| *start as usize <= offset)
-            .checked_sub(1)?;
+        let i = self.blocks.partition_point(|(start, _)| *start <= offset).checked_sub(1)?;
 
         let (base, b) = &self.blocks[i];
 
-        let index =
-            b.0.partition_point(|e| e.start as usize <= offset - *base as usize)
-                .checked_sub(1)?;
+        let index = b.partition(offset - *base).checked_sub(1)?;
 
         let node = SyntaxNode {
             source: &self.source,
             offset: *base,
             block: b,
-            i: index as u32,
+            i: index,
         };
 
         (node.kind().token() && node.range().contains(&offset)).then_some(node)
@@ -116,14 +111,14 @@ impl SyntaxTree {
 #[derive(Clone, Copy, Debug)]
 pub struct SyntaxNode<'a> {
     source: &'a SourceSnapshot,
-    offset: u32,
+    offset: usize,
     block: &'a GreenBlock,
-    i: u32,
+    i: usize,
 }
 
 impl<'a> SyntaxNode<'a> {
     fn entry(self) -> Entry {
-        self.block.0[self.i as usize]
+        self.block.entry(self.i)
     }
 
     pub fn token_kind(self) -> Option<crate::TokenKind> {
@@ -137,7 +132,7 @@ impl<'a> SyntaxNode<'a> {
     pub fn range(self) -> Range<usize> {
         let e = self.entry();
 
-        (self.offset + e.start) as usize..(self.offset + e.end) as usize
+        (self.offset + e.start)..(self.offset + e.end)
     }
 
     pub fn span(self) -> SourceSpan {
@@ -151,7 +146,7 @@ impl<'a> SyntaxNode<'a> {
     pub fn parent(self) -> Option<Self> {
         let i = self.entry().parent;
 
-        (i != u32::MAX).then_some(Self { i, ..self })
+        (i != usize::MAX).then_some(Self { i, ..self })
     }
 
     pub fn children(self) -> Children<'a> {
@@ -213,8 +208,8 @@ impl<'a> SyntaxNode<'a> {
 #[derive(Clone)]
 pub struct Children<'a> {
     node: SyntaxNode<'a>,
-    next: u32,
-    end: u32,
+    next: usize,
+    end: usize,
 }
 
 impl<'a> Iterator for Children<'a> {
