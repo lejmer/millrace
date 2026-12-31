@@ -520,9 +520,7 @@ impl Workspace {
                 .is_some_and(|m| !(0. < m && m < 1.) || job.alpha * 0.5 == 0.)
             || (!job.looks.is_empty() && (job.registration.is_none() || job.dataset.is_none() || job.proxy.is_none()))
             || job.domain.len() < 2
-            || job.domain.len() > 65536
             || job.budget == 0
-            || job.hints.len() > 65536
             || job.domain.windows(2).any(|p| p[0] >= p[1])
             || !(job.alpha > 0. && job.alpha < 1.)
             || job.context.effective == u64::MAX

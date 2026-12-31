@@ -92,7 +92,7 @@ whole periods.
   a new baseline without a simulation manifest. **Export result** writes
   the active result as JSON. Choose new paths for all file writes.
 
-The Python clients and Rust CLI default to 1,024 derivation steps. A smaller
+The Python clients and Rust CLI allow derivations to finish by default. An explicit
 `--steps` can leave a proof open. The host retains its steps and the CLI and
 editor agree on the finding. Source annotations do not enter proof equality.
 The first study page carries the question, conditions, signature and premise
@@ -391,8 +391,10 @@ images and temporary work for compilation, studies, comparisons and
 explanation. The [pricing rules](../../crates/millrace-host/src/budget.rs)
 are scheduling estimates. They cannot bound RSS, allocator slack, all
 nested payloads or compiler caches. A failed reservation returns `memory`.
-For a study, reserve 16 MiB plus 160 bytes per requested derivation
-step for preparation and scratch. A comparison reserves twice that amount.
+When the user requests memory accounting, reserve 16 MiB per study for
+preparation and scratch, and charge inputs by encoded and decoded size.
+Charge the retained derivation by allocated step capacity. A requested
+step count is a logical stopping condition and requires no preallocation.
 After live-run reservations, the residual allowance covers both reports
 together. Charge each retained trial by populated input and output map
 sizes, include bit-packed candidate partitions and certificate removals,

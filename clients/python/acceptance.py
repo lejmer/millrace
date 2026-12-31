@@ -313,7 +313,7 @@ def empirical_study() -> None:
 
         assert owner.study_sources(revision, "Initial") == {"quotes": "csv"}
 
-        inputs = read_attachments(files, owner.labels["ui-attachment-limit"])
+        inputs = read_attachments(files)
         initial = owner.study(revision, "Initial", inputs=inputs)
         revised = owner.study(revision, "Revised", inputs=inputs)
         path = Path(directory) / "study.json"

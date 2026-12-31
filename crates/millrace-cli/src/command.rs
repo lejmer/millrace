@@ -81,7 +81,7 @@ pub enum Command {
         #[command(flatten)]
         pairing: Pairing,
         /// Maximum derivation steps per study revision.
-        #[arg(long, default_value = "1024", conflicts_with = "against", help_heading = "Study revisions")]
+        #[arg(long, default_value_t = std::num::NonZeroUsize::MAX, hide_default_value = true, conflicts_with = "against", help_heading = "Study revisions")]
         steps: std::num::NonZeroUsize,
         /// Publish the versioned report exclusively instead of writing to stdout.
         #[arg(long, conflicts_with = "format")]
@@ -472,7 +472,7 @@ pub struct StudyJob {
     #[arg(long, value_name = "TICK", requires = "fitting")]
     pub as_of: Option<u64>,
     /// Maximum derivation steps. Exhaustion leaves a proof open.
-    #[arg(long, default_value = "1024")]
+    #[arg(long, default_value_t = std::num::NonZeroUsize::MAX, hide_default_value = true)]
     pub steps: std::num::NonZeroUsize,
     /// Branch visits per slice of a minimal support search.
     #[arg(long)]

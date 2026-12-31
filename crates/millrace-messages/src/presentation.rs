@@ -30,7 +30,6 @@ impl Locale {
 
 labels! {
     ChooseObservations => UiChooseObservations,
-    AttachmentLimit => UiAttachmentLimit,
     RateComparison => UiRateComparison,
     ForwardStrip => UiForwardStrip,
     RateVolatility => UiRateVolatility,

@@ -48,10 +48,14 @@ impl Budget {
         }
 
         let scratch = match cmd {
-            // Small interactive attachments and transient decoder scratch.
-            StudyInputs { steps, .. } => ((256 << 20usize) + STUDY).saturating_add(steps.saturating_mul(160)),
-            Study { steps, .. } => STUDY.saturating_add(steps.saturating_mul(160)),
-            CompareStudies { steps, .. } => (2 * STUDY).saturating_add(steps.saturating_mul(320)),
+            StudyInputs { inputs, .. } => inputs.iter().fold(STUDY, |total, (name, hex)| {
+                total
+                    .saturating_add(name.len())
+                    .saturating_add(hex.len())
+                    .saturating_add(hex.len() / 2)
+            }),
+            Study { .. } => STUDY,
+            CompareStudies { .. } => 2 * STUDY,
             StudyPlan { revision, .. } | Inspect { revision } | Generate { revision, .. } => {
                 self.model(*revision)?.saturating_mul(4)
             }

@@ -12,32 +12,13 @@ import threading
 from typing import Final, Optional, TypedDict
 
 
-DEFAULT_STEPS = 1024
+DEFAULT_STEPS: Final = (sys.maxsize << 1) + 1
 PAGE = 256
-ATTACHMENT_BYTES: Final = 3 << 20
-ATTACHMENT_COUNT: Final = 8
 
 
-def read_attachments(files: dict[str, Path], limit_message: str) -> dict[str, bytes]:
+def read_attachments(files: dict[str, Path]) -> dict[str, bytes]:
     """Capture only user-selected files and keep their original bytes for paging."""
-    if len(files) > ATTACHMENT_COUNT:
-        raise ValueError(limit_message)
-
-    remaining = ATTACHMENT_BYTES
-    result: dict[str, bytes] = {}
-
-    for name, path in files.items():
-        with path.open("rb") as stream:
-            payload = stream.read(remaining + 1)
-
-        remaining -= len(payload)
-
-        if remaining < 0:
-            raise ValueError(limit_message)
-
-        result[name] = payload
-
-    return result
+    return {name: path.read_bytes() for name, path in files.items()}
 
 
 class PlanRow(TypedDict):
@@ -234,9 +215,6 @@ class Session:
         inputs: Optional[dict[str, bytes]] = None,
     ) -> dict:
         if inputs:
-            if len(inputs) > ATTACHMENT_COUNT or sum(map(len, inputs.values())) > ATTACHMENT_BYTES:
-                raise ValueError(self.labels.get("ui-attachment-limit", "Study input limit exceeded"))
-
             return self.call(
                 "study_inputs",
                 revision=revision,
@@ -435,8 +413,8 @@ def main():
     parser.add_argument("--compare", type=Path, help="Second source using the same inputs")
     parser.add_argument("--export", type=Path)
     args = parser.parse_args()
-    if not 1 <= args.steps <= 1_000_000:
-        parser.error("--steps must be between 1 and 1000000")
+    if args.steps < 1:
+        parser.error("--steps must be positive")
     if args.through is not None:
         if args.through < 0:
             parser.error("--through requires a nonnegative tick")
