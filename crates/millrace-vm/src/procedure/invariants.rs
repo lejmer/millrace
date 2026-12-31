@@ -56,8 +56,10 @@ fn first_demand_keeps_zero_trip_overflow_and_work_limits() {
         let code = verify_with_invariants(emit_procedures(&plan, 8).unwrap(), optimize).unwrap();
         let instructions = &code.code().routines[0];
 
-        assert_eq!(matches!(instructions[4], I::Invariant(6)), optimize);
-        assert!(matches!(instructions[5], I::Eval(3)));
+        assert_eq!(matches!(instructions[4], I::Invariant), optimize);
+        assert!(matches!(instructions[5], I::Eval));
+        assert!(matches!(plan.routines[0].steps[4].1, Step::Set(6, _)));
+        assert!(matches!(plan.routines[0].steps[5].1, Step::Set(3, _)));
 
         let mut machine = Machine::worker_for(Arc::new(code), Limits { work: 5, ..Limits::default() });
         let mut run = |n, x| machine.evaluate(0, &[V::Num(Number::Int(n)), V::Num(Number::Int(x))]);
