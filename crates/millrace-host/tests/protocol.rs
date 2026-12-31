@@ -48,6 +48,31 @@ fn rust_authoring_and_paged_history() {
 }
 
 #[test]
+fn owner_successor_can_span_multiple_history_pages() {
+    let (mut host, hello) = Host::open(None, usize::MAX, 620).unwrap();
+
+    let mut send = |command| request(&mut host, &hello, command)["ok"].take();
+
+    assert_eq!(send(build(310))["revision"], 1);
+
+    let target = send(json!({"op":"start","revision":1}))["target"].take();
+    let before = send(json!({"op":"snapshot","target":target}));
+
+    send(json!({"op":"control","target":target,"version":0,"action":{"kind":"resume","through":310,"quantum":1000}}));
+
+    let delta = send(json!({"op":"changes","target":target,"cursor":before["cursor"]}));
+    let rows = delta["records"].as_array().unwrap();
+
+    assert_eq!(rows.len(), 620);
+    assert_eq!(rows[619]["delivery"], 309);
+
+    let next = send(json!({"op":"changes","target":target,"cursor":delta["cursor"]}));
+
+    assert_eq!(next["idle"], true);
+    assert_eq!(next["records"], json!([]));
+}
+
+#[test]
 fn admission_precedes_mutation() {
     let cmd = build(1);
 

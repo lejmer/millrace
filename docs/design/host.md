@@ -313,7 +313,8 @@ Each session has one current cursor. Verify `previous` and the consecutive
 means the authorised projection is unchanged. An actor reads new messages
 by route and previous inbox count. Research views include up to 256
 balances and state cells, counts for both and an absolute record position.
-If more than the configured lag (1–256) has accumulated, `gap` requires
+A successor includes the entire accumulated delta. If the caller opts into
+a positive lag budget and the delta exceeds it, `gap` requires
 a new snapshot. After a lost reply or invalid cursor also resynchronise.
 Read retained history separately in pages of 256. Select full retention
 when every decision must remain inspectable.
