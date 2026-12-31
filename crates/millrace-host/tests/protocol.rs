@@ -410,7 +410,7 @@ fn series_respect_scope_and_branch_history_without_retaining_a_trace() {
 
     let mut query = page("events");
 
-    query["periods"] = json!(4);
+    query["periods"] = json!(u64::from(u32::MAX) + 1);
 
     let event_rows = request(&mut host, &researcher, query.clone());
 
@@ -427,6 +427,33 @@ fn series_respect_scope_and_branch_history_without_retaining_a_trace() {
     query["target"] = branch;
     assert_eq!(request(&mut host, &researcher, query.clone())["error"]["code"], "denied");
     assert_eq!(request(&mut host, &owner, query)["ok"]["rows"].as_array().unwrap().len(), 1);
+
+    let mut resume = control(2, 599);
+
+    resume["action"]["quantum"] = json!(u64::from(u32::MAX) + 1);
+    assert_eq!(request(&mut host, &owner, resume)["ok"]["version"], 3);
+
+    let mut window = page("mine");
+
+    window["periods"] = json!(300);
+
+    let first = request(&mut host, &actor, window.clone());
+
+    assert_eq!(first["ok"]["next"], 256);
+    assert!(first["ok"].get("version").is_none());
+
+    window["offset"] = json!(256);
+
+    assert_eq!(
+        request(&mut host, &actor, window.clone())["ok"]["rows"]
+            .as_array()
+            .unwrap()
+            .len(),
+        44
+    );
+
+    window["version"] = json!(3);
+    assert_eq!(request(&mut host, &actor, window)["error"]["code"], "denied");
 }
 
 #[test]

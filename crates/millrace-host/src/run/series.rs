@@ -13,7 +13,7 @@ pub(crate) struct Query {
     pub reader: Audience,
     pub name: String,
     pub first: u64,
-    pub periods: u32,
+    pub periods: u64,
     pub offset: usize,
     pub evidence_offset: usize,
     pub version: Option<u64>,
@@ -60,13 +60,18 @@ impl Table<'_> {
         let grid = self.simulation.series.as_ref().ok_or_else(|| fail("denied"))?;
         let id = grid.select(&q.name, q.reader).map_err(|_| fail("denied"))?;
 
-        if q.periods == 0 || q.periods as usize > PAGE || (q.offset > 0 || q.evidence_offset > 0) && q.version.is_none()
-        {
+        if q.periods == 0 {
             return Err(fail("range"));
         }
 
-        if matches!(q.reader, Audience::Actor(_)) && (q.offset != 0 || q.evidence_offset != 0 || q.version.is_some()) {
-            return Err(fail("denied"));
+        if matches!(q.reader, Audience::Actor(_)) {
+            // Completed scalar periods form an immutable prefix. An actor can
+            // page that prefix without learning the private control version.
+            if q.evidence_offset != 0 || q.version.is_some() {
+                return Err(fail("denied"));
+            }
+        } else if (q.offset > 0 || q.evidence_offset > 0) && q.version.is_none() {
+            return Err(fail("range"));
         }
 
         if let Some(v) = q.version {
@@ -78,7 +83,7 @@ impl Table<'_> {
 
         let stream = grid
             .stream(&run, false)
-            .and_then(|s| s.window(id, q.first, u64::from(q.periods)))
+            .and_then(|s| s.window(id, q.first, q.periods))
             .map_err(|_| fail("range"))?;
 
         let mut page = Page {

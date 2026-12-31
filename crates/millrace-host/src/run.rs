@@ -323,8 +323,8 @@ impl Live<'_> {
 
                 return Ok(None);
             }
-            Action::Resume { through, quantum } => (*through, u64::from(*quantum), None),
-            Action::Continue { quantum } => (self.goal.ok_or_else(|| fail("paused"))?, u64::from(*quantum), None),
+            Action::Resume { through, quantum } => (*through, *quantum, None),
+            Action::Continue { quantum } => (self.goal.ok_or_else(|| fail("paused"))?, *quantum, None),
             Action::Step { through, unit } => (*through, self.run.plan().work_limit, Some(*unit)),
         };
 

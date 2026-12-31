@@ -358,7 +358,7 @@ class Run:
             yield from page["rows"]
             if page["next"] is None:
                 return
-            version, offset = page["version"], page["next"]
+            version, offset = page.get("version"), page["next"]
 
     def explain(self, index):
         return self._command("explain", index=index)

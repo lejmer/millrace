@@ -436,10 +436,12 @@ with Connection() as owner:
 ```
 
 This returns 200 and 100 minor units. The Python iterator reads one window
-starting at zero-based `first`, with `periods` from 1 to 256 (default 256).
+starting at zero-based `first`, with a positive period count (default 256).
 The wire operation `series` takes these fields plus `target` and `name`.
 Each response has at most 256 rows. Follow `next` as `offset` with the
-returned version. Follow `evidence.next` independently as `evidence_offset`
+returned version. Participants can page completed scalar periods using
+the same offset without a version. The completed prefix is immutable
+within a target. Follow `evidence.next` independently as `evidence_offset`
 to page through source clauses and counts. Keep all other arguments fixed.
 Changing the run invalidates the continuation.
 
