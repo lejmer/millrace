@@ -27,11 +27,11 @@ pub struct Boundary {
 }
 
 impl NetworkPlan {
-    pub fn contains(&self, subsystem: u32, role: usize) -> bool {
-        self.intervals.get(subsystem as usize).is_some_and(|range| {
+    pub fn contains(&self, subsystem: usize, role: usize) -> bool {
+        self.intervals.get(subsystem).is_some_and(|range| {
             self.roles
                 .get(role)
-                .is_some_and(|r| range.contains(&self.intervals[r.subsystem as usize].start))
+                .is_some_and(|r| range.contains(&self.intervals[r.subsystem].start))
         })
     }
 

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize, Serializer};
 struct Span {
     tick: u64,
     batch: u64,
-    route: u32,
+    route: usize,
     sequence: u64,
     delivery: u64,
     end: usize,
@@ -66,7 +66,7 @@ impl Log {
         let mut start = 0;
 
         for span in &self.spans {
-            if span.end <= start || span.route as usize >= routes {
+            if span.end <= start || span.route >= routes {
                 return false;
             }
 

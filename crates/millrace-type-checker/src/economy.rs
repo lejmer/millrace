@@ -12,7 +12,7 @@ use millrace_symbols::{
 pub fn account(
     request: &ResourceIr<Value>,
     units: &[String],
-    owner: u32,
+    owner: usize,
     grant: Grant,
     start: u64,
     scope: u64,
@@ -45,8 +45,8 @@ pub fn argument(
     expected: &Type,
     units: &[String],
     parameter: bool,
-    resource: Option<(u32, &Account)>,
-    owner: u32,
+    resource: Option<(usize, &Account)>,
+    owner: usize,
 ) -> Result<millrace_expression_ir::dynamics::ReadIr, Fault> {
     use millrace_expression_ir::dynamics::ReadIr;
 
@@ -181,14 +181,14 @@ pub fn topology(
 /// Resolve only unambiguous uses under the role owner's own authority.
 pub fn service_read(
     s: &millrace_model_ir::dynamics::ScenarioIr,
-    account: u32,
+    account: usize,
     operation: &Argument<Value>,
     kind: Kind,
-    owner: u32,
+    owner: usize,
 ) -> Result<millrace_expression_ir::dynamics::ReadIr, Fault> {
     use millrace_expression_ir::dynamics::ReadIr;
 
-    let a = s.accounts.get(account as usize).ok_or(Fault::Missing)?;
+    let a = s.accounts.get(account).ok_or(Fault::Missing)?;
 
     if a.owner != owner {
         return Err(Fault::Access);
@@ -204,20 +204,20 @@ pub fn service_read(
             return Err(Fault::Duplicate);
         }
 
-        u32::try_from(id).map_err(|_| Fault::Exhausted)
+        Ok(id)
     };
 
     match (operation, kind) {
         (Argument::Inventory(_), Kind::Shares(asset)) => {
             let mut ids = m.positions.iter().enumerate().filter_map(|(i, p)| {
-                (p.account == account && m.instruments.get(p.instrument as usize)?.asset == asset).then_some(i)
+                (p.account == account && m.instruments.get(p.instrument)?.asset == asset).then_some(i)
             });
 
             Ok(ReadIr::Inventory(unique(&mut ids)?))
         }
         (Argument::Principal(_), Kind::Money(unit)) if a.unit == unit => {
             let mut ids = services.desks.iter().enumerate().filter_map(|(i, d)| {
-                (d.lender == account || services.mandates.get(d.borrower as usize)?.account == account).then_some(i)
+                (d.lender == account || services.mandates.get(d.borrower)?.account == account).then_some(i)
             });
 
             Ok(ReadIr::Principal(unique(&mut ids)?))

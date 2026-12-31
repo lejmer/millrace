@@ -267,7 +267,7 @@ impl Workspace {
                                 return Err(Issue::new(o.site, E::TypeMismatch));
                             };
 
-                            let count = u32::try_from(n).map_err(|_| Issue::new(o.site, E::Domain))?;
+                            let count = usize::try_from(n).map_err(|_| Issue::new(o.site, E::Domain))?;
 
                             counts.insert(key.clone(), count);
                         }

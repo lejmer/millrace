@@ -10,7 +10,7 @@ use millrace_symbols::{
 };
 use std::collections::BTreeSet;
 
-pub(super) fn instrument_basis(m: &Measure, power: i64, units: &[String]) -> Result<u32, Fault> {
+pub(super) fn instrument_basis(m: &Measure, power: i64, units: &[String]) -> Result<usize, Fault> {
     let (b, _) =
         m.0.iter()
             .find(|(b, p)| {
@@ -21,7 +21,6 @@ pub(super) fn instrument_basis(m: &Measure, power: i64, units: &[String]) -> Res
     units
         .iter()
         .position(|u| u.as_str() == b.identity.as_ref())
-        .map(|i| i as u32)
         .ok_or(Fault::Missing)
 }
 
@@ -58,10 +57,7 @@ fn validate_problem(p: &JointProblem) -> Result<(), Fault> {
         let mut used = BTreeSet::new();
 
         require(
-            !c.terms.is_empty()
-                && c.terms
-                    .iter()
-                    .all(|&(i, k)| k != 0 && (i as usize) < p.variables.len() && used.insert(i)),
+            !c.terms.is_empty() && c.terms.iter().all(|&(i, k)| k != 0 && i < p.variables.len() && used.insert(i)),
             Fault::Type,
         )?;
 
@@ -80,15 +76,6 @@ fn validate_problem(p: &JointProblem) -> Result<(), Fault> {
 
 pub(super) fn validate_market(s: &ScenarioIr) -> Result<(), Fault> {
     let m = &s.market;
-
-    require(
-        // These are public ticket and venue identifiers. A buy/sell
-        // partition is a private index and does not consume an ID bit.
-        [m.tickets.len(), m.venues.len()]
-            .into_iter()
-            .all(|n| u32::try_from(n.saturating_sub(1)).is_ok()),
-        Fault::Exhausted,
-    )?;
 
     if let Some(p) = &m.provider {
         require(
@@ -110,15 +97,12 @@ pub(super) fn validate_market(s: &ScenarioIr) -> Result<(), Fault> {
         }
 
         for c in s.claims.iter().filter(|c| !c.loan) {
-            require(
-                p.issues[c.from as usize].live(s.start) && p.issues[c.to as usize].live(s.start),
-                Fault::Provider,
-            )?;
+            require(p.issues[c.from].live(s.start) && p.issues[c.to].live(s.start), Fault::Provider)?;
         }
 
         for state in &s.state {
             if let millrace_symbols::dynamics::Value::Account(i) = state.initial {
-                require(p.issues[i as usize].live(s.start), Fault::Provider)?
+                require(p.issues[i].live(s.start), Fault::Provider)?
             }
         }
     } else {
@@ -154,7 +138,7 @@ pub(super) fn validate_market(s: &ScenarioIr) -> Result<(), Fault> {
             Fault::Instrument,
         )?;
 
-        let total = &mut supply[p.instrument as usize];
+        let total = &mut supply[p.instrument];
 
         *total = total.checked_add(p.opening).ok_or(Fault::Balance)?;
 
@@ -165,7 +149,7 @@ pub(super) fn validate_market(s: &ScenarioIr) -> Result<(), Fault> {
 
             require(
                 !route.ordered
-                    && route.recipient == s.accounts[p.account as usize].owner
+                    && route.recipient == s.accounts[p.account].owner
                     && route.fields == [Kind::Int, Kind::Bool, Kind::Money(i.unit)],
                 Fault::Access,
             )?;
@@ -242,8 +226,7 @@ pub(super) fn validate_market(s: &ScenarioIr) -> Result<(), Fault> {
                 && !r.ordered
                 && r.fields.is_empty()
                 && r.actions.iter().any(|a| {
-                    a.when.is_none()
-                        && matches!(a.effect, EffectIr::Market(MarketOpIr::Clear { venue }) if venue as usize == id)
+                    a.when.is_none() && matches!(a.effect, EffectIr::Market(MarketOpIr::Clear { venue }) if venue == id)
                 }),
             Fault::Access,
         )?;
@@ -287,7 +270,7 @@ pub(super) fn check_operation(s: &ScenarioIr, r: &RouteIr, op: MarketOpIr) -> Re
         MarketOpIr::Invoke { endpoint, .. } => institutions::check(s, r, endpoint),
         MarketOpIr::Supply { position, change, quantity } => {
             let p = pos(position)?;
-            let i = &m.instruments[p.instrument as usize];
+            let i = &m.instruments[p.instrument];
 
             owner(if change == ResourceChange::Issue {
                 i.issuer
@@ -303,7 +286,7 @@ pub(super) fn check_operation(s: &ScenarioIr, r: &RouteIr, op: MarketOpIr) -> Re
             require(from != to && p.instrument == pos(to)?.instrument, Fault::Instrument)?;
             owner(account(p.account)?.owner)?;
 
-            check(quantity, Kind::Shares(m.instruments[p.instrument as usize].asset))
+            check(quantity, Kind::Shares(m.instruments[p.instrument].asset))
         }
         MarketOpIr::Mark { instrument, price: x } => {
             let i = get(&m.instruments, instrument)?;
@@ -349,7 +332,7 @@ pub(super) fn check_operation(s: &ScenarioIr, r: &RouteIr, op: MarketOpIr) -> Re
 
             owner(account(p.account)?.owner)?;
 
-            let i = &m.instruments[p.instrument as usize];
+            let i = &m.instruments[p.instrument];
 
             check(quantity, Kind::Shares(i.asset))?;
 

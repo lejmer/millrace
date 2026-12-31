@@ -117,7 +117,7 @@ pub struct InstanceIr {
 #[derive(Clone, Debug, Default)]
 pub struct EconomyIr {
     /// Counts are run-fixed. Absent entries are scalar owners.
-    pub counts: Map<String, u32>,
+    pub counts: Map<String, usize>,
     /// Sampled owners are materialised only with a pinned realisation.
     pub deferred: Map<String, DeferredIr>,
     pub links: Map<String, LinkIr>,
@@ -140,11 +140,11 @@ pub struct DeferredIr {
 #[derive(Default, serde::Serialize)]
 pub struct FamiliesIr {
     pub clocks: Vec<millrace_symbols::clocks::Clock>,
-    pub domains: Map<u32, millrace_symbols::dynamics::MemberDomain>,
-    pub openings: Map<u32, Vec<i64>>,
-    pub parameters: Map<(u32, usize), usize>,
+    pub domains: Map<usize, millrace_symbols::dynamics::MemberDomain>,
+    pub openings: Map<usize, Vec<i64>>,
+    pub parameters: Map<(usize, usize), usize>,
     pub columns: Vec<Vec<Value>>,
-    pub states: Map<u32, Vec<Value>>,
-    pub ingress: Map<u64, u32>,
+    pub states: Map<usize, Vec<Value>>,
+    pub ingress: Map<u64, usize>,
     pub sampled: bool,
 }

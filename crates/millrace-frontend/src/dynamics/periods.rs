@@ -104,13 +104,13 @@ pub(super) fn lower(p: &DynamicPlan, paths: &[String], expt: Experiment) -> Resu
 
     for t in expt.targets {
         let missing = || Issue::new(t.site, E::Missing);
-        let owner = p.actors.iter().position(|name| name == &t.owner).ok_or_else(missing)? as u32;
+        let owner = p.actors.iter().position(|name| name == &t.owner).ok_or_else(missing)?;
         let family = p.families.as_ref().is_some_and(|f| f.domains.contains_key(&owner));
 
         let source = match t.source {
             Projection::Balance(field) => {
                 let key = format!("{}.{}", t.owner, field);
-                let slot = paths.iter().position(|s| *s == key).ok_or_else(missing)? as u32;
+                let slot = paths.iter().position(|s| *s == key).ok_or_else(missing)?;
                 let range = p.families.as_ref().map_or(slot..slot + 1, |f| f.accounts.range(slot));
 
                 if family {
@@ -124,7 +124,7 @@ pub(super) fn lower(p: &DynamicPlan, paths: &[String], expt: Experiment) -> Resu
                     .state
                     .iter()
                     .position(|s| s.owner == owner && s.name == field)
-                    .ok_or_else(missing)? as u32;
+                    .ok_or_else(missing)?;
 
                 if family {
                     Source::StateMembers { template }

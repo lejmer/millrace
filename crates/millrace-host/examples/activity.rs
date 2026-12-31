@@ -48,7 +48,7 @@ fn driver(key: u64, law: Law) -> Driver {
     }
 }
 
-fn process(key: u64, dynamics: Dynamics, driver: Option<u32>) -> Process {
+fn process(key: u64, dynamics: Dynamics, driver: Option<usize>) -> Process {
     Process {
         key,
         owner: 0,
@@ -70,7 +70,7 @@ fn process(key: u64, dynamics: Dynamics, driver: Option<u32>) -> Process {
     }
 }
 
-fn component(value: &Data, slot: u32, source: u32) -> Process {
+fn component(value: &Data, slot: usize, source: usize) -> Process {
     let Data::Record(fields) = value else {
         panic!("expected a component")
     };
@@ -87,7 +87,7 @@ fn component(value: &Data, slot: u32, source: u32) -> Process {
         gaussian_tail: false,
     };
 
-    let mut p = process(u64::from(slot), law, Some(slot));
+    let mut p = process(slot as u64, law, Some(slot));
 
     p.jumps.push(JumpBin {
         key: 1,

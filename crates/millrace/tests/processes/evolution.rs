@@ -1,7 +1,7 @@
 use super::*;
 use millrace::dynamics::{Quantization, TimeChange};
 
-fn clock(process: u32) -> TimeChange {
+fn clock(process: usize) -> TimeChange {
     TimeChange {
         process,
         ticks_per_unit: 256,

@@ -13,7 +13,7 @@ pub fn snapshot(
     let p = run.plan();
 
     for (i, identity) in p.actor_ids.iter().enumerate() {
-        let (name, key) = p.actor_info(i as u32);
+        let (name, key) = p.actor_info(i);
 
         row!(out, Actors, index(i), U64(identity.0), Text(name), key.map_or(Null, U64));
     }
@@ -29,14 +29,14 @@ pub fn snapshot(
     }
 
     for (i, a) in p.accounts.iter().enumerate() {
-        let template = p.families.as_ref().map_or(i, |f| f.accounts.locate(i as u32).0 as usize);
+        let template = p.families.as_ref().map_or(i, |f| f.accounts.locate(i).0);
 
         row!(
             out,
             Accounts,
             index(i),
-            id(a.owner),
-            id(a.unit),
+            index(a.owner),
+            index(a.unit),
             I64(a.opening),
             account_paths.get(template).map_or(Null, |s| Text(s))
         );
@@ -46,12 +46,12 @@ pub fn snapshot(
             Balances,
             index(i),
             I64(run.balances()[i]),
-            run.available(i as u32).map_or(Null, I64)
+            run.available(i).map_or(Null, I64)
         );
     }
 
     for i in 0..p.route_ids.len() {
-        let r = p.route(i as u32);
+        let r = p.route(i);
 
         row!(
             out,
@@ -59,16 +59,16 @@ pub fn snapshot(
             index(i),
             U64(p.route_ids[i].0),
             Text(&r.name),
-            id(r.source),
-            id(r.recipient),
+            index(r.source),
+            index(r.recipient),
             Text(&r.event)
         );
     }
 
     for i in 0..p.state_len() {
-        let (owner, s, initial) = p.state_info(i as u32);
+        let (owner, s, initial) = p.state_info(i);
 
-        typed!(out, States, initial, index(i), id(owner), Text(&s.name));
+        typed!(out, States, initial, index(i), index(owner), Text(&s.name));
         typed!(out, FinalState, run.state()[i], index(i));
     }
 
@@ -78,9 +78,9 @@ pub fn snapshot(
             Processes,
             index(i),
             U64(s.key),
-            id(s.owner),
+            index(s.owner),
             F64(s.initial),
-            run.process(i as u32).map_or(Null, F64)
+            run.process(i).map_or(Null, F64)
         );
     }
 
@@ -91,9 +91,9 @@ pub fn snapshot(
             out,
             Instruments,
             index(i),
-            id(s.asset),
-            id(s.issuer),
-            id(s.unit),
+            index(s.asset),
+            index(s.issuer),
+            index(s.unit),
             I64(s.increment),
             I64(s.multiplier),
             I64(s.mark),
@@ -107,8 +107,8 @@ pub fn snapshot(
             out,
             Positions,
             index(i),
-            id(s.instrument),
-            id(s.account),
+            index(s.instrument),
+            index(s.account),
             I64(s.opening),
             I64(resources.positions[i].units),
             I64(resources.positions[i].offered)
@@ -120,11 +120,11 @@ pub fn snapshot(
             out,
             Venues,
             index(i),
-            id(s.operator),
-            id(s.instrument),
+            index(s.operator),
+            index(s.instrument),
             I64(s.lot),
             I64(s.tick),
-            id(s.fee_account),
+            index(s.fee_account),
             I64(s.fee_per_lot),
             I64(s.collateral_per_lot),
             U64(s.settlement_delay),
@@ -147,8 +147,8 @@ pub fn snapshot(
             Tickets,
             index(i),
             U64(t.key),
-            id(t.venue),
-            id(t.position),
+            index(t.venue),
+            index(t.position),
             Text(match t.side {
                 Side::Buy => "buy",
                 Side::Sell => "sell",
@@ -165,11 +165,11 @@ pub fn snapshot(
             out,
             Quotes,
             index(i),
-            id(q.dealer),
-            id(q.base_account),
-            id(q.terms_account),
-            id(q.base),
-            id(q.terms),
+            index(q.dealer),
+            index(q.base_account),
+            index(q.terms_account),
+            index(q.base),
+            index(q.terms),
             I64(q.numerator),
             I64(q.denominator),
             I64(q.increment),
@@ -186,7 +186,7 @@ pub fn snapshot(
                 out,
                 Mandates,
                 index(i),
-                id(services.mandates[i].account),
+                index(services.mandates[i].account),
                 I64(m.generation),
                 Bool(m.active)
             );
@@ -199,8 +199,8 @@ pub fn snapshot(
                 out,
                 Desks,
                 index(i),
-                id(d.lender),
-                id(d.borrower),
+                index(d.lender),
+                index(d.borrower),
                 I64(d.ceiling),
                 I64(line.issued),
                 I64(line.outstanding)
@@ -226,9 +226,9 @@ pub fn snapshot(
                 out,
                 Shops,
                 index(i),
-                id(w.producer),
-                id(w.worker),
-                id(w.position),
+                index(w.producer),
+                index(w.worker),
+                index(w.position),
                 U64(counts.shifts),
                 I64(counts.sold)
             );
@@ -251,8 +251,8 @@ pub fn snapshot(
             Claims,
             index(i),
             U64(c.key),
-            id(c.from),
-            id(c.to),
+            index(c.from),
+            index(c.to),
             I64(c.amount),
             Bool(c.loan),
             Bool(run.posted()[i]),
@@ -269,9 +269,9 @@ pub fn snapshot(
                 out,
                 Trades,
                 index(i),
-                id(t.venue),
-                id(t.buy),
-                id(t.sell),
+                index(t.venue),
+                index(t.buy),
+                index(t.sell),
                 I64(t.quantity),
                 I64(t.price),
                 I64(t.amount),

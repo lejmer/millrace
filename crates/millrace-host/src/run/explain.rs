@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 struct Probe<'a, K> {
     inner: &'a mut K,
-    kernel: u32,
+    kernel: usize,
     skip: usize,
     capture: Option<Value>,
 }
@@ -22,7 +22,7 @@ impl<K: Kernels> Kernels for Probe<'_, K> {
         self.inner.revision()
     }
 
-    fn evaluate(&mut self, entry: u32, inputs: Ports<'_>, results: &mut Vec<Option<Cell>>) -> Result<(), Fault> {
+    fn evaluate(&mut self, entry: usize, inputs: Ports<'_>, results: &mut Vec<Option<Cell>>) -> Result<(), Fault> {
         if entry != self.kernel || self.capture.is_some() || self.skip != 0 {
             if entry == self.kernel && self.skip != 0 {
                 self.skip -= 1;
@@ -48,7 +48,7 @@ impl<K: Kernels> Kernels for Probe<'_, K> {
         Ok(())
     }
 
-    fn validate_post(&mut self, entry: u32, inputs: Ports<'_>) -> Result<(), Fault> {
+    fn validate_post(&mut self, entry: usize, inputs: Ports<'_>) -> Result<(), Fault> {
         self.inner.validate_post(entry, inputs)
     }
 }
@@ -66,7 +66,7 @@ impl Table<'_> {
         let selected = trace.from_index(index).next().ok_or_else(|| fail("record"))?;
         let plan = &self.simulation.plan;
 
-        if plan.route_ids.get(selected.route as usize).is_none() {
+        if plan.route_ids.get(selected.route).is_none() {
             return Ok(json!({"index":index,"record":state.record(selected)}));
         };
 

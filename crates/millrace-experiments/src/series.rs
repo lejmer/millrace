@@ -15,9 +15,9 @@ pub struct Plan {
     digest: [u8; 32],
     ir: SeriesIr,
     kinds: Vec<Kind>,
-    payments: BTreeMap<u32, Vec<usize>>,
-    activity: BTreeMap<u32, Vec<usize>>,
-    inboxes: BTreeMap<u32, Vec<usize>>,
+    payments: BTreeMap<usize, Vec<usize>>,
+    activity: BTreeMap<usize, Vec<usize>>,
+    inboxes: BTreeMap<usize, Vec<usize>>,
 }
 
 impl Plan {
@@ -115,7 +115,7 @@ pub struct Witness {
     pub visible: Time,
     pub occurrence: u64,
     pub revision: u64,
-    pub precedence: Option<u32>,
+    pub precedence: Option<usize>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, PartialEq)]
@@ -125,7 +125,7 @@ pub struct Sample {
     pub start: u64,
     pub close: u64,
     pub ordinal: u64,
-    pub actor: Option<u32>,
+    pub actor: Option<usize>,
     pub member: Option<u64>,
     pub value: Option<Value>,
     pub frequency: Option<u64>,
@@ -160,7 +160,7 @@ pub struct Stream<'a> {
     selection: Option<usize>,
     until: u64,
     sequence: u64,
-    activations: BTreeMap<u32, u64>,
+    activations: BTreeMap<usize, u64>,
 }
 
 #[derive(Debug)]
@@ -177,7 +177,7 @@ impl<E> From<Fault> for Error<E> {
 
 impl Stream<'_> {
     /// Successful calls per kernel over the observed run, including incomplete intervals.
-    pub fn activations(&self) -> &BTreeMap<u32, u64> {
+    pub fn activations(&self) -> &BTreeMap<usize, u64> {
         &self.activations
     }
 
@@ -416,7 +416,7 @@ impl Stream<'_> {
                     match self.plan.ir.requests[i].source {
                         Source::Deliveries(_) => acc.total += 1,
                         Source::Observation { field, .. } => {
-                            let value = d.fields.get(field as usize).ok_or(Fault::Missing)?;
+                            let value = d.fields.get(field).ok_or(Fault::Missing)?;
 
                             let witness = Witness {
                                 delivery: d.id,

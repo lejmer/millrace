@@ -93,10 +93,10 @@ pub(super) struct Projection {
     pub columns: Map<String, Vec<Value>>,
     pub sampled_arguments: BTreeSet<String>,
     pub account_paths: Vec<String>,
-    pub routes: Map<String, u32>,
-    pub sends: Map<String, Vec<(u32, u64)>>,
+    pub routes: Map<String, usize>,
+    pub sends: Map<String, Vec<(usize, u64)>>,
     // The destination kernel is shared by all incoming causal routes.
-    pub aliases: Vec<(u32, u32)>,
+    pub aliases: Vec<(usize, usize)>,
     pub roles: Vec<(Variant, String)>,
     pub definitions: Map<Variant, ActivationIr>,
     pub model_names: Map<String, String>,
@@ -135,7 +135,7 @@ fn issue_accounts(
     pin: Option<Authority>,
     result: &mut Projection,
     site: SourceSpan,
-) -> Result<Map<String, u32>, Issue> {
+) -> Result<Map<String, usize>, Issue> {
     let error = |span| Issue::new(span, E::Dynamics(Fault::Provider, false));
     let mut slots = Map::new();
     let mut requests = Map::new();
@@ -161,7 +161,7 @@ fn issue_accounts(
     }
 
     for (name, o) in &economy.owners {
-        let owner = u32::try_from(s.actors.len()).map_err(|_| Issue::new(o.site, E::ResourceLimit))?;
+        let owner = s.actors.len();
 
         s.actors.push(name.clone());
 
@@ -174,7 +174,7 @@ fn issue_accounts(
                 .units
                 .iter()
                 .position(|k| *k == request.unit)
-                .ok_or_else(|| error(r.site))? as u32;
+                .ok_or_else(|| error(r.site))?;
 
             let grant = Grant {
                 serial: request.serial,
@@ -188,7 +188,7 @@ fn issue_accounts(
             let account = account(r, &economy.units, owner, grant, s.start, p.scope)
                 .map_err(|f| Issue::new(o.site, E::Dynamics(f, false)).with_related(r.site))?;
 
-            let slot = u32::try_from(s.accounts.len()).map_err(|_| Issue::new(r.site, E::ResourceLimit))?;
+            let slot = s.accounts.len();
 
             let varying = result.columns.remove(&path);
 
@@ -377,7 +377,7 @@ impl Projection {
                 }
 
                 let mut binding = Binding {
-                    actor: i as u32,
+                    actor: i,
                     declaration: id.qualified(),
                     ..Binding::default()
                 };
@@ -479,11 +479,11 @@ impl Projection {
                     result.endpoints.insert(name.clone(), e.clone());
 
                     if e.outgoing {
-                        sources.insert(name, i as u32);
+                        sources.insert(name, i);
                         continue;
                     }
 
-                    let route = u32::try_from(s.routes.len()).map_err(|_| Issue::new(role.site, E::ResourceLimit))?;
+                    let route = s.routes.len();
 
                     let fields = e
                         .fields
@@ -502,8 +502,8 @@ impl Projection {
 
                     s.routes.push(RouteIr {
                         name,
-                        source: i as u32,
-                        recipient: i as u32,
+                        source: i,
+                        recipient: i,
                         event: e.event.qualified(),
                         fields,
                         validity: None,
@@ -548,7 +548,7 @@ impl Projection {
                 .get(&link.destination)
                 .ok_or_else(|| Issue::new(link.site, E::Unknown))?;
 
-            let mut route = s.routes[target as usize].clone();
+            let mut route = s.routes[target].clone();
 
             route.source = *sources.get(&link.source).ok_or_else(|| Issue::new(link.site, E::Unknown))?;
             route.name = name.clone();
@@ -558,7 +558,7 @@ impl Projection {
             let id = if observation {
                 target
             } else {
-                u32::try_from(s.routes.len()).map_err(|_| Issue::new(link.site, E::ResourceLimit))?
+                s.routes.len()
             };
 
             if result.endpoints[&link.source].command {
@@ -574,7 +574,7 @@ impl Projection {
             result.sends.entry(link.source.clone()).or_default().push((id, delay));
 
             if observation {
-                s.routes[id as usize] = route;
+                s.routes[id] = route;
             } else {
                 result.aliases.push((target, id));
                 s.routes.push(route);
@@ -636,7 +636,7 @@ impl Projection {
             let e = &result.endpoints[&input.endpoint];
             let error = || Issue::new(site, E::TypeMismatch).with_related(e.site);
 
-            let recipient = s.routes[route as usize].recipient;
+            let recipient = s.routes[route].recipient;
 
             match (result.families.domains.get(&recipient), input.member) {
                 (Some(domain), Some(key)) => {
@@ -660,7 +660,7 @@ impl Projection {
                     Some(Field::Scalar(v)) => Ok(*v),
                     Some(Field::Resource(n)) => {
                         let slot = *slots.get(n).ok_or_else(error)?;
-                        let owner = s.accounts[slot as usize].owner;
+                        let owner = s.accounts[slot].owner;
 
                         if owner != recipient && result.families.domains.contains_key(&owner) {
                             return Err(error());
@@ -697,7 +697,7 @@ impl Projection {
         result.account_paths.resize_with(slots.len(), String::new);
 
         for (path, slot) in slots {
-            result.account_paths[slot as usize] = path;
+            result.account_paths[slot] = path;
         }
 
         Ok(result)

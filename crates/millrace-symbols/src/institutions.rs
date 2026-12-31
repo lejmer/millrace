@@ -14,27 +14,27 @@ pub struct Institutions {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Mandate {
-    pub account: u32,
+    pub account: usize,
     pub active: bool,
     /// Dedicated bid and ask, in that order. Never shared with direct orders.
-    pub tickets: Option<[u32; 2]>,
+    pub tickets: Option<[usize; 2]>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CreditDesk {
-    pub lender: u32,
-    pub borrower: u32,
+    pub lender: usize,
+    pub borrower: usize,
     pub ceiling: i64,
-    pub capacity: u32,
+    pub capacity: usize,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Workshop {
-    pub producer: u32,
-    pub position: u32,
-    pub worker: u32,
+    pub producer: usize,
+    pub position: usize,
+    pub worker: usize,
     pub wage: i64,
     pub product: i64,
     pub price: i64,
@@ -44,26 +44,26 @@ pub struct Workshop {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OrderBook {
-    pub venue: u32,
+    pub venue: usize,
     pub lottery: u64,
-    pub tape: Vec<(u32, u64)>,
+    pub tape: Vec<(usize, u64)>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub enum Endpoint {
-    Enter(u32),
-    Exit(u32),
-    Replace(u32),
-    Borrow(u32),
-    RepayAvailable(u32),
-    Refinance(u32),
-    Default(u32),
-    Recover(u32),
-    WriteOff(u32),
-    Hire(u32),
-    Purchase(u32),
-    ReplacePair(u32),
-    Ioc(u32),
+    Enter(usize),
+    Exit(usize),
+    Replace(usize),
+    Borrow(usize),
+    RepayAvailable(usize),
+    Refinance(usize),
+    Default(usize),
+    Recover(usize),
+    WriteOff(usize),
+    Hire(usize),
+    Purchase(usize),
+    ReplacePair(usize),
+    Ioc(usize),
 }
 
 impl Endpoint {
@@ -79,7 +79,7 @@ impl Endpoint {
         }
     }
 
-    pub fn index(self) -> u32 {
+    pub fn index(self) -> usize {
         use Endpoint::*;
 
         match self {

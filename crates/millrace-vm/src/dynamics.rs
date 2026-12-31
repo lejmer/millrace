@@ -21,7 +21,7 @@ pub fn internal(v: Value) -> Data {
         Value::Int(v) => Data::Num(Number::Int(v)),
         Value::Real(v) => Data::Num(Number::Real(v)),
         Value::Money { minor, .. } => Data::Num(Number::Ratio(minor.into())),
-        Value::Account(i) => Data::Num(Number::Int(i.into())),
+        Value::Account(i) => Data::Num(Number::Int(i64::try_from(i).expect("validated account index"))),
     }
 }
 
@@ -124,10 +124,15 @@ impl<'a> Machines<'a> {
 }
 
 impl Machines<'_> {
-    fn demand(&mut self, entry: u32, inputs: Ports<'_>, outputs: Option<&mut Vec<Option<Value>>>) -> Result<(), Fault> {
+    fn demand(
+        &mut self,
+        entry: usize,
+        inputs: Ports<'_>,
+        outputs: Option<&mut Vec<Option<Value>>>,
+    ) -> Result<(), Fault> {
         self.site = None;
 
-        let k = self.kernels.get(entry as usize).ok_or(Fault::Kernel)?;
+        let k = self.kernels.get(entry).ok_or(Fault::Kernel)?;
         let machine = &mut self.machines[k.program];
         let mut work = machine.begin_demands();
         let fault = std::cell::Cell::new(None);
@@ -234,11 +239,11 @@ impl Kernels for Machines<'_> {
         self.revision
     }
 
-    fn evaluate(&mut self, entry: u32, inputs: Ports<'_>, results: &mut Vec<Option<Value>>) -> Result<(), Fault> {
+    fn evaluate(&mut self, entry: usize, inputs: Ports<'_>, results: &mut Vec<Option<Value>>) -> Result<(), Fault> {
         self.demand(entry, inputs, Some(results))
     }
 
-    fn validate_post(&mut self, entry: u32, inputs: Ports<'_>) -> Result<(), Fault> {
+    fn validate_post(&mut self, entry: usize, inputs: Ports<'_>) -> Result<(), Fault> {
         self.demand(entry, inputs, None)
     }
 }

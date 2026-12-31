@@ -108,13 +108,7 @@ impl<'a> Solver<'a> {
             .iter()
             .map(|p| {
                 p.driver
-                    .map(|i| {
-                        Path::new(
-                            &plan.drivers[i as usize],
-                            realisation,
-                            p.clock.map_or(plan.hz, |c| c.ticks_per_unit),
-                        )
-                    })
+                    .map(|i| Path::new(&plan.drivers[i], realisation, p.clock.map_or(plan.hz, |c| c.ticks_per_unit)))
                     .transpose()
                     .map_err(|_| Fault::Incompatible)
             })
@@ -143,7 +137,7 @@ impl<'a> Solver<'a> {
                     Dynamics::Affine { intercept, .. } => intercept,
                     Dynamics::Hazard { intensity, threshold } => {
                         let value = threshold.unwrap_or_else(|| {
-                            let d = &plan.drivers[p.driver.unwrap() as usize];
+                            let d = &plan.drivers[p.driver.unwrap()];
 
                             Stream::new(d, self.realisation).exponential(0)
                         });
@@ -208,7 +202,7 @@ impl<'a> Solver<'a> {
             // Clock coordinates are absolute. Refining a trial splits
             // the same driver interval and never rounds a new duration.
             let (from, to, h) = if let Some(clock) = p.clock {
-                let source = clock.process as usize;
+                let source = clock.process;
                 let start = flows[source].value;
                 let end = self.predicted[source];
 
@@ -229,7 +223,7 @@ impl<'a> Solver<'a> {
                 (from, to, h)
             };
 
-            let driver = p.driver.map(|d| &plan.drivers[d as usize]);
+            let driver = p.driver.map(|d| &plan.drivers[d]);
             let path = self.paths[i];
 
             let increment = |kind| {
@@ -247,7 +241,7 @@ impl<'a> Solver<'a> {
                     let rhs = p
                         .links
                         .iter()
-                        .fold(intercept + slope * x, |sum, &(j, w)| sum + w * flows[j as usize].value);
+                        .fold(intercept + slope * x, |sum, &(j, w)| sum + w * flows[j].value);
 
                     (x + h * rhs, 0.0)
                 }
@@ -366,7 +360,7 @@ impl<'a> Solver<'a> {
                 let rhs = p
                     .links
                     .iter()
-                    .fold(intercept + slope * y, |sum, &(j, w)| sum + w * self.predicted[j as usize]);
+                    .fold(intercept + slope * y, |sum, &(j, w)| sum + w * self.predicted[j]);
 
                 let corrected = 0.5 * (flow.value + y + h * rhs);
                 let error = (corrected - y).abs();
@@ -429,7 +423,7 @@ impl Run<'_> {
                 sequence: self.data.sequence,
                 route: g.route,
                 delivery: first + index as u64,
-                outcome: Outcome::Crossing(i as u32),
+                outcome: Outcome::Crossing(i),
             });
         }
     }
@@ -467,7 +461,7 @@ impl Run<'_> {
                     sequence: self.data.sequence,
                     route: g.route,
                     delivery: id,
-                    outcome: Outcome::Crossing(i as u32),
+                    outcome: Outcome::Crossing(i),
                 });
             }
         }
@@ -514,7 +508,7 @@ impl Run<'_> {
                 && g.rearm
             {
                 let spacing = threshold.unwrap_or_else(|| {
-                    Stream::new(&self.plan.drivers[p.driver.unwrap() as usize], self.data.realisation)
+                    Stream::new(&self.plan.drivers[p.driver.unwrap()], self.data.realisation)
                         .exponential(self.data.flows[i].crossings + 1)
                 });
 

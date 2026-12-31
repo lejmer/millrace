@@ -6,53 +6,53 @@ use serde::{Deserialize, Serialize};
 #[serde(deny_unknown_fields)]
 pub enum MarketOpIr<X = ReadIr> {
     Supply {
-        position: u32,
+        position: usize,
         change: ResourceChange,
         quantity: X,
     },
     Move {
-        from: u32,
-        to: u32,
+        from: usize,
+        to: usize,
         quantity: X,
     },
     Mark {
-        instrument: u32,
+        instrument: usize,
         price: X,
     },
     Service {
-        claim: u32,
+        claim: usize,
         operation: Service,
         amount: Option<X>,
     },
     Convert {
-        quote: u32,
-        from: u32,
-        to: u32,
+        quote: usize,
+        from: usize,
+        to: usize,
         amount: X,
     },
     Place {
-        ticket: u32,
-        rank: u32,
+        ticket: usize,
+        rank: usize,
         quantity: X,
         limit: X,
     },
     Amend {
-        ticket: u32,
-        rank: u32,
+        ticket: usize,
+        rank: usize,
         quantity: X,
         limit: X,
     },
     Withdraw {
-        ticket: u32,
+        ticket: usize,
     },
     Solve {
-        problem: u32,
+        problem: usize,
     },
     Invoke {
         endpoint: millrace_symbols::institutions::Endpoint,
-        rank: u32,
+        rank: usize,
     },
     Clear {
-        venue: u32,
+        venue: usize,
     },
 }

@@ -14,7 +14,7 @@ use std::collections::{HashMap, hash_map::Entry};
 pub(in crate::dynamics) struct Dispatch {
     sources: Vec<usize>,
     proposals: Vec<Proposal>,
-    totals: HashMap<u32, i128>,
+    totals: HashMap<usize, i128>,
 }
 
 struct Proposal {
@@ -22,7 +22,7 @@ struct Proposal {
     target: u64,
     link: u64,
     cause: u64,
-    role: u32,
+    role: usize,
     at: Time,
     value: Value,
 }
@@ -104,13 +104,13 @@ impl Dispatch {
         for &i in &self.sources {
             let role = p.roles[i];
             let binding = p.bindings[i].unwrap();
-            let output = p.definitions[role.definition as usize].output.unwrap();
+            let output = p.definitions[role.definition].output.unwrap();
             let at = e.at.after(output.delay).ok_or(Fault::InvalidTime)?;
 
             let mut cause = None;
             let x = view.read(binding.argument, results)?;
 
-            let value = respond(&p.responses[output.policy as usize], output.port.kind, x, || {
+            let value = respond(&p.responses[output.policy], output.port.kind, x, || {
                 let driver = binding.driver.ok_or(Fault::Unresolved)?;
 
                 let Value::Real(x) = view.read(ReadIr::Draw(driver), results)? else {
@@ -126,14 +126,14 @@ impl Dispatch {
                     sequence: view.data.sequence + 1,
                     route: e.route,
                     delivery: e.id,
-                    outcome: Outcome::Published(i as u32, value),
+                    outcome: Outcome::Published(i, value),
                 });
             }
 
             for j in index.outgoing(i) {
                 let link = p.links[j];
-                let target = p.roles[link.to as usize];
-                let mode = p.definitions[target.definition as usize].input.unwrap().mode;
+                let target = p.roles[link.to];
+                let mode = p.definitions[target.definition].input.unwrap().mode;
 
                 let identity = if mode == Multiplicity::Sum {
                     // Without contributor tracing retain one proposal per sink.
@@ -159,7 +159,7 @@ impl Dispatch {
                             4,
                             &[
                                 role.key,
-                                view.plan.route_ids[e.route as usize].0,
+                                view.plan.route_ids[e.route].0,
                                 e.occurrence,
                                 e.revision,
                             ],
@@ -197,8 +197,8 @@ impl Dispatch {
         let mut rest = &self.proposals[..];
 
         while let Some(first) = rest.first() {
-            let role = p.roles[first.role as usize];
-            let input = p.definitions[role.definition as usize].input.unwrap();
+            let role = p.roles[first.role];
+            let input = p.definitions[role.definition].input.unwrap();
             let mut end = 1;
 
             let (value, identity, revision) = if input.mode == Multiplicity::Sum {
@@ -246,7 +246,7 @@ impl Dispatch {
                 occurred: data.tick,
                 at: first.at,
                 precedence: None,
-                fields: Payload::Scalar(value),
+                fields: Payload::scalar(value),
             });
 
             if plan.trace {

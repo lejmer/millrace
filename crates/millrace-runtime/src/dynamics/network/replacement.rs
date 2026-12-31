@@ -6,7 +6,7 @@ use millrace_symbols::network::Multiplicity;
 fn prepare(
     p: &NetworkPlan,
     index: &Index,
-    scope: u32,
+    scope: usize,
     input: u64,
     old: &[u64],
     new: &[u64],
@@ -14,7 +14,7 @@ fn prepare(
 ) -> Result<(), Fault> {
     let sink = p.role(input).ok_or(Fault::Missing)?;
     let role = p.roles[sink];
-    let contract = p.definitions[role.definition as usize].input.ok_or(Fault::Missing)?;
+    let contract = p.definitions[role.definition].input.ok_or(Fault::Missing)?;
 
     if !p.contains(scope, sink)
         || contract.mode != Multiplicity::Sum
@@ -33,7 +33,7 @@ fn prepare(
         for &key in links {
             let i = p.link(key).ok_or(Fault::Missing)?;
             let link = p.links[i];
-            let j = link.from as usize;
+            let j = link.from;
             let source = p.roles[j];
 
             // Distinct links, timing, port and permission compatibility
@@ -41,8 +41,8 @@ fn prepare(
             // producers and changes to the information or driver binding.
             let b = p.bindings[j].ok_or(Fault::Missing)?;
 
-            if link.to as usize != sink
-                || !p.contains(scope, link.from as usize)
+            if link.to != sink
+                || !p.contains(scope, link.from)
                 || source.inbox.is_some()
                 || index.connected(i) == entering
                 || index.degrees(j).1 != usize::from(!entering)
@@ -68,7 +68,7 @@ impl Run<'_> {
     pub fn replace_population(
         &mut self,
         expected: u64,
-        subsystem: u32,
+        subsystem: usize,
         input: u64,
         old: &[u64],
         new: &[u64],

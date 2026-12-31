@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 pub enum Target {
     Deadline(u64),
     Input(u64),
-    Fee(u32),
-    Policy(u32),
+    Fee(usize),
+    Policy(usize),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -23,13 +23,13 @@ pub enum Edit {
         value: Value,
     },
     Fee {
-        venue: u32,
+        venue: usize,
         per_lot: i64,
     },
     /// The new policy first applies after all batches at this tick.
     Respond {
         after: u64,
-        policy: u32,
+        policy: usize,
         response: Response,
     },
 }

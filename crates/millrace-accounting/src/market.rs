@@ -47,7 +47,7 @@ impl Resources {
             .positions
             .iter()
             .map(|p| {
-                supply[p.instrument as usize] += p.opening;
+                supply[p.instrument] += p.opening;
 
                 Stock { units: p.opening, offered: 0 }
             })
@@ -62,11 +62,11 @@ impl Resources {
         }
     }
 
-    pub fn valuation(&self, plan: &DynamicPlan, position: u32) -> Option<i128> {
-        let i = plan.market.positions.get(position as usize)?.instrument as usize;
+    pub fn valuation(&self, plan: &DynamicPlan, position: usize) -> Option<i128> {
+        let i = plan.market.positions.get(position)?.instrument;
         let price = i128::from(self.marks[i]) * i128::from(plan.market.instruments[i].multiplier);
 
-        price.checked_mul(self.positions[position as usize].units.into())
+        price.checked_mul(self.positions[position].units.into())
     }
 
     pub fn valid(&self, p: &DynamicPlan, cash: &[i64], posted: &[bool]) -> bool {
@@ -81,7 +81,7 @@ impl Resources {
             return false;
         }
 
-        let mut totals = HashMap::<u32, i128>::new();
+        let mut totals = HashMap::<usize, i128>::new();
 
         for (i, a) in p.accounts.iter().enumerate() {
             if !(0..=cash[i]).contains(&self.locked[i]) {
@@ -94,7 +94,7 @@ impl Resources {
         let mut supply = vec![0i64; self.marks.len()];
 
         for (s, x) in self.positions.iter().zip(&p.market.positions) {
-            let i = x.instrument as usize;
+            let i = x.instrument;
 
             if !(0..=s.units).contains(&s.offered) || s.units % p.market.instruments[i].increment != 0 {
                 return false;
@@ -122,14 +122,14 @@ impl Resources {
 
 #[derive(Default)]
 pub struct Journal {
-    stocks: HashMap<u32, Stock>,
-    received: HashMap<u32, i64>,
-    supply: HashMap<u32, i64>,
-    marks: HashMap<u32, i64>,
-    debts: HashMap<u32, Debt>,
-    locked: HashMap<u32, i64>,
-    spent: HashMap<u32, i64>,
-    totals: HashMap<u32, i128>,
+    stocks: HashMap<usize, Stock>,
+    received: HashMap<usize, i64>,
+    supply: HashMap<usize, i64>,
+    marks: HashMap<usize, i64>,
+    debts: HashMap<usize, Debt>,
+    locked: HashMap<usize, i64>,
+    spent: HashMap<usize, i64>,
+    totals: HashMap<usize, i128>,
 }
 
 impl Journal {
@@ -144,31 +144,31 @@ impl Journal {
         self.totals.clear();
     }
 
-    pub fn stock(&self, r: &Resources, i: u32) -> Stock {
-        *self.stocks.get(&i).unwrap_or(&r.positions[i as usize])
+    pub fn stock(&self, r: &Resources, i: usize) -> Stock {
+        *self.stocks.get(&i).unwrap_or(&r.positions[i])
     }
 
-    pub fn debt(&self, r: &Resources, i: u32) -> Debt {
-        *self.debts.get(&i).unwrap_or(&r.debts[i as usize])
+    pub fn debt(&self, r: &Resources, i: usize) -> Debt {
+        *self.debts.get(&i).unwrap_or(&r.debts[i])
     }
 
-    pub fn changed_positions(&self) -> impl Iterator<Item = u32> + '_ {
+    pub fn changed_positions(&self) -> impl Iterator<Item = usize> + '_ {
         self.stocks.keys().copied()
     }
 
-    pub(super) fn changed_locks(&self) -> impl Iterator<Item = u32> + '_ {
+    pub(super) fn changed_locks(&self) -> impl Iterator<Item = usize> + '_ {
         self.locked.keys().copied()
     }
 
-    pub fn locked(&self, r: &Resources, i: u32) -> i64 {
-        *self.locked.get(&i).unwrap_or(&r.locked[i as usize])
+    pub fn locked(&self, r: &Resources, i: usize) -> i64 {
+        *self.locked.get(&i).unwrap_or(&r.locked[i])
     }
 
-    pub fn free(&self, r: &Resources, cash: &[i64], i: u32) -> i64 {
-        cash[i as usize] - self.locked(r, i) - self.spent.get(&i).copied().unwrap_or_default()
+    pub fn free(&self, r: &Resources, cash: &[i64], i: usize) -> i64 {
+        cash[i] - self.locked(r, i) - self.spent.get(&i).copied().unwrap_or_default()
     }
 
-    pub fn hold(&mut self, r: &Resources, i: u32, delta: i64) -> Result<(), Fault> {
+    pub fn hold(&mut self, r: &Resources, i: usize, delta: i64) -> Result<(), Fault> {
         let next = self.locked(r, i).checked_add(delta).filter(|v| *v >= 0).ok_or(Fault::Balance)?;
 
         self.locked.insert(i, next);
@@ -176,13 +176,13 @@ impl Journal {
         Ok(())
     }
 
-    pub fn uncommitted(&self, r: &Resources, i: u32) -> i64 {
+    pub fn uncommitted(&self, r: &Resources, i: usize) -> i64 {
         let s = self.stock(r, i);
 
         s.units - s.offered - self.received.get(&i).copied().unwrap_or_default()
     }
 
-    pub fn offer(&mut self, r: &Resources, i: u32, delta: i64) -> Result<(), Fault> {
+    pub fn offer(&mut self, r: &Resources, i: usize, delta: i64) -> Result<(), Fault> {
         let mut s = self.stock(r, i);
 
         s.offered = s
@@ -196,7 +196,7 @@ impl Journal {
         Ok(())
     }
 
-    fn adjust(&mut self, r: &Resources, i: u32, delta: i64) -> Result<(), Fault> {
+    fn adjust(&mut self, r: &Resources, i: usize, delta: i64) -> Result<(), Fault> {
         let mut s = self.stock(r, i);
 
         s.units = s.units.checked_add(delta).filter(|v| *v >= s.offered).ok_or(Fault::Balance)?;
@@ -210,21 +210,21 @@ impl Journal {
         Ok(())
     }
 
-    pub fn transfer(&mut self, r: &Resources, from: u32, to: u32, quantity: i64) -> Result<(), Fault> {
+    pub fn transfer(&mut self, r: &Resources, from: usize, to: usize, quantity: i64) -> Result<(), Fault> {
         self.adjust(r, from, -quantity)?;
 
         self.adjust(r, to, quantity)
     }
 
-    pub fn supply(&mut self, r: &Resources, position: u32, instrument: u32, delta: i64) -> Result<(), Fault> {
-        let amount = self.supply.entry(instrument).or_insert(r.supply[instrument as usize]);
+    pub fn supply(&mut self, r: &Resources, position: usize, instrument: usize, delta: i64) -> Result<(), Fault> {
+        let amount = self.supply.entry(instrument).or_insert(r.supply[instrument]);
 
         *amount = amount.checked_add(delta).filter(|v| *v >= 0).ok_or(Fault::Balance)?;
 
         self.adjust(r, position, delta)
     }
 
-    pub fn mark(&mut self, i: u32, price: i64) -> Result<(), Fault> {
+    pub fn mark(&mut self, i: usize, price: i64) -> Result<(), Fault> {
         if price < 0 || self.marks.insert(i, price).is_some() {
             return Err(Fault::Conflict);
         }
@@ -232,7 +232,7 @@ impl Journal {
         Ok(())
     }
 
-    pub(super) fn transition(&mut self, i: u32, d: Debt) -> Result<(), Fault> {
+    pub(super) fn transition(&mut self, i: usize, d: Debt) -> Result<(), Fault> {
         if self.debts.insert(i, d).is_some() {
             return Err(Fault::Conflict);
         }
@@ -245,36 +245,36 @@ impl Journal {
         p: &DynamicPlan,
         r: &Resources,
         cash: &[i64],
-        changes: &HashMap<u32, i128>,
+        changes: &HashMap<usize, i128>,
     ) -> Result<(), Fault> {
         for (&a, &delta) in changes {
-            let next = i64::try_from(i128::from(cash[a as usize]) + delta).map_err(|_| Fault::Balance)?;
+            let next = i64::try_from(i128::from(cash[a]) + delta).map_err(|_| Fault::Balance)?;
 
             if next < self.locked(r, a) {
                 return Err(Fault::Balance);
             }
 
-            *self.totals.entry(p.accounts[a as usize].unit).or_default() += delta;
+            *self.totals.entry(p.accounts[a].unit).or_default() += delta;
         }
 
-        if self.totals.values().any(|&x| x != 0) || self.locked.iter().any(|(&i, &x)| x > cash[i as usize]) {
+        if self.totals.values().any(|&x| x != 0) || self.locked.iter().any(|(&i, &x)| x > cash[i]) {
             return Err(Fault::Invariant);
         }
 
         self.totals.clear();
 
         for (&i, s) in &self.stocks {
-            let id = p.market.positions[i as usize].instrument;
+            let id = p.market.positions[i].instrument;
 
-            if s.units % p.market.instruments[id as usize].increment != 0 {
+            if s.units % p.market.instruments[id].increment != 0 {
                 return Err(Fault::Instrument);
             }
 
-            *self.totals.entry(id).or_default() += i128::from(s.units - r.positions[i as usize].units);
+            *self.totals.entry(id).or_default() += i128::from(s.units - r.positions[i].units);
         }
 
         for (&i, &q) in &self.supply {
-            *self.totals.entry(i).or_default() -= i128::from(q - r.supply[i as usize]);
+            *self.totals.entry(i).or_default() -= i128::from(q - r.supply[i]);
         }
 
         if self.totals.values().any(|&x| x != 0) {
@@ -286,30 +286,30 @@ impl Journal {
 
     pub(super) fn commit(&self, r: &mut Resources) {
         for (&i, &v) in &self.stocks {
-            r.positions[i as usize] = v
+            r.positions[i] = v
         }
 
         for (&i, &v) in &self.supply {
-            r.supply[i as usize] = v
+            r.supply[i] = v
         }
 
         for (&i, &v) in &self.marks {
-            r.marks[i as usize] = v
+            r.marks[i] = v
         }
 
         for (&i, &v) in &self.locked {
-            r.locked[i as usize] = v
+            r.locked[i] = v
         }
 
         for (&i, &v) in &self.debts {
-            r.debts[i as usize] = v
+            r.debts[i] = v
         }
     }
 }
 
 impl Transaction {
     /// Reserve gross or net debits separately from the reconciled cash delta.
-    pub fn post(&mut self, account: u32, delta: i128, reserve: i64) -> Result<(), Fault> {
+    pub fn post(&mut self, account: usize, delta: i128, reserve: i64) -> Result<(), Fault> {
         let spent = self.journal.spent.entry(account).or_default();
 
         *spent = spent.checked_add(reserve).filter(|_| reserve >= 0).ok_or(Fault::Balance)?;
@@ -318,7 +318,7 @@ impl Transaction {
         Ok(())
     }
 
-    pub(crate) fn pay(&mut self, from: u32, to: u32, amount: i64) -> Result<(), Fault> {
+    pub(crate) fn pay(&mut self, from: usize, to: usize, amount: i64) -> Result<(), Fault> {
         self.post(from, -i128::from(amount), amount)?;
 
         self.post(to, amount.into(), 0)
@@ -335,16 +335,16 @@ pub struct Ledger<'a> {
 }
 
 impl Ledger<'_> {
-    pub fn authorize(&self, i: u32) -> Result<(), Fault> {
+    pub fn authorize(&self, i: usize) -> Result<(), Fault> {
         self.plan.market.live(i, self.tick).then_some(()).ok_or(Fault::Provider)
     }
 
-    pub fn free(&self, i: u32) -> i64 {
+    pub fn free(&self, i: usize) -> i64 {
         self.tx.journal.free(self.resources, self.cash, i)
     }
 
-    pub fn service(&mut self, id: u32, op: Service, amount: Option<i64>) -> Result<bool, Fault> {
-        let claim = &self.plan.claims[id as usize];
+    pub fn service(&mut self, id: usize, op: Service, amount: Option<i64>) -> Result<bool, Fault> {
+        let claim = &self.plan.claims[id];
 
         // The debt itself authorizes discharge by its original parties.
         // Increasing exposure still requires both grants.
@@ -353,7 +353,7 @@ impl Ledger<'_> {
             self.authorize(claim.to)?;
         }
 
-        let mut debt = self.resources.debts[id as usize];
+        let mut debt = self.resources.debts[id];
 
         match (debt.phase, op) {
             (Phase::Active, Service::Interest { basis_points }) => {
@@ -394,7 +394,7 @@ impl Ledger<'_> {
         Ok(true)
     }
 
-    pub fn convert(&mut self, q: Quote, from: u32, to: u32, amount: i64) -> Result<Option<i64>, Fault> {
+    pub fn convert(&mut self, q: Quote, from: usize, to: usize, amount: i64) -> Result<Option<i64>, Fault> {
         for a in [from, to, q.base_account, q.terms_account] {
             self.authorize(a)?
         }

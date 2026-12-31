@@ -12,14 +12,14 @@ use millrace::network::{
     Subsystem,
 };
 
-const FUND: u32 = 0;
-const FIRM: u32 = 1;
-const HOME: u32 = 2;
-const VENUE: u32 = 3;
-const BANK: u32 = 4;
-const FOREIGN: u32 = 5;
-const GOOD: u32 = 1;
-const LABOUR: u32 = 2;
+const FUND: usize = 0;
+const FIRM: usize = 1;
+const HOME: usize = 2;
+const VENUE: usize = 3;
+const BANK: usize = 4;
+const FOREIGN: usize = 5;
+const GOOD: usize = 1;
+const LABOUR: usize = 2;
 
 pub fn detailed() -> Response {
     Response::Population((1..=6).map(|i| Band { key: i, minimum: i as i64 * 101, units: 1 }).collect())
@@ -47,13 +47,13 @@ fn money(minor: i64) -> Value {
 
 fn route(
     s: &mut ScenarioIr,
-    actor: u32,
+    actor: usize,
     name: &str,
     tick: Option<u64>,
     field: Option<Kind>,
     actions: Vec<ActionIr>,
-) -> u32 {
-    let index = s.routes.len() as u32;
+) -> usize {
+    let index = s.routes.len();
 
     s.routes.push(RouteIr {
         name: name.into(),
@@ -83,7 +83,7 @@ fn route(
     index
 }
 
-fn pay(from: u32, to: u32, n: i64, posting: Posting) -> EffectIr {
+fn pay(from: usize, to: usize, n: i64, posting: Posting) -> EffectIr {
     EffectIr::Transfer {
         from: ReadIr::Literal(Value::Account(from)),
         to: ReadIr::Literal(Value::Account(to)),
@@ -152,23 +152,23 @@ fn markets(accounts: &[Account]) -> MarketIr {
     }
 }
 
-fn request(n: &mut NetworkIr, s: &ScenarioIr, binding: Binding, target: u32, argument: Kind, response: Response) {
-    let actor = s.routes[target as usize].recipient;
+fn request(n: &mut NetworkIr, s: &ScenarioIr, binding: Binding, target: usize, argument: Kind, response: Response) {
+    let actor = s.routes[target].recipient;
 
     let port = Port {
-        kind: s.routes[target as usize].fields[0],
+        kind: s.routes[target].fields[0],
         channel: Channel::Request,
     };
 
-    let policy = n.responses.len() as u32;
+    let policy = n.responses.len();
 
     n.responses.push(response);
 
-    let from = n.roles.len() as u32;
+    let from = n.roles.len();
 
     for inbox in [None, Some(target)] {
         let key = n.roles.len() as u64 + 1;
-        let definition = n.definitions.len() as u32;
+        let definition = n.definitions.len();
 
         n.definitions.push(Definition {
             key,
@@ -189,7 +189,7 @@ fn request(n: &mut NetworkIr, s: &ScenarioIr, binding: Binding, target: u32, arg
     }
 
     n.links.push(Link {
-        key: 100 + u64::from(policy),
+        key: 100 + policy as u64,
         from,
         to: from + 1,
         active: true,
@@ -200,12 +200,7 @@ pub fn economy(liquidity: i64, demand: Response) -> ScenarioIr {
     let accounts: Vec<_> = [210, 60, 0, 0, 1000, 0]
         .into_iter()
         .enumerate()
-        .map(|(i, opening)| Account {
-            owner: i as u32,
-            unit: 0,
-            opening,
-            delegates: vec![],
-        })
+        .map(|(i, opening)| Account { owner: i, unit: 0, opening, delegates: vec![] })
         .collect();
 
     let mut s = ScenarioIr {

@@ -37,7 +37,7 @@ struct States<'a>(&'a DynamicPlan);
 
 impl Serialize for Actors<'_> {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.collect_seq((0..self.0.actor_ids.len() as u32).map(|id| self.0.actor_name(id)))
+        s.collect_seq((0..self.0.actor_ids.len()).map(|id| self.0.actor_name(id)))
     }
 }
 
@@ -47,7 +47,7 @@ impl Serialize for States<'_> {
             return self.0.state.serialize(s);
         }
 
-        s.collect_seq((0..self.0.state_len() as u32).map(|id| {
+        s.collect_seq((0..self.0.state_len()).map(|id| {
             let (owner, state, initial) = self.0.state_info(id);
 
             State { owner, name: state.name.clone(), initial }
@@ -62,11 +62,11 @@ impl Serialize for Routes<'_> {
         #[derive(Serialize)]
         struct Route<'a> {
             name: std::borrow::Cow<'a, str>,
-            source: u32,
-            recipient: u32,
+            source: usize,
+            recipient: usize,
         }
 
-        s.collect_seq((0..self.0.route_ids.len() as u32).map(|id| {
+        s.collect_seq((0..self.0.route_ids.len()).map(|id| {
             let r = self.0.route(id);
 
             Route {
@@ -161,7 +161,7 @@ struct Processes<'a>(&'a Run<'a>);
 
 impl Serialize for Processes<'_> {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.collect_seq((0..self.0.plan().processes.len()).map(|i| self.0.process(i as u32)))
+        s.collect_seq((0..self.0.plan().processes.len()).map(|i| self.0.process(i)))
     }
 }
 

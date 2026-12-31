@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Clock {
-    pub route: u32,
+    pub route: usize,
     pub source: Source,
     /// Repeating deterministic triggers share one cursor across a family.
     pub grouped: bool,
@@ -20,7 +20,7 @@ pub enum Source {
     /// Civil dates or imported opportunities, in grid order.
     Listed(Vec<u64>),
     Hazard {
-        kernel: u32,
+        kernel: usize,
         inputs: Vec<usize>,
         shared: Option<u64>,
         adapter: Option<Adapter>,

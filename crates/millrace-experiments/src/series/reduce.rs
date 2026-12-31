@@ -4,8 +4,8 @@ fn cumulative(run: &Run<'_>, source: Source) -> i64 {
     let registers = || run.market().registers.as_ref().expect("checked institutional request");
 
     match source {
-        Source::Sales(i) | Source::Sold(i) => registers().production[i as usize].sold,
-        Source::Traded(i) | Source::Volume(i) => registers().volume[i as usize],
+        Source::Sales(i) | Source::Sold(i) => registers().production[i].sold,
+        Source::Traded(i) | Source::Volume(i) => registers().volume[i],
         _ => 0,
     }
 }
@@ -95,11 +95,11 @@ impl Stream<'_> {
         let mut send = |s| emit(s).map_err(Error::Sink);
 
         row.value = match source {
-            Balance(a) => Some(amount(run.balances()[a as usize])),
-            State(s) => Some(run.state()[s as usize]),
-            Supply(a) => Some(amount(run.resources().supply[a as usize])),
-            Position(a) => Some(amount(run.resources().positions[a as usize].units)),
-            Principal(d) => Some(amount(registers().lines[d as usize].outstanding)),
+            Balance(a) => Some(amount(run.balances()[a])),
+            State(s) => Some(run.state()[s]),
+            Supply(a) => Some(amount(run.resources().supply[a])),
+            Position(a) => Some(amount(run.resources().positions[a].units)),
+            Principal(d) => Some(amount(registers().lines[d].outstanding)),
             Sold(_) | Volume(_) => Some(amount(cumulative(run, source))),
             Sales(_) | Traded(_) => {
                 let value = cumulative(run, source);
@@ -140,15 +140,15 @@ impl Stream<'_> {
             StateMembers { template } => {
                 let p = run.plan();
                 let f = p.families.as_ref().ok_or(Fault::Missing)?;
-                let owner = p.state[template as usize].owner;
+                let owner = p.state[template].owner;
 
                 for (lane, slot) in f.states.range(template).enumerate() {
-                    let actor = f.actors.slot(owner, lane as u32);
+                    let actor = f.actors.slot(owner, lane);
 
                     row.ordinal = lane as u64;
                     row.actor = Some(actor);
                     row.member = p.actor_info(actor).1;
-                    row.value = Some(run.state()[slot as usize]);
+                    row.value = Some(run.state()[slot]);
                     send(row)?;
                 }
 
@@ -156,12 +156,12 @@ impl Stream<'_> {
             }
             Members { first, count } => {
                 for id in first..first + count {
-                    let owner = run.plan().accounts[id as usize].owner;
+                    let owner = run.plan().accounts[id].owner;
 
-                    row.ordinal = u64::from(id - first);
+                    row.ordinal = (id - first) as u64;
                     row.actor = Some(owner);
                     row.member = run.plan().actor_info(owner).1;
-                    row.value = Some(amount(run.balances()[id as usize]));
+                    row.value = Some(amount(run.balances()[id]));
                     send(row)?;
                 }
 
@@ -175,16 +175,16 @@ impl Stream<'_> {
 
                     for id in first..first + count {
                         let a = if matches!(source, ActiveDistribution { .. }) {
-                            if !registers().members[id as usize].active {
+                            if !registers().members[id].active {
                                 continue;
                             }
 
-                            run.plan().market.institutions.mandates[id as usize].account
+                            run.plan().market.institutions.mandates[id].account
                         } else {
                             id
                         };
 
-                        self.scratch.push(run.balances()[a as usize]);
+                        self.scratch.push(run.balances()[a]);
                     }
 
                     self.scratch.sort_unstable();

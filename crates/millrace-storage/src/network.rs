@@ -145,15 +145,13 @@ impl Index {
         };
 
         for (i, e) in p.links.iter().enumerate().filter(|(_, e)| e.active) {
-            result.edges.set(e.from as usize, i, true);
-            result.vertices[e.to as usize].incoming += 1;
+            result.edges.set(e.from, i, true);
+            result.vertices[e.to].incoming += 1;
 
-            let source = &mut result.vertices[e.from as usize];
+            let source = &mut result.vertices[e.from];
 
             if source.outgoing == 0 {
-                result
-                    .publishers
-                    .set(p.bindings[e.from as usize].unwrap().trigger as usize, e.from as usize, true);
+                result.publishers.set(p.bindings[e.from].unwrap().trigger, e.from, true);
             }
 
             source.outgoing += 1;
@@ -162,8 +160,8 @@ impl Index {
         result
     }
 
-    pub fn publishers(&self, route: u32) -> impl Iterator<Item = usize> + '_ {
-        self.publishers.items(route as usize)
+    pub fn publishers(&self, route: usize) -> impl Iterator<Item = usize> + '_ {
+        self.publishers.items(route)
     }
 
     pub fn outgoing(&self, role: usize) -> impl Iterator<Item = usize> + '_ {
@@ -217,8 +215,8 @@ impl Index {
 
                     let e = p.links[i];
 
-                    work.deltas.push((e.from as usize, Delta::Outgoing(open)));
-                    work.deltas.push((e.to as usize, Delta::Incoming(open)));
+                    work.deltas.push((e.from, Delta::Outgoing(open)));
+                    work.deltas.push((e.to, Delta::Incoming(open)));
                 }
             }
         }
@@ -274,7 +272,7 @@ impl Index {
                     return Err(Fault::Access);
                 }
             } else {
-                let d = p.definitions[p.roles[i].definition as usize];
+                let d = p.definitions[p.roles[i].definition];
 
                 if d.input.is_some_and(|input| !input.mode.accepts(v.incoming))
                     || v.outgoing > 1 && d.output.is_some_and(|o| o.port.channel == Channel::Request)
@@ -289,14 +287,14 @@ impl Index {
 
         for &(i, v) in &work.vertices {
             if (self.vertices[i].outgoing == 0) != (v.outgoing == 0) {
-                self.publishers.set(p.bindings[i].unwrap().trigger as usize, i, v.outgoing != 0);
+                self.publishers.set(p.bindings[i].unwrap().trigger, i, v.outgoing != 0);
             }
 
             self.vertices[i] = v;
         }
 
         for &(i, on) in &work.edges {
-            self.edges.set(p.links[i].from as usize, i, on);
+            self.edges.set(p.links[i].from, i, on);
 
             self.links[i] = if on {
                 Life::Live

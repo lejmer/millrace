@@ -21,16 +21,16 @@ const BOOK_REQUEST: u8 = 12;
 #[derive(Debug, Clone, Copy)]
 pub struct Command {
     pub delivery: u64,
-    pub site: u32,
+    pub site: usize,
     pub op: Op<i64>,
 }
 
 pub struct Notice {
     pub delivery: u64,
-    pub site: u32,
+    pub site: usize,
     pub cause: [u64; 4],
-    pub precedence: Option<u32>,
-    pub route: u32,
+    pub precedence: Option<usize>,
+    pub route: usize,
     pub at: Time,
     pub fields: Payload,
 }
@@ -43,14 +43,14 @@ fn open(v: &Venue, t: u64) -> bool {
 
 /// Phase is a rule of the mechanism. Identity only orders independent work.
 /// Competing instructions without an explicit priority fail validation.
-fn key(p: &MarketPlan, c: Command) -> (u8, u32, u32) {
+fn key(p: &MarketPlan, c: Command) -> (u8, usize, usize) {
     match c.op {
         Op::Invoke { endpoint, rank } => match endpoint {
             Endpoint::Enter(i) | Endpoint::Exit(i) | Endpoint::Replace(i) => (10, i, 0),
             Endpoint::ReplacePair(i) | Endpoint::Ioc(i) => {
-                let [ticket, _] = p.institutions.mandates[i as usize].tickets.unwrap();
+                let [ticket, _] = p.institutions.mandates[i].tickets.unwrap();
 
-                (BOOK_REQUEST, p.tickets[ticket as usize].venue, rank)
+                (BOOK_REQUEST, p.tickets[ticket].venue, rank)
             }
             _ => (SERVICE_REQUEST, rank, endpoint.index()),
         },
@@ -61,8 +61,8 @@ fn key(p: &MarketPlan, c: Command) -> (u8, u32, u32) {
         Op::Move { from, .. } => (4, from, 0),
         Op::Mark { instrument, .. } => (5, instrument, 0),
         Op::Withdraw { ticket } => {
-            let venue = p.tickets[ticket as usize].venue;
-            let early = matches!(p.venues[venue as usize].tie, CancellationRule::CancelFirst);
+            let venue = p.tickets[ticket].venue;
+            let early = matches!(p.venues[venue].tie, CancellationRule::CancelFirst);
 
             (
                 if early {
@@ -74,7 +74,7 @@ fn key(p: &MarketPlan, c: Command) -> (u8, u32, u32) {
                 ticket,
             )
         }
-        Op::Place { ticket, rank, .. } | Op::Amend { ticket, rank, .. } => (7, p.tickets[ticket as usize].venue, rank),
+        Op::Place { ticket, rank, .. } | Op::Amend { ticket, rank, .. } => (7, p.tickets[ticket].venue, rank),
         Op::Solve { problem } => (8, problem, 0),
     }
 }
@@ -87,13 +87,13 @@ pub struct Trial {
     pub current: Option<u64>,
     pub(super) fills: Vec<Trade>,
     pub(super) cleared: HashMap<usize, usize>,
-    pub(super) participants: Vec<u32>,
-    books: HashMap<(bool, u32), u32>,
-    pub(super) net: HashMap<u32, Net>,
-    pub(super) scheduled: HashSet<u32>,
-    pub(super) debits: HashSet<u32>,
-    withdrawing: HashSet<u32>,
-    revisions: HashSet<u32>,
+    pub(super) participants: Vec<usize>,
+    books: HashMap<(bool, usize), usize>,
+    pub(super) net: HashMap<usize, Net>,
+    pub(super) scheduled: HashSet<usize>,
+    pub(super) debits: HashSet<usize>,
+    withdrawing: HashSet<usize>,
+    revisions: HashSet<usize>,
     services: Option<Box<ServiceChanges>>,
     book: Changes,
     search: Search,
@@ -181,7 +181,7 @@ impl Trial {
 
         for mut event in self.events.drain(..) {
             if let Decision::Solution { problem, ref mut values, .. } = event.decision {
-                let latest = &mut s.latest[problem as usize];
+                let latest = &mut s.latest[problem];
 
                 if !trace {
                     // Each problem has fixed arity. Retain its current vector only.
@@ -223,7 +223,7 @@ impl Trial {
         old: &State,
         at: Time,
         due: &[Delivery],
-        mut lottery: impl FnMut(u64, u32, &mut [Command]),
+        mut lottery: impl FnMut(u64, usize, &mut [Command]),
     ) -> Result<(), Fault> {
         let p = &l.plan.market;
 
@@ -242,7 +242,7 @@ impl Trial {
                 let identity = |c: &Command| {
                     let d = delivery(c.delivery);
 
-                    (l.plan.route_ids[d.route as usize].0, d.occurrence, d.revision)
+                    (l.plan.route_ids[d.route].0, d.occurrence, d.revision)
                 };
 
                 group.sort_unstable_by_key(identity);
@@ -265,13 +265,13 @@ impl Trial {
             }
 
             if let Op::Place { ticket, .. } | Op::Amend { ticket, .. } = c.op {
-                let t = p.tickets[ticket as usize];
+                let t = p.tickets[ticket];
 
-                l.authorize(p.positions[t.position as usize].account)?;
+                l.authorize(p.positions[t.position].account)?;
 
                 let resource = match t.side {
-                    Side::Buy if p.venues[t.venue as usize].collateral_per_lot == 0 => continue,
-                    Side::Buy => (true, p.positions[t.position as usize].account),
+                    Side::Buy if p.venues[t.venue].collateral_per_lot == 0 => continue,
+                    Side::Buy => (true, p.positions[t.position].account),
                     Side::Sell => (false, t.position),
                 };
 
@@ -299,13 +299,13 @@ impl Trial {
             }
 
             if let Op::Service { amount: Some(_), claim, .. } = c.op
-                && !self.debits.insert(l.plan.claims[claim as usize].to)
+                && !self.debits.insert(l.plan.claims[claim].to)
             {
                 return Err(Fault::Conflict);
             }
 
             if let Op::Convert { from, quote, .. } = c.op
-                && (!self.debits.insert(from) || !self.debits.insert(p.quotes[quote as usize].terms_account))
+                && (!self.debits.insert(from) || !self.debits.insert(p.quotes[quote].terms_account))
             {
                 return Err(Fault::Conflict);
             }
@@ -320,11 +320,11 @@ impl Trial {
                     continue;
                 }
                 Op::Supply { position, change, quantity } => {
-                    let pos = p.positions[position as usize];
+                    let pos = p.positions[position];
 
                     l.authorize(pos.account)?;
 
-                    let inst = p.instruments[pos.instrument as usize];
+                    let inst = p.instruments[pos.instrument];
 
                     if quantity <= 0 || quantity % inst.increment != 0 {
                         return Err(Fault::Instrument);
@@ -345,12 +345,12 @@ impl Trial {
                     Decision::Supply { position, delta, accepted }
                 }
                 Op::Move { from, to, quantity } => {
-                    let pos = p.positions[from as usize];
+                    let pos = p.positions[from];
 
                     l.authorize(pos.account)?;
-                    l.authorize(p.positions[to as usize].account)?;
+                    l.authorize(p.positions[to].account)?;
 
-                    if quantity <= 0 || quantity % p.instruments[pos.instrument as usize].increment != 0 {
+                    if quantity <= 0 || quantity % p.instruments[pos.instrument].increment != 0 {
                         return Err(Fault::Instrument);
                     }
 
@@ -378,13 +378,13 @@ impl Trial {
                     }
                 }
                 Op::Convert { quote, from, to, amount } => {
-                    let received = l.convert(p.quotes[quote as usize], from, to, amount)?;
+                    let received = l.convert(p.quotes[quote], from, to, amount)?;
 
                     Decision::Conversion { quote, amount, received }
                 }
                 Op::Place { ticket, quantity, limit, .. } | Op::Amend { ticket, quantity, limit, .. } => {
                     let amend = matches!(c.op, Op::Amend { .. });
-                    let v = &p.venues[priority.1 as usize];
+                    let v = &p.venues[priority.1];
 
                     if !self.revisions.insert(ticket)
                         || self.withdrawing.contains(&ticket) && matches!(v.tie, CancellationRule::RejectTie)
@@ -425,14 +425,14 @@ impl Trial {
                     Decision::Withdrawal { ticket, accepted }
                 }
                 Op::Solve { problem } => {
-                    let values = self.search.solve(&p.problems[problem as usize]).map_err(|e| match e {
+                    let values = self.search.solve(&p.problems[problem]).map_err(|e| match e {
                         SolveError::Infeasible => Fault::NoSolution,
                         SolveError::Ambiguous => Fault::MultipleSolutions,
                         SolveError::Budget => Fault::SolverBudget,
                         SolveError::Overflow => Fault::Numerical,
                     })?;
 
-                    let auction = p.auctions[problem as usize].map(|v| (v, values[0], values[1]));
+                    let auction = p.auctions[problem].map(|v| (v, values[0], values[1]));
                     let start = old.solutions.len() + self.solutions.len();
                     let range = start..start + values.len();
 
@@ -450,7 +450,7 @@ impl Trial {
                     );
 
                     if let Some((venue, price, quantity)) = auction {
-                        let v = &p.venues[venue as usize];
+                        let v = &p.venues[venue];
 
                         if !open(v, at.tick)
                             || price <= 0
@@ -478,19 +478,19 @@ impl Trial {
         &mut self,
         l: &mut Ledger<'_>,
         old: &State,
-        ticket: u32,
+        ticket: usize,
         quantity: i64,
         limit: i64,
     ) -> Result<Option<Refusal>, Fault> {
         let p = &l.plan.market;
-        let t = p.tickets[ticket as usize];
-        let a = p.positions[t.position as usize].account;
+        let t = p.tickets[ticket];
+        let a = p.positions[t.position].account;
 
         if quantity > 0 {
             l.authorize(a)?;
         }
 
-        let v = &p.venues[t.venue as usize];
+        let v = &p.venues[t.venue];
         let delta = quantity - self.book.get(&old.book, ticket).remaining;
 
         match t.side {
@@ -543,12 +543,12 @@ impl Trial {
         old: &State,
         at: Time,
         c: Command,
-        venue: u32,
+        venue: usize,
         auction: Option<(i64, i64)>,
     ) -> Result<(), Fault> {
         let p = &l.plan.market;
-        let v = &p.venues[venue as usize];
-        let k = 2 * venue as usize;
+        let v = &p.venues[venue];
+        let k = 2 * venue;
         let mut left = auction.map_or(i64::MAX, |(_, n)| n);
 
         while left > 0 {
@@ -578,16 +578,16 @@ impl Trial {
                 return Err(Fault::Conflict);
             }
 
-            let buyer = p.tickets[buy as usize].position;
-            let seller = p.tickets[sell as usize].position;
-            let a = p.positions[buyer as usize].account;
-            let z = p.positions[seller as usize].account;
+            let buyer = p.tickets[buy].position;
+            let seller = p.tickets[sell].position;
+            let a = p.positions[buyer].account;
+            let z = p.positions[seller].account;
 
             l.authorize(a)?;
             l.authorize(z)?;
             l.authorize(v.fee_account)?;
 
-            if l.plan.accounts[a as usize].owner == l.plan.accounts[z as usize].owner {
+            if l.plan.accounts[a].owner == l.plan.accounts[z].owner {
                 if auction.is_some() {
                     return Err(Fault::NoSolution);
                 }
@@ -609,7 +609,7 @@ impl Trial {
 
             let amount = quantity
                 .checked_mul(price)
-                .and_then(|n| n.checked_mul(p.instruments[v.instrument as usize].multiplier))
+                .and_then(|n| n.checked_mul(p.instruments[v.instrument].multiplier))
                 .ok_or(Fault::Balance)?;
 
             let fee = (quantity / v.lot).checked_mul(v.fee_per_lot).ok_or(Fault::Balance)?;
@@ -691,7 +691,7 @@ impl Trial {
                 .filter(|&id| id < i64::MAX as usize)
                 .ok_or(Fault::Exhausted)?;
 
-            if let Some(&Some(i)) = p.books.get(venue as usize) {
+            if let Some(&Some(i)) = p.books.get(venue) {
                 let registers = old.registers.as_deref().ok_or(Fault::Invariant)?;
 
                 self.services.get_or_insert_default().add_volume(registers, i, quantity)?;
@@ -709,8 +709,7 @@ impl Trial {
                     .filter(|x| x.0 == at.tick)
                     .map_or(old.trade_count(), |x| x.1);
 
-                let rank =
-                    u32::try_from(id.checked_sub(first).ok_or(Fault::Invariant)?).map_err(|_| Fault::Exhausted)?;
+                let rank = id.checked_sub(first).ok_or(Fault::Invariant)?;
 
                 self.print(p, book, c, id, trade, rank)?;
             }

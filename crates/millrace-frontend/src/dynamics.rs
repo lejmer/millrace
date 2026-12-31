@@ -55,32 +55,32 @@ pub struct Job {
 #[derive(Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct Binding {
-    pub actor: u32,
+    pub actor: usize,
     pub declaration: String,
-    pub route: Option<u32>,
+    pub route: Option<usize>,
     #[serde(default)]
-    pub schedules: Vec<u32>,
+    pub schedules: Vec<usize>,
     #[serde(default)]
     pub parameters: Map<String, Value>,
     #[serde(default)]
     pub inputs: Map<String, ReadIr>,
     #[serde(default)]
-    pub observations: Map<String, u32>,
+    pub observations: Map<String, usize>,
     #[serde(default)]
     pub outputs: Vec<String>,
     #[serde(default)]
     pub transfers: Vec<Settlement>,
     /// One authenticated service route and outbound latency per command port.
     #[serde(default)]
-    pub requests: Map<String, (u32, u64)>,
+    pub requests: Map<String, (usize, u64)>,
 }
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settlement {
     pub posting: Posting,
-    pub priority: Option<u32>,
-    pub notice: Option<(u32, u64)>,
+    pub priority: Option<usize>,
+    pub notice: Option<(usize, u64)>,
 }
 
 #[derive(Serialize)]
@@ -95,7 +95,7 @@ pub struct Simulation {
     pub(crate) model_names: Map<String, String>,
     pub series: Option<millrace_experiments::series::Plan>,
     /// Obligations by installed kernel. Parallel routes can share a handler.
-    pub contracts: Map<u32, ContractScope>,
+    pub contracts: Map<usize, ContractScope>,
     pub request_sites: Vec<SourceSpan>,
     /// Template paths. Join with the physical account owner for the member key.
     pub account_paths: Vec<String>,
@@ -409,7 +409,7 @@ impl Workspace {
                         .market
                         .provider
                         .as_ref()
-                        .and_then(|p| p.issues.get(i as usize))
+                        .and_then(|p| p.issues.get(i))
                         .is_some_and(|g| g.live(job.scenario.start))
                 {
                     return Err(err(Fault::Provider));
@@ -435,8 +435,8 @@ impl Workspace {
 
             let init = initialize(a, &programs[*program], n.significant_span(), params, false)?;
 
-            let state_base = job.scenario.state.len() as u32;
-            let first_kernel = kernels.len() as u32;
+            let state_base = job.scenario.state.len();
+            let first_kernel = kernels.len();
 
             let mut context = Layout {
                 evidence: (job.series.is_some() || projection.experiment.is_some() || projection.metrics.is_some())
@@ -466,9 +466,9 @@ impl Workspace {
                     &mut projection.families,
                     columns::Mount {
                         role,
-                        owner: &job.scenario.actors[binding.actor as usize],
+                        owner: &job.scenario.actors[binding.actor],
                         binding,
-                        kernels: first_kernel..kernels.len() as u32,
+                        kernels: first_kernel..kernels.len(),
                         state_base,
                         units: &job.units,
                     },
@@ -482,12 +482,12 @@ impl Workspace {
         for (target, id) in projection.aliases {
             let routes = &mut job.scenario.routes;
 
-            routes[id as usize].call = routes[target as usize].call.clone();
+            routes[id].call = routes[target].call.clone();
 
-            let mut actions = routes[target as usize].actions.clone();
+            let mut actions = routes[target].actions.clone();
 
-            actions.append(&mut routes[id as usize].actions);
-            routes[id as usize].actions = actions;
+            actions.append(&mut routes[id].actions);
+            routes[id].actions = actions;
         }
 
         let mut producers = Producers::index(&job.scenario, &job.bindings);
@@ -543,16 +543,16 @@ impl Workspace {
 }
 
 struct Layout<'a> {
-    evidence: Option<(usize, SyntaxNode<'a>, &'a mut Map<u32, ContractScope>)>,
+    evidence: Option<(usize, SyntaxNode<'a>, &'a mut Map<usize, ContractScope>)>,
     clocks: &'a mut clocks::Settings,
     timers: &'a mut Vec<millrace_symbols::clocks::Clock>,
-    routes: &'a Map<String, u32>,
-    sends: &'a Map<String, Vec<(u32, u64)>>,
+    routes: &'a Map<String, usize>,
+    sends: &'a Map<String, Vec<(usize, u64)>>,
     role: Option<&'a str>,
     scenario: &'a mut ScenarioIr,
     units: &'a [String],
     links: &'a mut Vec<ObservationLink>,
-    published: &'a mut Map<(u32, String), u32>,
+    published: &'a mut Map<(usize, String), usize>,
     kernels: &'a mut Vec<RoutineKernelPlan>,
     program: usize,
 }
@@ -561,7 +561,7 @@ impl Layout<'_> {
     fn connect(&mut self, b: &mut Binding, a: &ActivationIr, init: &Initialized) -> Result<(), Fault> {
         let s = &mut self.scenario;
 
-        if s.actors.get(b.actor as usize).is_none()
+        if s.actors.get(b.actor).is_none()
             || self.role.is_none() && b.schedules.len() != a.handlers.iter().filter(|h| h.minute.is_some()).count()
         {
             return Err(Fault::Missing);
@@ -571,7 +571,7 @@ impl Layout<'_> {
         let mut states = Map::new();
         let mut triggers = Map::new();
         let mut accounts = Map::new();
-        let owner = s.actors[b.actor as usize].as_str().to_owned();
+        let owner = s.actors[b.actor].as_str().to_owned();
         let endpoint = |port: &str| format!("{}.{}.{port}", owner, self.role.unwrap_or_default());
 
         for p in &a.boundaries {
@@ -599,19 +599,19 @@ impl Layout<'_> {
                     }
                     .ok_or(Fault::Missing)?;
 
-                    let r = s.routes.get(route as usize).ok_or(Fault::Missing)?;
+                    let r = s.routes.get(route).ok_or(Fault::Missing)?;
 
                     if r.event != *event || r.fields != fields {
                         return Err(Fault::Type);
                     }
 
                     triggers.insert(p.name.as_str(), (route, p.first..p.first + p.width));
-                    inputs.extend(fields.into_iter().enumerate().map(|(i, k)| (k, Some(ReadIr::Field(i as u32)))));
+                    inputs.extend(fields.into_iter().enumerate().map(|(i, k)| (k, Some(ReadIr::Field(i)))));
                     continue;
                 }
                 Role::Observation { source, delay } => {
                     let route = b.observations.remove(&p.name).ok_or(Fault::Missing)?;
-                    let r = s.routes.get(route as usize).ok_or(Fault::Missing)?;
+                    let r = s.routes.get(route).ok_or(Fault::Missing)?;
 
                     if r.recipient != b.actor || r.fields != fields {
                         return Err(Fault::Access);
@@ -636,13 +636,13 @@ impl Layout<'_> {
                         fields
                             .into_iter()
                             .enumerate()
-                            .map(|(i, k)| (k, Some(ReadIr::Visible { route, field: i as u32 }))),
+                            .map(|(i, k)| (k, Some(ReadIr::Visible { route, field: i }))),
                     );
 
                     continue;
                 }
                 Role::State => {
-                    let slot = s.state.len() as u32;
+                    let slot = s.state.len();
 
                     s.state.push(State {
                         owner: b.actor,
@@ -669,7 +669,7 @@ impl Layout<'_> {
                         return Err(Fault::Incompatible);
                     }
 
-                    ReadIr::Draw(i as u32)
+                    ReadIr::Draw(i)
                 }
                 Role::AccountRead { port, available } => {
                     let slot = *accounts.get(port).ok_or(Fault::Access)?;
@@ -727,7 +727,7 @@ impl Layout<'_> {
 
         for (port, &(target, delay)) in &b.requests {
             let output = a.endpoints.get(port).ok_or(Fault::Missing)?;
-            let route = s.routes.get(target as usize).ok_or(Fault::Missing)?;
+            let route = s.routes.get(target).ok_or(Fault::Missing)?;
 
             if self.role.is_some()
                 || !output.command
@@ -801,7 +801,7 @@ impl Layout<'_> {
                 return Err(Fault::Missing);
             };
 
-            let route = s.routes.get_mut(target as usize).ok_or(Fault::Missing)?;
+            let route = s.routes.get_mut(target).ok_or(Fault::Missing)?;
 
             if route.recipient != b.actor || route.call.is_some() {
                 return Err(Fault::Access);
@@ -814,7 +814,7 @@ impl Layout<'_> {
             };
 
             let results = demands::lower(self.program, a, h, self.units, published)?;
-            let result = |i: usize| ReadIr::Result(results.slots[i].start as u32);
+            let result = |i: usize| ReadIr::Result(results.slots[i].start);
 
             for (site, (guard, p)) in h.effects.iter().enumerate() {
                 let when = guard.map(result);
@@ -833,7 +833,7 @@ impl Layout<'_> {
                                 effect: EffectIr::Send {
                                     route: route_id,
                                     delay,
-                                    fields: results.slots[*value].clone().map(|j| ReadIr::Result(j as u32)).collect(),
+                                    fields: results.slots[*value].clone().map(|j| ReadIr::Result(j)).collect(),
                                 },
                             });
                         }
@@ -860,7 +860,7 @@ impl Layout<'_> {
             }
 
             for (i, name) in published.iter().enumerate() {
-                let slot = results.slots[h.entries.len() + i].start as u32;
+                let slot = results.slots[h.entries.len() + i].start;
 
                 if self.published.insert((b.actor, name.clone()), slot).is_some() {
                     return Err(Fault::Duplicate);
@@ -869,7 +869,7 @@ impl Layout<'_> {
                 route.actions.push(EffectIr::Record(ReadIr::Result(slot)).into());
             }
 
-            let kernel = self.kernels.len() as u32;
+            let kernel = self.kernels.len();
             let outputs = results.plan.outputs.clone();
 
             if let Some((binding, n, out)) = &mut self.evidence {

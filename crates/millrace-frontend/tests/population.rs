@@ -99,10 +99,10 @@ fn keyed_replay_survives_repacking_and_new_members() {
     for i in 0..3 {
         let (owner, _, v) = a.plan.state_info(i + 3);
 
-        let (other, _, w) = c.plan.state_info(c.plan.state_len() as u32 - 3 + i);
+        let (other, _, w) = c.plan.state_info(c.plan.state_len() - 3 + i);
 
         assert_eq!(a.plan.actor_info(owner), c.plan.actor_info(other));
-        assert_eq!(a.plan.actor_ids[owner as usize], c.plan.actor_ids[other as usize]);
+        assert_eq!(a.plan.actor_ids[owner], c.plan.actor_ids[other]);
         assert_eq!(v, w);
     }
 
@@ -250,8 +250,8 @@ fn keyed_grants_and_handles_authorize_only_the_members_own_payment() {
 
     for (i, &opening) in before.iter().enumerate().skip(1) {
         assert_eq!(run.balances()[i], opening - 100);
-        assert!(run.inbox(i as u32, (i - 1) as u32).is_ok());
-        assert!(run.inbox(0, (i - 1) as u32).is_err());
+        assert!(run.inbox(i, i - 1).is_ok());
+        assert!(run.inbox(0, i - 1).is_err());
     }
 
     assert!(compile(PAY, fees(499)).is_err());
@@ -323,7 +323,7 @@ fn compact_history_retains_only_selected_family_routes() {
     let image = run.checkpoint().unwrap();
     let restored = Run::restore(p, &image).unwrap();
 
-    for i in 0..p.route_ids.len() as u32 {
+    for i in 0..p.route_ids.len() {
         let route = p.route(i);
         let retained = usize::from(route.template == 5);
 

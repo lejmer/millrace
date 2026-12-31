@@ -12,11 +12,11 @@ pub(super) fn measure_history() {
     s.market.venues[0].sessions = vec![(0, 200_000)];
 
     for (actor, ticket) in [(1, 1), (0, 0)] {
-        let route = s.routes.len() as u32;
+        let route = s.routes.len();
 
         instruction(&mut s, 1, actor, order(ticket, actor, 1, 100));
 
-        s.routes[route as usize]
+        s.routes[route]
             .actions
             .push(EffectIr::Send { route, delay: 10, fields: vec![] }.into());
     }

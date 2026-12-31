@@ -26,52 +26,52 @@ pub enum Audience {
     #[default]
     Owner,
     Research,
-    Actor(u32),
+    Actor(usize),
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum Source {
     /// Service and traffic counts across all lanes of a route template.
-    Traffic(u32),
-    Accepted(u32),
-    Rejected(u32),
-    Quantity(u32),
-    Amount(u32),
-    Balance(u32),
-    State(u32),
-    Supply(u32),
-    Position(u32),
-    Principal(u32),
-    Sold(u32),
-    Sales(u32),
-    Volume(u32),
-    Traded(u32),
-    Paid(u32),
-    Received(u32),
-    Refusals(u32),
-    Deliveries(u32),
+    Traffic(usize),
+    Accepted(usize),
+    Rejected(usize),
+    Quantity(usize),
+    Amount(usize),
+    Balance(usize),
+    State(usize),
+    Supply(usize),
+    Position(usize),
+    Principal(usize),
+    Sold(usize),
+    Sales(usize),
+    Volume(usize),
+    Traded(usize),
+    Paid(usize),
+    Received(usize),
+    Refusals(usize),
+    Deliveries(usize),
     Observation {
-        route: u32,
-        field: u32,
+        route: usize,
+        field: usize,
     },
     /// One row per account with its physical owner and optional stable family key.
     Members {
-        first: u32,
-        count: u32,
+        first: usize,
+        count: usize,
     },
     /// A complete state template in a family, including a one-member roster.
     StateMembers {
-        template: u32,
+        template: usize,
     },
     /// Exact frequency table of closing balances.
     Distribution {
-        first: u32,
-        count: u32,
+        first: usize,
+        count: usize,
     },
     /// Physical mandate range. Vacant mandates have no weight at the close.
     ActiveDistribution {
-        first: u32,
-        count: u32,
+        first: usize,
+        count: usize,
     },
 }

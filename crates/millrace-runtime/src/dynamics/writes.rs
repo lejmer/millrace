@@ -6,8 +6,8 @@ use millrace_symbols::dynamics::Value;
 
 #[derive(Default)]
 pub(super) struct Writes {
-    index: Vec<u32>,
-    rows: Vec<(u32, Value)>,
+    index: Vec<usize>,
+    rows: Vec<(usize, Value)>,
 }
 
 impl Writes {
@@ -15,31 +15,31 @@ impl Writes {
         self.rows.clear();
     }
 
-    pub fn get(&self, slot: u32) -> Option<Value> {
-        let row = *self.index.get(slot as usize)?;
-        let &(key, value) = self.rows.get(row as usize)?;
+    pub fn get(&self, slot: usize) -> Option<Value> {
+        let row = *self.index.get(slot)?;
+        let &(key, value) = self.rows.get(row)?;
 
         (slot == key).then_some(value)
     }
 
-    pub fn insert(&mut self, slot: u32, value: Value) -> Result<(), Fault> {
+    pub fn insert(&mut self, slot: usize, value: Value) -> Result<(), Fault> {
         if self.get(slot).is_some() {
             return Err(Fault::Conflict);
         }
 
-        let key = slot as usize;
+        let key = slot;
 
         if key >= self.index.len() {
             self.index.resize(key + 1, 0);
         }
 
-        self.index[key] = u32::try_from(self.rows.len()).map_err(|_| Fault::Exhausted)?;
+        self.index[key] = self.rows.len();
         self.rows.push((slot, value));
 
         Ok(())
     }
 
-    pub fn iter(&self) -> impl ExactSizeIterator<Item = (u32, Value)> + '_ {
+    pub fn iter(&self) -> impl ExactSizeIterator<Item = (usize, Value)> + '_ {
         self.rows.iter().copied()
     }
 }
@@ -53,7 +53,7 @@ mod tests {
         let mut w = Writes::default();
 
         for i in 0..100_000 {
-            w.insert(i, Value::Int(i.into())).unwrap();
+            w.insert(i, Value::Int(i as i64)).unwrap();
         }
 
         assert_eq!(w.insert(17, Value::Bool(true)), Err(Fault::Conflict));

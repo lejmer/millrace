@@ -15,7 +15,7 @@ pub struct Cursor {
 pub struct Session {
     verifier: [u8; 32],
     grant: Option<Target>,
-    pub actor: Option<u32>,
+    pub actor: Option<usize>,
     pub cursor: Option<Cursor>,
 }
 
@@ -34,7 +34,7 @@ pub struct Sessions {
 }
 
 impl Sessions {
-    pub fn issue(&mut self, grant: Option<Target>, actor: Option<u32>) -> Reply {
+    pub fn issue(&mut self, grant: Option<Target>, actor: Option<usize>) -> Reply {
         let key = secret()?;
         let verifier = Sha256::digest(key.as_bytes()).into();
         let session = self.next.checked_add(1).ok_or_else(|| fail("capacity"))?;

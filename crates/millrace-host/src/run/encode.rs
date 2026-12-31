@@ -84,8 +84,8 @@ struct Columns<'a> {
     offset: usize,
     balance_count: usize,
     state_count: usize,
-    units: Vec<u32>,
-    owners: Vec<u32>,
+    units: Vec<usize>,
+    owners: Vec<usize>,
     balances: &'a [i64],
     state: &'a [millrace::dynamics::Value],
 }

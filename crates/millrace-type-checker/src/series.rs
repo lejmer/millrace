@@ -43,18 +43,18 @@ pub fn check(p: &DynamicPlan, ir: &SeriesIr) -> Result<Vec<Kind>, Fault> {
 fn kind(p: &DynamicPlan, r: &Request) -> Result<Kind, Fault> {
     let market = &p.market;
     let services = &market.institutions;
-    let account = |i: u32| p.accounts.get(i as usize).ok_or(Fault::Missing);
-    let mandate = |i: u32| services.mandates.get(i as usize).ok_or(Fault::Missing);
+    let account = |i: usize| p.accounts.get(i).ok_or(Fault::Missing);
+    let mandate = |i: usize| services.mandates.get(i).ok_or(Fault::Missing);
 
-    let shares = |i: u32| {
+    let shares = |i: usize| {
         market
             .instruments
-            .get(i as usize)
+            .get(i)
             .map(|ins| Kind::Shares(ins.asset))
             .ok_or(Fault::Missing)
     };
 
-    let route = |id: u32| p.route_ids.get(id as usize).map(|_| p.route(id)).ok_or(Fault::Missing);
+    let route = |id: usize| p.route_ids.get(id).map(|_| p.route(id)).ok_or(Fault::Missing);
 
     if let Audience::Actor(actor) = r.audience {
         let owner = match r.source {
@@ -62,7 +62,7 @@ fn kind(p: &DynamicPlan, r: &Request) -> Result<Kind, Fault> {
             Observation { route: id, .. } | Deliveries(id) => {
                 let r = route(id)?;
 
-                if !p.history_needs[r.template as usize].archive {
+                if !p.history_needs[r.template].archive {
                     return Err(Fault::Access);
                 }
 
@@ -78,7 +78,7 @@ fn kind(p: &DynamicPlan, r: &Request) -> Result<Kind, Fault> {
 
     Ok(match r.source {
         Traffic(i) => {
-            p.routes.get(i as usize).ok_or(Fault::Missing)?;
+            p.routes.get(i).ok_or(Fault::Missing)?;
 
             Kind::Int
         }
@@ -86,7 +86,7 @@ fn kind(p: &DynamicPlan, r: &Request) -> Result<Kind, Fault> {
             use millrace_expression_ir::{dynamics::EffectIr, market::MarketOpIr};
             use millrace_symbols::institutions::Endpoint::*;
 
-            let route = p.routes.get(i as usize).ok_or(Fault::Missing)?;
+            let route = p.routes.get(i).ok_or(Fault::Missing)?;
 
             let op = route
                 .actions
@@ -102,16 +102,16 @@ fn kind(p: &DynamicPlan, r: &Request) -> Result<Kind, Fault> {
                 (Quantity(_), Hire(_) | Purchase(_)) => route.fields[1],
                 (Quantity(_), Ioc(_)) => route.fields[2],
                 (Quantity(_), ReplacePair(_)) => route.fields[3],
-                (Amount(_), Hire(j) | Purchase(j)) => Kind::Money(account(services.shops[j as usize].worker)?.unit),
+                (Amount(_), Hire(j) | Purchase(j)) => Kind::Money(account(services.shops[j].worker)?.unit),
                 (Amount(_), Borrow(j) | RepayAvailable(j) | WriteOff(j) | Recover(j)) => {
-                    Kind::Money(account(services.desks[j as usize].lender)?.unit)
+                    Kind::Money(account(services.desks[j].lender)?.unit)
                 }
                 _ => return Err(Fault::Type),
             }
         }
         Balance(i) | Paid(i) | Received(i) => Kind::Money(account(i)?.unit),
         StateMembers { template } => {
-            if template as usize >= p.state.len() {
+            if template >= p.state.len() {
                 return Err(Fault::Missing);
             }
 
@@ -126,7 +126,7 @@ fn kind(p: &DynamicPlan, r: &Request) -> Result<Kind, Fault> {
             k
         }
         State(i) => {
-            if i as usize >= p.state_len() {
+            if i >= p.state_len() {
                 return Err(Fault::Missing);
             }
 
@@ -138,18 +138,18 @@ fn kind(p: &DynamicPlan, r: &Request) -> Result<Kind, Fault> {
 
             value.kind(&p.accounts).ok_or(Fault::Type)?
         }
-        Principal(i) => Kind::Money(account(services.desks.get(i as usize).ok_or(Fault::Missing)?.lender)?.unit),
+        Principal(i) => Kind::Money(account(services.desks.get(i).ok_or(Fault::Missing)?.lender)?.unit),
         Supply(i) => shares(i)?,
-        Position(i) => shares(market.positions.get(i as usize).ok_or(Fault::Missing)?.instrument)?,
+        Position(i) => shares(market.positions.get(i).ok_or(Fault::Missing)?.instrument)?,
         Sales(i) | Sold(i) => {
-            let shop = services.shops.get(i as usize).ok_or(Fault::Missing)?;
+            let shop = services.shops.get(i).ok_or(Fault::Missing)?;
 
-            shares(market.positions[shop.position as usize].instrument)?
+            shares(market.positions[shop.position].instrument)?
         }
         Traded(i) | Volume(i) => {
-            let book = services.books.get(i as usize).ok_or(Fault::Missing)?;
+            let book = services.books.get(i).ok_or(Fault::Missing)?;
 
-            shares(market.venues[book.venue as usize].instrument)?
+            shares(market.venues[book.venue].instrument)?
         }
         Refusals(i) => {
             account(i)?;
@@ -162,7 +162,7 @@ fn kind(p: &DynamicPlan, r: &Request) -> Result<Kind, Fault> {
             Kind::Int
         }
         Observation { route: id, field } => {
-            let k = *route(id)?.fields.get(field as usize).ok_or(Fault::Missing)?;
+            let k = *route(id)?.fields.get(field).ok_or(Fault::Missing)?;
 
             if matches!(k, Kind::Account(_)) {
                 return Err(Fault::Access);

@@ -78,7 +78,7 @@ pub(in crate::dynamics) fn materialize(
         let mut keys = Vec::new();
 
         if let Some(mut roster) = rosters.remove(name) {
-            if roster.len() != count as usize {
+            if roster.len() != count {
                 return Err(Issue::source(site, E::InvalidCall, name));
             }
 
@@ -237,8 +237,8 @@ pub(in crate::dynamics) fn materialize(
                 // Keep one value until the first deviation from the broadcast.
                 if col.is_empty() || col.len() > 1 || col[0] != value {
                     if col.len() == 1 {
-                        col.reserve_exact(count as usize - 1);
-                        col.resize(lane as usize, col[0]);
+                        col.reserve_exact(count - 1);
+                        col.resize(lane, col[0]);
                     }
 
                     col.push(value);
@@ -255,7 +255,7 @@ pub(in crate::dynamics) fn materialize(
 
     for (i, key) in economy.owners.keys().enumerate() {
         if let Some(domain) = domains.remove(key) {
-            result.families.domains.insert(i as u32, domain);
+            result.families.domains.insert(i, domain);
         }
     }
 

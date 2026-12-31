@@ -13,9 +13,9 @@ use std::collections::{BTreeMap, VecDeque};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Trade {
-    pub venue: u32,
-    pub buy: u32,
-    pub sell: u32,
+    pub venue: usize,
+    pub buy: usize,
+    pub sell: usize,
     pub price: i64,
     pub quantity: i64,
     pub amount: i64,
@@ -40,55 +40,55 @@ pub enum Refusal {
 pub enum Decision {
     Institution(Receipt),
     Supply {
-        position: u32,
+        position: usize,
         delta: i64,
         accepted: bool,
     },
     Move {
-        from: u32,
-        to: u32,
+        from: usize,
+        to: usize,
         quantity: i64,
         accepted: bool,
     },
     Mark {
-        instrument: u32,
+        instrument: usize,
         price: i64,
     },
     Contract {
-        claim: u32,
+        claim: usize,
         operation: Service,
         accepted: bool,
         balance: i64,
     },
     Conversion {
-        quote: u32,
+        quote: usize,
         amount: i64,
         received: Option<i64>,
     },
     Order {
-        ticket: u32,
+        ticket: usize,
         quantity: i64,
         limit: i64,
         amend: bool,
         refusal: Option<Refusal>,
     },
     Withdrawal {
-        ticket: u32,
+        ticket: usize,
         accepted: bool,
     },
     SelfTradePrevented {
-        ticket: u32,
+        ticket: usize,
     },
     Fill(usize),
     Settled(usize),
     Shortfall {
-        venue: u32,
-        account: u32,
+        venue: usize,
+        account: usize,
         missing: i64,
     },
     Deferred(usize),
     Solution {
-        problem: u32,
+        problem: usize,
         values: std::ops::Range<usize>,
         visited: u64,
         fallback: bool,
@@ -99,7 +99,7 @@ pub enum Decision {
 pub struct Event {
     pub at: Time,
     pub delivery: u64,
-    pub site: u32,
+    pub site: usize,
     pub decision: Decision,
 }
 
@@ -174,10 +174,10 @@ impl State {
                 return;
             }
 
-            self.cursor[trade.venue as usize] += 1;
+            self.cursor[trade.venue] += 1;
         }
 
-        self.by_venue[trade.venue as usize].push_back(id);
+        self.by_venue[trade.venue].push_back(id);
 
         if let Some(o) = &mut self.outstanding {
             o.live.insert(id, trade);
@@ -231,8 +231,8 @@ impl State {
         }
     }
 
-    pub fn solution(&self, problem: u32) -> Option<&[i64]> {
-        let id = (*self.latest.get(problem as usize)?)?;
+    pub fn solution(&self, problem: usize) -> Option<&[i64]> {
+        let id = (*self.latest.get(problem)?)?;
 
         match &self.events.get(id)?.decision {
             Decision::Solution { problem: id, values, .. } if *id == problem => self.solutions.get(values.clone()),
@@ -241,8 +241,8 @@ impl State {
     }
 
     /// The seller receivable and buyer payable share the same record.
-    pub fn unsettled(&self, venue: u32) -> impl Iterator<Item = (usize, &Trade)> {
-        let i = venue as usize;
+    pub fn unsettled(&self, venue: usize) -> impl Iterator<Item = (usize, &Trade)> {
+        let i = venue;
 
         self.by_venue[i]
             .range(self.cursor[i]..)
@@ -269,7 +269,7 @@ impl State {
             for (m, terms) in registers.members.iter().zip(&p.institutions.mandates) {
                 if !m.active
                     && let Some(ids) = terms.tickets
-                    && ids.iter().any(|&i| self.book.orders[i as usize].status == Status::Open)
+                    && ids.iter().any(|&i| self.book.orders[i].status == Status::Open)
                 {
                     return false;
                 }
@@ -289,7 +289,7 @@ impl State {
         for (i, key) in self.latest.iter().enumerate() {
             if key.is_some()
                 && !self
-                    .solution(i as u32)
+                    .solution(i)
                     .is_some_and(|x| millrace_numerics::market::feasible(&p.problems[i], x))
             {
                 return false;
@@ -304,16 +304,16 @@ impl State {
                 continue;
             }
 
-            let v = &p.venues[t.venue as usize];
+            let v = &p.venues[t.venue];
 
             if o.price % v.tick != 0 || o.remaining % v.lot != 0 {
                 return false;
             }
 
             match t.side {
-                Side::Sell => offered[t.position as usize] += i128::from(o.remaining),
+                Side::Sell => offered[t.position] += i128::from(o.remaining),
                 Side::Buy => {
-                    held[p.positions[t.position as usize].account as usize] += if p.book(t.venue).is_some() {
+                    held[p.positions[t.position].account] += if p.book(t.venue).is_some() {
                         i128::from(o.remaining) * i128::from(o.price)
                     } else {
                         i128::from(o.remaining / v.lot) * i128::from(v.collateral_per_lot)
@@ -336,11 +336,11 @@ impl State {
                     return false;
                 };
 
-                let (Some(b), Some(s)) = (p.tickets.get(t.buy as usize), p.tickets.get(t.sell as usize)) else {
+                let (Some(b), Some(s)) = (p.tickets.get(t.buy), p.tickets.get(t.sell)) else {
                     return false;
                 };
 
-                if t.venue as usize != i
+                if t.venue != i
                     || b.side != Side::Buy
                     || s.side != Side::Sell
                     || b.venue != t.venue
@@ -352,10 +352,10 @@ impl State {
                 }
 
                 let v = &p.venues[i];
-                let mult = p.instruments[v.instrument as usize].multiplier;
+                let mult = p.instruments[v.instrument].multiplier;
 
-                if !p.live(p.positions[b.position as usize].account, t.filled.tick)
-                    || !p.live(p.positions[s.position as usize].account, t.filled.tick)
+                if !p.live(p.positions[b.position].account, t.filled.tick)
+                    || !p.live(p.positions[s.position].account, t.filled.tick)
                     || !p.live(v.fee_account, t.filled.tick)
                     || t.quantity <= 0
                     || t.quantity % v.lot != 0
@@ -378,7 +378,7 @@ impl State {
                 }
 
                 if t.settled.is_none() {
-                    held[p.positions[b.position as usize].account as usize] += i128::from(t.collateral)
+                    held[p.positions[b.position].account] += i128::from(t.collateral)
                 }
 
                 volume += i128::from(t.quantity);
@@ -386,7 +386,7 @@ impl State {
             }
 
             if let Some(&Some(book)) = p.books.get(i) {
-                let total = i128::from(self.registers.as_ref().unwrap().volume[book as usize]);
+                let total = i128::from(self.registers.as_ref().unwrap().volume[book]);
 
                 if total < volume || self.outstanding.is_none() && total != volume {
                     return false;

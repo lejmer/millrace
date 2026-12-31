@@ -10,7 +10,7 @@ use std::{
 pub(super) type Inbox = VecDeque<Delivery>;
 
 #[derive(Default)]
-pub(super) struct Expirations(BinaryHeap<Reverse<(u64, u32)>>);
+pub(super) struct Expirations(BinaryHeap<Reverse<(u64, usize)>>);
 
 fn minimum(need: HistoryNeed) -> usize {
     // Keep the runner-up to diagnose a tie for latest.
@@ -22,7 +22,7 @@ fn minimum(need: HistoryNeed) -> usize {
 }
 
 impl Expirations {
-    fn schedule(&mut self, route: u32, need: HistoryNeed, inbox: &Inbox) {
+    fn schedule(&mut self, route: usize, need: HistoryNeed, inbox: &Inbox) {
         if !need.archive
             && inbox.len() > minimum(need)
             && let Some(window) = need.window
@@ -38,7 +38,7 @@ impl Expirations {
         for (i, inbox) in inboxes.iter().enumerate() {
             let route = plan.history_route(i);
 
-            result.schedule(route, plan.history_needs[plan.route(route).template as usize], inbox)
+            result.schedule(route, plan.history_needs[plan.route(route).template], inbox)
         }
 
         result
@@ -52,7 +52,7 @@ impl Expirations {
 
             self.0.pop();
 
-            let need = plan.history_needs[plan.route(route).template as usize];
+            let need = plan.history_needs[plan.route(route).template];
             let inbox = &mut inboxes[plan.history_slot(route).unwrap()];
             let window = need.window.unwrap();
 

@@ -2,7 +2,7 @@ use super::{BTreeSet, Binding, EffectIr, Fault, Map, ReadIr, ScenarioIr, SourceS
 
 pub(super) struct Producers<'a> {
     sources: Map<String, Option<&'a Binding>>,
-    occupied: BTreeSet<u32>,
+    occupied: BTreeSet<usize>,
 }
 
 impl<'a> Producers<'a> {
@@ -10,7 +10,7 @@ impl<'a> Producers<'a> {
         let mut sources = Map::new();
 
         for b in bindings {
-            let actor = &s.actors[b.actor as usize];
+            let actor = &s.actors[b.actor];
 
             for key in [&b.declaration, actor] {
                 let previous = sources.entry(key.clone()).or_insert(Some(b));
@@ -48,7 +48,7 @@ impl<'a> Producers<'a> {
 /// Resolve after all producers have been checked. Binding order is immaterial.
 pub(super) struct ObservationLink {
     pub key: String,
-    pub route: u32,
+    pub route: usize,
     pub delay: u64,
     pub site: SourceSpan,
 }
@@ -58,9 +58,9 @@ impl ObservationLink {
         &self,
         s: &mut ScenarioIr,
         producers: &mut Producers<'_>,
-        published: &Map<(u32, String), u32>,
+        published: &Map<(usize, String), usize>,
     ) -> Result<(), Fault> {
-        let target = &s.routes[self.route as usize];
+        let target = &s.routes[self.route];
         let exact = producers.sources.contains_key(self.key.as_str());
 
         let (source, output) = if !exact && let Some((source, key)) = self.key.rsplit_once('.') {
@@ -76,7 +76,7 @@ impl ObservationLink {
         }
 
         let from = b.route.ok_or(Fault::Missing)?;
-        let origin = s.routes.get(from as usize).ok_or(Fault::Missing)?;
+        let origin = s.routes.get(from).ok_or(Fault::Missing)?;
 
         let fields = if let Some(name) = output {
             let result = *published.get(&(b.actor, name.to_owned())).ok_or(Fault::Missing)?;
@@ -87,7 +87,7 @@ impl ObservationLink {
                 return Err(Fault::Type);
             }
 
-            (0..target.fields.len() as u32).map(ReadIr::Field).collect()
+            (0..target.fields.len()).map(ReadIr::Field).collect()
         };
 
         // A named producer cannot be bypassed by another delivery on the same route.
@@ -95,7 +95,7 @@ impl ObservationLink {
             return Err(Fault::Conflict);
         }
 
-        s.routes[from as usize]
+        s.routes[from]
             .actions
             .push(EffectIr::Send { route: self.route, delay: self.delay, fields }.into());
 

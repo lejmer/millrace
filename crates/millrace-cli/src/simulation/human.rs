@@ -83,7 +83,7 @@ impl View<'_> {
         format!("{} {}  {} {}", self.label(L::Tick), at.tick, self.label(L::Batch), at.batch)
     }
 
-    fn actor(&self, id: u32) -> String {
+    fn actor(&self, id: usize) -> String {
         clean(&self.plan().actor_name(id))
     }
 
@@ -232,14 +232,14 @@ impl View<'_> {
             }
 
             let m = &self.plan().market;
-            let venue = &m.venues[t.venue as usize];
-            let asset = &m.instruments[venue.instrument as usize];
+            let venue = &m.venues[t.venue];
+            let asset = &m.instruments[venue.instrument];
 
-            let owner = |ticket: u32| {
-                let p = m.tickets[ticket as usize].position;
-                let account = m.positions[p as usize].account;
+            let owner = |ticket: usize| {
+                let p = m.tickets[ticket].position;
+                let account = m.positions[p].account;
 
-                self.actor(self.plan().accounts[account as usize].owner)
+                self.actor(self.plan().accounts[account].owner)
             };
 
             let status = if t.settled.is_some() {
@@ -310,7 +310,7 @@ impl View<'_> {
                     format!("{} #{id}", self.actor(a.owner)),
                     self.money(a.opening, a.unit),
                     self.money(run.balances()[id], a.unit),
-                    self.money(run.available(id as u32).unwrap(), a.unit),
+                    self.money(run.available(id).unwrap(), a.unit),
                 ]);
             }
 
@@ -353,10 +353,10 @@ impl View<'_> {
             for (i, claim) in chunk.iter().enumerate() {
                 let id = page * PAGE + i;
 
-                let (from, to, balance) = run.exposure(id as u32).expect("planned claim");
+                let (from, to, balance) = run.exposure(id).expect("planned claim");
 
-                let debtor = &plan.accounts[from as usize];
-                let creditor = &plan.accounts[to as usize];
+                let debtor = &plan.accounts[from];
+                let creditor = &plan.accounts[to];
 
                 let status = if claim.loan {
                     match run.resources().debts[id].phase {
@@ -396,8 +396,8 @@ impl View<'_> {
 
             for (i, line) in registers.lines.iter().enumerate() {
                 let d = terms.desks[i];
-                let debtor = &plan.accounts[terms.mandates[d.borrower as usize].account as usize];
-                let lender = &plan.accounts[d.lender as usize];
+                let debtor = &plan.accounts[terms.mandates[d.borrower].account];
+                let lender = &plan.accounts[d.lender];
 
                 for loan in &line.loans {
                     if rows.len() == PAGE {
@@ -457,7 +457,7 @@ impl View<'_> {
                 let names = self.layout.names(
                     range.clone().map(|i| match title {
                         L::State => {
-                            let (owner, s, _) = plan.state_info(i as u32);
+                            let (owner, s, _) = plan.state_info(i);
 
                             format!("{}.{}", self.actor(owner), clean(&s.name))
                         }
@@ -469,7 +469,7 @@ impl View<'_> {
                 for (idx, i) in range.enumerate() {
                     let v = match title {
                         L::State => self.value(run.state()[i]),
-                        _ => run.process(i as u32).unwrap().to_string(),
+                        _ => run.process(i).unwrap().to_string(),
                     };
 
                     write!(out, "    ")?;

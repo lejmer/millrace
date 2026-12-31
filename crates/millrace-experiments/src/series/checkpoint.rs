@@ -48,7 +48,7 @@ impl Stream<'_> {
     }
 }
 
-type Saved = ([u8; 32], u64, u64, u64, Vec<Accumulator>, BTreeMap<u32, u64>);
+type Saved = ([u8; 32], u64, u64, u64, Vec<Accumulator>, BTreeMap<usize, u64>);
 
 impl Plan {
     fn identity(&self) -> Result<[u8; 32], Fault> {

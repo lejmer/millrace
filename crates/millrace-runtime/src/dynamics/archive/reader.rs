@@ -19,7 +19,7 @@ impl Cursor {
             return Ok(None);
         }
 
-        let (id, trade, hash) = segment::read(&mut self.input, venue as u32, Some(self.previous))?;
+        let (id, trade, hash) = segment::read(&mut self.input, venue, Some(self.previous))?;
 
         self.cut.count -= 1;
 
@@ -77,7 +77,7 @@ impl Iterator for SettledTrades {
         let cursor = &mut self.cursors[lane];
         let row = cursor.head.expect("queued cursor");
 
-        match cursor.advance(row.1.venue as usize) {
+        match cursor.advance(row.1.venue) {
             Ok(Some(id)) => self.heap.push(Reverse((id, lane))),
             Ok(None) => {}
             Err(e) => {
@@ -162,7 +162,7 @@ impl Run<'_> {
 
                 file.seek(SeekFrom::Start(segment::offset(mid)?))?;
 
-                let (key, trade, _) = segment::read(&mut file, venue as u32, None)?;
+                let (key, trade, _) = segment::read(&mut file, venue, None)?;
 
                 match key.cmp(&id) {
                     std::cmp::Ordering::Less => low = mid + 1,

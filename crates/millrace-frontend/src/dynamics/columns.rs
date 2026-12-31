@@ -7,8 +7,8 @@ pub(super) struct Mount<'a> {
     pub role: &'a str,
     pub owner: &'a str,
     pub binding: &'a Binding,
-    pub kernels: std::ops::Range<u32>,
-    pub state_base: u32,
+    pub kernels: std::ops::Range<usize>,
+    pub state_base: usize,
     pub units: &'a [String],
 }
 
@@ -95,7 +95,7 @@ pub(super) fn install(
         let (_, col) = computed.remove(&p.first).unwrap();
 
         if col.iter().any(|v| *v != col[0]) {
-            f.states.insert(m.state_base + i as u32, col);
+            f.states.insert(m.state_base + i, col);
         }
     }
 

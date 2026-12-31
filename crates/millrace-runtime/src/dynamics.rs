@@ -56,32 +56,32 @@ pub enum Outcome {
     Delivery,
     Market(usize),
     Cancelled(u64),
-    Write(u32, Value),
+    Write(usize, Value),
     Record(Value),
-    Published(u32, Value),
+    Published(usize, Value),
     Payment {
-        from: u32,
-        to: u32,
+        from: usize,
+        to: usize,
         amount: i64,
         accepted: bool,
     },
-    Crossing(u32),
+    Crossing(usize),
     Queued(u64),
     Routed {
         link: u64,
         delivery: u64,
     },
-    Rate(u32, f64),
-    Intensity(u32, f64),
-    Jump(u32, f64),
-    Observed(u32, f64),
+    Rate(usize, f64),
+    Intensity(usize, f64),
+    Jump(usize, f64),
+    Observed(usize, f64),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Record {
     pub at: Time,
     pub sequence: u64,
-    pub route: u32,
+    pub route: usize,
     pub delivery: u64,
     pub outcome: Outcome,
 }
@@ -191,7 +191,7 @@ impl<'a> Run<'a> {
                 sequence: 0,
                 same_time: 0,
                 next: DeliveryOrigin::GENERATED_START,
-                state: (0..plan.state_len() as u32).map(|i| plan.state_info(i).2).collect(),
+                state: (0..plan.state_len()).map(|i| plan.state_info(i).2).collect(),
                 resources: millrace_accounting::market::Resources::new(plan),
                 market: millrace_markets::State::new(&plan.market),
                 cash: plan.accounts.iter().map(|a| a.opening).collect(),
@@ -265,8 +265,8 @@ impl<'a> Run<'a> {
         &self.data.resources
     }
 
-    pub fn available(&self, i: u32) -> Option<i64> {
-        Some(self.data.cash.get(i as usize)? - self.data.resources.locked[i as usize])
+    pub fn available(&self, i: usize) -> Option<i64> {
+        Some(self.data.cash.get(i)? - self.data.resources.locked[i])
     }
 
     pub fn balances(&self) -> &[i64] {
@@ -278,9 +278,9 @@ impl<'a> Run<'a> {
     }
 
     /// An unsettled trade or a drawn loan is simultaneously a claim and a liability.
-    pub fn exposure(&self, index: u32) -> Option<(u32, u32, i64)> {
-        let c = self.plan.claims.get(index as usize)?;
-        let active = self.data.posted[index as usize] == c.loan;
+    pub fn exposure(&self, index: usize) -> Option<(usize, usize, i64)> {
+        let c = self.plan.claims.get(index)?;
+        let active = self.data.posted[index] == c.loan;
 
         let (debtor, creditor) = if c.loan {
             (c.to, c.from)
@@ -292,7 +292,7 @@ impl<'a> Run<'a> {
             debtor,
             creditor,
             if c.loan {
-                self.data.resources.debts[index as usize].balance
+                self.data.resources.debts[index].balance
             } else if active {
                 c.amount
             } else {
@@ -313,22 +313,22 @@ impl<'a> Run<'a> {
         self.data.evidence
     }
 
-    pub fn process(&self, id: u32) -> Option<f64> {
-        self.data.flows.get(id as usize).map(|p| p.value)
+    pub fn process(&self, id: usize) -> Option<f64> {
+        self.data.flows.get(id).map(|p| p.value)
     }
 
-    pub fn retained_deliveries(&self, route: u32) -> Option<usize> {
-        self.plan.route_ids.get(route as usize)?;
+    pub fn retained_deliveries(&self, route: usize) -> Option<usize> {
+        self.plan.route_ids.get(route)?;
 
         Some(self.plan.history_slot(route).map_or(0, |slot| self.data.history[slot].len()))
     }
 
-    pub fn inbox(&self, recipient: u32, route: u32) -> Result<&std::collections::VecDeque<Delivery>, Fault> {
-        self.plan.route_ids.get(route as usize).ok_or(Fault::Missing)?;
+    pub fn inbox(&self, recipient: usize, route: usize) -> Result<&std::collections::VecDeque<Delivery>, Fault> {
+        self.plan.route_ids.get(route).ok_or(Fault::Missing)?;
 
         let r = self.plan.route(route);
 
-        if r.recipient != recipient || !self.plan.history_needs[r.template as usize].archive {
+        if r.recipient != recipient || !self.plan.history_needs[r.template].archive {
             return Err(Fault::Access);
         }
 

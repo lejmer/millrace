@@ -50,7 +50,7 @@ pub(super) fn check(s: &ScenarioIr) -> Result<(), Fault> {
             let driver = get(&s.drivers, id)?;
 
             let key = match driver.coupling {
-                Coupling::Independent => (0, u64::from(id)),
+                Coupling::Independent => (0, id as u64),
                 Coupling::Shared(key) => (1, key),
                 Coupling::Gaussian { factor, .. } => (2, factor),
             };

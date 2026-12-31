@@ -33,11 +33,11 @@ impl Trial {
         t: Trade,
         settlement: Option<bool>,
     ) -> Result<(), Fault> {
-        let v = &p.venues[t.venue as usize];
-        let unit = p.instruments[v.instrument as usize].unit;
+        let v = &p.venues[t.venue];
+        let unit = p.instruments[v.instrument].unit;
 
         for (ticket, minor) in [(t.buy, -(t.amount + t.fee)), (t.sell, t.amount)] {
-            let pos = p.positions[p.tickets[ticket as usize].position as usize];
+            let pos = p.positions[p.tickets[ticket].position];
 
             let (route, delay) = if settlement.is_some() {
                 (pos.report, v.disclosure_delay)
@@ -57,10 +57,10 @@ impl Trial {
                     site: c.site,
                     precedence: None,
                     cause: [
-                        p.tickets[t.buy as usize].key,
-                        p.tickets[t.sell as usize].key,
+                        p.tickets[t.buy].key,
+                        p.tickets[t.sell].key,
                         t.filled.tick,
-                        u64::from(t.filled.batch),
+                        t.filled.batch,
                     ],
                     route,
                     at: at.after(delay).ok_or(Fault::InvalidTime)?,
@@ -80,16 +80,16 @@ impl Trial {
         old: &State,
         at: Time,
         c: Command,
-        venue: u32,
+        venue: usize,
     ) -> Result<(), Fault> {
         let p = &l.plan.market;
-        let v = &p.venues[venue as usize];
-        let account = |id: u32| p.positions[p.tickets[id as usize].position as usize].account;
+        let v = &p.venues[venue];
+        let account = |id: usize| p.positions[p.tickets[id].position].account;
 
         self.net.clear();
         self.participants.clear();
 
-        let mut end = old.cursor[venue as usize];
+        let mut end = old.cursor[venue];
 
         for (_, t) in old.unsettled(venue).take_while(|(_, t)| t.due <= at) {
             for a in [account(t.buy), account(t.sell), v.fee_account] {
@@ -151,7 +151,7 @@ impl Trial {
                 )?;
             }
 
-            self.cleared.insert(venue as usize, end);
+            self.cleared.insert(venue, end);
         }
 
         for (id, t) in old.unsettled(venue).take_while(|(_, t)| t.due <= at) {

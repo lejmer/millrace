@@ -14,7 +14,7 @@ pub fn price(minor: i64) -> ReadIr {
     ReadIr::Literal(Value::Price { asset: 1, unit: 0, minor })
 }
 
-pub fn order(ticket: u32, rank: u32, n: i64, limit: i64) -> Op {
+pub fn order(ticket: usize, rank: usize, n: i64, limit: i64) -> Op {
     Op::Place {
         ticket,
         rank,
@@ -23,12 +23,12 @@ pub fn order(ticket: u32, rank: u32, n: i64, limit: i64) -> Op {
     }
 }
 
-pub fn instruction(s: &mut ScenarioIr, tick: u64, actor: u32, op: Op) {
+pub fn instruction(s: &mut ScenarioIr, tick: u64, actor: usize, op: Op) {
     action(s, tick, actor, EffectIr::Market(op).into());
 }
 
-pub fn action(s: &mut ScenarioIr, tick: u64, actor: u32, action: ActionIr) {
-    let route = s.routes.len() as u32;
+pub fn action(s: &mut ScenarioIr, tick: u64, actor: usize, action: ActionIr) {
+    let route = s.routes.len();
     let id = route as u64;
     let name = format!("Instruction{route}");
 
@@ -110,12 +110,7 @@ pub fn exchange() -> ScenarioIr {
     let accounts: Vec<_> = [10_000, 0, 0, 0, 10_000]
         .into_iter()
         .enumerate()
-        .map(|(i, opening)| Account {
-            owner: i as u32,
-            unit: 0,
-            opening,
-            delegates: vec![],
-        })
+        .map(|(i, opening)| Account { owner: i, unit: 0, opening, delegates: vec![] })
         .collect();
 
     let position = |account, opening| Position {
@@ -127,7 +122,7 @@ pub fn exchange() -> ScenarioIr {
     };
 
     let ticket = |position, side| Ticket {
-        key: 2 * u64::from(position) + u64::from(side == Side::Sell),
+        key: 2 * position as u64 + u64::from(side == Side::Sell),
         position,
         side,
         venue: 0,

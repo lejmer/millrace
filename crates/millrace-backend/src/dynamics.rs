@@ -19,9 +19,9 @@ pub trait Kernels {
 
     fn revision(&self) -> [u8; 32];
 
-    fn evaluate(&mut self, entry: u32, inputs: Ports<'_>, results: &mut Vec<Option<Value>>) -> Result<(), Fault>;
+    fn evaluate(&mut self, entry: usize, inputs: Ports<'_>, results: &mut Vec<Option<Value>>) -> Result<(), Fault>;
 
-    fn validate_post(&mut self, entry: u32, inputs: Ports<'_>) -> Result<(), Fault>;
+    fn validate_post(&mut self, entry: usize, inputs: Ports<'_>) -> Result<(), Fault>;
 }
 
 impl Kernels for () {
@@ -33,11 +33,11 @@ impl Kernels for () {
         [0; 32]
     }
 
-    fn evaluate(&mut self, _: u32, _: Ports<'_>, _: &mut Vec<Option<Value>>) -> Result<(), Fault> {
+    fn evaluate(&mut self, _: usize, _: Ports<'_>, _: &mut Vec<Option<Value>>) -> Result<(), Fault> {
         Err(Fault::Kernel)
     }
 
-    fn validate_post(&mut self, _: u32, _: Ports<'_>) -> Result<(), Fault> {
+    fn validate_post(&mut self, _: usize, _: Ports<'_>) -> Result<(), Fault> {
         Err(Fault::Kernel)
     }
 }

@@ -30,8 +30,8 @@ fn exists(s: &ScenarioIr, t: Target) -> bool {
     match t {
         Target::Deadline(id) => s.events.iter().any(|e| e.id == id),
         Target::Input(id) => s.events.iter().any(|e| e.id == id && e.fields.len() == 1),
-        Target::Fee(i) => (i as usize) < s.market.venues.len(),
-        Target::Policy(i) => s.network.as_ref().is_some_and(|p| (i as usize) < p.responses.len()),
+        Target::Fee(i) => i < s.market.venues.len(),
+        Target::Policy(i) => s.network.as_ref().is_some_and(|p| i < p.responses.len()),
     }
 }
 
@@ -49,7 +49,7 @@ impl Pool<'_> {
         &mut self,
         group: Option<u64>,
         fixed: &BTreeMap<Target, &Edit>,
-        responses: &BTreeMap<u32, &millrace_expression_ir::network::Response>,
+        responses: &BTreeMap<usize, &millrace_expression_ir::network::Response>,
     ) -> Result<Arc<DynamicPlan>, Failure> {
         let key = bincode::serialize(&(group, fixed, responses)).map_err(|_| Fault::Revision)?;
 
@@ -76,15 +76,15 @@ impl Pool<'_> {
                     e.occurred = occurred;
                 }
                 Edit::Input { event, value } => {
-                    s.events.iter_mut().find(|e| e.id == event).unwrap().fields = Payload::Scalar(value)
+                    s.events.iter_mut().find(|e| e.id == event).unwrap().fields = Payload::scalar(value)
                 }
-                Edit::Fee { venue, per_lot } => s.market.venues[venue as usize].fee_per_lot = per_lot,
+                Edit::Fee { venue, per_lot } => s.market.venues[venue].fee_per_lot = per_lot,
                 Edit::Respond { .. } => unreachable!(),
             }
         }
 
         for (&i, &response) in responses {
-            s.network.as_mut().unwrap().responses[i as usize] = response.clone();
+            s.network.as_mut().unwrap().responses[i] = response.clone();
         }
 
         let plan = Arc::new(compile_scenario(s)?);

@@ -14,16 +14,10 @@ fn money(minor: i64) -> ReadIr {
     ReadIr::Literal(Value::Money { unit: 0, minor })
 }
 
-fn advance(s: &mut ScenarioIr, t: u64, from: u32, to: u32, n: i64) {
-    let id = s.claims.len() as u32;
+fn advance(s: &mut ScenarioIr, t: u64, from: usize, to: usize, n: i64) {
+    let id = s.claims.len();
 
-    s.claims.push(Claim {
-        key: u64::from(id),
-        from,
-        to,
-        amount: n,
-        loan: true,
-    });
+    s.claims.push(Claim { key: id as u64, from, to, amount: n, loan: true });
 
     action(
         s,
