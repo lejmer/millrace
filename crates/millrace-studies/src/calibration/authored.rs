@@ -49,7 +49,7 @@ pub struct Trial {
 /// Parameter prefix followed by PricingInputs in the pinned catalogue
 /// order. The three extra path coordinates are u, z and the rate shock.
 pub struct Inputs {
-    values: [f64; 28],
+    values: Vec<f64>,
     end: usize,
 }
 
@@ -63,12 +63,25 @@ impl Inputs {
     ) -> Result<Self, Failure> {
         let n = parameters.len();
 
-        if !(1..=16).contains(&n) {
+        if n == 0 {
             return Err(Failure::InvalidSettings);
         }
 
-        let mut values = [0.; 28];
-        let end = n + 9;
+        let mut inputs = Self::scratch(n);
+
+        inputs.bind(parameters, market, event, quote, rate_deviation);
+
+        Ok(inputs)
+    }
+
+    fn scratch(n: usize) -> Self {
+        Self { values: vec![0.; n + 12], end: n + 9 }
+    }
+
+    fn bind(&mut self, parameters: &[f64], market: Market, event: Event, quote: Quote, rate_deviation: f64) {
+        let n = parameters.len();
+        let values = &mut self.values;
+        let end = self.end;
         let c = quote.contract;
 
         values[..n].copy_from_slice(parameters);
@@ -88,8 +101,6 @@ impl Inputs {
             event.probability,
             rate_deviation,
         ]);
-
-        Ok(Self { values, end })
     }
 
     pub fn coordinates(&self) -> &[f64] {
@@ -113,7 +124,6 @@ impl Surface {
         stop: &dyn Cancellation,
     ) -> Result<Comparison, Rejection> {
         if models.is_empty()
-            || models.len() > 64
             || objective.1.inputs() != 3
             || !(event.years > 0. && event.years.is_finite() && event.probability > 0. && event.probability < 1.)
         {
@@ -132,8 +142,8 @@ impl Surface {
             let search = &model.search;
             let n = search.bounds.len();
 
-            if !(1..=16).contains(&n)
-                || !(1..=128).contains(&search.starts.len())
+            if n == 0
+                || search.starts.is_empty()
                 || model.expectation.inputs() != n + 9
                 || [&model.realization, &model.density, &model.discount]
                     .iter()
@@ -145,6 +155,7 @@ impl Surface {
 
             model.expectation.check_derivative(n).map_err(Rejection::Kernel)?;
 
+            let mut inputs = Inputs::scratch(n);
             let mut prices = Evaluator::new(&model.expectation);
             let mut selected = None;
             let mut least = f64::INFINITY;
@@ -165,7 +176,9 @@ impl Surface {
                     }
 
                     let q = training.quotes[i];
-                    let inputs = Inputs::new(p, market, event, q, 0.)?;
+
+                    inputs.bind(p, market, event, q, 0.);
+
                     let price = prices.vjp(inputs.coordinates(), 1., g).map_err(&mut reject)?;
                     let mut slope = [0.; 1];
 
@@ -211,6 +224,8 @@ impl Surface {
             if let Some(best) = result.best() {
                 let mut evaluator = Evaluator::new(&result.model.expectation);
 
+                let mut gradient = vec![0.; n];
+
                 let mut score = |data: &Surface| {
                     data.quotes()
                         .iter()
@@ -219,11 +234,9 @@ impl Surface {
                                 return Err(Rejection::Score(Failure::Cancelled));
                             }
 
-                            let inputs =
-                                Inputs::new(&best.parameters, market, event, quote, 0.).map_err(Rejection::Score)?;
+                            inputs.bind(&best.parameters, market, event, quote, 0.);
 
-                            let mut gradient = [0.; 16];
-                            let g = &mut gradient[..n];
+                            let g = gradient.as_mut_slice();
                             let price = evaluator.vjp(inputs.coordinates(), 1., g).map_err(Rejection::Kernel)?;
 
                             Residual::new(quote, price, g, best.inverse_information.as_deref())

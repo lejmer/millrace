@@ -186,7 +186,7 @@ impl Training<'_> {
         let objective = millrace::specialize(&plan, *residual).map_err(unsupported)?;
         let objective_name = &plan.routines[*residual].name;
 
-        if laws.is_empty() || laws.len() > 64 {
+        if laws.is_empty() {
             return Err(issue(E::ResourceLimit));
         }
 
@@ -213,9 +213,8 @@ impl Training<'_> {
                 return Err(invalid());
             };
 
-            if !(1..=16).contains(&ranges.len()) || !(1..=128).contains(&points.len()) || !(1..=100000).contains(limit)
-            {
-                return Err(issue(E::ResourceLimit));
+            if ranges.is_empty() || points.is_empty() || *limit <= 0 {
+                return Err(invalid());
             }
 
             let bounds = ranges
@@ -269,7 +268,7 @@ impl Training<'_> {
                     bounds,
                     starts,
                     tolerance: number(tol).ok_or_else(invalid)?,
-                    evaluations: *limit as usize,
+                    evaluations: usize::try_from(*limit).map_err(|_| issue(E::ResourceLimit))?,
                 },
                 expectation: prepare(*exact)?,
                 realization: prepare(*path)?,

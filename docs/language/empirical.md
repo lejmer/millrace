@@ -398,9 +398,9 @@ Each entry is a `ValuationSpec` record with bounds, starts, tolerance,
 an evaluation budget and ordinary functions. The qualified expectation
 function identifies the candidate and must be unique within the study.
 The CLI reports fitted candidates under `models`. A study admits
-1 to 64 candidates, each with 1 to 16 parameters, 1 to 128 complete starts
-within finite, strictly ordered bounds and 1 to 100000 evaluations per
-start. Select the least sum of squared authored residuals on training
+one or more candidates with nonempty parameter and start lists. Every
+start must be complete, lie within finite strictly ordered bounds and
+have a positive evaluation budget. Select the least sum of squared authored residuals on training
 quotes only. Bind the shared residual to model price, midpoint and half
 spread. Validation reports the original price error in half spreads even
 when a study changes its training objective. Local sensitivity applies
