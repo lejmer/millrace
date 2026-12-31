@@ -49,7 +49,7 @@ fn discovery_distinguishes_model_fit_and_prediction() {
         "11 / 12",
         "7 / 12",
         "+33.33 pp",
-        "Insufficient evidence",
+        "Descriptive only",
         "Untracked",
         "funds = 4",
         "no causal claim",

@@ -7,6 +7,7 @@ use crate::{
     report::Renderer,
 };
 use millrace_frontend::research::{Job, Stage};
+use millrace_host::empirical::bundle::Research;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::io::{self, Write};
@@ -37,6 +38,7 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
         input,
         manifest,
         observations,
+        bundle,
         emit,
         assumptions,
     } = cmd
@@ -44,7 +46,28 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
         unreachable!()
     };
 
-    let manifest = manifest.unwrap_or_else(|| input.file.with_extension("json"));
+    let replay = input.file.extension().is_some_and(|s| s == "mrb");
+
+    if replay
+        && (manifest.is_some()
+            || observations.is_some()
+            || assumptions.is_some()
+            || bundle.is_some()
+            || !input.libraries.is_empty())
+    {
+        return Err(Problem::file(&input.file)(io::ErrorKind::InvalidInput.into()));
+    }
+
+    if let Some(path) = &bundle {
+        super::check_bundle_destination(path)?;
+    }
+
+    let manifest = if replay {
+        input.file.clone()
+    } else {
+        manifest.unwrap_or_else(|| input.file.with_extension("json"))
+    };
+
     let file = clean(&input.file.to_string_lossy());
     let dataset = &presentation.dataset;
     let ui = Report::new(&presentation, renderer);
@@ -54,10 +77,26 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
 
     monitor.run(out, |progress, mut out| {
         progress.phase(&mut out, Phase::Compiling, &file)?;
-        load(w, paths(input))?;
 
-        let bytes = std::fs::read(&manifest).map_err(Problem::file(&manifest))?;
-        let mut job: Job = serde_json::from_slice(&bytes).map_err(|e| Problem::file(&manifest)(e.into()))?;
+        let capture = if replay {
+            let reader = std::fs::File::open(&manifest).map_err(Problem::file(&manifest))?;
+
+            let (workspace, archive) = Research::open(reader, &|| false).map_err(Problem::file(&manifest))?;
+
+            *w = workspace;
+
+            archive
+        } else {
+            load(w, paths(input))?;
+
+            let text = std::fs::read_to_string(&manifest).map_err(Problem::file(&manifest))?;
+            let external = observations.as_deref().filter(|_| bundle.is_some());
+
+            Research::capture(text, external, &|| false).map_err(Problem::file(external.unwrap_or(&manifest)))?
+        };
+
+        let bytes = capture.manifest();
+        let mut job: Job = serde_json::from_slice(bytes).map_err(|e| Problem::file(&manifest)(e.into()))?;
 
         let site = w
             .parse(0, &|| false)
@@ -80,13 +119,13 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
 
             if let Some(path) = &dataset.destination {
                 progress.phase(&mut out, Phase::Saving, &clean(&path.to_string_lossy()))?;
-                crate::dataset::research::catalogue(dataset, w, &bytes, &query, &rows)?;
+                crate::dataset::research::catalogue(dataset, w, bytes, &query, &rows)?;
             }
 
             return Ok(ui.render(&mut out, &rows, |mut out| human::catalogue(&mut out, &ui, &name, &rows))?);
         }
 
-        let observations_sha256 = if let Some(path) = observations {
+        let observations_sha256 = if let Some(path) = capture.observations().or(observations.as_deref()) {
             progress.phase(&mut out, Phase::Preparing, &clean(&path.to_string_lossy()))?;
 
             let series = job
@@ -94,7 +133,7 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
                 .as_mut()
                 .ok_or_else(|| millrace_diagnostics::Issue::new(site, millrace_diagnostics::IssueKind::Missing))?;
 
-            let digest = millrace_host::empirical::proxy::attach(series, &path, site, &|| false)?;
+            let digest = millrace_host::empirical::proxy::attach(series, path, site, &|| false)?;
 
             Some(super::hex(&digest))
         } else {
@@ -103,7 +142,7 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
 
         let mut output = Ok(());
 
-        let report = w.research_with_progress(&entry(w), job, &backend(), site, |stage| {
+        let report = w.run_research(&entry(w), job, &backend(), site, capture.expected(), |stage| {
             let phase = match stage {
                 Stage::Resolve => Phase::Binding,
                 Stage::Evaluate => Phase::Evaluating,
@@ -119,6 +158,16 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
 
         output?;
 
+        if let Some(path) = &bundle {
+            progress.phase(&mut out, Phase::Saving, &clean(&path.to_string_lossy()))?;
+
+            let seal = report
+                .seal()
+                .map_err(|_| Problem::file(path)(io::ErrorKind::InvalidData.into()))?;
+
+            publish(path, |out| capture.write(w, seal, out, &|| false)).map_err(Problem::file(path))?;
+        }
+
         // Hash only when a consumer will actually receive provenance.
         let executable_sha256 =
             if dataset.destination.is_some() || presentation.format != crate::command::OutputFormat::Human {
@@ -133,7 +182,7 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
             crate::dataset::research::save(
                 dataset,
                 w,
-                &bytes,
+                bytes,
                 &executable_sha256,
                 observations_sha256.as_deref(),
                 &report,

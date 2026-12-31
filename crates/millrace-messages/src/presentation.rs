@@ -197,7 +197,6 @@ labels! {
     Independent => UiIndependent,
     Disclosure => UiDisclosure,
     Looks => UiLooks,
-    ConditionalGain => UiConditionalGain,
     Untracked => UiUntracked,
     Registered => UiRegistered,
     Reused => UiReused,

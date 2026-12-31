@@ -62,11 +62,12 @@ Try 'millrace help compare' to change a policy on the same random draws.";
 
 pub const RESEARCH: &str = "Examples
   millrace research examples/research/credit.mr --assumptions
-  millrace research examples/research/credit.mr
+  millrace research examples/research/credit.mr --bundle credit.mrb
+  millrace research credit.mrb
 
 The adjacent JSON file supplies the model, search domain and evidence.
 Model verification and held-out predictions answer separate questions.
-Use --format json for the replay document or -o DIR for tables.";
+Use --format json for the report or -o DIR for tables. Bundles include private inputs.";
 
 pub const COMPARE: &str = "Study revisions
   millrace emit docs/language/examples/rebalancing.mr LotSizeEffect -o revision.mr

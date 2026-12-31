@@ -94,6 +94,20 @@ pub fn reserve_grouped(
     request: [u8; 32],
     groups: &Memberships,
 ) -> io::Result<Disclosure> {
+    reserve_with_history(root, registration, dataset, observer, request, groups, false)
+}
+
+/// A replay can import an earlier loss of eligibility. It cannot grant
+/// registered status against an existing conflicting local reservation.
+pub fn reserve_with_history(
+    root: &Path,
+    registration: &Registration,
+    dataset: &Dataset,
+    observer: u64,
+    request: [u8; 32],
+    groups: &Memberships,
+    reused: bool,
+) -> io::Result<Disclosure> {
     if [
         &registration.series,
         &registration.protocol,
@@ -117,6 +131,7 @@ pub fn reserve_grouped(
         &root.join(format!("{series:x}.history")),
         observer,
         request,
+        reused,
         events,
         move |bytes| {
             let event = u64::from_le_bytes(bytes);
@@ -150,6 +165,7 @@ pub fn reserve_grouped(
             &root.join("memberships.history"),
             observer,
             request,
+            reused,
             uses.keys().copied(),
             |key| uses.get(&key) == Some(&true),
         )?;
@@ -166,6 +182,7 @@ fn reserve_frame<const N: usize>(
     path: &Path,
     observer: u64,
     request: [u8; 32],
+    reused: bool,
     events: impl ExactSizeIterator<Item = [u8; N]>,
     protected: impl FnMut([u8; N]) -> bool + Clone,
 ) -> io::Result<Disclosure> {
@@ -218,8 +235,14 @@ fn reserve_frame<const N: usize>(
         }
     }
 
-    if let Some(prior) = replay {
+    if let Some(prior) = replay
+        && (!reused || prior == Disclosure::Reused)
+    {
         return Ok(prior);
+    }
+
+    if reused {
+        status = Disclosure::Reused;
     }
 
     let mut digest = Sha256::new();

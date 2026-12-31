@@ -9,7 +9,7 @@ use millrace_backend::Backend;
 use millrace_compilation::validate_outputs;
 use millrace_diagnostics::{Issue, IssueKind as E};
 use millrace_experiments::empirical::exposure::{
-    Disclosure, Memberships, Registration, reserve_grouped, validate_groups,
+    Disclosure, Memberships, Registration, reserve_with_history, validate_groups,
 };
 use millrace_experiments::empirical::fit::{FeatureFit, Fit};
 use millrace_experiments::empirical::{Dataset, Failure, Score};
@@ -135,7 +135,21 @@ pub struct ResearchEvidence {
     pub status: Status,
 }
 
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Seal {
+    evidence: [u8; 32],
+    reused: bool,
+}
+
 impl Report {
+    pub fn seal(&self) -> Result<Seal, bincode::Error> {
+        Ok(Seal {
+            evidence: self.evidence_digest()?,
+            reused: self.disclosure == Disclosure::Reused,
+        })
+    }
+
     /// Commits to the checked scope, disclosure, inputs, selection and outcomes.
     /// This checksum is for comparison with a rerun, never authentication.
     pub fn evidence_digest(&self) -> Result<[u8; 32], bincode::Error> {
@@ -149,7 +163,7 @@ impl Report {
 
 /// A named code premise keeps its declaration span and the exact predicate
 /// in the same catalogue as external inputs. It cannot be shadowed by data.
-fn catalogue(w: &Workspace, m: &BoundModel, job: &mut Job, site: SourceSpan) -> Result<Register, Issue> {
+fn catalogue(w: &Workspace, module: &str, m: &BoundModel, job: &mut Job, site: SourceSpan) -> Result<Register, Issue> {
     let mut entries = std::mem::take(&mut job.rules);
 
     if entries.iter().any(|r| {
@@ -181,7 +195,7 @@ fn catalogue(w: &Workspace, m: &BoundModel, job: &mut Job, site: SourceSpan) -> 
             revision: u64::from(at.source().revision),
             category: "default".into(),
             statement: doc.text()[at.range()].to_owned(),
-            origin: doc.origin().into(),
+            origin: module.to_owned(),
             unit: unit.into(),
             value,
             rationale: "initializer".into(),
@@ -213,7 +227,7 @@ fn catalogue(w: &Workspace, m: &BoundModel, job: &mut Job, site: SourceSpan) -> 
             revision: p.revision.into(),
             category: p.category.clone(),
             statement: source.text()[at.range()].trim().to_owned(),
-            origin: p.origin.clone().unwrap_or_else(|| source.origin().into()),
+            origin: p.origin.clone().unwrap_or_else(|| module.to_owned()),
             rationale: p.rationale.clone().unwrap_or_else(|| "declared".into()),
             unit: "bool".into(),
             value: Content::Expression {
@@ -417,7 +431,7 @@ impl Workspace {
         let model = self.model(module, &job.model, &|| false).unwrap().ok_or_else(bad)?;
         let m = model.as_ref().as_ref().map_err(Clone::clone)?;
 
-        let registry = catalogue(self, m, &mut job, site)?;
+        let registry = catalogue(self, module, m, &mut job, site)?;
 
         // Reverse links are only needed when browsing the full catalogue.
         let ports: BTreeMap<_, _> = m.ports.iter().map(|(name, (id, _))| (*id, name)).collect();
@@ -446,11 +460,37 @@ impl Workspace {
     pub fn research_with_progress(
         &self,
         module: &str,
+        job: Job,
+        backend: &dyn Backend,
+        site: SourceSpan,
+        progress: impl FnMut(Stage),
+    ) -> Result<Report, Issue> {
+        self.run_research(module, job, backend, site, None, progress)
+    }
+
+    /// Recompute before granting callers access to any finding. Imported
+    /// disclosure only narrows eligibility in the recipient's journal.
+    pub fn run_research(
+        &self,
+        module: &str,
         mut job: Job,
         backend: &dyn Backend,
         site: SourceSpan,
+        expected: Option<Seal>,
         mut progress: impl FnMut(Stage),
     ) -> Result<Report, Issue> {
+        let finish = |evidence| {
+            let report = Report(evidence);
+
+            if let Some(seal) = expected
+                && report.seal().ok() != Some(seal)
+            {
+                return Err(Issue::new(site, E::InputChanged));
+            }
+
+            Ok(report)
+        };
+
         let index = self.index(&|| false).unwrap();
         let bad = || Issue::new(site, E::InvalidCall);
 
@@ -484,7 +524,7 @@ impl Workspace {
 
         progress(Stage::Resolve);
 
-        let registry = catalogue(self, m, &mut job, site)?;
+        let registry = catalogue(self, module, m, &mut job, site)?;
 
         progress(Stage::Evaluate);
 
@@ -561,7 +601,7 @@ impl Workspace {
         };
 
         if !complete {
-            return Ok(Report(report));
+            return finish(report);
         }
 
         let Some(chosen) = report.ranked.iter().find(|c| {
@@ -569,7 +609,7 @@ impl Workspace {
         }) else {
             report.status = Status::NoMatch;
 
-            return Ok(Report(report));
+            return finish(report);
         };
 
         let rule = chosen.mechanism;
@@ -601,13 +641,14 @@ impl Workspace {
                 if let Some(registration) = &report.registration {
                     let history = std::env::var_os("MILLRACE_HISTORY").ok_or_else(|| Issue::new(site, E::Missing))?;
 
-                    report.disclosure = reserve_grouped(
+                    report.disclosure = reserve_with_history(
                         std::path::Path::new(&history),
                         registration,
                         data,
                         job.context.observer,
                         fingerprint,
                         &report.memberships,
+                        expected.is_some_and(|seal| seal.reused),
                     )
                     .map_err(|_| Issue::new(site, E::InvalidCall))?;
                 }
@@ -657,6 +698,6 @@ impl Workspace {
             }
         }
 
-        Ok(Report(report))
+        finish(report)
     }
 }

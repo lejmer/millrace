@@ -147,9 +147,6 @@ fn score(out: &mut impl Write, ui: &Report, r: &Research, s: &Score) -> io::Resu
     ui.fields(out, &stats)?;
 
     match s.improvement() {
-        Improvement::Supported if r.disclosure == Disclosure::Untracked => {
-            ui.verdict(out, None, L::ConditionalGain)?;
-        }
         Improvement::Supported => ui.verdict(out, Some(true), L::Supported)?,
         Improvement::Insufficient => ui.verdict(out, None, L::Insufficient)?,
         Improvement::DescriptiveOnly => ui.verdict(out, None, L::Descriptive)?,
