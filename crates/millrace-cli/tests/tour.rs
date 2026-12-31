@@ -102,6 +102,9 @@ fn traffic_refutation_is_a_successful_study() {
     let case = &study["items"][0];
 
     assert_eq!(study["summary"]["finding"], "refuted");
+    assert_eq!(study["summary"]["eligible"], 3);
+    assert_eq!(study["summary"]["domain_complete"], true);
+    assert_eq!(study["items"].as_array().unwrap().len(), 1);
     assert_eq!(case["baseline"]["inputs"]["drivers"]["ratio"], json!([4000, 1]));
     assert_eq!(case["baseline"]["outputs"]["travel_time"]["ratio"], json!([65, 1]));
     assert_eq!(case["treatment"]["outputs"]["travel_time"]["ratio"], json!([80, 1]));

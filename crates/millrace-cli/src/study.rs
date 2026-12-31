@@ -79,6 +79,8 @@ pub use millrace_protocol::study::Outcome;
 
 #[derive(serde::Serialize)]
 pub struct Summary {
+    pub eligible: usize,
+    pub domain_complete: bool,
     pub finding: Outcome,
     pub cases: usize,
     pub excluded: usize,
@@ -90,6 +92,8 @@ pub struct Summary {
 impl Summary {
     pub fn new(report: &Report) -> Self {
         Self {
+            eligible: report.eligible,
+            domain_complete: report.domain_complete,
             finding: report.finding.outcome(),
             cases: report.cases.len(),
             excluded: report.excluded,
