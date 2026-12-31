@@ -14,13 +14,13 @@ pub struct DecisionCase {
 /// A singleton when endpoints coincide, otherwise the open interval.
 /// The representative is a witness, never the basis of the partition.
 #[derive(Clone, Copy, Debug)]
-pub struct Region {
+pub struct Region<M = usize> {
     pub lower: Rational,
     pub upper: Rational,
     pub witness: DecisionCase,
     pub prediction: bool,
     pub admitted: bool,
-    pub candidates: usize,
+    pub candidates: M,
 }
 
 enum Rule {
@@ -78,12 +78,29 @@ fn witness(a: Rational, b: Rational, limit: i64) -> Result<Rational, SearchError
     Ok(r)
 }
 
-pub(super) fn partition(
+pub(super) trait Mask {
+    fn empty(count: usize) -> Self;
+
+    fn insert(&mut self, bit: usize);
+}
+
+impl Mask for usize {
+    fn empty(_: usize) -> Self {
+        0
+    }
+
+    fn insert(&mut self, bit: usize) {
+        *self |= 1 << bit;
+    }
+}
+
+pub(super) fn partition<M: Mask>(
     proof: &ThresholdDerivation<'_, '_>,
     domain: ThresholdDomain<'_>,
     tests: &[PremiseTest],
     limit: usize,
-) -> Result<Vec<Region>, SearchError> {
+) -> Result<Vec<Region<M>>, SearchError> {
+    let width = tests.iter().filter(|t| t.role == ConstraintRole::Candidate).count();
     let mut regions = Vec::new();
     let mut cuts = Vec::new();
 
@@ -123,7 +140,7 @@ pub(super) fn partition(
                 };
 
                 let mut admitted = true;
-                let mut candidates = 0;
+                let mut candidates = M::empty(width);
                 let mut bit = 0;
 
                 for test in tests {
@@ -136,7 +153,10 @@ pub(super) fn partition(
                     };
 
                     if test.role == ConstraintRole::Candidate {
-                        candidates |= usize::from(satisfied) << bit;
+                        if satisfied {
+                            candidates.insert(bit);
+                        }
+
                         bit += 1;
                     } else {
                         admitted &= satisfied;
