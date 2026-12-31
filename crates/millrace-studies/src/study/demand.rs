@@ -53,12 +53,13 @@ pub(super) struct Workers<'w> {
 }
 
 pub(super) fn compile<'a>(
-    model: &'a BoundModel,
-    study: &'a Study,
+    safety: &super::InformationPlan<'a>,
     cases: &'a Cases,
     backend: &'a dyn Backend,
-    pending: &[usize],
 ) -> Result<Schedule<'a>, Issue> {
+    let model = safety.model;
+    let study = safety.study;
+
     let conditions = |post| {
         study
             .requirements
@@ -69,9 +70,8 @@ pub(super) fn compile<'a>(
     };
 
     let restrictions = |post| {
-        pending
-            .iter()
-            .copied()
+        safety
+            .residual()
             .filter(move |&i| study.information[i].post == post)
             .map(Phase::Information)
     };

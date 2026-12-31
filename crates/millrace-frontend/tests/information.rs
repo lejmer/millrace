@@ -138,3 +138,38 @@ fn filters_narrow_comparisons_and_domains_replace_defaults() {
         assert_eq!(result.is_ok(), valid, "{filter} {:?}", result.err());
     }
 }
+
+#[test]
+fn checked_selection_keeps_proof_scope_and_rejects_stale_guard_indices() {
+    use millrace_studies::study::{Discharge, analyze_information};
+
+    let source = EXAMPLE.replace(
+        "expt Initial",
+        "expt Initial
+    ensures(available_at(option.intrinsic, first_release))
+    when (false)
+    {
+        ensures(!depends_on(option.intrinsic, quotes))
+    }",
+    );
+
+    let workspace = project(&source);
+
+    let bound = workspace
+        .study("empirical.payoff", "Initial", &|| false)
+        .unwrap()
+        .unwrap()
+        .unwrap();
+
+    let plan = analyze_information(bound.model(), &bound.study).unwrap();
+    let states: Vec<_> = plan.obligations().map(|(_, state)| state).collect();
+
+    assert_eq!(states, [Discharge::Established, Discharge::Inactive]);
+
+    let mut edited = bound.study.clone();
+
+    edited.guards.clear();
+
+    assert!(analyze_information(bound.model(), &edited).is_err());
+    assert_eq!(plan.obligations().count(), 2);
+}
