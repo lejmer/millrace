@@ -7,12 +7,12 @@ use crate::select::select_instruction;
 
 #[derive(Default)]
 struct Slots {
-    count: u32,
-    free: Vec<u32>,
+    count: usize,
+    free: Vec<usize>,
 }
 
 impl Slots {
-    fn acquire(&mut self) -> Result<u32, BytecodeEmissionError> {
+    fn acquire(&mut self) -> Result<usize, BytecodeEmissionError> {
         if let Some(slot) = self.free.pop() {
             return Ok(slot);
         }

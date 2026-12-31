@@ -33,7 +33,7 @@ impl std::fmt::Display for BytecodeEmissionError {
             Self::InstructionLimit { limit, source } => {
                 write!(f, "instruction limit {limit} exceeded at {source:?}")
             }
-            Self::SlotOverflow => f.write_str("bytecode slot exceeds the 32-bit range"),
+            Self::SlotOverflow => f.write_str("bytecode slot exceeds the addressable range"),
             Self::SourceMap(reason) => write!(f, "invalid emitted source map {reason:?}"),
         }
     }
@@ -55,10 +55,6 @@ pub fn emit_bytecode(
     let schedule = schedule::schedule_outputs(plan, bindings, instruction_limit)?;
 
     allocate::allocate_registers(plan, schedule)
-}
-
-fn slot(index: usize) -> Result<u32, BytecodeEmissionError> {
-    index.try_into().map_err(|_| BytecodeEmissionError::SlotOverflow)
 }
 
 pub mod procedure;
