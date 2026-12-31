@@ -93,6 +93,25 @@ fn fitted_evidence_replays_and_exhaustion_is_visible() {
 }
 
 #[test]
+fn large_mesh_produces_a_complete_dataset() {
+    let source = SOURCE.replace("nodes = 9", "nodes = 400000");
+    let out = run(&source, "heat", true);
+
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+
+    let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+
+    let values = report["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["name"] == "values")
+        .unwrap();
+
+    assert_eq!(values["value"]["list"].as_array().unwrap().len(), 400_000);
+}
+
+#[test]
 fn failed_problems_publish_no_dataset() {
     for (name, old, new, code) in [
         ("area", "evaluations = 128", "evaluations = 2", "MR-N003"),
@@ -100,7 +119,7 @@ fn failed_problems_publish_no_dataset() {
         ("zero", "square(x) - 2.0", "square(x) + 2.0", "MR-N006"),
         ("slope", "x ^ 2", "sqrt(-x)", "MR-B007"),
         ("slope", "x ^ 2", "max(x, 3.0)", "MR-N002"),
-        ("heat", "nodes = 9", "nodes = 400000", "MR-B012"),
+        ("heat", "nodes = 9", "nodes = 2", "MR-B008"),
     ] {
         let out = run(&SOURCE.replace(old, new), name, true);
 
