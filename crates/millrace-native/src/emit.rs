@@ -1,14 +1,11 @@
 //! Emit typed Rust locals in demand order. The only names in generated code
-//! come from dense indices. Bound both nesting and guarded duplication.
+//! come from dense indices.
 use millrace_backend::PrepareError;
 use millrace_execution_ir::{ExecutionPlan, PlanOperand as Arg, PlanOperation as Op, RequirementCondition};
 use millrace_expression_ir::BinaryOperator as Bin;
 use millrace_symbols::{NumberDomain, ValueType};
 use sha2::{Digest, Sha256};
 use std::fmt::Write;
-
-const LIMIT: usize = 16_384;
-const DEPTH: usize = 96;
 
 pub fn generate(plan: &ExecutionPlan) -> Result<String, PrepareError> {
     let body = body(plan)?;
@@ -28,16 +25,6 @@ pub(super) fn fingerprint(source: &str) -> [u8; 32] {
 }
 
 pub(super) fn body(plan: &ExecutionPlan) -> Result<String, PrepareError> {
-    let remaining = [
-        plan.steps().len(),
-        plan.inputs().len(),
-        plan.outputs().len(),
-        plan.requirements().len(),
-    ]
-    .into_iter()
-    .try_fold(LIMIT, usize::checked_sub)
-    .ok_or(PrepareError::ProgramTooLarge)?;
-
     millrace_type_checker::check_scalar_steps(plan).map_err(PrepareError::UnsupportedStep)?;
 
     let mut e = Emitter {
@@ -45,7 +32,6 @@ pub(super) fn body(plan: &ExecutionPlan) -> Result<String, PrepareError> {
         source: String::new(),
         seen: vec![false; plan.steps().len()],
         scope: Vec::new(),
-        remaining,
     };
 
     for (i, r) in plan.requirements().iter().enumerate() {
@@ -54,7 +40,7 @@ pub(super) fn body(plan: &ExecutionPlan) -> Result<String, PrepareError> {
         };
 
         if let Some(g) = guard {
-            let test = e.demand(g, r.output, 0)?;
+            let test = e.demand(g, r.output)?;
 
             writeln!(e.source, "if {test} {{").unwrap();
         }
@@ -88,7 +74,6 @@ struct Emitter<'a> {
     source: String,
     seen: Vec<bool>,
     scope: Vec<usize>,
-    remaining: usize,
 }
 
 fn integer(ty: ValueType) -> bool {
@@ -112,7 +97,7 @@ impl Emitter<'_> {
     }
 
     fn cell(&mut self, a: Arg, root: usize) -> Result<String, PrepareError> {
-        let v = self.demand(a, root, 0)?;
+        let v = self.demand(a, root)?;
 
         Ok(format!("Cell::{}({v})", kind(self.ty(a))))
     }
@@ -125,11 +110,11 @@ impl Emitter<'_> {
         self.source.push_str("}\n");
     }
 
-    fn demand(&mut self, arg: Arg, root: usize, depth: usize) -> Result<String, PrepareError> {
-        if depth > DEPTH {
-            return Err(PrepareError::ProgramTooLarge);
-        }
+    fn demand(&mut self, arg: Arg, root: usize) -> Result<String, PrepareError> {
+        millrace_base::on_stack(|| self.emit_operand(arg, root))
+    }
 
+    fn emit_operand(&mut self, arg: Arg, root: usize) -> Result<String, PrepareError> {
         let i = match arg {
             Arg::Input(i) => return Ok(format!("frame.{}({})", kind(self.ty(arg)).to_ascii_lowercase(), i.index())),
             Arg::Result(i) => i.index(),
@@ -141,8 +126,6 @@ impl Emitter<'_> {
             return Ok(name);
         }
 
-        self.remaining = self.remaining.checked_sub(1).ok_or(PrepareError::ProgramTooLarge)?;
-
         let step = self.plan.steps()[i];
 
         let value = match step.operation {
@@ -150,7 +133,7 @@ impl Emitter<'_> {
             Op::One => "Rational::from(1)".to_owned(),
             Op::Zero(_) => "Rational::from(0)".to_owned(),
             Op::Floor(a) => {
-                let x = self.demand(a, root, depth + 1)?;
+                let x = self.demand(a, root)?;
 
                 if integer(self.ty(a)) {
                     x
@@ -159,13 +142,13 @@ impl Emitter<'_> {
                 }
             }
             Op::Branch { guard, when_true, when_false } => {
-                let test = self.demand(guard, root, depth + 1)?;
+                let test = self.demand(guard, root)?;
                 let base = self.scope.len();
 
                 writeln!(self.source, "let {name}=if {test} {{").unwrap();
 
                 for (arm, a) in [when_true, when_false].into_iter().enumerate() {
-                    let v = self.demand(a, root, depth + 1)?;
+                    let v = self.demand(a, root)?;
 
                     writeln!(self.source, "{v}").unwrap();
                     self.leave(base);
@@ -178,8 +161,8 @@ impl Emitter<'_> {
                 String::new()
             }
             Op::Binary { op, left, right } => {
-                let mut a = self.demand(left, root, depth + 1)?;
-                let mut b = self.demand(right, root, depth + 1)?;
+                let mut a = self.demand(left, root)?;
+                let mut b = self.demand(right, root)?;
 
                 let exact = op == Bin::Divide || !integer(self.ty(left)) || !integer(self.ty(right));
 

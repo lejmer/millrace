@@ -1407,6 +1407,7 @@ name = "millrace-native"
 version = "0.1.0"
 dependencies = [
  "millrace-backend",
+ "millrace-base",
  "millrace-core",
  "millrace-execution-ir",
  "millrace-expression-evaluator",
@@ -1434,6 +1435,7 @@ dependencies = [
 name = "millrace-optimizer"
 version = "0.1.0"
 dependencies = [
+ "millrace-base",
  "millrace-core",
  "millrace-execution-ir",
  "millrace-expression-evaluator",

@@ -254,3 +254,50 @@ fn lazy_guards_survive_specialization_and_reuse() {
         }
     }
 }
+
+#[test]
+fn wide_inputs_rebind_and_differentiate_across_word_boundaries() {
+    let args = (0..130).map(|i| format!("p{i}: real")).collect::<Vec<_>>().join(",\n    ");
+    let plan = build(&format!("func test(\n    {args},\n) -> real = p129 * p64 + p0;")).unwrap();
+
+    let mut vm = Evaluator::new(&plan);
+    let mut inputs = [2.; 130];
+
+    assert_eq!(vm.value(&inputs), Ok(6.));
+    inputs[129] = 4.;
+    assert_eq!(vm.value(&inputs), Ok(10.));
+    inputs[128] = 12.;
+    assert_eq!(vm.value(&inputs), Ok(10.));
+    assert_eq!(vm.work(), 0);
+
+    let mut gradient = [0.; 130];
+
+    assert_eq!(vm.vjp(&inputs, 1., &mut gradient), Ok(10.));
+    assert_eq!((gradient[0], gradient[64], gradient[129]), (1., 4., 2.));
+    assert_eq!(vm.jvp(&inputs, &gradient), Ok((10., 21.)));
+
+    let mut repeat = millrace::Repeated::new(&plan, 1).unwrap();
+
+    repeat.bind(&inputs[..129]).unwrap();
+    assert_eq!(repeat.value(&[4.]), Ok(10.));
+    assert_eq!(repeat.value(&[5.]), Ok(12.));
+}
+
+#[test]
+fn long_kernel_repeated_schedule_preserves_the_final_node() {
+    use millrace_execution_ir::kernel_math::{Node, Op};
+
+    let source = SourceSnapshot::new(SourceRevision { file: 1, revision: 0 }, "kernel.mr", "x").unwrap();
+    let site = source.span(0..1).unwrap();
+    let mut nodes = vec![Node { op: Op::Constant(1.), a: 0, b: 0, site }; 65536];
+
+    nodes.push(Node { op: Op::Add, a: 0, b: 1, site });
+
+    let plan = Kernel::checked(1, nodes, 65537).unwrap();
+
+    let mut repeat = millrace::Repeated::new(&plan, 1).unwrap();
+
+    repeat.bind(&[]).unwrap();
+    assert_eq!(repeat.value(&[2.]), Ok(3.));
+    assert_eq!(repeat.value(&[4.]), Ok(5.));
+}

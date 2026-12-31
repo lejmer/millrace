@@ -12,10 +12,6 @@ pub struct Artifact {
 }
 
 pub fn generate_batch(plan: &Kernel) -> Result<Artifact, Problem> {
-    if plan.nodes().len() > 1024 {
-        return Err(Problem::Limit);
-    }
-
     let mut source = format!(
         r#"
 #[allow(unused_variables)]
