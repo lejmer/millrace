@@ -883,10 +883,19 @@ directory independent of run checkpoints. Copying or deleting the
 directory breaks continuity. Registration describes local exposure under
 the declared identity and does not attest to outside history.
 
-Without registration the report says `untracked`. The sampling calculation
-is conditional on the supplied design and cannot establish fresh access.
+Without registration the report says `untracked` and withholds the
+confidence bound and improvement claim. Counts and effective sample
+size still describe the submitted design.
 Within one declared independent block, overlapping labels are allowed.
 An overlap across blocks invalidates their declared independence.
+
+Use `"memberships": {"subject:desk-4": [10, 12], "shock:opening": [12, 14]}`
+to declare shared subjects, shocks and other dependence groups. Each
+key identifies one group across series and observers. List actual
+decisions once in increasing order. A group cannot span training and
+holdout or two independent units. Registered uses also reserve those
+identities across different outcome series. A failure during reservation
+can spend access, but no result is released until all reservations succeed.
 
 ### Frozen calibration records
 

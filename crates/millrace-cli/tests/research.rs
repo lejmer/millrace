@@ -188,6 +188,15 @@ fn blocked_holdout_requires_a_single_sampling_design() {
     assert_eq!(result["effective_sample_size"], 2.0);
     assert_eq!(result["misses"], 1);
     assert_eq!(result["independent_blocks"], json!([10, 22]));
+    assert!(result["radius"].is_null());
+
+    job["memberships"] = json!({"shock:opening": [10, 12], "subject:7": [12, 14]});
+    assert_eq!(run(SOURCE, &job)["status"]["Evaluated"]["effective_sample_size"], 2.);
+
+    for pair in [[8, 10], [10, 22], [10, 11]] {
+        job["memberships"]["subject:7"] = json!(pair);
+        assert_eq!(run(SOURCE, &job)["status"]["RejectedData"], "Dependence");
+    }
 }
 
 #[test]
@@ -296,6 +305,49 @@ fn external_credit_series_reproduce_every_decision_and_pin_the_capture() {
 
     std::fs::write(&csv, rows.replace("label,", "unknown,")).unwrap();
     assert!(!read().status.success());
+}
+
+#[test]
+fn shared_shocks_survive_renaming_and_a_different_recipient() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("credit.mr");
+    let manifest = dir.path().join("credit.json");
+
+    std::fs::write(&file, SOURCE).unwrap();
+
+    let evaluate = |series: &str, shock: &str, observer: u64| {
+        let mut job: Value = serde_json::from_str(JOB).unwrap();
+
+        job["context"]["observer"] = json!(observer);
+        job["proxy"]["observer"] = json!(observer);
+        job["memberships"] = json!({ (shock): [10] });
+
+        job["registration"] = json!({
+            "series": series,
+            "protocol": "credit",
+            "authority": "synthetic release register"
+        });
+
+        std::fs::write(&manifest, job.to_string()).unwrap();
+
+        let output = Command::new(env!("CARGO_BIN_EXE_millrace"))
+            .env("MILLRACE_HISTORY", dir.path())
+            .args(["research", "--format", "json"])
+            .arg(&file)
+            .output()
+            .unwrap();
+
+        assert!(output.status.success(), "{output:?}");
+
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+
+    let first = evaluate("bank", "shock:auction", 1);
+
+    assert_eq!(first["disclosure"], "registered");
+    assert_eq!(evaluate("firm", "shock:auction", 2)["disclosure"], "reused");
+    assert_eq!(evaluate("shop", "shock:news", 2)["disclosure"], "registered");
+    assert_eq!(evaluate("bank", "shock:auction", 1), first);
 }
 
 #[test]
