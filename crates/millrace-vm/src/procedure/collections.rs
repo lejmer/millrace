@@ -50,7 +50,7 @@ fn hash(key: &V, h: &mut DefaultHasher, work: &mut usize, depth: u8) -> Result<(
     match key {
         V::Absent => {}
         V::Bool(b) => b.hash(h),
-        V::Variant(v) => h.write_u32(v.code),
+        V::Variant(v) => h.write_usize(v.code),
         V::Num(n) => number(*n, h)?,
         V::Array(a) => {
             let shape = a.shape();

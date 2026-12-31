@@ -5,7 +5,7 @@ mod identity;
 mod snapshot;
 mod view;
 
-pub use column::{Column, Values};
+pub use column::{CategoryCodes, Column, Values};
 pub use identity::{Member, Namespace, Registry};
 pub use millrace_symbols::dynamics::Time;
 pub use snapshot::{Error, Fact, Key, Snapshot, Source};

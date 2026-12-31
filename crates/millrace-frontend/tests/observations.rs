@@ -78,7 +78,7 @@ fn written_call_uses_the_delivered_price_and_checks_port_kinds() {
     ] {
         let observation = quote.read(Time::new(12, batch), &access, query).unwrap();
 
-        assert_eq!(u64::from(observation.fact.revision), batch);
+        assert_eq!(observation.fact.revision, batch);
 
         let values = BTreeMap::from([
             (observation.port, observation.value),

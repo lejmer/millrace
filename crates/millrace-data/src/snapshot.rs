@@ -19,7 +19,7 @@ pub struct Key {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Fact {
     pub key: Key,
-    pub revision: u32,
+    pub revision: u64,
     pub available: Time,
 }
 

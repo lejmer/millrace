@@ -8,7 +8,7 @@ fn key(day: u64) -> Key {
     Key { entity: 7, event: day, sequence: 0 }
 }
 
-fn fact(day: u64, publication: u64, revision: u32) -> Fact {
+fn fact(day: u64, publication: u64, revision: u64) -> Fact {
     Fact {
         key: key(day),
         revision,
@@ -29,6 +29,16 @@ fn build(facts: Vec<Fact>, values: Vec<i64>) -> Result<Snapshot, Error> {
         }],
         &|| false,
     )
+}
+
+#[test]
+fn revision_order_uses_the_complete_counter() {
+    let high = u64::from(u32::MAX) + 1;
+    let data = build(vec![fact(31, 45, 1), fact(31, 73, high)], vec![23, 21]).unwrap();
+    let access = |_, f: Fact| Some(f.available);
+    let view = data.view(Time::new(73, 0), &access);
+
+    assert_eq!(view.exact(key(31)).unwrap().fact().revision, high);
 }
 
 #[test]

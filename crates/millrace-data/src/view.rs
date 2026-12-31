@@ -66,7 +66,7 @@ impl<'a> Observation<'a> {
             return Err(Error::InvalidColumn(column));
         }
 
-        Ok((!c.absent(self.index)).then(|| members[codes[self.index] as usize].as_ref()))
+        Ok((!c.absent(self.index)).then(|| members[codes.at(self.index)].as_ref()))
     }
 
     pub fn value(&self, column: ColumnId, expected: &Type) -> Result<Option<ScalarValue>, Error> {
@@ -249,7 +249,7 @@ impl<'a> View<'a> {
         entity: u64,
         start: u64,
         end: u64,
-        after: Option<((u64, u64), u32)>,
+        after: Option<((u64, u64), u64)>,
         hint: &mut ScanHint,
         work: &mut usize,
     ) -> Result<Option<Observation<'a>>, Error> {

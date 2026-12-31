@@ -105,7 +105,7 @@ fn fixture(include_null: bool, stats: bool) -> Vec<u8> {
     bytes
 }
 
-fn read(data: &Snapshot, tick: u64) -> Vec<(u32, Option<ScalarValue>)> {
+fn read(data: &Snapshot, tick: u64) -> Vec<(u64, Option<ScalarValue>)> {
     data.view(Time::new(tick, 0), &|_, f: Fact| Some(f.available))
         .window(0, 0, 20)
         .unwrap()

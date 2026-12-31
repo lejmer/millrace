@@ -96,7 +96,7 @@ pub struct Vintage {
     pub event: u64,
     pub sequence: u64,
     pub available: u64,
-    pub revision: u32,
+    pub revision: u64,
 }
 
 /// Half-open selection. Names remain distinct even when roles repeat.

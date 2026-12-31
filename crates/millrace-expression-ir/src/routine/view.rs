@@ -9,7 +9,7 @@ pub struct Cursor {
     pub key: (u64, u64),
     pub event: Rational,
     pub available: Rational,
-    pub revision: u32,
+    pub revision: u64,
     pub payload: super::Data,
 }
 

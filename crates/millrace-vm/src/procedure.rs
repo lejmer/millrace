@@ -732,7 +732,7 @@ impl<'p> Machine<'p> {
                                         V::Num(Number::Ratio(row.event)),
                                         V::Num(Number::Ratio(row.available)),
                                         V::Num(Number::Int(sequence)),
-                                        V::Num(Number::Int(i64::from(row.revision))),
+                                        V::Num(Number::Int(i64::try_from(row.revision).map_err(|_| Cause::Invalid)?)),
                                     ]
                                     .into(),
                                 )

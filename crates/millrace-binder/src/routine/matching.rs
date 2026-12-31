@@ -9,7 +9,7 @@ fn binding(pattern: Node<'_>) -> Option<Node<'_>> {
 }
 
 impl<'a> Builder<'_, 'a> {
-    fn variant_pattern(&mut self, pattern: Node<'a>, ty: &T) -> Checked<Option<(u32, V)>> {
+    fn variant_pattern(&mut self, pattern: Node<'a>, ty: &T) -> Checked<Option<(usize, V)>> {
         if marker(pattern, Token::Wildcard) || binding(pattern).is_some() {
             return Ok(None);
         }

@@ -1,7 +1,7 @@
 use crate::{Error, Limits, Source};
 use millrace_base::Cancellation;
 use millrace_core::ColumnId;
-use millrace_data::{Column, Fact, Key, Snapshot, Time, Values};
+use millrace_data::{CategoryCodes, Column, Fact, Key, Snapshot, Time, Values};
 use millrace_symbols::{Domain, Encoding, Type};
 use std::collections::BTreeSet;
 
@@ -140,7 +140,7 @@ impl<'a> Batch<'a> {
                 Some(Column {
                     id,
                     ty: ty.clone(),
-                    values: Values::Category { codes: vec![], members },
+                    values: Values::Category { codes: CategoryCodes::new(members.len()), members },
                     nulls: nullable.then(Vec::new),
                 })
             } else if let Role::Value { id, ref ty, scale, nullable } = f.role {
@@ -319,7 +319,9 @@ impl<'a> Batch<'a> {
                 .ok_or_else(invalid)?;
 
             match &mut c.values {
-                Values::Category { codes, .. } => codes.push(n.try_into().map_err(|_| invalid())?),
+                Values::Category { codes, .. } => {
+                    codes.push(n.try_into().map_err(|_| invalid())?).map_err(|_| invalid())?
+                }
                 Values::Integer(v) | Values::Decimal { coefficients: v, .. } => v.push(n),
                 Values::Boolean(v) => match n {
                     0 | 1 => v.push(n == 1),
@@ -340,9 +342,9 @@ impl<'a> Batch<'a> {
                 }
                 Role::Sequence => fact.key.sequence = n,
                 Role::Event => fact.key.event = n,
-                Role::Revision => fact.revision = n.try_into().map_err(|_| invalid())?,
+                Role::Revision => fact.revision = n,
                 Role::Available => fact.available.tick = n,
-                Role::Batch => fact.available.batch = n.try_into().map_err(|_| invalid())?,
+                Role::Batch => fact.available.batch = n,
                 Role::Category { .. } | Role::Value { .. } => return Err(invalid()),
             }
         }
