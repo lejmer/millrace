@@ -2,7 +2,7 @@
 //! In particular solver substeps and horizon cuts do not round the residual.
 use super::*;
 
-const LIMIT: u64 = 1 << 62;
+const LIMIT: u64 = i64::MAX as u64;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub(in crate::dynamics) struct Cursor {

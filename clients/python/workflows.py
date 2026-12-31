@@ -209,7 +209,7 @@ def clocks():
             plan = graph["plan"]
             if name == "funding":
                 assert simulation_clock(plan, 57720) == 57720
-                for invalid in (None, 12, (1 << 62) + 1):
+                for invalid in (None, 12, 1 << 63):
                     try:
                         simulation_clock(plan, invalid)
                     except ValueError as error:

@@ -122,7 +122,7 @@ impl Horizon {
 
         let end = start
             .checked_add(ticks - 1)
-            .filter(|n| *n <= 1 << 62)
+            .filter(|n| *n <= i64::MAX as u64)
             .ok_or(HorizonError::Overflow)?;
 
         Ok(Some(end))

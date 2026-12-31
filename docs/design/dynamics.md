@@ -95,7 +95,7 @@ controls and prints the three shortfalls.
 ## Time, information and settlement
 
 One economic second is an integral number of ticks fixed by the plan. The
-range ends at tick 2^62. Logical time orders tick then batch. A delay of
+range ends at tick 2^63 − 1. Logical time orders tick then batch. A delay of
 zero uses the next batch. A positive delay uses batch zero of the new tick.
 Calendar dates supply the epoch second of local midnight before offset
 correction and the possible UTC offsets in seconds **at the requested
@@ -294,7 +294,7 @@ For a proposed physical interval [a,b], propose all source levels first,
 including the levels of sources declared after their consumers. Convert
 both absolute endpoints to operational ticks using the exact product of
 the binary64 level and the positive integer frequency. Require values
-in [0, 2^62]. `Exact` rejects a fractional product. `Floor` explicitly
+in [0, 2^63 − 1]. `Exact` rejects a fractional product. `Floor` explicitly
 discards its fractional part. For instance the binary64 value nearest
 0.3 times ten is just under three before rounding, so its floor is two.
 An author needing exact decimal tenths can instead supply integer counts.

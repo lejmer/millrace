@@ -195,7 +195,7 @@ impl<'a> Run<'a> {
         if !data.resources.valid(plan, &data.cash, &data.posted)
             || !data.market.valid(&plan.market, &data.resources)
             || data.tick < plan.start
-            || data.tick > 1 << 62
+            || data.tick > i64::MAX as u64
             || data.next < super::DeliveryOrigin::GENERATED_START
             || data.same_time > plan.batch_limit
             || plan.families.as_ref().is_some_and(|f| f.sampled) && data.realisation != plan.realisation

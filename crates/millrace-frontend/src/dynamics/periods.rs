@@ -97,7 +97,7 @@ pub(super) fn lower(p: &DynamicPlan, paths: &[String], expt: Experiment) -> Resu
         .checked_mul(p.hz as u128)
         .filter(|v| v.is_multiple_of(1_000_000_000))
         .map(|v| v / 1_000_000_000)
-        .filter(|v| *v <= 1 << 62)
+        .filter(|v| *v <= i64::MAX as u128)
         .ok_or_else(|| Issue::new(expt.targets[0].site, E::Domain))? as u64;
 
     let mut requests = vec![];

@@ -69,7 +69,7 @@ timestamp and the integer coordinate used for scheduling.
    duration during preparation or checked conversion. Require an exact
    integer in the supported range for scheduled instants. Preserve the
    current [tick and batch checks](../../crates/millrace-symbols/src/dynamics.rs),
-   including the current positive tick ceiling of `2^62`. A batch orders
+   including the current positive tick ceiling of `2^63 − 1`. A batch orders
    work at one instant and consumes no elapsed time. Keep rational
    arithmetic out of ordinary queue operations.
 
@@ -111,7 +111,7 @@ An explicit step has priority and must represent every required offset.
 In the current Calendar profile the reciprocal of the step must fit a
 nonzero u32. Store reduced rational terms in signed 64-bit components.
 Use checked wider intermediates for absolute timestamp conversion.
-The scheduler accepts exact integer offsets from zero through 2^62 ticks
+The scheduler accepts exact integer offsets from zero through 2^63 − 1 ticks
 inclusive. Validate a dynamically supplied offset before admission. Fail
 on overflow, a fractional tick or an invalid order. Never silently round
 or use future rows to choose the grid.

@@ -18,17 +18,17 @@ pub fn validate(s: &ScenarioIr, f: &FamiliesIr) -> Result<(), Fault> {
         )?;
 
         require(
-            clock.stop_before.is_none_or(|t| t >= s.start && t <= 1 << 62),
+            clock.stop_before.is_none_or(|t| t >= s.start && t <= i64::MAX as u64),
             Fault::InvalidTime,
         )?;
 
         match &clock.source {
             Source::Periodic { first, period } => require(
-                *first >= s.start && *first <= 1 << 62 && *period > 0 && *period <= 1 << 62,
+                *first >= s.start && *first <= i64::MAX as u64 && *period > 0 && *period <= i64::MAX as u64,
                 Fault::InvalidTime,
             )?,
             Source::Listed(times) => require(
-                times.is_sorted() && times.iter().all(|t| *t >= s.start && *t <= 1 << 62),
+                times.is_sorted() && times.iter().all(|t| *t >= s.start && *t <= i64::MAX as u64),
                 Fault::Calendar,
             )?,
             Source::Hazard { inputs, adapter, shared, .. } => {

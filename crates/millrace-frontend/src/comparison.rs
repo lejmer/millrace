@@ -254,7 +254,7 @@ impl<'a> Experiment<'a> {
         let through = through.or_else(|| a.first_period_end()).ok_or_else(invalid)?;
         let duration = through.checked_sub(start).and_then(|n| n.checked_add(1)).ok_or_else(invalid)?;
 
-        if period == 0 || !duration.is_multiple_of(period) || through > 1 << 62 {
+        if period == 0 || !duration.is_multiple_of(period) || through > i64::MAX as u64 {
             return Err(invalid());
         }
 

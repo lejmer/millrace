@@ -77,7 +77,7 @@ impl Grid {
     pub fn ticks(self, elapsed: Rational) -> Option<u64> {
         let count = elapsed.checked_div(self.0).ok()?.as_integer()?;
 
-        (0..=1 << 62).contains(&count).then_some(count as u64)
+        u64::try_from(count).ok()
     }
 }
 
@@ -113,7 +113,7 @@ mod tests {
 
         assert_eq!(grid.step(), 1.into());
         assert_eq!(grid.ticks((1_i64 << 62).into()), Some(1 << 62));
-        assert_eq!(grid.ticks(((1_i64 << 62) + 1).into()), None);
+        assert_eq!(grid.ticks(i64::MAX.into()), Some(i64::MAX as u64));
         assert_eq!(Grid::new(0.into()), None);
 
         assert_eq!(

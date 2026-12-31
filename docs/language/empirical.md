@@ -41,7 +41,7 @@ the canonical origin. The default step is one second. A provider accepts
 a named, constant Duration after its location, for example
 `Csv("ticks.csv", granularity = 1 nanosecond)`. It must have a positive
 integral number of ticks per second fitting u32. Sample boundaries and
-knowledge cutoffs must fall exactly on this grid within 2^62 ticks.
+knowledge cutoffs must fall exactly on this grid within 2^63 − 1 ticks.
 Compare across sources in exact seconds. Include the frequency in the
 snapshot digest and report it alongside native tick counts. The CLI
 `--as-of` option takes ticks of the selected training source.
@@ -553,7 +553,7 @@ A split coordinate stores signed whole seconds and an exact fractional
 remainder in [0, 1). For example −0.25 has whole seconds −1 and fraction
 3/4. The split exists at conversion boundaries. The projected column
 retains integer ticks. Conversion rejects a negative relative tick,
-a nonintegral tick, an unrepresentable duration or a tick above 2^62.
+a nonintegral tick, an unrepresentable duration or a tick above 2^63 − 1.
 
 ### Publication streams in dynamic runs
 

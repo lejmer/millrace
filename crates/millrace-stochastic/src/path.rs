@@ -46,7 +46,7 @@ impl Path {
 
     pub fn increment(self, kind: Increment, start: u64, end: u64) -> Result<f64, RandomError> {
         if start > end
-            || end > 1 << 62
+            || end > i64::MAX as u64
             || !matches!(kind, Increment::Brownian) && matches!(self.coupling, Coupling::Gaussian { .. })
         {
             return Err(RandomError::Incompatible);

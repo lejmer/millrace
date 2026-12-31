@@ -204,7 +204,7 @@ impl Duration {
             return None;
         }
 
-        u64::try_from(v / 1_000_000_000).ok().filter(|v| *v <= 1 << 62)
+        u64::try_from(v / 1_000_000_000).ok().filter(|v| *v <= i64::MAX as u64)
     }
 }
 

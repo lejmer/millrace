@@ -72,7 +72,7 @@ impl Clock {
 
             let result = (i128::from(whole) - i128::from(origin)) * rate + sub / divisor;
 
-            return (0..=1 << 62).contains(&result).then_some(result as u64);
+            return (0..=i128::from(i64::MAX)).contains(&result).then_some(result as u64);
         }
 
         let fraction = millrace_rational::Rational::new(raw.rem_euclid(units), units).ok()?;

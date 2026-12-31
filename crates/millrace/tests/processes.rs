@@ -89,6 +89,31 @@ fn guard(route: u32, level: f64) -> Guard {
 }
 
 #[test]
+fn the_last_integer_tick_is_reachable_without_a_sentinel_collision() {
+    let end = i64::MAX as u64;
+    let last = Time::new(end, 0);
+
+    assert_eq!(Time::new(end - 1, 0).after(1), Some(last));
+    assert_eq!(last.after(1), None);
+
+    let mut scenario = scene();
+
+    scenario.start = end - 1;
+    scenario.routes.push(route("Last", vec![]));
+    scenario.events.push(event(1, 0, end));
+
+    let plan = compile_scenario(scenario).unwrap();
+    let mut run = Run::new(&plan).unwrap();
+
+    run.advance(end, &mut ()).unwrap();
+    assert_eq!(run.last_batch(), Some(last));
+
+    let path = Path::new(&driver(0, NORMAL), Realisation::default(), 1).unwrap();
+
+    assert!(path.increment(Increment::Brownian, end - 1, end).unwrap().is_finite());
+}
+
+#[test]
 fn addressed_innovations_and_law_validation() {
     let a = Address { occurrence: 11, purpose: 0 };
     let root = Realisation::default();

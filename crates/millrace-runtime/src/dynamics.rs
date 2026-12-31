@@ -409,7 +409,7 @@ impl<'a> Run<'a> {
         accept: impl FnOnce(Progress, usize) -> Result<(), Fault>,
         out: Option<&mut Commit>,
     ) -> Result<Progress, Failure> {
-        if horizon < self.data.tick || horizon > 1 << 62 {
+        if horizon < self.data.tick || horizon > i64::MAX as u64 {
             return Err(self.failure(Fault::Late));
         }
 
