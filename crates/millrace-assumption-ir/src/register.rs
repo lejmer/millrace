@@ -34,6 +34,27 @@ pub struct Rule {
     pub evidence: Vec<String>,
     #[serde(default)]
     pub dependencies: Vec<String>,
+    /// Validity on the knowledge timeline, independent of economic time.
+    #[serde(default)]
+    pub trust: Trust,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Trust {
+    pub expires: Option<u64>,
+    pub withdrawn: Option<u64>,
+    #[serde(default)]
+    pub revisions: std::collections::BTreeMap<String, u64>,
+}
+
+impl Rule {
+    pub fn usable_at(&self, known: u64) -> bool {
+        self.value != Content::Unresolved
+            && self.available <= known
+            && self.trust.expires.is_none_or(|at| known < at)
+            && self.trust.withdrawn.is_none_or(|at| known < at)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

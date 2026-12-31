@@ -842,6 +842,13 @@ projection when consuming written contracts.
 
 ## Registered threshold research
 
+A rule's optional `trust` record supplies `expires`, `withdrawn` and
+`revisions`. The two cutoffs are exclusive knowledge times. They preserve
+the historical answer before withdrawal, independently of the economic
+interval. Each entry in `revisions` pins a named dependency to the revision
+used at issuance. A consumer of an attestation must pin it. Changed or
+withdrawn evidence invalidates downstream reliance until re-established.
+
 Declare precomputed predictor uses in the job's `feature_fits` array.
 Each entry identifies the decision, selected feature revision and named
 fit, for example `{"decision":10,"revision":1,"fit":"limit"}`. The fitted
