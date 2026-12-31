@@ -308,6 +308,8 @@ fn competing_protocols_share_one_durable_disclosure_history() {
     let invoke = |protocol: &str| {
         let mut job: Value = serde_json::from_str(JOB).unwrap();
 
+        job["looks"] = json!([6, 12]);
+
         job["registration"] = json!({
             "series": "desk-daily-credit",
             "protocol": protocol,
@@ -345,9 +347,144 @@ fn competing_protocols_share_one_durable_disclosure_history() {
     for (name, report) in ["alpha", "beta"].into_iter().zip(reports) {
         assert_eq!(collect(invoke(name)), report);
 
+        let score = &report["status"]["Evaluated"];
+        let reused = report["disclosure"] == "reused";
+
+        assert_eq!(report["planned_looks"], json!([6, 12]));
+
+        assert_eq!(
+            score["looks"].as_array().unwrap().len(),
+            if reused {
+                0
+            } else {
+                2
+            }
+        );
+
+        assert_eq!(
+            score["family"],
+            if reused {
+                12
+            } else {
+                24
+            }
+        );
+
         assert_eq!(
             report["status"]["Evaluated"]["radius"].is_null(),
             report["disclosure"] == "reused"
         );
+    }
+
+    for name in ["alpha", "beta"] {
+        let destination = dir.path().join(name);
+
+        let output = Command::new(env!("CARGO_BIN_EXE_millrace"))
+            .env("MILLRACE_HISTORY", dir.path())
+            .args(["research", "--output-format", "csv", "--output"])
+            .arg(&destination)
+            .arg(&file)
+            .arg("--manifest")
+            .arg(dir.path().join(format!("{name}.json")))
+            .output()
+            .unwrap();
+
+        assert!(output.status.success(), "{output:?}");
+
+        let scores = std::fs::read_to_string(destination.join("scores.csv")).unwrap();
+        let looks = std::fs::read_to_string(destination.join("looks.csv")).unwrap();
+        let report = collect(invoke(name));
+
+        assert!(scores.contains(report["fingerprint"].as_str().unwrap()));
+        assert!(scores.contains(report["disclosure"].as_str().unwrap()));
+        assert_eq!(looks.lines().count(), 3);
+
+        assert_eq!(
+            looks.lines().last().unwrap().ends_with(r",\N,\N"),
+            report["disclosure"] == "reused"
+        );
+    }
+
+    // A torn final frame also invalidates a retry of an earlier request.
+    let history = dir
+        .path()
+        .read_dir()
+        .unwrap()
+        .flatten()
+        .map(|entry| entry.path())
+        .find(|path| path.extension().is_some_and(|ext| ext == "history"))
+        .unwrap();
+
+    let file = std::fs::OpenOptions::new().write(true).open(history).unwrap();
+
+    file.set_len(file.metadata().unwrap().len() - 1).unwrap();
+    drop(file);
+
+    let refused = invoke("alpha").wait_with_output().unwrap();
+
+    assert!(!refused.status.success());
+    assert!(refused.stdout.is_empty());
+}
+
+#[test]
+fn calibrated_rule_cannot_hide_a_late_label_behind_a_parent_fit() {
+    let mut job: Value = serde_json::from_str(JOB).unwrap();
+
+    job["context"]["known"] = json!(9);
+    job["context"]["effective"] = json!(9);
+    job["rules"][0]["available"] = json!(9);
+    job["rules"][0]["calibration"] = json!("limit");
+
+    job["fits"] = json!({
+        "limit": {
+            "method": "integer ceiling",
+            "frozen": 9,
+            "parents": ["balances"],
+            "inputs": []
+        },
+        "balances": {
+            "method": "maximum balance at approval",
+            "frozen": 7,
+            "parents": [],
+            "inputs": [
+                {"decision": 6, "feature_revision": 1, "label_revision": 1}
+            ]
+        },
+        "inactive": {"method": "other desk", "frozen": 31, "inputs": []}
+    });
+
+    let clean = run(SOURCE, &job);
+
+    assert_eq!(clean["fits"].as_object().unwrap().len(), 2);
+    assert_eq!(clean["fits"]["balances"], job["fits"]["balances"]);
+    assert_eq!(clean["selected"]["cut"], 3);
+
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("credit.mr");
+    let manifest = dir.path().join("credit.json");
+
+    std::fs::write(&file, SOURCE).unwrap();
+
+    for (field, replacement) in [
+        ("/inputs/0/decision", json!(10)),
+        ("/inputs/0/decision", json!(8)),
+        ("/inputs/0/feature_revision", json!(2)),
+        ("/inputs/0/label_revision", json!(2)),
+        ("/frozen", json!(6)),
+    ] {
+        let mut changed = job.clone();
+
+        *changed["fits"]["balances"].pointer_mut(field).unwrap() = replacement;
+        std::fs::write(&manifest, changed.to_string()).unwrap();
+
+        let rejected = Command::new(env!("CARGO_BIN_EXE_millrace"))
+            .arg("research")
+            .arg(&file)
+            .output()
+            .unwrap();
+
+        assert!(!rejected.status.success());
+        assert!(String::from_utf8_lossy(&rejected.stderr).contains("MR-D005"));
+        assert!(rejected.stdout.is_empty());
     }
 }

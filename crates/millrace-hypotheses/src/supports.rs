@@ -19,9 +19,9 @@ impl Proof {
         if self.consistency >= t.rows()
             || !t.positive(self.consistency)
             || members.windows(2).any(|p| p[0].0 >= p[1].0)
+            || members.last().is_some_and(|&(j, _)| j >= t.width())
             || members.iter().any(|&(j, i)| {
-                j >= t.width()
-                    || i >= t.rows()
+                i >= t.rows()
                     || t.positive(i)
                     || !t.holds(self.consistency, j)
                     || t.holds(i, j)
@@ -142,6 +142,33 @@ impl Search {
         token: &dyn Cancellation,
         mut emit: impl FnMut(Proof) -> Result<(), E>,
     ) -> Result<(), E> {
+        self.enumerate(budget, token, |_, proof| emit(proof))
+    }
+
+    /// Validate certificates against the original partition before a
+    /// consumer can retain, stream or checkpoint past the proposed proof.
+    pub fn publish_verified<E>(
+        &mut self,
+        budget: usize,
+        token: &dyn Cancellation,
+        invalid: impl Fn() -> E,
+        mut emit: impl FnMut(Proof) -> Result<(), E>,
+    ) -> Result<(), E> {
+        self.enumerate(budget, token, |table, proof| {
+            if !proof.verify(table) {
+                return Err(invalid());
+            }
+
+            emit(proof)
+        })
+    }
+
+    fn enumerate<E>(
+        &mut self,
+        budget: usize,
+        token: &dyn Cancellation,
+        mut emit: impl FnMut(&Partition, Proof) -> Result<(), E>,
+    ) -> Result<(), E> {
         for _ in 0..budget {
             if self.complete || token.cancelled() {
                 return Ok(());
@@ -214,7 +241,7 @@ impl Search {
 
                 removals.sort_unstable();
 
-                if let Err(err) = emit(Proof { consistency, removals }) {
+                if let Err(err) = emit(t, Proof { consistency, removals }) {
                     self.visited -= 1;
 
                     return Err(err);

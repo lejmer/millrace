@@ -81,6 +81,10 @@ pub enum HorizonError {
 }
 
 impl Horizon {
+    pub fn specified(&self) -> bool {
+        self.duration.is_some() || self.through.is_some()
+    }
+
     pub fn deployment(&self, run: &Deployment) -> Result<u64, HorizonError> {
         if let Some(Duration::Months(count)) = self.duration {
             return run.through_months(count).ok_or(HorizonError::OutsideCalendar);

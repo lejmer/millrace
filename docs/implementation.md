@@ -16,11 +16,12 @@ The [architecture review](reviews/m108.md) covers the release limits.
 Run the [probability examples](../examples/probability/README.md) and
 [matched pricing probe](../examples/probability/performance.md).
 
-**Next — [M10.9 experimental safety](roadmap.md#m109-experimental-safety).**
-Follow the [audit and regression register](reviews/m109.md). The
-[A15 design](design/experimental-safety.md) sets the Edition 1 acceptance
-criteria. The existing controls are inputs to that audit. Qualification
-of ES01–ES07 and closure of every finding are still ahead.
+**In progress — [M10.9 experimental safety](roadmap.md#m109-experimental-safety).**
+The [audit and regression register](reviews/m109.md) tracks the controls
+implemented in a–l, including calibrated inputs, registered holdout use,
+proof checks and offline reconstruction. The [release review](reviews/m109.md#architecture-review-and-release-decision)
+keeps M11.1 blocked on the remaining cross-system guarantees and independent
+qualification against the [A15 design](design/experimental-safety.md).
 
 **Then — [M11 integrated release](roadmap.md#m11-integrated-release).**
 

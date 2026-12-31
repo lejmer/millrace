@@ -9,6 +9,7 @@ use millrace_backend::Backend;
 use millrace_compilation::validate_outputs;
 use millrace_diagnostics::{Issue, IssueKind as E};
 use millrace_experiments::empirical::exposure::{Disclosure, Registration, reserve};
+use millrace_experiments::empirical::fit::Fit;
 use millrace_experiments::empirical::{Dataset, Failure, Score};
 use millrace_hypotheses::discovery::{Candidate, Discovery, Threshold};
 use millrace_model_ir::BoundModel;
@@ -23,8 +24,12 @@ use std::collections::BTreeMap;
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Job {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub fits: BTreeMap<String, Fit>,
+    #[serde(default)]
     pub registration: Option<Registration>,
+    #[serde(default)]
+    pub looks: Vec<usize>,
     pub version: u32,
     pub model: String,
     pub input: String,
@@ -73,6 +78,8 @@ pub enum Status {
 
 #[derive(Debug, Serialize)]
 pub struct Report {
+    pub fits: BTreeMap<String, Fit>,
+    pub planned_looks: Vec<usize>,
     pub disclosure: Disclosure,
     pub registration: Option<Registration>,
     pub output_dependencies: Dependencies,
@@ -233,6 +240,7 @@ fn dependencies(m: &BoundModel, roots: &[millrace_core::RootId], site: SourceSpa
 }
 
 struct Observations {
+    active_fits: std::collections::BTreeSet<String>,
     assumptions: Vec<Rule>,
     output: Dependencies,
     contracts: Dependencies,
@@ -281,12 +289,33 @@ fn points(
             .chain(d.shared_predicates.iter().map(|name| format!("code.{}.{name}", job.model)))
     });
 
-    let assumptions = registry
+    let assumptions: Vec<_> = registry
         .evidence(targets, job.context)
         .map_err(|_| Issue::new(site, E::Missing))?
         .into_iter()
         .cloned()
         .collect();
+
+    let mut roots = assumptions
+        .iter()
+        .filter_map(|rule| rule.calibration.as_deref().map(|name| (name, rule.available)))
+        .peekable();
+
+    let active_fits = if roots.peek().is_some() {
+        if job.proxy.as_ref().is_none_or(|proxy| proxy.observer != job.context.observer) {
+            return Err(Issue::new(site, E::Inaccessible));
+        }
+
+        let data = job.dataset.as_ref().ok_or_else(|| Issue::new(site, E::Missing))?;
+
+        data.check_fits(&job.fits, roots)
+            .map_err(|_| Issue::new(site, E::InvalidObservation))?
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+    } else {
+        Default::default()
+    };
 
     let mut fixed = BTreeMap::new();
 
@@ -323,7 +352,13 @@ fn points(
         values.push((x, v));
     }
 
-    Ok(Observations { assumptions, output, contracts, points: values })
+    Ok(Observations {
+        active_fits,
+        assumptions,
+        output,
+        contracts,
+        points: values,
+    })
 }
 
 impl Workspace {
@@ -381,6 +416,7 @@ impl Workspace {
         let bad = || Issue::new(site, E::InvalidCall);
 
         if job.version != 1
+            || (!job.looks.is_empty() && (job.registration.is_none() || job.dataset.is_none() || job.proxy.is_none()))
             || job.domain.len() < 2
             || job.domain.len() > 65536
             || job.budget == 0
@@ -438,7 +474,11 @@ impl Workspace {
 
         let fingerprint: [u8; 32] = hash.clone().finalize().into();
 
+        job.fits.retain(|name, _| values.active_fits.contains(name));
+
         let mut report = Report {
+            fits: std::mem::take(&mut job.fits),
+            planned_looks: job.looks.clone(),
             disclosure: Disclosure::Untracked,
             registration: job.registration.clone(),
             method: "finite-int-threshold-v1",
@@ -448,10 +488,11 @@ impl Workspace {
             prior_trials: job.prior_trials,
             method_version: job.version,
             claim_scope: "mechanism_prediction_only",
-            score_method: if job.independent_blocks.is_some() {
-                "majority_train_block_hoeffding_family_v1"
-            } else {
-                "majority_train_paired_hoeffding_family_v1"
+            score_method: match (job.independent_blocks.is_some(), job.looks.is_empty()) {
+                (true, true) => "majority_train_block_hoeffding_family_v1",
+                (false, true) => "majority_train_paired_hoeffding_family_v1",
+                (true, false) => "majority_train_block_hoeffding_planned_looks",
+                (false, false) => "majority_train_paired_hoeffding_planned_looks",
             },
             context: job.context,
             assumptions: values.assumptions,
@@ -522,15 +563,23 @@ impl Workspace {
                     .map_err(|_| Issue::new(site, E::InvalidCall))?;
                 }
 
-                report.status = match data.evaluate_with_blocks(
+                let looks = if report.disclosure == Disclosure::Registered {
+                    job.looks.as_slice()
+                } else {
+                    &[]
+                };
+
+                report.status = match data.evaluate_plan(
                     rule,
                     &job.domain,
                     family,
                     job.alpha,
                     job.independent_blocks.as_deref(),
+                    looks,
                 ) {
                     Ok(mut score) => {
                         if report.disclosure == Disclosure::Reused {
+                            report.score_method = "majority_train_descriptive_reuse";
                             score.radius = None;
                             score.beats_null = false;
                             score.effective_sample_size = None;

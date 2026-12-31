@@ -605,7 +605,9 @@ fn execute(
             let mut search = Search::new(labels);
             let mut proofs = Vec::new();
 
-            search.try_advance(budget.subsets, token, |p| {
+            let invalid = || Issue::new(study.site, E::Existing(Code::UnprovenRequirement));
+
+            search.publish_verified(budget.subsets, token, invalid, |p| {
                 if let Storage::Metered(meter) = &mut storage
                     && !meter.proof(&p)
                 {

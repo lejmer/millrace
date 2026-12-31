@@ -4,6 +4,7 @@ use millrace_hypotheses::discovery::Threshold;
 use serde::{Deserialize, Serialize};
 
 pub mod exposure;
+pub mod fit;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Missing {
@@ -61,7 +62,15 @@ pub struct Joined {
 }
 
 #[derive(Debug, Serialize)]
+pub struct Look {
+    pub count: usize,
+    pub gain: f64,
+    pub radius: f64,
+}
+
+#[derive(Debug, Serialize)]
 pub struct Score {
+    pub looks: Vec<Look>,
     pub training: usize,
     pub null_prediction: bool,
     pub training_vintages: Vec<Observation>,
@@ -89,8 +98,10 @@ struct Series<'a> {
 
 impl<'a> Series<'a> {
     fn new(rows: &'a [Observation]) -> Result<Self, Failure> {
-        let mut v: Vec<_> = rows.iter().collect();
+        Self::index(rows.iter().collect())
+    }
 
+    fn index(mut v: Vec<&'a Observation>) -> Result<Self, Failure> {
         v.sort_unstable_by_key(|r| (r.event, r.revision));
 
         for r in &v {
@@ -159,6 +170,39 @@ impl Dataset {
         alpha: f64,
         blocks: Option<&[u64]>,
     ) -> Result<Score, Failure> {
+        self.evaluate_plan(rule, domain, family, alpha, blocks, &[])
+    }
+
+    /// Prespecified cumulative sample counts at a single frozen vintage.
+    /// Split the one-sided family error equally over all planned looks.
+    pub fn evaluate_plan(
+        &self,
+        rule: Threshold,
+        domain: &[i64],
+        family: usize,
+        alpha: f64,
+        blocks: Option<&[u64]>,
+        looks: &[usize],
+    ) -> Result<Score, Failure> {
+        if !looks.is_empty() {
+            let first = self.decisions.partition_point(|&t| t < self.split);
+            let held = &self.decisions[first..];
+
+            if self.missing != Missing::Reject
+                || (!self.independent_holdout && blocks.is_none())
+                || looks[0] == 0
+                || looks.last() != Some(&held.len())
+                || looks.windows(2).any(|p| p[0] >= p[1])
+                || blocks.is_some_and(|starts| {
+                    looks.iter().any(|&n| n < held.len() && starts.binary_search(&held[n]).is_err())
+                })
+            {
+                return Err(Failure::Dependence);
+            }
+        }
+
+        let family = family.checked_mul(looks.len().max(1)).ok_or(Failure::Schema)?;
+
         if let Some(starts) = blocks {
             let first = self.decisions.partition_point(|&t| t < self.split);
 
@@ -201,6 +245,13 @@ impl Dataset {
         let mut excluded = vec![];
         let mut last = None;
         let mut block = 0;
+        let mut completed = vec![];
+        let mut positive = 0;
+        let mut misses = 0;
+        let mut null_misses = 0;
+        let mut group_size = 0_u64;
+        let mut squares = 0_u128;
+        let radius_at = |size: f64| (2. * ((family as f64).ln() - alpha.ln()) / size).sqrt();
 
         for &t in &self.decisions {
             let end = t.checked_add(self.horizon).ok_or(Failure::Range(t))?;
@@ -215,6 +266,10 @@ impl Dataset {
 
                 if boundary && last.is_some_and(|x| x > t) {
                     return Err(Failure::Dependence);
+                }
+
+                if boundary {
+                    group_size = 0;
                 }
 
                 if boundary && blocks.is_some() {
@@ -258,15 +313,31 @@ impl Dataset {
             };
 
             if training {
+                positive += usize::from(observed);
+
                 train.push(label)
             } else {
-                holdout.push(Joined {
-                    decision: t,
-                    feature,
-                    label,
-                    predicted: rule.predict(value),
-                    observed,
-                });
+                let predicted = rule.predict(value);
+
+                misses += usize::from(predicted != observed);
+                null_misses += usize::from((positive > train.len() / 2) != observed);
+
+                // Increment the sum of squared block sizes in constant time.
+                squares += 2 * u128::from(group_size) + 1;
+                group_size += 1;
+                holdout.push(Joined { decision: t, feature, label, predicted, observed });
+
+                if looks.get(completed.len()) == Some(&holdout.len()) {
+                    let n = holdout.len() as f64;
+                    let gain = (null_misses as f64 - misses as f64) / n;
+                    let radius = radius_at(n * n / squares as f64);
+
+                    completed.push(Look { count: holdout.len(), gain, radius });
+
+                    if gain > radius {
+                        break;
+                    }
+                }
             }
         }
 
@@ -274,36 +345,14 @@ impl Dataset {
             return Err(Failure::Empty);
         }
 
-        let null_prediction = train.iter().filter(|v| v.value == Some(1)).count() > train.len() / 2;
-        let misses = holdout.iter().filter(|j| j.observed != j.predicted).count();
-        let null_misses = holdout.iter().filter(|j| j.observed != null_prediction).count();
+        let null_prediction = positive > train.len() / 2;
         let n = holdout.len() as f64;
         let gain = (null_misses as f64 - misses as f64) / n;
-
-        // Each block contributes a bounded sum in [-size, size].
-        // Retain the per-decision estimand even with unequal group sizes.
-        let effective_sample_size = if let Some(starts) = blocks {
-            let mut begin = 0;
-            let mut squares = 0.;
-
-            for end in starts
-                .iter()
-                .skip(1)
-                .map(|t| holdout.partition_point(|j| j.decision < *t))
-                .chain([holdout.len()])
-            {
-                squares += ((end - begin) as f64).powi(2);
-                begin = end;
-            }
-
-            Some(n * n / squares)
-        } else {
-            self.independent_holdout.then_some(n)
-        };
-
-        let radius = effective_sample_size.map(|size| (2. * ((family as f64).ln() - alpha.ln()) / size).sqrt());
+        let effective_sample_size = (blocks.is_some() || self.independent_holdout).then_some(n * n / squares as f64);
+        let radius = effective_sample_size.map(radius_at);
 
         Ok(Score {
+            looks: completed,
             training: train.len(),
             training_vintages: train,
             null_prediction,
@@ -315,7 +364,7 @@ impl Dataset {
             gain,
             radius,
             effective_sample_size,
-            independent_blocks: blocks.map(<[u64]>::to_vec),
+            independent_blocks: blocks.map(|starts| starts[..block].to_vec()),
             split: self.split,
             as_of: self.as_of,
             missing: self.missing,

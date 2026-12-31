@@ -178,6 +178,18 @@ fn load_with_progress(
     Ok(())
 }
 
+fn check_bundle_destination(path: &Path) -> Result<()> {
+    if path.extension().is_none_or(|ext| ext != "mrb") {
+        return Err(Problem::file(path)(io::ErrorKind::InvalidInput.into()));
+    }
+
+    if path.try_exists().map_err(Problem::file(path))? {
+        return Err(Problem::file(path)(io::ErrorKind::AlreadyExists.into()));
+    }
+
+    Ok(())
+}
+
 fn publish(path: &Path, write: impl FnOnce(&mut std::fs::File) -> io::Result<()>) -> io::Result<()> {
     let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     let mut stage = tempfile::NamedTempFile::new_in(parent)?;

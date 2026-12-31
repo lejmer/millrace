@@ -872,3 +872,71 @@ Without registration the report says `untracked`. The sampling calculation
 is conditional on the supplied design and cannot establish fresh access.
 Within one declared independent block, overlapping labels are allowed.
 An overlap across blocks invalidates their declared independence.
+
+### Frozen calibration records
+
+A threshold study that supplies a rule's `calibration` must resolve that
+name in its manifest's `fits`. For example, take the
+[credit manifest](../../examples/research/credit.json). Set the first
+rule's `available` and both context times to 9, set that rule's
+`calibration` to `"limit"` and add the following member.
+
+```json
+{
+  "fits": {
+    "limit": {
+      "method": "integer ceiling",
+      "frozen": 9,
+      "parents": ["balances"],
+      "inputs": []
+    },
+    "balances": {
+      "method": "maximum balance at approval",
+      "frozen": 7,
+      "inputs": [
+        {"decision": 6, "feature_revision": 1, "label_revision": 1}
+      ]
+    }
+  }
+}
+```
+
+Every active fit needs a method and at least one input or parent.
+Input decisions are strictly increasing members of this dataset. Select
+the feature revision visible at the decision. Include `label_revision`
+when the fit uses the outcome. It must match the published revision at
+freeze time for the decision plus horizon. A fit must freeze before the
+split and by every consumer's cutoff. Reject missing, cyclic or late
+ancestry before evaluating the model. The report retains the active
+records. Changing 6 to 8 requires an outcome at 9, after the parent froze.
+Changing it to 10 crosses the split. Both produce MR-D005.
+
+This checks the supplied dependencies. The external producer remains
+accountable for the method, value and completeness of that description.
+A copied integer alone provides no evidence about how it was obtained.
+
+### Planned looks
+
+A registered manifest may specify `"looks": [6, 12]` for twelve holdout
+decisions. Use positive, strictly increasing cumulative counts ending at
+the full size. Require complete observations and either independent
+decisions or whole independent blocks. A look cannot divide a block.
+The procedure operates on prefixes of **one frozen vintage**. The looks
+do not represent historical releases at earlier vintages.
+
+For N decisions with independent block sizes b, use effective size
+N² / Σ b². A single independent decision has block size one. Each paired
+loss improvement lies in [−1, 1]. Split the one-sided error probability
+equally over every candidate and every planned look. For candidate family
+F, L looks and effective size n, the radius is
+`sqrt(2 * (ln(F * L) - ln(alpha)) / n)`. Stop at the first mean gain
+strictly above that radius, otherwise at the last look. The bound concerns
+the mean expected improvement over the evaluated prefix under the stated
+independence assumptions. It gives no guarantee about later observations.
+
+The report's `family` counts candidates including prior trials.
+`planned_looks` records the full schedule. The evaluated score records
+the adjusted family and each reached look with its gain and radius.
+The reservation covers the entire schedule even after early success.
+Reused outcomes receive a descriptive full-sample comparison with no
+stopping decision, effective sample size or confidence radius.

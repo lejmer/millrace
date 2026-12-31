@@ -207,21 +207,12 @@ fn run(
 
         Some(replay)
     } else {
-        if input_root.is_some()
-            || bundle
-                .as_ref()
-                .is_some_and(|p| p.extension().is_none_or(|ext| ext != "mrb") || p.exists())
-        {
-            let path = bundle.as_ref().unwrap_or(&input.file);
+        if input_root.is_some() {
+            return Err(Problem::file(&input.file)(io::ErrorKind::InvalidInput.into()));
+        }
 
-            return Err(Problem::file(path)(
-                if path.exists() && bundle.is_some() {
-                    io::ErrorKind::AlreadyExists
-                } else {
-                    io::ErrorKind::InvalidInput
-                }
-                .into(),
-            ));
+        if let Some(path) = &bundle {
+            super::check_bundle_destination(path)?;
         }
 
         load(w, paths(input))?;
@@ -430,7 +421,9 @@ fn run(
         while remaining > 0 && !f.search.complete() {
             let visits = remaining.min(256);
 
-            f.search.try_advance(visits, &|| false, |proof| -> Result<()> {
+            let invalid = || Issue::new(study.site, IssueKind::Existing(DiagnosticCode::UnprovenRequirement)).into();
+
+            f.search.publish_verified(visits, &|| false, invalid, |proof| -> Result<()> {
                 progress.pause();
 
                 let item = Item::Proof(&proof, &f.witnesses);

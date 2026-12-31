@@ -136,7 +136,8 @@ pub fn save(
         table!("domain", "Pinned discovery inputs", [ordinal], [], ordinal: U64, integer: I64),
         table!("scores", "Out-of-sample evaluation", [split], [], split: U64, as_of: U64, training: U64,
             null_prediction: Bool, misses: U64, null_misses: U64, family: U64, gain: F64, radius: F64 true,
-            effective_sample_size: F64 true, beats_null: Bool, refuted: Bool, adapter: U64),
+            effective_sample_size: F64 true, beats_null: Bool, refuted: Bool, adapter: U64,
+            disclosure: Utf8, method: Utf8, fingerprint: Utf8, alpha: F64, scope: Utf8),
         table!("training", "Training vintages", [ordinal], ["scores"], ordinal: U64, event: U64, available: U64,
             revision: U64, integer: I64 true),
         table!("holdout", "Predictions and joined point-in-time vintages", [ordinal], ["scores"], ordinal: U64,
@@ -145,6 +146,8 @@ pub fn save(
             U64, label: I64 true),
         table!("excluded", "Excluded decision ticks", [ordinal], ["scores"], ordinal: U64, decision: U64),
         table!("blocks", "Declared independent blocks", [ordinal], ["scores"], ordinal: U64, block: U64),
+        table!("looks", "Planned stopping schedule and reached bounds", [ordinal], ["scores"],
+            ordinal: U64, decisions: U64, gain: F64 true, radius: F64 true),
     ]);
 
     let Some(mut p) = o.open(schemas, vec![])? else {
@@ -194,6 +197,11 @@ pub fn save(
                 Bool(s.beats_null),
                 Bool(s.refuted),
                 U64(s.adapter.into()),
+                Text(r.disclosure.into()),
+                Text(r.score_method),
+                Text(&r.fingerprint),
+                F64(r.alpha),
+                Text(r.claim_scope),
             ],
         )?;
 
@@ -240,6 +248,20 @@ pub fn save(
             data.push(8, &[U64(i as u64), U64(*v)])?;
         }
 
+        for (i, &count) in r.planned_looks.iter().enumerate() {
+            let look = s.looks.get(i);
+
+            data.push(
+                9,
+                &[
+                    U64(i as u64),
+                    U64(count as u64),
+                    look.map_or(Null, |row| F64(row.gain)),
+                    look.map_or(Null, |row| F64(row.radius)),
+                ],
+            )?;
+        }
+
         json!({"Evaluated":{"missing":s.missing}})
     } else {
         json!(r.status)
@@ -260,6 +282,8 @@ pub fn save(
         "claim_scope":r.claim_scope,
         "registration":r.registration,
         "disclosure":r.disclosure,
+        "planned_looks":r.planned_looks,
+        "fits":r.fits,
         "score_method":r.score_method,
         "family":r.family,
         "duplicates":r.duplicates,

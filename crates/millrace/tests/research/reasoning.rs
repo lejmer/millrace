@@ -66,6 +66,12 @@ fn every_member_across_three_words_is_necessary() {
     assert_eq!(result.len(), 1);
     assert_eq!(result[0].removals.len(), 130);
     assert!(result[0].verify(s.table()));
+
+    let mut malformed = result[0].clone();
+
+    malformed.removals.last_mut().unwrap().0 = usize::MAX;
+    assert!(!malformed.verify(s.table()));
+
     result[0].removals[64].1 = 63;
     assert!(!result[0].verify(s.table()));
 }

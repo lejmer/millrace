@@ -466,3 +466,120 @@ func variance_path(
         assert!(!run(root, "north.mr", &args).status.success());
     }
 }
+
+#[test]
+fn recompute_frozen_forecast_losses_from_the_first_publication() {
+    let dir = setup();
+    let dest = tempfile::tempdir().unwrap();
+    let path = dest.path().join("frozen.mrb");
+
+    let live = report(run(
+        dir.path(),
+        "north.mr",
+        &[
+            "--estimate",
+            "forecast.history.price",
+            "--score",
+            "future",
+            "--bundle",
+            path.to_str().unwrap(),
+            "--embed-inputs",
+        ],
+    ));
+
+    drop(dir);
+
+    let offline = report(run(dest.path(), "frozen.mrb", &[]));
+
+    assert_eq!(live, offline);
+
+    // Independent calculation in days. Day eleven's correction to 101
+    // arrived one second after the forecast decision.
+    let daily = (104.50_f64 / 100.).ln() / 11.;
+
+    let intervals: [(f64, f64, f64); 3] = [
+        (104.50, 102.25, 3.),
+        (102.25, 103.05, 1.),
+        (103.05, 101.32, 1.),
+    ];
+
+    let mut model = 0.;
+    let mut baseline = 0.;
+    let mut misses = 0;
+
+    for (open, close, days) in intervals {
+        let movement = (close / open).ln();
+        let error = (movement - daily * days).powi(2);
+        let persistence = movement.powi(2);
+
+        model += error;
+        baseline += persistence;
+        misses += usize::from(error > persistence);
+    }
+
+    assert_eq!(offline["scored"], intervals.len());
+    assert_eq!(offline["misses"], misses);
+    assert_eq!(misses, 2);
+
+    for (field, sum) in [
+        ("mean_squared_error", model),
+        ("persistence_mean_squared_error", baseline),
+    ] {
+        let expected = sum / intervals.len() as f64;
+
+        assert!((offline[field].as_f64().unwrap() - expected).abs() < 1e-15);
+    }
+}
+
+#[test]
+fn paired_replay_needs_no_original_files_and_refuses_new_settings() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/dynamics");
+    let dest = tempfile::tempdir().unwrap();
+
+    let compare = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_millrace"))
+            .current_dir(dest.path())
+            .args(["compare", "--format", "json"])
+            .args(args)
+            .output()
+            .unwrap()
+    };
+
+    let captured = report(compare(&[
+        source.join("sectors.mr").to_str().unwrap(),
+        "--against",
+        source.join("tight.json").to_str().unwrap(),
+        "--replicates",
+        "2",
+        "--seed",
+        "44",
+        "--explain",
+        "--bundle",
+        "pair.mrb",
+    ]));
+
+    assert_eq!(report(compare(&["pair.mrb", "tight"])), captured);
+
+    for args in [
+        &["pair.mrb", "other"][..],
+        &["pair.mrb", "tight", "--seed", "44"],
+        &["pair.mrb", "tight", "--replicates", "1"],
+        &["pair.mrb", "tight", "--for", "1h"],
+    ] {
+        let rejected = compare(args);
+
+        assert!(!rejected.status.success());
+        assert!(rejected.stdout.is_empty());
+    }
+
+    let path = dest.path().join("pair.mrb");
+    let mut bytes = fs::read(&path).unwrap();
+
+    bytes.push(0);
+    fs::write(&path, bytes).unwrap();
+
+    let damaged = compare(&["pair.mrb", "tight"]);
+
+    assert!(!damaged.status.success());
+    assert!(damaged.stdout.is_empty());
+}

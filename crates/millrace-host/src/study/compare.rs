@@ -126,7 +126,23 @@ pub(crate) fn compare(
         json!({"index":i, "left":a.case(i),"right":b.case(i)})
     };
 
-    let (has_evidence, equal_evidence) = evidence(a, b, token)?;
+    let (has_evidence, equal_proofs) = evidence(a, b, token)?;
+
+    // Slots are revision-local. Compare the effective domains and
+    // intervention values by declared port, even after early refutation.
+    let same_design = a.bound.model().ports.iter().all(|(name, (id, _))| {
+        let Some((other, _)) = b.bound.model().ports.get(name) else {
+            return false;
+        };
+
+        a.bound.study.producers.get(id).map(|p| &p.0) == b.bound.study.producers.get(other).map(|p| &p.0)
+    }) && a.bound.model().ports.len() == b.bound.model().ports.len();
+
+    let equal_evidence = equal_proofs
+        && same_design
+        && a.captures == b.captures
+        && x.eligible == y.eligible
+        && x.domain_complete == y.domain_complete;
 
     let before = context(left, a);
     let after = context(right, b);
@@ -147,6 +163,8 @@ pub(crate) fn compare(
     Ok(json!({
         "verdict":verdict,"changed":changed,"left_cases":x.cases.len(),"right_cases":y.cases.len(),
         "left_excluded":x.excluded,"right_excluded":y.excluded,
+        "left_eligible":x.eligible,"right_eligible":y.eligible,
+        "left_complete":x.domain_complete,"right_complete":y.domain_complete,
         "left_context":before,"right_context":after,
         "left": a.outcome, "right": b.outcome, "first": first,
         "left_diagnostics": localized(left,a,locale), "right_diagnostics": localized(right,b,locale),

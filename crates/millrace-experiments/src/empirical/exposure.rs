@@ -17,11 +17,21 @@ pub struct Registration {
 }
 
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
+#[serde(into = "&'static str")]
 pub enum Disclosure {
     Untracked,
     Registered,
     Reused,
+}
+
+impl From<Disclosure> for &'static str {
+    fn from(value: Disclosure) -> Self {
+        match value {
+            Disclosure::Registered => "registered",
+            Disclosure::Untracked => "untracked",
+            Disclosure::Reused => "reused",
+        }
+    }
 }
 
 fn invalid() -> io::Error {
@@ -45,7 +55,7 @@ pub fn reserve(
     ]
     .iter()
     .any(|name| name.trim().is_empty())
-        || dataset.decisions.is_empty()
+        || dataset.decisions.last().and_then(|t| t.checked_add(dataset.horizon)).is_none()
         || dataset.horizon == 0
         || dataset.decisions.windows(2).any(|p| p[0] >= p[1])
     {

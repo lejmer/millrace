@@ -388,6 +388,9 @@ mod tests {
 /// Common random addresses across policy arms.
 #[derive(Args)]
 pub struct Pairing {
+    /// Seal both arms and the expected finding. Replay with compare FILE.mrb EXPERIMENT.
+    #[arg(long, conflicts_with_all = ["name", "export", "destination"], value_name = "FILE.mrb")]
+    pub bundle: Option<PathBuf>,
     /// Apply a named policy file to the baseline economy.
     #[arg(help_heading = "Paired simulation", long, value_name = "POLICY.json")]
     pub against: Option<PathBuf>,
@@ -397,8 +400,8 @@ pub struct Pairing {
     #[command(flatten, next_help_heading = "Paired simulation")]
     pub horizon: horizon::Horizon,
     /// Consecutive pairs starting at the manifest replicate.
-    #[arg(help_heading = "Paired simulation", long, conflicts_with = "name", default_value = "1")]
-    pub replicates: std::num::NonZeroUsize,
+    #[arg(help_heading = "Paired simulation", long, conflicts_with = "name")]
+    pub replicates: Option<std::num::NonZeroUsize>,
     /// Override the shared random seed for both arms.
     #[arg(help_heading = "Paired simulation", long, conflicts_with = "name")]
     pub seed: Option<u64>,
