@@ -8,7 +8,9 @@ use millrace_assumption_resolver::register::Register;
 use millrace_backend::Backend;
 use millrace_compilation::validate_outputs;
 use millrace_diagnostics::{Issue, IssueKind as E};
-use millrace_experiments::empirical::exposure::{Disclosure, Registration, reserve};
+use millrace_experiments::empirical::exposure::{
+    Disclosure, Memberships, Registration, reserve_grouped, validate_groups,
+};
 use millrace_experiments::empirical::fit::{FeatureFit, Fit};
 use millrace_experiments::empirical::{Dataset, Failure, Score};
 use millrace_hypotheses::discovery::{Candidate, Discovery, Threshold};
@@ -24,6 +26,8 @@ use std::collections::BTreeMap;
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Job {
+    #[serde(default)]
+    pub memberships: Memberships,
     #[serde(default)]
     pub feature_fits: Vec<FeatureFit>,
     #[serde(default)]
@@ -80,6 +84,7 @@ pub enum Status {
 
 #[derive(Debug, Serialize)]
 pub struct Report {
+    pub memberships: Memberships,
     pub feature_fits: Vec<FeatureFit>,
     pub fits: BTreeMap<String, Fit>,
     pub planned_looks: Vec<usize>,
@@ -482,6 +487,7 @@ impl Workspace {
         job.fits.retain(|name, _| values.active_fits.contains(name));
 
         let mut report = Report {
+            memberships: std::mem::take(&mut job.memberships),
             feature_fits: std::mem::take(&mut job.feature_fits),
             fits: std::mem::take(&mut job.fits),
             planned_looks: job.looks.clone(),
@@ -555,16 +561,19 @@ impl Workspace {
                 || job.context.effective >= data.split
             {
                 report.status = Status::RejectedData(Failure::Schema);
+            } else if let Err(reason) = validate_groups(data, job.independent_blocks.as_deref(), &report.memberships) {
+                report.status = Status::RejectedData(reason);
             } else {
                 if let Some(registration) = &report.registration {
                     let history = std::env::var_os("MILLRACE_HISTORY").ok_or_else(|| Issue::new(site, E::Missing))?;
 
-                    report.disclosure = reserve(
+                    report.disclosure = reserve_grouped(
                         std::path::Path::new(&history),
                         registration,
                         data,
                         job.context.observer,
                         fingerprint,
+                        &report.memberships,
                     )
                     .map_err(|_| Issue::new(site, E::InvalidCall))?;
                 }
@@ -584,11 +593,15 @@ impl Workspace {
                     looks,
                 ) {
                     Ok(mut score) => {
-                        if report.disclosure == Disclosure::Reused {
-                            report.score_method = "majority_train_descriptive_reuse";
+                        if report.disclosure != Disclosure::Registered {
+                            report.score_method = if report.disclosure == Disclosure::Reused {
+                                "majority_train_descriptive_reuse"
+                            } else {
+                                "majority_train_descriptive_untracked"
+                            };
+
                             score.radius = None;
                             score.beats_null = false;
-                            score.effective_sample_size = None;
                         }
 
                         Status::Evaluated(score)
