@@ -32,7 +32,7 @@ For example, the following job fragment assumes ticks of one second.
 
 Choose one period in ticks from 1 through 2^63 − 1. The arm is a label,
 never an instruction to intervene. Names are unique within a nonempty
-request list. Names and arm labels are nonblank, at most 128 UTF-8 bytes
+request list. Names and arm labels are nonblank
 and contain no control characters. An optional `expected` kind must agree
 exactly. Account handles cannot be exported as observations or state.
 Numeric slots are zero-based and pinned to the job's physical layout.

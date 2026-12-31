@@ -228,7 +228,8 @@ costs constant space per path beyond the active batch. When a route can
 cancel a scheduled input by ID, retain the indexed mutable queue and
 include those pending messages in the cut as well. The checksum detects corruption.
 Use trusted files, the same source, bindings, locked dependencies, law versions
-and arithmetic target. The format is private, with a 512 MiB body limit.
+and arithmetic target. The reader validates the body against the actual
+checkpoint length before reconstruction.
 Recovery checks the supplied plan and reconstructs transient indexes. A
 checkpoint does not evaluate a trial. Choosing an extra horizon inside an
 interval explicitly changes the numerical partition.

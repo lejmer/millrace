@@ -40,13 +40,13 @@ Plain integer timestamps in either format denote nonnegative ticks from
 the canonical origin. The default step is one second. A provider accepts
 a named, constant Duration after its location, for example
 `Csv("ticks.csv", granularity = 1 nanosecond)`. It must have a positive
-integral number of ticks per second fitting u32. Sample boundaries and
+integral number of ticks per second representable as a rational denominator. Sample boundaries and
 knowledge cutoffs must fall exactly on this grid within 2^63 − 1 ticks.
 Compare across sources in exact seconds. Include the frequency in the
 snapshot digest and report it alongside native tick counts. The CLI
 `--as-of` option takes ticks of the selected training source.
 Integer sequence and revision fields must be nonnegative and fit the
-reader's u64 and u32 respectively. The file readers first admit integer
+reader's unsigned 64-bit counters. The file readers first admit integer
 fields through a signed 64-bit coefficient. Parquet `UINT_64` annotations
 on integer keys, event ticks, delivery ticks and revision counters
 are accepted within that range. Check for the high bit before using
@@ -76,7 +76,8 @@ Decode Parquet UTF-8 byte arrays or integer columns and corresponding
 CSV fields during preparation. A nullable field can contain a missing
 value. An unknown code is always an error, even with a member called
 `Unknown`. Fingerprint the entire encoding, including unused codes.
-Use one u32 per row and a shared dictionary for names. The Rust snapshot
+Use a shared dictionary for names and one code per row. Codes use u32
+when the declared domain fits and address-sized indices otherwise. The Rust snapshot
 API exposes decoded enum observations through `variant`. The required
 scalar study binding below accepts numerical and Boolean fields.
 

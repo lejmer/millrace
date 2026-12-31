@@ -13,7 +13,7 @@ own institutions, behaviour, constraints and sources of uncertainty. For
 example, the engine must enforce a declared trading calendar. Whether a market
 closes overnight belongs to the model.
 
-The identifiers A01–A15 are stable references for design discussions, tests and
+The identifiers A01–A16 are stable references for design discussions, tests and
 diagnostics. These are design requirements for the engine under development.
 
 ## Model structure
@@ -182,6 +182,24 @@ The [experimental safety design](experimental-safety.md) defines the seven
 obligations and their Edition 1 release tests. The guarantee concerns
 the declared experiment under its recorded premises. The premises and
 the model's adequacy in the world remain open to scientific challenge.
+
+### A16. Resource independence
+
+A valid program must remain valid when its size, declaration order,
+dependency depth, work or data volume exceeds any example or benchmark.
+The compiler, VM and engine must never infer an admission limit from the
+development machine, a guessed future machine or a private file layout.
+
+Derive storage and work from the problem. Keep compact fast paths only
+with an equivalent path for larger inputs. Detect cycles by identity.
+When an external format imposes a restriction, enforce it at that boundary.
+Check arithmetic and allocation failures before publishing dependent
+results. Distinguish representability from exhaustion of resources.
+
+The caller may explicitly budget work, evidence or memory. Preserve that
+decision across continuations and replay. An incomplete search or a
+cancelled run cannot establish a conclusion. Test both sides of each
+representation change, including the requested failure of a bounded run.
 
 ## Interface for external clients
 

@@ -25,6 +25,11 @@ The [release review](reviews/m109.md#architecture-review-and-release-decision)
 keeps M11.1 blocked pending independent reconstruction and qualification
 of the remaining routes against the [A15 design](design/experimental-safety.md).
 
+The [resource review](reviews/resource-independence.md) records the
+pre-release work on A16, its regression tests and the remaining physical
+representation boundaries. The experimental safety qualification above
+remains independent.
+
 **Then — [M11 integrated release](roadmap.md#m11-integrated-release).**
 
 **M11.0 implemented, editor qualification open.** Both the

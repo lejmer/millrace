@@ -332,8 +332,9 @@ instance state, ledger, deliveries and driver history.
    Record the failure separately.
 
 A run ends after all work through its horizon, including same-time
-consequences, or at a reported failure. Pin a finite same-time batch
-limit. Exceeding it is a failure, never permission to discard events.
+consequences, or at a reported failure. A caller may pin a same-time
+batch budget. Exceeding it is a failure, never permission to discard
+events.
 Pause and resume only at committed boundaries. Replaying a checkpoint
 restores the queue, bindings, topology, clocks, history, solver and driver
 state as well as economic values. Implementations may partition or
@@ -456,7 +457,7 @@ ungrouped effects. Scheduled activations keep their separate scope.
 
 `pop workers: Worker(limit = 4) count 12;` declares a family of distinct
 owners. Use a dimensionless, nonnegative, run-fixed integer for the count.
-The member index is a u32 within each family. Distinct families have
+The member index is an address-sized position within each family. Distinct families have
 independent index spaces. Zero still checks the template, known law domains
 and links. It creates no grants, state, draws or deliveries. Named actor
 arguments broadcast. Each member has private role state and resources.
@@ -693,7 +694,7 @@ using resolved tick counts. Suffix repeated timers with `#2`, `#3`, etc.
 | `replay` | Map to tick lists. Required for each replay site. |
 | `adapters` | Map to `{ "name": "fixed", "version": 1 }` with nonempty name and positive version. Supply the corresponding Rust `RenewalLaw` to both `Run::with_adapters` and `Run::restore_with_adapters`. |
 | `stop_before` | Map to exclusive cutoff ticks at or after start. No cutoff by default. Already emitted messages remain due. |
-| `burst_limit` | Positive maximum occurrences per member per clock tick, default 4096. Exceeding it fails the batch. |
+| `burst_limit` | Optional positive maximum occurrences per member per clock tick. Exceeding an explicit budget fails the batch. |
 | `max_error_ns` | Optional upper bound on grid spacing for hazard clocks. Reject a coarser grid. This bounds location quantisation only. |
 | `scalar` | Default false. True forces separate cursors for comparison. |
 

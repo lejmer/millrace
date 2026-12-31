@@ -150,7 +150,7 @@ clearing mechanism posts cash. Both modes use the same archive protocol.
 
 Only fills produce public reports. Each configured ordered tape route
 receives the trade ID, typed price and quantity after its delay. The
-first fill of a tick establishes the base for checked 32-bit sequence
+first fill of a tick establishes the base for checked address-sized sequence
 precedence across logical batches. A public order cannot forge a print.
 Private reporting and public delays are independent.
 

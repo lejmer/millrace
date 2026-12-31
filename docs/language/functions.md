@@ -192,7 +192,7 @@ A premise accepts these metadata keys once each.
 
 | Form | Meaning |
 | --- | --- |
-| `@revision(2)` | Positive unsigned 32-bit revision. Default 1 for a new identity. |
+| `@revision(2)` | Positive unsigned 64-bit revision. Default 1 for a new identity. |
 | `@origin("Fund mandate")` | Nonempty provenance label. Default to the declaration's source identity. |
 | `@rationale("No borrowed exposure")` | Nonempty explanation. Absence means no rationale supplied. |
 

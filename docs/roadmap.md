@@ -55,7 +55,7 @@ frontend, generated programs and Rust API must agree on the economics.
   invalidation and replay. Publish the workload, toolchain, hardware,
   uncertainty and trade-offs. Preserve earlier evidence as a control.
 - Close **each milestone** with an architectural review against AR01–AR09,
-  A01–A15 and P01–P09. Exercise counterexamples and compare costs against
+  A01–A16 and P01–P09. Exercise counterexamples and compare costs against
   the baseline. Rank findings by consequence, link every finding to a fix
   and rerun its acceptance check. Record any unresolved item and its
   owner before claiming completion. Research limits such as an undecidable

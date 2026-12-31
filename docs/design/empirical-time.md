@@ -108,8 +108,8 @@ whole seconds, each selected role's periodic interval and initial delay,
 scenario link delays and the bound service and schedule periods. Infer
 before population expansion. A source may also pin its own frequency.
 An explicit step has priority and must represent every required offset.
-In the current Calendar profile the reciprocal of the step must fit a
-nonzero u32. Store reduced rational terms in signed 64-bit components.
+The reciprocal of a Calendar step must be a positive integer in the
+rational denominator domain. The full calendar must fit the timeline. Store reduced rational terms in signed 64-bit components.
 Use checked wider intermediates for absolute timestamp conversion.
 The scheduler accepts exact integer offsets from zero through 2^63 − 1 ticks
 inclusive. Validate a dynamically supplied offset before admission. Fail
