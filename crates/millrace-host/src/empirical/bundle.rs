@@ -24,9 +24,6 @@ use std::{
 use tempfile::TempDir;
 
 const MAGIC: &[u8; 12] = b"MillraceMRB1";
-const HEADER_LIMIT: usize = 64 << 20;
-const INPUT_LIMIT: u64 = 16 << 30;
-const TOTAL_LIMIT: u64 = 64 << 30;
 
 fn invalid() -> io::Error {
     io::ErrorKind::InvalidData.into()
@@ -91,15 +88,29 @@ impl<J: DeserializeOwned, R: Read> Replay<J, R> {
 
         reader.read_exact(&mut len)?;
 
-        let len = u32::from_le_bytes(len) as usize;
-
-        if magic != *MAGIC || len > HEADER_LIMIT {
+        if magic != *MAGIC {
             return Err(invalid());
         }
 
-        let mut header = vec![0; len];
+        // All old lengths remain valid. The reserved escape permits
+        // headers larger than one 32-bit length word.
+        let len = match u32::from_le_bytes(len) {
+            u32::MAX => {
+                let mut wide = [0; 8];
 
-        reader.read_exact(&mut header)?;
+                reader.read_exact(&mut wide)?;
+
+                u64::from_le_bytes(wide)
+            }
+            n => u64::from(n),
+        };
+
+        // Read only bytes actually present, even for malformed framing.
+        let mut header = Vec::new();
+
+        if reader.by_ref().take(len).read_to_end(&mut header)? as u64 != len {
+            return Err(invalid());
+        }
 
         let mut digest = [0; 32];
 
@@ -111,18 +122,14 @@ impl<J: DeserializeOwned, R: Read> Replay<J, R> {
 
         let mut manifest: Manifest<J> = serde_json::from_slice(&header).map_err(|_| invalid())?;
 
-        if manifest.name != name
-            || manifest.runtime != Runtime::current()?
-            || manifest.modules.is_empty()
-            || manifest.modules.len() > 65536
-        {
+        if manifest.name != name || manifest.runtime != Runtime::current()? || manifest.modules.is_empty() {
             return Err(invalid());
         }
 
         let mut workspace = Workspace::default();
 
         for (file, text) in std::mem::take(&mut manifest.modules) {
-            if file >= 65536 || workspace.source(file).is_some() {
+            if workspace.source(file).is_some() {
                 return Err(invalid());
             }
 
@@ -281,7 +288,6 @@ impl Capture {
         let spool = tempfile::tempdir().map_err(|_| Issue::new(study.site, E::ResourceLimit))?;
         let mut inputs = Vec::new();
         let mut names = BTreeMap::new();
-        let mut remaining = TOTAL_LIMIT;
         let required = selection.required(study)?;
 
         for source in sources(study).into_values() {
@@ -311,11 +317,9 @@ impl Capture {
                 (&mut file, len)
             };
 
-            if len > INPUT_LIMIT || len > remaining || stop.cancelled() {
+            if stop.cancelled() {
                 return Err(issue(E::ResourceLimit));
             }
-
-            remaining -= len;
 
             let name = filename(n);
             let out = File::create_new(spool.path().join(&name)).map_err(|_| issue(E::ResourceLimit))?;
@@ -428,7 +432,7 @@ fn write_header(
     let modules = workspace.authored_files().map(|(id, doc)| (id, doc.text())).collect::<Vec<_>>();
     let mut header = Vec::new();
 
-    if modules.is_empty() || modules.len() > 65536 || modules.iter().any(|(id, _)| *id >= 65536) {
+    if modules.is_empty() {
         return Err(invalid());
     }
 
@@ -442,29 +446,19 @@ fn write_header(
         inputs,
     };
 
-    let mut writer = Header(&mut header);
-
-    serde_json::to_writer(&mut writer, &manifest)?;
+    serde_json::to_writer(&mut header, &manifest)?;
     out.write_all(MAGIC)?;
-    out.write_all(&(header.len() as u32).to_le_bytes())?;
+
+    let length = u32::try_from(header.len()).unwrap_or(u32::MAX);
+
+    out.write_all(&length.to_le_bytes())?;
+
+    if length == u32::MAX {
+        out.write_all(&(header.len() as u64).to_le_bytes())?;
+    }
+
     out.write_all(&header)?;
     out.write_all(&Sha256::digest(&header))?;
 
     Ok(())
-}
-
-struct Header<'a>(&'a mut Vec<u8>);
-
-impl Write for Header<'_> {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        if bytes.len() > HEADER_LIMIT - self.0.len() {
-            return Err(invalid());
-        }
-
-        self.0.write(bytes)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
 }

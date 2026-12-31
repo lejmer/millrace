@@ -1,6 +1,6 @@
 //! Capture the exact observation bytes subsequently read by the scorer.
 //! Spool large inputs outside the header and never resolve an archive path.
-use super::{File, INPUT_LIMIT, Path, Pin, Read, Replay, TempDir, Workspace, Write, copy, invalid, io, write_header};
+use super::{File, Path, Pin, Read, Replay, TempDir, Workspace, Write, copy, invalid, io, write_header};
 use millrace_base::Cancellation;
 use millrace_frontend::research::Seal;
 use serde::{Deserialize, Serialize};
@@ -37,10 +37,6 @@ struct Input {
 
 impl Input {
     fn stage(reader: impl Read, len: u64, format: Encoding, stop: &dyn Cancellation) -> io::Result<Self> {
-        if len > INPUT_LIMIT {
-            return Err(invalid());
-        }
-
         let root = TempDir::new()?;
 
         let path = root.path().join(match format {

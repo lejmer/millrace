@@ -150,14 +150,6 @@ fn decode(
             }
         }
 
-        if columns.iter().any(|&i| {
-            let c = group.metadata().column(i);
-
-            c.compressed_size().max(c.uncompressed_size()) > 64 << 20
-        }) {
-            return Err(Error::Budget);
-        }
-
         if let Some(window) = window {
             let index = columns[event];
             let desc = schema.column(index);

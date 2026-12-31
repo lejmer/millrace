@@ -7,7 +7,6 @@ use std::io::{self, Read, Seek, SeekFrom};
 use std::sync::{Arc, Mutex};
 
 const BLOCK: usize = 256 * 1024;
-const MAX_REQUEST: usize = 64 * 1024 * 1024;
 
 #[derive(Clone)]
 pub struct Input(Storage);
@@ -87,7 +86,7 @@ impl Input {
     pub fn bytes(&self, start: u64, len: usize) -> io::Result<Bytes> {
         let offset = usize::try_from(start).map_err(|_| io::ErrorKind::InvalidInput)?;
 
-        if offset > self.length() || len > self.length() - offset || len > MAX_REQUEST {
+        if offset > self.length() || len > self.length() - offset {
             return Err(io::ErrorKind::InvalidInput.into());
         }
 

@@ -1,12 +1,8 @@
 //! Explicit, ephemeral attachments for a private interactive evaluation.
 //! The caller supplies complete bytes by logical name. No path is resolved.
-use super::{Cancellation, Cow, E, Error, Issue, Limits, Producer, Study, decode, resolve};
+use super::{Cancellation, Cow, E, Error, Issue, Producer, Study, decode, resolve};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-
-const MAX_BYTES: usize = 3 << 20;
-const MAX_INPUTS: usize = 8;
-const MAX_LOOKUPS: usize = 32;
 
 pub(crate) fn attached<'a>(
     study: &'a Study,
@@ -21,15 +17,10 @@ pub(crate) fn attached<'a>(
         .filter(|(p, _)| matches!(p, Producer::Observation { .. }))
         .count();
 
-    if parts.len() > MAX_INPUTS || lookups > MAX_LOOKUPS {
-        return Err(issue(E::ResourceLimit));
-    }
-
     if parts.is_empty() || lookups == 0 {
         return Err(issue(E::Missing));
     }
 
-    let mut budget = MAX_BYTES;
     let mut files = BTreeMap::new();
 
     for (name, hex) in parts {
@@ -37,14 +28,10 @@ pub(crate) fn attached<'a>(
             return Err(issue(E::Domain));
         }
 
-        budget = budget.checked_sub(hex.len() / 2).ok_or_else(|| issue(E::ResourceLimit))?;
-
         if files.insert(name, hex).is_some() {
             return Err(issue(E::Duplicate));
         }
     }
-
-    let count = files.len();
 
     let prepared = resolve(study, |source, events| {
         let hex = files
@@ -63,13 +50,6 @@ pub(crate) fn attached<'a>(
 
                 bytes.push(byte);
             }
-
-            let limits = Limits {
-                bytes: MAX_BYTES,
-                rows: 32768 / count,
-                cells: 262144 / count,
-                ..limits
-            };
 
             millrace_import::load(bytes.as_slice(), format.reader(), mapping, limits, stop)
         })

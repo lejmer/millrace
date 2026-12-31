@@ -478,11 +478,8 @@ The Python client accepts a dictionary of byte strings via `inputs=` on
 `study_page`, `study` and `export_study`. The user controls export. A
 report can contain observed values.
 
-Allow at most eight sources, 32 lookups and 3 MiB in total before hex
-encoding, subject to the 8 MiB transport frame. Divide the allowance of
-32,768 rows and 262,144 cells equally among attached inputs. Charge
-256 MiB of additional preparation allowance. Use CLI studies for large
-captures, pricing, fitting or reproducibility bundles.
+Validate all supplied attachments and retain one projection per selected
+source. The provider applies explicit caller budgets across decoded rows.
 
 ## Offline study capture
 
@@ -496,8 +493,8 @@ binary requires a new capture. The digest provides integrity for a
 trusted project. It provides no publisher authentication.
 
 The study reads a private disk spool. Capture and replay use fixed
-256 KiB copy buffers, a 64 MiB header limit, 16 GiB per input and
-64 GiB of total input staging, subject to tighter provider limits.
+256 KiB copy buffers. A header length of u32::MAX introduces an extended
+little-endian u64 length. Decode incrementally from the actual stream.
 Only data bindings used by the requested workflow enter the spool.
 Fitting selects the training source including its scoring partitions.
 Reference replay checks all required bytes under a separately supplied
