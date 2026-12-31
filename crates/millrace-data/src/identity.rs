@@ -23,7 +23,7 @@ pub struct Registry {
 
 impl Registry {
     pub fn freeze(namespace: Namespace, keys: Vec<u64>, limit: usize, stop: &dyn Cancellation) -> Result<Self, Error> {
-        if keys.len() > limit || keys.len() > u32::MAX as usize {
+        if keys.len() > limit {
             return Err(Error::Limit);
         }
 
@@ -62,11 +62,11 @@ impl Registry {
         self.digest
     }
 
-    pub fn stable(&self, local: u32) -> Option<u64> {
-        self.keys.get(local as usize).copied()
+    pub fn stable(&self, local: usize) -> Option<u64> {
+        self.keys.get(local).copied()
     }
 
-    pub fn local(&self, stable: u64) -> Option<u32> {
-        self.keys.binary_search(&stable).ok().map(|i| i as u32)
+    pub fn local(&self, stable: u64) -> Option<usize> {
+        self.keys.binary_search(&stable).ok()
     }
 }

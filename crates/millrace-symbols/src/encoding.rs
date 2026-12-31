@@ -4,6 +4,6 @@ use std::sync::Arc;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Encoding {
-    Text(BTreeMap<Arc<str>, u32>),
-    Integer(BTreeMap<i64, u32>),
+    Text(BTreeMap<Arc<str>, usize>),
+    Integer(BTreeMap<i64, usize>),
 }

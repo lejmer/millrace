@@ -147,7 +147,7 @@ fn projection_hash(mapping: &Mapping, kind: u8, encoding: &[u8]) -> Sha256 {
                     for (word, code) in map {
                         h.update((word.len() as u64).to_le_bytes());
                         h.update(word.as_bytes());
-                        h.update(code.to_le_bytes());
+                        h.update((*code as u64).to_le_bytes());
                     }
                 }
                 Encoding::Integer(map) => {
@@ -156,7 +156,7 @@ fn projection_hash(mapping: &Mapping, kind: u8, encoding: &[u8]) -> Sha256 {
 
                     for (number, code) in map {
                         h.update(number.to_le_bytes());
-                        h.update(code.to_le_bytes());
+                        h.update((*code as u64).to_le_bytes());
                     }
                 }
             }

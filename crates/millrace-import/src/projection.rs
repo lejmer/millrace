@@ -132,7 +132,7 @@ impl<'a> Batch<'a> {
 
                 if members.is_empty()
                     || codes.len() != members.len()
-                    || codes.iter().enumerate().any(|(i, &code)| code as usize != i)
+                    || codes.iter().enumerate().any(|(i, &code)| code != i)
                 {
                     return Err(Error::Field(i));
                 }
@@ -257,7 +257,7 @@ impl<'a> Batch<'a> {
             .map(|s| {
                 map.get(s)
                     .copied()
-                    .map(i64::from)
+                    .and_then(|code| i64::try_from(code).ok())
                     .ok_or(Error::Value { field, row: self.counts[field] })
             })
             .transpose()?;
@@ -275,7 +275,7 @@ impl<'a> Batch<'a> {
                 .map(|s| {
                     map.get(&s)
                         .copied()
-                        .map(i64::from)
+                        .and_then(|code| i64::try_from(code).ok())
                         .ok_or(Error::Value { field, row: self.counts[field] })
                 })
                 .transpose()?
@@ -319,7 +319,7 @@ impl<'a> Batch<'a> {
                 .ok_or_else(invalid)?;
 
             match &mut c.values {
-                Values::Category { codes, .. } => codes.push(n as u32),
+                Values::Category { codes, .. } => codes.push(n.try_into().map_err(|_| invalid())?),
                 Values::Integer(v) | Values::Decimal { coefficients: v, .. } => v.push(n),
                 Values::Boolean(v) => match n {
                     0 | 1 => v.push(n == 1),

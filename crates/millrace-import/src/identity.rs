@@ -20,7 +20,7 @@ impl Crosswalk {
     ) -> Result<Self, Error> {
         stop.check()?;
 
-        let validate = |i: usize, local: u32| {
+        let validate = |i: usize, local: usize| {
             if i >= limit {
                 return Err(Error::Budget);
             }
