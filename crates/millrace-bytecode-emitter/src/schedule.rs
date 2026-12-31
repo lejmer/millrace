@@ -3,8 +3,8 @@ use millrace_execution_ir::{ExecutionPlan, PlanOperand, PlanOperation, PlanStepI
 use millrace_expression_ir::BinaryOperator;
 use millrace_symbols::{NumberDomain, ValueType};
 
+use crate::BytecodeEmissionError;
 use crate::bindings::Bindings;
-use crate::{BytecodeEmissionError, slot};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Domain {
@@ -28,9 +28,9 @@ impl Domain {
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Location {
     Column(BytecodeColumnSlot),
-    Constant(u32),
+    Constant(usize),
     Temporary,
-    Register(u32),
+    Register(usize),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -51,7 +51,7 @@ impl ScheduledValue {
         }
     }
 
-    pub fn constant(domain: Domain, index: u32) -> Self {
+    pub fn constant(domain: Domain, index: usize) -> Self {
         Self {
             domain,
             shape: BytecodeShape::Scalar,
@@ -76,7 +76,7 @@ pub(super) enum Action {
     Else,
     EndIf,
     Store(ScheduledValueId),
-    Require(u32, ScheduledValueId, Option<ScheduledValueId>),
+    Require(usize, ScheduledValueId, Option<ScheduledValueId>),
 }
 
 impl Action {
@@ -194,7 +194,7 @@ pub(super) fn schedule_outputs(
 
         let source = BytecodeSource {
             step: plan.outputs()[requirement.output].step,
-            demand: BytecodeOutputSlot(slot(requirement.output)?),
+            demand: BytecodeOutputSlot(requirement.output),
         };
 
         let checkpoint = if let Some(g) = guard {
@@ -210,7 +210,7 @@ pub(super) fn schedule_outputs(
         let a = scheduler.evaluate(left, source.demand)?;
         let b = right.map(|r| scheduler.evaluate(r, source.demand)).transpose()?;
 
-        scheduler.push(source, Action::Require(slot(index)?, a, b))?;
+        scheduler.push(source, Action::Require(index, a, b))?;
 
         if let Some(start) = checkpoint {
             scheduler.close_scope(start);
@@ -220,7 +220,7 @@ pub(super) fn schedule_outputs(
     }
 
     for (index, output) in plan.outputs().iter().enumerate() {
-        let demand = BytecodeOutputSlot(slot(index)?);
+        let demand = BytecodeOutputSlot(index);
         let value = scheduler.evaluate(PlanOperand::Result(output.step), demand)?;
 
         scheduler.push(BytecodeSource { step: output.step, demand }, Action::Store(value))?;
@@ -390,7 +390,7 @@ impl Scheduler<'_> {
                     return Err(BytecodeEmissionError::InvalidSignature(source));
                 }
 
-                let index = self.bindings.integer_literal(domain, n)?;
+                let index = self.bindings.integer_literal(domain, n);
                 let value = self.schedule.value(ScheduledValue::constant(domain, index));
                 let dst = self.schedule.temporary(domain, BytecodeShape::Scalar);
 

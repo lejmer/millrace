@@ -126,7 +126,7 @@ fn fund_table_preserves_all_steps_the_venue_guard_and_each_output_use() {
         seen[source.step.index()] = true;
 
         let step = code.plan().steps()[source.step.index()];
-        let demand = code.plan().outputs()[source.demand.0 as usize];
+        let demand = code.plan().outputs()[source.demand.0];
 
         match instruction {
             StoreInteger { output, .. } | StoreRational { output, .. } => {
@@ -217,7 +217,7 @@ fn measure_tables() {
 
     for (pc, (op, source)) in code.instructions().iter().zip(code.sources()).enumerate() {
         let expression = plan.steps()[source.step.index()].source;
-        let root = plan.outputs()[source.demand.0 as usize].root;
+        let root = plan.outputs()[source.demand.0].root;
 
         println!("{pc:02} {expression:?} {root:?} {op:?}");
     }

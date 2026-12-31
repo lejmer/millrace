@@ -80,19 +80,19 @@ pub(super) enum Read<T> {
 impl<T: Element> Bank<T> {
     fn new(count: BytecodeBank, stride: usize, zero: T, empty: T::Word) -> Self {
         Self {
-            scalars: vec![zero; count.scalars as usize].into_boxed_slice(),
-            vectors: vec![empty; stride * count.vectors as usize].into_boxed_slice(),
+            scalars: vec![zero; count.scalars].into_boxed_slice(),
+            vectors: vec![empty; stride * count.vectors].into_boxed_slice(),
             stride,
         }
     }
 
     pub fn resolve(&self, operand: BytecodeOperand<T>, layout: &Layout, pool: &[T]) -> Read<T> {
         match operand {
-            BytecodeOperand::Constant(index) => Read::Scalar(pool[index as usize]),
-            BytecodeOperand::Column(slot) => Read::Vector(layout.columns[slot.0 as usize].slot * self.stride),
+            BytecodeOperand::Constant(index) => Read::Scalar(pool[index]),
+            BytecodeOperand::Column(slot) => Read::Vector(layout.columns[slot.0].slot * self.stride),
             BytecodeOperand::Register(register) => match register.shape {
-                BytecodeShape::Scalar => Read::Scalar(self.scalars[register.index as usize]),
-                BytecodeShape::Vector => Read::Vector(register.index as usize * self.stride),
+                BytecodeShape::Scalar => Read::Scalar(self.scalars[register.index]),
+                BytecodeShape::Vector => Read::Vector(register.index * self.stride),
             },
         }
     }
@@ -130,9 +130,9 @@ impl<T: Element> Bank<T> {
                     unreachable!("verified scalar copy")
                 };
 
-                self.scalars[dst.index as usize] = value;
+                self.scalars[dst.index] = value;
             }
-            BytecodeShape::Vector => self.store(dst.index as usize, source, active),
+            BytecodeShape::Vector => self.store(dst.index, source, active),
         }
     }
 
@@ -145,9 +145,9 @@ impl<T: Element> Bank<T> {
         convert: impl Fn(U) -> T,
     ) {
         match source {
-            Read::Scalar(value) => self.scalars[dst.index as usize] = convert(value),
+            Read::Scalar(value) => self.scalars[dst.index] = convert(value),
             Read::Vector(offset) => active.each(|lane| {
-                self.put(dst.index as usize, lane, convert(U::read(&from.vectors, offset, lane)));
+                self.put(dst.index, lane, convert(U::read(&from.vectors, offset, lane)));
             }),
         }
     }
@@ -176,7 +176,7 @@ impl<T: Element<Word = T> + Ord> Bank<T> {
     ) -> Result<(), Fault> {
         let a = self.resolve(instruction.left, layout, pool);
         let b = self.resolve(instruction.right, layout, pool);
-        let dst = instruction.destination.index as usize;
+        let dst = instruction.destination.index;
         let data = &mut self.vectors;
         let base = dst * self.stride;
 
@@ -214,7 +214,7 @@ impl<T: Element<Word = T> + Ord> Bank<T> {
     ) {
         let a = self.resolve(instruction.left, layout, pool);
         let b = self.resolve(instruction.right, layout, pool);
-        let dst = instruction.destination.index as usize;
+        let dst = instruction.destination.index;
         let data = &self.vectors;
 
         match (a, b) {

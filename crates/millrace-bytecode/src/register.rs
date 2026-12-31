@@ -14,7 +14,7 @@ pub enum BytecodeShape {
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub struct BytecodeRegister<T> {
     pub shape: BytecodeShape,
-    pub index: u32,
+    pub index: usize,
     domain: PhantomData<T>,
 }
 
@@ -26,7 +26,7 @@ impl<T> std::fmt::Debug for BytecodeRegister<T> {
 }
 
 impl<T> BytecodeRegister<T> {
-    pub const fn scalar(index: u32) -> Self {
+    pub const fn scalar(index: usize) -> Self {
         Self {
             shape: BytecodeShape::Scalar,
             index,
@@ -34,7 +34,7 @@ impl<T> BytecodeRegister<T> {
         }
     }
 
-    pub const fn vector(index: u32) -> Self {
+    pub const fn vector(index: usize) -> Self {
         Self {
             shape: BytecodeShape::Vector,
             index,
@@ -46,17 +46,15 @@ impl<T> BytecodeRegister<T> {
 /// Physical slot counts, independent of the worker's block width.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct BytecodeBank {
-    pub scalars: u32,
-    pub vectors: u32,
+    pub scalars: usize,
+    pub vectors: usize,
 }
 
 impl BytecodeBank {
     fn payload_bytes(self, vector_elements: usize, element_size: usize, scalar_size: usize) -> Option<usize> {
-        let scalars = (self.scalars as usize).checked_mul(scalar_size)?;
+        let scalars = self.scalars.checked_mul(scalar_size)?;
 
-        let vectors = (self.vectors as usize)
-            .checked_mul(vector_elements)?
-            .checked_mul(element_size)?;
+        let vectors = self.vectors.checked_mul(vector_elements)?.checked_mul(element_size)?;
 
         scalars.checked_add(vectors)
     }

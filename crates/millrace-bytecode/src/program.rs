@@ -60,7 +60,7 @@ impl<'plan> BytecodeProgram<'plan> {
                 return Err(BytecodeProgramError::MissingStep { instruction, step });
             }
 
-            if demand.0 as usize >= plan.outputs().len() {
+            if demand.0 >= plan.outputs().len() {
                 return Err(BytecodeProgramError::MissingOutput { instruction, demand });
             }
         }

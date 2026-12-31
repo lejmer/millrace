@@ -67,12 +67,18 @@ fn checks_each_address_space_and_the_declared_domain_and_shape() {
 
     reject(
         &raw,
-        |t| t.code[11] = Op::BeginIf(Reg::vector(u32::MAX).into()),
+        |t| t.code[11] = Op::BeginIf(Reg::vector(usize::MAX).into()),
         11,
         Violation::RegisterOutOfBounds,
     );
 
-    reject(&raw, |t| t.code[11] = Op::BeginIf(column(u32::MAX)), 11, Violation::WrongInput);
+    reject(
+        &raw,
+        |t| t.code[11] = Op::BeginIf(column(usize::MAX)),
+        11,
+        Violation::WrongInput,
+    );
+
     reject(&raw, |t| t.code[11] = Op::BeginIf(column(0)), 11, Violation::WrongInput);
     reject(&raw, |t| t.pool.rationals = Box::new([]), 4, Violation::ConstantOutOfBounds);
     reject(&raw, |t| t.pool.rationals[0] = 1.into(), 4, Violation::WrongInput);
@@ -255,8 +261,8 @@ fn same_slot_and_domain_do_not_prove_the_required_definition_survived() {
     reject(
         &raw,
         |t| {
-            t.banks.rationals.vectors = u32::MAX;
-            t.code[1] = Op::MultiplyRational(binary(Reg::vector(1), Reg::vector(u32::MAX - 1), column(2)));
+            t.banks.rationals.vectors = usize::MAX;
+            t.code[1] = Op::MultiplyRational(binary(Reg::vector(1), Reg::vector(usize::MAX - 1), column(2)));
         },
         1,
         Violation::InvalidRead,

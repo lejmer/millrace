@@ -30,7 +30,7 @@ impl Domain {
 pub(super) struct Slot {
     pub domain: Domain,
     pub vector: bool,
-    index: u32,
+    index: usize,
 }
 
 impl Slot {
@@ -113,9 +113,9 @@ impl Value {
             }
             // Equality with the resolved binding proves the column exists
             // and belongs to this operand, even for aliased column IDs.
-            BytecodeOperand::Column(column) => Self::Column(T::DOMAIN, column.0 as usize),
+            BytecodeOperand::Column(column) => Self::Column(T::DOMAIN, column.0),
             BytecodeOperand::Constant(index) => {
-                T::constant(program.constants(), index as usize).ok_or(Violation::ConstantOutOfBounds)?
+                T::constant(program.constants(), index).ok_or(Violation::ConstantOutOfBounds)?
             }
         };
 

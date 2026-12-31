@@ -480,8 +480,11 @@ each integer operand of division. `FloorRational` writes an integer.
 An integer floor uses a copy. Copy and store instructions cover all three
 domains. An opcode determines the types of its operands and destination.
 Column compatibility and the legality of scalar and vector combinations
-still require verification. The emitter must reject indices that exceed
-the 32-bit physical slot range.
+still require verification. Use address-sized physical indices, check
+bank size arithmetic before allocation and verify every reference against
+the actual plan. Procedure bytecode stores a single opcode per step.
+The verifier checks it against the immutable plan, which supplies the
+operands and branch destinations without a second, narrower encoding.
 
 A `BeginIf` saves the parent mask and selects the true lanes. `Else`
 switches to the complementary subset of the parent. `EndIf` restores
@@ -1110,10 +1113,9 @@ ordinary guarded transition proposals and adds no scheduler or VM opcode.
 The frontend specializes a role by mechanism identity and the ordered map
 of selected child definitions. Share its compiled plan across matching
 installations and lanes. Include the choice in the checkpoint identity.
-A replacement cannot modify the common declaration. Bound expansion to
-32 nested instances along a path and 65,536 uses per activation template.
-The binder checks its routine budget before descending. Backend limits
-still apply. Exact flat arithmetic selections keep their existing symbolic
+A replacement cannot modify the common declaration. Track the active
+expansion path to diagnose cycles. Size composition by the demanded
+instances. Exact flat arithmetic selections keep their existing symbolic
 graph. Composed models currently use the procedure path for evaluation.
 
 #### Simulation experiments

@@ -5,14 +5,14 @@ use crate::{BytecodeRegister, BytecodeShape};
 /// Dense position in the batch's distinct column views. Multiple plan
 /// inputs may share this position. Fixed bindings consume no column.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct BytecodeColumnSlot(pub u32);
+pub struct BytecodeColumnSlot(pub usize);
 
 /// An instruction reads the constant pool for its own domain. The index
 /// is independent of the scalar register bank. Reading a scalar in a
 /// vector operation broadcasts it over exactly the active lanes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BytecodeOperand<T> {
-    Constant(u32),
+    Constant(usize),
     Column(BytecodeColumnSlot),
     Register(BytecodeRegister<T>),
 }

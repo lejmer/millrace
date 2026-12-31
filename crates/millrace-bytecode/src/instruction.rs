@@ -4,7 +4,7 @@ use crate::{BytecodeOperand, BytecodeRegister};
 
 /// Dense plan output position, distinct from its authored root identity.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct BytecodeOutputSlot(pub u32);
+pub struct BytecodeOutputSlot(pub usize);
 
 /// Arithmetic preserves the input domain. Comparisons produce Booleans.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -32,9 +32,9 @@ pub struct BytecodeBinary<T, Output = T> {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BytecodeInstruction {
     /// The indexed plan requirement supplies the comparison and provenance.
-    RequireInteger(u32, BytecodeOperand<i64>, BytecodeOperand<i64>),
-    RequireRational(u32, BytecodeOperand<Rational>, BytecodeOperand<Rational>),
-    RequireBoolean(u32, BytecodeOperand<bool>, Option<BytecodeOperand<bool>>),
+    RequireInteger(usize, BytecodeOperand<i64>, BytecodeOperand<i64>),
+    RequireRational(usize, BytecodeOperand<Rational>, BytecodeOperand<Rational>),
+    RequireBoolean(usize, BytecodeOperand<bool>, Option<BytecodeOperand<bool>>),
     AddInteger(BytecodeBinary<i64>),
     SubtractInteger(BytecodeBinary<i64>),
     MultiplyInteger(BytecodeBinary<i64>),

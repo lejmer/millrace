@@ -87,8 +87,8 @@ impl Worker<'_> {
                             .try_each(|i| {
                                 let q = rats.at(a, i).checked_div(rats.at(b, i))?;
 
-                                rats.put(src.index as usize, i, q);
-                                ints.put(destination.index as usize, i, q.floor());
+                                rats.put(src.index, i, q);
+                                ints.put(destination.index, i, q.floor());
 
                                 Ok(())
                             })
@@ -113,7 +113,7 @@ impl Worker<'_> {
                                 lane,
                                 EvalError::Arithmetic {
                                     instance: batch.instances[row],
-                                    root: plan.outputs()[source.demand.0 as usize].root,
+                                    root: plan.outputs()[source.demand.0].root,
                                     expression: plan.steps()[source.step.index()].source,
                                     reason,
                                 },
@@ -186,13 +186,13 @@ impl Registers {
             Op::CopyRational { destination, value } => rats.copy(destination, rats.resolve(value, layout, q), active),
             Op::CopyBoolean { destination, value } => flags.copy(destination, flags.resolve(value, layout, b), active),
             Op::StoreInteger { output, value } => {
-                ints.store(layout.outputs[output.0 as usize].slot, ints.resolve(value, layout, i), active)
+                ints.store(layout.outputs[output.0].slot, ints.resolve(value, layout, i), active)
             }
             Op::StoreRational { output, value } => {
-                rats.store(layout.outputs[output.0 as usize].slot, rats.resolve(value, layout, q), active)
+                rats.store(layout.outputs[output.0].slot, rats.resolve(value, layout, q), active)
             }
             Op::StoreBoolean { output, value } => {
-                flags.store(layout.outputs[output.0 as usize].slot, flags.resolve(value, layout, b), active)
+                flags.store(layout.outputs[output.0].slot, flags.resolve(value, layout, b), active)
             }
             Op::RequireInteger(..)
             | Op::RequireRational(..)

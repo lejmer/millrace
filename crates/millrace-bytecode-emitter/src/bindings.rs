@@ -5,31 +5,28 @@ use millrace_execution_ir::ExecutionPlan;
 use millrace_numerics::Rational;
 use millrace_symbols::{BindingSource, InputAccess, ScalarValue};
 
+use crate::BytecodeEmissionError;
 use crate::schedule::{Domain, ScheduledValue};
-use crate::{BytecodeEmissionError, slot};
 
 #[derive(Default)]
 pub(super) struct Bindings {
     pub inputs: Vec<ScheduledValue>,
-    integers: BTreeMap<i64, u32>,
-    rationals: BTreeMap<Rational, u32>,
-    booleans: BTreeMap<bool, u32>,
+    integers: BTreeMap<i64, usize>,
+    rationals: BTreeMap<Rational, usize>,
+    booleans: BTreeMap<bool, usize>,
 }
 
-fn intern<T: Ord>(pool: &mut BTreeMap<T, u32>, value: T) -> Result<u32, BytecodeEmissionError> {
+fn intern<T: Ord>(pool: &mut BTreeMap<T, usize>, value: T) -> usize {
     let next = pool.len();
 
-    match pool.entry(value) {
-        std::collections::btree_map::Entry::Occupied(entry) => Ok(*entry.get()),
-        std::collections::btree_map::Entry::Vacant(entry) => Ok(*entry.insert(slot(next)?)),
-    }
+    *pool.entry(value).or_insert(next)
 }
 
-fn freeze<T: Copy>(pool: BTreeMap<T, u32>, zero: T) -> Box<[T]> {
+fn freeze<T: Copy>(pool: BTreeMap<T, usize>, zero: T) -> Box<[T]> {
     let mut values = vec![zero; pool.len()];
 
     for (value, index) in pool {
-        values[index as usize] = value;
+        values[index] = value;
     }
 
     values.into_boxed_slice()
@@ -70,17 +67,17 @@ impl Bindings {
                         return Err(invalid);
                     }
 
-                    ScheduledValue::column(domain, BytecodeColumnSlot(slot(index)?))
+                    ScheduledValue::column(domain, BytecodeColumnSlot(index))
                 }
                 BindingSource::Fixed(value) => {
                     let index = match value {
-                        ScalarValue::Integer(n) => bindings.integer_literal(domain, n)?,
+                        ScalarValue::Integer(n) => bindings.integer_literal(domain, n),
                         ScalarValue::Ratio { numerator, denominator } => {
                             let ratio = Rational::new(numerator, denominator).map_err(|_| invalid)?;
 
-                            intern(&mut bindings.rationals, ratio)?
+                            intern(&mut bindings.rationals, ratio)
                         }
-                        ScalarValue::Boolean(b) => intern(&mut bindings.booleans, b)?,
+                        ScalarValue::Boolean(b) => intern(&mut bindings.booleans, b),
                     };
 
                     ScheduledValue::constant(domain, index)
@@ -93,7 +90,7 @@ impl Bindings {
         Ok(bindings)
     }
 
-    pub fn integer_literal(&mut self, domain: Domain, n: i64) -> Result<u32, BytecodeEmissionError> {
+    pub fn integer_literal(&mut self, domain: Domain, n: i64) -> usize {
         match domain {
             Domain::Integer => intern(&mut self.integers, n),
             Domain::Rational => intern(&mut self.rationals, n.into()),

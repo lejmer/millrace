@@ -32,7 +32,7 @@ impl<'a> Cursor<'a> {
     fn at(&self, id: PlanStepId) -> Result<Op, Violation> {
         let source = self.program.sources().get(self.pc).ok_or(Violation::UnexpectedEnd)?;
 
-        if source.step != id || source.demand.0 as usize != self.output {
+        if source.step != id || source.demand.0 != self.output {
             return Err(Violation::WrongSource);
         }
 
@@ -278,7 +278,7 @@ impl<'a> Cursor<'a> {
             _ => return Err(invalid),
         };
 
-        if actual as usize != index {
+        if actual != index {
             return Err(invalid);
         }
 
@@ -319,7 +319,7 @@ impl<'a> Cursor<'a> {
             _ => return Err(Violation::WrongOutput),
         };
 
-        if output.0 as usize != self.output {
+        if output.0 != self.output {
             return Err(Violation::WrongOutput);
         }
 

@@ -54,7 +54,7 @@ fn broken_source_references_are_rejected_before_inspection() {
     );
 }
 
-fn column<T>(index: u32) -> BytecodeOperand<T> {
+fn column<T>(index: usize) -> BytecodeOperand<T> {
     BytecodeOperand::Column(BytecodeColumnSlot(index))
 }
 
@@ -74,7 +74,7 @@ fn program<'p>(
     plan: &'p ExecutionPlan,
     registers: BytecodeRegisters,
     constants: BytecodeConstants,
-    rows: &[(usize, u32, BytecodeInstruction)],
+    rows: &[(usize, usize, BytecodeInstruction)],
 ) -> BytecodeProgram<'p> {
     let sources = rows
         .iter()
