@@ -69,6 +69,34 @@ third-party providers, multi-worker fault recovery or sustained contention.
 The review below adds a stalled-consumer control. The wider [P09 qualification](../design/experimental-safety.md#performance-qualification)
 remains open.
 
+## Follow-up exposure measurements
+
+Run the exposure probe above. On the Windows x64 release build, discard
+one warm-up and take the median (range) of seven new process launches.
+One worker, local temporary filesystem, no affinity, other test activity
+on the machine. Times are microseconds. The probe checks the recorded
+classification and the journal length.
+
+| Decisions | Reserve | Retry | Conflicting request |
+| ---: | ---: | ---: | ---: |
+| 32 | 1236 (1039–1324) | 1029 (861–1098) | 1042 (728–1457) |
+| 4096 | 1124 (941–1286) | 5759 (5107–7231) | 1242 (1146–1470) |
+| 65536 | 2532 (2054–9628) | 5563 (4965–7657) | 3586 (3093–10025) |
+
+With 64 frames of 4096 events each, retry took 7974 (6360–9421)
+and cancellation on the ninth poll took 179 (147–532). Neither appended
+a frame. Poll before each frame and every 256 records, and retry a
+contended lock after a one-millisecond sleep. The cancellation number
+includes opening the journal and the scan before the signal. It is
+neither a scheduler latency bound nor a measure of a blocked filesystem.
+
+Reserve and conflict requested 17188 bytes, retry and cancellation
+8996 bytes. Every operation released all measured allocations. The
+grouped path additionally indexes one hash per declared identity.
+These measurements exclude that map and network filesystems. Long
+history still incurs a serial integrity scan. Timing variation and
+background work preclude a throughput comparison with the earlier run.
+
 ## Review measurements
 
 Repeated with the review changes to study comparison, fit checking and

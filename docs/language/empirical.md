@@ -912,8 +912,8 @@ This tests predictive loss against the majority-training baseline.
 ### Offline threshold research
 
 ```sh
-millrace research examples/research/credit.mr --bundle credit.mrb
-millrace research credit.mrb --format json
+millrace research examples/research/credit.mr --bundle credit.mrb --emit proxy.mr
+millrace research credit.mrb --verify-source proxy.mr --format json
 ```
 
 Keep bundles private. They include the source modules, manifest and all
@@ -925,6 +925,13 @@ uses the declaring module as its portable source label. A replay accepts
 no replacement source, manifest or observation path. Use trusted archives.
 Checksums establish agreement with a rerun, not authorship.
 
+The emitted module identifies the active premise register, selection
+context and fit records. Its hypotheses describe the simulated mechanism.
+The marker alone never grants evidence. On replay, `--verify-source`
+requires the entire file to match the regenerated module byte for byte,
+including comments and line endings. An edited copy remains a separate
+program. It cannot inherit the original empirical finding.
+
 Registered replay requires the recipient's history. A reused finding
 stays descriptive in an empty history. A previously registered result
 that conflicts with the recipient's prior exposure fails verification.
@@ -932,6 +939,14 @@ All reservations precede publication, so interruption can consume a
 reservation. Retry the identical request. Each file or directory is
 published separately without overwriting an existing destination.
 This does not synchronise disconnected histories outside this import.
+
+CLI hosts use `MILLRACE_HISTORY`. Library hosts pass their own trusted
+directory, optional replay seal and cancellation token in
+`millrace_frontend::research::Control` to `Workspace::run_research`.
+The convenience entry points supply no history and reject a registered
+score that needs one. Cancellation while waiting for the lock or scanning
+history stops before writing a frame. Once appending begins, finish
+the frame before observing cancellation again.
 
 ### Frozen calibration records
 

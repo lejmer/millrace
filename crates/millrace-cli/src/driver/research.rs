@@ -6,7 +6,7 @@ use crate::{
     },
     report::Renderer,
 };
-use millrace_frontend::research::{Job, Stage};
+use millrace_frontend::research::{Control, Job, Stage};
 use millrace_host::empirical::bundle::Research;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -40,6 +40,7 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
         observations,
         bundle,
         emit,
+        verify_source,
         assumptions,
     } = cmd
     else {
@@ -47,6 +48,10 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
     };
 
     let replay = input.file.extension().is_some_and(|s| s == "mrb");
+
+    if verify_source.is_some() && !replay {
+        return Err(Problem::file(&input.file)(io::ErrorKind::InvalidInput.into()));
+    }
 
     if replay
         && (manifest.is_some()
@@ -126,7 +131,9 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
         }
 
         let observations_sha256 = if let Some(path) = capture.observations().or(observations.as_deref()) {
-            progress.phase(&mut out, Phase::Preparing, &clean(&path.to_string_lossy()))?;
+            let label = observations.as_deref().unwrap_or(&manifest);
+
+            progress.phase(&mut out, Phase::Preparing, &clean(&label.to_string_lossy()))?;
 
             let series = job
                 .dataset
@@ -142,7 +149,15 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
 
         let mut output = Ok(());
 
-        let report = w.run_research(&entry(w), job, &backend(), site, capture.expected(), |stage| {
+        let history = std::env::var_os("MILLRACE_HISTORY").map(std::path::PathBuf::from);
+
+        let control = Control {
+            history: history.as_deref(),
+            expected: capture.expected(),
+            stop: &|| false,
+        };
+
+        let report = w.run_research(&entry(w), job, &backend(), site, control, |stage| {
             let phase = match stage {
                 Stage::Resolve => Phase::Binding,
                 Stage::Evaluate => Phase::Evaluating,
@@ -157,6 +172,29 @@ pub(super) fn execute(w: &mut Workspace, cmd: Command, out: &mut impl Write, ren
         })?;
 
         output?;
+
+        if let Some(path) = &verify_source {
+            progress.phase(&mut out, Phase::Checking, &clean(&path.to_string_lossy()))?;
+
+            let expected = report
+                .source
+                .as_deref()
+                .ok_or_else(|| Problem::file(path)(io::ErrorKind::InvalidData.into()))?;
+
+            let mut reader = std::fs::File::open(path).map_err(Problem::file(path))?;
+            let mut digest = Sha256::new();
+
+            io::copy(&mut reader, &mut digest).map_err(Problem::file(path))?;
+
+            if digest.finalize() != Sha256::digest(expected.as_bytes()) {
+                return Err(millrace_diagnostics::Issue::source(
+                    site,
+                    millrace_diagnostics::IssueKind::InputChanged,
+                    path.to_string_lossy(),
+                )
+                .into());
+            }
+        }
 
         if let Some(path) = &bundle {
             progress.phase(&mut out, Phase::Saving, &clean(&path.to_string_lossy()))?;

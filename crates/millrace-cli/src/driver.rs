@@ -205,6 +205,36 @@ pub(crate) fn backend() -> BytecodeBackend {
     BytecodeBackend { instruction_limit: 1_000_000 }
 }
 
+#[test]
+fn interrupted_or_competing_publications_never_expose_partial_files() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("evidence.mrb");
+    let payload = b"header\0digest\0body";
+
+    for boundary in 0..=payload.len() {
+        let failed = publish(&path, |stage| {
+            stage.write_all(&payload[..boundary])?;
+
+            Err(io::ErrorKind::Interrupted.into())
+        });
+
+        assert_eq!(failed.unwrap_err().kind(), io::ErrorKind::Interrupted);
+        assert_eq!(temp.path().read_dir().unwrap().count(), 0);
+    }
+
+    // A competing publisher wins after our last write but before commit.
+    let lost = publish(&path, |stage| {
+        stage.write_all(payload)?;
+
+        publish(&path, |winner| winner.write_all(b"winner"))
+    });
+
+    assert!(lost.is_err());
+    assert!(publish(&path, |retry| retry.write_all(payload)).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), b"winner");
+    assert_eq!(temp.path().read_dir().unwrap().count(), 1);
+}
+
 mod artifacts;
 mod check;
 mod tools;

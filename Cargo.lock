@@ -1110,6 +1110,7 @@ dependencies = [
  "bincode",
  "millrace-accounting",
  "millrace-backend",
+ "millrace-base",
  "millrace-compilation",
  "millrace-core",
  "millrace-diagnostics",

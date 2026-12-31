@@ -514,6 +514,8 @@ model Experiment
         assert!(!w.check_finite_law(&inputs, 6, &law, site).unwrap());
         law.pop_last();
         assert!(w.check_finite_law(&inputs, 6, &law, site).is_err());
+        law.insert(vec![Integer(3)], Rational::HALF);
+        assert!(!w.check_finite_law(&inputs, 6, &law, site).unwrap());
     });
 
     let incompatible = source.replace(

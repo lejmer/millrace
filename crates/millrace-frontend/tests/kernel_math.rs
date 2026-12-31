@@ -188,6 +188,36 @@ fn raw_comparisons_cannot_bypass_indicator_checks() {
 }
 
 #[test]
+fn interval_arithmetic_contains_all_point_evaluations_and_refuses_a_pole() {
+    use millrace_vm::kernel_math::{Enclosure, Enclosures};
+
+    let plan = build("func test(x: real, y: real) -> real = (x - y) * (x + y) / y;").unwrap();
+    let mut bounds = Enclosures::new(&plan);
+    let mut vm = Evaluator::new(&plan);
+    let x = Enclosure { lower: -2., upper: 3. };
+
+    assert!(bounds.evaluate(&[x, x]).is_err());
+
+    for sign in [-1., 1.] {
+        let y = if sign < 0. {
+            Enclosure { lower: -4., upper: -0.5 }
+        } else {
+            Enclosure { lower: 0.5, upper: 4. }
+        };
+
+        let interval = bounds.evaluate(&[x, y]).unwrap();
+
+        for i in -20..=30 {
+            for j in 5..=40 {
+                let point = vm.value(&[i as f64 / 10., sign * j as f64 / 10.]).unwrap();
+
+                assert!(interval.lower <= point && point <= interval.upper);
+            }
+        }
+    }
+}
+
+#[test]
 fn lazy_guards_survive_specialization_and_reuse() {
     let plan = build(
         r"

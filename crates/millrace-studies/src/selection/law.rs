@@ -62,7 +62,7 @@ impl ActivationWorker<'_> {
         let mut remaining = proposed.clone();
         let mut key = Vec::new();
 
-        self.fold_finite(inputs, budget, (), |_, row, weight| {
+        let covered = self.fold_finite(inputs, budget, true, |covered, row, weight| {
             key.clear();
 
             for value in row {
@@ -71,11 +71,13 @@ impl ActivationWorker<'_> {
 
             if let Some(balance) = remaining.get_mut(&key) {
                 *balance = balance.checked_sub(weight).map_err(|_| invalid())?;
+            } else if weight != zero {
+                *covered = false;
             }
 
             Ok(())
         })?;
 
-        Ok(remaining.values().all(|&mass| mass == zero))
+        Ok(covered && remaining.values().all(|&mass| mass == zero))
     }
 }

@@ -405,7 +405,22 @@ fn offline_research_joins_both_histories_before_publication() {
         fs::remove_file(path).unwrap();
     }
 
-    assert_eq!(report(invoke(&second, &["one.mrb"])), fresh);
+    assert_eq!(report(invoke(&second, &["one.mrb", "--emit", "proxy.mr"])), fresh);
+
+    let verify = ["one.mrb", "--verify-source", "proxy.mr"];
+
+    assert_eq!(report(invoke(&second, &verify)), fresh);
+
+    let proxy = root.join("proxy.mr");
+    let original_source = fs::read_to_string(&proxy).unwrap();
+
+    assert!(original_source.contains("// Premises SHA-256"));
+    fs::write(&proxy, original_source.replace("// Premises SHA-256", "// Detached")).unwrap();
+
+    let changed_source = invoke(&second, &verify);
+
+    assert!(!changed_source.status.success());
+    assert!(changed_source.stdout.is_empty());
     assert_eq!(report(invoke(&second, &["two.mrb"])), spent);
     assert_eq!(report(invoke(&other, &["two.mrb"])), spent);
     assert_eq!(report(invoke(&other, &["two.mrb"])), spent);

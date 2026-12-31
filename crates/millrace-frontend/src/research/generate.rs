@@ -1,13 +1,14 @@
-use super::{Backend, Content, E, Issue, Job, Rule, SourceSpan, Threshold, Workspace};
+use super::{Backend, Content, E, Issue, Job, ResearchEvidence, SourceSpan, Threshold, Workspace};
 use millrace_source::{SourceRevision, SourceSnapshot};
 use millrace_studies::study::{Budget, Finding, run};
+use sha2::{Digest, Sha256};
 use std::fmt::Write;
 
 pub(super) fn checked(
     w: &Workspace,
     module: &str,
     job: &Job,
-    rules: &[Rule],
+    provenance: &ResearchEvidence,
     t: Threshold,
     backend: &dyn Backend,
     site: SourceSpan,
@@ -18,6 +19,15 @@ pub(super) fn checked(
     let input = &job.input;
     let output = &job.output;
     let cut = t.cut;
+    let rules = &provenance.assumptions;
+
+    // Identify the mechanism's active premises independently of the
+    // held-out outcomes. Only a verified replay can validate the link.
+    let mut origin = Sha256::new().chain_update(b"millrace.generated-mechanism.v1");
+
+    bincode::serialize_into(&mut origin, &(module, &job.context, rules, &provenance.fits)).map_err(|_| bad())?;
+
+    let origin = origin.finalize();
 
     let cmp = if t.high {
         ">="
@@ -29,6 +39,8 @@ pub(super) fn checked(
         text,
         "
 
+// Mechanism only. Verify against the research bundle before relying on its premises.
+// Premises SHA-256 {origin:x}
 model DiscoveredProxy
 {{
     in signal_value: int;
