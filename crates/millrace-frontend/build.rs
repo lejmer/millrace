@@ -44,7 +44,7 @@ fn main() {
         let name = parts.join("/");
         let module = format!("std.{}", parts.join("."));
         let text = fs::read_to_string(&path).unwrap();
-        let file = u32::try_from(i).unwrap();
+        let file = u64::try_from(i).unwrap();
         let source = SourceSnapshot::new(SourceRevision { file, revision: 0 }, module.as_str(), text).unwrap();
         let parsed = millrace_parser::parse(source, &|| false).unwrap();
         let mut image = String::new();

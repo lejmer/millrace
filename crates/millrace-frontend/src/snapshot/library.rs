@@ -58,7 +58,7 @@ impl Workspace {
     }
 
     /// Prefer the explicitly supplied standard module when present.
-    pub fn with_standard_library(&self, file: u32) -> Result<Self, SourceError> {
+    pub fn with_standard_library(&self, file: u64) -> Result<Self, SourceError> {
         let mut present = std::collections::BTreeSet::new();
 
         for (id, _) in self.files() {

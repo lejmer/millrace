@@ -80,7 +80,7 @@ impl Projects {
             .find_map(|(_, source)| (document_uri(source) == uri).then_some(source))
     }
 
-    pub fn snapshot(&self, uri: &str) -> Option<(Workspace, u32, Weak<()>)> {
+    pub fn snapshot(&self, uri: &str) -> Option<(Workspace, u64, Weak<()>)> {
         if uri.starts_with("millrace:") {
             let file = self.library_source(uri)?.revision().file;
 
@@ -257,7 +257,7 @@ impl Projects {
 }
 
 struct Document {
-    id: u32,
+    id: u64,
     open: bool,
     imports: Vec<String>,
 }
@@ -268,7 +268,7 @@ struct Project {
     generation: Arc<()>,
     files: BTreeMap<String, Document>,
     missing: BTreeSet<String>,
-    next: u32,
+    next: u64,
 }
 
 impl Project {
@@ -289,7 +289,7 @@ impl Project {
         self.missing.contains(uri) || self.files.values().any(|file| file.imports.iter().any(|path| path == uri))
     }
 
-    fn register(&mut self, uri: String, id: u32, open: bool) {
+    fn register(&mut self, uri: String, id: u64, open: bool) {
         let mut imports = Vec::new();
 
         if self.root.is_some()
@@ -307,7 +307,7 @@ impl Project {
         self.files.insert(uri, Document { id, open, imports });
     }
 
-    fn discard(&mut self, uri: &str) -> u32 {
+    fn discard(&mut self, uri: &str) -> u64 {
         let file = self.files.remove(uri).unwrap().id;
 
         self.workspace = self.workspace.remove(file);
@@ -315,7 +315,7 @@ impl Project {
         file
     }
 
-    fn load(&mut self, uri: &str) -> Option<u32> {
+    fn load(&mut self, uri: &str) -> Option<u64> {
         let path = local(uri)?.canonicalize().ok()?;
 
         if !path.starts_with(self.root.as_ref()?) || !path.is_file() {
@@ -333,7 +333,7 @@ impl Project {
         Some(file)
     }
 
-    fn refresh(&mut self, previous: &Workspace, changed: u32, locale: Locale) -> io::Result<()> {
+    fn refresh(&mut self, previous: &Workspace, changed: u64, locale: Locale) -> io::Result<()> {
         // Outstanding requests may have read a dependency of any open file.
         self.generation = Arc::new(());
 
@@ -398,7 +398,7 @@ impl Project {
         Ok(())
     }
 
-    fn publish(&self, file: u32, locale: Locale) -> io::Result<()> {
+    fn publish(&self, file: u64, locale: Locale) -> io::Result<()> {
         use millrace_diagnostics::DiagnosticOutcome;
 
         let source = self.workspace.source(file).expect("open document");

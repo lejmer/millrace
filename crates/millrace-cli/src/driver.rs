@@ -114,7 +114,7 @@ fn paths(input: Input) -> impl Iterator<Item = PathBuf> {
     std::iter::once(input.file).chain(input.libraries)
 }
 
-fn open(w: &mut Workspace, file: u32, path: &Path) -> Result<()> {
+fn open(w: &mut Workspace, file: u64, path: &Path) -> Result<()> {
     let text = std::fs::read_to_string(path).map_err(Problem::file(path))?;
 
     let source = SourceSnapshot::new(SourceRevision { file, revision: 0 }, path.to_string_lossy().as_ref(), text)
@@ -138,7 +138,7 @@ fn load_with_progress(
 
     let mut pending: VecDeque<_> = files.into_iter().map(|p| p.as_ref().to_owned()).collect();
     let mut seen: BTreeSet<_> = pending.iter().filter_map(|p| p.canonicalize().ok()).collect();
-    let mut id = 0u32;
+    let mut id = 0u64;
 
     while let Some(p) = pending.pop_front() {
         starting(id as usize, &p)?;
@@ -167,7 +167,7 @@ fn load_with_progress(
         return Err(Problem::Reports(DiagnosticBag::merge(&errors)));
     }
 
-    *w = w.with_standard_library(u32::MAX).expect("reserved library id");
+    *w = w.with_standard_library(u64::MAX).expect("reserved library id");
 
     let index = w.index(&|| false).unwrap();
 

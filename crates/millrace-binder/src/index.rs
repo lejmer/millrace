@@ -227,7 +227,7 @@ impl Index {
         Ok(this)
     }
 
-    pub fn dependents(&self, file: u32) -> Set<u32> {
+    pub fn dependents(&self, file: u64) -> Set<u64> {
         let mut files = Set::new();
 
         let Some((module, _)) = self.trees.iter().find(|(_, t)| t.source().revision().file == file) else {
@@ -269,7 +269,7 @@ impl Index {
         files
     }
 
-    pub fn module_for(&self, file: u32) -> Option<&str> {
+    pub fn module_for(&self, file: u64) -> Option<&str> {
         self.trees
             .iter()
             .find(|(_, t)| t.source().revision().file == file)
@@ -855,7 +855,7 @@ impl Index {
             })
     }
 
-    pub fn completions(&self, file: u32, at: usize) -> Set<&str> {
+    pub fn completions(&self, file: u64, at: usize) -> Set<&str> {
         let mut names = Set::new();
 
         if let Some((m, t)) = self.trees.iter().find(|(_, t)| t.source().revision().file == file) {

@@ -2,8 +2,8 @@ use std::ops::Range;
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Eq, PartialEq, Hash, Ord, PartialOrd)]
 pub struct SourceRevision {
-    pub file: u32,
-    pub revision: u32,
+    pub file: u64,
+    pub revision: u64,
 }
 
 /// Half-open range checked at construction against its source snapshot.

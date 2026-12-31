@@ -44,14 +44,14 @@ pub fn build_model() -> Result<ModelBuilder, Box<dyn Error>> {
     build_with_lot(BindingSource::Column(ColumnId(LOT_SIZE.0)), 1)
 }
 
-pub fn build_with_lot(lot: BindingSource, revision: u32) -> Result<ModelBuilder, Box<dyn Error>> {
+pub fn build_with_lot(lot: BindingSource, revision: u64) -> Result<ModelBuilder, Box<dyn Error>> {
     build_with_sources(lot, revision, None)
 }
 
 pub fn build_with_sources(
     lot: BindingSource,
-    revision: u32,
-    weights: Option<(u32, [ScalarValue; 2])>,
+    revision: u64,
+    weights: Option<(u64, [ScalarValue; 2])>,
 ) -> Result<ModelBuilder, Box<dyn Error>> {
     let mut model = ModelBuilder::new();
     let money = QuantityType::rational(Unit::Money(Currency::SEK));

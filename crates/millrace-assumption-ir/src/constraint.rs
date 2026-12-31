@@ -51,7 +51,7 @@ pub struct ConstraintUseIr {
     pub role: ConstraintRole,
 }
 
-type UseIndex = BTreeMap<(RootId, AssumptionId), (u32, ConstraintRole)>;
+type UseIndex = BTreeMap<(RootId, AssumptionId), (u64, ConstraintRole)>;
 
 /// Index scope by the consuming output, independently of shared definitions.
 #[derive(Debug, Default)]

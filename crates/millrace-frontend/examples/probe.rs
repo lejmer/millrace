@@ -43,7 +43,7 @@ fn sample<T>(name: &str, mut work: impl FnMut() -> T) {
     );
 }
 
-fn doc(text: &str, r: u32) -> SourceSnapshot {
+fn doc(text: &str, r: u64) -> SourceSnapshot {
     SourceSnapshot::new(SourceRevision { file: 0, revision: r }, "probe", text).unwrap()
 }
 
@@ -157,7 +157,7 @@ fn main() {
         _ => {}
     }
 
-    for n in [100u32, 10000] {
+    for n in [100u64, 10000] {
         let mut files = Directory::default();
         let mut full = BTreeMap::new();
 

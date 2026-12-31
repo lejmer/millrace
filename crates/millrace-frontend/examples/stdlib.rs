@@ -13,7 +13,7 @@ fn check(text: &str) {
     let w = Workspace::default()
         .update(source)
         .unwrap()
-        .with_standard_library(u32::MAX)
+        .with_standard_library(u64::MAX)
         .unwrap();
 
     for (id, _) in w.files() {

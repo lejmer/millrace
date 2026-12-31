@@ -6,7 +6,7 @@ use millrace_source::{SourceRevision, SourceSnapshot};
 use millrace_syntax::Kind;
 use std::path::Path;
 
-fn doc(s: &str, r: u32) -> SourceSnapshot {
+fn doc(s: &str, r: u64) -> SourceSnapshot {
     SourceSnapshot::new(SourceRevision { file: 1, revision: r }, "test", s).unwrap()
 }
 

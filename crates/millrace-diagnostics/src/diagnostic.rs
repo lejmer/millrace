@@ -124,7 +124,7 @@ pub enum InputSite {
 pub enum PremiseError {
     Missing,
     Stale {
-        available: u32,
+        available: u64,
     },
     ExpectedBinding,
     ExpectedConstraint,

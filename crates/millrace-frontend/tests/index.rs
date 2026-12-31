@@ -2,7 +2,7 @@ use millrace_frontend::Workspace;
 use millrace_source::{SourceRevision, SourceSnapshot};
 use std::sync::Arc;
 
-fn doc(id: u32, revision: u32, text: &str) -> SourceSnapshot {
+fn doc(id: u64, revision: u64, text: &str) -> SourceSnapshot {
     SourceSnapshot::new(SourceRevision { file: id, revision }, "m", text).unwrap()
 }
 
@@ -10,12 +10,30 @@ fn files(texts: &[&str]) -> Workspace {
     let mut w = Workspace::default();
 
     for (i, s) in texts.iter().enumerate() {
-        w = w.update(doc(i as u32, 1, s)).unwrap();
+        w = w.update(doc(i as u64, 1, s)).unwrap();
 
-        assert!(w.parse(i as u32, &|| false).unwrap().unwrap().diagnostics.is_empty(), "{s}")
+        assert!(w.parse(i as u64, &|| false).unwrap().unwrap().diagnostics.is_empty(), "{s}")
     }
 
     w
+}
+
+#[test]
+fn files_and_revisions_retain_their_high_bits() {
+    let high = u64::from(u32::MAX) + 2;
+
+    let original = Workspace::default()
+        .update(doc(1, 1, "module first;"))
+        .unwrap()
+        .update(doc(high, 1, "module second;"))
+        .unwrap();
+
+    let changed = original.update(doc(high, high, "module third;")).unwrap();
+
+    assert_eq!(changed.source(1).unwrap().text(), "module first;");
+    assert_eq!(original.source(high).unwrap().text(), "module second;");
+    assert_eq!(changed.source(high).unwrap().revision().revision, high);
+    assert_eq!(changed.source(high).unwrap().text(), "module third;");
 }
 
 #[test]

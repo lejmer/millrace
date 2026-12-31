@@ -4,7 +4,7 @@ use millrace_core::{AssumptionId, ColumnId};
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct AssumptionRef {
     pub id: AssumptionId,
-    pub revision: u32,
+    pub revision: u64,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

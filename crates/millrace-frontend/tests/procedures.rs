@@ -12,7 +12,7 @@ fn files(programs: &[&str]) -> Workspace {
     let mut w = Workspace::standard();
 
     for (i, s) in programs.iter().enumerate() {
-        let id = i as u32 + 1;
+        let id = i as u64 + 1;
 
         w = w
             .update(SourceSnapshot::new(SourceRevision { file: id, revision: 0 }, "test.mr", *s).unwrap())

@@ -6,7 +6,7 @@ use millrace_diagnostics::{
 use millrace_messages::{Locale, render, render_compile, render_ledger};
 use millrace_symbols::AssumptionRef;
 
-fn span(file: u32) -> SourceSpan {
+fn span(file: u64) -> SourceSpan {
     SourceFile {
         revision: SourceRevision { file, revision: 1 },
         text: "abc",

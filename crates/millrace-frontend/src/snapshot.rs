@@ -17,7 +17,7 @@ pub struct Workspace {
     pub(crate) actors: Cache<millrace_symbols::Symbol, crate::dynamics::economy::ActorResult>,
     pub(crate) economies: Cache<millrace_symbols::Symbol, crate::dynamics::economy::EconomyResult>,
     studies: Cache<millrace_symbols::Symbol, StudyResult>,
-    reports: Cache<u32, DiagnosticBag>,
+    reports: Cache<u64, DiagnosticBag>,
     pub(crate) member_types:
         Cache<millrace_symbols::Symbol, std::collections::BTreeMap<String, millrace_symbols::Type>>,
 }
@@ -100,7 +100,7 @@ impl Workspace {
         })
     }
 
-    pub fn dependents(&self, file: u32) -> std::collections::BTreeSet<u32> {
+    pub fn dependents(&self, file: u64) -> std::collections::BTreeSet<u64> {
         self.index(&|| false).unwrap().dependents(file)
     }
 
@@ -145,7 +145,7 @@ impl Workspace {
         Ok(next)
     }
 
-    pub fn remove(&self, id: u32) -> Self {
+    pub fn remove(&self, id: u64) -> Self {
         let mut next = self.clone();
 
         next.index = Arc::default();
@@ -160,7 +160,7 @@ impl Workspace {
         next
     }
 
-    pub fn source(&self, id: u32) -> Option<&SourceSnapshot> {
+    pub fn source(&self, id: u64) -> Option<&SourceSnapshot> {
         Some(&self.files.get(id)?.source)
     }
 
@@ -175,23 +175,23 @@ impl Workspace {
         file.text().get(span.range())
     }
 
-    pub fn files(&self) -> impl Iterator<Item = (u32, &SourceSnapshot)> {
+    pub fn files(&self) -> impl Iterator<Item = (u64, &SourceSnapshot)> {
         self.files.iter().map(|(i, f)| (i, &f.source))
     }
 
     /// Authored documents for progress and inspection. Explicit standard modules still count.
-    pub fn authored_files(&self) -> impl Iterator<Item = (u32, &SourceSnapshot)> {
+    pub fn authored_files(&self) -> impl Iterator<Item = (u64, &SourceSnapshot)> {
         self.files
             .iter()
             .filter(|(_, doc)| doc.library.is_none())
             .map(|(i, f)| (i, &f.source))
     }
 
-    pub fn is_embedded(&self, file: u32) -> bool {
+    pub fn is_embedded(&self, file: u64) -> bool {
         self.files.get(file).is_some_and(|doc| doc.library.is_some())
     }
 
-    pub fn parse(&self, id: u32, c: &dyn Cancellation) -> Result<Option<Arc<Parsed>>, Cancelled> {
+    pub fn parse(&self, id: u64, c: &dyn Cancellation) -> Result<Option<Arc<Parsed>>, Cancelled> {
         self.files
             .get(id)
             .map(|d| {
@@ -289,7 +289,7 @@ impl Workspace {
             .map(Some)
     }
 
-    pub fn diagnostics(&self, file: u32, c: &dyn Cancellation) -> Result<DiagnosticBag, Cancelled> {
+    pub fn diagnostics(&self, file: u64, c: &dyn Cancellation) -> Result<DiagnosticBag, Cancelled> {
         if self.source(file).is_none() {
             return Ok(DiagnosticBag::default());
         }
@@ -301,7 +301,7 @@ impl Workspace {
             .map(|bag| (*bag).clone())
     }
 
-    fn collect_diagnostics(&self, file: u32, c: &dyn Cancellation) -> Result<DiagnosticBag, Cancelled> {
+    fn collect_diagnostics(&self, file: u64, c: &dyn Cancellation) -> Result<DiagnosticBag, Cancelled> {
         let Some(parsed) = self.parse(file, c)? else {
             return Ok(DiagnosticBag::default());
         };

@@ -7,6 +7,12 @@ use millrace_protocol::host::{Command, PAGE, Target};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, sync::Arc};
 
+fn position(id: u64, error: &str) -> Reply<usize> {
+    id.checked_sub(1)
+        .and_then(|offset| usize::try_from(offset).ok())
+        .ok_or_else(|| fail(error))
+}
+
 pub enum Recovery {
     Execute,
     Covered(usize),
@@ -19,9 +25,9 @@ pub struct Book {
     pub growth: usize,
     pub(crate) budget: crate::budget::Budget,
     models: Vec<Revision>,
-    workers: BTreeMap<u32, Worker>,
-    runs: Vec<u32>,
-    dormant: BTreeMap<u32, Vec<Entry>>,
+    workers: BTreeMap<u64, Worker>,
+    runs: Vec<u64>,
+    dormant: BTreeMap<u64, Vec<Entry>>,
     saved: Vec<(Target, Arc<Saved>)>,
 }
 
@@ -49,22 +55,20 @@ impl Book {
         json!({"head": self.models.len(), "runs": runs, "checkpoints": saved})
     }
 
-    pub fn model(&self, revision: u32) -> Reply<&Revision> {
-        self.models
-            .get(revision.wrapping_sub(1) as usize)
-            .ok_or_else(|| fail("revision"))
+    pub fn model(&self, revision: u64) -> Reply<&Revision> {
+        self.models.get(position(revision, "revision")?).ok_or_else(|| fail("revision"))
     }
 
     pub fn worker(&self, target: Target) -> Reply<&Worker> {
-        if self.runs.get(target.run.wrapping_sub(1) as usize) != Some(&target.revision) {
+        if self.runs.get(position(target.run, "target")?) != Some(&target.revision) {
             return Err(fail("target"));
         }
 
         self.workers.get(&target.revision).ok_or_else(|| fail("run"))
     }
 
-    fn next(&self, base: u32) -> Reply<u32> {
-        if base as usize != self.models.len() {
+    fn next(&self, base: u64) -> Reply<u64> {
+        if base != self.models.len() as u64 {
             return Err(fail("stale_revision"));
         }
 
@@ -82,7 +86,7 @@ impl Book {
         Ok(result)
     }
 
-    fn start(&mut self, revision: u32, image: Option<Arc<Saved>>) -> Reply {
+    fn start(&mut self, revision: u64, image: Option<Arc<Saved>>) -> Reply {
         let sim = self.model(revision)?.simulation.clone().ok_or_else(|| fail("manifest"))?;
 
         let run = self.runs.len() as u64 + 1;
@@ -111,13 +115,13 @@ impl Book {
         Ok(json!({"target":Target{revision,run},"status":status}))
     }
 
-    pub(crate) fn active(&self, revision: u32) -> bool {
+    pub(crate) fn active(&self, revision: u64) -> bool {
         self.workers.contains_key(&revision)
     }
 
     pub(crate) fn image_size(&self, id: u64) -> Reply<usize> {
         self.saved
-            .get(id.wrapping_sub(1) as usize)
+            .get(position(id, "checkpoint")?)
             .map(|(_, s)| s.bytes())
             .ok_or_else(|| fail("checkpoint"))
     }
@@ -196,7 +200,7 @@ impl Book {
             Release { target, version } => {
                 let history = self.worker(target)?.ask(move |t| t.release(target.run, version))?;
 
-                self.runs[target.run as usize - 1] = 0;
+                self.runs[position(target.run, "target")?] = 0;
                 self.budget.release(target.run, history.is_some());
 
                 if let Some(history) = history {
@@ -227,7 +231,7 @@ impl Book {
             Branch { target, checkpoint } => {
                 let (origin, s) = self
                     .saved
-                    .get(checkpoint.wrapping_sub(1) as usize)
+                    .get(position(checkpoint, "checkpoint")?)
                     .ok_or_else(|| fail("checkpoint"))?;
 
                 if *origin != target {

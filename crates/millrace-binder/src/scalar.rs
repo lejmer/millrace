@@ -671,7 +671,7 @@ impl<'a> Binder<'a> {
                 "revision" => {
                     p.revision = item
                         .child(K::Integer)
-                        .and_then(|n| n.text().replace('_', "").parse::<u32>().ok())
+                        .and_then(|n| n.text().replace('_', "").parse::<u64>().ok())
                         .filter(|&v| v > 0)
                         .ok_or_else(|| issue(item, E::Domain))?
                 }

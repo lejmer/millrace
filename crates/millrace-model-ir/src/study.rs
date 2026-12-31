@@ -73,7 +73,7 @@ pub struct Test {
 pub struct Candidate {
     pub name: String,
     pub predicate: Test,
-    pub revision: u32,
+    pub revision: u64,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

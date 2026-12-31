@@ -2,7 +2,7 @@ use millrace_binder::routine::bind_routines;
 use millrace_frontend::Workspace;
 use millrace_source::{SourceRevision, SourceSnapshot};
 
-fn source(file: u32, revision: u32, text: &str) -> SourceSnapshot {
+fn source(file: u64, revision: u64, text: &str) -> SourceSnapshot {
     SourceSnapshot::new(SourceRevision { file, revision }, "explicit.mr", text).unwrap()
 }
 
