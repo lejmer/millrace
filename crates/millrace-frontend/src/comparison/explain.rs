@@ -14,8 +14,8 @@ use std::collections::{BTreeMap, HashMap};
 pub enum Action {
     Service(Receipt),
     Payment {
-        from: u32,
-        to: u32,
+        from: usize,
+        to: usize,
         amount: i64,
         accepted: bool,
     },
@@ -24,7 +24,7 @@ pub enum Action {
     Deferred,
     Market(Decision),
     Solution {
-        problem: u32,
+        problem: usize,
         values: Vec<i64>,
         fallback: bool,
     },

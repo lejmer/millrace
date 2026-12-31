@@ -26,7 +26,7 @@ impl Trial {
         d: &Delivery,
         c: Command,
         endpoint: Endpoint,
-        rank: u32,
+        rank: usize,
     ) -> Result<(), Fault> {
         use Endpoint::*;
 
@@ -42,7 +42,7 @@ impl Trial {
                 result = changes.membership(l, registers, result)?;
 
                 if result.accepted
-                    && let Some(tickets) = l.plan.market.institutions.mandates[i as usize].tickets
+                    && let Some(tickets) = l.plan.market.institutions.mandates[i].tickets
                 {
                     for ticket in tickets {
                         let order = self.book.get(&old.book, ticket);
@@ -106,12 +106,12 @@ impl Trial {
         result: &mut Receipt,
     ) -> Result<(), Fault> {
         let p = &l.plan.market;
-        let member = p.institutions.mandates[result.endpoint.index() as usize];
+        let member = p.institutions.mandates[result.endpoint.index()];
 
         let [buy, sell] = member.tickets.ok_or(Fault::Access)?;
 
-        let ticket = p.tickets[buy as usize];
-        let v = &p.venues[ticket.venue as usize];
+        let ticket = p.tickets[buy];
+        let v = &p.venues[ticket.venue];
 
         l.authorize(member.account)?;
 
@@ -219,9 +219,9 @@ impl Trial {
         c: Command,
         id: usize,
         t: Trade,
-        rank: u32,
+        rank: usize,
     ) -> Result<(), Fault> {
-        let instrument = p.instruments[p.venues[t.venue as usize].instrument as usize];
+        let instrument = p.instruments[p.venues[t.venue].instrument];
 
         for &(route, delay) in &book.tape {
             self.notices.push(Notice {
@@ -231,8 +231,8 @@ impl Trial {
                 precedence: Some(rank),
                 at: t.filled.after(delay).ok_or(Fault::InvalidTime)?,
                 cause: [
-                    p.tickets[t.buy as usize].key,
-                    p.tickets[t.sell as usize].key,
+                    p.tickets[t.buy].key,
+                    p.tickets[t.sell].key,
                     t.filled.tick,
                     id as u64,
                 ],

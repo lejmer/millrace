@@ -99,11 +99,11 @@ impl Archive {
             let cut = if let Some(saved) = &saved {
                 let cut = saved[venue];
 
-                segment::verify(&mut file, venue as u32, identity, cut)?;
+                segment::verify(&mut file, venue, identity, cut)?;
 
                 if let Some(last) = cut.last
                     && (last >= state.trade_count()
-                        || state.unsettled(venue as u32).next().is_some_and(|(first, _)| first <= last))
+                        || state.unsettled(venue).next().is_some_and(|(first, _)| first <= last))
                 {
                     return Err(invalid());
                 }
@@ -142,7 +142,7 @@ impl Archive {
 
     pub(super) fn stage(&mut self, rows: impl Iterator<Item = (usize, Trade)>) -> Result<(), Fault> {
         for (id, trade) in rows {
-            let venue = trade.venue as usize;
+            let venue = trade.venue;
             let lane = &mut self.lanes[venue];
 
             if lane.staged.is_none() {
@@ -179,7 +179,7 @@ impl Archive {
             // refer to an unlinked file and cannot establish recoverability.
             let mut reader = File::open(path(&self.root, i))?;
 
-            segment::verify(&mut reader, i as u32, lane.identity, self.cuts[i])?;
+            segment::verify(&mut reader, i, lane.identity, self.cuts[i])?;
         }
 
         Ok(())

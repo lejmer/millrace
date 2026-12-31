@@ -47,7 +47,7 @@ fn workload(n: u64) -> ScenarioIr {
 
     for i in 1..=n {
         s.market.tickets[i as usize].key = i;
-        instruction(&mut s, i, 1, order(i as u32, 0, 1, 100 + (i * 37 % 31) as i64));
+        instruction(&mut s, i, 1, order(i as usize, 0, 1, 100 + (i * 37 % 31) as i64));
     }
 
     instruction(&mut s, n + 1, 0, order(0, 0, n as i64, 130));

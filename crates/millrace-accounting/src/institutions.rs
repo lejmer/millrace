@@ -84,7 +84,7 @@ impl Registers {
                 let mut last = 0;
 
                 l.issued >= 0
-                    && l.loans.len() <= d.capacity as usize
+                    && l.loans.len() <= d.capacity
                     && (0..=d.ceiling).contains(&l.outstanding)
                     && l.loans.iter().all(|loan| {
                         let prev = last;
@@ -94,7 +94,7 @@ impl Registers {
                         prev < last
                             && last <= l.issued
                             && loan.principal > 0
-                            && (1..=self.members[d.borrower as usize].generation).contains(&loan.generation)
+                            && (1..=self.members[d.borrower].generation).contains(&loan.generation)
                     })
                     && l.loans.iter().map(|x| i128::from(x.principal)).sum::<i128>() == i128::from(l.outstanding)
             })
@@ -128,26 +128,26 @@ impl Receipt {
 
 #[derive(Default)]
 pub struct Changes {
-    members: HashMap<u32, Member>,
-    lines: HashMap<u32, credit::Edit>,
-    shops: HashMap<u32, Production>,
-    volumes: HashMap<u32, i64>,
-    debits: HashSet<(u32, u32)>,
-    sales: HashSet<(u32, u32)>,
+    members: HashMap<usize, Member>,
+    lines: HashMap<usize, credit::Edit>,
+    shops: HashMap<usize, Production>,
+    volumes: HashMap<usize, i64>,
+    debits: HashSet<(usize, usize)>,
+    sales: HashSet<(usize, usize)>,
 }
 
 impl Changes {
     /// Unrelated debit accounts can use the same rank. Competing
     /// purchasers must also disambiguate claims on the same inventory.
-    pub fn admit(&mut self, terms: &Institutions, endpoint: Endpoint, rank: u32) -> Result<(), Fault> {
+    pub fn admit(&mut self, terms: &Institutions, endpoint: Endpoint, rank: usize) -> Result<(), Fault> {
         use Endpoint::*;
 
         let debtor = match endpoint {
-            Borrow(i) => terms.desks[i as usize].lender,
-            RepayAvailable(i) | Recover(i) => terms.mandates[terms.desks[i as usize].borrower as usize].account,
-            Hire(i) => terms.mandates[terms.shops[i as usize].producer as usize].account,
+            Borrow(i) => terms.desks[i].lender,
+            RepayAvailable(i) | Recover(i) => terms.mandates[terms.desks[i].borrower].account,
+            Hire(i) => terms.mandates[terms.shops[i].producer].account,
             Purchase(i) => {
-                let w = terms.shops[i as usize];
+                let w = terms.shops[i];
 
                 if !self.sales.insert((rank, w.position)) {
                     return Err(Fault::Conflict);
@@ -161,27 +161,27 @@ impl Changes {
         self.debits.insert((rank, debtor)).then_some(()).ok_or(Fault::Conflict)
     }
 
-    pub fn add_volume(&mut self, r: &Registers, i: u32, quantity: i64) -> Result<(), Fault> {
-        let v = self.volumes.entry(i).or_insert(r.volume[i as usize]);
+    pub fn add_volume(&mut self, r: &Registers, i: usize, quantity: i64) -> Result<(), Fault> {
+        let v = self.volumes.entry(i).or_insert(r.volume[i]);
 
         *v = v.checked_add(quantity).ok_or(Fault::Balance)?;
 
         Ok(())
     }
 
-    pub fn volume(&self, i: u32) -> Option<i64> {
+    pub fn volume(&self, i: usize) -> Option<i64> {
         self.volumes.get(&i).copied()
     }
 
-    pub fn generation(&self, i: u32) -> Option<i64> {
+    pub fn generation(&self, i: usize) -> Option<i64> {
         self.members.get(&i).map(|m| m.generation)
     }
 
-    pub fn principal(&self, i: u32) -> Option<i64> {
+    pub fn principal(&self, i: usize) -> Option<i64> {
         self.lines.get(&i).map(|l| l.outstanding)
     }
 
-    pub fn sold(&self, i: u32) -> Option<i64> {
+    pub fn sold(&self, i: usize) -> Option<i64> {
         self.shops.get(&i).map(|s| s.sold)
     }
 
@@ -196,31 +196,31 @@ impl Changes {
 
     pub fn commit(&mut self, r: &mut Registers) {
         for (i, v) in self.volumes.drain() {
-            r.volume[i as usize] = v;
+            r.volume[i] = v;
         }
 
         for (i, m) in self.members.drain() {
-            r.members[i as usize] = m;
+            r.members[i] = m;
         }
 
         for (i, e) in self.lines.drain() {
-            e.apply(&mut r.lines[i as usize]);
+            e.apply(&mut r.lines[i]);
         }
 
         for (i, s) in self.shops.drain() {
-            r.production[i as usize] = s;
+            r.production[i] = s;
         }
     }
 
-    pub fn active(&self, r: &Registers, i: u32, generation: i64) -> bool {
-        let m = r.members[i as usize];
+    pub fn active(&self, r: &Registers, i: usize, generation: i64) -> bool {
+        let m = r.members[i];
 
         m.active && generation == m.generation && !self.members.contains_key(&i)
     }
 
     pub fn membership(&mut self, l: &Ledger<'_>, r: &Registers, mut result: Receipt) -> Result<Receipt, Fault> {
         let i = result.endpoint.index();
-        let mut m = r.members[i as usize];
+        let mut m = r.members[i];
         let enter = matches!(result.endpoint, Endpoint::Enter(_));
 
         if self.members.contains_key(&i) {
@@ -234,7 +234,7 @@ impl Changes {
         m.active = !matches!(result.endpoint, Endpoint::Exit(_));
 
         if m.active {
-            l.authorize(l.plan.market.institutions.mandates[i as usize].account)?;
+            l.authorize(l.plan.market.institutions.mandates[i].account)?;
             m.generation = m.generation.checked_add(1).ok_or(Fault::Exhausted)?;
         }
 
@@ -253,19 +253,19 @@ impl Changes {
     ) -> Result<Receipt, Fault> {
         let p = &l.plan.market;
         let i = result.endpoint.index();
-        let w = p.institutions.shops[i as usize];
+        let w = p.institutions.shops[i];
 
         if !self.active(r, w.producer, result.generation) {
             return Ok(result);
         }
 
-        let stock = p.positions[w.position as usize];
-        let instrument = p.instruments[stock.instrument as usize];
+        let stock = p.positions[w.position];
+        let instrument = p.instruments[stock.instrument];
 
         l.authorize(stock.account)?;
         l.authorize(w.worker)?;
 
-        let progress = self.shops.entry(i).or_insert(r.production[i as usize]);
+        let progress = self.shops.entry(i).or_insert(r.production[i]);
 
         if matches!(result.endpoint, Endpoint::Hire(_)) {
             let period = (l.tick - l.plan.start) / w.period;

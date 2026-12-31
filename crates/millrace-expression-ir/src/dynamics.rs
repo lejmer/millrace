@@ -4,47 +4,47 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum ReadIr {
-    Inventory(u32),
-    Available(u32),
-    Outstanding(u32),
+    Inventory(usize),
+    Available(usize),
+    Outstanding(usize),
     Solution {
-        problem: u32,
-        variable: u32,
+        problem: usize,
+        variable: usize,
     },
     Literal(Value),
-    Field(u32),
-    State(u32),
-    Balance(u32),
-    Process(u32),
-    Draw(u32),
+    Field(usize),
+    State(usize),
+    Balance(usize),
+    Process(usize),
+    Draw(usize),
     Visible {
-        route: u32,
-        field: u32,
+        route: usize,
+        field: usize,
     },
-    Present(u32),
-    Absent(u32),
+    Present(usize),
+    Absent(usize),
     Sample {
-        route: u32,
-        field: u32,
+        route: usize,
+        field: usize,
     },
     Accumulate {
-        route: u32,
-        field: u32,
+        route: usize,
+        field: usize,
         ticks: u64,
         include_start: bool,
         include_end: bool,
     },
-    Result(u32),
-    Generation(u32),
-    Principal(u32),
-    Sold(u32),
-    Volume(u32),
+    Result(usize),
+    Generation(usize),
+    Principal(usize),
+    Sold(usize),
+    Volume(usize),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CallIr {
-    pub kernel: u32,
+    pub kernel: usize,
     pub inputs: Vec<(Kind, Option<ReadIr>)>,
     pub outputs: Vec<Kind>,
     /// Suffix of the returned values passed back as postcondition ports.
@@ -55,15 +55,15 @@ pub struct CallIr {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub enum Posting {
     Payment,
-    Advance(u32),
-    Settle(u32),
+    Advance(usize),
+    Settle(usize),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum EffectIr {
     Market(crate::market::MarketOpIr),
     Next {
-        slot: u32,
+        slot: usize,
         value: ReadIr,
     },
     Check(ReadIr),
@@ -74,31 +74,31 @@ pub enum EffectIr {
         to: ReadIr,
         amount: ReadIr,
         posting: Posting,
-        priority: Option<u32>,
-        notice: Option<(u32, u64)>,
+        priority: Option<usize>,
+        notice: Option<(usize, u64)>,
     },
     Send {
-        route: u32,
+        route: usize,
         delay: u64,
         fields: Vec<ReadIr>,
     },
     Cancel(u64),
     Rate {
-        process: u32,
+        process: usize,
         value: ReadIr,
     },
     Intensity {
-        process: u32,
+        process: usize,
         value: ReadIr,
     },
     /// Update the observed level through the inclusive handoff tick.
     Observe {
-        process: u32,
+        process: usize,
         value: ReadIr,
         through: u64,
     },
     Jump {
-        process: u32,
+        process: usize,
         value: ReadIr,
     },
 }

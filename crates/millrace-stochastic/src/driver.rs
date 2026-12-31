@@ -81,7 +81,7 @@ impl Stream {
         root: Realisation,
         key: u64,
         at: millrace_symbols::dynamics::Time,
-        rank: u32,
+        rank: usize,
         items: &mut [T],
     ) {
         use rand::seq::SliceRandom;
@@ -90,7 +90,7 @@ impl Stream {
             root,
             key,
             namespace: 3,
-            scope: u64::from(rank),
+            scope: rank as u64,
             component: None,
         };
 

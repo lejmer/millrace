@@ -27,14 +27,14 @@ impl StockFlow {
 impl Run<'_> {
     /// Membership is by position in one instrument. For a regional
     /// projection select all its domestic positions, including venues.
-    pub fn stock_flow(&self, instrument: u32, positions: &[u32]) -> Result<StockFlow, Fault> {
+    pub fn stock_flow(&self, instrument: usize, positions: &[usize]) -> Result<StockFlow, Fault> {
         if !self.plan.trace {
             return Err(Fault::Access);
         }
 
         let p = &self.plan.market;
 
-        if positions.is_empty() || instrument as usize >= p.instruments.len() {
+        if positions.is_empty() || instrument >= p.instruments.len() {
             return Err(Fault::Missing);
         }
 
@@ -50,14 +50,14 @@ impl Run<'_> {
         let mut report = StockFlow::default();
 
         for &i in &region {
-            let position = p.positions.get(i as usize).ok_or(Fault::Missing)?;
+            let position = p.positions.get(i).ok_or(Fault::Missing)?;
 
             if position.instrument != instrument {
                 return Err(Fault::Instrument);
             }
 
             report.opening += i128::from(position.opening);
-            report.closing += i128::from(self.data.resources.positions[i as usize].units);
+            report.closing += i128::from(self.data.resources.positions[i].units);
         }
 
         for event in &self.data.market.events {
@@ -66,7 +66,7 @@ impl Run<'_> {
                     use millrace_symbols::institutions::Endpoint;
 
                     if let Endpoint::Hire(i) | Endpoint::Purchase(i) = receipt.endpoint
-                        && member(p.institutions.shops[i as usize].position)
+                        && member(p.institutions.shops[i].position)
                     {
                         if matches!(receipt.endpoint, Endpoint::Hire(_)) {
                             report.produced += i128::from(receipt.quantity);
@@ -87,7 +87,7 @@ impl Run<'_> {
                 }
                 Decision::Fill(i) => {
                     let t = &self.data.market.trades[i];
-                    let slot = |i: u32| member(p.tickets[i as usize].position);
+                    let slot = |i: usize| member(p.tickets[i].position);
 
                     report.transfer(slot(t.sell), slot(t.buy), t.quantity);
                 }

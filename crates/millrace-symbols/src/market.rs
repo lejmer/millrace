@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 pub struct Grant {
     pub serial: u64,
     pub scope: u64,
-    pub owner: u32,
-    pub unit: u32,
+    pub owner: usize,
+    pub unit: usize,
     pub from: u64,
     pub until: u64,
 }
@@ -54,24 +54,24 @@ impl Provider {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Instrument {
-    pub asset: u32,
-    pub issuer: u32,
-    pub unit: u32,
+    pub asset: usize,
+    pub issuer: usize,
+    pub unit: usize,
     pub increment: i64,
     pub multiplier: i64,
     pub mark: i64,
     /// Optional independent transaction price for a replay-only instrument.
-    pub price_feed: Option<u32>,
+    pub price_feed: Option<usize>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Position {
-    pub instrument: u32,
-    pub account: u32,
+    pub instrument: usize,
+    pub account: usize,
     pub opening: i64,
-    pub fill: Option<u32>,
-    pub report: Option<u32>,
+    pub fill: Option<usize>,
+    pub report: Option<usize>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -83,21 +83,21 @@ pub enum Netting {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Venue {
-    pub operator: u32,
-    pub instrument: u32,
-    pub fee_account: u32,
+    pub operator: usize,
+    pub instrument: usize,
+    pub fee_account: usize,
     pub fee_per_lot: i64,
     pub collateral_per_lot: i64,
     pub tick: i64,
     pub lot: i64,
     pub sessions: Vec<(u64, u64)>,
     pub tie: CancellationRule,
-    pub clearing_route: u32,
+    pub clearing_route: usize,
     pub settlement_delay: u64,
     pub disclosure_delay: u64,
     pub netting: Netting,
     /// A joint price and quantity replaces continuous matching at this venue.
-    pub auction: Option<u32>,
+    pub auction: Option<usize>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -110,19 +110,19 @@ pub enum Side {
 #[serde(deny_unknown_fields)]
 pub struct Ticket {
     pub key: u64,
-    pub venue: u32,
-    pub position: u32,
+    pub venue: usize,
+    pub position: usize,
     pub side: Side,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Quote {
-    pub dealer: u32,
-    pub base_account: u32,
-    pub terms_account: u32,
-    pub base: u32,
-    pub terms: u32,
+    pub dealer: usize,
+    pub base_account: usize,
+    pub terms_account: usize,
+    pub base: usize,
+    pub terms: usize,
     pub numerator: i64,
     pub denominator: i64,
     pub increment: i64,
@@ -158,7 +158,7 @@ pub struct Unknown {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CoefficientUnit {
-    pub variable: u32,
+    pub variable: usize,
     pub numerator: crate::dynamics::Kind,
     pub denominator: crate::dynamics::Kind,
 }
@@ -171,7 +171,7 @@ pub struct Constraint {
     /// Omitted coefficients are dimensionless integers.
     #[serde(default)]
     pub coefficient_units: Vec<CoefficientUnit>,
-    pub terms: Vec<(u32, i64)>,
+    pub terms: Vec<(usize, i64)>,
     pub relation: Relation,
     pub rhs: i64,
 }
@@ -179,7 +179,7 @@ pub struct Constraint {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct JointProblem {
-    pub owner: u32,
+    pub owner: usize,
     pub variables: Vec<Unknown>,
     pub constraints: Vec<Constraint>,
     pub selection: Selection,

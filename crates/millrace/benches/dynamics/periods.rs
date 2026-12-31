@@ -21,14 +21,14 @@ pub(super) fn measure_series() {
             .map(|id| Account {
                 unit: 0,
                 owner: 0,
-                opening: i64::from(id % 16),
+                opening: (id % 16) as i64,
                 delegates: vec![],
             })
             .collect();
 
         scenario.market.provider = Some(Provider::issue(9, &scenario.accounts));
 
-        let p = measure("economic_compile", population.into(), || compile_scenario(scenario).unwrap());
+        let p = measure("economic_compile", population as u64, || compile_scenario(scenario).unwrap());
 
         let requests = [
             Source::Balance(0),
@@ -46,7 +46,7 @@ pub(super) fn measure_series() {
         })
         .collect();
 
-        let grid = measure("series_bind", population.into(), || {
+        let grid = measure("series_bind", population as u64, || {
             Plan::bind(&p, SeriesIr { arm: "control".into(), period: 10, requests }).unwrap()
         });
 
@@ -95,8 +95,8 @@ pub(super) fn measure_series() {
 
             let stats = all.change();
 
-            assert_eq!(mass, u64::from(population) * (n / 10 + 1));
-            assert_eq!(rows, (3 + u64::from(population.min(16))) * (n / 10 + 1));
+            assert_eq!(mass, population as u64 * (n / 10 + 1));
+            assert_eq!(rows, (3 + population.min(16) as u64) * (n / 10 + 1));
             assert_eq!(plain.checkpoint().unwrap(), r.checkpoint().unwrap());
 
             println!(

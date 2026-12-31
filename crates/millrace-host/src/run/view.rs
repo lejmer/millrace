@@ -5,7 +5,7 @@ use millrace_protocol::host::PAGE;
 use serde_json::{Value, json};
 
 impl Table<'_> {
-    pub fn snapshot(&self, run: u64, actor: Option<u32>) -> Reply {
+    pub fn snapshot(&self, run: u64, actor: Option<usize>) -> Reply {
         let live = self.get(run)?;
         let scope = actor.map(|a| (a, self.directory.get_or_init(|| Directory::new(live.run.plan()))));
 
@@ -14,7 +14,7 @@ impl Table<'_> {
 }
 
 impl Live<'_> {
-    fn snapshot(&self, scope: Option<(u32, &Directory)>) -> Value {
+    fn snapshot(&self, scope: Option<(usize, &Directory)>) -> Value {
         if let Some((actor, directory)) = scope {
             let (owned, incoming) = directory.slots(actor);
 
@@ -23,9 +23,9 @@ impl Live<'_> {
             let accounts: Vec<_> = owned
                 .iter()
                 .map(|&i| {
-                    let a = &plan.accounts[i as usize];
+                    let a = &plan.accounts[i];
 
-                    json!({"account":i,"unit":a.unit,"balance":self.run.balances()[i as usize]})
+                    json!({"account":i,"unit":a.unit,"balance":self.run.balances()[i]})
                 })
                 .collect();
 
@@ -36,7 +36,7 @@ impl Live<'_> {
 
                     json!({
                         "route":i,"name":r.name,"fields":r.fields,
-                        "archived":plan.history_needs[r.template as usize].archive,
+                        "archived":plan.history_needs[r.template].archive,
                         "messages":self.run.inbox(actor,i).ok().map(|q|q.len())
                     })
                 })
@@ -64,8 +64,8 @@ impl Live<'_> {
         value
     }
 
-    pub fn inbox(&self, actor: Option<u32>, route: u32, offset: usize) -> Reply {
-        if self.run.plan().route_ids.get(route as usize).is_none() {
+    pub fn inbox(&self, actor: Option<usize>, route: usize, offset: usize) -> Reply {
+        if self.run.plan().route_ids.get(route).is_none() {
             return Err(fail("denied"));
         };
 

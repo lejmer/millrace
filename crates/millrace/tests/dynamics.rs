@@ -454,7 +454,7 @@ fn jump_and_rearm_activate_only_in_later_batches() {
             ],
         ));
 
-        s.events.push(delivery(i as u64, 6 + i as u32, s.start + i as u64));
+        s.events.push(delivery(i as u64, 6 + i, s.start + i as u64));
     }
 
     let p = compile_scenario(s).unwrap();
@@ -471,7 +471,27 @@ fn jump_and_rearm_activate_only_in_later_batches() {
 fn compact_delivery_layouts_preserve_the_wire_sequence() {
     use millrace::dynamics::{Delivery, Payload};
     assert!(size_of::<Payload>() <= 32);
-    assert!(size_of::<Delivery>() <= 96);
+
+    // Six 64-bit counters, the route, optional precedence and the inline payload.
+    let header = 6 * size_of::<u64>() + size_of::<usize>() + size_of::<Option<usize>>();
+
+    assert!(size_of::<Delivery>() <= header + 32);
+
+    #[cfg(target_pointer_width = "64")]
+    {
+        let asset = u32::MAX as usize + 1;
+
+        let values = [
+            Value::Int(7),
+            Value::Price { unit: asset + 1, asset, minor: 9 },
+            Value::Shares { asset, units: 12 },
+        ];
+
+        let wide = Payload::from_slice(&values);
+
+        assert!(matches!(wide, Payload::Fields(_)));
+        assert!(wide.iter().eq(values));
+    }
 
     for values in [
         vec![],

@@ -53,7 +53,7 @@ fn route(name: &str, actions: Vec<ActionIr>) -> RouteIr {
     }
 }
 
-fn event(id: u64, route: u32, tick: u64) -> Delivery {
+fn event(id: u64, route: usize, tick: u64) -> Delivery {
     Delivery {
         id,
         occurrence: id,
@@ -76,7 +76,7 @@ fn scene() -> ScenarioIr {
     }
 }
 
-fn guard(route: u32, level: f64) -> Guard {
+fn guard(route: usize, level: f64) -> Guard {
     Guard {
         level,
         direction: Direction::Rising,
@@ -625,7 +625,7 @@ fn interleaved_replicates_and_unrelated_queued_work_preserve_shocks() {
 fn observing_and_repacking_do_not_change_innovations() {
     let observe = |extra: bool| {
         let mut s = scene();
-        let owner = u32::from(extra);
+        let owner = usize::from(extra);
 
         if extra {
             s.actors.insert(0, "Unrelated".into())
@@ -663,7 +663,7 @@ fn observing_and_repacking_do_not_change_innovations() {
         r.advance(2, &mut ()).unwrap();
 
         (
-            p.actor_ids[owner as usize],
+            p.actor_ids[owner],
             r.inbox(owner, 1 - owner).unwrap()[0].occurrence,
             r.trace().last().unwrap().outcome,
         )

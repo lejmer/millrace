@@ -26,7 +26,7 @@ pub struct Feed<'a> {
     pub frequency: Frequency,
     pub access: &'a dyn Access,
     pub authority: [u8; 32],
-    pub route: u32,
+    pub route: usize,
     pub entity: u64,
     pub events: Range<u64>,
     pub deliveries: Range<Time>,
@@ -38,7 +38,7 @@ pub enum Rejection {
     Data(Error),
     Scenario(Failure),
     Binding {
-        route: u32,
+        route: usize,
         fault: Fault,
     },
 }
@@ -52,7 +52,7 @@ impl From<Error> for Rejection {
 /// A revision has a new delivery ID and retains its economic occurrence.
 /// Source, entity and event key stay stable across access changes and
 /// insertion of unrelated rows. Compilation rejects duplicate deliveries.
-fn identity(source: u64, fact: Fact, route: u32) -> (u64, u64) {
+fn identity(source: u64, fact: Fact, route: usize) -> (u64, u64) {
     let mut hash = Sha256::new()
         .chain_update(b"millrace.publication")
         .chain_update(source.to_le_bytes())
@@ -62,7 +62,7 @@ fn identity(source: u64, fact: Fact, route: u32) -> (u64, u64) {
 
     let occurrence = u64::from_le_bytes(hash.clone().finalize()[..8].try_into().unwrap());
 
-    hash.update(route.to_le_bytes());
+    hash.update((route as u64).to_le_bytes());
     hash.update(fact.revision.to_le_bytes());
 
     let id = u64::from_le_bytes(hash.finalize()[..8].try_into().unwrap());
@@ -94,10 +94,7 @@ impl Feed<'_> {
         work: &mut usize,
         stop: &dyn Cancellation,
     ) -> Result<StreamPin, Rejection> {
-        let route = scenario
-            .routes
-            .get(self.route as usize)
-            .ok_or_else(|| self.reject(Fault::Missing))?;
+        let route = scenario.routes.get(self.route).ok_or_else(|| self.reject(Fault::Missing))?;
 
         if route.ordered || route.fields.len() != self.fields.len() || self.fields.is_empty() {
             return Err(self.reject(Fault::Incompatible));

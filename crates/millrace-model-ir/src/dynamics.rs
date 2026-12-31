@@ -47,8 +47,8 @@ pub struct ScenarioIr {
 #[serde(deny_unknown_fields)]
 pub struct RouteIr {
     pub name: String,
-    pub source: u32,
-    pub recipient: u32,
+    pub source: usize,
+    pub recipient: usize,
     pub event: String,
     pub fields: Vec<Kind>,
     pub validity: Option<u64>,
@@ -63,7 +63,7 @@ pub struct RouteIr {
 /// for the selected local instant, including gaps and repeated clock readings.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CalendarIr {
-    pub route: u32,
+    pub route: usize,
     pub minute: u16,
     pub batch: u64,
     pub dates: Vec<Date>,
@@ -181,7 +181,7 @@ pub enum Retention {
     #[default]
     Full,
     Required {
-        archive: Vec<u32>,
+        archive: Vec<usize>,
         trace: bool,
     },
 }

@@ -8,7 +8,7 @@ use millrace::network::{
     Response, Role, Subsystem, Visits,
 };
 
-fn route(name: &str, recipient: u32, fields: Vec<Kind>) -> RouteIr {
+fn route(name: &str, recipient: usize, fields: Vec<Kind>) -> RouteIr {
     RouteIr {
         name: name.into(),
         source: 0,
@@ -59,7 +59,7 @@ fn reports() -> ScenarioIr {
         let wire = port(unit);
 
         n.definitions.push(Definition {
-            key: 10 + u64::from(unit),
+            key: 10 + unit as u64,
             input: None,
             output: Some(Output {
                 port: wire,
@@ -70,7 +70,7 @@ fn reports() -> ScenarioIr {
         });
 
         n.definitions.push(Definition {
-            key: 20 + u64::from(unit),
+            key: 20 + unit as u64,
             input: Some(Input { port: wire, mode: Multiplicity::Collect }),
             output: None,
         });
@@ -168,7 +168,7 @@ fn collapse_is_lossless_and_parallel_reports_do_not_repeat_a_payment() {
         let p = plan.network.as_ref().unwrap();
         let link = p.links[p.link(b.link).unwrap()];
 
-        assert_eq!((p.roles[link.from as usize].key, p.roles[link.to as usize].key), (b.from, b.to));
+        assert_eq!((p.roles[link.from].key, p.roles[link.to as usize].key), (b.from, b.to));
     }
 
     assert_eq!(before, r.checkpoint().unwrap());

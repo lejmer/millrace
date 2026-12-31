@@ -4,7 +4,7 @@ use super::{ALLOCATOR, Region, Run, ScenarioIr, compile_scenario, exchange, meas
 use millrace::dynamics::{Account, Delivery, EffectIr, Kind, ReadIr, Retention, RouteIr, Time, Value};
 use millrace::market::{CreditDesk, Endpoint, Mandate, MarketOpIr, Provider};
 
-fn scenario(population: u32, other: u32) -> ScenarioIr {
+fn scenario(population: usize, other: usize) -> ScenarioIr {
     let mut s = exchange();
 
     s.retention = Retention::Required { archive: vec![], trace: false };
@@ -12,7 +12,7 @@ fn scenario(population: u32, other: u32) -> ScenarioIr {
     s.accounts[0].opening = 0;
 
     for _ in 2..population {
-        let owner = s.actors.len() as u32;
+        let owner = s.actors.len();
 
         s.actors.push(format!("Participant{owner}"));
         s.accounts.push(Account { owner, unit: 0, opening: 0, delegates: vec![] });
@@ -90,8 +90,8 @@ fn scenario(population: u32, other: u32) -> ScenarioIr {
         ],
     ));
 
-    for id in 0..=u64::from(other) {
-        let start = id == u64::from(other);
+    for id in 0..=other as u64 {
+        let start = id == other as u64;
 
         s.events.push(Delivery {
             id,
@@ -125,7 +125,7 @@ pub(super) fn measure_lifetimes() {
         for n in [1, 100, 10_000] {
             let all = Region::new(ALLOCATOR);
             let mut r = measure(&tag("new"), n, || Run::new(&p).unwrap());
-            let start = u64::from(other) + 5;
+            let start = other as u64 + 5;
 
             r.advance(start, &mut ()).unwrap();
 
@@ -138,8 +138,8 @@ pub(super) fn measure_lifetimes() {
             let live = stats.bytes_allocated as i64 - stats.bytes_deallocated as i64;
             let reg = r.market().registers.as_ref().unwrap();
 
-            assert_eq!(reg.members.len(), population as usize);
-            assert_eq!(reg.lines[1].loans.len(), other as usize);
+            assert_eq!(reg.members.len(), population);
+            assert_eq!(reg.lines[1].loans.len(), other);
             assert_eq!(reg.members[0].generation, n as i64 + 2);
             assert_eq!(reg.lines[0].issued, n as i64 + 2);
             assert_eq!(reg.lines[0].outstanding, 1);

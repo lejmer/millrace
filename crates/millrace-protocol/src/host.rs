@@ -50,7 +50,7 @@ pub enum Command {
         target: Target,
         // A missing actor must never silently widen a request to research access.
         #[serde(deserialize_with = "Option::deserialize")]
-        actor: Option<u32>,
+        actor: Option<usize>,
     },
     Revoke {
         session: u64,
@@ -131,7 +131,7 @@ pub enum Command {
     },
     Inbox {
         target: Target,
-        route: u32,
+        route: usize,
         offset: usize,
     },
     Columns {

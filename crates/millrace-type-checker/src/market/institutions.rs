@@ -3,7 +3,7 @@
 use super::{BTreeSet, EffectIr, Fault, Kind, MarketOpIr, RouteIr, ScenarioIr, get, price, require};
 use millrace_symbols::{institutions::Endpoint, market::Side};
 
-pub(super) fn validate(s: &ScenarioIr, notices: &mut BTreeSet<u32>) -> Result<(), Fault> {
+pub(super) fn validate(s: &ScenarioIr, notices: &mut BTreeSet<usize>) -> Result<(), Fault> {
     let m = &s.market;
     let services = &m.institutions;
     let mut books = BTreeSet::new();
@@ -62,7 +62,7 @@ pub(super) fn validate(s: &ScenarioIr, notices: &mut BTreeSet<u32>) -> Result<()
     }
 
     for (id, t) in m.tickets.iter().enumerate() {
-        require(!books.contains(&t.venue) || tickets.contains(&(id as u32)), Fault::Access)?;
+        require(!books.contains(&t.venue) || tickets.contains(&id), Fault::Access)?;
     }
 
     let mut borrowers = BTreeSet::new();

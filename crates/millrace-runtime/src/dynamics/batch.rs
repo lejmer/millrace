@@ -13,7 +13,7 @@ pub(super) struct Batch {
     pub(super) ledger: Transaction,
     pub(super) market: millrace_markets::Trial,
     pub(super) writes: super::writes::Writes,
-    changes: HashMap<u32, (f64, bool)>,
+    changes: HashMap<usize, (f64, bool)>,
     cancelled: HashSet<u64>,
     visible: Vec<usize>,
     sends: Vec<Delivery>,
@@ -27,8 +27,8 @@ fn message(
     data: &Snapshot,
     sends: &mut Vec<Delivery>,
     parent: &Delivery,
-    site: (&DynamicPlan, u32),
-    route: u32,
+    site: (&DynamicPlan, usize),
+    route: usize,
     at: Time,
     fields: Payload,
 ) -> Result<u64, Fault> {
@@ -48,9 +48,9 @@ fn message(
         &[
             parent.occurrence,
             parent.revision,
-            plan.route_ids[parent.route as usize].0,
-            origin.actions[index as usize].key,
-            plan.route_ids[route as usize].0,
+            plan.route_ids[parent.route].0,
+            origin.actions[index].key,
+            plan.route_ids[route].0,
         ],
     );
 
@@ -246,7 +246,7 @@ impl Batch {
 
                         self.market
                             .commands
-                            .push(millrace_markets::Command { delivery: e.id, site: site as u32, op });
+                            .push(millrace_markets::Command { delivery: e.id, site: site, op });
 
                         continue;
                     }
@@ -283,20 +283,19 @@ impl Batch {
                         let last = targets.next_back().ok_or(Fault::Missing)?;
 
                         for target in targets {
-                            let id =
-                                message(data, &mut self.sends, e, (plan, site as u32), target, at, values.clone())?;
+                            let id = message(data, &mut self.sends, e, (plan, site), target, at, values.clone())?;
 
                             self.records.push(record(data, e, Outcome::Queued(id)));
                         }
 
-                        Outcome::Queued(message(data, &mut self.sends, e, (plan, site as u32), last, at, values)?)
+                        Outcome::Queued(message(data, &mut self.sends, e, (plan, site), last, at, values)?)
                     }
                     EffectIr::Transfer { from, to, amount, posting, priority, notice } => {
                         // Only the two literal slots named by an opening obligation
                         // are contract references. General account reads stay protected.
                         let endpoint = |x| match (*posting, x) {
                             (Posting::Settle(i), ReadIr::Literal(Value::Account(a))) => {
-                                let claim = &plan.claims[i as usize];
+                                let claim = &plan.claims[i];
 
                                 if a != claim.from && a != claim.to {
                                     return Err(Fault::Access);
@@ -314,7 +313,7 @@ impl Batch {
                         };
 
                         self.ledger.requests.push(Request {
-                            site: site as u32,
+                            site: site,
                             owner: r.recipient,
                             delivery: e.id,
                             from,
@@ -337,12 +336,12 @@ impl Batch {
                             return Err(Fault::Type);
                         };
 
-                        let old = &data.flows[*process as usize];
+                        let old = &data.flows[*process];
                         let intensity = matches!(action.effect, EffectIr::Intensity { .. });
                         let rate = intensity || matches!(action.effect, EffectIr::Rate { .. });
 
                         let observed = matches!(action.effect, EffectIr::Observe { .. });
-                        let start = plan.evolution_start(*process as usize);
+                        let start = plan.evolution_start(*process);
 
                         if observed && e.at.tick > start {
                             return Err(Fault::Late);
@@ -358,7 +357,7 @@ impl Batch {
                             old.value + v
                         };
 
-                        if rate && next < 0. && plan.integration.clock_sources.get(*process as usize) == Some(&true) {
+                        if rate && next < 0. && plan.integration.clock_sources.get(*process) == Some(&true) {
                             return Err(Fault::InvalidTime);
                         }
 
@@ -375,21 +374,13 @@ impl Batch {
                         } else if rate {
                             Outcome::Rate(*process, v)
                         } else {
-                            if let Some(g) = plan.processes[*process as usize].guard
+                            if let Some(g) = plan.processes[*process].guard
                                 && old.armed
                                 && g.active(next)
                             {
                                 let at = e.at.after(0).ok_or(Fault::InvalidTime)?;
 
-                                let id = message(
-                                    data,
-                                    &mut self.sends,
-                                    e,
-                                    (plan, site as u32),
-                                    g.route,
-                                    at,
-                                    Payload::new(),
-                                )?;
+                                let id = message(data, &mut self.sends, e, (plan, site), g.route, at, Payload::new())?;
 
                                 self.records.push(record(data, e, Outcome::Queued(id)));
                             }
@@ -580,11 +571,11 @@ impl Batch {
         self.market.commit(&mut data.market, due[0].at, plan.trace);
 
         for (slot, v) in self.writes.iter() {
-            data.state[slot as usize] = v
+            data.state[slot] = v
         }
 
         for (&i, &(x, rate)) in &self.changes {
-            let flow = &mut data.flows[i as usize];
+            let flow = &mut data.flows[i];
 
             flow.reset(data.tick, x, rate);
         }
@@ -603,11 +594,8 @@ impl Batch {
             let e = &mut due[i];
 
             if let Some(slot) = plan.history_slot(e.route) {
-                data.expirations.commit(
-                    &mut data.history[slot],
-                    plan.history_needs[plan.route(e.route).template as usize],
-                    e,
-                );
+                data.expirations
+                    .commit(&mut data.history[slot], plan.history_needs[plan.route(e.route).template], e);
             }
         }
 

@@ -29,7 +29,7 @@ struct Bulletin {
 }
 
 impl Bulletin {
-    fn feed(&self, route: u32) -> Feed<'_> {
+    fn feed(&self, route: usize) -> Feed<'_> {
         Feed {
             snapshot: &self.snapshot,
             fields: &self.fields,
@@ -92,7 +92,7 @@ fn sources() -> [Bulletin; 2] {
     })
 }
 
-fn route(name: &str, slot: u32) -> RouteIr {
+fn route(name: &str, slot: usize) -> RouteIr {
     RouteIr {
         name: name.into(),
         event: name.into(),

@@ -11,7 +11,7 @@ pub enum Quantization {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TimeChange {
-    pub process: u32,
+    pub process: usize,
     pub ticks_per_unit: u32,
     pub quantization: Quantization,
 }

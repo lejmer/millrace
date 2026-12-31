@@ -10,8 +10,8 @@ use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Basis {
-    Currency(u32),
-    Instrument(u32),
+    Currency(usize),
+    Instrument(usize),
 }
 
 fn add(powers: &mut BTreeMap<Basis, i8>, kind: Kind, power: i8) -> Result<(), Fault> {
@@ -43,7 +43,7 @@ pub(super) fn check_row(row: &Constraint, variables: &[Unknown]) -> Result<(), F
 
         let mut powers = BTreeMap::new();
 
-        add(&mut powers, variables[i as usize].unit, 1)?;
+        add(&mut powers, variables[i].unit, 1)?;
         add(&mut powers, num, 1)?;
         add(&mut powers, den, -1)?;
         add(&mut powers, row.unit, -1)?;

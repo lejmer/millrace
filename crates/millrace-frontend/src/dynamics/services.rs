@@ -56,7 +56,7 @@ pub(super) struct Credit {
     pub(super) lender: String,
     pub(super) borrower: String,
     pub(super) ceiling: i64,
-    pub(super) capacity: u32,
+    pub(super) capacity: usize,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -75,7 +75,7 @@ pub(super) struct Shop {
 pub(super) struct Command {
     pub(super) operation: Operation,
     #[serde(default)]
-    pub(super) rank: u32,
+    pub(super) rank: usize,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -93,26 +93,22 @@ pub(super) enum Operation {
     Ioc(String),
 }
 
-fn lookup(map: &Map<String, u32>, name: &str) -> Result<u32, Fault> {
+fn lookup(map: &Map<String, usize>, name: &str) -> Result<usize, Fault> {
     map.get(name).copied().ok_or(Fault::Missing)
-}
-
-fn index(n: usize) -> Result<u32, Fault> {
-    u32::try_from(n).map_err(|_| Fault::Exhausted)
 }
 
 struct Installed {
     names: Names,
-    shops: Map<String, u32>,
-    members: Map<u32, u32>,
+    shops: Map<String, usize>,
+    members: Map<usize, usize>,
 }
 
 impl Installed {
     fn endpoint(
         &self,
         operation: Operation,
-        rank: u32,
-        accounts: &Map<String, u32>,
+        rank: usize,
+        accounts: &Map<String, usize>,
     ) -> Result<Option<Endpoint>, Fault> {
         let member = |name: &str| self.members.get(&lookup(accounts, name)?).copied().ok_or(Fault::Missing);
 
@@ -144,9 +140,9 @@ impl Services {
         mut self,
         s: &mut ScenarioIr,
         units: &[String],
-        accounts: &Map<String, u32>,
-        routes: &Map<String, u32>,
-        links: &Map<String, (u32, SourceSpan)>,
+        accounts: &Map<String, usize>,
+        routes: &Map<String, usize>,
+        links: &Map<String, (usize, SourceSpan)>,
         site: SourceSpan,
     ) -> Result<Names, super::Issue> {
         use super::{E, Issue};
@@ -167,7 +163,7 @@ impl Services {
                 .map_err(|f| Issue::new(origin, E::Dynamics(f, false)))?;
 
             if let Some(endpoint) = endpoint {
-                s.routes[route as usize]
+                s.routes[route]
                     .actions
                     .push(EffectIr::Market(MarketOpIr::Invoke { endpoint, rank }).into());
             }
@@ -184,11 +180,11 @@ impl Services {
         self,
         s: &mut ScenarioIr,
         units: &[String],
-        accounts: &Map<String, u32>,
-        routes: &Map<String, u32>,
+        accounts: &Map<String, usize>,
+        routes: &Map<String, usize>,
     ) -> Result<Installed, Fault> {
         let account = |name: &str| lookup(accounts, name);
-        let unit = |name: &str| units.iter().position(|u| u == name).ok_or(Fault::Missing).and_then(index);
+        let unit = |name: &str| units.iter().position(|u| u == name).ok_or(Fault::Missing);
         let m = &mut s.market;
         let mut assets = Map::new();
         let mut books = Map::new();
@@ -201,10 +197,10 @@ impl Services {
             let issuer = s.actors.iter().position(|n| *n == a.issuer).ok_or(Fault::Missing)?;
             let asset = unit(&name)?;
 
-            assets.insert(name, index(m.instruments.len())?);
+            assets.insert(name, m.instruments.len());
 
             m.instruments.push(Instrument {
-                issuer: index(issuer)?,
+                issuer: issuer,
                 asset,
                 unit: unit(&a.currency)?,
                 increment: 1,
@@ -215,10 +211,10 @@ impl Services {
         }
 
         for (name, b) in self.books {
-            let venue = index(m.venues.len())?;
+            let venue = m.venues.len();
             let fee_account = account(&b.operator)?;
-            let operator = s.accounts[fee_account as usize].owner;
-            let clearing_route = index(s.routes.len())?;
+            let operator = s.accounts[fee_account].owner;
+            let clearing_route = s.routes.len();
 
             s.routes.push(RouteIr {
                 name: format!("{name}.clear"),
@@ -236,7 +232,7 @@ impl Services {
 
             for (endpoint, delay) in b.tape {
                 let route = lookup(routes, &endpoint)?;
-                let target = &mut s.routes[route as usize];
+                let target = &mut s.routes[route];
 
                 target.source = operator;
                 target.ordered = true;
@@ -266,12 +262,12 @@ impl Services {
 
         let institutions = &mut m.institutions;
 
-        let mut mandate = |account: u32| -> Result<u32, Fault> {
+        let mut mandate = |account: usize| -> Result<usize, Fault> {
             if let Some(&id) = members.get(&account) {
                 return Ok(id);
             }
 
-            let id = index(institutions.mandates.len())?;
+            let id = institutions.mandates.len();
 
             members.insert(account, id);
             institutions.mandates.push(Mandate { account, active: true, tickets: None });
@@ -289,7 +285,7 @@ impl Services {
         }
 
         for (name, h) in self.custody {
-            let position = index(m.positions.len())?;
+            let position = m.positions.len();
             let account = account(&h.account)?;
 
             positions.insert(name, position);
@@ -304,8 +300,8 @@ impl Services {
 
             if let Some(book) = h.book {
                 let venue = lookup(&books, &book)?;
-                let member = &mut institutions.mandates[members[&account] as usize];
-                let first = index(m.tickets.len())?;
+                let member = &mut institutions.mandates[members[&account]];
+                let first = m.tickets.len();
 
                 if member.tickets.is_some() {
                     return Err(Fault::Duplicate);
@@ -320,7 +316,7 @@ impl Services {
         }
 
         for (name, d) in self.desks {
-            desks.insert(name, index(institutions.desks.len())?);
+            desks.insert(name, institutions.desks.len());
 
             institutions.desks.push(CreditDesk {
                 lender: account(&d.lender)?,
@@ -333,11 +329,11 @@ impl Services {
         for (name, w) in self.shops {
             let position = lookup(&positions, &w.position)?;
 
-            shops.insert(name, index(institutions.shops.len())?);
+            shops.insert(name, institutions.shops.len());
 
             institutions.shops.push(Workshop {
                 position,
-                producer: members[&m.positions[position as usize].account],
+                producer: members[&m.positions[position].account],
                 worker: account(&w.worker)?,
                 wage: w.wage,
                 product: w.product,
@@ -356,9 +352,9 @@ impl Services {
 
 #[derive(Default)]
 pub(super) struct Names {
-    books: Map<String, u32>,
-    positions: Map<String, u32>,
-    desks: Map<String, u32>,
+    books: Map<String, usize>,
+    positions: Map<String, usize>,
+    desks: Map<String, usize>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -394,10 +390,10 @@ impl Metrics {
         use Metric::*;
         use millrace_experiments::series::{Audience, Request, SeriesIr, Source};
 
-        let routes: Map<_, _> = p.routes.iter().enumerate().map(|(i, r)| (r.name.clone(), i as u32)).collect();
-        let accounts: Map<_, _> = paths.iter().enumerate().map(|(i, n)| (n.clone(), i as u32)).collect();
+        let routes: Map<_, _> = p.routes.iter().enumerate().map(|(i, r)| (r.name.clone(), i)).collect();
+        let accounts: Map<_, _> = paths.iter().enumerate().map(|(i, n)| (n.clone(), i)).collect();
 
-        let scalar = |i: u32, axis: Option<&millrace_execution_ir::families::Axis>| match axis {
+        let scalar = |i: usize, axis: Option<&millrace_execution_ir::families::Axis>| match axis {
             Some(a) if a.range(i).len() != 1 => Err(Fault::Type),
             Some(a) => Ok(a.slot(i, 0)),
             None => Ok(i),

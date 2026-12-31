@@ -47,7 +47,7 @@ pub struct Output {
     pub port: Port,
     pub argument: Kind,
     pub delay: u64,
-    pub policy: u32,
+    pub policy: usize,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -62,7 +62,7 @@ pub struct Definition {
 #[serde(deny_unknown_fields)]
 pub struct Subsystem {
     pub key: u64,
-    pub parent: Option<u32>,
+    pub parent: Option<usize>,
 }
 
 /// Each role belongs to one economic entity and one subsystem. Use
@@ -71,10 +71,10 @@ pub struct Subsystem {
 #[serde(deny_unknown_fields)]
 pub struct Role {
     pub key: u64,
-    pub definition: u32,
-    pub entity: u32,
-    pub subsystem: u32,
-    pub inbox: Option<u32>,
+    pub definition: usize,
+    pub entity: usize,
+    pub subsystem: usize,
+    pub inbox: Option<usize>,
     pub active: bool,
 }
 
@@ -82,8 +82,8 @@ pub struct Role {
 #[serde(deny_unknown_fields)]
 pub struct Link {
     pub key: u64,
-    pub from: u32,
-    pub to: u32,
+    pub from: usize,
+    pub to: usize,
     pub active: bool,
 }
 

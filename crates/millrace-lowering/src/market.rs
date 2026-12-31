@@ -8,12 +8,12 @@ pub(super) fn lower_market(m: MarketIr) -> MarketPlan {
 
     for (i, v) in m.venues.iter().enumerate() {
         if let Some(problem) = v.auction {
-            auctions[problem as usize] = Some(i as u32);
+            auctions[problem] = Some(i);
         }
     }
 
     for t in &m.tickets {
-        offsets[2 * t.venue as usize + usize::from(t.side == Side::Sell) + 1] += 1;
+        offsets[2 * t.venue + usize::from(t.side == Side::Sell) + 1] += 1;
     }
 
     for i in 1..offsets.len() {
@@ -30,7 +30,7 @@ pub(super) fn lower_market(m: MarketIr) -> MarketPlan {
     ];
 
     for (i, b) in m.institutions.books.iter().enumerate() {
-        books[b.venue as usize] = Some(i as u32);
+        books[b.venue] = Some(i);
     }
 
     MarketPlan {

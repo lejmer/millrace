@@ -34,7 +34,7 @@ fn distinct(ids: impl Iterator<Item = u64>) -> Result<(), Fault> {
 
 pub fn expand(plan: DynamicPlan, ir: FamiliesIr) -> Result<DynamicPlan, Fault> {
     let mut p = plan.into_tables();
-    let width = |id: u32| ir.domains.get(&id).map_or(1, |d| d.count);
+    let width = |id: usize| ir.domains.get(&id).map_or(1, |d| d.count);
 
     let owner = |i: usize| {
         let r = &p.routes[i];
@@ -46,7 +46,7 @@ pub fn expand(plan: DynamicPlan, ir: FamiliesIr) -> Result<DynamicPlan, Fault> {
         }
     };
 
-    let actors = Axis::new((0..p.actors.len() as u32).map(width)).ok_or(Fault::Exhausted)?;
+    let actors = Axis::new((0..p.actors.len()).map(width)).ok_or(Fault::Exhausted)?;
     let states = Axis::new(p.state.iter().map(|s| width(s.owner))).ok_or(Fault::Exhausted)?;
     let accounts = Axis::new(p.accounts.iter().map(|a| width(a.owner))).ok_or(Fault::Exhausted)?;
     let routes = Axis::new((0..p.routes.len()).map(|i| width(owner(i)))).ok_or(Fault::Exhausted)?;
@@ -65,7 +65,7 @@ pub fn expand(plan: DynamicPlan, ir: FamiliesIr) -> Result<DynamicPlan, Fault> {
     let mut instances = Vec::with_capacity(actors.size());
 
     for (i, key) in p.actor_ids.iter().enumerate() {
-        let actor = i as u32;
+        let actor = i;
 
         instances.extend((0..width(actor)).map(|l| InstanceId(id(0, key.0, actor, l))));
     }
@@ -96,8 +96,8 @@ pub fn expand(plan: DynamicPlan, ir: FamiliesIr) -> Result<DynamicPlan, Fault> {
 
             account.owner = actors.slot(a.owner, lane);
 
-            if let Some(col) = ir.openings.get(&(i as u32)) {
-                account.opening = col[lane as usize]
+            if let Some(col) = ir.openings.get(&i) {
+                account.opening = col[lane]
             }
 
             grant.owner = account.owner;
@@ -117,7 +117,7 @@ pub fn expand(plan: DynamicPlan, ir: FamiliesIr) -> Result<DynamicPlan, Fault> {
     let mut events = Vec::new();
 
     for event in p.events.iter() {
-        let actor = owner(event.route as usize);
+        let actor = owner(event.route);
         let target = ir.ingress.get(&event.id);
         let lanes = target.map_or_else(|| 0..width(actor), |&l| l..l + 1);
 
@@ -180,16 +180,16 @@ fn expand_market(
     actors: &Axis,
     accounts: &Axis,
     routes: &Axis,
-    domains: &std::collections::BTreeMap<u32, millrace_symbols::dynamics::MemberDomain>,
+    domains: &std::collections::BTreeMap<usize, millrace_symbols::dynamics::MemberDomain>,
 ) -> Result<(Axis, Axis), Fault> {
     use millrace_symbols::market::Side;
 
-    let width = |account| accounts.range(account).len() as u32;
+    let width = |account| accounts.range(account).len();
     let positions = Axis::new(m.positions.iter().map(|p| width(p.account))).ok_or(Fault::Exhausted)?;
     let mandates = Axis::new(m.institutions.mandates.iter().map(|p| width(p.account))).ok_or(Fault::Exhausted)?;
 
     let tickets =
-        Axis::new(m.tickets.iter().map(|t| width(m.positions[t.position as usize].account))).ok_or(Fault::Exhausted)?;
+        Axis::new(m.tickets.iter().map(|t| width(m.positions[t.position].account))).ok_or(Fault::Exhausted)?;
 
     let mut supply = vec![0i64; m.instruments.len()];
 
@@ -225,8 +225,12 @@ fn expand_market(
     let mut holdings = Vec::with_capacity(positions.size());
 
     for p in &m.positions {
-        let issued = p.opening.checked_mul(width(p.account).into()).ok_or(Fault::Balance)?;
-        let total = &mut supply[p.instrument as usize];
+        let issued = p
+            .opening
+            .checked_mul(i64::try_from(width(p.account)).map_err(|_| Fault::Balance)?)
+            .ok_or(Fault::Balance)?;
+
+        let total = &mut supply[p.instrument];
 
         *total = total.checked_add(issued).ok_or(Fault::Balance)?;
 
@@ -240,9 +244,9 @@ fn expand_market(
     m.offsets.fill(0);
 
     for t in &m.tickets {
-        let account = m.positions[t.position as usize].account;
-        let owner = templates[account as usize].owner;
-        let side = 2 * t.venue as usize + usize::from(t.side == Side::Sell);
+        let account = m.positions[t.position].account;
+        let owner = templates[account].owner;
+        let side = 2 * t.venue + usize::from(t.side == Side::Sell);
 
         for lane in 0..width(account) {
             let key = domains.get(&owner).map_or(t.key, |d| keyed(4, t.key, d.key(lane)));

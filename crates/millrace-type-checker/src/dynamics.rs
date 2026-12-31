@@ -63,8 +63,8 @@ pub(super) fn require(condition: bool, fault: Fault) -> Result<(), Fault> {
     condition.then_some(()).ok_or(fault)
 }
 
-pub(super) fn get<T>(items: &[T], id: u32) -> Result<&T, Fault> {
-    items.get(id as usize).ok_or(Fault::Missing)
+pub(super) fn get<T>(items: &[T], id: usize) -> Result<&T, Fault> {
+    items.get(id).ok_or(Fault::Missing)
 }
 
 pub(super) fn read(s: &ScenarioIr, r: &RouteIr, x: ReadIr) -> Result<Kind, Fault> {
@@ -420,7 +420,7 @@ pub fn validate_scenario(s: ScenarioIr) -> Result<ValidatedScenario, Failure> {
 
 pub fn validate_members(
     mut s: ScenarioIr,
-    ingress: &std::collections::BTreeMap<u64, u32>,
+    ingress: &std::collections::BTreeMap<u64, usize>,
 ) -> Result<ValidatedScenario, Failure> {
     require(
         s.ticks_per_second != 0 && s.batch_limit != 0 && s.work_limit != 0 && s.start <= i64::MAX as u64,
@@ -516,7 +516,7 @@ pub fn validate_members(
             require(fields == &r.fields, Fault::Type)?;
         }
 
-        check_route(&s, r).map_err(|fault| Failure { route: Some(i as u32), ..fault.into() })?;
+        check_route(&s, r).map_err(|fault| Failure { route: Some(i), ..fault.into() })?;
 
         for action in &r.actions {
             if let EffectIr::Observe { process, through: end, value } = action.effect {
@@ -524,7 +524,7 @@ pub fn validate_members(
                 require((s.start..=i64::MAX as u64).contains(&end), Fault::InvalidTime)?;
                 require(observed.insert(process), Fault::Conflict)?;
                 through.resize(s.processes.len(), s.start);
-                through[process as usize] = end;
+                through[process] = end;
             }
         }
     }
@@ -567,10 +567,7 @@ pub fn validate_members(
         for v in event.fields.iter() {
             if let millrace_symbols::dynamics::Value::Account(i) = v {
                 require(
-                    s.market
-                        .provider
-                        .as_ref()
-                        .is_some_and(|p| p.issues[i as usize].live(event.at.tick)),
+                    s.market.provider.as_ref().is_some_and(|p| p.issues[i].live(event.at.tick)),
                     Fault::Provider,
                 )?;
             }
@@ -583,7 +580,7 @@ pub fn validate_members(
                     observed.remove(&process);
                 }
                 EffectIr::Jump { process, .. } | EffectIr::Rate { process, .. } if !through.is_empty() => {
-                    require(event.at.tick >= through[process as usize], Fault::Conflict)?;
+                    require(event.at.tick >= through[process], Fault::Conflict)?;
                 }
                 _ => {}
             }
@@ -619,7 +616,6 @@ pub fn boundary_kind(ty: &Type, units: &[String]) -> Result<Kind, Fault> {
         units
             .iter()
             .position(|k| k.as_str() == u.identity.as_ref())
-            .map(|i| i as u32)
             .ok_or(Fault::Missing)
     };
 
@@ -635,8 +631,7 @@ pub fn boundary_kind(ty: &Type, units: &[String]) -> Result<Kind, Fault> {
                 Kind::Shares(asset)
             } else if m.0.len() == 2
                 && m.0.iter().any(|(b, &p)| {
-                    p.as_integer() == Some(-1)
-                        && b.identity.as_ref() == format!("std.finance.Lot<{}>", units[asset as usize])
+                    p.as_integer() == Some(-1) && b.identity.as_ref() == format!("std.finance.Lot<{}>", units[asset])
                 })
             {
                 Kind::LotSize(asset)

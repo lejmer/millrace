@@ -15,9 +15,9 @@ use std::time::Instant;
 #[global_allocator]
 static ALLOCATOR: &StatsAlloc<System> = &INSTRUMENTED_SYSTEM;
 
-const EDITS: u32 = 256;
+const EDITS: usize = 256;
 
-fn population(n: u32) -> ScenarioIr {
+fn population(n: usize) -> ScenarioIr {
     let port = Port { kind: Kind::Int, channel: Channel::Event };
 
     let mut network = NetworkIr {
@@ -35,9 +35,9 @@ fn population(n: u32) -> ScenarioIr {
             },
         ],
         responses: vec![Response::Pass],
-        bindings: Vec::with_capacity(n as usize + 1),
-        roles: Vec::with_capacity(n as usize + 1),
-        links: Vec::with_capacity(n as usize),
+        bindings: Vec::with_capacity(n + 1),
+        roles: Vec::with_capacity(n + 1),
+        links: Vec::with_capacity(n),
     };
 
     network.roles.push(Role {
@@ -52,7 +52,7 @@ fn population(n: u32) -> ScenarioIr {
     network.bindings.push(None);
 
     for i in 1..=n {
-        let key = u64::from(i);
+        let key = i as u64;
 
         network.roles.push(Role {
             key,
@@ -65,7 +65,7 @@ fn population(n: u32) -> ScenarioIr {
 
         network.bindings.push(Some(Binding {
             trigger: 0,
-            argument: ReadIr::Literal(Value::Int(i64::from(i))),
+            argument: ReadIr::Literal(Value::Int(i as i64)),
             origin: Origin::Endogenous,
             driver: None,
         }));
@@ -96,7 +96,7 @@ fn population(n: u32) -> ScenarioIr {
             route("Activate", 0, vec![]),
             route("Report", 1, vec![Kind::Int]),
         ],
-        events: (1..=u64::from(EDITS) + 1)
+        events: (1..=EDITS as u64 + 1)
             .map(|id| Delivery {
                 id,
                 route: 0,
@@ -112,7 +112,7 @@ fn population(n: u32) -> ScenarioIr {
     }
 }
 
-fn measure<T>(phase: &str, n: u32, f: impl FnOnce() -> T) -> T {
+fn measure<T>(phase: &str, n: usize, f: impl FnOnce() -> T) -> T {
     let region = Region::new(ALLOCATOR);
     let start = Instant::now();
     let result = black_box(f());
@@ -137,7 +137,7 @@ fn replacement(i: u64) -> [Change; 4] {
     ]
 }
 
-fn sample(n: u32) {
+fn sample(n: usize) {
     let all = Region::new(ALLOCATOR);
     let s = measure("build", n, || population(n));
     let p = measure("compile", n, || compile_scenario(s).unwrap());
@@ -145,10 +145,10 @@ fn sample(n: u32) {
 
     measure("first", n, || run.advance(1, &mut ()).unwrap());
 
-    let mut times = [0u64; EDITS as usize];
+    let mut times = [0u64; EDITS];
 
     measure("replace_dispatch", n, || {
-        for i in 1..=u64::from(EDITS) {
+        for i in 1..=EDITS as u64 {
             let start = Instant::now();
             let visits = run.edit(run.sequence(), &replacement(i)).unwrap();
 
@@ -167,7 +167,7 @@ fn sample(n: u32) {
     measure("rejected", n, || {
         for _ in 0..10_000 {
             assert_eq!(
-                run.edit(run.sequence(), &[Change::Disconnect(u64::from(EDITS) + 1)]),
+                run.edit(run.sequence(), &[Change::Disconnect(EDITS as u64 + 1)]),
                 Err(Fault::Conflict)
             );
         }
@@ -181,7 +181,7 @@ fn sample(n: u32) {
 
     let inbox = other.inbox(1, 1).unwrap();
 
-    assert_eq!(inbox.len(), EDITS as usize + 1);
+    assert_eq!(inbox.len(), EDITS + 1);
 
     for (i, d) in inbox.iter().enumerate() {
         assert_eq!(d.fields.get(0), Some(Value::Int(i as i64 + 1)));
@@ -195,7 +195,7 @@ fn sample(n: u32) {
     assert_eq!(stats.bytes_allocated, stats.bytes_deallocated);
 }
 
-fn dense(n: u32) {
+fn dense(n: usize) {
     let all = Region::new(ALLOCATOR);
     let mut s = population(n);
     let net = s.network.as_mut().unwrap();
@@ -217,7 +217,7 @@ fn dense(n: u32) {
     r.advance(2, &mut ()).unwrap();
     measure("dense_warm", n, || r.advance(3, &mut ()).unwrap());
 
-    let expected = i64::from(n) * i64::from(n + 1) / 2;
+    let expected = n as i64 * (n + 1) as i64 / 2;
     let inbox = r.inbox(1, 1).unwrap();
 
     assert_eq!(inbox.len(), 3);

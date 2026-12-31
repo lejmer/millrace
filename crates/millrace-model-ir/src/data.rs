@@ -12,7 +12,7 @@ pub struct StreamPin {
     pub snapshot: [u8; 32],
     pub authority: [u8; 32],
     pub entity: u64,
-    pub route: u32,
+    pub route: usize,
     pub events: std::ops::Range<u64>,
     pub deliveries: std::ops::Range<millrace_symbols::dynamics::Time>,
     pub columns: Vec<u64>,

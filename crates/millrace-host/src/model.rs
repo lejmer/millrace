@@ -308,8 +308,8 @@ impl Revision {
                     let mut node = json!({"name":name,"id":id.0});
 
                     if let Some(f) = &p.families {
-                        node["slots"] = json!(f.actors.range(i as u32));
-                        node["population"] = json!(f.domains.contains_key(&(i as u32)));
+                        node["slots"] = json!(f.actors.range(i));
+                        node["population"] = json!(f.domains.contains_key(&i));
                     }
 
                     node
@@ -323,12 +323,12 @@ impl Revision {
                 .enumerate()
                 .map(|(i, (r, id))| {
                     let mut edge = json!({
-                        "id":id.0,"name":r.name,"source":owners[r.source as usize].0,
-                        "recipient":owners[r.recipient as usize].0,"event":r.event,"fields":r.fields
+                        "id":id.0,"name":r.name,"source":owners[r.source].0,
+                        "recipient":owners[r.recipient].0,"event":r.event,"fields":r.fields
                     });
 
                     if let Some(f) = &p.families {
-                        edge["slots"] = json!(f.routes.range(i as u32));
+                        edge["slots"] = json!(f.routes.range(i));
                     }
 
                     edge

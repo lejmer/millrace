@@ -29,17 +29,17 @@ pub(super) fn names(units: &[String], full: bool) -> Vec<String> {
 }
 
 impl View<'_> {
-    pub(super) fn unit(&self, id: u32) -> std::borrow::Cow<'_, str> {
-        match self.units.get(id as usize) {
+    pub(super) fn unit(&self, id: usize) -> std::borrow::Cow<'_, str> {
+        match self.units.get(id) {
             Some(s) => std::borrow::Cow::Borrowed(s),
             None => std::borrow::Cow::Owned(format!("{} #{id}", self.label(L::Unit))),
         }
     }
 
-    pub(super) fn money(&self, minor: i64, id: u32) -> String {
+    pub(super) fn money(&self, minor: i64, id: usize) -> String {
         let unit = self.unit(id);
 
-        match self.report.scales.get(id as usize).copied().flatten() {
+        match self.report.scales.get(id).copied().flatten() {
             Some(scale) => format!("{} {unit}", decimal(minor.into(), 1, scale.into())),
             None => format!("{minor} {unit} ({})", self.label(L::Storage)),
         }

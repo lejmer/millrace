@@ -38,8 +38,8 @@ pub enum Response {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Binding {
-    pub trigger: u32,
+    pub trigger: usize,
     pub argument: ReadIr,
-    pub driver: Option<u32>,
+    pub driver: Option<usize>,
     pub origin: Origin,
 }

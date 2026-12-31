@@ -210,13 +210,13 @@ impl<'a> Run<'a> {
                 .state
                 .iter()
                 .enumerate()
-                .any(|(i, &v)| v.kind(&plan.accounts) != plan.state_info(i as u32).2.kind(&plan.accounts))
+                .any(|(i, &v)| v.kind(&plan.accounts) != plan.state_info(i).2.kind(&plan.accounts))
         {
             return Err(Fault::Checkpoint.into());
         }
 
         let valid = |e: &Delivery| {
-            plan.route_ids.get(e.route as usize).is_some_and(|_| {
+            plan.route_ids.get(e.route).is_some_and(|_| {
                 let r = plan.route(e.route);
 
                 e.occurred <= e.at.tick

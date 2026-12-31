@@ -29,8 +29,8 @@ fn call(s: &mut ScenarioIr, tick: u64, e: E, generation: i64, args: &[Value]) {
         _ => (i, i),
     };
 
-    let route = s.routes.len() as u32;
-    let id = u64::from(route);
+    let route = s.routes.len();
+    let id = route as u64;
     let name = format!("Request{route}");
 
     let fields = std::iter::once(Value::Int(generation))
@@ -61,7 +61,7 @@ fn call(s: &mut ScenarioIr, tick: u64, e: E, generation: i64, args: &[Value]) {
     });
 }
 
-fn credit(capacity: u32) -> ScenarioIr {
+fn credit(capacity: usize) -> ScenarioIr {
     let mut s = scenario::exchange();
 
     s.accounts[0].opening = 0;
@@ -202,7 +202,7 @@ fn book(delay: u64) -> ScenarioIr {
     let mut tape = Vec::new();
 
     for (actor, latency) in [50, 200, 500, 1000].into_iter().enumerate() {
-        let route = s.routes.len() as u32;
+        let route = s.routes.len();
 
         tape.push((route, latency));
 
@@ -210,7 +210,7 @@ fn book(delay: u64) -> ScenarioIr {
             name: format!("Tape{actor}"),
             event: "Trade".into(),
             source: 3,
-            recipient: actor as u32,
+            recipient: actor,
             fields: vec![
                 millrace::dynamics::Kind::Int,
                 price(1).kind(&[]).unwrap(),
@@ -266,7 +266,7 @@ fn immediate_exchange_atomic_pair_and_public_delivery() {
     assert!(r.market().valid(&p.market, r.resources()));
 
     for (actor, delay) in [50, 200, 500, 1000].into_iter().enumerate() {
-        let observer = actor as u32;
+        let observer = actor;
 
         r.advance(4 + delay, &mut ()).unwrap();
         assert!(r.inbox(observer, observer + 1).unwrap().is_empty());

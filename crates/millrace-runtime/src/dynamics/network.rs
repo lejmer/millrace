@@ -197,22 +197,22 @@ impl<'a> Run<'a> {
 
     /// Collapse for inspection only. Expand by resolving the same link keys
     /// in the immutable plan. No synthetic edges are introduced.
-    pub fn boundary(&self, subsystem: u32) -> Result<impl Iterator<Item = Boundary> + '_, Fault> {
+    pub fn boundary(&self, subsystem: usize) -> Result<impl Iterator<Item = Boundary> + '_, Fault> {
         let (p, n) = self.topology()?;
 
-        p.subsystems.get(subsystem as usize).ok_or(Fault::Missing)?;
+        p.subsystems.get(subsystem).ok_or(Fault::Missing)?;
 
         Ok(p.links.iter().enumerate().filter_map(move |(i, e)| {
             if !n.index.connected(i) {
                 return None;
             }
 
-            let outgoing = p.contains(subsystem, e.from as usize);
+            let outgoing = p.contains(subsystem, e.from);
 
-            (outgoing != p.contains(subsystem, e.to as usize)).then(|| Boundary {
+            (outgoing != p.contains(subsystem, e.to)).then(|| Boundary {
                 link: e.key,
-                from: p.roles[e.from as usize].key,
-                to: p.roles[e.to as usize].key,
+                from: p.roles[e.from].key,
+                to: p.roles[e.to].key,
                 outgoing,
             })
         }))

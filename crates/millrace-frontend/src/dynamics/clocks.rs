@@ -28,7 +28,7 @@ pub struct Civil {
 
 pub(super) struct Mount<'a> {
     pub scenario: &'a mut ScenarioIr,
-    pub actor: u32,
+    pub actor: usize,
     pub role: &'a str,
     pub repetitions: &'a mut Map<String, usize>,
     pub activation: &'a ActivationIr,
@@ -46,7 +46,7 @@ impl Settings {
         }
     }
 
-    pub(super) fn install(&mut self, m: Mount<'_>, h: &HandlerIr) -> Result<u32, Fault> {
+    pub(super) fn install(&mut self, m: Mount<'_>, h: &HandlerIr) -> Result<usize, Fault> {
         let s = m.scenario;
         let hz = s.ticks_per_second;
 
@@ -54,8 +54,8 @@ impl Settings {
             return Err(Fault::InvalidTime);
         }
 
-        let prefix = format!("{}.{}", s.actors[m.actor as usize], m.role);
-        let route = u32::try_from(s.routes.len()).map_err(|_| Fault::Exhausted)?;
+        let prefix = format!("{}.{}", s.actors[m.actor], m.role);
+        let route = s.routes.len();
 
         let (mut name, source) = match &h.clock {
             None => {
@@ -111,7 +111,7 @@ impl Settings {
                             None
                         };
 
-                        let kernel = u32::try_from(m.kernels.len()).map_err(|_| Fault::Exhausted)?;
+                        let kernel = m.kernels.len();
 
                         let inputs =
                             millrace_dependency_analysis::coefficient::ports(&m.activation.computation.routines, *rate)

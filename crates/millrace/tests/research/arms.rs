@@ -9,12 +9,7 @@ use millrace::network::{Measure, Response};
 fn deadline_policy_holds_and_adaptation_are_separate_arms() {
     let s = economy::economy(400, economy::detailed());
 
-    let deadline = s
-        .events
-        .iter()
-        .find(|e| s.routes[e.route as usize].name == "Demand")
-        .unwrap()
-        .id;
+    let deadline = s.events.iter().find(|e| s.routes[e.route].name == "Demand").unwrap().id;
 
     let frozen = Arm {
         name: "early".into(),
@@ -148,11 +143,11 @@ fn coupled_input_and_policy_changes_preserve_the_design() {
             [0; 32]
         }
 
-        fn evaluate(&mut self, _: u32, _: Ports<'_>, _: &mut Vec<Option<Value>>) -> Result<(), Fault> {
+        fn evaluate(&mut self, _: usize, _: Ports<'_>, _: &mut Vec<Option<Value>>) -> Result<(), Fault> {
             Err(Fault::Kernel)
         }
 
-        fn validate_post(&mut self, _: u32, _: Ports<'_>) -> Result<(), Fault> {
+        fn validate_post(&mut self, _: usize, _: Ports<'_>) -> Result<(), Fault> {
             Err(Fault::Kernel)
         }
     }

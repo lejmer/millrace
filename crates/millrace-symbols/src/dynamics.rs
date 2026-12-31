@@ -34,14 +34,14 @@ pub enum Kind {
     Int,
     Real,
     Ratio,
-    Shares(u32),
-    LotSize(u32),
+    Shares(usize),
+    LotSize(usize),
     Price {
-        unit: u32,
-        asset: u32,
+        unit: usize,
+        asset: usize,
     },
-    Money(u32),
-    Account(u32),
+    Money(usize),
+    Account(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -54,23 +54,23 @@ pub enum Value {
         denominator: i64,
     },
     Shares {
-        asset: u32,
+        asset: usize,
         units: i64,
     },
     LotSize {
-        asset: u32,
+        asset: usize,
         units: i64,
     },
     Price {
-        unit: u32,
-        asset: u32,
+        unit: usize,
+        asset: usize,
         minor: i64,
     },
     Money {
-        unit: u32,
+        unit: usize,
         minor: i64,
     },
-    Account(u32),
+    Account(usize),
 }
 
 impl Value {
@@ -103,7 +103,7 @@ impl Value {
             Self::Real(x) if x.is_finite() => Kind::Real,
             Self::Real(_) => return None,
             Self::Money { unit, .. } => Kind::Money(unit),
-            Self::Account(id) => Kind::Account(accounts.get(id as usize)?.unit),
+            Self::Account(id) => Kind::Account(accounts.get(id)?.unit),
         })
     }
 
@@ -122,17 +122,17 @@ impl Value {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Account {
-    pub owner: u32,
-    pub unit: u32,
+    pub owner: usize,
+    pub unit: usize,
     pub opening: i64,
     #[serde(default)]
-    pub delegates: Vec<u32>,
+    pub delegates: Vec<usize>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct State {
-    pub owner: u32,
+    pub owner: usize,
     pub name: String,
     pub initial: Value,
 }
@@ -181,7 +181,7 @@ pub struct Driver {
     #[serde(default)]
     pub scope: u64,
     pub name: String,
-    pub owner: u32,
+    pub owner: usize,
     pub key: u64,
     pub version: u32,
     pub law: Law,
@@ -272,7 +272,7 @@ pub struct Guard {
     pub inclusive: bool,
     pub initially_active: bool,
     pub rearm: bool,
-    pub route: u32,
+    pub route: usize,
     pub batch: u64,
 }
 
@@ -303,16 +303,16 @@ pub struct Process {
     pub clock: Option<TimeChange>,
     #[serde(default)]
     pub jumps: Vec<JumpBin>,
-    pub owner: u32,
+    pub owner: usize,
     pub initial: f64,
     pub dynamics: Dynamics,
     pub method: Method,
     pub integral: Integral,
-    pub driver: Option<u32>,
+    pub driver: Option<usize>,
     pub tolerance: f64,
     pub max_step: u64,
     #[serde(default)]
-    pub links: Vec<(u32, f64)>,
+    pub links: Vec<(usize, f64)>,
     pub guard: Option<Guard>,
 }
 
@@ -327,8 +327,8 @@ pub enum CancellationRule {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Claim {
     pub key: u64,
-    pub from: u32,
-    pub to: u32,
+    pub from: usize,
+    pub to: usize,
     pub amount: i64,
     pub loan: bool,
 }
@@ -339,10 +339,10 @@ pub struct Delivery {
     pub id: u64,
     pub occurrence: u64,
     pub revision: u64,
-    pub route: u32,
+    pub route: usize,
     pub occurred: u64,
     pub at: Time,
-    pub precedence: Option<u32>,
+    pub precedence: Option<usize>,
     #[serde(default)]
     pub fields: Payload,
 }
@@ -376,24 +376,24 @@ impl DeliveryOrigin {
 /// once at selection, and never identify members by their storage position.
 #[derive(Clone, Debug, Serialize)]
 pub struct MemberDomain {
-    pub count: u32,
+    pub count: usize,
     pub keys: Vec<u64>,
 }
 
 impl MemberDomain {
-    pub fn key(&self, lane: u32) -> u64 {
+    pub fn key(&self, lane: usize) -> u64 {
         if self.keys.is_empty() {
-            lane.into()
+            lane as u64
         } else {
-            self.keys[lane as usize]
+            self.keys[lane]
         }
     }
 
-    pub fn lane(&self, key: u64) -> Option<u32> {
+    pub fn lane(&self, key: u64) -> Option<usize> {
         if self.keys.is_empty() {
-            return (key < self.count as u64).then_some(key as u32);
+            return (key < self.count as u64).then_some(key as usize);
         }
 
-        self.keys.binary_search(&key).ok().map(|i| i as u32)
+        self.keys.binary_search(&key).ok()
     }
 }

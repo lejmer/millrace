@@ -30,10 +30,6 @@ mod snapshot;
 
 pub use snapshot::snapshot;
 
-fn id(i: u32) -> Cell<'static> {
-    U64(i.into())
-}
-
 fn index(i: usize) -> Cell<'static> {
     U64(i as u64)
 }
@@ -59,7 +55,7 @@ fn value(v: Value) -> [Cell<'static>; 7] {
             Null,
             Null,
             Null,
-            id(asset),
+            index(asset),
         ],
         Value::LotSize { asset, units } => [
             Text("lot_size"),
@@ -68,7 +64,7 @@ fn value(v: Value) -> [Cell<'static>; 7] {
             Null,
             Null,
             Null,
-            id(asset),
+            index(asset),
         ],
         Value::Price { asset, unit, minor } => [
             Text("price"),
@@ -76,11 +72,27 @@ fn value(v: Value) -> [Cell<'static>; 7] {
             Null,
             Null,
             Null,
-            id(unit),
-            id(asset),
+            index(unit),
+            index(asset),
         ],
-        Value::Money { unit, minor } => [Text("money"), I64(minor), Null, Null, Null, id(unit), Null],
-        Value::Account(i) => [Text("account"), I64(i.into()), Null, Null, Null, Null, Null],
+        Value::Money { unit, minor } => [
+            Text("money"),
+            I64(minor),
+            Null,
+            Null,
+            Null,
+            index(unit),
+            Null,
+        ],
+        Value::Account(i) => [
+            Text("account"),
+            I64(i64::try_from(i).expect("validated account index")),
+            Null,
+            Null,
+            Null,
+            Null,
+            Null,
+        ],
     }
 }
 
@@ -100,8 +112,8 @@ pub fn committed(out: &mut impl Sink, run: &Run<'_>, commit: &Commit) -> io::Res
             U64(d.occurred),
             U64(d.occurrence),
             U64(d.revision),
-            id(d.route),
-            d.precedence.map_or(Null, id)
+            index(d.route),
+            d.precedence.map_or(Null, index)
         );
 
         if out.selected(Table::Payloads as usize) {
@@ -114,7 +126,7 @@ pub fn committed(out: &mut impl Sink, run: &Run<'_>, commit: &Commit) -> io::Res
     for (i, r) in commit.records().iter().enumerate() {
         macro_rules! fact {
             ($table:ident,$($x:expr),+ $(,)?) => {
-                row!(out,$table,U64(r.sequence),index(i),U64(r.at.tick),U64(r.at.batch),U64(r.delivery),id(r.route),$($x),+)
+                row!(out,$table,U64(r.sequence),index(i),U64(r.at.tick),U64(r.at.batch),U64(r.delivery),index(r.route),$($x),+)
             };
         }
 
@@ -122,9 +134,9 @@ pub fn committed(out: &mut impl Sink, run: &Run<'_>, commit: &Commit) -> io::Res
             Outcome::Delivery => {}
             Outcome::Payment { from, to, amount, accepted } => fact!(
                 Payments,
-                id(from),
-                id(to),
-                id(run.plan().accounts[from as usize].unit),
+                index(from),
+                index(to),
+                index(run.plan().accounts[from].unit),
                 I64(amount),
                 Bool(accepted)
             ),
@@ -140,12 +152,12 @@ pub fn committed(out: &mut impl Sink, run: &Run<'_>, commit: &Commit) -> io::Res
                 U64(r.at.tick),
                 U64(r.at.batch),
                 U64(r.delivery),
-                id(r.route),
-                id(s)
+                index(r.route),
+                index(s)
             ),
             Outcome::Record(v) | Outcome::Published(_, v) => {
                 let key = if let Outcome::Published(k, _) = r.outcome {
-                    id(k)
+                    index(k)
                 } else {
                     Null
                 };
@@ -159,18 +171,18 @@ pub fn committed(out: &mut impl Sink, run: &Run<'_>, commit: &Commit) -> io::Res
                     U64(r.at.tick),
                     U64(r.at.batch),
                     U64(r.delivery),
-                    id(r.route),
+                    index(r.route),
                     key
                 );
             }
-            Outcome::Crossing(p) => fact!(Flows, id(p), Text("crossing"), Null),
-            Outcome::Rate(p, v) => fact!(Flows, id(p), Text("rate"), F64(v)),
-            Outcome::Intensity(p, v) => fact!(Flows, id(p), Text("intensity"), F64(v)),
-            Outcome::Observed(p, v) => fact!(Flows, id(p), Text("observed"), F64(v)),
-            Outcome::Jump(p, v) => fact!(Flows, id(p), Text("jump"), F64(v)),
+            Outcome::Crossing(p) => fact!(Flows, index(p), Text("crossing"), Null),
+            Outcome::Rate(p, v) => fact!(Flows, index(p), Text("rate"), F64(v)),
+            Outcome::Intensity(p, v) => fact!(Flows, index(p), Text("intensity"), F64(v)),
+            Outcome::Observed(p, v) => fact!(Flows, index(p), Text("observed"), F64(v)),
+            Outcome::Jump(p, v) => fact!(Flows, index(p), Text("jump"), F64(v)),
             Outcome::Market(k) => {
                 let event = commit.event(k).ok_or(io::ErrorKind::InvalidData)?;
-                let site = id(event.site);
+                let site = index(event.site);
 
                 match event.decision {
                     Decision::Institution(r) => {
@@ -196,7 +208,7 @@ pub fn committed(out: &mut impl Sink, run: &Run<'_>, commit: &Commit) -> io::Res
                             Institutions,
                             site,
                             Text(op),
-                            id(r.endpoint.index()),
+                            index(r.endpoint.index()),
                             I64(r.generation),
                             if r.serial == 0 {
                                 Null
@@ -209,25 +221,25 @@ pub fn committed(out: &mut impl Sink, run: &Run<'_>, commit: &Commit) -> io::Res
                         );
                     }
                     Decision::Supply { position, delta, accepted } => {
-                        fact!(Transfers, site, Null, id(position), I64(delta), Bool(accepted))
+                        fact!(Transfers, site, Null, index(position), I64(delta), Bool(accepted))
                     }
                     Decision::Move { from, to, quantity, accepted } => {
-                        fact!(Transfers, site, id(from), id(to), I64(quantity), Bool(accepted))
+                        fact!(Transfers, site, index(from), index(to), I64(quantity), Bool(accepted))
                     }
-                    Decision::Mark { instrument, price } => fact!(Marks, site, id(instrument), I64(price)),
+                    Decision::Mark { instrument, price } => fact!(Marks, site, index(instrument), I64(price)),
                     Decision::Contract { claim, operation, accepted, balance } => {
                         let (op, points) = match operation {
-                            Service::Interest { basis_points } => ("interest", id(basis_points)),
+                            Service::Interest { basis_points } => ("interest", U64(u64::from(basis_points))),
                             Service::Repay => ("repay", Null),
                             Service::Default => ("default", Null),
                             Service::Recover => ("recover", Null),
                             Service::WriteOff => ("write_off", Null),
                         };
 
-                        fact!(Contracts, site, id(claim), Text(op), points, Bool(accepted), I64(balance));
+                        fact!(Contracts, site, index(claim), Text(op), points, Bool(accepted), I64(balance));
                     }
                     Decision::Conversion { quote, amount, received } => {
-                        fact!(Conversions, site, id(quote), I64(amount), received.map_or(Null, I64))
+                        fact!(Conversions, site, index(quote), I64(amount), received.map_or(Null, I64))
                     }
                     Decision::Order { ticket, quantity, limit, amend, refusal } => {
                         let reason = refusal.map_or(Null, |f| {
@@ -244,7 +256,7 @@ pub fn committed(out: &mut impl Sink, run: &Run<'_>, commit: &Commit) -> io::Res
                         fact!(
                             Orders,
                             site,
-                            id(ticket),
+                            index(ticket),
                             Text(if amend {
                                 "amend"
                             } else {
@@ -257,12 +269,12 @@ pub fn committed(out: &mut impl Sink, run: &Run<'_>, commit: &Commit) -> io::Res
                         );
                     }
                     Decision::Withdrawal { ticket, accepted } => {
-                        fact!(Orders, site, id(ticket), Text("withdraw"), Null, Null, Bool(accepted), Null)
+                        fact!(Orders, site, index(ticket), Text("withdraw"), Null, Null, Bool(accepted), Null)
                     }
                     Decision::SelfTradePrevented { ticket } => fact!(
                         Orders,
                         site,
-                        id(ticket),
+                        index(ticket),
                         Text("prevent_self_trade"),
                         Null,
                         Null,
@@ -273,7 +285,7 @@ pub fn committed(out: &mut impl Sink, run: &Run<'_>, commit: &Commit) -> io::Res
                     Decision::Deferred(k) => fact!(Settlements, site, index(k), Text("deferred")),
                     Decision::Settled(k) => fact!(Settlements, site, index(k), Text("settled")),
                     Decision::Shortfall { venue, account, missing } => {
-                        fact!(Shortfalls, site, id(venue), id(account), I64(missing))
+                        fact!(Shortfalls, site, index(venue), index(account), I64(missing))
                     }
                     Decision::Solution { problem, ref values, visited, fallback } => {
                         for (j, &v) in commit
@@ -282,7 +294,7 @@ pub fn committed(out: &mut impl Sink, run: &Run<'_>, commit: &Commit) -> io::Res
                             .iter()
                             .enumerate()
                         {
-                            fact!(Solutions, site, id(problem), index(j), I64(v), U64(visited), Bool(fallback));
+                            fact!(Solutions, site, index(problem), index(j), I64(v), U64(visited), Bool(fallback));
                         }
                     }
                 }
@@ -300,10 +312,10 @@ pub fn sample(out: &mut impl Sink, grid: &crate::series::Plan, s: crate::series:
         Some(v) => value(v),
         None => {
             let (kind, unit, asset) = match grid.kinds()[s.request] {
-                Kind::Money(u) => ("money", id(u), Null),
-                Kind::Price { unit, asset } => ("price", id(unit), id(asset)),
-                Kind::Shares(a) => ("shares", Null, id(a)),
-                Kind::LotSize(a) => ("lot_size", Null, id(a)),
+                Kind::Money(u) => ("money", index(u), Null),
+                Kind::Price { unit, asset } => ("price", index(unit), index(asset)),
+                Kind::Shares(a) => ("shares", Null, index(a)),
+                Kind::LotSize(a) => ("lot_size", Null, index(a)),
                 Kind::Ratio => ("ratio", Null, Null),
                 Kind::Int => ("int", Null, Null),
                 Kind::Real => ("real", Null, Null),
@@ -328,7 +340,7 @@ pub fn sample(out: &mut impl Sink, grid: &crate::series::Plan, s: crate::series:
         Text(&spec.arm),
         U64(s.start),
         U64(s.close),
-        s.actor.map_or(Null, id),
+        s.actor.map_or(Null, index),
         s.member.map_or(Null, U64),
         s.frequency.map_or(Null, U64),
         w.map_or(Null, |e| U64(e.delivery)),
@@ -337,7 +349,7 @@ pub fn sample(out: &mut impl Sink, grid: &crate::series::Plan, s: crate::series:
         w.map_or(Null, |e| U64(e.occurred)),
         w.map_or(Null, |e| U64(e.visible.tick)),
         w.map_or(Null, |e| U64(e.visible.batch)),
-        w.and_then(|e| e.precedence).map_or(Null, id),
+        w.and_then(|e| e.precedence).map_or(Null, index),
         kind,
         integer,
         denominator,

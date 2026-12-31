@@ -22,10 +22,10 @@ impl Pair<'_> {
 /// the slots that implement the external observable.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Measure {
-    Cash(u32),
-    Stock(u32),
-    Debt(u32),
-    SettledVolume(u32),
+    Cash(usize),
+    Stock(usize),
+    Debt(usize),
+    SettledVolume(usize),
 }
 
 pub struct Projection<'a> {
@@ -36,20 +36,20 @@ pub struct Projection<'a> {
 
 impl Measure {
     pub(crate) fn kind(self, p: &DynamicPlan) -> Option<Kind> {
-        let instrument = |i: u32| p.market.instruments.get(i as usize).map(|a| Kind::Shares(a.asset));
+        let instrument = |i: usize| p.market.instruments.get(i).map(|a| Kind::Shares(a.asset));
 
         match self {
-            Self::Cash(i) => Some(Kind::Money(p.accounts.get(i as usize)?.unit)),
-            Self::Stock(i) => instrument(p.market.positions.get(i as usize)?.instrument),
-            Self::Debt(i) => Some(Kind::Money(p.accounts[p.claims.get(i as usize)?.from as usize].unit)),
-            Self::SettledVolume(i) => instrument(p.market.venues.get(i as usize)?.instrument),
+            Self::Cash(i) => Some(Kind::Money(p.accounts.get(i)?.unit)),
+            Self::Stock(i) => instrument(p.market.positions.get(i)?.instrument),
+            Self::Debt(i) => Some(Kind::Money(p.accounts[p.claims.get(i)?.from].unit)),
+            Self::SettledVolume(i) => instrument(p.market.venues.get(i)?.instrument),
         }
     }
 
     pub(crate) fn observe(self, run: &Run<'_>) -> Result<i128, Fault> {
         Ok(match self {
-            Self::Cash(i) => i128::from(run.balances()[i as usize]),
-            Self::Stock(i) => i128::from(run.resources().positions[i as usize].units),
+            Self::Cash(i) => i128::from(run.balances()[i]),
+            Self::Stock(i) => i128::from(run.resources().positions[i].units),
             Self::Debt(i) => i128::from(run.exposure(i).ok_or(Fault::Missing)?.2),
             Self::SettledVolume(i) => run
                 .market()

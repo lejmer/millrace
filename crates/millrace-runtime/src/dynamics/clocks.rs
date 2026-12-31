@@ -27,7 +27,7 @@ struct Context<'a> {
     plan: &'a DynamicPlan,
     data: &'a Snapshot,
     template: &'a Template,
-    route: u32,
+    route: usize,
     law: Option<&'a dyn RenewalLaw>,
 }
 
@@ -37,7 +37,7 @@ impl Context<'_> {
             return Err(Fault::Kernel);
         };
 
-        let key = shared.unwrap_or(self.plan.route_ids[self.route as usize].0);
+        let key = shared.unwrap_or(self.plan.route_ids[self.route].0);
         let x = millrace_stochastic::Stream::threshold(self.data.realisation, key, ordinal, shared.is_some());
 
         let value = match self.law {
@@ -52,7 +52,7 @@ impl Context<'_> {
         Ok(value)
     }
 
-    fn delivery(&self, route: u32, id: u64, occurrence: u64) -> Delivery {
+    fn delivery(&self, route: usize, id: u64, occurrence: u64) -> Delivery {
         Delivery {
             id,
             occurrence,
@@ -201,7 +201,7 @@ impl<'a> Book<'a> {
             plan,
             data,
             template,
-            route: template.routes.start + (i - template.first) as u32,
+            route: template.routes.start + (i - template.first),
             law: self.laws[index],
         }
     }
@@ -284,11 +284,11 @@ impl<'a> Book<'a> {
         Ok(next)
     }
 
-    fn invalidate(&mut self, indices: Option<&Vec<usize>>, lane: u32) {
+    fn invalidate(&mut self, indices: Option<&Vec<usize>>, lane: usize) {
         for &idx in indices.into_iter().flatten() {
             let t = &self.layout.templates[idx];
 
-            self.dirty.push(t.first + lane as usize);
+            self.dirty.push(t.first + lane);
         }
     }
 

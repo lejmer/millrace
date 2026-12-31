@@ -7,16 +7,16 @@ use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Request {
-    pub site: u32,
-    pub owner: u32,
+    pub site: usize,
+    pub owner: usize,
     pub delivery: u64,
-    pub from: u32,
-    pub to: u32,
-    pub unit: u32,
+    pub from: usize,
+    pub to: usize,
+    pub unit: usize,
     pub amount: i64,
     pub posting: Posting,
-    pub priority: Option<u32>,
-    pub notice: Option<(u32, u64)>,
+    pub priority: Option<usize>,
+    pub notice: Option<(usize, u64)>,
     pub accepted: bool,
 }
 
@@ -25,8 +25,8 @@ pub struct Transaction {
     pub requests: Vec<Request>,
     pub current: Option<u64>,
     pub journal: Journal,
-    pub(super) changes: HashMap<u32, i128>,
-    claims: HashMap<u32, bool>,
+    pub(super) changes: HashMap<usize, i128>,
+    claims: HashMap<usize, bool>,
 }
 
 impl Transaction {
@@ -52,7 +52,7 @@ impl Transaction {
             self.current = Some(group[0].delivery);
 
             let from = group[0].from;
-            let source = plan.accounts.get(from as usize).ok_or(Fault::Missing)?;
+            let source = plan.accounts.get(from).ok_or(Fault::Missing)?;
             let mut available = self.journal.free(resources, cash, from);
             let demand = group.iter().map(|r| i128::from(r.amount)).sum::<i128>();
 
@@ -81,7 +81,7 @@ impl Transaction {
                 if r.from == r.to
                     || r.amount <= 0
                     || r.unit != source.unit
-                    || plan.accounts.get(r.to as usize).is_none_or(|a| a.unit != r.unit)
+                    || plan.accounts.get(r.to).is_none_or(|a| a.unit != r.unit)
                 {
                     return Err(Fault::Balance);
                 }
@@ -93,7 +93,7 @@ impl Transaction {
                 r.accepted = r.amount <= available;
 
                 if let Posting::Advance(i) | Posting::Settle(i) = r.posting {
-                    let claim = plan.claims.get(i as usize).ok_or(Fault::Missing)?;
+                    let claim = plan.claims.get(i).ok_or(Fault::Missing)?;
 
                     if (claim.from, claim.to, claim.amount, claim.loan)
                         != (r.from, r.to, r.amount, matches!(r.posting, Posting::Advance(_)))
@@ -105,7 +105,7 @@ impl Transaction {
                         self.journal.transition(i, Debt { balance: r.amount, phase: Phase::Active })?;
                     }
 
-                    if posted[i as usize] || self.claims.insert(i, r.accepted).is_some() {
+                    if posted[i] || self.claims.insert(i, r.accepted).is_some() {
                         return Err(Fault::Duplicate);
                     }
                 }
@@ -124,23 +124,23 @@ impl Transaction {
     }
 
     /// Sparse candidate set for coefficients that read posted or available cash.
-    pub fn affected_accounts(&self) -> impl Iterator<Item = u32> + '_ {
+    pub fn affected_accounts(&self) -> impl Iterator<Item = usize> + '_ {
         self.changes.keys().copied().chain(self.journal.changed_locks())
     }
 
-    pub fn balance(&self, cash: &[i64], i: u32) -> i64 {
-        (i128::from(cash[i as usize]) + self.changes.get(&i).copied().unwrap_or_default()) as i64
+    pub fn balance(&self, cash: &[i64], i: usize) -> i64 {
+        (i128::from(cash[i]) + self.changes.get(&i).copied().unwrap_or_default()) as i64
     }
 
     pub fn commit(&self, cash: &mut [i64], posted: &mut [bool], resources: &mut Resources) {
         self.journal.commit(resources);
 
         for &i in self.changes.keys() {
-            cash[i as usize] = self.balance(cash, i);
+            cash[i] = self.balance(cash, i);
         }
 
         for (&i, &accepted) in &self.claims {
-            posted[i as usize] = accepted;
+            posted[i] = accepted;
         }
     }
 }

@@ -101,7 +101,7 @@ fn independent_rates(n: u64, common: bool) {
     );
 
     for i in 0..n {
-        assert_eq!(run.process(i as u32), Some(1.));
+        assert_eq!(run.process(i as usize), Some(1.));
     }
 }
 

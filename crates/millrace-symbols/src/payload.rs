@@ -8,30 +8,55 @@ use smallvec::SmallVec;
 pub enum Payload {
     #[default]
     Empty,
-    Scalar(Value),
-    Accounts(u32, u32),
+    // Inline scalar variants avoid nesting a second tag around the widest value.
+    Bool(bool),
+    Int(i64),
+    Real(f64),
+    Ratio {
+        numerator: i64,
+        denominator: i64,
+    },
+    Shares {
+        asset: usize,
+        units: i64,
+    },
+    LotSize {
+        asset: usize,
+        units: i64,
+    },
+    Price {
+        unit: usize,
+        asset: usize,
+        minor: i64,
+    },
+    Money {
+        unit: usize,
+        minor: i64,
+    },
+    Account(usize),
+    Accounts(usize, usize),
     CashRequest {
         generation: i64,
-        unit: u32,
+        unit: usize,
         minor: i64,
     },
     Contract(i64, i64),
     Payment {
         accepted: bool,
-        unit: u32,
+        unit: usize,
         minor: i64,
     },
     Trade {
         id: i64,
         accepted: bool,
-        unit: u32,
+        unit: usize,
         minor: i64,
     },
     // Compact cases never narrow the wire format. Values outside
     // these ranges take the general Fields path without rounding.
     Shift {
         generation: i64,
-        asset: u32,
+        asset: usize,
         units: i64,
     },
     Priced {
@@ -66,10 +91,32 @@ impl Payload {
         Self::Empty
     }
 
+    pub fn scalar(value: Value) -> Self {
+        match value {
+            Value::Bool(value) => Self::Bool(value),
+            Value::Int(value) => Self::Int(value),
+            Value::Real(value) => Self::Real(value),
+            Value::Ratio { numerator, denominator } => Self::Ratio { numerator, denominator },
+            Value::Shares { asset, units } => Self::Shares { asset, units },
+            Value::LotSize { asset, units } => Self::LotSize { asset, units },
+            Value::Price { unit, asset, minor } => Self::Price { unit, asset, minor },
+            Value::Money { unit, minor } => Self::Money { unit, minor },
+            Value::Account(value) => Self::Account(value),
+        }
+    }
+
     pub fn len(&self) -> usize {
         match self {
             Self::Empty => 0,
-            Self::Scalar(_) => 1,
+            Self::Bool(_)
+            | Self::Int(_)
+            | Self::Real(_)
+            | Self::Ratio { .. }
+            | Self::Shares { .. }
+            | Self::LotSize { .. }
+            | Self::Price { .. }
+            | Self::Money { .. }
+            | Self::Account(_) => 1,
             Self::Contract(..) | Self::CashRequest { .. } | Self::Accounts(..) | Self::Payment { .. } => 2,
             Self::Shift { .. } => 2,
             Self::Trade { .. } | Self::Priced { .. } => 3,
@@ -87,7 +134,17 @@ impl Payload {
             (Self::Contract(g, _) | Self::CashRequest { generation: g, .. }, 0) => Some(Value::Int(*g)),
             (Self::Contract(_, serial), 1) => Some(Value::Int(*serial)),
             (Self::CashRequest { unit, minor, .. }, 1) => Some(Value::Money { unit: *unit, minor: *minor }),
-            (Self::Scalar(v), 0) => Some(*v),
+            (Self::Bool(value), 0) => Some(Value::Bool(*value)),
+            (Self::Int(value), 0) => Some(Value::Int(*value)),
+            (Self::Real(value), 0) => Some(Value::Real(*value)),
+            (Self::Ratio { numerator, denominator }, 0) => {
+                Some(Value::Ratio { numerator: *numerator, denominator: *denominator })
+            }
+            (Self::Shares { asset, units }, 0) => Some(Value::Shares { asset: *asset, units: *units }),
+            (Self::LotSize { asset, units }, 0) => Some(Value::LotSize { asset: *asset, units: *units }),
+            (Self::Price { unit, asset, minor }, 0) => Some(Value::Price { unit: *unit, asset: *asset, minor: *minor }),
+            (Self::Money { unit, minor }, 0) => Some(Value::Money { unit: *unit, minor: *minor }),
+            (Self::Account(value), 0) => Some(Value::Account(*value)),
             (Self::Accounts(a, _), 0) | (Self::Accounts(_, a), 1) => Some(Value::Account(*a)),
             (Self::Trade { id, .. }, 0) => Some(Value::Int(*id)),
             (Self::Payment { accepted, .. }, 0) | (Self::Trade { accepted, .. }, 1) => Some(Value::Bool(*accepted)),
@@ -99,9 +156,13 @@ impl Payload {
             (Self::Priced { id, .. }, 0) => Some(Value::Int(*id)),
             (Self::Priced { price_first, asset, units, unit, minor, .. }, i @ 1..=2) => {
                 if (i == 1) == *price_first {
-                    Some(Value::Price { unit: *unit, asset: *asset, minor: *minor })
+                    Some(Value::Price {
+                        unit: *unit as usize,
+                        asset: *asset as usize,
+                        minor: *minor,
+                    })
                 } else {
-                    Some(Value::Shares { asset: *asset, units: i64::from(*units) })
+                    Some(Value::Shares { asset: *asset as usize, units: i64::from(*units) })
                 }
             }
             (Self::Pair { generation, .. } | Self::Order { generation, .. }, 0) => {
@@ -109,14 +170,16 @@ impl Payload {
             }
             (Self::Order { buy, .. }, 1) => Some(Value::Bool(*buy)),
             (Self::Order { asset, units, .. }, 2) | (Self::Pair { asset, depth: units, .. }, 3) => {
-                Some(Value::Shares { asset: *asset, units: i64::from(*units) })
+                Some(Value::Shares { asset: *asset as usize, units: i64::from(*units) })
             }
-            (Self::Order { unit, asset, minor, .. }, 3) => {
-                Some(Value::Price { unit: *unit, asset: *asset, minor: *minor })
-            }
+            (Self::Order { unit, asset, minor, .. }, 3) => Some(Value::Price {
+                unit: *unit as usize,
+                asset: *asset as usize,
+                minor: *minor,
+            }),
             (Self::Pair { unit, asset, bid, ask, .. }, i @ 1..=2) => Some(Value::Price {
-                unit: *unit,
-                asset: *asset,
+                unit: *unit as usize,
+                asset: *asset as usize,
                 minor: i64::from(if i == 1 {
                     *bid
                 } else {
@@ -157,7 +220,7 @@ impl Payload {
     fn pack(values: SmallVec<[Value; 4]>) -> Self {
         match values.as_slice() {
             [] => Self::Empty,
-            [v] => Self::Scalar(*v),
+            [v] => Self::scalar(*v),
             [Value::Int(g), Value::Int(serial)] => Self::Contract(*g, *serial),
             [Value::Int(generation), Value::Money { unit, minor }] => Self::CashRequest {
                 generation: *generation,
@@ -203,8 +266,8 @@ impl Payload {
             ] if asset == a => Some(Self::Priced {
                 id,
                 price_first: matches!(values[1], Price { .. }),
-                unit,
-                asset,
+                unit: unit.try_into().ok()?,
+                asset: asset.try_into().ok()?,
                 minor,
                 units: units.try_into().ok()?,
             }),
@@ -216,8 +279,8 @@ impl Payload {
             ] if asset == a => Some(Self::Order {
                 generation: g.try_into().ok()?,
                 buy,
-                unit,
-                asset,
+                unit: unit.try_into().ok()?,
+                asset: asset.try_into().ok()?,
                 units: units.try_into().ok()?,
                 minor,
             }),
@@ -228,8 +291,8 @@ impl Payload {
                 Shares { asset: b, units },
             ] if unit == u && asset == a && asset == b => Some(Self::Pair {
                 generation: g.try_into().ok()?,
-                unit,
-                asset,
+                unit: unit.try_into().ok()?,
+                asset: asset.try_into().ok()?,
                 bid: bid.try_into().ok()?,
                 ask: ask.try_into().ok()?,
                 depth: units.try_into().ok()?,

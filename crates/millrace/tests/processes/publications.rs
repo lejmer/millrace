@@ -211,7 +211,7 @@ fn stochastic_and_history_dependent_trials_replay_across_releases() {
 
         p.key += s.processes.len() as u64;
         p.integral = integral;
-        p.driver = Some(s.drivers.len() as u32);
+        p.driver = Some(s.drivers.len());
         p.tolerance = 0.5;
 
         if matches!(law, Law::Levy) {

@@ -39,7 +39,7 @@ pub enum Fault {
 pub struct Failure {
     pub fault: Fault,
     pub time: Time,
-    pub route: Option<u32>,
+    pub route: Option<usize>,
     pub delivery: Option<u64>,
     pub link: Option<LinkSite>,
     pub sequence: u64,

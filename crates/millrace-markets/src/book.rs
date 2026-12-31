@@ -25,13 +25,13 @@ pub struct Order {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Book {
     pub orders: Vec<Order>,
-    heap: Vec<u32>,
+    heap: Vec<usize>,
     sizes: Vec<usize>,
     stamp: u64,
 }
 
 fn partition(t: Ticket) -> usize {
-    2 * t.venue as usize + usize::from(t.side == Side::Sell)
+    2 * t.venue + usize::from(t.side == Side::Sell)
 }
 
 fn better(a: Order, b: Order, bid: bool) -> bool {
@@ -70,7 +70,7 @@ impl Book {
             }
 
             for i in 0..size {
-                let id = self.heap[start + i] as usize;
+                let id = self.heap[start + i];
 
                 let Some(&o) = self.orders.get(id) else {
                     return false;
@@ -86,7 +86,7 @@ impl Book {
                     return false;
                 }
 
-                if i > 0 && better(o, self.orders[self.heap[start + (i - 1) / 2] as usize], k.is_multiple_of(2)) {
+                if i > 0 && better(o, self.orders[self.heap[start + (i - 1) / 2]], k.is_multiple_of(2)) {
                     return false;
                 }
             }
@@ -137,7 +137,7 @@ impl<T: Copy> Overlay<T> {
 #[derive(Default)]
 pub(super) struct Changes {
     orders: Overlay<Order>,
-    heap: Overlay<u32>,
+    heap: Overlay<usize>,
     sizes: Overlay<usize>,
     stamp: u64,
 }
@@ -157,11 +157,11 @@ impl Changes {
         self.sizes.commit(&mut b.sizes);
     }
 
-    pub fn get(&self, old: &Book, id: u32) -> Order {
-        self.orders.get(id as usize).unwrap_or(old.orders[id as usize])
+    pub fn get(&self, old: &Book, id: usize) -> Order {
+        self.orders.get(id).unwrap_or(old.orders[id])
     }
 
-    fn id(&self, old: &Book, i: usize) -> u32 {
+    fn id(&self, old: &Book, i: usize) -> usize {
         self.heap.get(i).unwrap_or(old.heap[i])
     }
 
@@ -169,20 +169,20 @@ impl Changes {
         self.sizes.get(k).unwrap_or(old.sizes[k])
     }
 
-    pub fn head(&self, p: &MarketPlan, old: &Book, k: usize) -> Option<u32> {
+    pub fn head(&self, p: &MarketPlan, old: &Book, k: usize) -> Option<usize> {
         (self.size(old, k) > 0).then(|| self.id(old, p.offsets[k]))
     }
 
-    fn set(&mut self, old: &Book, start: usize, i: usize, id: u32) {
+    fn set(&mut self, old: &Book, start: usize, i: usize, id: usize) {
         self.heap.set(start + i, id);
 
         let mut o = self.get(old, id);
 
         o.index = i;
-        self.orders.set(id as usize, o);
+        self.orders.set(id, o);
     }
 
-    fn sift(&mut self, old: &Book, k: usize, start: usize, mut i: usize, id: u32) {
+    fn sift(&mut self, old: &Book, k: usize, start: usize, mut i: usize, id: usize) {
         let size = self.size(old, k);
         let bid = k.is_multiple_of(2);
         let item = self.get(old, id);
@@ -227,12 +227,12 @@ impl Changes {
         &mut self,
         p: &MarketPlan,
         old: &Book,
-        id: u32,
+        id: usize,
         price: i64,
         remaining: i64,
         status: Status,
     ) -> Option<()> {
-        let k = partition(p.tickets[id as usize]);
+        let k = partition(p.tickets[id]);
         let start = p.offsets[k];
         let mut o = self.get(old, id);
         let open = o.status == Status::Open;
@@ -247,7 +247,7 @@ impl Changes {
         o.price = price;
         o.remaining = remaining;
         o.status = status;
-        self.orders.set(id as usize, o);
+        self.orders.set(id, o);
 
         if status != Status::Open {
             self.sizes.set(k, size - 1);

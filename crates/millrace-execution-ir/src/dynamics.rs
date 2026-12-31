@@ -7,8 +7,8 @@ use millrace_symbols::dynamics::{
 #[derive(Debug)]
 pub struct DispatchPlan {
     pub name: String,
-    pub source: u32,
-    pub recipient: u32,
+    pub source: usize,
+    pub recipient: usize,
     pub event: String,
     pub fields: Box<[Kind]>,
     pub validity: Option<u64>,

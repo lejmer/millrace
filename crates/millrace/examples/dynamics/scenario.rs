@@ -5,7 +5,7 @@ use millrace::dynamics::{
 
 pub const DEADLINE: u64 = 16 * 3600;
 
-pub fn delivery(id: u64, route: u32, tick: u64) -> Delivery {
+pub fn delivery(id: u64, route: usize, tick: u64) -> Delivery {
     Delivery {
         id,
         occurrence: id,
@@ -18,7 +18,7 @@ pub fn delivery(id: u64, route: u32, tick: u64) -> Delivery {
     }
 }
 
-pub fn route(name: &str, source: u32, recipient: u32, actions: Vec<ActionIr>) -> RouteIr {
+pub fn route(name: &str, source: usize, recipient: usize, actions: Vec<ActionIr>) -> RouteIr {
     RouteIr {
         name: name.into(),
         source,

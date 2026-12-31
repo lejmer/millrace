@@ -9,7 +9,7 @@ pub(super) type Hash = [u8; 32];
 
 // A fixed-width bincode (u64, Trade) with a present settlement time.
 // Check the encoder length, never rely on Rust layout.
-const PAYLOAD: usize = 8 + 3 * 4 + 5 * 8 + 3 * (8 + 8) + 1;
+const PAYLOAD: usize = 8 + 3 * 8 + 5 * 8 + 3 * (8 + 8) + 1;
 const BODY: usize = 32 + PAYLOAD;
 pub(super) const ROW: usize = BODY + 32;
 
@@ -20,7 +20,7 @@ pub(super) fn offset(index: u64) -> io::Result<u64> {
         .ok_or_else(invalid)
 }
 
-pub(super) fn read(input: &mut impl Read, venue: u32, previous: Option<Hash>) -> io::Result<(usize, Trade, Hash)> {
+pub(super) fn read(input: &mut impl Read, venue: usize, previous: Option<Hash>) -> io::Result<(usize, Trade, Hash)> {
     let mut bytes = [0; ROW];
 
     input.read_exact(&mut bytes)?;
@@ -42,7 +42,7 @@ pub(super) fn read(input: &mut impl Read, venue: u32, previous: Option<Hash>) ->
 
 /// Check the pinned extent in constant time. A complete historical
 /// scan additionally checks every intervening record and chain link.
-pub(super) fn verify(file: &mut (impl Read + Seek), venue: u32, identity: Hash, cut: Seal) -> io::Result<()> {
+pub(super) fn verify(file: &mut (impl Read + Seek), venue: usize, identity: Hash, cut: Seal) -> io::Result<()> {
     let mut header = [0; 32];
 
     file.read_exact(&mut header)?;
