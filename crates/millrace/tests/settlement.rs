@@ -24,7 +24,7 @@ fn at(second: u64) -> LogicalInstant {
     LogicalInstant { second, batch: 0 }
 }
 
-fn claim(payer: AccountId, payee: AccountId, amount_minor: i64, priority: Option<u32>) -> ClaimIr {
+fn claim(payer: AccountId, payee: AccountId, amount_minor: i64, priority: Option<u64>) -> ClaimIr {
     ClaimIr { payer, payee, amount_minor, priority, notice: None }
 }
 

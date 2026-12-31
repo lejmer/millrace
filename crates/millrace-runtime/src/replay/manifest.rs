@@ -24,9 +24,17 @@ impl Stamp {
         self.0 = (self.0 ^ n).wrapping_mul(0x100000001b3).rotate_left(17);
     }
 
+    fn optional_rank(&mut self, rank: Option<u64>) {
+        self.word(rank.is_some().into());
+
+        if let Some(value) = rank {
+            self.word(value);
+        }
+    }
+
     fn instant(&mut self, t: LogicalInstant) {
         self.word(t.second);
-        self.word(t.batch.into());
+        self.word(t.batch);
     }
 
     fn currency(&mut self, c: Currency) {
@@ -44,7 +52,7 @@ impl Stamp {
         self.word(d.recipient.0);
         self.word(d.inbox.0);
         self.instant(d.available);
-        self.word(d.rank.map_or(u64::MAX, u64::from));
+        self.optional_rank(d.rank);
 
         match d.payload {
             EventPayload::Claim(c) => {
@@ -156,7 +164,7 @@ pub(super) fn stamps(opening: &OpeningBalances<'_>, kernel: Option<NumericalBind
         s.word(plan.accounts()[c.payer.index()].id.0);
         s.word(plan.accounts()[c.payee.index()].id.0);
         s.word(c.amount_minor as u64);
-        s.word(c.priority.map_or(u64::MAX, u64::from));
+        s.optional_rank(c.priority);
         s.word(c.notice.is_some().into());
 
         if let Some(slot) = c.notice {

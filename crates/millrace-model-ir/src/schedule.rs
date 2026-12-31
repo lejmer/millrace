@@ -31,5 +31,5 @@ pub struct DeliveryIr {
     pub occurrence: OccurrenceId,
     pub inbox: InboxId,
     pub available: LogicalInstant,
-    pub rank: Option<u32>,
+    pub rank: Option<u64>,
 }

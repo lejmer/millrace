@@ -14,7 +14,7 @@ pub struct DeliveryPlan {
     pub inbox: InboxId,
     pub available: LogicalInstant,
     /// None admits the entire validated group. Otherwise the lowest rank wins.
-    pub rank: Option<u32>,
+    pub rank: Option<u64>,
 }
 
 impl DeliveryPlan {

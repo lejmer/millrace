@@ -56,7 +56,7 @@ pub struct ClaimPlan {
     pub payer: AccountSlot,
     pub payee: AccountSlot,
     pub amount_minor: i64,
-    pub priority: Option<u32>,
+    pub priority: Option<u64>,
     pub notice: Option<NoticeSlot>,
 }
 
@@ -270,7 +270,7 @@ fn validate_requests(
         return None;
     }
 
-    let mut previous: Option<(LogicalInstant, AccountSlot, Option<u32>, ClaimSlot, DeliveryId)> = None;
+    let mut previous: Option<(LogicalInstant, AccountSlot, Option<u64>, ClaimSlot, DeliveryId)> = None;
     let mut width = 0;
     let mut maximum = 0;
     let mut distinct = 0;
