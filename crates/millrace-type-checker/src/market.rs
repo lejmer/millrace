@@ -34,7 +34,7 @@ mod units;
 
 fn validate_problem(p: &JointProblem) -> Result<(), Fault> {
     require(
-        (1..=64).contains(&p.variables.len()) && !p.constraints.is_empty() && p.budget > 0,
+        !p.variables.is_empty() && !p.constraints.is_empty() && p.budget > 0,
         Fault::Incompatible,
     )?;
 

@@ -381,6 +381,32 @@ fn exact_joint_price_and_competing_allocations() {
 }
 
 #[test]
+fn joint_search_uses_the_assignment_as_its_stack() {
+    let mut scenario = exchange();
+    let mut problem = system();
+    let mut fixed = problem.variables[1].clone();
+
+    fixed.upper = fixed.lower;
+    problem.budget = 100_000;
+
+    for index in 2..10_000 {
+        fixed.name = format!("fixed_{index}");
+        problem.variables.push(fixed.clone());
+    }
+
+    scenario.market.problems.push(problem);
+    instruction(&mut scenario, 1, 3, Op::Solve { problem: 0 });
+
+    let plan = compile_scenario(scenario).unwrap();
+    let result = run(&plan, 1);
+    let solution = result.market().solution(0).unwrap();
+
+    assert_eq!(solution.len(), 10_000);
+    assert_eq!(&solution[..2], &[97, 6]);
+    assert!(solution[2..].iter().all(|&x| x == 0));
+}
+
+#[test]
 fn joint_selection_never_publishes_an_unverified_iterate() {
     let mut s = exchange();
 
