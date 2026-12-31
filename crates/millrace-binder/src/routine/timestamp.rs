@@ -89,7 +89,7 @@ impl<'a> Builder<'_, 'a> {
                     let variant = domain
                         .variants
                         .values()
-                        .find(|v| v.code == *code)
+                        .find(|v| v.code as usize == *code)
                         .ok_or_else(|| issue(n, E::Domain))?;
 
                     return Ok(Some(self.emit(n, ty.clone(), Op::Literal(V::Variant(variant.clone())))));

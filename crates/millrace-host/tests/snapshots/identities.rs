@@ -13,7 +13,7 @@ fn dictionary(namespace: Namespace, keys: Vec<u64>, encoding: Encoding) -> Role 
     Role::Identity(Arc::new(Crosswalk::new(Arc::new(registry), encoding, 10, &|| false).unwrap()))
 }
 
-fn companies(namespace: Namespace, keys: Vec<u64>, north: u32) -> Mapping {
+fn companies(namespace: Namespace, keys: Vec<u64>, north: usize) -> Mapping {
     let role = dictionary(
         namespace,
         keys,
