@@ -167,7 +167,7 @@ impl Settings {
             source,
             stop_before,
             grouped: !self.scalar,
-            budget: self.burst_limit.unwrap_or(4096),
+            budget: self.burst_limit.unwrap_or(u32::MAX),
         });
 
         Ok(route)
