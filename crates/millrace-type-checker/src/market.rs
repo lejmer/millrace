@@ -82,7 +82,11 @@ pub(super) fn validate_market(s: &ScenarioIr) -> Result<(), Fault> {
     let m = &s.market;
 
     require(
-        u32::try_from(m.tickets.len()).is_ok() && m.venues.len() <= u32::MAX as usize / 2,
+        // These are public ticket and venue identifiers. A buy/sell
+        // partition is a private index and does not consume an ID bit.
+        [m.tickets.len(), m.venues.len()]
+            .into_iter()
+            .all(|n| u32::try_from(n.saturating_sub(1)).is_ok()),
         Fault::Exhausted,
     )?;
 
