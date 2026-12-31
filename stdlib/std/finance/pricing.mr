@@ -45,7 +45,7 @@ export type ParameterRange
 // One candidate for calibration. The expectation and path callbacks
 // share the same parameter order, bounds and starting points.
 export type ValuationSpec
-    requires(length(bounds) > 0, length(bounds) <= 16)
+    requires(length(bounds) > 0)
     requires(length(starts) > 0)
     requires(tolerance > 0.0, evaluations > 0)
 {

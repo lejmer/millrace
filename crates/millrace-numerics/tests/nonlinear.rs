@@ -101,3 +101,41 @@ fn nearly_dependent_columns_do_not_support_a_covariance_claim() {
 
     assert_eq!(err.failure, Failure::NonIdentifiable);
 }
+
+#[test]
+fn dynamic_qr_uses_the_authored_dimension() {
+    use millrace_numerics::statistics::nonlinear::dynamic::Search;
+
+    let n = 37;
+
+    let search = Search {
+        bounds: vec![Bounds { lower: -1., upper: 1. }; n],
+        starts: vec![],
+        tolerance: 1e-10,
+        evaluations: 50,
+    };
+
+    let mut residual = |p: &[f64], i: usize, g: &mut [f64]| {
+        g.fill(0.);
+        g[i] = 1.;
+
+        Ok(p[i] - (i as f64 / n as f64))
+    };
+
+    let fit = search.fit(&vec![0.; n], n, &mut residual).unwrap();
+
+    assert!(fit.sum_squares < 1e-18);
+
+    let inverse = fit.inverse_information.unwrap();
+
+    for (i, row) in inverse.iter().enumerate() {
+        for (j, &entry) in row.iter().enumerate() {
+            assert_eq!(entry, f64::from(i == j));
+        }
+    }
+
+    assert_eq!(
+        search.fit(&[0.], n, &mut residual).unwrap_err().failure,
+        Failure::InvalidSettings
+    );
+}
