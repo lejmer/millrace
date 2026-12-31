@@ -2,7 +2,7 @@
 mod demand;
 mod information;
 
-pub use information::check as check_information;
+pub use information::{Discharge, InformationPlan, analyze_information, check as check_information};
 
 mod retention;
 mod threshold;
@@ -321,7 +321,7 @@ fn execute(
         return Err(Issue::new(*site, E::Missing));
     }
 
-    let pending = information::pending(model, study)?;
+    let safety = analyze_information(model, study)?;
     let cases = Cases::build(study, budget.cases)?;
     let compact = matches!(storage, Storage::Frontier) && study.request == Request::Supports;
     let limit = || Issue::new(study.site, E::ResourceLimit);
@@ -388,7 +388,7 @@ fn execute(
             p.prepare_with_fixed(backend, &cases.fixed)?;
         }
 
-        if !pending.is_empty()
+        if safety.residual().next().is_some()
             || !study.filters.is_empty()
             || !study.requirements.is_empty()
             || cases.count != 1
@@ -412,7 +412,7 @@ fn execute(
         return Ok(report);
     }
 
-    let stages = demand::compile(model, study, &cases, backend, &pending)?;
+    let stages = demand::compile(&safety, &cases, backend)?;
     let run = stages.prepare();
     let mut workers = run.workers(study.guards.len());
     let mut labels = Partition::new(study.candidates.len());

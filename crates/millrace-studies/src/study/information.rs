@@ -329,39 +329,75 @@ impl Context<'_> {
     }
 }
 
-pub fn check(model: &BoundModel, study: &Study) -> Result<(), Issue> {
-    pending(model, study).map(|_| ())
+/// One entry per authored use. The borrowed selection prevents applying
+/// a proof to another revision, binding, or intervention.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Discharge {
+    Inactive,
+    Established,
+    PerCase,
 }
 
-pub(super) fn pending(model: &BoundModel, study: &Study) -> Result<Vec<usize>, Issue> {
+pub struct InformationPlan<'a> {
+    pub(super) model: &'a BoundModel,
+    pub(super) study: &'a Study,
+    evidence: Vec<Discharge>,
+}
+
+impl InformationPlan<'_> {
+    pub fn obligations(&self) -> impl Iterator<Item = (&Information, Discharge)> {
+        self.study.information.iter().zip(self.evidence.iter().copied())
+    }
+
+    pub(super) fn residual(&self) -> impl Iterator<Item = usize> + '_ {
+        self.evidence
+            .iter()
+            .enumerate()
+            .filter_map(|(i, d)| (*d == Discharge::PerCase).then_some(i))
+    }
+}
+
+pub fn check(model: &BoundModel, study: &Study) -> Result<(), Issue> {
+    analyze_information(model, study).map(|_| ())
+}
+
+pub fn analyze_information<'a>(model: &'a BoundModel, study: &'a Study) -> Result<InformationPlan<'a>, Issue> {
     let ctx = Context { model, study, case: None };
     let mut scratch = Scratch::default();
-    let mut deferred = vec![];
+    let mut evidence = Vec::with_capacity(study.information.len());
 
-    for (i, check) in study.information.iter().enumerate() {
-        if check.post && ctx.established(check).any(|fact| ctx.test(fact) == Some(false)) {
-            // The earlier condition rejects or excludes every case.
-            continue;
-        }
-
-        let proved = match ctx.enabled(check.guard) {
-            Some(false) => true,
-            Some(true) => ctx.search(check, &mut scratch, false)?,
-            // An unknown guard can make a violation unreachable. A
-            // successful proof under the guard is valid either way.
-            None => ctx.search(check, &mut scratch, false).unwrap_or(false),
-        };
-
-        if !proved {
-            if check.mandatory {
-                return Err(Issue::new(check.site, E::Existing(Code::UnprovenRequirement)));
-            }
-
-            deferred.push(i);
+    // Rust and generated selections can bypass the text binder.
+    for (guard, site) in study
+        .requirements
+        .iter()
+        .map(|o| (o.guard, o.predicate.site))
+        .chain(study.information.iter().map(|o| (o.guard, o.site)))
+    {
+        if guard.is_some_and(|id| id >= study.guards.len()) {
+            return Err(Issue::new(site, E::Existing(Code::InvalidExperiment)));
         }
     }
 
-    Ok(deferred)
+    for check in &study.information {
+        let enabled = ctx.enabled(check.guard);
+
+        let status = if enabled == Some(false)
+            || (check.post && ctx.established(check).any(|fact| ctx.test(fact) == Some(false)))
+        {
+            Discharge::Inactive
+        } else {
+            match ctx.search(check, &mut scratch, false) {
+                Ok(true) => Discharge::Established,
+                Err(issue) if enabled == Some(true) => return Err(issue),
+                _ if check.mandatory => return Err(Issue::new(check.site, E::Existing(Code::UnprovenRequirement))),
+                _ => Discharge::PerCase,
+            }
+        };
+
+        evidence.push(status);
+    }
+
+    Ok(InformationPlan { model, study, evidence })
 }
 
 pub(super) fn enforce(
