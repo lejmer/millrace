@@ -101,7 +101,7 @@ pub use reader::Reader;
 pub(crate) use reader::decode;
 
 pub fn evaluate(
-    query: &millrace_model_ir::data::Lookup,
+    query: &std::sync::Arc<millrace_model_ir::data::Lookup>,
     snapshot: &Snapshot,
     site: SourceSpan,
 ) -> Result<millrace_model_ir::data::Evidence, Issue> {
@@ -158,6 +158,7 @@ pub fn evaluate(
         .collect();
 
     Ok(Evidence {
+        query: query.clone(),
         value,
         fingerprint: snapshot.fingerprint(),
         observations,

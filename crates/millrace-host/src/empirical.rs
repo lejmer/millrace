@@ -158,6 +158,12 @@ fn resolve(
             continue;
         };
 
+        if let Some(partition) = &query.partition
+            && (partition.source != query.source || partition.start >= partition.end)
+        {
+            return Err(Issue::new(partition.site, E::Domain).with_related(query.source.site));
+        }
+
         let range = query.partition.as_ref().map(|p| p.start..p.end);
 
         windows
@@ -176,7 +182,7 @@ fn resolve(
     }
 
     let mut resolved = study.clone();
-    let mut snapshots = BTreeMap::<SourceSpan, Snapshot>::new();
+    let mut snapshots = BTreeMap::new();
 
     for (producer, site) in resolved.producers.values_mut() {
         let Producer::Observation { query, evidence } = producer else {
@@ -186,9 +192,19 @@ fn resolve(
         let source = &query.source;
 
         let snapshot = match snapshots.entry(source.site) {
-            std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
+            std::collections::btree_map::Entry::Occupied(e) => {
+                let (origin, snapshot) = e.into_mut();
+
+                if origin != source {
+                    return Err(Issue::new(*site, E::Domain).with_related(source.site));
+                }
+
+                snapshot
+            }
             std::collections::btree_map::Entry::Vacant(e) => {
-                e.insert(read(source, windows.remove(&source.site).flatten())?)
+                &mut e
+                    .insert((source.clone(), read(source, windows.remove(&source.site).flatten())?))
+                    .1
             }
         };
 

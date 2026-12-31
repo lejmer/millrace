@@ -81,8 +81,11 @@ pub struct Lookup {
     pub selector: millrace_expression_ir::routine::Routines,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Evidence {
+    /// Includes selector, schema, revision, partition and knowledge cutoff.
+    /// Even an empty read is evidence about this precise query.
+    pub query: Arc<Lookup>,
     pub value: millrace_symbols::ScalarValue,
     pub fingerprint: [u8; 32],
     pub observations: Arc<[Vintage]>,
