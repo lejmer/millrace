@@ -8,7 +8,7 @@ import tempfile
 import tkinter as tk
 from unittest.mock import patch
 
-from millrace import Connection, PAGE
+from millrace import DEFAULT_STEPS, PAGE, Connection
 from studio import Studio, simulation_clock
 
 HOST = sys.argv[1] if len(sys.argv) > 1 else "target/release/millrace"
@@ -34,7 +34,7 @@ def display(app, tab="Report"):
     return app.panel.text.get("1.0", "end-1c")
 
 
-def question(app, name, steps=1024):
+def question(app, name, steps=DEFAULT_STEPS):
     app.study.set(name)
     app.choose()
     app.steps = steps

@@ -407,4 +407,3 @@ ui-rate-comparison = Simulated minus fixed rates
 ui-forward-strip = Forward rates
 ui-rate-volatility = Rate volatility
 ui-choose-observations = Select observations
-ui-attachment-limit = Use the CLI for more than 8 sources or 3 MiB of input.

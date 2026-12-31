@@ -194,7 +194,7 @@ fn run(
             || job.estimate.is_some()
             || job.calibrate.is_some()
             || job.branches.is_some()
-            || job.steps.get() != 1024
+            || job.steps.get() != usize::MAX
         {
             return Err(invalid());
         }

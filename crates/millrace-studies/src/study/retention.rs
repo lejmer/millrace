@@ -1,5 +1,5 @@
 //! Admission estimates for retained evidence. Independent of logical search limits.
-//! The caller reserves fixed compilation, VM and derivation scratch separately.
+//! The caller reserves fixed compilation, VM and transient scratch separately.
 use super::{Case, Proof, Trial};
 
 pub struct Retention {

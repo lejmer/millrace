@@ -659,9 +659,7 @@ interval. It visits both endpoints, then uses golden section search.
 Sum in event order with compensated addition. The tolerance is an
 absolute bracket width in the same units as the trial. A flat search,
 invalid settings, arithmetic failure, violated contract, exhausted
-budget or cancellation blocks publication. The command shares a
-100 million unit VM work allowance across all trials in addition to
-the per-call limits. A finite search cannot certify global unimodality.
+budget or cancellation blocks publication. A finite search cannot certify global unimodality.
 
 Report the fitted value, bounds, active endpoint, loss, numerical width,
 function evaluations and work. Numerical fields use storage units.

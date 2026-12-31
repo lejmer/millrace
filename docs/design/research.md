@@ -376,7 +376,7 @@ the sampling model with each application. See the executable
 ## Discovery and empirical testing
 
 Version 1 accepts a static model with a dependent Boolean output and
-one varying dimensionless integer input. Supply 2 to 65,536 distinct
+one varying dimensionless integer input. Supply at least two distinct
 increasing points and bind remaining integer or Boolean inputs. The
 prepared VM evaluates the original mechanism. `Discovery` sees only the
 resulting points and optional proposals. It accepts further hints between

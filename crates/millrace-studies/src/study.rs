@@ -130,7 +130,11 @@ pub struct Budget {
 
 impl Default for Budget {
     fn default() -> Self {
-        Self { cases: 65536, steps: 1024, subsets: 65536 }
+        Self {
+            cases: usize::MAX,
+            steps: usize::MAX,
+            subsets: usize::MAX,
+        }
     }
 }
 
@@ -451,6 +455,12 @@ fn execute(
         observe(Progress::Deriving);
 
         let proof = threshold::derive(model, study, &cases.fixed, variable, budget.steps)?;
+
+        if let Storage::Metered(meter) = &mut storage
+            && !meter.charge(proof.steps.capacity().saturating_mul(size_of::<crate::DerivationStep>()))
+        {
+            return Err(limit());
+        }
 
         if !proof.complete() {
             report

@@ -580,8 +580,8 @@ declared premise context and proof evidence, never arbitrary program equivalence
 `--export path.json` publishes the Host comparison exclusively.
 
 Studio's **Compare study** requests the same verdict for its pinned
-baseline and current revision. Both clients default to 1,024 derivation
-steps. Use `--steps` to change this budget. An unfinished derivation has
+baseline and current revision. Use `--steps` to opt into a derivation step
+budget. An unfinished derivation has
 an open finding even when it contains proof steps. Comparing two open
 findings cannot establish identical evidence.
 

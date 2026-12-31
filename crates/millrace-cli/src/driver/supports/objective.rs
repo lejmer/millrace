@@ -24,7 +24,7 @@ impl Projection<'_> {
 
         progress.phase(out, Phase::Running, name)?;
 
-        let (result, series) = training.minimize(w, module, name, column, 100_000_000, &|| false)?;
+        let (result, series) = training.minimize(w, module, name, column, usize::MAX, &|| false)?;
 
         let identity = &result.estimate.source;
         let settings = result.settings;

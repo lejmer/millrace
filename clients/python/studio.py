@@ -564,7 +564,7 @@ class Studio:
         retained = self.inputs if paging else {}
 
         def run() -> tuple[dict, dict[str, bytes]]:
-            inputs = read_attachments(files, self.labels["ui-attachment-limit"]) if files else retained
+            inputs = read_attachments(files) if files else retained
             page = self.client.study_page(revision, name, steps, offset, inputs=inputs)
 
             return page, inputs
@@ -717,7 +717,7 @@ def main():
     parser.add_argument("--source", type=Path, help="Standalone entry module")
     parser.add_argument("--study", help="Select a named study on launch")
     parser.add_argument("--steps", type=int, default=DEFAULT_STEPS,
-                        help="Derivation step limit for both revisions (default 1024)")
+                        help="Derivation step limit for both revisions (default unlimited)")
     jobs = parser.add_mutually_exclusive_group()
     jobs.add_argument("--manifest", type=Path)
     jobs.add_argument("--research", type=Path)
@@ -725,8 +725,8 @@ def main():
     parser.add_argument("--through", type=int, help="Inclusive simulation tick. Load the adjacent JSON job by default")
     parser.add_argument("--smoke", action="store_true")
     args = parser.parse_args()
-    if not 1 <= args.steps <= 1_000_000 or (args.through is not None and args.through < 0):
-        parser.error("Use 1–1000000 steps and a nonnegative tick")
+    if args.steps < 1 or (args.through is not None and args.through < 0):
+        parser.error("Use a positive step count and a nonnegative tick")
     if args.compare and (args.research or not args.source):
         parser.error("Use --compare with --source and without --research")
     if not args.source:
