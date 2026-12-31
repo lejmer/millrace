@@ -297,3 +297,57 @@ fn external_credit_series_reproduce_every_decision_and_pin_the_capture() {
     std::fs::write(&csv, rows.replace("label,", "unknown,")).unwrap();
     assert!(!read().status.success());
 }
+
+#[test]
+fn competing_protocols_share_one_durable_disclosure_history() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("credit.mr");
+
+    std::fs::write(&file, SOURCE).unwrap();
+
+    let invoke = |protocol: &str| {
+        let mut job: Value = serde_json::from_str(JOB).unwrap();
+
+        job["registration"] = json!({
+            "series": "desk-daily-credit",
+            "protocol": protocol,
+            "authority": "synthetic release register"
+        });
+
+        let manifest = dir.path().join(format!("{protocol}.json"));
+
+        std::fs::write(&manifest, job.to_string()).unwrap();
+
+        Command::new(env!("CARGO_BIN_EXE_millrace"))
+            .env("MILLRACE_HISTORY", dir.path())
+            .args(["research", "--format", "json"])
+            .arg(&file)
+            .arg("--manifest")
+            .arg(manifest)
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap()
+    };
+
+    let collect = |child: std::process::Child| {
+        let output = child.wait_with_output().unwrap();
+
+        assert!(output.status.success());
+
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+
+    let children = ["alpha", "beta"].map(invoke);
+    let reports = children.map(collect);
+
+    assert_eq!(reports.iter().filter(|r| r["disclosure"] == "registered").count(), 1);
+
+    for (name, report) in ["alpha", "beta"].into_iter().zip(reports) {
+        assert_eq!(collect(invoke(name)), report);
+
+        assert_eq!(
+            report["status"]["Evaluated"]["radius"].is_null(),
+            report["disclosure"] == "reused"
+        );
+    }
+}

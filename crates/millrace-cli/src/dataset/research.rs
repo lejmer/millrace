@@ -258,6 +258,8 @@ pub fn save(
         "budget":r.budget,
         "prior_trials":r.prior_trials,
         "claim_scope":r.claim_scope,
+        "registration":r.registration,
+        "disclosure":r.disclosure,
         "score_method":r.score_method,
         "family":r.family,
         "duplicates":r.duplicates,

@@ -175,3 +175,17 @@ fn discovery_cursor_restores_interleaved_hints_and_attempt_order() {
     bytes[0] ^= 1;
     assert!(Discovery::restore(points, 8, [9; 32], &bytes).is_none());
 }
+
+#[test]
+fn overlapping_labels_require_membership_in_the_same_block() {
+    let mut d = data();
+
+    d.independent_holdout = false;
+    d.horizon = 4;
+    d.decisions = vec![3, 9, 12, 21, 24];
+
+    let evaluate = |starts: &[u64]| d.evaluate_with_blocks(RULE, &[0, 1], 1, 0.05, Some(starts));
+
+    assert_eq!(evaluate(&[9, 21]).unwrap().effective_sample_size, Some(2.));
+    assert_eq!(evaluate(&[9, 12]).unwrap_err(), Failure::Dependence);
+}

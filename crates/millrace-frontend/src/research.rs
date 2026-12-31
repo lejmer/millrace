@@ -8,6 +8,7 @@ use millrace_assumption_resolver::register::Register;
 use millrace_backend::Backend;
 use millrace_compilation::validate_outputs;
 use millrace_diagnostics::{Issue, IssueKind as E};
+use millrace_experiments::empirical::exposure::{Disclosure, Registration, reserve};
 use millrace_experiments::empirical::{Dataset, Failure, Score};
 use millrace_hypotheses::discovery::{Candidate, Discovery, Threshold};
 use millrace_model_ir::BoundModel;
@@ -22,6 +23,8 @@ use std::collections::BTreeMap;
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Job {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub registration: Option<Registration>,
     pub version: u32,
     pub model: String,
     pub input: String,
@@ -70,6 +73,8 @@ pub enum Status {
 
 #[derive(Debug, Serialize)]
 pub struct Report {
+    pub disclosure: Disclosure,
+    pub registration: Option<Registration>,
     pub output_dependencies: Dependencies,
     pub contract_dependencies: Dependencies,
     pub method: &'static str,
@@ -431,7 +436,11 @@ impl Workspace {
 
         let family = job.prior_trials.checked_add(ranked.len()).ok_or_else(bad)?;
 
+        let fingerprint: [u8; 32] = hash.clone().finalize().into();
+
         let mut report = Report {
+            disclosure: Disclosure::Untracked,
+            registration: job.registration.clone(),
             method: "finite-int-threshold-v1",
             fingerprint: format!("{:x}", hash.finalize()),
             engine: env!("CARGO_PKG_VERSION"),
@@ -500,6 +509,19 @@ impl Workspace {
             {
                 report.status = Status::RejectedData(Failure::Schema);
             } else {
+                if let Some(registration) = &report.registration {
+                    let history = std::env::var_os("MILLRACE_HISTORY").ok_or_else(|| Issue::new(site, E::Missing))?;
+
+                    report.disclosure = reserve(
+                        std::path::Path::new(&history),
+                        registration,
+                        data,
+                        job.context.observer,
+                        fingerprint,
+                    )
+                    .map_err(|_| Issue::new(site, E::InvalidCall))?;
+                }
+
                 report.status = match data.evaluate_with_blocks(
                     rule,
                     &job.domain,
@@ -507,7 +529,15 @@ impl Workspace {
                     job.alpha,
                     job.independent_blocks.as_deref(),
                 ) {
-                    Ok(score) => Status::Evaluated(score),
+                    Ok(mut score) => {
+                        if report.disclosure == Disclosure::Reused {
+                            score.radius = None;
+                            score.beats_null = false;
+                            score.effective_sample_size = None;
+                        }
+
+                        Status::Evaluated(score)
+                    }
                     Err(e) => Status::RejectedData(e),
                 };
             }
