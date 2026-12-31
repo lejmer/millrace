@@ -390,3 +390,48 @@ fn rank_warning_and_open_proof_preserve_the_valid_evidence() {
     assert_eq!(summary["diagnostics"], json!(["MR-O001"]));
     diagnostic(&output, "MR-O001", "note", &grid, "Reserve");
 }
+
+#[test]
+fn unchanged_truth_table_does_not_authorize_reuse_after_a_feed_edit() {
+    let (dir, path) = with_orders("module inventory;", "module inventory;");
+
+    let query = r"
+query Delivery
+{
+    using Replay;
+
+    bind shop.first_day = orders.known_at(monday).asof(monday).required().units;
+    bind shop.second_day = orders.known_at(tuesday).asof(tuesday).required().units;
+    domain shop.threshold in { 5, 8, 10 };
+
+    premise Early = shop.threshold >= 8;
+    premise Earlier = shop.threshold >= 10;
+
+    candidate Early;
+    candidate Earlier;
+
+    target shop.delivery > 0;
+    find minimal supports;
+}
+";
+
+    let source = fs::read_to_string(&path).unwrap();
+
+    fs::write(&path, source + query).unwrap();
+
+    let cursor = dir.path().join("search.cursor");
+    let checkpoint = cursor.to_str().unwrap();
+    let resume = ["Delivery", "--resume", checkpoint];
+
+    report(&invoke(&path, "study", &["Delivery", "--branches", "1", "--save", checkpoint]));
+    report(&invoke(&path, "study", &resume));
+
+    let orders = dir.path().join("data/orders.csv");
+    let initial = fs::read_to_string(&orders).unwrap();
+
+    fs::write(&orders, initial.replace(",0,13", ",0,14")).unwrap();
+    rejected(&invoke(&path, "study", &resume), &path, "MR-C009", "Delivery");
+
+    fs::write(&orders, initial).unwrap();
+    report(&invoke(&path, "study", &resume));
+}

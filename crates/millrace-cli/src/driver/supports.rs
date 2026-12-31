@@ -88,6 +88,32 @@ fn revision(w: &Workspace, name: &str) -> [u8; 32] {
     hash.finalize().into()
 }
 
+fn support_revision(w: &Workspace, name: &str, study: &study::Study) -> [u8; 32] {
+    let mut hash = Sha256::new().chain_update(revision(w, name));
+
+    // A changed vintage can induce the very same predicate partition.
+    // Bind the cursor to the captured inputs before accepting that table.
+    hash.update(b"\0prepared observations\0");
+
+    for (port, (producer, _)) in &study.producers {
+        if let study::Producer::Observation { query, evidence: Some(reading) } = producer {
+            hash.update(port.0.to_le_bytes());
+            hash.update(query.decision.to_le_bytes());
+            hash.update(reading.fingerprint);
+            hash.update((reading.observations.len() as u64).to_le_bytes());
+
+            for row in reading.observations.iter() {
+                hash.update(row.event.to_le_bytes());
+                hash.update(row.sequence.to_le_bytes());
+                hash.update(row.available.to_le_bytes());
+                hash.update(row.revision.to_le_bytes());
+            }
+        }
+    }
+
+    hash.finalize().into()
+}
+
 pub(super) fn execute(
     w: &mut Workspace,
     command: Command,
@@ -345,7 +371,7 @@ fn run(
     progress.pause();
 
     let mut tables = crate::study::Tables::new(&presentation.dataset)?;
-    let digest = (save.is_some() || resume.is_some()).then(|| revision(w, &name));
+    let digest = (save.is_some() || resume.is_some()).then(|| support_revision(w, &name, study));
 
     if let Some(path) = &resume {
         progress.phase(out, Phase::Restoring, &path.to_string_lossy())?;
