@@ -15,6 +15,10 @@ use millrace_symbols::dynamics::Realisation;
 use sha2::{Digest, Sha256};
 
 pub struct Report {
+    /// Matched residuals in price units. Sampling error is diagnostic,
+    /// never a deterministic bound or a proof of law equality.
+    pub discrepancies: [f64; 3],
+    pub sampled_control: bool,
     pub analytic: [f64; 2],
     pub baseline: Estimate,
     pub alternative: Estimate,
@@ -213,7 +217,24 @@ impl Paths {
                 } else {
                     let [baseline, alternative, difference] = run.estimates().map_err(|e| e.fault)?;
 
-                    let report = Report { analytic, baseline, alternative, difference };
+                    let discrepancies = [
+                        baseline.mean - analytic[0],
+                        alternative.mean - analytic[1],
+                        difference.mean - (analytic[1] - analytic[0]),
+                    ];
+
+                    if discrepancies.iter().any(|v| !v.is_finite()) {
+                        return Err(Fault::Numerical);
+                    }
+
+                    let report = Report {
+                        discrepancies,
+                        sampled_control: c.models.len() > 1 || self.rate_volatility.is_some(),
+                        analytic,
+                        baseline,
+                        alternative,
+                        difference,
+                    };
 
                     results.push(Simulation {
                         sequence: key,

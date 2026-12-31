@@ -12,7 +12,7 @@ pub mod study;
 
 pub use activation::default_inputs;
 pub use grid::discover_grid;
-pub use selection::{ActivationWorker, ModelProgram, PreparedActivation, data as value_from_cell};
+pub use selection::{ActivationWorker, Atom, ModelProgram, PreparedActivation, data as value_from_cell};
 
 use millrace_backend::{Backend, EvalError};
 use millrace_compilation::{

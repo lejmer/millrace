@@ -175,6 +175,15 @@ fn raw_comparisons_cannot_bypass_indicator_checks() {
     let indicator = Node { op: Op::Indicator, a: 2, b: 2, site };
     let checked = Kernel::checked(2, vec![test, indicator], 3).unwrap();
 
+    use millrace_vm::kernel_math::{Enclosure, Enclosures};
+
+    let mut bounds = Enclosures::new(&checked);
+    let zero = Enclosure::point(0.);
+    let uncertain = Enclosure { lower: -0.01, upper: 0.03 };
+
+    assert_eq!(bounds.evaluate(&[uncertain, zero]).unwrap(), Enclosure { lower: 0., upper: 1. });
+    assert_eq!(bounds.evaluate(&[Enclosure::point(0.01), zero]).unwrap(), Enclosure::point(1.));
+
     assert!(matches!(checked.check_derivative(1), Err(Problem::Nondifferentiable(_))));
 }
 
@@ -188,6 +197,14 @@ fn lazy_guards_survive_specialization_and_reuse() {
     ",
     )
     .unwrap();
+
+    use millrace_vm::kernel_math::{Enclosure, Enclosures};
+
+    let mut bounds = Enclosures::new(&plan);
+    let range = bounds.evaluate(&[Enclosure::point(0.)]).unwrap();
+
+    assert!(range.lower <= 0. && range.upper >= 0.);
+    assert!(bounds.evaluate(&[Enclosure { lower: -1., upper: 1. }]).is_err());
 
     let mut vm = Evaluator::new(&plan);
     let mut repeated = millrace::Repeated::new(&plan, 1).unwrap();

@@ -403,6 +403,15 @@ evidence for confirmation.
 
 ## ES05. Numerical safety
 
+The scalar kernel enclosure evaluator carries deterministic intervals,
+including comparisons and lazy guards. It refuses to certify an
+ambiguous guarded path or an operation without a rounding guarantee.
+Finite-law comparison enumerates the joint support of the selected
+outputs at fixed inputs and checks every mass exactly. Pricing tables
+report sampled minus analytic values on each side and for the paired
+contrast. An analytic control compared with itself has no residual.
+These diagnostics cannot certify equality of continuous laws.
+
 **M10.9g.** Apply [numerical contracts](../language/numerics.md),
 [linear system semantics](../language/solve.md) and
 [stochastic dynamics](dynamics.md) to downstream decisions as well as
