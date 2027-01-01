@@ -42,12 +42,10 @@ impl<'a, 'm> MinimalSearch<'a, 'm> {
         let regions = partition(&proof, domain, &tests, region_limit)?;
 
         // Each split consumes a distinct optional bit per sibling.
-        let mut pending = Vec::new();
-
-        pending.push(SupportBranch {
+        let pending = vec![SupportBranch {
             required: CandidateSet::empty(candidates),
             optional: all.clone(),
-        });
+        }];
 
         Ok(Self {
             proof,

@@ -185,7 +185,7 @@ pub(super) fn membership(
                     U64(0),
                     U64(tick),
                     U64(fact.key.sequence),
-                    U64(fact.revision.into()),
+                    U64(fact.revision),
                     U64(fact.available.tick),
                     I64(value.numerator()),
                     I64(value.denominator()),

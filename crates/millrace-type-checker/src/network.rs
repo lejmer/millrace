@@ -61,7 +61,7 @@ pub(super) fn validate_network(s: &ScenarioIr, n: &NetworkIr) -> Result<(), Fail
         require(
             match c.parent {
                 None => i == 0,
-                Some(p) => (p as usize) < i,
+                Some(p) => p < i,
             },
             Fault::Invariant,
         )?;
@@ -83,7 +83,7 @@ pub(super) fn validate_network(s: &ScenarioIr, n: &NetworkIr) -> Result<(), Fail
 
         if let Some(o) = d.output {
             response(s, o, get(&n.responses, o.policy)?)?;
-            policies[o.policy as usize] = true;
+            policies[o.policy] = true;
         }
     }
 
@@ -96,36 +96,36 @@ pub(super) fn validate_network(s: &ScenarioIr, n: &NetworkIr) -> Result<(), Fail
 
     for p in &s.processes {
         if let Some(g) = p.guard {
-            internal[g.route as usize] = true;
+            internal[g.route] = true;
         }
     }
 
     for p in &s.market.positions {
         for route in [p.fill, p.report].into_iter().flatten() {
-            internal[route as usize] = true;
+            internal[route] = true;
         }
     }
 
     for v in &s.market.venues {
-        internal[v.clearing_route as usize] = true;
+        internal[v.clearing_route] = true;
     }
 
     for r in &n.roles {
         if let Some(slot) = r.inbox {
             get(&s.routes, slot)?;
-            internal[slot as usize] = true;
+            internal[slot] = true;
         }
     }
 
     for e in &s.events {
-        reserved[e.route as usize] = true;
+        reserved[e.route] = true;
     }
 
     for r in &s.routes {
         for a in &r.actions {
             if let EffectIr::Send { route, .. } | EffectIr::Transfer { notice: Some((route, _)), .. } = a.effect {
-                reserved[route as usize] = true;
-                internal[route as usize] = true;
+                reserved[route] = true;
+                internal[route] = true;
             }
         }
     }
@@ -144,8 +144,8 @@ pub(super) fn validate_network(s: &ScenarioIr, n: &NetworkIr) -> Result<(), Fail
         if let (Some(i), Some(slot)) = (d.input, r.inbox) {
             let route = get(&s.routes, slot)?;
 
-            require(!reserved[slot as usize], Fault::Conflict)?;
-            reserved[slot as usize] = true;
+            require(!reserved[slot], Fault::Conflict)?;
+            reserved[slot] = true;
             require(route.recipient == r.entity && !route.ordered, Fault::Access)?;
             require(route.fields == [i.port.kind], Fault::Type)?;
 
@@ -175,7 +175,7 @@ pub(super) fn validate_network(s: &ScenarioIr, n: &NetworkIr) -> Result<(), Fail
                 require(
                     matches!(b.argument, ReadIr::Field(_) | ReadIr::Literal(_))
                         && r.inbox.is_none()
-                        && !internal[b.trigger as usize],
+                        && !internal[b.trigger],
                     Fault::Access,
                 )?;
             }
@@ -184,12 +184,12 @@ pub(super) fn validate_network(s: &ScenarioIr, n: &NetworkIr) -> Result<(), Fail
                 read(s, route, ReadIr::Draw(index))?;
 
                 require(
-                    s.drivers[index as usize].law == (Law::UniformOpen { lower: 0., upper: 1. }),
+                    s.drivers[index].law == (Law::UniformOpen { lower: 0., upper: 1. }),
                     Fault::Incompatible,
                 )?;
             }
 
-            if matches!(n.responses[o.policy as usize], Response::Lottery { .. }) {
+            if matches!(n.responses[o.policy], Response::Lottery { .. }) {
                 require(b.driver.is_some(), Fault::Unresolved)?;
             }
         }
@@ -201,8 +201,8 @@ pub(super) fn validate_network(s: &ScenarioIr, n: &NetworkIr) -> Result<(), Fail
     for e in &n.links {
         let a = get(&n.roles, e.from)?;
         let b = get(&n.roles, e.to)?;
-        let output = n.definitions[a.definition as usize].output.ok_or(Fault::Missing)?;
-        let input = n.definitions[b.definition as usize].input.ok_or(Fault::Missing)?;
+        let output = n.definitions[a.definition].output.ok_or(Fault::Missing)?;
+        let input = n.definitions[b.definition].input.ok_or(Fault::Missing)?;
         let route = b.inbox.unwrap();
 
         if output.port != input.port {
@@ -213,24 +213,21 @@ pub(super) fn validate_network(s: &ScenarioIr, n: &NetworkIr) -> Result<(), Fail
             });
         }
 
-        require(s.routes[route as usize].source == a.entity, Fault::Access)?;
+        require(s.routes[route].source == a.entity, Fault::Access)?;
 
         if input.mode == Multiplicity::Sum {
-            require(
-                *delays[e.to as usize].get_or_insert(output.delay) == output.delay,
-                Fault::InvalidTime,
-            )?;
+            require(*delays[e.to].get_or_insert(output.delay) == output.delay, Fault::InvalidTime)?;
         }
 
         if e.active {
             require(a.active && b.active, Fault::Access)?;
-            counts[e.from as usize].1 += 1;
-            counts[e.to as usize].0 += 1;
+            counts[e.from].1 += 1;
+            counts[e.to].0 += 1;
         }
     }
 
     for (r, (incoming, outgoing)) in n.roles.iter().zip(counts) {
-        let d = &n.definitions[r.definition as usize];
+        let d = &n.definitions[r.definition];
 
         if r.active {
             require(d.input.is_none_or(|i| i.mode.accepts(incoming)), Fault::Conflict)?;

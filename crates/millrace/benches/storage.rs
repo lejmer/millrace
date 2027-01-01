@@ -175,7 +175,7 @@ impl Case {
                     } else {
                         1
                     },
-                    priority: Some(i.try_into().unwrap()),
+                    priority: Some(i),
                     notice,
                 },
             );

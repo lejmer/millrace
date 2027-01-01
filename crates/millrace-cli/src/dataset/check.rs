@@ -29,7 +29,7 @@ pub fn save<'a>(
         p.data.push(
             0,
             &[
-                U64(id.into()),
+                U64(id),
                 Text(file.origin()),
                 U64(bytes.len() as u64),
                 Text(&digest(bytes)),
@@ -53,7 +53,7 @@ pub fn save<'a>(
                 id,
                 Text(d.kind.code()),
                 Text(severity),
-                U64(s.source().file.into()),
+                U64(s.source().file),
                 U64(s.range().start as u64),
                 U64(s.range().end as u64),
             ],
@@ -65,7 +65,7 @@ pub fn save<'a>(
                 &[
                     id,
                     U64(j as u64),
-                    U64(s.source().file.into()),
+                    U64(s.source().file),
                     U64(s.range().start as u64),
                     U64(s.range().end as u64),
                 ],

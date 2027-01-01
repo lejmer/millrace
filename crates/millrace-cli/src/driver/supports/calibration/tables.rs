@@ -67,7 +67,7 @@ pub(super) fn save(
                 4,
                 &[
                     U64(node.fact.key.sequence),
-                    U64(node.fact.revision.into()),
+                    U64(node.fact.revision),
                     U64(node.available.tick),
                     U64(node.start),
                     U64(node.end),
@@ -138,7 +138,7 @@ fn residuals(data: &mut Dataset, name: &str, role: &str, rows: &[Residual]) -> R
             &[
                 Text(name),
                 U64(q.fact.key.sequence),
-                U64(q.fact.revision.into()),
+                U64(q.fact.revision),
                 U64(q.fact.available.tick),
                 Text(role),
                 Bool(q.contract.side == Side::Call),

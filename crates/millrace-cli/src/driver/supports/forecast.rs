@@ -181,7 +181,7 @@ fn save(options: &dataset::Options, result: &forecast::Report, status: &str, met
                 U64(h.anchor),
                 U64(h.target),
                 p.map_or(Null, |v| U64(v.anchor.key.sequence)),
-                p.map_or(Null, |v| U64(v.anchor.revision.into())),
+                p.map_or(Null, |v| U64(v.anchor.revision)),
                 p.map_or(Null, |v| U64(v.available.tick)),
                 p.map_or(Null, |v| F64(v.seconds)),
                 p.map_or(Null, |v| F64(v.expected_log_return)),
@@ -213,7 +213,7 @@ fn save(options: &dataset::Options, result: &forecast::Report, status: &str, met
                 &[
                     id,
                     U64(score.outcome.key.sequence),
-                    U64(score.outcome.revision.into()),
+                    U64(score.outcome.revision),
                     U64(score.available.tick),
                     F64(score.observed),
                     F64(score.squared_error),

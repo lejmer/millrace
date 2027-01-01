@@ -100,8 +100,8 @@ fn ten_year_days_match_an_independent_ledger_in_both_arms_and_the_refusal_case()
                 assert_eq!(t / 86400, day);
 
                 if accepted {
-                    balances[from as usize] -= amount;
-                    balances[to as usize] += amount;
+                    balances[from] -= amount;
+                    balances[to] += amount;
 
                     if from == 0 {
                         spent += amount;

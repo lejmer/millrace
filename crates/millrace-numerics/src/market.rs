@@ -23,7 +23,6 @@ fn possible(p: &JointProblem, prefix: &[i64]) -> Result<bool, SolveError> {
         let (mut lo, mut hi) = (0i128, 0i128);
 
         for &(i, c) in &row.terms {
-            let i = i as usize;
             let v = &p.variables[i];
             let a = i128::from(*prefix.get(i).unwrap_or(&v.lower)) * i128::from(c);
             let b = i128::from(*prefix.get(i).unwrap_or(&v.upper)) * i128::from(c);

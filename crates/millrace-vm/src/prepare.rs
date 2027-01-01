@@ -22,7 +22,7 @@ impl Backend for BytecodeBackend {
             }
             BytecodeEmissionError::InstructionLimit { limit, source } => PrepareError::InstructionLimit {
                 limit,
-                root: plan.outputs()[source.demand.0 as usize].root,
+                root: plan.outputs()[source.demand.0].root,
                 expression: plan.steps()[source.step.index()].source,
             },
             BytecodeEmissionError::SlotOverflow => PrepareError::ProgramTooLarge,

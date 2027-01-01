@@ -104,7 +104,7 @@ pub fn attach(
             series.push(Observation {
                 event: fact.key.event,
                 available: fact.available.tick,
-                revision: fact.revision.into(),
+                revision: fact.revision,
                 value,
             });
 

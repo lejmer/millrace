@@ -19,15 +19,13 @@ pub(super) fn requirements(s: &ScenarioIr) -> (bool, Vec<HistoryNeed>) {
     };
 
     for &i in archive {
-        needs[i as usize].archive = true
+        needs[i].archive = true
     }
 
     let mut visit = |x: ReadIr| match x {
-        ReadIr::Visible { route, .. } | ReadIr::Present(route) | ReadIr::Absent(route) => {
-            needs[route as usize].latest = true
-        }
+        ReadIr::Visible { route, .. } | ReadIr::Present(route) | ReadIr::Absent(route) => needs[route].latest = true,
         ReadIr::Accumulate { route, ticks, .. } => {
-            let n = &mut needs[route as usize];
+            let n = &mut needs[route];
 
             n.window = Some(n.window.unwrap_or_default().max(ticks));
         }

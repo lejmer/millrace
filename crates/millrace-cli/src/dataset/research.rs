@@ -29,7 +29,7 @@ fn rule(data: &mut Dataset, r: &Rule) -> std::io::Result<()> {
             Text("expression"),
             Null,
             Null,
-            U64(file.into()),
+            U64(file),
             U64(start),
             U64(end),
         ],

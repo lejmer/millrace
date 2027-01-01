@@ -29,11 +29,11 @@ pub fn install(plan: DynamicPlan, clocks: Vec<Clock>) -> Result<DynamicPlan, Fau
             continue;
         }
 
-        let identity = p.families.as_ref().map_or(&p.route_ids, |f| &f.route_templates)[r as usize].0;
+        let identity = p.families.as_ref().map_or(&p.route_ids, |f| &f.route_templates)[r].0;
 
         let groupable = match &clock.source {
             Source::Hazard { shared, inputs, .. } => {
-                let call = p.routes[r as usize].call.as_ref().ok_or(Fault::Kernel)?;
+                let call = p.routes[r].call.as_ref().ok_or(Fault::Kernel)?;
 
                 for &i in inputs {
                     let targets = match call.inputs[i].1 {

@@ -281,23 +281,22 @@ impl<'a> Experiment<'a> {
 
             let (mut unit, scale) = match kind {
                 Kind::Price { unit, .. } | Kind::Money(unit) => {
-                    let id = unit as usize;
+                    let id = unit;
 
                     (
                         Some(a.units.get(id).ok_or_else(|| cx.error(Fault::Type))?.clone()),
                         scales[id].ok_or_else(|| cx.error(Fault::Type))?,
                     )
                 }
-                Kind::Shares(asset) | Kind::LotSize(asset) => (
-                    Some(a.units.get(asset as usize).ok_or_else(|| cx.error(Fault::Type))?.clone()),
-                    0,
-                ),
+                Kind::Shares(asset) | Kind::LotSize(asset) => {
+                    (Some(a.units.get(asset).ok_or_else(|| cx.error(Fault::Type))?.clone()), 0)
+                }
                 Kind::Int => (None, 0),
                 _ => return Err(cx.error(Fault::Type)),
             };
 
             if let Kind::Price { asset, .. } = kind {
-                let asset = a.units.get(asset as usize).ok_or_else(|| cx.error(Fault::Type))?;
+                let asset = a.units.get(asset).ok_or_else(|| cx.error(Fault::Type))?;
 
                 unit = Some(format!("{}/{asset}", unit.unwrap()));
             }

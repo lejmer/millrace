@@ -200,7 +200,7 @@ impl Services {
             assets.insert(name, m.instruments.len());
 
             m.instruments.push(Instrument {
-                issuer: issuer,
+                issuer,
                 asset,
                 unit: unit(&a.currency)?,
                 increment: 1,

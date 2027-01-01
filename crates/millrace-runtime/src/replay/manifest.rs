@@ -272,7 +272,7 @@ fn numerical(s: &mut Stamp, k: NumericalBinding<'_>) {
 
         if let Some(a) = input.assumption {
             s.word(a.id.0);
-            s.word(a.revision.into());
+            s.word(a.revision);
         }
 
         match input.binding.source {
@@ -344,7 +344,7 @@ fn numerical(s: &mut Stamp, k: NumericalBinding<'_>) {
         for r in p.requirements() {
             s.word(p.outputs()[r.output].root.0);
             s.word(r.reference.id.0);
-            s.word(r.reference.revision.into());
+            s.word(r.reference.revision);
             s.word(r.static_only.into());
 
             match r.condition {
