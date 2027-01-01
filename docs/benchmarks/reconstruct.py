@@ -13,7 +13,7 @@ from collections.abc import Iterator
 from itertools import pairwise
 from pathlib import Path
 from statistics import fmean
-from typing import Final, Optional, TypedDict
+from typing import BinaryIO, Final, NotRequired, Optional, TypedDict
 
 DAY: Final = 86_400
 ROOT: Final = Path(__file__).resolve().parents[2]
@@ -24,7 +24,15 @@ class Pin(TypedDict):
     sha256: list[int]
 
 
+class Runtime(TypedDict):
+    engine: str
+    arch: str
+    os: str
+    binary: list[int]
+
+
 class Header(TypedDict):
+    runtime: NotRequired[Runtime]
     embedded: bool
     inputs: list[Pin]
 
@@ -80,22 +88,51 @@ def run(
     )
 
 
+def read_header(stream: BinaryIO) -> Header:
+    assert stream.read(12) == b"MillraceMRB1"
+
+    size = int.from_bytes(stream.read(4), "little")
+    if size == 0xFFFF_FFFF:
+        size = int.from_bytes(stream.read(8), "little")
+
+    assert size > 0
+
+    raw = stream.read(size)
+    assert stream.read(32) == hashlib.sha256(raw).digest()
+
+    header: Header = json.loads(raw)
+    assert header["embedded"]
+
+    return header
+
+
+def compare_captures(native: Path, peer: Path) -> None:
+    """Compare sealed jobs without relaxing the CLI's executable identity check."""
+
+    def read(path: Path) -> tuple[Runtime, str, bytes]:
+        with path.open("rb") as stream:
+            header = read_header(stream)
+            body = stream.read()
+
+        runtime = header.pop("runtime")
+        return runtime, json.dumps(header, sort_keys=True), body
+
+    local, job, inputs = read(native)
+    other, foreign_job, foreign_inputs = read(peer)
+
+    assert local["os"] != other["os"], native.name
+    assert local["binary"] != other["binary"], native.name
+    assert local["engine"] == other["engine"], native.name
+    assert local["arch"] == other["arch"], native.name
+    assert job == foreign_job, f"{native.name} sources, job, result digest or input pins differ"
+    assert inputs == foreign_inputs, f"{native.name} input bytes differ"
+    print(f"{native.name} matches the capture from {other['os']}")
+
+
 def readings(path: Path) -> Iterator[dict[str, str]]:
     """Read the single embedded CSV directly, with no Millrace imports."""
     with path.open("rb") as stream:
-        assert stream.read(12) == b"MillraceMRB1"
-
-        size = int.from_bytes(stream.read(4), "little")
-        if size == 0xFFFF_FFFF:
-            size = int.from_bytes(stream.read(8), "little")
-
-        assert size > 0
-
-        raw = stream.read(size)
-        assert stream.read(32) == hashlib.sha256(raw).digest()
-
-        header: Header = json.loads(raw)
-        assert header["embedded"]
+        header = read_header(stream)
 
         (pin,) = header["inputs"]
         assert pin["bytes"] < 1 << 20
@@ -270,7 +307,12 @@ def main() -> None:
     mode.add_argument("source", nargs="?", type=Path, help="replay an existing exchange")
     mode.add_argument("--capture", type=Path, help="create a fresh exchange for another host")
 
+    parser.add_argument("--peer", type=Path, help="compare captures from a second OS")
     args = parser.parse_args()
+
+    if args.peer is not None and args.source is None:
+        parser.error("--peer requires an existing exchange")
+
     executable = args.executable.resolve()
 
     if args.capture is not None:
@@ -287,6 +329,9 @@ def main() -> None:
         else:
             for name in ("inventory.mrb", "north.mrb", "rent.mrb"):
                 shutil.copyfile(args.source / name, directory / name)
+
+                if args.peer is not None:
+                    compare_captures(directory / name, args.peer / name)
 
         inventory(executable, directory / "inventory.mrb")
         north(executable, directory / "north.mrb")

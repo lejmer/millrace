@@ -33,6 +33,9 @@ jobs:
     env:
       EXE: ${{ matrix.os == 'windows-2025' && '.exe' || '' }}
     steps:
+      - name: Preserve the committed bytes of sealed sources and data
+        run: git config --global core.autocrlf false
+
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
@@ -65,7 +68,7 @@ jobs:
       - name: Save a pending settlement
         run: target/release/examples/replay${{ env.EXE }} save exchange/settlement.checkpoint
 
-      - name: Send sealed inputs to the other operating system
+      - name: Publish sealed studies and portable checkpoint
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: exchange-${{ matrix.os }}
@@ -120,12 +123,17 @@ jobs:
           name: exchange-${{ matrix.source }}
           path: exchange
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: exchange-${{ matrix.os }}
+          path: sealed
+
       - name: Restore executable permissions
         if: runner.os == 'Linux'
         run: chmod +x native/millrace native/examples/replay
 
-      - name: Recompute studies from sealed inputs alone
-        run: python -X utf8 -B docs/benchmarks/reconstruct.py native/millrace${{ env.EXE }} exchange
-
-      - name: Resume with a different lane width and verify both branches
+      - name: Resume the foreign checkpoint with a different lane width
         run: native/examples/replay${{ env.EXE }} resume exchange/settlement.checkpoint
+
+      - name: Compare both captures and replay with the exact producing executable
+        run: python -X utf8 -B docs/benchmarks/reconstruct.py native/millrace${{ env.EXE }} sealed --peer exchange
