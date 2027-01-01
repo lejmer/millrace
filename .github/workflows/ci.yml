@@ -35,6 +35,8 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-2025]
     runs-on: ${{ matrix.os }}
+    env:
+      EXE: ${{ matrix.os == 'windows-2025' && '.exe' || '' }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -68,6 +70,19 @@ jobs:
         env:
           CARGO_BUILD_WARNINGS: deny
         run: cargo clippy --locked --workspace --all-targets
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+
+      - name: Check the entire standard library
+        run: target/debug/xtask stdlib --cli target/debug/millrace${{ env.EXE }}
+
+      - name: Test the Python client against the CLI
+        run: python -X utf8 -B clients/python/acceptance.py target/debug/millrace${{ env.EXE }}
+
+      - name: Exercise the language server as an editor
+        run: python -X utf8 -B crates/millrace-lsp/tests/editor.py target/debug/millrace-lsp${{ env.EXE }}
 
       - name: Record build footprint
         if: always()

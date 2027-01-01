@@ -3,7 +3,7 @@ use crate::sources;
 use std::path::Path;
 use std::process::Command;
 
-pub(super) fn run(root: &Path, release: bool) -> Result<(), String> {
+pub(super) fn run(root: &Path, release: bool, cli: Option<&Path>) -> Result<(), String> {
     let dir = Path::new("stdlib").join("std");
 
     let files = sources::discover(&root.join(&dir)).map_err(|error| error.to_string())?;
@@ -12,19 +12,28 @@ pub(super) fn run(root: &Path, release: bool) -> Result<(), String> {
         return Err("no standard library sources in stdlib/std".into());
     }
 
-    let mut cargo = Command::new(env!("CARGO"));
+    let mut command = if let Some(path) = cli {
+        Command::new(path.canonicalize().map_err(|error| format!("{}: {error}", path.display()))?)
+    } else {
+        let mut cargo = Command::new(env!("CARGO"));
 
-    cargo.current_dir(root).args(["run", "--locked", "-p", "millrace-cli"]);
+        cargo.args(["run", "--locked", "-p", "millrace-cli"]);
 
-    if release {
-        cargo.arg("--release");
-    }
+        if release {
+            cargo.arg("--release");
+        }
 
-    let status = cargo
-        .args(["--", "check", "--progress", "always", "-v"])
+        cargo.arg("--");
+
+        cargo
+    };
+
+    let status = command
+        .current_dir(root)
+        .args(["check", "--progress", "always", "-v"])
         .args(files.iter().map(|path| dir.join(path)))
         .status()
-        .map_err(|e| format!("could not start cargo: {e}"))?;
+        .map_err(|e| format!("could not start standard library check: {e}"))?;
 
     if !status.success() {
         return Err(format!("standard library build failed ({status})"));

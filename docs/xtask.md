@@ -106,6 +106,10 @@ the release profile. Cargo rebuilds the bundled [library](../stdlib/README.md)
 when a module or its compiler changes. Fresh builds reuse the generated
 files under Cargo's output directory. Neither command installs anything.
 
+When testing an existing executable, use `cargo xtask stdlib --cli target/debug/millrace`
+(append `.exe` on Windows). This runs the same check without launching Cargo
+to build the CLI. The option cannot be combined with `--release`.
+
 The task and the frontend build share a recursive scan of `stdlib/std`.
 The task passes all sorted sources to `millrace check --progress always -v`.
 This explicit source check runs even on a fresh build. It uses the CLI's

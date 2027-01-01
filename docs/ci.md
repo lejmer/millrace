@@ -30,6 +30,22 @@ including standalone benchmarks, without running those benchmarks.
 The native backend uses the pinned Rust compiler's LLVM backend. No
 separate LLVM installation or cache is required.
 
+## End-to-end checks
+
+The same jobs run the standard library, Python host client and editor
+transcript against the binaries from the build. Use Python 3.13 without
+optimisation so assertions remain enabled. No Python packages are needed.
+
+```sh
+target/debug/xtask stdlib --cli target/debug/millrace
+python -X utf8 -B clients/python/acceptance.py target/debug/millrace
+python -X utf8 -B crates/millrace-lsp/tests/editor.py target/debug/millrace-lsp
+```
+
+Append `.exe` to each executable path on Windows. The Python client
+covers study export, replay, diagnostics and permissions. The transcript
+checks the shared LSP server independently of either IDE's packaging.
+
 ## Cache and timings
 
 PRs read dependency caches. A trusted push to either base branch refreshes
