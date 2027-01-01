@@ -1,6 +1,6 @@
 # Execution choices and replay
 
-[Exit checks](../implementation.md#m9-implementation-log) · [Measurements](../benchmarks/m9.md)
+[Exit checks](../contributing/implementation.md#m9-implementation-log) · [Measurements](../benchmarks/m9.md)
 
 ## Choose a plan
 

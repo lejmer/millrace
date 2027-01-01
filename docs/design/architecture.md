@@ -83,7 +83,7 @@ flowchart TD
 ```
 
 This diagram shows information flow, including future components. AR08
-defines crate boundaries. The [implementation plan](../implementation.md)
+defines crate boundaries. The [implementation plan](../contributing/implementation.md)
 records the subset that runs today. Arrows represent data dependencies.
 Research and optimisation are optional. The runtime can execute a prepared
 plan with no active compiler or symbolic analyser.
@@ -1074,9 +1074,9 @@ Each component below owns its implementation from the first milestone
 that uses it. Create its crate under `crates/` with the first working code.
 Leave future crates absent. Temporary consolidation across these boundaries
 is prohibited. If ownership needs to change, revise this contract and the
-[implementation plan](../implementation.md) together.
+[implementation plan](../contributing/implementation.md) together.
 
-[Repository tasks](../xtask.md) live in `xtask/` and use development tools
+[Repository tasks](../contributing/xtask.md) live in `xtask/` and use development tools
 under `tools/`. Keep them outside the product dependency graph. No package
 under `crates/` may depend on them.
 
@@ -1158,7 +1158,7 @@ Its local callee indices and statement spans are relocated to the current
 specialisation table and source revision. The type checker validates
 the assembled program before lowering. User sources, edited documents,
 module dependencies and generic instantiations retain normal workspace
-binding. The [repository task](../xtask.md#build-and-check-the-standard-library)
+binding. The [repository task](../contributing/xtask.md#build-and-check-the-standard-library)
 delegates to Cargo and the ordinary CLI. No product crate links xtask.
 
 ### Implemented components
@@ -1461,7 +1461,7 @@ call must preserve the destinations and identify the same selected
 instance and authored operation. Resolve its inputs back to their
 assumption revisions. The [allocation probe](../../crates/millrace/tests/reference/allocations.rs)
 runs in its own process to isolate allocator traffic from the test harness.
-See the [measurements](../implementation.md#m136-verification).
+See the [measurements](../contributing/implementation.md#m136-verification).
 
-The [implementation roadmap](../roadmap.md) applies these checks to each
+The [implementation roadmap](../contributing/roadmap.md) applies these checks to each
 new capability. The M1–M3 evidence remains the regression baseline.

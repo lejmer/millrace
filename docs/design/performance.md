@@ -201,10 +201,10 @@ changes do not require runtime measurements.
 ## Workloads that expose violations
 
 Use the relevant probes as each component becomes executable. The
-[M1.5 measurements](../implementation.md#m15-verification) cover dense and
+[M1.5 measurements](../contributing/implementation.md#m15-verification) cover dense and
 sparse fund decisions, evidence retention and selected result export.
-The [M2.1 probe](../implementation.md#m21-verification) varies the depth
-of a fixed calendar and the size of its due batches. The [M2.2 probe](../implementation.md#m22-verification)
+The [M2.1 probe](../contributing/implementation.md#m21-verification) varies the depth
+of a fixed calendar and the size of its due batches. The [M2.2 probe](../contributing/implementation.md#m22-verification)
 holds payment count and calendar depth fixed while varying ledger size.
 The [M2.2.1a storage baseline](../benchmarks/storage.md) varies claim
 count, notice density, outstanding work, batch width and live runs.

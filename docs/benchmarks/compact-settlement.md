@@ -4,7 +4,7 @@
 and 4 MB per run.** With two accounts the opening binding adds 16 bytes.
 The old plan used 240 MB and each run used 24 MB. A million declared
 notices still add 288 MB of reservations to every run. The separate
-[M2.2.1c scheduling step](../implementation.md#m221-storage-and-computational-costs)
+[M2.2.1c scheduling step](../contributing/implementation.md#m221-storage-and-computational-costs)
 addresses those buffers.
 
 ## Method

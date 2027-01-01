@@ -1,42 +1,47 @@
 # Millrace implementation plan
 
 **Active phase — full implementation.** M1–M10 exit demonstrations pass.
-The [M4 review](reviews/m4.md) records the verified compiler scope,
-limitations and owners. [Edition 1](language/README.md) remains the
-normative language target. The [M5 review](reviews/m5.md) covers dynamic
-runs. The [M6 review](reviews/m6.md) covers markets, contracts and
-accounting. The [M6.5 review](reviews/m65.md) closes the work before
-composition. The [M7 review](reviews/m7.md) covers interconnected
-economies and resolution changes. The [M8 review](reviews/m8.md) covers
-discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. The [M10 review](reviews/m10.md) and [follow-up](#m10-review-follow-up) cover the simulation host and clients.
+The [M4 review](../reviews/m4.md) records the verified compiler scope,
+limitations and owners. [Edition 1](../language/README.md) remains the
+normative language target. The [M5 review](../reviews/m5.md) covers dynamic
+runs. The [M6 review](../reviews/m6.md) covers markets, contracts and
+accounting. The [M6.5 review](../reviews/m65.md) closes the work before
+composition. The [M7 review](../reviews/m7.md) covers interconnected
+economies and resolution changes. The [M8 review](../reviews/m8.md) covers
+discovery, inference and testing. The [M8 follow-up](#m8-review-follow-up) closes the local research findings. The [M9 follow-up](#m9-review-follow-up) covers incremental reuse, memory limits and checkpoint exchange. The [M10 review](../reviews/m10.md) and [follow-up](#m10-review-follow-up) cover the simulation host and clients.
 
-**Exit demonstration verified — [M10.8 model values and interpretations](design/interpretations.md).**
+**Exit demonstration verified — [M10.8 model values and interpretations](../design/interpretations.md).**
 
-The [architecture review](reviews/m108.md) covers the release limits.
-Run the [probability examples](../examples/probability/README.md) and
-[matched pricing probe](../examples/probability/performance.md).
+The [architecture review](../reviews/m108.md) covers the release limits.
+Run the [probability examples](../../examples/probability/README.md) and
+[matched pricing probe](../../examples/probability/performance.md).
 
 **In progress — [M10.9 experimental safety](roadmap.md#m109-experimental-safety).**
-The [review follow-up](reviews/m109.md#review-follow-up) records the
+The [review follow-up](../reviews/m109.md#review-follow-up) records the
 implemented checks and the boundaries of each guarantee. It covers fitted
 inputs, trust revisions, provider identity, joint exposure, propagation
 of numerical bounds, checked reports and offline research replay.
-The [release review](reviews/m109.md#architecture-review-and-release-decision)
+The [release review](../reviews/m109.md#architecture-review-and-release-decision)
 keeps M11.1 blocked pending independent reconstruction and qualification
-of the remaining routes against the [A15 design](design/experimental-safety.md).
+of the remaining routes against the [A15 design](../design/experimental-safety.md).
 
-The [resource review](reviews/resource-independence.md) records the
+The [resource review](../reviews/resource-independence.md) records the
 pre-release work on A16, its regression tests and the remaining physical
 representation boundaries. The experimental safety qualification above
 remains independent.
 
 **Then — [M11 integrated release](roadmap.md#m11-integrated-release).**
 
+[Continuous integration](ci.md) checks pull requests on Linux and Windows.
+[Cross-machine qualification](qualification.md) exercises the release suite,
+bidirectional study reconstruction and settlement replay. The remaining
+safety review and packaged IDE checks are separate release criteria.
+
 **M11.0 implemented, interactive performance accepted.** The maintainer
 tested RustRover and VS Code and found live diagnostics effectively
-immediate in both. The [VS Code extension](../clients/vscode/README.md)
-and [JetBrains plugin](../clients/jetbrains/README.md) now expose
-[declaration documentation](design/frontend.md#declaration-documentation)
+immediate in both. The [VS Code extension](../../clients/vscode/README.md)
+and [JetBrains plugin](../../clients/jetbrains/README.md) now expose
+[declaration documentation](../design/frontend.md#declaration-documentation)
 through their shared server. Both packaged Windows x64 servers passed
 the editor and project transcripts, including unsaved edits to an imported
 declaration's documentation and agreement with the CLI.
@@ -46,62 +51,62 @@ The earlier in-process checks passed on PyCharm 2026.3.2 and RustRover
 [VS Code](xtask.md#vs-code) and [JetBrains](xtask.md#jetbrains-ides)
 host runs. Here VS Code exited before running the suite and RustRover
 could not bind its local startup socket. Repeat the
-[authoring tasks](design/frontend.md#m110-editor-and-language-server-readiness)
+[authoring tasks](../design/frontend.md#m110-editor-and-language-server-readiness)
 with the candidate packages before M11.1. The interactive feedback
 does not measure concurrent remote clients or qualify other platforms.
 
-**Exit demonstration verified · [M10.7 mathematical computation](design/computation.md).**
-The [architecture review](reviews/m107.md) maps all eleven exit checks to
-controls and records the fixes. Run [written numerical problems](../examples/numerics/README.md)
-and [North](../examples/north/README.md) with the portable evaluator.
-[Measurements](benchmarks/computation.md) cover CPU batches, calibration,
+**Exit demonstration verified · [M10.7 mathematical computation](../design/computation.md).**
+The [architecture review](../reviews/m107.md) maps all eleven exit checks to
+controls and records the fixes. Run [written numerical problems](../../examples/numerics/README.md)
+and [North](../../examples/north/README.md) with the portable evaluator.
+[Measurements](../benchmarks/computation.md) cover CPU batches, calibration,
 memory, repeated pricing and the two-clock surface workload.
 
 **Exit demonstration verified · [M10.6 empirical data and hybrid modelling](roadmap.md#m106-empirical-data-and-hybrid-modelling).**
-[Written sources and studies](language/empirical.md) connect Parquet and
+[Written sources and studies](../language/empirical.md) connect Parquet and
 CSV to model observations, point-in-time queries and protected samples.
-[North](../examples/north/README.md) exercises historical estimation,
+[North](../../examples/north/README.md) exercises historical estimation,
 rolling validation, calibration, paired pricing and holdout scoring.
-[Credit and Sundvik](design/research.md#supply-a-projected-observation-file)
+[Credit and Sundvik](../design/research.md#supply-a-projected-observation-file)
 also accept separate observation files. The
-[history benchmark](benchmarks/history.md) checks 100,000 paired
-simulations from one 10 GiB capture. The [M10.6l review](reviews/m106.md)
+[history benchmark](../benchmarks/history.md) checks 100,000 paired
+simulations from one 10 GiB capture. The [M10.6l review](../reviews/m106.md)
 records the counterexamples, changes to each owner, clean build, independent
-checks and limits for M11 readiness. Use the [reproduction commands](reviews/m106.md#reproduction)
+checks and limits for M11 readiness. Use the [reproduction commands](../reviews/m106.md#reproduction)
 to repeat qualification.
 
-**[Model composition](language/models.md#nested-models-and-clocks) before M11.**
+**[Model composition](../language/models.md#nested-models-and-clocks) before M11.**
 Nested model instances support live arguments, independent study, private
 state and handler-selected advances. Annual experiments can substitute
-a model by instance path. [Sundvik](../examples/sundvik/README.md) exercises
+a model by instance path. [Sundvik](../../examples/sundvik/README.md) exercises
 persistent and checkout-local bindings. Its four sectors compose into a
-[scenario](../examples/sundvik/sundvik.mr) independent of the
-[experiments](../examples/sundvik/experiments.mr) and
-[sector hypotheses](../examples/sundvik/hypotheses.mr).
-[Adaptive expectations](../examples/dynamics/expectations.mr)
-demonstrates simultaneous updates. See the [release measurements](benchmarks/composition.md).
+[scenario](../../examples/sundvik/sundvik.mr) independent of the
+[experiments](../../examples/sundvik/experiments.mr) and
+[sector hypotheses](../../examples/sundvik/hypotheses.mr).
+[Adaptive expectations](../../examples/dynamics/expectations.mr)
+demonstrates simultaneous updates. See the [release measurements](../benchmarks/composition.md).
 
-**[Source deployments](language/deployments.md) complete for Sundvik.**
+**[Source deployments](../language/deployments.md) complete for Sundvik.**
 The annual run and named policy comparison now use Millrace modules.
 The compiler expands calendar rules and selects services from source.
 The CLI can also import or emit resolved jobs. The optional Python
 examples consume the same program for independent ledger and forecast checks.
 
-**[Sundvik annual example](../examples/sundvik/README.md) complete.**
+**[Sundvik annual example](../../examples/sundvik/README.md) complete.**
 The named economy profile now admits singleton credit desks and workshops
 alongside population actors. The example uses calendar-driven contracts,
 paired loan terms and held-out predictions before the release freeze.
 
-**[Pre-M11 architecture review](reviews/pre-m11.md) complete.**
+**[Pre-M11 architecture review](../reviews/pre-m11.md) complete.**
 The dependency checks, evidence corrections and performance measurements
 cover the current implementation. M11 release acceptance remains open.
 
-**[UX1.9 review fixes](reviews/ux19.md#follow-up-verification) complete.**
+**[UX1.9 review fixes](../reviews/ux19.md#follow-up-verification) complete.**
 Repeat the tasks with users before freezing the affected interfaces in M11.1.
-The UX1.5 evaluation prompted a [review of sustained simulation](reviews/sustained.md).
-Both M10.5 workloads pass. See the [architecture review and fixes](reviews/m105.md).
-Use the [coverage matrix](design/frontend-coverage.md) and
-[frontend plan](design/frontend.md) to compare concrete layouts, work
+The UX1.5 evaluation prompted a [review of sustained simulation](../reviews/sustained.md).
+Both M10.5 workloads pass. See the [architecture review and fixes](../reviews/m105.md).
+Use the [coverage matrix](../design/frontend-coverage.md) and
+[frontend plan](../design/frontend.md) to compare concrete layouts, work
 and memory costs before choosing implementations.
 
 The [full roadmap](roadmap.md) defines the steps and exit checks for
@@ -125,14 +130,14 @@ both when scope changes. Retain the prototype results as regression controls.
 | [M10](roadmap.md#m10-simulation-host-tooling-and-visual-authoring) | M7, M8 | Exit demonstration complete | Author and control the same studies through the CLI, host, non-Rust clients and visual editor |
 | [UX1.1–5](roadmap.md#ux1-toolchain-experience-and-output) | M8, M9, M10 | Evaluated | Study, compiler commands and simulation reports |
 | [M10.5](roadmap.md#m105-sustained-economic-simulation) | UX1.5 | Complete, six review findings closed | Run and explain a ten-year economy and a heterogeneous stock market |
-| [UX1.6](reviews/ux16.md) | M10.5 | Complete | Evaluate research, policy responses and substitutions |
-| [UX1.7](design/cli.md#help-and-navigation) | UX1.6 | Complete | Discover commands and declarations, recover from mistakes and verify packages |
-| [UX1.8](design/host.md#study-editor) | UX1.7 | Complete | Follow the same question through authoring, evidence and revision comparison |
-| [UX1.9](reviews/ux19.md) | UX1.8 | Fixes verified | Automated walkthrough, design review and six fixes complete. Participant validation remains open. |
-| [M10.6](roadmap.md#m106-empirical-data-and-hybrid-modelling) | M5, M8, M9, M10, M10.5, UX1.1–8 | [Exit demonstration verified](reviews/m106.md) | Reproduce a hybrid pricing study from typed observations through fitting, simulation and holdout tests |
-| [M10.7](design/computation.md) | M9, M10.6 | [Exit demonstration verified](reviews/m107.md) | Reusable checked methods, source pricing and independent numerical verification |
-| [M10.8](design/interpretations.md) | M10.5, M10.6, M10.7 | [Exit demonstration verified](reviews/m108.md) | Typed projections, interpretations, exact joint enumeration, replay and evidence |
-| [M10.9](roadmap.md#m109-experimental-safety) | M8–M10.8 | [In progress](reviews/m109.md), required for Edition 1 | Enforce ES01–ES07 across every entry point, reproduce accepted and rejected studies, and close the [safety review](design/experimental-safety.md#release-decision) |
+| [UX1.6](../reviews/ux16.md) | M10.5 | Complete | Evaluate research, policy responses and substitutions |
+| [UX1.7](../design/cli.md#help-and-navigation) | UX1.6 | Complete | Discover commands and declarations, recover from mistakes and verify packages |
+| [UX1.8](../design/host.md#study-editor) | UX1.7 | Complete | Follow the same question through authoring, evidence and revision comparison |
+| [UX1.9](../reviews/ux19.md) | UX1.8 | Fixes verified | Automated walkthrough, design review and six fixes complete. Participant validation remains open. |
+| [M10.6](roadmap.md#m106-empirical-data-and-hybrid-modelling) | M5, M8, M9, M10, M10.5, UX1.1–8 | [Exit demonstration verified](../reviews/m106.md) | Reproduce a hybrid pricing study from typed observations through fitting, simulation and holdout tests |
+| [M10.7](../design/computation.md) | M9, M10.6 | [Exit demonstration verified](../reviews/m107.md) | Reusable checked methods, source pricing and independent numerical verification |
+| [M10.8](../design/interpretations.md) | M10.5, M10.6, M10.7 | [Exit demonstration verified](../reviews/m108.md) | Typed projections, interpretations, exact joint enumeration, replay and evidence |
+| [M10.9](roadmap.md#m109-experimental-safety) | M8–M10.8 | [In progress](../reviews/m109.md), required for Edition 1 | Enforce ES01–ES07 across every entry point, reproduce accepted and rejected studies, and close the [safety review](../design/experimental-safety.md#release-decision) |
 | [M11](roadmap.md#m11-integrated-release) | M8–M10.9, UX1 | M11.0 in progress, M11.1 gated by M10.9 | Author and diagnose a project in VS Code and JetBrains IDEs, then install, exchange, migrate and reproduce complete research programs and their safety evidence across supported environments |
 
 These are delivery dependencies. Work on independent foundations can
@@ -141,17 +146,17 @@ the portable optimisation boundary before scaling it in M9.
 
 ### M10.5 sustained economic simulation
 
-The [review](reviews/sustained.md) ranks six gaps and maps each to
+The [review](../reviews/sustained.md) ranks six gaps and maps each to
 [delivery and acceptance checks](roadmap.md#m105-sustained-economic-simulation).
-The [baseline](benchmarks/circulation.md) exercises the existing engine
+The [baseline](../benchmarks/circulation.md) exercises the existing engine
 at `8e933e4`. Reproduce it from the root with a release CLI and
 `python -B docs/benchmarks/circulation.py`. The two-actor and market
 controls establish a starting point. Both integrated workloads are outstanding.
 
 **Accepted design.** Use the [three source drafts and
-slice plan](design/economies/README.md), [semantics](design/economies/semantics.md),
-[institutional contracts](design/economies/library.md) and
-[IR mapping](design/economies/ir.md). Run `python -B docs/design/economies/check.py`
+slice plan](../design/economies/README.md), [semantics](../design/economies/semantics.md),
+[institutional contracts](../design/economies/library.md) and
+[IR mapping](../design/economies/ir.md). Run `python -B docs/design/economies/check.py`
 for syntax checks. The draft programs use proposed library providers
 and grammar. They are separate from runnable examples and normative
 Edition 1. M10.5a1 starts the singleton representation, M10.5a2 closes
@@ -159,26 +164,26 @@ the feedback loop and M10.5a3 generalises to populations. M10.5b1–b2
 add recurrence, conditional event clocks and marks. M10.5b3 lets ordinary
 functions define transforms of named random inputs.
 
-**M10.5a1 complete.** The [singleton profile](language/models.md#m7-singleton-actors)
-and [payroll job](../examples/dynamics/owners.json) project named owner,
+**M10.5a1 complete.** The [singleton profile](../language/models.md#m7-singleton-actors)
+and [payroll job](../../examples/dynamics/owners.json) project named owner,
 role, account and endpoint identities into the existing simulation.
 `Workspace::economy` evaluates an immutable source selection.
 `Workspace::simulate_economy` accepts its resolved Model IR from Rust.
 Both paths use the same source mechanism kernels, provider validation,
-ledger and replay. [Tests](../crates/millrace-frontend/tests/economy.rs)
+ledger and replay. [Tests](../../crates/millrace-frontend/tests/economy.rs)
 cover forward references, emission, wrong-owner rollback, shared balances,
-independent role state and replay. See the [release measurements](benchmarks/owners.md).
+independent role state and replay. See the [release measurements](../benchmarks/owners.md).
 The two external messages are a one-day control.
 
-**M10.5a2 complete.** [Handlers and links](language/models.md#m8-handlers-and-links)
-close the loop in [turns](language/examples/turns.mr) with one start.
-[Tests](../crates/millrace-frontend/tests/handlers.rs) cover Rust and
+**M10.5a2 complete.** [Handlers and links](../language/models.md#m8-handlers-and-links)
+close the loop in [turns](../language/examples/turns.mr) with one start.
+[Tests](../../crates/millrace-frontend/tests/handlers.rs) cover Rust and
 text selection, emission, guards, payload scope, observations, parallel
-links, feedback limits and rollback. The [release comparison](benchmarks/turns.md)
+links, feedback limits and rollback. The [release comparison](../benchmarks/turns.md)
 checks every payment and daily cash balance against the independent
 numeric control in both ten-year arms, a refusal and exact restart.
 
-**M10.5a2.1 complete.** The [dataset contract](design/datasets.md) introduces
+**M10.5a2.1 complete.** The [dataset contract](../design/datasets.md) introduces
 typed column buffers, projection with dependency closure and independent
 writers. The five dataset slices precede populations.
 
@@ -187,90 +192,90 @@ time through `Run::step_into`. The Rust façade maps envelopes, postings,
 state, observations, continuous and market decisions and closing cuts to
 typed relations independently of history retention.
 
-**M10.5a2.3 complete.** [Export a simulation](design/datasets.md#writing-a-dataset)
+**M10.5a2.3 complete.** [Export a simulation](../design/datasets.md#writing-a-dataset)
 with `-o DIR`. Parquet with Snappy is the default. CSV, projection,
 segmented resume and independent Python readers share the same schema.
 
-**M10.5a2.4 complete.** The [analytical commands](design/datasets.md#analytical-commands)
+**M10.5a2.4 complete.** The [analytical commands](../design/datasets.md#analytical-commands)
 share the dataset options. Applications can read compiler diagnostics,
 selected model values, solve evidence, plans, study cases and witnesses,
 comparison deltas and research vintages under the same contract.
 
-**M10.5a2.5 complete.** The [architecture review](reviews/datasets.md)
+**M10.5a2.5 complete.** The [architecture review](../reviews/datasets.md)
 covers failure injection, independent readers, replay and measured
 allocation, throughput and peak memory. Parquet rotates after 256
 row groups per file. Use the ordered inventory for multipart tables.
 
-**M10.5a3 complete.** [Fixed populations](language/models.md#m9-fixed-populations)
+**M10.5a3 complete.** [Fixed populations](../language/models.md#m9-fixed-populations)
 support stable keys, roster import, shared layouts, creation samples and
-family routing. The [release probe](benchmarks/population.md) compares
+family routing. The [release probe](../benchmarks/population.md) compares
 zero through 100,000 workers with scalar controls. Regression tests cover
 repacking, new members, ambiguous joins, duplicate commands, grants and
-restore. [Periodic recording](design/series.md) preserves member keys.
+restore. [Periodic recording](../design/series.md) preserves member keys.
 
-**M10.5b1–b2 complete.** [Occurrence clocks](language/models.md#m10-occurrence-clocks)
+**M10.5b1–b2 complete.** [Occurrence clocks](../language/models.md#m10-occurrence-clocks)
 add elapsed periods, pinned civil dates, replay lists, subsecond delays,
 conditional intensities, shared jumps, versioned renewal adapters and
 scoped mark samples. The runtime schedules against the next solver
 crossing and queued delivery, preserves residual hazard across changes
-and publishes clocks with the batch. [Replay and scaling](benchmarks/clocks.md)
+and publishes clocks with the batch. [Replay and scaling](../benchmarks/clocks.md)
 cover simultaneous events, gaps and folds, exact ties, zero rates,
 changes to posted wealth, checkpoint continuation and a scalar control
-through 100,000 actors. Try the [trader example](../examples/README.md#simulate-order-arrivals).
+through 100,000 actors. Try the [trader example](../../examples/README.md#simulate-order-arrivals).
 
-**M10.5b3 complete.** [Function sampling](language/functions.md#f6-innovation-bindings)
+**M10.5b3 complete.** [Function sampling](../language/functions.md#f6-innovation-bindings)
 binds named primitive inputs at actor creation and in handlers. The
-[runnable example](../examples/README.md#sample-a-custom-order-size) combines
+[runnable example](../../examples/README.md#sample-a-custom-order-size) combines
 three source library functions with a user-defined block function. The
-[release probe](benchmarks/sampling.md) checks scalar and grouped paths,
+[release probe](../benchmarks/sampling.md) checks scalar and grouped paths,
 recovery and allocation behaviour. General variable-length draw streams
 remain outside this fixed-input feature.
 
-**Standard library build.** [Library sources](../stdlib/README.md) now
+**Standard library build.** [Library sources](../../stdlib/README.md) now
 mirror module paths under `stdlib/std`. Cargo precompiles syntax and eligible
 typed routines, and validates dependent procedures against the complete bundle.
-[Probability](../stdlib/README.md#probability) groups samplers and interpretations
+[Probability](../../stdlib/README.md#probability) groups samplers and interpretations
 by distribution. Distribution methods resolve through the receiver type.
-[Time and finance](../stdlib/README.md#time-and-finance) retain their
+[Time and finance](../../stdlib/README.md#time-and-finance) retain their
 canonical quantities in the parent modules. Calendar services, accrual,
 schedules and pricing live in child modules. The symbol catalog supplies
 their declaring modules to the binder and host.
 [The repository task](xtask.md#build-and-check-the-standard-library)
-checks all modules with CLI progress. [Release measurements](benchmarks/stdlib.md)
+checks all modules with CLI progress. [Release measurements](../benchmarks/stdlib.md)
 compare checking fresh workspaces before and after this change.
 
-**M10.5c complete.** The [trade archive](design/trade-archive.md) keeps
+**M10.5c complete.** The [trade archive](../design/trade-archive.md) keeps
 unsettled obligations resident, records per-venue settlement frontiers
 in the checkpoint and streams verified history in fill order. The
-[market control](benchmarks/trade-archive.md) compares full and external
+[market control](../benchmarks/trade-archive.md) compares full and external
 retention through 10,000 settlements. Recovery covers torn writes,
 divergent tails, deferred clearing, missing evidence and older readers.
 
-**M10.5d complete.** [Typed services](design/institutions.md) bind written
+**M10.5d complete.** [Typed services](../design/institutions.md) bind written
 commands to revolving credit, workshops and fully reserved order books.
 Mandates rotate over stable custody accounts. Originations have distinct
-serials, including refinancing at capacity. The [controls](benchmarks/lifetimes.md)
+serials, including refinancing at capacity. The [controls](../benchmarks/lifetimes.md)
 cover daily closure, repeated default and recovery, loss of a mandate,
 pending settlement and turnover independent of live state.
 
-**M10.5e complete.** [Committed series](design/series.md) support written
+**M10.5e complete.** [Committed series](../design/series.md) support written
 periodic experiments, typed projections, interval payments, counters,
 dated observations and exact distributions. The CLI streams a separate
 table and preserves open intervals through restart. Host reads replay
-authorised windows on demand. [Checks and costs](benchmarks/series.md)
+authorised windows on demand. [Checks and costs](../benchmarks/series.md)
 cover full recomputation, delayed revisions, entry and exit, denied reads,
 numerical equivalence, disconnects and ten-year output.
 
-**M10.5f complete.** [Integrated runs and paired interventions](benchmarks/sustained.md)
-use [named service selections](design/economies/selection.md).
+**M10.5f complete.** [Integrated runs and paired interventions](../benchmarks/sustained.md)
+use [named service selections](../design/economies/selection.md).
 
-**M10.5g complete.** [Six findings](reviews/m105.md#closure) led to stricter
+**M10.5g complete.** [Six findings](../reviews/m105.md#closure) led to stricter
 selection and interface checks, sparse staging, bounded scheduling,
 compact messages and automatic daily reconciliation.
 
 ### Whole-system review before M11
 
-[Review and measurements](reviews/pre-m11.md) cover the Rust workspace,
+[Review and measurements](../reviews/pre-m11.md) cover the Rust workspace,
 editor protocol, Python clients and release workloads. `millrace-studies`
 owns selected activations and study execution. `millrace-experiments`
 projects committed simulation results. The textual frontend uses the
@@ -279,15 +284,15 @@ projection, source revisions, simulation discovery and editor overload.
 
 ### UX1.9 usability evaluation and architecture review
 
-The [review](reviews/ux19.md) separates reproducible task failures from
+The [review](../reviews/ux19.md) separates reproducible task failures from
 human questions. It covers discovery, clocks, publication, evidence navigation,
-accessibility and the cost of serving results. The [examples](../examples/README.md#follow-a-simulation)
-now pair three questions with tested commands. The [follow-up](reviews/ux19.md#follow-up-verification)
+accessibility and the cost of serving results. The [examples](../../examples/README.md#follow-a-simulation)
+now pair three questions with tested commands. The [follow-up](../reviews/ux19.md#follow-up-verification)
 records the six changes, failure-path checks and cross-build measurements.
 
 ### UX1.8 editor and CLI workflows
 
-**Complete.** [Studio](design/host.md#study-editor) follows a named question
+**Complete.** [Studio](../design/host.md#study-editor) follows a named question
 through a source edit, comparison and export. The simulation history has
 the same revision baseline. The CLI and host share outcome classification
 and proof annotations. A partial derivation remains open, including when
@@ -297,19 +302,19 @@ Run `python -B clients/python/workflows.py` after the release build.
 The withdrawn editor checks compare output values, proof steps, witnesses,
 open findings and revision verdicts against the CLI, round-trip a saved
 revision, export a 452-case study from its second page and verify the
-committed trace and replayed decision. See the [walkthrough](../examples/README.md#inspect-a-run-and-edit-the-model).
+committed trace and replayed decision. See the [walkthrough](../../examples/README.md#inspect-a-run-and-edit-the-model).
 
 ### UX1.7 command help and navigation
 
-**Complete.** [CLI guidance](design/cli.md#help-and-navigation) connects
+**Complete.** [CLI guidance](../design/cli.md#help-and-navigation) connects
 worked examples, entry-module discovery and localised diagnostic notes.
 Source and package commands share progress reporting. Verification shares
-the compiler report and dataset format. The [navigation tests](../crates/millrace-cli/tests/navigation.rs)
+the compiler report and dataset format. The [navigation tests](../../crates/millrace-cli/tests/navigation.rs)
 execute the help examples and check channel isolation.
 
 ### UX1.6 research and comparison reports
 
-**UX1.6a complete.** [Comparison contract](design/cli.md#research-and-comparison-reports) and shared paired estimators.
+**UX1.6a complete.** [Comparison contract](../design/cli.md#research-and-comparison-reports) and shared paired estimators.
 
 **UX1.6b complete.** Research reports separate domain verification, held-out gains, sampling assumptions, uncertainty and counterexamples. Use `--format json` for the replay record and `-v` for candidate details.
 
@@ -321,11 +326,11 @@ execute the help examples and check channel isolation.
 
 **UX1.6f complete.** Substitution assessment compares complete quartets under both policies, scores declared baseline and response limits and separates observed run costs. Includes the annual evaluation recipe.
 
-**UX1.6g complete.** [Evaluation and architecture review](reviews/ux16.md) closed the findings on publication, sampling precision, localization and repeated work. Release checks reproduce both annual policy responses.
+**UX1.6g complete.** [Evaluation and architecture review](../reviews/ux16.md) closed the findings on publication, sampling precision, localization and repeated work. Release checks reproduce both annual policy responses.
 
 ### UX1.5 simulation reports
 
-Follow the [fund and funding examples](design/cli.md#simulation-reports).
+Follow the [fund and funding examples](../design/cli.md#simulation-reports).
 Check that a reader can identify who owes whom, follow a fill through
 settlement, distinguish input, calendar and generated deliveries and
 replay an exact batch checkpoint. The evaluation led to M10.5.
@@ -334,13 +339,13 @@ replay an exact batch checkpoint. The evaluation led to M10.5.
   delivery ID ranges. The driver reports progress at transition boundaries.
 - Human reports preview activity in bounded space. Structured output
   carries every retained record with its market event when applicable.
-- [Process tests](../crates/millrace-cli/tests/simulation_output.rs)
+- [Process tests](../../crates/millrace-cli/tests/simulation_output.rs)
   cover horizon and batch boundaries, failure, retention and byte-exact
-  replay. See the [release measurements](benchmarks/ux1.md#ux15-simulation-output).
+  replay. See the [release measurements](../benchmarks/ux1.md#ux15-simulation-output).
 
 ### UX1.4 compiler commands
 
-The [four examples](design/cli.md#compiler-commands) were reviewed before
+The [four examples](../design/cli.md#compiler-commands) were reviewed before
 UX1.5. Each demonstrates a different question about program behaviour.
 
 - `check` lists the supplied modules and counts their declarations.
@@ -352,13 +357,13 @@ UX1.5. Each demonstrates a different question about program behaviour.
 
 These commands share progress, layout, exact quantity rendering and the
 machine envelope with `study`. Array elements stream in logical order.
-The [process tests](../crates/millrace-cli/tests/tools.rs) exercise
+The [process tests](../../crates/millrace-cli/tests/tools.rs) exercise
 machine equivalence, source locations, failure and terminal ordering.
-See the [release measurements](benchmarks/ux1.md#ux14-compiler-commands).
+See the [release measurements](../benchmarks/ux1.md#ux14-compiler-commands).
 
 ### UX1.1–UX1.3 study presentation
 
-- **UX1.1** defines the [CLI contract and evaluation tasks](design/cli.md).
+- **UX1.1** defines the [CLI contract and evaluation tasks](../design/cli.md).
 - **UX1.2** adds shared command options, versioned workflow events, terminal
   progress and English and Swedish labels. The engine reports work at
   execution boundaries and never formats output.
@@ -369,14 +374,14 @@ See the [release measurements](benchmarks/ux1.md#ux14-compiler-commands).
   borrows a case, derivation or proof at a time.
 
 Run `cargo test --locked -p millrace-cli` for the
-[golden reports](../crates/millrace-cli/tests/golden), stream equivalence,
-diagnostics, explanation and resume cases. See the [release measurements](benchmarks/ux1.md).
-See [UX1.9](reviews/ux19.md) for the automated accessibility checks.
+[golden reports](../../crates/millrace-cli/tests/golden), stream equivalence,
+diagnostics, explanation and resume cases. See the [release measurements](../benchmarks/ux1.md).
+See [UX1.9](../reviews/ux19.md) for the automated accessibility checks.
 Human task timings and assistive technology trials remain open.
 
 ### M10 review follow-up
 
-The [review disposition](reviews/m10.md#follow-up) and [measurements](benchmarks/m10-followup.md)
+The [review disposition](../reviews/m10.md#follow-up) and [measurements](../benchmarks/m10-followup.md)
 cover the local host changes. Use the M10 checks below and run
 `python -B clients/python/host_probe.py` against the release CLI.
 
@@ -392,8 +397,8 @@ cross-version migration and release compatibility.
 
 ### M10 implementation log
 
-The [host guide](design/host.md), [review](reviews/m10.md) and
-[release controls](benchmarks/m10.md) cover the private simulation host.
+The [host guide](../design/host.md), [review](../reviews/m10.md) and
+[release controls](../benchmarks/m10.md) cover the private simulation host.
 No Edition 1 syntax or economic semantics changed.
 
 | Step | Evidence |
@@ -419,8 +424,8 @@ cargo bench --locked -p millrace-host --bench observation
 
 ### M9 implementation log
 
-The [execution guide](design/scaling.md), [review](reviews/m9.md)
-and [release probes](benchmarks/m9.md) cover the four slices. No
+The [execution guide](../design/scaling.md), [review](../reviews/m9.md)
+and [release probes](../benchmarks/m9.md) cover the four slices. No
 language change is required. The VM remains the default.
 
 | Step | Shipped boundary | Exit check |
@@ -449,8 +454,8 @@ cargo bench --locked -p millrace --bench scaling --bench allocations --bench dyn
 
 ### M9 review follow-up
 
-The [assessment](reviews/m9.md#follow-up-before-m10) and
-[release controls](benchmarks/m9-followup.md) cover invalidation of
+The [assessment](../reviews/m9.md#follow-up-before-m10) and
+[release controls](../benchmarks/m9-followup.md) cover invalidation of
 local constant facts, shared team reservations, scheduling skewed work,
 wide output views, worker image reuse and publication after storage
 acknowledgement. Repeat the M9 commands above. M10 owns the host store,
@@ -459,10 +464,10 @@ messages separate from viewer data.
 
 ### M8 review follow-up
 
-The [assessment](reviews/m8.md#follow-up-before-m9) and
-[measurements](benchmarks/m8-followup.md) record changes to historical
+The [assessment](../reviews/m8.md#follow-up-before-m9) and
+[measurements](../benchmarks/m8-followup.md) record changes to historical
 lookup, dependency evidence, typed grid discovery, search retention,
-intervention plans and inference. Reproduce the [two-process search](design/research.md#streaming-and-restarting-a-support-search)
+intervention plans and inference. Reproduce the [two-process search](../design/research.md#streaming-and-restarting-a-support-search)
 and run the following controls.
 
 ```sh
@@ -473,8 +478,8 @@ cargo bench --locked -p millrace --bench research
 
 ### M8 implementation log
 
-The [research guide](design/research.md), [review](reviews/m8.md) and
-[measurements](benchmarks/m8.md) cover the integrated change. Locate
+The [research guide](../design/research.md), [review](../reviews/m8.md) and
+[measurements](../benchmarks/m8.md) cover the integrated change. Locate
 the introducing revision with `git log -1 --diff-filter=A -- docs/reviews/m8.md`.
 
 | Step | Demonstration | Adversarial check |
@@ -498,8 +503,8 @@ cargo bench --locked -p millrace --bench research --bench network --bench suppor
 
 ### M7 implementation log
 
-The [network guide](design/network.md), [review](reviews/m7.md) and
-[measurements](benchmarks/m7.md) cover one integrated change. Locate
+The [network guide](../design/network.md), [review](../reviews/m7.md) and
+[measurements](../benchmarks/m7.md) cover one integrated change. Locate
 the introducing revision with `git log -1 --diff-filter=A -- docs/reviews/m7.md`.
 
 | Step | Demonstration | Adversarial check |
@@ -517,8 +522,8 @@ cargo bench --locked -p millrace --bench network
 
 ### M6.5 implementation log
 
-See the [contracts and migration notes](design/hardening.md),
-[architectural review](reviews/m65.md) and [release measurements](benchmarks/m65.md).
+See the [contracts and migration notes](../design/hardening.md),
+[architectural review](../reviews/m65.md) and [release measurements](../benchmarks/m65.md).
 
 | Step | Scope | Change |
 | --- | --- | --- |
@@ -557,8 +562,8 @@ workspace run passed 392 tests and ignored ten opt-in tests. Formatting,
 all-target Clippy with warnings denied, release CLI and editor checks,
 grammar, exact certificates and mutation witnesses passed.
 
-See the [market guide](design/markets.md), [AR08](design/architecture.md#ar08-rust-workspace-boundaries),
-[architecture review](reviews/m6.md) and [release measurements](benchmarks/m6.md).
+See the [market guide](../design/markets.md), [AR08](../design/architecture.md#ar08-rust-workspace-boundaries),
+[architecture review](../reviews/m6.md) and [release measurements](../benchmarks/m6.md).
 The table uses the repository root as the working directory.
 
 | Step | Reproduce | Independent control and adversarial case |
@@ -573,7 +578,7 @@ The bounded solver handles integral linear grids. Market mechanisms
 are configured in typed simulation manifests. Use versioned account
 grants and regenerate M5 checkpoints. M7 owns coordinated liquidity
 policies and live migration. M6.5 narrowed common payloads and bounded retention.
-[M9](benchmarks/m9.md#history-and-recovery) measures decoder memory costs.
+[M9](../benchmarks/m9.md#history-and-recovery) measures decoder memory costs.
 
 ### M5 implementation log
 
@@ -584,9 +589,9 @@ Ten opt-in measurement tests were excluded by the standard harness.
 Clippy passed for all targets with warnings denied, as did the repository
 formatter check, release editor transcript and grammar mutation checks.
 
-The [simulation guide](design/dynamics.md) records clock, information,
-integration and replay contracts. See [AR08](design/architecture.md#ar08-rust-workspace-boundaries),
-the [review](reviews/m5.md) and [release measurements](benchmarks/m5.md).
+The [simulation guide](../design/dynamics.md) records clock, information,
+integration and replay contracts. See [AR08](../design/architecture.md#ar08-rust-workspace-boundaries),
+the [review](../reviews/m5.md) and [release measurements](../benchmarks/m5.md).
 
 | Step | Reproduce | Independent control and adversarial case |
 | --- | --- | --- |
@@ -607,16 +612,16 @@ the accounting domain without changing the execution order.
 - **M4.1a** — [PR #2](https://github.com/lejmer/millrace/pull/2) delivered
   the initial syntax draft and four worked investigations. This records
   source design only. The examples still run through the Rust API.
-- **Before M4 implementation** — [Edition 1](language/README.md) sets
+- **Before M4 implementation** — [Edition 1](../language/README.md) sets
   the normative lexical and syntactic EBNF, semantic rules and
-  [conformance cases](language/conformance.md). Run
+  [conformance cases](../language/conformance.md). Run
   `python docs/language/check.py` to check grammar references, the rule
   index and example syntax. The checker performs no semantic analysis.
-- **M4.1b** — [Initial production coverage and traces](design/frontend-coverage.md)
+- **M4.1b** — [Initial production coverage and traces](../design/frontend-coverage.md)
   against the [Edition 1 baseline](https://github.com/lejmer/millrace/commit/f9821bd2fa45eb1aac3f9bbda73e94f16986cbc3).
-  The [Bray review](design/frontend.md#bray-reuse-decisions) maps candidate
+  The [Bray review](../design/frontend.md#bray-reuse-decisions) maps candidate
   ports to owners and checks. The [roadmap](roadmap.md#m42m49-implementation)
-  schedules the first editor integration at M4.2g. The [inventory check](design/frontend-coverage.md#reproducing-the-inventory-check)
+  schedules the first editor integration at M4.2g. The [inventory check](../design/frontend-coverage.md#reproducing-the-inventory-check)
   originally covered 20 lexical and 62 syntactic productions. Existing
   release examples `subtraction`, `threshold`, `requirements`, `experiments`
   and `settlement` provide controls, including fixed and dynamic 130%
@@ -624,11 +629,11 @@ the accounting domain without changing the execution order.
   `cargo run --release -p millrace --example NAME`.
   This design step changes no compiler code. M4.1c
   measures candidate storage and query costs.
-- **M4.1c–d and M4.2** — [Syntax measurements](benchmarks/m4-frontend.md)
-  and [implementation interfaces](design/frontend.md#implemented-interfaces).
+- **M4.1c–d and M4.2** — [Syntax measurements](../benchmarks/m4-frontend.md)
+  and [implementation interfaces](../design/frontend.md#implemented-interfaces).
   The Rust parser consumes the Edition 1 cases and runs differential edit
   checks. The LSP transcript tests incremental sync and syntax services.
-  The [review probes](benchmarks/m4-frontend.md#review-controls) cover
+  The [review probes](../benchmarks/m4-frontend.md#review-controls) cover
   mutations, peak working sets, semantic layouts and generic instance
   reuse. The editor check runs at the protocol boundary.
 - **M4.3–4.4, first M4.7 and M4.9 paths** — The binder resolves module
@@ -659,16 +664,16 @@ the accounting domain without changing the execution order.
   The VM limits depth, loop work and instructions. It caches shared
   constants during an evaluation. The CLI and editor surface rank loss.
   `eval --evidence` prints the solve method, effective rank and squared
-  residual per column. See [measurements](benchmarks/m4-frontend.md#linear-algebra).
+  residual per column. See [measurements](../benchmarks/m4-frontend.md#linear-algebra).
   The first model bridge evaluated closed procedure calls. For numerical limits and generic inference coverage, see the
-  [review](reviews/m4.md#remaining-risks). The solver rejects
+  [review](../reviews/m4.md#remaining-risks). The solver rejects
   uncertified ranks. The array examples and exact reference cases run with
   `cargo test --release -p millrace-numerics -p millrace-frontend -p millrace-cli`.
 - **M4.7–4.8, static studies** — The CLI and editor share diagnostics
   for concrete model and study bindings. Proofs over fixed inputs pin
   those values for later activations. `millrace study FILE NAME` runs
-  all four [fund studies](language/examples/rebalancing.mr) and the
-  [closed venue cases](language/conformance.md#four-roles-for-one-proposition).
+  all four [fund studies](../language/examples/rebalancing.mr) and the
+  [closed venue cases](../language/conformance.md#four-roles-for-one-proposition).
   Scenarios expand by declaration identity. The binder checks producer
   conflicts and request roles. The study runner reuses worker scratch,
   partitions supported rational thresholds at the exact predicate cuts
@@ -685,17 +690,17 @@ the accounting domain without changing the execution order.
   before exclusive publication. Snapshot queries cache study and diagnostic
   results. Qualified symbols identify definitions across revisions, while
   local execution indices remain snapshot-specific. The
-  [feedback controls](../crates/millrace-frontend/tests/feedback.rs) compare
+  [feedback controls](../../crates/millrace-frontend/tests/feedback.rs) compare
   generated and original bindings, verify an incremental venue edit against
   a cold build and rederive an affine plan conjecture on the semantic graph
-  after a wealth edit. [Rewrite verification](../crates/millrace-optimizer)
+  after a wealth edit. [Rewrite verification](../../crates/millrace-optimizer)
   permits sharing identical pure steps with identical origins. It checks
   demand, branch and operand order, and declines plans with attached
   requirements or observation protocols. The verified plan is opt-in.
   The current emitter uses source-backed modules. General synthesis of
   arbitrarily authored IR and revision migration across package editions
   remain separate work.
-- **M4 review, contracts and demand** — The typed VM checks raw input shapes, finite values and callable signatures. Raw records require typed construction. Stack slots and retained solver evidence have separate budgets. Parameter, result, component, field and mutable local quantity boundaries retain their obligations. Function guards are sampled at entry. Static studies sample guards, enforce entry conditions, apply filters, demand per-arm results and check postconditions before returning a case. See [measurements](benchmarks/m4-frontend.md#arm-and-phase-isolation).
+- **M4 review, contracts and demand** — The typed VM checks raw input shapes, finite values and callable signatures. Raw records require typed construction. Stack slots and retained solver evidence have separate budgets. Parameter, result, component, field and mutable local quantity boundaries retain their obligations. Function guards are sampled at entry. Static studies sample guards, enforce entry conditions, apply filters, demand per-arm results and check postconditions before returning a case. See [measurements](../benchmarks/m4-frontend.md#arm-and-phase-isolation).
 - **M4 review, model calls** — Dynamic function calls and typed data
   now use the same routine compiler as constants. The model binder
   preserves dependencies, lazy selection and separate result contracts.
@@ -703,28 +708,28 @@ the accounting domain without changing the execution order.
   array and complex inputs and exposes solve evidence. Static proofs over
   general calls conservatively require fixed demanded values. Symbolic
   threshold analysis is limited to the exact arithmetic graph.
-  [Probe and controls](benchmarks/m4-frontend.md#shared-model-definitions).
-- **M4.1b.1** — [Edition 1](language/README.md) now defines
-  [type declarations](language/types.md), [structural units](language/quantities.md),
-  aliases and re-exports, [native arrays](language/arrays.md) and
-  [linear solves](language/solve.md). `python docs/language/check.py`
+  [Probe and controls](../benchmarks/m4-frontend.md#shared-model-definitions).
+- **M4.1b.1** — [Edition 1](../language/README.md) now defines
+  [type declarations](../language/types.md), [structural units](../language/quantities.md),
+  aliases and re-exports, [native arrays](../language/arrays.md) and
+  [linear solves](../language/solve.md). `python docs/language/check.py`
   compares 20 lexical and 79 syntactic productions with the updated
   index and coverage matrix. `python docs/language/check_solutions.py`
   verifies ten exact answers and rejects a non-minimiser and a non-minimum-norm
   solution. Compare these independent controls with the Rust solver in M4.5c.
-- **M4 exit review** — [Findings, counterexamples and revisions](reviews/m4.md)
+- **M4 exit review** — [Findings, counterexamples and revisions](../reviews/m4.md)
   and [review evidence](#m4-review-evidence). Generic calls use supplied
   static types, expected results, callable signatures and unit cancellation.
   Reject inconsistent parameters and changing recursive specialisations.
 
-Use the [architecture contract](design/architecture.md) and
-[performance rules](design/performance.md) for all milestones. Follow
+Use the [architecture contract](../design/architecture.md) and
+[performance rules](../design/performance.md) for all milestones. Follow
 AR08 for ownership from the first implementation. Publish changes through
 feature branches and pull requests. [CI](ci.md) checks both Windows and Linux.
 
 ## Prototype evidence and scope
 
-The [exit review](reviews/m3.md) identified four risks. See the
+The [exit review](../reviews/m3.md) identified four risks. See the
 [follow-up](#m3-review-follow-up) for the repairs and remaining limits.
 The prototype asked two questions.
 
@@ -749,14 +754,14 @@ Run the completed M1 example from the workspace root.
 cargo run --release -p millrace --example rebalance
 ```
 
-The example constructs the [cross-asset model](design/expressions.md) with
-the [venue access condition](design/assumptions.md). A single activation
+The example constructs the [cross-asset model](../design/expressions.md) with
+the [venue access condition](../design/assumptions.md). A single activation
 evaluates a population of fund decisions. The output identifies each
 instance, its signed target adjustment, submitted buy lots, submitted
 shares and the rule that allowed or blocked the request. Zero lots means
 no submission. A positive quantity is an order request only.
 
-Use the [13 acceptance cases](fixtures/rebalance.csv) as independent inputs
+Use the [13 acceptance cases](../fixtures/rebalance.csv) as independent inputs
 and expected results. Each row represents a separate decision starting at
 target weights. Order and row number have no economic meaning.
 
@@ -786,7 +791,7 @@ future models.
 
 ### Workspace and compiler boundaries
 
-[AR08](design/architecture.md#ar08-rust-workspace-boundaries) is the
+[AR08](../design/architecture.md#ar08-rust-workspace-boundaries) is the
 authoritative list of crate responsibilities. Its implemented section
 tracks the Cargo workspace. Its planned section reserves ownership of
 future work. Create each crate with its first implementation.
@@ -799,10 +804,10 @@ selection and emits immutable Execution IR.
 
 M1.3.1 introduces `millrace-backend` for the borrowed batch and worker
 contracts and `millrace-numerics` for bounded exact primitives.
-[Unit powers](language/quantities.md) and numerical values now share
-`millrace-rational`. The [diffusion example](language/examples/diffusion.mr)
+[Unit powers](../language/quantities.md) and numerical values now share
+`millrace-rational`. The [diffusion example](../language/examples/diffusion.mr)
 checks cancellation of opposite half powers through the source frontend.
-See the [release measurements](benchmarks/stdlib.md#exact-unit-powers).
+See the [release measurements](../benchmarks/stdlib.md#exact-unit-powers).
 M1.3.2 adds `millrace-bytecode` for the format. M1.3.3 adds
 `millrace-bytecode-emitter` for scheduling, allocation and instruction
 selection. M1.3.4 adds `millrace-bytecode-verifier` for static checks.
@@ -865,7 +870,7 @@ in M1.3.
 
 The original API attached an expression directly to a result. For the
 current API see [M1.2.1](#m121-verification) and the [subtraction
-example](../crates/millrace/examples/subtraction.rs).
+example](../../crates/millrace/examples/subtraction.rs).
 
 #### P09 compilation baseline
 
@@ -927,7 +932,7 @@ apply. An unknown root fails before input lookup or plan allocation.
 ### M1.2 verification (historical)
 
 [Implementation 740bfdd3](https://github.com/lejmer/millrace/commit/740bfdd3b8f71fe2be8a3779434e8ce1536b1062)
-adds the [fund definition](../crates/millrace/examples/rebalance/fund.rs).
+adds the [fund definition](../../crates/millrace/examples/rebalance/fund.rs).
 Run from the workspace root with Rust 1.100.1.
 
 ```sh
@@ -949,7 +954,7 @@ The subtraction example now uses `ExpressionIr::binary` with typed operand
 references. Inspect `inputs()`, `steps()` and `outputs()` on the plan.
 Start evaluation from the requested outputs. A branch demands its guard
 and the selected arm for each lane. Walking the step table eagerly would
-violate the [expression rules](design/expressions.md). The venue guard is
+violate the [expression rules](../design/expressions.md). The venue guard is
 the input to the branch producing lots. Submitted shares consume that
 result. The adjustment alone has no venue dependency.
 
@@ -1004,7 +1009,7 @@ and isolated compiler peak memory were not instrumented.
 
 ### M1.2.1 verification
 
-This milestone implements the [semantic validation boundary](design/architecture.md#semantic-validation).
+This milestone implements the [semantic validation boundary](../design/architecture.md#semantic-validation).
 The first command identifies the implementation commit in a checkout
 with the project history. Run the checks with Rust 1.100.1.
 
@@ -1016,7 +1021,7 @@ cargo run --release -p millrace --example rebalance
 cargo bench -p millrace --bench compile
 ```
 
-The following examples use the current [compiler names](design/architecture.md#compiler-naming-rules).
+The following examples use the current [compiler names](../design/architecture.md#compiler-naming-rules).
 
 1. Build `ModelIr` directly or borrow it from a `ModelBuilder` with
    `model.as_ir()`. Use `model.define_expression(expression_id, expression)` and
@@ -1038,7 +1043,7 @@ The following examples use the current [compiler names](design/architecture.md#c
    semantic certificate.
 
 All 26 integration tests and one compile-fail doctest passed in debug
-and release. [Semantic tests](../crates/millrace/tests/semantic.rs)
+and release. [Semantic tests](../../crates/millrace/tests/semantic.rs)
 exercise shared definitions, diagnostics from two authoring routes,
 separate root selections, premises and branch-local knowledge. The doctest
 rejects lowering a raw expression. Comparing the release example with
@@ -1086,9 +1091,9 @@ Isolated peak scratch and allocator calls and traffic were not measured.
 
 ### M1.3.1 verification
 
-The [backend contract](design/architecture.md#ar04-a-replaceable-kernel-backend)
-and [numerical rules](design/expressions.md#numerical-semantics) are
-executable through a [test adapter](../crates/millrace/tests/reference).
+The [backend contract](../design/architecture.md#ar04-a-replaceable-kernel-backend)
+and [numerical rules](../design/expressions.md#numerical-semantics) are
+executable through a [test adapter](../../crates/millrace/tests/reference).
 Use the following commands at the implementation revision.
 
 ```sh
@@ -1111,7 +1116,7 @@ directly. This milestone covered the scalar path only.
   root and expression. Retries reuse scratch. Fresh workers agree.
   Reordered selections, empty batches, invalid inputs, short outputs,
   invalid plans and a 20,001-step shared graph are covered.
-- The [arithmetic oracle](../crates/millrace-numerics/tests/exact.rs)
+- The [arithmetic oracle](../../crates/millrace-numerics/tests/exact.rs)
   uses test-only arbitrary precision for 5,929 ordered operand pairs,
   including signed endpoints, negative floor, cancellation and overflow.
   The production dependency graph remains free of external crates.
@@ -1154,8 +1159,8 @@ Use bounded blocks when comparing with the VM.
 
 ### M1.3.2 verification
 
-The [bytecode representation](../crates/millrace-bytecode) is independent
-of emission, verification and execution. Inspect the [format contract](design/architecture.md#ar04-a-replaceable-kernel-backend)
+The [bytecode representation](../../crates/millrace-bytecode) is independent
+of emission, verification and execution. Inspect the [format contract](../design/architecture.md#ar04-a-replaceable-kernel-backend)
 and reproduce the checks with Rust 1.100.1.
 
 ```sh
@@ -1170,15 +1175,15 @@ Debug and release each passed 45 tests including three doctests. Both
 release probes also passed separately. The scalar adapter still runs
 directly against the execution plan.
 
-- The [fund table](../crates/millrace/tests/bytecode/rebalance.rs)
+- The [fund table](../../crates/millrace/tests/bytecode/rebalance.rs)
   represents all 18 plan steps and all three output uses with 26
   hand-written instructions. It preserves the venue guard, exact
   integer promotion, scalar reads and output ordering.
-- The [nested guard table](../crates/millrace/tests/bytecode/guards.rs)
+- The [nested guard table](../../crates/millrace/tests/bytecode/guards.rs)
   places division under two true arms and maps a shared predicate
   to two different output roots. The source table rejects mismatched
   lengths and out-of-range step and demand references.
-- The [layout tests](../crates/millrace-bytecode/tests/layout.rs) cover
+- The [layout tests](../../crates/millrace-bytecode/tests/layout.rs) cover
   broadcasts, packed mask tails and register size overflow. A compile-fail
   example rejects an integer destination for a Boolean comparison.
 
@@ -1228,8 +1233,8 @@ compares this baseline with liveness-based allocation.
 
 ### M1.3.3 verification
 
-The [emitter](../crates/millrace-bytecode-emitter) implements
-[guarded scheduling and allocation](design/architecture.md#guarded-emission-and-register-allocation).
+The [emitter](../../crates/millrace-bytecode-emitter) implements
+[guarded scheduling and allocation](../design/architecture.md#guarded-emission-and-register-allocation).
 The fund example displays the generated program with `--bytecode`.
 Use the following commands at the implementation revision.
 
@@ -1243,12 +1248,12 @@ cargo tree --locked -p millrace-bytecode-emitter --no-dedupe
 ```
 
 Debug and release each passed 54 tests. The three release measurements
-ran separately. The [fund test](../crates/millrace/tests/bytecode/rebalance.rs)
+ran separately. The [fund test](../../crates/millrace/tests/bytecode/rebalance.rs)
 compares the sequence of opcodes, constant pools and source records
 with the M1.3.2 table. The program still has 26 instructions and 1,168
 bytes of table payload. Re-emission gives the same instructions.
 
-The [emission tests](../crates/millrace/tests/bytecode/emission.rs) put
+The [emission tests](../../crates/millrace/tests/bytecode/emission.rs) put
 one quotient under two different guards, then demand it twice outside
 both branches. The code contains three divisions. The last output reuses
 the first unconditional evaluation. Other cases exercise repeated operands,
@@ -1314,10 +1319,10 @@ bound it explicitly. No scheduling or allocation occurs per lane.
 
 ### M1.3.4 verification
 
-The [verifier](../crates/millrace-bytecode-verifier) checks raw tables
-against the plan using [structured scopes](design/architecture.md#verification-and-execution).
+The [verifier](../../crates/millrace-bytecode-verifier) checks raw tables
+against the plan using [structured scopes](../design/architecture.md#verification-and-execution).
 Only successful verification produces a `VerifiedBytecodeProgram`.
-The [fund example](../crates/millrace/examples/rebalance/main.rs)
+The [fund example](../../crates/millrace/examples/rebalance/main.rs)
 reports 26 verified instructions and a maximum branch depth of one.
 
 ```sh
@@ -1331,7 +1336,7 @@ cargo tree --locked -p millrace-bytecode-verifier --no-dedupe
 
 Debug and release each passed 60 tests. All four release probes ran
 separately. The verifier accepts both hand-written fixtures and the
-emitter's allocations. The [negative cases](../crates/millrace/tests/bytecode/verification.rs)
+emitter's allocations. The [negative cases](../../crates/millrace/tests/bytecode/verification.rs)
 cover stale and unwritten registers, incorrect domains, shapes, slots,
 constants and sources, in-place writes, a speculative division,
 broken scopes, incomplete merges and invalid stores. Every truncated
@@ -1372,10 +1377,10 @@ its own definitions. No per-lane storage or block width is needed.
 
 ### M1.3.5 verification
 
-The [VM](../crates/millrace-vm) prepares one verified program per plan
-and target. The [subtraction example](../crates/millrace/examples/subtraction.rs)
+The [VM](../../crates/millrace-vm) prepares one verified program per plan
+and target. The [subtraction example](../../crates/millrace/examples/subtraction.rs)
 shows how to supply borrowed views and run a worker. See the
-[execution contract](design/architecture.md#verification-and-execution)
+[execution contract](../design/architecture.md#verification-and-execution)
 for mask handling, staging and deterministic failures.
 
 ```sh
@@ -1388,9 +1393,9 @@ cargo tree --locked -p millrace-vm --no-dedupe
 ```
 
 Debug and release each passed 65 tests. Both backends pass the same
-[independent fund assertions](../crates/millrace/tests/reference/fixture.rs)
-for all 13 rows and the [worker contract tests](../crates/millrace/tests/reference/contracts.rs).
-The [VM tests](../crates/millrace/tests/reference/vm.rs) exercise packed
+[independent fund assertions](../../crates/millrace/tests/reference/fixture.rs)
+for all 13 rows and the [worker contract tests](../../crates/millrace/tests/reference/contracts.rs).
+The [VM tests](../../crates/millrace/tests/reference/vm.rs) exercise packed
 Boolean results and nested masks across word boundaries, dense offsets,
 partial and empty blocks, reordered and repeated rows, scalar broadcasts,
 inactive zero divisors and retries with a shorter block. A later faulting
@@ -1450,7 +1455,7 @@ the width and failure comparisons and investigate allocation traffic.
 
 ### M1.3.6 verification
 
-The [conformance tests](../crates/millrace/tests/reference/conformance.rs)
+The [conformance tests](../../crates/millrace/tests/reference/conformance.rs)
 run the same fund plan through the independent scalar adapter and the VM.
 Debug and release each passed 69 tests. No kernel or economic rule
 changed from [M1.3.5](https://github.com/lejmer/millrace/commit/9c31a6592dc9424538d20f12a99f55b06c9dce2d).
@@ -1477,12 +1482,12 @@ cargo tree --locked --workspace -e normal
   both orders. Check first-fault identity, unchanged outputs and retry.
   Follow the cost expression to the original price and lot-size assumptions
   at revision 1. The closed venue skips the same overflowing multiplication.
-  The [guard checks](../crates/millrace/tests/reference/contracts.rs) also
+  The [guard checks](../../crates/millrace/tests/reference/contracts.rs) also
   exercise active and inactive zero divisors at all five benchmark widths.
 
 #### P09 allocation traffic
 
-The [standalone probe](../crates/millrace/tests/reference/allocations.rs)
+The [standalone probe](../../crates/millrace/tests/reference/allocations.rs)
 uses the development dependency `stats_alloc` 0.1.10 around Rust's system
 allocator. It runs without a test harness in a separate executable.
 The measurement host used the [upstream release source](https://github.com/neoeinstein/stats_alloc/commit/be31f749696faab326bf18b5dd75eaf93010693d)
@@ -1515,7 +1520,7 @@ allocator requests, excluding allocator metadata and OS internals.
 #### P09 throughput and rejections
 
 Rust 1.100.1, release profile, Windows x86-64 MSVC, Intel Core Ultra 9
-275HX, one worker. The [timing probe](../crates/millrace/tests/reference/fixture.rs)
+275HX, one worker. The [timing probe](../../crates/millrace/tests/reference/fixture.rs)
 uses the same 26,624 decisions as M1.3.5. Traverse them in dense order,
 reverse order or by stepping 4,099 rows modulo 26,624. This stride visits
 every row exactly once. No random drivers, compilation or economic commits
@@ -1570,7 +1575,7 @@ worker call. M1.4 extends this check to whole activations.
 
 ### M1.4 verification
 
-The [headless example](../crates/millrace/examples/rebalance/main.rs)
+The [headless example](../../crates/millrace/examples/rebalance/main.rs)
 runs all 13 decisions in three full blocks and a final single lane.
 The runtime publishes one batch. The [previous revision](https://github.com/lejmer/millrace/commit/09ab13be962d72de68345c79b117423acb9e5472)
 measured individual worker calls. This is the first baseline for complete
@@ -1593,12 +1598,12 @@ of 1/2,400,000 on the standard fund produced exactly half an öre. The
 closed and open cases at 1/250 both produced 4,800 öre, with zero and
 one submitted share respectively.
 
-- [Conformance](../crates/millrace/tests/reference/conformance.rs) checks
+- [Conformance](../../crates/millrace/tests/reference/conformance.rs) checks
   both backends against 2,057 repeated fixture rows and 54 exact boundary
   cases at widths 1, 63, 64, 65, 128, 256, 512 and 1,024. It checks IDs,
   sequence and all three outputs for dense, reversed, repeated, empty,
   single and offset selections.
-- [Runtime tests](../crates/millrace/tests/reference/runtime.rs) force a
+- [Runtime tests](../../crates/millrace/tests/reference/runtime.rs) force a
   lot-cost overflow in the last block. A failed first call leaves no
   result. After a successful call, dense and sparse failures preserve the
   previous IDs, outputs and sequence. Correcting the price and retrying
@@ -1655,7 +1660,7 @@ effect. Per-call tail latency and isolated peak scratch remain unmeasured.
 
 #### Allocation checks
 
-The [allocation probe](../crates/millrace/tests/reference/allocations.rs)
+The [allocation probe](../../crates/millrace/tests/reference/allocations.rs)
 uses the same separate executable and local dependency override as M1.3.6.
 For each backend at widths 64 and 256 it tests (N, C) of (4B + 2, 4B + 1),
 (65,536, 4B + 1) and (65,536, 17). After one warm-up, 32 cycles of dense,
@@ -1678,9 +1683,9 @@ shrinks when converting the fixture's overallocated vectors to boxed slices.
 
 ### M1.5 verification
 
-The [fund example](../crates/millrace/examples/rebalance/main.rs) now
+The [fund example](../../crates/millrace/examples/rebalance/main.rs) now
 supports inspection of a zero-based result position and a machine-readable
-[decision format](design/results.md). This completes M1. To reproduce the
+[decision format](../design/results.md). This completes M1. To reproduce the
 checks at the implementation revision, run the following.
 
 ```sh
@@ -1705,7 +1710,7 @@ operand references, verified guard paths and checked a new half-öre case.
 Three invalid argument or position requests failed with no JSON on stdout.
 A fresh registry download was not tested.
 
-[Projection tests](../crates/millrace/tests/reference/projection.rs)
+[Projection tests](../../crates/millrace/tests/reference/projection.rs)
 compare the VM and independent adapter through the runtime at widths
 1, 3 and 64. Both produce the same owned evidence for reordered and
 repeated rows. For the SEK 48 adjustment, positions 6, 7 and 8 give
@@ -1726,7 +1731,7 @@ Version errors, no commit and empty results have distinct outcomes.
 
 #### P09 evidence retention and replay
 
-[Storage](../crates/millrace-storage/src/population.rs) reserves one
+[Storage](../../crates/millrace-storage/src/population.rs) reserves one
 snapshot per run. For D distinct input columns and capacity C, building
 its sorted ID index and buffers costs O(D log D + CD). Each successful
 activation gathers A selected positions per column after validation.
@@ -1745,7 +1750,7 @@ copies. The sparse selection uses 17 machine words on the stack.
 
 For I input bindings, S steps and R roots, borrowing the projection
 checks access in O(I) and enumerates its columns in O(R).
-[Replay](../crates/millrace-expression-evaluator/src/replay.rs) and
+[Replay](../../crates/millrace-expression-evaluator/src/replay.rs) and
 source mapping use O(I + S + R) space and O(I log(D + 1) + I + S + R)
 work for one position, independent of population size. Each realised
 step runs once. Export streams the realised graph in linear output size.
@@ -1754,7 +1759,7 @@ neither the protocol nor the evaluator.
 
 #### Release scaling
 
-The [population probe](../crates/millrace/tests/reference/scale.rs) ran
+The [population probe](../../crates/millrace/tests/reference/scale.rs) ran
 on an Intel Core Ultra 9 275HX with Rust 1.100.1, x86-64 Windows MSVC,
 release profile and one VM worker. Apply the same `measure_population`
 test to [M1.4](https://github.com/lejmer/millrace/commit/6a8744534eb1002775ff80eaa4bb098f5deb36e0)
@@ -1817,7 +1822,7 @@ and excludes terminal, file and network I/O.
 | 7 | 2.4 / 11.9 / 939.4 | 4.9 / 17.2 / 421.9 | 3,773 |
 | 8 | 2.2 / 3.8 / 22.8 | 6.1 / 17.7 / 4,850.0 | 4,676 |
 
-The [standalone allocation probe](../crates/millrace/tests/reference/allocations.rs)
+The [standalone allocation probe](../../crates/millrace/tests/reference/allocations.rs)
 repeated M1.4's 1,536 activations including 384 rejections with zero
 allocation, reallocation, free or byte traffic after warm-up. At N =
 65,536, width 256 and C = 1,025, VM startup requested 209,889 bytes
@@ -1834,7 +1839,7 @@ output buffer. Observation has no dedicated process peak measurement.
 
 ## M2. Transactions, time and replay
 
-Start with the [C7 settlement](design/graph.md) in one currency. Use a
+Start with the [C7 settlement](../design/graph.md) in one currency. Use a
 single worker, exact logical times and a fixed topology. Model the ledger,
 scheduler, checker and disclosure rule through the same frontend and plan
 boundary used in M1.
@@ -1846,17 +1851,17 @@ boundary used in M1.
    Exercise duplicate delivery, insufficient funds, simultaneous withdrawals
    and a failure after staging. Verify balances, pending claims and queue
    position across retry.
-3. **M2.2.1 complete.** Meet the [storage and cost contracts](design/storage.md).
+3. **M2.2.1 complete.** Meet the [storage and cost contracts](../design/storage.md).
    Close the performance gaps in M2.2 before defining durable state.
 4. **M2.3 complete.** Add a manifest, checkpoint at a commit boundary and a trace comparison
    that reports the first divergent event. Restore with a freshly prepared
    backend and an empty workspace. Expose a recipient view and a separate
    privileged trace.
-5. **M2.4 complete.** Schedule the [funding example](design/execution.md) using its known
+5. **M2.4 complete.** Schedule the [funding example](../design/execution.md) using its known
    15:58 trigger as a **declared external event**. This isolates delivery,
    priority and replay. Continuous detection of that trigger comes later.
-6. **[End-of-M2 architecture review](reviews/m2.md) complete.** The
-   assessment includes [failure and scaling probes](reviews/m2-probes.md).
+6. **[End-of-M2 architecture review](../reviews/m2.md) complete.** The
+   assessment includes [failure and scaling probes](../reviews/m2-probes.md).
    [All six corrections](#m2-architecture-review) have been reassessed.
 
 | Case | Expected observation |
@@ -1873,8 +1878,8 @@ priority changes. Include the sparse settlement and checkpoint measurements.
 
 ### M2.1 verification
 
-The [calendar compiler](../crates/millrace-type-checker/src/schedule.rs)
-and [event queue](../crates/millrace-runtime/src/queue.rs) implement the
+The [calendar compiler](../../crates/millrace-type-checker/src/schedule.rs)
+and [event queue](../../crates/millrace-runtime/src/queue.rs) implement the
 first step for predeclared external events. The [original C7 timing fixture](https://github.com/lejmer/millrace/blob/f22d734292c69c819ced11c1875efd18090dcffc/crates/millrace/examples/settlement/scenario.rs)
 compiled a schedule and a numerical shortfall expression from one Rust
 model. It supplied balances of SEK 60 and SEK 110 and passed the latest
@@ -1892,7 +1897,7 @@ cargo bench --locked -p millrace --bench schedule
 cargo bench --locked -p millrace --bench allocations
 ```
 
-Debug and release each passed 86 tests. The eight [schedule checks](../crates/millrace/tests/schedule.rs)
+Debug and release each passed 86 tests. The eight [schedule checks](../../crates/millrace/tests/schedule.rs)
 cover the following cases.
 
 - A balance reported before the check, including the preceding 16:00
@@ -1929,7 +1934,7 @@ uses O(log(Q + 1)) comparisons before iterating its visible entries.
 The cursor and shared index avoid copying messages or scanning other
 inboxes. This representation requires a new plan for an edited calendar.
 
-The [release probe](../crates/millrace/benches/schedule.rs) used Rust
+The [release probe](../../crates/millrace/benches/schedule.rs) used Rust
 1.100.1, x86-64 Windows MSVC, Intel Core Ultra 9 275HX, one worker and
 the M1.3.6 local `stats_alloc` source override. It builds deterministic
 claim references in reverse time order, two batches per second and one
@@ -1961,16 +1966,16 @@ tail latency remain unmeasured.
 
 ### M2.2 verification
 
-The [C7 model](../crates/millrace/examples/settlement/scenario.rs)
+The [C7 model](../../crates/millrace/examples/settlement/scenario.rs)
 now declares the ledger, settlement request and conditional notice.
-[Accounting](../crates/millrace-accounting/src/ledger.rs) reconciles
-the proposed changes. The [runtime](../crates/millrace-runtime/src/settlement.rs)
+[Accounting](../../crates/millrace-accounting/src/ledger.rs) reconciles
+the proposed changes. The [runtime](../../crates/millrace-runtime/src/settlement.rs)
 owns the commit. The five deadline cases and both notice delays still
 give the M2.1 shortfalls. Every case finishes with SEK 30 for the buyer,
 SEK 110 for the fund and zero outstanding. The transfer preserves cash
 and each party's cash adjusted for the claim.
 
-The [settlement tests](../crates/millrace/tests/settlement.rs) cover
+The [settlement tests](../../crates/millrace/tests/settlement.rs) cover
 these additional cases.
 
 - Abort a staged payment, retry and deliver the same occurrence twice.
@@ -2008,7 +2013,7 @@ recorded zero warm and retry traffic.
 #### P09 sparse settlement baseline
 
 [M2.1](https://github.com/lejmer/millrace/commit/f22d734292c69c819ced11c1875efd18090dcffc)
-had no ledger. The [release probe](../crates/millrace/benches/settlement.rs)
+had no ledger. The [release probe](../../crates/millrace/benches/settlement.rs)
 uses the same host, toolchain, allocator override and single worker as
 the calendar baseline. Each run starts with 1,024 claims and 1,024
 scheduled requests, one per second. Each moves one minor unit from the
@@ -2060,7 +2065,7 @@ and checkpoint costs. Durable replay remains in M2.3.
 
 M2.2 demonstrated atomic settlement. Its sparse benchmark varied the
 account count with two hot accounts, no notices and 1,024 claims.
-The [storage contract](design/storage.md) extends AR05 and P01–P09 to
+The [storage contract](../design/storage.md) extends AR05 and P01–P09 to
 cover variation in the other dimensions of work and private storage.
 
 | Step | Scope | Acceptance |
@@ -2082,7 +2087,7 @@ cargo test --locked --workspace
 cargo test --locked --release --workspace
 ```
 
-The [release baseline](benchmarks/storage.md) covers ten cases from
+The [release baseline](../benchmarks/storage.md) covers ten cases from
 1,000 to 1,000,000 claims plus three cases with eight simultaneous runs
 on one worker. All audit and timed drains recorded zero allocator traffic.
 The benchmark exposes the costs of notice reservation, temporary identity
@@ -2092,11 +2097,11 @@ measurements run separately.
 
 #### M2.2.1b verification
 
-The [compact plan](design/storage.md#settlement-layout-in-m221b) separates
+The [compact plan](../design/storage.md#settlement-layout-in-m221b) separates
 initial cash from the ledger schema. Bind authored or alternate openings
 to a plan, then start independent runs from each checked binding.
-The [C7 example](../crates/millrace/examples/settlement/scenario.rs) and
-[settlement suite](../crates/millrace/tests/settlement.rs) exercise this
+The [C7 example](../../crates/millrace/examples/settlement/scenario.rs) and
+[settlement suite](../../crates/millrace/tests/settlement.rs) exercise this
 path. A repeated request that succeeds after an earlier refusal retains
 the exact successful delivery instant. Tests cover invalid openings, slot
 bounds, malformed tables and deterministic notice collision diagnostics.
@@ -2113,7 +2118,7 @@ cargo bench --locked -p millrace --bench allocations
 ```
 
 Debug and release each passed 102 tests. The nine opt-in release checks
-passed separately. The [release comparison](benchmarks/compact-settlement.md)
+passed separately. The [release comparison](../benchmarks/compact-settlement.md)
 covers the original 33 configurations and three with shuffled notice IDs.
 One million scheduled claims without notices take 152 MB shared and
 4 MB private with two accounts. The extra initial binding pass and
@@ -2126,7 +2131,7 @@ Lowering orders conditional routes once. Each run tracks issued slots
 and the pending minimum. Attempts leave both intact until commit.
 `SettlementRun::latest` and `SettlementAttempt::commit` return borrowed
 batch views. Settlement inboxes yield delivery values on demand. The
-fixed calendar API retains its slice access. The [storage contract](design/storage.md#joining-dynamic-work)
+fixed calendar API retains its slice access. The [storage contract](../design/storage.md#joining-dynamic-work)
 defines the integration point for future dynamic events.
 
 ```sh
@@ -2144,7 +2149,7 @@ cargo bench --locked -p millrace --bench allocations
 
 Debug and release each passed 104 tests. The nine opt-in checks and
 the isolated index comparison passed separately. The [42 release
-configurations](benchmarks/conditional-scheduling.md) include inactive
+configurations](../benchmarks/conditional-scheduling.md) include inactive
 gaps, simultaneous unordered deliveries and repeated aborts. At one
 million serial claims, private allocations fell from 292,000,120 to
 4,127,120 bytes. No staging, read, retry or publication allocated.
@@ -2173,7 +2178,7 @@ cargo bench --locked -p millrace --bench allocations
 ```
 
 Debug and release each passed 109 tests. All ten opt-in checks passed
-separately. The [release comparison](benchmarks/posting-scratch.md)
+separately. The [release comparison](../benchmarks/posting-scratch.md)
 covers 57 configurations plus forced sorting and repeated overflow.
 For one million simultaneous payments the private heap fell from 108
 to 6 MB between two accounts and from 116 to 38 MB for distinct payees.
@@ -2201,7 +2206,7 @@ cargo bench --locked -p millrace --bench allocations
 ```
 
 Debug and release each passed 110 tests. All ten opt-in checks passed
-separately. The [release comparison](benchmarks/numerical-storage.md)
+separately. The [release comparison](../benchmarks/numerical-storage.md)
 covers fresh and reused runs, failure and retry, dense and sparse
 execution, evidence and export. Reuse avoids allocator traffic during
 100,000 checks on both revisions. Removing the second ID buffer saves
@@ -2209,12 +2214,12 @@ execution, evidence and export. Reuse avoids allocator traffic during
 
 #### M2.2.1f and M2.2.1g verification
 
-The [restore contract](design/restore.md) separates private state,
-pinned history, derived indexes and scratch. The [boundary test](../crates/millrace/tests/settlement/boundary.rs)
+The [restore contract](../design/restore.md) separates private state,
+pinned history, derived indexes and scratch. The [boundary test](../../crates/millrace/tests/settlement/boundary.rs)
 uses the authored calendar and successful delivery identities to predict
 pending work at each commit and after each abandonment. It covers a
 refused payment, a successful retry and two notice batches in one second.
-The [branch probe](../crates/millrace/benches/branches.rs) compares
+The [branch probe](../../crates/millrace/benches/branches.rs) compares
 contiguous balances and two page sizes under a live parent. It adds
 no new runtime storage path.
 
@@ -2230,7 +2235,7 @@ cargo bench --locked -p millrace --bench branches
 ```
 
 Debug and release each passed 111 tests. All ten opt-in checks passed.
-The [matched release comparison](benchmarks/review.md) covers 33
+The [matched release comparison](../benchmarks/review.md) covers 33
 configurations on both revisions and all 57 current storage cases,
 plus calendar, account, deadline, fund and evidence measurements.
 At one million pending notices, private run heap fell from 312.00 to
@@ -2240,13 +2245,13 @@ and the additional commands needed to reproduce the measurements.
 
 ### M2.3 Checkpoints and trace comparison
 
-The [runtime](../crates/millrace-runtime/src/replay.rs) reconstructs the
+The [runtime](../../crates/millrace-runtime/src/replay.rs) reconstructs the
 fixed calendar from checked opening data and a sealed prefix. It records
 host edits, joint checks and independent numerical activations in a
-bounded journal. The [format](design/restore.md#checkpoint-format-v1)
+bounded journal. The [format](../design/restore.md#checkpoint-format-v1)
 pins the experiment revisions, selected plans and initial data. Recovery
 is private until all checks pass. Siblings share the checkpoint and keep
-independent state. The [comparison](../crates/millrace-runtime/src/replay/trace.rs)
+independent state. The [comparison](../../crates/millrace-runtime/src/replay/trace.rs)
 distinguishes an intended change in priority from its first changed
 payment. The host can lend a reader-scoped view without the trace.
 
@@ -2265,21 +2270,21 @@ cargo bench --locked -p millrace --bench deadlines
 ```
 
 Debug and release each passed 119 tests, plus ten opt-in checks.
-The [C7 tests](../crates/millrace/tests/replay.rs) recreate plans at a
+The [C7 tests](../../crates/millrace/tests/replay.rs) recreate plans at a
 different width after every possible cut in three schedules. Two separate
 processes also saved at (16:00, 0) and resumed at (16:00, 1) with a
-single policy delivery. The [settlement tests](../crates/millrace/tests/settlement/boundary.rs)
+single policy delivery. The [settlement tests](../../crates/millrace/tests/settlement/boundary.rs)
 cover refusal, delayed success, mixed batches and priority reversal.
-The [fund test](../crates/millrace/tests/reference/runtime.rs) checks
+The [fund test](../../crates/millrace/tests/reference/runtime.rs) checks
 repeated rows, independent activations, edited inputs, overflow,
 empty publication and a fresh scalar or VM worker.
-See the [release measurements](benchmarks/checkpoints.md) for recording,
+See the [release measurements](../benchmarks/checkpoints.md) for recording,
 capture, load, index reconstruction and continuation.
 
 ### M2.4 verification
 
-The [funding example](../crates/millrace/examples/funding/main.rs)
-uses [scheduled offers](design/execution.md#scheduled-advances-in-m24).
+The [funding example](../../crates/millrace/examples/funding/main.rs)
+uses [scheduled offers](../design/execution.md#scheduled-advances-in-m24).
 With a one-minute delay the fund borrows SEK 40 before the deadline.
 With a two-minute delay the checker still sees SEK 60 in batch 1.
 Moving the check to batch 2 lets it see SEK 100. In all three cases
@@ -2300,7 +2305,7 @@ cargo bench --locked -p millrace --bench storage -- checkpoints
 ```
 
 Debug and release each passed 129 tests. All ten opt-in checks passed
-in release. The [funding tests](../crates/millrace/tests/funding.rs)
+in release. The [funding tests](../../crates/millrace/tests/funding.rs)
 reverse declaration insertion, restore at every cut with a fresh plan
 and a different worker width, and compare the remaining commits.
 A separate joint test reorders three two-row blocks and checks each
@@ -2310,38 +2315,38 @@ checks, overflow, mixed postings and changed contractual priority.
 
 ### M2 architecture review
 
-The [assessment against AR01–AR09 and P01–P09](reviews/m2.md) recommends
+The [assessment against AR01–AR09 and P01–P09](../reviews/m2.md) recommends
 retaining immutable plans, sparse execution and isolated replay workers.
-The [closing review](reviews/m2-closeout.md) tests those choices against
+The [closing review](../reviews/m2-closeout.md) tests those choices against
 the original failure cases and identifies what must be checked again in M3.
 
-- [x] **M2.5a. [Accounting](reviews/m2.md#1-accounting).** Give each
+- [x] **M2.5a. [Accounting](../reviews/m2.md#1-accounting).** Give each
   ledger exclusive ownership of principal and publish it with the same
   checked postings as cash. [Verification](#m25a-verification).
-- [x] **M2.5b. [Ordinary throughput](reviews/m2.md#ordinary-throughput-remains-an-open-correctness-issue).**
+- [x] **M2.5b. [Ordinary throughput](../reviews/m2.md#ordinary-throughput-remains-an-open-correctness-issue).**
   Use validated batch and notice bounds, serve external inbox hits
-  directly and skip empty draw work. The [measurements](benchmarks/throughput.md)
+  directly and skip empty draw work. The [measurements](../benchmarks/throughput.md)
   quantify remaining refusal, retry and standalone queue costs against
   M2.3 and M2.5a. [Verification](#m25b-verification).
-- [x] **M2.5c. [Input provenance](reviews/m2.md#2-input-provenance).**
+- [x] **M2.5c. [Input provenance](../reviews/m2.md#2-input-provenance).**
   Bind each check to its reader and trigger, lower the authorised
   observations and enforce joint publication in live runs and replay.
   Keep explicit external and intervention inputs editable.
   [Verification](#m25c-verification).
-- [x] **M2.5d. [Policy and scheduling](reviews/m2.md#4-policy-changes).**
+- [x] **M2.5d. [Policy and scheduling](../reviews/m2.md#4-policy-changes).**
   Use the checked observations for authored guards. Give validation and
   planning one response-time rule. Retain the immediate successor path
   and test a different guard without changing the scheduler. Explicitly
   reject unsupported timing. Require ordering, conflict, abandonment
   and restore tests for overlapping groups before accepting longer delays.
   [Verification](#m25d-verification).
-- [x] **M2.5e. [Explanation](reviews/m2.md#3-explanation).** Trace
+- [x] **M2.5e. [Explanation](../reviews/m2.md#3-explanation).** Trace
   issuance separately from delivery, using the same stable uses and
   permissions. Distinguish the changed premise, first affected computation
   and observable in the 0.40%, 0.50% and closed-venue fund pairs.
   Verify that privileged evidence stays out of recipient views.
   [Verification](#m25e-verification).
-- [x] **M2.5f. [Paired execution cost](reviews/m2.md#checkpoints-share-bytes-but-repeat-computation).**
+- [x] **M2.5f. [Paired execution cost](../reviews/m2.md#checkpoints-share-bytes-but-repeat-computation).**
   Compare direct decision evidence with full replay. Vary prefix length,
   branch count and divergence position. Check identical, late mismatch
   and changed-opening cases. Quantify retained memory, invalidations,
@@ -2350,9 +2355,9 @@ the original failure cases and identifies what must be checked again in M3.
 
 ### M2.5a verification
 
-The [accounting transaction](../crates/millrace-accounting/src/ledger.rs)
+The [accounting transaction](../../crates/millrace-accounting/src/ledger.rs)
 owns the only publication path for cash and loan principal. The
-[funding suite](../crates/millrace/tests/funding.rs) checks the lower-level
+[funding suite](../../crates/millrace/tests/funding.rs) checks the lower-level
 API with two ledgers sharing a plan. It abandons an approval, fails after
 a partial list, overflows a credit and commits unrelated work after each.
 A valid retry posts once. A repeated funded draw fails. The original
@@ -2364,24 +2369,24 @@ check for the former public book. All ten opt-in release checks from
 [M2.4](#m24-verification) passed. The funding example reproduced the
 SEK 0, 40 and 0 shortfalls with SEK 40 of final debt in each case.
 
-See the [matched release measurements](benchmarks/accounting.md) for
+See the [matched release measurements](../benchmarks/accounting.md) for
 construction, execution, retry and recovery costs.
 
 ### M2.5b verification
 
-The [phase probe](../crates/millrace/benches/settlement_phases.rs)
+The [phase probe](../../crates/millrace/benches/settlement_phases.rs)
 compares absent, dormant and due advances on the same calendar.
-The [release controls](benchmarks/throughput.md) include all outcomes,
+The [release controls](../benchmarks/throughput.md) include all outcomes,
 notice reads and retries. At one million claims Permuted took
 74.91–75.62 ms against 139.75–145.09 in M2.5a. Refused still costs
 up to 2.13 ns more per batch than M2.3 in these runs. Recheck the
-[P09 decision](benchmarks/throughput.md#p09-decision) before adding
+[P09 decision](../benchmarks/throughput.md#p09-decision) before adding
 another event source.
 
-The [settlement tests](../crates/millrace/tests/settlement.rs) cover
+The [settlement tests](../../crates/millrace/tests/settlement.rs) cover
 a 257-use batch followed by two more uses, notice timing at equality
 and ordered delivery across abandonment when the issued suffix starts
-after a gap. The [funding tests](../crates/millrace/tests/funding.rs)
+after a gap. The [funding tests](../../crates/millrace/tests/funding.rs)
 check that a published draw expires on the next commit. Formatting
 and workspace Clippy passed. Debug and release each passed 132 tests.
 All ten opt-in release checks passed. The funding example reproduced
@@ -2389,9 +2394,9 @@ shortfalls of SEK 0, 40 and 0 with SEK 40 of final debt in each case.
 
 ### M2.5c verification
 
-The [input contract](design/execution.md#scheduled-checks-in-m25c)
+The [input contract](../design/execution.md#scheduled-checks-in-m25c)
 covers one selected check triggered by an external money delivery.
-The [provenance suite](../crates/millrace/tests/provenance.rs) reruns
+The [provenance suite](../../crates/millrace/tests/provenance.rs) reruns
 both host variants from the review. The checker reads SEK 60 before
 the simultaneous advance and reports SEK 40 of shortfall. A changed
 source with equal cash fails checkpoint compatibility and differs
@@ -2402,33 +2407,33 @@ Formatting and workspace Clippy passed. Debug and release each passed
 137 tests. All ten opt-in release checks passed. The settlement and
 funding examples reproduced their timing cases. A separate process
 resumed the 144-byte C7 checkpoint with a different VM width, zero
-shortfall and one policy notice. The [release comparison](benchmarks/provenance.md)
+shortfall and one policy notice. The [release comparison](../benchmarks/provenance.md)
 records the cost of checking the plans together, gathering pre-state
 and reconstructing the evidence.
 
 ### M2.5d verification
 
-The [policy tests](../crates/millrace/tests/funding/policy.rs) switch
+The [policy tests](../../crates/millrace/tests/funding/policy.rs) switch
 between positive and negative disclosure and compare a permitted balance
 with the delivered offer in both directions. They cover same-batch
 observations, unissued notices, unauthorised reads, forged slots,
 unsupported delays, the last representable successor and a guard change
 before the first delivery. Adjacent offers exercise abort, retry and
 restore when a new request replaces one due now. The existing funding
-suite checks competing withdrawals and order. The [timing contract](design/execution.md#advance-guards-and-timing-in-m25d)
+suite checks competing withdrawals and order. The [timing contract](../design/execution.md#advance-guards-and-timing-in-m25d)
 keeps overlapping pending groups outside the supported case.
 
 Formatting and workspace Clippy passed. Debug and release passed 143
 tests each and all ten opt-in release checks passed. Funding reproduced
 SEK 0, 40 and 0 shortfalls. Settlement reproduced its timing cases.
 A fresh process resumed the 144-byte C7 checkpoint with exact replay,
-zero shortfall and one new notice. The [release comparison](benchmarks/policy.md)
+zero shortfall and one new notice. The [release comparison](../benchmarks/policy.md)
 records the additional eight bytes per shared rule, unchanged worker
 allocations and the remaining construction and retry costs.
 
 ### M2.5e verification
 
-The [fund comparison](../crates/millrace/tests/reference/comparison.rs)
+The [fund comparison](../../crates/millrace/tests/reference/comparison.rs)
 identifies the changed lot-size assignment and the first changed
 calculation on open paths. At 0.40% the order disappears. At 0.50%
 the order remains two shares. The closed venue skips lot pricing and
@@ -2436,33 +2441,33 @@ rounding. A branch switch with equal outputs counts as a changed choice.
 The tests include fixed revisions, later edits, unrelated changes,
 instance identity and a premise behind an inactive arm.
 
-The [notice pair](../crates/millrace/tests/funding/notice.rs) first
+The [notice pair](../../crates/millrace/tests/funding/notice.rs) first
 differs in privileged issuance at commit five and in the policy inbox
-at six. A refusal produces no issuance. The [settlement test](../crates/millrace/tests/settlement/boundary.rs)
+at six. A refusal produces no issuance. The [settlement test](../../crates/millrace/tests/settlement/boundary.rs)
 removes one of two routes and checks the remaining use stays aligned.
 
 Formatting, workspace Clippy, 150 tests in each of debug and release
 and all ten opt-in release checks passed. The lot comparison, settlement
 and funding examples reproduced their cases. A second process resumed
-the 144-byte C7 checkpoint with exact replay. The [release probes](benchmarks/explanation.md)
+the 144-byte C7 checkpoint with exact replay. The [release probes](../benchmarks/explanation.md)
 measure the cost of the new checks, including independent plans and a
 backlog of 100,000 notices. Full reconstruction remains in place for
 the paired execution review in M2.5f.
 
 ### M2.5f verification
 
-The [paired probe](benchmarks/pairs.md) measures one selected decision
+The [paired probe](../benchmarks/pairs.md) measures one selected decision
 and the first different commit separately. For the latter, two live
-siblings can start comparison from their [branch point](design/restore.md#live-branches-in-m25f).
+siblings can start comparison from their [branch point](../design/restore.md#live-branches-in-m25f).
 The ordinary full replay path remains available for every comparison.
 No on-disk fields changed. At 100,000 prior fund activations, sealing
 once cost 1.03–1.32 ms and copying one child cost 1.6 µs. Full recovery
 per child cost 62.93–72.70 ms. Copying was slower for an empty history
 with 65,536 reserved rows.
 
-[Replay tests](../crates/millrace/tests/replay.rs) cover changed openings,
+[Replay tests](../../crates/millrace/tests/replay.rs) cover changed openings,
 unpublished edits, different histories that converge, failure, mixed
-commit numbering and nested recovery. [Funding tests](../crates/millrace/tests/funding.rs)
+commit numbering and nested recovery. [Funding tests](../../crates/millrace/tests/funding.rs)
 compare children at every boundary after staging and abandoning work.
 Formatting, workspace Clippy, 154 tests each in debug and release and
 ten opt-in release checks passed. The lot, settlement and funding
@@ -2493,9 +2498,9 @@ over economic mechanisms is outside this milestone.
    - **[M3.2a complete](#m32a-verification).** Represent scoped, typed constraints through shared semantic
      IR. Resolve premises by catalogue ID and revision. Distinguish required
      predicates from candidates under investigation. Define the [four
-     diagnostic outcomes](design/language.md#diagnostic-outcomes) and
+     diagnostic outcomes](../design/language.md#diagnostic-outcomes) and
      preserve the open predicates already produced by M3.1.
-   - **[M3.2b complete](#m32b-verification).** Enforce [required assumptions](design/assumptions.md#checking-required-assumptions)
+   - **[M3.2b complete](#m32b-verification).** Enforce [required assumptions](../design/assumptions.md#checking-required-assumptions)
      at the earliest justified point. Discharge proven checks, reject
      static violations and retain necessary dynamic checks. A fixed
      two-share lot must fail compilation if one share is required. Testing
@@ -2504,7 +2509,7 @@ over economic mechanisms is outside this milestone.
      requirements. Distinguish an empty domain, a counterexample and
      an unresolved obligation. A failed computation proves no claim.
    - **[M3.2d complete](#m32c-and-m32d-verification).** Enumerate the 16 candidate subsets in the
-     [assumption example](design/assumptions.md). Use the derived return
+     [assumption example](../design/assumptions.md). Use the derived return
      regions and their boundaries to cover the domain. Recover minimal
      sufficient sets with deletion witnesses. Sampling alone is insufficient.
 3. **M3.3 complete. Controlled experiments.**
@@ -2534,7 +2539,7 @@ over economic mechanisms is outside this milestone.
    Measure memory, allocation traffic and CPU scaling
    across premise counts and run counts. Rerun the M2 controls, including
    refusal, permuted delivery and retry cases. Reassess the residual M2
-   risks in the [M2 reassessment](reviews/m2-closeout.md). For each
+   risks in the [M2 reassessment](../reviews/m2-closeout.md). For each
    material design claim, cite its contract, try a counterexample or
    a change to the workload, and state what the evidence
    establishes. Rank remaining risks, compare the cost of alternatives
@@ -2576,9 +2581,9 @@ result. Neither should produce a model error.
 
 ### M3.1 verification
 
-[Symbolic analysis](design/expressions.md#threshold-derivation-in-m31)
+[Symbolic analysis](../design/expressions.md#threshold-derivation-in-m31)
 starts at the authored lot output. For successful evaluations the
-[example](../crates/millrace/examples/threshold.rs) derives venue access
+[example](../../crates/millrace/examples/threshold.rs) derives venue access
 and the inclusive return threshold $L_B/480$ in 12 steps. Doubling wealth
 gives $L_B/960$. The pass contains no fund identifiers or threshold
 constants. Fixed background assignments and the original selection stay
@@ -2592,13 +2597,13 @@ cargo test --locked --release -p millrace --test threshold
 cargo bench --locked -p millrace --bench threshold
 ```
 
-The [integration tests](../crates/millrace/tests/threshold.rs) cross-check
+The [integration tests](../../crates/millrace/tests/threshold.rs) cross-check
 96 decisions against the VM and exercise sign reversal, zero exposure,
 rounding, branch failures, sharing and incomplete derivations. Formatting,
 workspace Clippy, 165 tests in each of debug and release and all ten
 opt-in release checks passed. The settlement, funding, rebalance and
 two-process replay examples retained their expected outcomes. The
-[release measurements](benchmarks/threshold.md) cover validation,
+[release measurements](../benchmarks/threshold.md) cover validation,
 derivation, reuse, allocation and depth up to 100,000 additions.
 
 A complete M3.1 derivation alone establishes neither consistency nor
@@ -2606,7 +2611,7 @@ totality over a proposed domain.
 
 ### M3.2a verification
 
-[Typed constraints](design/assumptions.md#typed-constraints-in-m32a)
+[Typed constraints](../design/assumptions.md#typed-constraints-in-m32a)
 can reference inputs and expression definitions beyond the numerical
 output. Each use pins a root, premise ID, revision and role. Inspection
 distinguishes guard applicability from predicate truth. Execution
@@ -2620,35 +2625,35 @@ cargo test --locked --release -p millrace --test constraints --test threshold
 cargo bench --locked -p millrace --bench constraints
 ```
 
-The [candidate example](../crates/millrace/examples/constraints.rs)
+The [candidate example](../../crates/millrace/examples/constraints.rs)
 reports `MR-C002` for revision 1 when the catalogue supplies revision 2.
 Correcting the query yields an active candidate for output 102.
 The numerical plans compare equal.
 
 **Open obligation acceptance case passed.** With a budget of two,
-the [threshold example](../crates/millrace/examples/threshold.rs)
+the [threshold example](../../crates/millrace/examples/threshold.rs)
 reports `MR-O001` at step zero. It preserves expression 13 ≥ 1 lot,
 the budget and `StepLimit`. The VM still submits zero lots for the
 `below` fixture row. Retrying with 128 steps recovers the open-venue
 condition and the inclusive return threshold $L_B/480$ in 12 steps.
-The [tests](../crates/millrace/tests/threshold.rs) retain the open case
+The [tests](../../crates/millrace/tests/threshold.rs) retain the open case
 and compare the complete derivations against 96 VM decisions.
 
-The [diagnostic contract](design/language.md#shared-diagnostic-codes)
+The [diagnostic contract](../design/language.md#shared-diagnostic-codes)
 defines all four outcomes. The stale reference exercise is separate
 from the mandate violation required for M3.2b. The paired warning
-is covered in [M3.3](#m33-verification). [Constraint tests](../crates/millrace/tests/constraints.rs)
+is covered in [M3.3](#m33-verification). [Constraint tests](../../crates/millrace/tests/constraints.rs)
 cover scope, access, type and revision failures, agreement between
 the Rust builder and direct IR construction, sharing and plan isolation.
 Formatting, Clippy, 174 tests each in debug and release, and ten
 opt-in release checks passed. The fund, settlement, funding and
-two-process replay examples passed. The [release measurements](benchmarks/constraints.md)
+two-process replay examples passed. The [release measurements](../benchmarks/constraints.md)
 cover 1 to 4,096 uses and the unconstrained compiler controls.
 
 ### M3.2b verification
 
 **Compile-time and runtime acceptance cases passed.** The
-[example](../crates/millrace/examples/requirements.rs) reports both
+[example](../../crates/millrace/examples/requirements.rs) reports both
 assignments and the exact sum of 130% against a 100% limit. Output 101
 uses premise 101 at revision 1. Fixed weights produce `MR-C005` before
 lowering. Exactly 100% passes and leverage permits 130%. Dynamic weights
@@ -2661,18 +2666,18 @@ cargo test --locked --release -p millrace --test constraints --test reference --
 cargo bench --locked -p millrace --bench requirements
 ```
 
-[Constraint tests](../crates/millrace/tests/constraints.rs) separate
+[Constraint tests](../../crates/millrace/tests/constraints.rs) separate
 the two-share rule from a candidate, mandatory static proof, domain
-contradiction and guarded arithmetic faults. [Backend tests](../crates/millrace/tests/reference/requirements.rs)
+contradiction and guarded arithmetic faults. [Backend tests](../../crates/millrace/tests/reference/requirements.rs)
 check wealth and return boundaries, sparse selection, masked division,
 error ordering, exact evidence and retry. A failed scheduled requirement
 preserves the checkpoint byte for byte. Revising it invalidates restore.
 Formatting, Clippy, 185 tests each in debug and release, ten opt-in checks
-and two-process replay passed. See the [measurements](benchmarks/requirements.md).
+and two-process replay passed. See the [measurements](../benchmarks/requirements.md).
 
 ### M3.2c and M3.2d verification
 
-The [search](design/assumptions.md#executable-search-in-m32) checks
+The [search](../design/assumptions.md#executable-search-in-m32) checks
 definedness before inference. Conflicting active bounds identify both
 uses with `MR-C007`. Empty subsets have no witnesses. A failed
 arithmetic certificate, missing proof step or insufficient budget
@@ -2686,19 +2691,19 @@ cargo bench --locked -p millrace --bench supports
 
 All 16 masks were classified over 28 exact regions. Minimal supports
 were {E,T} and {E,R,S}. With a three-share option 44 regions gave
-{E,R,S} and {E,T,S}. The [tests](../crates/millrace/tests/supports.rs)
+{E,R,S} and {E,T,S}. The [tests](../../crates/millrace/tests/supports.rs)
 verify each single deletion, cross-check every region against the VM,
 vary wealth and price and exercise budget refusal. Formatting, Clippy
-and 191 release tests passed. See the [search costs](benchmarks/supports.md).
+and 191 release tests passed. See the [search costs](../benchmarks/supports.md).
 
 ### M3.3 verification
 
-**Warning acceptance case passed.** The [experiment](../crates/millrace/examples/experiments.rs)
+**Warning acceptance case passed.** The [experiment](../../crates/millrace/examples/experiments.rs)
 reports `MR-W001` when the lot intervention targets the adjustment.
 Both decisions still return 4,800 öre at 0.4%. The lots target has
 no warning and the same verified evidence. The first changed result
 is cost per lot. Closing access changes the submission branch instead.
-The [tests](../crates/millrace/tests/experiments.rs) cover stale and
+The [tests](../../crates/millrace/tests/experiments.rs) cover stale and
 conflicting instructions, background mismatch, out-of-domain decisions,
 an unchanged closed-venue pair and equal shares under different lots.
 
@@ -2709,7 +2714,7 @@ cargo bench --locked -p millrace --bench experiments
 ```
 
 Formatting, Clippy and 193 release tests passed. See the [experiment
-costs](benchmarks/experiments.md).
+costs](../benchmarks/experiments.md).
 
 ### M3.4 verification
 
@@ -2719,12 +2724,12 @@ cargo test --locked --release -p millrace --test experiments
 cargo bench --locked -p millrace --bench experiments
 ```
 
-The independent reader verified six [records](design/results.md#research-records-in-m34),
+The independent reader verified six [records](../design/results.md#research-records-in-m34),
 all four outcomes, both supports, five deletion witnesses and both
 decision traces. It recovered the predictions from the derivation.
 The tests deny participant export before writing any bytes and exercise
 deterministic encoding and a short sink. Clippy, formatting and 193
-release tests passed. See the [costs](benchmarks/experiments.md#research-export).
+release tests passed. See the [costs](../benchmarks/experiments.md#research-export).
 
 ### M3.5 verification
 
@@ -2733,9 +2738,9 @@ the derived first-lot condition is $r_A \ge L_B/480$. The 28-region
 query gives `{E,T}` and `{E,R,S}` with five deletion witnesses. Admitting
 three shares yields 44 regions and removes the first guarantee. Doubling
 wealth gives $L_B/960$ without changing the generator. These are
-conditional predictions of submission. The [review](reviews/m3.md)
+conditional predictions of submission. The [review](../reviews/m3.md)
 evaluates the design claims, counterexamples and remaining risks.
-The [control results](benchmarks/m3-review.md) include rejection,
+The [control results](../benchmarks/m3-review.md) include rejection,
 correction, proof growth, evidence export and M2 regressions.
 
 | Slice | Implementation |
@@ -2764,16 +2769,16 @@ Formatting and Clippy passed. Both debug and release passed 195 tests
 each. Ten additional opt-in checks passed in release. The second process
 reproduced commits 2 and 3, zero shortfall and one new policy notice.
 The reader verified all four diagnostic outcomes, both decision traces,
-both supports and all five deletion witnesses. The new [regression](../crates/millrace/tests/constraints.rs)
+both supports and all five deletion witnesses. The new [regression](../../crates/millrace/tests/constraints.rs)
 failed before retaining the revision of a fixed binding used only in
-a proof and passed after the repair. [Experiments](../crates/millrace/tests/experiments.rs)
+a proof and passed after the repair. [Experiments](../../crates/millrace/tests/experiments.rs)
 also reject changed origins and revisions and withhold the result on
 a second-arm failure. No syntax, general solver, parallel replay or
 network authority boundary is implied by these checks.
 
 ### M3 review follow-up
 
-The [follow-up review](reviews/m3-followup.md) evaluates each repair
+The [follow-up review](../reviews/m3-followup.md) evaluates each repair
 against the original counterexamples. A research session binds one
 attempt to its captured result. Minimal support search can stop and
 resume without materialising a complete subset table. Frontends can
@@ -2781,7 +2786,7 @@ locate individual diagnostic sites, including both sides of conflicting
 bounds. Paired comparisons can borrow reusable storage and retain
 selected trials explicitly.
 
-The [measurements](benchmarks/m3-followup.md) compare the same models
+The [measurements](../benchmarks/m3-followup.md) compare the same models
 at M3 exit and after the repairs. At 16 candidates the minimal search
 visited 111 branches and retained 6,976 bytes. The complete table held
 65,536 masks. Warm borrowed comparisons made no heap allocations across
@@ -2802,7 +2807,7 @@ again reproduced commits 2 and 3, zero shortfall and one new notice.
 
 ## Performance evidence through the prototype
 
-Run the [P09 protocol](design/performance.md) as each workload is introduced.
+Run the [P09 protocol](../design/performance.md) as each workload is introduced.
 For new capabilities, establish the first reproducible baseline. Separate
 compilation, backend preparation, state initialisation, steady execution
 and result export. Record correctness checks alongside timing, allocation
@@ -2829,7 +2834,7 @@ maps the design axioms and conformance suites to their delivery steps.
 
 ### M4 review evidence
 
-[Production mutations](language/mutations.py) pair each of the 79 syntax
+[Production mutations](../language/mutations.py) pair each of the 79 syntax
 rules with an accepted use and a rejected edit. The parser compares cold
 and incremental results in both directions. The review also covers all 20
 lexical rules, scope-aware editor navigation, exact external decimals,
@@ -2837,4 +2842,4 @@ declaration-time default validation, closed model constants and dormant
 cycles. Selected arithmetic conditions now use the M3 solver, including
 joint contradictions and proven facts over defined inputs. Guaranteed
 output faults retain their own expression identity. See the [release
-controls](benchmarks/m4-frontend.md#review-controls).
+controls](../benchmarks/m4-frontend.md#review-controls).

@@ -1,6 +1,6 @@
 # Mathematical computation and numerical execution
 
-[Roadmap and acceptance](../roadmap.md#m107-mathematical-computation-and-numerical-execution)
+[Roadmap and acceptance](../contributing/roadmap.md#m107-mathematical-computation-and-numerical-execution)
 
 A researcher specifies a target, inputs, measure, numeraire, payoff and
 observation rights. A numerical method consumes a compatible representation

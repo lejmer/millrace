@@ -178,6 +178,6 @@ python -B docs/benchmarks/ux19_compare.py target/ar-before.exe target/release/mi
 655 regular tests passed. All ten opt-in release measurements ran
 successfully. Client scripts passed on this machine. Repeat the
 [participant tasks](ux19.md#participant-follow-up) before freezing the UI.
-The [M11 gates](../roadmap.md#m11-integrated-release) still require pinned
+The [M11 gates](../contributing/roadmap.md#m11-integrated-release) still require pinned
 offline rebuilds, compatibility policy, broader fault and resource testing
 and independent reconstruction on a second environment.

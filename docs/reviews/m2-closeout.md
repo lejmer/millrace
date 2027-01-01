@@ -123,5 +123,5 @@ controls leave P07 parallel reproducibility and other backends untested.
    controls and compare first differences with full replay. Reopen any
    measured loss before extending scheduling or adding a new event source.
 
-The [M3 exit review](../implementation.md#m3-from-assumptions-to-a-generated-hypothesis)
+The [M3 exit review](../contributing/implementation.md#m3-from-assumptions-to-a-generated-hypothesis)
 remains a separate assessment of the complete derivation and export path.

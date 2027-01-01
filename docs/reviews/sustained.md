@@ -1,7 +1,7 @@
 # Can a researcher run an evolving economy?
 
 [Original axioms](../design/axioms.md) · [Measured controls](../benchmarks/circulation.md) ·
-[Delivery plan](../roadmap.md#m105-sustained-economic-simulation)
+[Delivery plan](../contributing/roadmap.md#m105-sustained-economic-simulation)
 
 **Decision at UX1.5.** Keep the execution architecture. Prioritise M10.5
 before UX1.6. Millrace already sustains feedback across thousands of

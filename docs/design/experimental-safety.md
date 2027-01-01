@@ -1,8 +1,8 @@
 # Experimental safety
 
 **Required for Edition 1** · [A15](axioms.md#a15-experimental-safety) ·
-[M10.9 delivery plan](../roadmap.md#m109-experimental-safety) ·
-[Implementation status](../implementation.md#milestones)
+[M10.9 delivery plan](../contributing/roadmap.md#m109-experimental-safety) ·
+[Implementation status](../contributing/implementation.md#milestones)
 
 A researcher must be able to ask **what would have to be wrong for this
 conclusion to be invalid?** Millrace must show the relevant premises,

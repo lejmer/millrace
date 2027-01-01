@@ -4,7 +4,7 @@
 language. [AR08](architecture.md#ar08-rust-workspace-boundaries) assigns
 ownership. The [coverage matrix](frontend-coverage.md) identifies which
 parts of the compiler already have an economic implementation. The
-[roadmap](../roadmap.md#m4-written-programs-and-the-compiler) tracks delivery.
+[roadmap](../contributing/roadmap.md#m4-written-programs-and-the-compiler) tracks delivery.
 The interfaces below describe planned behaviour.
 
 ## One edit in the editor
@@ -291,7 +291,7 @@ terminate the stream because the next message boundary is unknown.
 
 ## M11.0. Editor and language server readiness
 
-The [first release](../roadmap.md#m11-integrated-release) requires installable
+The [first release](../contributing/roadmap.md#m11-integrated-release) requires installable
 VS Code and JetBrains clients. Exercise both before M11.1 freezes the
 interfaces. Keep the stdio transcript and other editors supported.
 
@@ -304,7 +304,7 @@ with no warnings. Use this discrepancy as the first regression case.
 
 ### Implementation
 
-[Install the extension](../xtask.md#vs-code) with `cargo xtask vscode`.
+[Install the extension](../contributing/xtask.md#vs-code) with `cargo xtask vscode`.
 The [TypeScript client](../../clients/vscode/src/extension.ts) launches only
 the executable inside the VSIX, checks the server identity and version,
 and watches `.mr` files in trusted local workspaces. Changing workspace

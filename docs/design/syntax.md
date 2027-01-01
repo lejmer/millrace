@@ -6,7 +6,7 @@ in the same language. The specification defines the grammar and semantics.
 The Rust API runs today. The [implementation boundary](#implementation-boundary)
 tracks which features still require compiler or runtime work.
 
-The [implementation roadmap](../roadmap.md) tracks the full scope. M4
+The [implementation roadmap](../contributing/roadmap.md) tracks the full scope. M4
 covers written programs and the compiler, M5–M7 cover state, time and
 interacting economies, and M8 extends the initial research operations.
 The [compiler contract](architecture.md#two-lowering-stages) specifies
@@ -742,7 +742,7 @@ and move `record` above `intervene`. The answers must remain unchanged.
 Admit three shares per lot and the first support fails at exactly `1 / 240`.
 Finally bind weights of 80% and 50%. The fixed contradiction gives
 `MR-C005`. The same violation arriving dynamically gives `MR-R004` before
-publication. See the [complete diagnostic cases](../implementation.md#m3-diagnostic-acceptance-cases).
+publication. See the [complete diagnostic cases](../contributing/implementation.md#m3-diagnostic-acceptance-cases).
 
 ## Implementation boundary
 

@@ -2,7 +2,7 @@
 
 This is the first baseline for [scheduled advances](../design/execution.md#scheduled-advances-in-m24).
 The control for existing work was [M2.3](https://github.com/lejmer/millrace/commit/95365c90c63985a8050a725eb394a09156a32011).
-The [implementation plan](../implementation.md#m24-verification) identifies the measured revision.
+The [implementation plan](../contributing/implementation.md#m24-verification) identifies the measured revision.
 
 ```sh
 cargo bench --locked -p millrace --bench funding
