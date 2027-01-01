@@ -1,5 +1,6 @@
 """Recheck the safety fixtures from their bundles in an empty directory."""
 
+import argparse
 import csv
 import hashlib
 import io
@@ -7,7 +8,6 @@ import json
 import math
 import shutil
 import subprocess
-import sys
 import tempfile
 from collections.abc import Iterator
 from itertools import pairwise
@@ -263,17 +263,30 @@ def main() -> None:
     if not __debug__:
         raise RuntimeError("Run without -O so the reconstruction checks are active.")
 
-    executable = Path(sys.argv[1]).resolve()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("executable", type=Path)
+
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("source", nargs="?", type=Path, help="replay an existing exchange")
+    mode.add_argument("--capture", type=Path, help="create a fresh exchange for another host")
+
+    args = parser.parse_args()
+    executable = args.executable.resolve()
+
+    if args.capture is not None:
+        destination: Path = args.capture
+        destination.mkdir()
+        capture(executable, destination.resolve())
+        return
 
     with tempfile.TemporaryDirectory() as temporary:
         directory = Path(temporary)
 
-        if len(sys.argv) == 3:
-            source = Path(sys.argv[2])
-            for name in ("inventory.mrb", "north.mrb", "rent.mrb"):
-                shutil.copyfile(source / name, directory / name)
-        else:
+        if args.source is None:
             capture(executable, directory)
+        else:
+            for name in ("inventory.mrb", "north.mrb", "rent.mrb"):
+                shutil.copyfile(args.source / name, directory / name)
 
         inventory(executable, directory / "inventory.mrb")
         north(executable, directory / "north.mrb")
