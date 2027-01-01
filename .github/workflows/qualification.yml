@@ -1,0 +1,139 @@
+name: Qualification
+
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - .github/workflows/qualification.yml
+      - docs/benchmarks/reconstruct.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qualification-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: '0'
+  RUST_BACKTRACE: '1'
+
+jobs:
+  produce:
+    name: Release / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    env:
+      EXE: ${{ matrix.os == 'windows-2025' && '.exe' || '' }}
+    steps:
+      - name: Preserve the committed bytes of sealed sources and data
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Activate the pinned toolchain
+        run: rustc -Vv
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: qualification-release
+          cache-bin: false
+          save-if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') }}
+
+      - name: Build release executables and tests
+        run: cargo build --locked --workspace --release --bins --examples --tests
+
+      - name: Run release suite
+        run: cargo test --locked --workspace --release --no-fail-fast
+
+      - name: Run opt-in measurements with the same workspace features
+        run: cargo test --locked --release --workspace --lib --tests -- --ignored --test-threads=1 --show-output
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+
+      - name: Capture inventory, North and annual Sundvik studies
+        run: python -X utf8 -B docs/benchmarks/reconstruct.py target/release/millrace${{ env.EXE }} --capture exchange
+
+      - name: Save a pending settlement
+        run: target/release/examples/replay${{ env.EXE }} save exchange/settlement.checkpoint
+
+      - name: Publish sealed studies and portable checkpoint
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: exchange-${{ matrix.os }}
+          path: |
+            exchange/*.mrb
+            exchange/settlement.checkpoint
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Save native tools for the clean replay job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: tools-${{ matrix.os }}
+          path: |
+            target/release/millrace${{ env.EXE }}
+            target/release/examples/replay${{ env.EXE }}
+          if-no-files-found: error
+          retention-days: 3
+
+  replay:
+    name: Replay / ${{ matrix.source }} to ${{ matrix.os }}
+    needs: produce
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            source: windows-2025
+          - os: windows-2025
+            source: ubuntu-24.04
+    runs-on: ${{ matrix.os }}
+    env:
+      EXE: ${{ matrix.os == 'windows-2025' && '.exe' || '' }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /docs/benchmarks/reconstruct.py
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: tools-${{ matrix.os }}
+          path: native
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: exchange-${{ matrix.source }}
+          path: exchange
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: exchange-${{ matrix.os }}
+          path: sealed
+
+      - name: Restore executable permissions
+        if: runner.os == 'Linux'
+        run: chmod +x native/millrace native/examples/replay
+
+      - name: Resume the foreign checkpoint with a different lane width
+        run: native/examples/replay${{ env.EXE }} resume exchange/settlement.checkpoint
+
+      - name: Compare both captures and replay with the exact producing executable
+        run: python -X utf8 -B docs/benchmarks/reconstruct.py native/millrace${{ env.EXE }} sealed --peer exchange
