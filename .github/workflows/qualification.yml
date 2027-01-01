@@ -52,11 +52,8 @@ jobs:
       - name: Run release suite
         run: cargo test --locked --workspace --release --no-fail-fast
 
-      - name: Measure opt-in reference and bytecode workloads
-        run: cargo test --locked --release -p millrace --test reference --test bytecode -- --ignored --test-threads=1 --show-output
-
-      - name: Measure opt-in runtime and VM workloads
-        run: cargo test --locked --release -p millrace-runtime -p millrace-vm --lib -- --ignored --test-threads=1 --show-output
+      - name: Run opt-in measurements with the same workspace features
+        run: cargo test --locked --release --workspace --lib --tests -- --ignored --test-threads=1 --show-output
 
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
