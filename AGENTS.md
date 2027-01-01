@@ -64,4 +64,5 @@ Use feature branches and pull requests. Before opening **every** pull request,
 run [`cargo xtask fmt`](docs/xtask.md) from the repository root, review the
 diff and include the formatting changes. Run `cargo xtask fmt --check` on
 the final tree and resolve any failures before opening the PR.
-Leave CI for a later stage.
+Keep the [Linux and Windows checks](docs/ci.md) green on pull requests
+to `develop` and `main`.

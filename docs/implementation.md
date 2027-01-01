@@ -720,7 +720,7 @@ the accounting domain without changing the execution order.
 Use the [architecture contract](design/architecture.md) and
 [performance rules](design/performance.md) for all milestones. Follow
 AR08 for ownership from the first implementation. Publish changes through
-feature branches and pull requests. CI remains a separate decision.
+feature branches and pull requests. [CI](ci.md) checks both Windows and Linux.
 
 ## Prototype evidence and scope
 
