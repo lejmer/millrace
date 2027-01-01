@@ -115,6 +115,6 @@ offset an ordinary regression for a model that never draws.
 
 Keep the atomic publication guarantee. Carry Plain, Sparse, Serial,
 Backlog and Refused alongside Permuted and retry into
-[M2.5b](../implementation.md#m2-architecture-review) for attribution
+[M2.5b](../contributing/implementation.md#m2-architecture-review) for attribution
 and recovery. The earlier M2.3 comparison remains open. No parallel,
 tail latency or general throughput claim follows.

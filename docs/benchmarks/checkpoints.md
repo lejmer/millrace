@@ -8,7 +8,7 @@ represent substantial work at recovery.
 
 ## Method
 
-Run from the [M2.3 revision](../implementation.md#m23-verification).
+Run from the [M2.3 revision](../contributing/implementation.md#m23-verification).
 For ordinary execution the control was [M2.2.1g](https://github.com/lejmer/millrace/commit/30a63f123ee57c3c485237c2e9e90f36348d1365).
 
 ```sh

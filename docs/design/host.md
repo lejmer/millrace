@@ -2,7 +2,7 @@
 
 [Architecture](architecture.md#ar07-headless-operation-and-external-clients) ·
 [Command definitions](../../crates/millrace-protocol/src/host.rs) ·
-[Python client](../../clients/python/millrace.py) · [Verification](../implementation.md#m10-implementation-log)
+[Python client](../../clients/python/millrace.py) · [Verification](../contributing/implementation.md#m10-implementation-log)
 
 ## Run a study
 

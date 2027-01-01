@@ -1,9 +1,27 @@
 # Continuous integration
 
-Pull requests to `develop` and `main` run [CI](../.github/workflows/ci.yml)
+Pull requests to `develop` and `main` run [CI](../../.github/workflows/ci.yml)
 on Ubuntu 24.04 and Windows Server 2025 x64. Keep the two check names
 stable so branch rules can require both. A new revision cancels earlier
 runs of the same PR. A failure on one platform leaves the other running.
+
+## When the compiler runs
+
+Both required checks report a result on every pull request. Each job
+compares the proposed merge with its base. Only edits confined to the
+root README, contributor guides, review notes and benchmark Markdown
+skip compilation. Moving a source file into one of those directories
+still counts as a deletion. When Git cannot establish the comparison,
+the job runs all checks.
+
+Keep language and design documents on the full path. Some Markdown
+files are executable test inputs. Linux also checks the EBNF, coverage
+matrix, positive examples and malformed programs with
+`python -X utf8 -B docs/language/check.py`.
+
+[Cross-machine qualification](qualification.md) runs separately. Only
+`Verify / ubuntu-24.04` and `Verify / windows-2025` are needed as branch
+checks for `main` and `develop`.
 
 ## Local reproduction
 
@@ -49,8 +67,8 @@ checks the shared LSP server independently of either IDE's packaging.
 ## Cache and timings
 
 PRs read dependency caches. A trusted push to either base branch refreshes
-them when manifests, the lockfile, toolchain, Cargo configuration or CI
-workflow changes. A manual run on a base branch can also populate an empty
+them when manifests, the lockfile, toolchain or Cargo configuration
+changes. A manual run on a base branch can also populate an empty
 cache. Keep caches separate by toolchain, platform and profile. Never
 publish credentials, research inputs, workspace executables or the whole
 target directory as dependency caches.
@@ -60,3 +78,32 @@ build, tests and lint independently. The summary records the cache result
 and final target directory size. Download the per-platform Cargo timing
 report for more detail about compilation and linking. Compare warm runs
 on equivalent revisions and distinguish queue time from execution time.
+
+## Initial measurements
+
+The [first full run](https://github.com/lejmer/millrace/actions/runs/53071082066)
+had cold caches. A [repeat after merging](https://github.com/lejmer/millrace/actions/runs/53071659248)
+restored both caches. Times are approximate seconds
+from the job logs, excluding the queue. Test preparation is included in
+the suite time.
+
+| Runner | Build | Test preparation | Suite | Clippy | Standard library and clients |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ubuntu, cold | 57 | 0.10 | 72 | 22 | 3 |
+| Windows, cold | 122 | 0.25 | 83 | 37 | 5 |
+| Ubuntu, warm | 47 | 0.14 | 111 | 19 | 4 |
+| Windows, warm | 78 | 0.25 | 77 | 24 | 4 |
+
+The warm builds finished sooner. Variation in test execution outweighed
+that saving on Linux. Use multiple runs before drawing conclusions about
+overall latency.
+
+The test step reused the build on both platforms. Keep the profile and
+workspace selection aligned. On a local Windows release build, selecting
+the opt-in targets package by package caused two extra compilation phases
+of 32.34 s and 19.58 s. Keeping the workspace features reduced preparation
+to 1.57 s and ran the same 11 checks.
+
+```sh
+cargo test --locked --release --workspace --lib --tests -- --ignored --test-threads=1 --show-output
+```

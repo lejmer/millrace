@@ -2,7 +2,7 @@
 
 Open a trusted local project in a JetBrains IDE with IntelliJ Platform
 LSP support, version 2026.2 or newer. From a checkout, see the
-[build and installation instructions](../../docs/xtask.md#jetbrains-ides).
+[build and installation instructions](../../docs/contributing/xtask.md#jetbrains-ides).
 For a prebuilt ZIP, choose **Settings → Plugins → ⚙ → Install Plugin from Disk**
 and select the archive for the OS and architecture of the IDE. Restart
 the IDE. The plugin includes the language server and its standard library.

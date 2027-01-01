@@ -13,7 +13,7 @@ decision with the information available at the time.
 
 ## Edit in a JetBrains IDE
 
-With the [Kotlin compiler and an installed IDE](docs/xtask.md#jetbrains-ides),
+With the [Kotlin compiler and an installed IDE](docs/contributing/xtask.md#jetbrains-ides),
 run `cargo xtask jetbrains --ide PyCharm` or `cargo xtask jetbrains --ide RustRover`.
 Restart the IDE, open `examples/sundvik` and use **Go to Declaration** on
 `Sundvik` in `experiments.mr`. The [plugin](clients/jetbrains/README.md)
@@ -25,7 +25,7 @@ From a checkout, run `cargo xtask vscode` with Rust, Node.js 22 or newer,
 npm and the VS Code `code` command available. Reload VS Code and open
 `examples/sundvik` as a trusted folder. Open `experiments.mr` and press
 F12 on `Sundvik` to navigate to its declaration. The extension includes
-the language server. See [installation and tests](docs/xtask.md#vs-code).
+the language server. See [installation and tests](docs/contributing/xtask.md#vs-code).
 
 ## Run a model
 

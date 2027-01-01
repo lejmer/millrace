@@ -1,7 +1,7 @@
 # M10.6 · Empirical data and hybrid modelling
 
-[Roadmap and delivery order](../roadmap.md#m106-empirical-data-and-hybrid-modelling) ·
-[Implementation status](../implementation.md#milestones) ·
+[Roadmap and delivery order](../contributing/roadmap.md#m106-empirical-data-and-hybrid-modelling) ·
+[Implementation status](../contributing/implementation.md#milestones) ·
 [Architecture](architecture.md) · [Axioms](axioms.md)
 
 Use the [empirical reference](../language/empirical.md) for syntax and
@@ -357,6 +357,6 @@ Review the architecture against [AR01–AR09](architecture.md),
 of the boundaries, guarantees and costs using counterexamples. Rank each
 finding, assign ownership, fix it and rerun its acceptance check. Publish
 the commands, measurements, limitations and review in the
-[implementation log](../implementation.md#milestones). Carry the project,
+[implementation log](../contributing/implementation.md#milestones). Carry the project,
 negative cases and reproducibility bundle into M11 readiness and release
 qualification.

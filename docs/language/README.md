@@ -1,7 +1,7 @@
 # Millrace language specification · Edition 1
 
 **Normative.** This edition defines the written language and the behaviour a
-conforming implementation must preserve. The [delivery plan](../roadmap.md)
+conforming implementation must preserve. The [delivery plan](../contributing/roadmap.md)
 tracks implementation separately. A source file has extension `.mr`. A
 compilation selects an edition, a dependency graph and a set of roots.
 The CLI can discover sibling modules from file imports or accept explicit libraries.
@@ -192,7 +192,7 @@ The [Edition 1 safety requirements](../design/experimental-safety.md) apply
 jointly with the chapter rules. For example, disjoint economic windows
 under E3 satisfy one condition. Confirmation also requires admissible
 preprocessing, label horizons, selection history and statistical evidence.
-See [M10.9](../roadmap.md#m109-experimental-safety) for delivery and
+See [M10.9](../contributing/roadmap.md#m109-experimental-safety) for delivery and
 qualification before the interface freeze.
 
 ## Checking the documents

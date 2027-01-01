@@ -24,9 +24,9 @@ cargo bench --locked -p millrace --bench allocations
 ```
 
 The first command produced the tables below. The other three give the
-existing comparison workloads for [account count](../implementation.md#m22-verification),
-[fixed calendars](../implementation.md#m21-verification) and
-[VM and evidence storage](../implementation.md#m15-verification).
+existing comparison workloads for [account count](../contributing/implementation.md#m22-verification),
+[fixed calendars](../contributing/implementation.md#m21-verification) and
+[VM and evidence storage](../contributing/implementation.md#m15-verification).
 
 Rust 1.100.1, release optimisation, Windows x86-64 MSVC, Intel Core Ultra
 9 275HX, one worker, system allocator and the M1.3.6 local `stats_alloc`

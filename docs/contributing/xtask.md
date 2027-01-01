@@ -1,8 +1,8 @@
 # Repository tasks
 
 Run `cargo xtask --help` from the repository root to list the available
-commands. The [Cargo alias](../.cargo/config.toml) builds and runs the
-[task runner](../xtask) with the pinned Rust toolchain. The toolchain
+commands. The [Cargo alias](../../.cargo/config.toml) builds and runs the
+[task runner](../../xtask) with the pinned Rust toolchain. The toolchain
 includes rustfmt. No separate task runner installation is needed.
 
 ## JetBrains IDEs
@@ -46,7 +46,7 @@ Both editor test modes use Python 3 (`python` on Windows and `python3`
 elsewhere). The full test requires permission to bind the IDE's local
 instance socket. Failures retain the profile and `test.log` under the
 printed directory. The test plugin stays out of the release archive.
-See [editor usage and offline installation](../clients/jetbrains/README.md).
+See [editor usage and offline installation](../../clients/jetbrains/README.md).
 
 ## VS Code
 
@@ -92,7 +92,7 @@ For offline installation, copy the VSIX to a machine with the same OS
 and architecture. Use **Extensions → Install from VSIX…** or
 `code --install-extension path/to/millrace-win32-x64.vsix --force` for
 a Windows x64 package. The extension needs no npm, Rust or separate
-Millrace installation at runtime. See the [editor checks](design/frontend.md#m110-editor-and-language-server-readiness).
+Millrace installation at runtime. See the [editor checks](../design/frontend.md#m110-editor-and-language-server-readiness).
 
 ## Build and check the standard library
 
@@ -102,7 +102,7 @@ cargo xtask stdlib --release
 ```
 
 The first command builds the development toolchain. The second selects
-the release profile. Cargo rebuilds the bundled [library](../stdlib/README.md)
+the release profile. Cargo rebuilds the bundled [library](../../stdlib/README.md)
 when a module or its compiler changes. Fresh builds reuse the generated
 files under Cargo's output directory. Neither command installs anything.
 
@@ -120,7 +120,7 @@ the library, so users need no separate setup step.
 ## Build the CLI
 
 Run `cargo build --locked --release -p millrace-cli` to compile the CLI
-without installing it. See [running the examples](../examples/README.md#run-the-examples)
+without installing it. See [running the examples](../../examples/README.md#run-the-examples)
 for ways to invoke it from the repository root.
 
 ## Test the workspace
@@ -140,7 +140,7 @@ Review the changes and include them in the pull request. Repeat both
 commands after editing the sources.
 
 The first command runs `cargo fmt --all` with the repository's
-[rustfmt settings](../rustfmt.toml). It then uses Rust syntax trees to add
+[rustfmt settings](../../rustfmt.toml). It then uses Rust syntax trees to add
 paragraph breaks between functions, around groups of bindings and multiline
 statements, and before returned expressions. It removes excess blank lines
 and blank lines inside lists. Consecutive imports and file module declarations
@@ -153,10 +153,10 @@ uses the line boundaries produced by rustfmt.
 
 ## Tool sources
 
-The [Rust style library](../tools/rust-style), its
-[prose dependency](../tools/prose-style) and the rustfmt settings come from
+The [Rust style library](../../tools/rust-style), its
+[prose dependency](../../tools/prose-style) and the rustfmt settings come from
 [Bray at e4e12ba](https://github.com/lejmer/bray/tree/e4e12bac46eee35bca6543c8a2d8333ab5f6aebf).
-The two libraries retain [Bray's AGPL-3.0-only license](../tools/LICENSE).
+The two libraries retain [Bray's AGPL-3.0-only license](../../tools/LICENSE).
 Millrace adds item separation and formatting-only entry points to the Rust
 library. The task runs the mechanical spacing rules independently of Bray's
 broader lint policy.

@@ -12,7 +12,7 @@ Runtime process and coupling declarations use the shared run manifest.
 This inventory maps the revised Edition 1 to the Rust baseline in [Millrace after PR 4](https://github.com/lejmer/millrace/tree/f9821bd2fa45eb1aac3f9bbda73e94f16986cbc3/crates).
 Read with the [production index](../language/conformance.md#production-index)
 and [frontend plan](frontend.md). The tables retain the original design inventory.
-See the [M4 implementation log](../implementation.md#m4-implementation-log)
+See the [M4 implementation log](../contributing/implementation.md#m4-implementation-log)
 for delivered capabilities. The compiler parses all productions. Its
 executable paths cover the fund, static studies, exact and approximate
 procedures, records, native arrays and linear solves.
@@ -165,7 +165,7 @@ Use the [conformance cases](../language/conformance.md) as independent
 oracles. M4.1c specifies concrete interfaces and measures representations.
 M4.1d turns the rows into parser, recovery and semantic fixtures. A row
 moves from design to implemented status only with the corresponding
-[delivery evidence](../roadmap.md#how-to-ship-a-step).
+[delivery evidence](../contributing/roadmap.md#how-to-ship-a-step).
 
 ## Reproducing the inventory check
 

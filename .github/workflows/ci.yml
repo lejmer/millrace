@@ -10,7 +10,6 @@ on:
       - Cargo.lock
       - rust-toolchain.toml
       - '.cargo/**'
-      - .github/workflows/ci.yml
   workflow_dispatch:
 
 permissions:
@@ -41,14 +40,35 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+          fetch-depth: 2
+
+      - name: Identify prose-only pull requests
+        id: scope
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          # Compare the merged tree with its actual base. An unavailable base
+          # or a diff error must leave the full verification path enabled.
+          if git diff --quiet --no-renames "$BASE" HEAD -- . \
+              ':(top,exclude)README.md' \
+              ':(top,glob,exclude)docs/contributing/*.md' \
+              ':(top,glob,exclude)docs/reviews/**/*.md' \
+              ':(top,glob,exclude)docs/benchmarks/**/*.md'; then
+            echo "prose=true" >> "$GITHUB_OUTPUT"
+            echo "Only prose changed. No build or test inputs changed." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Activate the pinned toolchain
+        if: steps.scope.outputs.prose != 'true'
         run: |
           rustup show active-toolchain
           rustc -Vv
           cargo clippy --version
 
       - name: Restore dependency artifacts
+        if: steps.scope.outputs.prose != 'true'
         id: cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -57,35 +77,46 @@ jobs:
           save-if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') }}
 
       - name: Build compiler, tools, examples and tests
+        if: steps.scope.outputs.prose != 'true'
         run: cargo build --locked --workspace --profile test --bins --examples --tests --timings
 
       - name: Check formatting
-        if: runner.os == 'Linux'
+        if: steps.scope.outputs.prose != 'true' && runner.os == 'Linux'
         run: target/debug/xtask fmt --check
 
       - name: Run workspace and documentation tests
+        if: steps.scope.outputs.prose != 'true'
         run: cargo test --locked --workspace --no-fail-fast
 
       - name: Lint every target
+        if: steps.scope.outputs.prose != 'true'
         env:
           CARGO_BUILD_WARNINGS: deny
         run: cargo clippy --locked --workspace --all-targets
 
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        if: steps.scope.outputs.prose != 'true'
         with:
           python-version: '3.13'
 
+      - name: Check the published grammar and conformance examples
+        if: steps.scope.outputs.prose != 'true' && runner.os == 'Linux'
+        run: python -X utf8 -B docs/language/check.py
+
       - name: Check the entire standard library
+        if: steps.scope.outputs.prose != 'true'
         run: target/debug/xtask stdlib --cli target/debug/millrace${{ env.EXE }}
 
       - name: Test the Python client against the CLI
+        if: steps.scope.outputs.prose != 'true'
         run: python -X utf8 -B clients/python/acceptance.py target/debug/millrace${{ env.EXE }}
 
       - name: Exercise the language server as an editor
+        if: steps.scope.outputs.prose != 'true'
         run: python -X utf8 -B crates/millrace-lsp/tests/editor.py target/debug/millrace-lsp${{ env.EXE }}
 
       - name: Record build footprint
-        if: always()
+        if: ${{ !cancelled() && steps.scope.outputs.prose != 'true' }}
         shell: bash
         run: |
           echo "Dependency cache hit: ${{ steps.cache.outputs.cache-hit }}" >> "$GITHUB_STEP_SUMMARY"
@@ -94,7 +125,7 @@ jobs:
           fi
 
       - name: Keep Cargo timings
-        if: always()
+        if: ${{ !cancelled() && steps.scope.outputs.prose != 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: timings-${{ runner.os }}

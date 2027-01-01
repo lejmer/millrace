@@ -55,14 +55,17 @@ Treat CPU work, memory growth and allocation behaviour as part of correctness.
 - If a design conflicts with a rule, call out the conflict and resolve it
   explicitly. Keep the detailed rules in their design document.
 
-Use the [implementation plan](docs/implementation.md) to identify the next
+Keep files under `docs/` in topic directories. Put contributor guides and
+project plans in `docs/contributing/`.
+
+Use the [implementation plan](docs/contributing/implementation.md) to identify the next
 unfinished step and its acceptance checks. Update it when a milestone ships.
 Keep AR08, the README, examples and affected design documents in sync
 with workspace ownership, public APIs and implemented capabilities.
 
 Use feature branches and pull requests. Before opening **every** pull request,
-run [`cargo xtask fmt`](docs/xtask.md) from the repository root, review the
+run [`cargo xtask fmt`](docs/contributing/xtask.md) from the repository root, review the
 diff and include the formatting changes. Run `cargo xtask fmt --check` on
 the final tree and resolve any failures before opening the PR.
-Keep the [Linux and Windows checks](docs/ci.md) green on pull requests
+Keep the [Linux and Windows checks](docs/contributing/ci.md) green on pull requests
 to `develop` and `main`.

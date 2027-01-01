@@ -1,7 +1,7 @@
 # Millrace as a model-oriented scientific programming language
 
 **Design contract under [AR02](architecture.md#ar02-one-language-many-frontends).**
-The [proof of concept](../implementation.md) implements the Rust API.
+The [proof of concept](../contributing/implementation.md) implements the Rust API.
 The [Edition 1 specification](../language/README.md) defines the grammar
 and normative semantic rules. The [syntax guide](syntax.md) explains
 placement through a [complete example](syntax.md#a-complete-research-program).
@@ -167,7 +167,7 @@ must preserve these rules regardless of distribution format.
 ## Diagnostic outcomes
 
 The proof of concept must demonstrate all four outcomes through the
-Rust API and a [runnable experiment](../implementation.md#m3-diagnostic-acceptance-cases).
+Rust API and a [runnable experiment](../contributing/implementation.md#m3-diagnostic-acceptance-cases).
 Each outcome tells the researcher which action is still valid.
 
 | Outcome | When it applies | What the researcher can do |

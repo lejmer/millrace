@@ -50,7 +50,7 @@ pub fn run(root: &Path, options: Options) -> Result<()> {
 
     if !compiler.is_file() {
         return Err(format!(
-            "Missing {}. Extract the Kotlin compiler or set KOTLIN_HOME. See docs/xtask.md.",
+            "Missing {}. Extract the Kotlin compiler or set KOTLIN_HOME. See docs/contributing/xtask.md.",
             compiler.display()
         )
         .into());
