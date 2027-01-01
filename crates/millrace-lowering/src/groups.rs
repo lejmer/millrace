@@ -43,17 +43,17 @@ pub(super) fn partition_processes(processes: &[Process]) -> IntegrationPlan {
 
     for (i, p) in processes.iter().enumerate() {
         if let Some(clock) = p.clock {
-            components.join(i, clock.process as usize);
+            components.join(i, clock.process);
 
             if clock_sources.is_empty() {
                 clock_sources.resize(n, false);
             }
 
-            clock_sources[clock.process as usize] = true;
+            clock_sources[clock.process] = true;
         }
 
         for &(j, _) in &p.links {
-            components.join(i, j as usize);
+            components.join(i, j);
         }
 
         if p.guard.is_some() {

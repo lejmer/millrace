@@ -27,7 +27,7 @@ pub(super) struct Tables {
 
 pub(super) fn span(site: SourceSpan) -> [Cell<'static>; 3] {
     [
-        U64(site.source().file.into()),
+        U64(site.source().file),
         U64(site.range().start as u64),
         U64(site.range().end as u64),
     ]

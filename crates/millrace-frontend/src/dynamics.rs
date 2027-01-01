@@ -833,7 +833,7 @@ impl Layout<'_> {
                                 effect: EffectIr::Send {
                                     route: route_id,
                                     delay,
-                                    fields: results.slots[*value].clone().map(|j| ReadIr::Result(j)).collect(),
+                                    fields: results.slots[*value].clone().map(ReadIr::Result).collect(),
                                 },
                             });
                         }

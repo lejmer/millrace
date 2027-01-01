@@ -159,7 +159,7 @@ pub fn paired(
                         Text(arm),
                         U64(log.replicate),
                         U64(row.at.tick),
-                        U64(row.at.batch.into()),
+                        U64(row.at.batch),
                         Text(&row.route),
                         U64(row.ordinal as u64),
                         fact.as_ref().map_or(Null, |f| U64(f.delivery)),

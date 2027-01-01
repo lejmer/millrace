@@ -172,7 +172,7 @@ fn check_nested_guards(code: &millrace_bytecode::BytecodeProgram<'_>, roots: [Ro
             StoreBoolean { output, .. } | StoreRational { output, .. } => {
                 assert!(stack.is_empty());
                 assert_eq!(source.demand, output);
-                uses.push((expr, plan.outputs()[output.0 as usize].root));
+                uses.push((expr, plan.outputs()[output.0].root));
             }
             _ => {}
         }

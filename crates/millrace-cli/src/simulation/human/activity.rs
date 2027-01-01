@@ -136,8 +136,8 @@ impl View<'_> {
             Outcome::Published(i, value) => format!("{} #{i}  {}", self.label(L::Published), self.value(value)),
             Outcome::Payment { from, to, amount, accepted } => {
                 let accounts = &self.plan().accounts;
-                let payer = &accounts[from as usize];
-                let payee = &accounts[to as usize];
+                let payer = &accounts[from];
+                let payee = &accounts[to];
 
                 let status = if accepted {
                     L::Paid
@@ -185,9 +185,9 @@ impl View<'_> {
             Decision::Settled(i) => format!("{} #{i}  {}", label(L::Trade), label(L::Settled)),
             Decision::Deferred(i) => format!("{} #{i}  {}", label(L::Trade), label(L::Deferred)),
             Decision::Order { ticket, quantity, limit, amend, refusal } => {
-                let t = &market.tickets[ticket as usize];
-                let venue = &market.venues[t.venue as usize];
-                let unit = market.instruments[venue.instrument as usize].unit;
+                let t = &market.tickets[ticket];
+                let venue = &market.venues[t.venue];
+                let unit = market.instruments[venue.instrument].unit;
 
                 let side = match t.side {
                     Side::Buy => L::Buy,
@@ -218,7 +218,7 @@ impl View<'_> {
             Decision::Withdrawal { ticket, accepted } => result(format!("{} #{ticket}", label(L::Withdraw)), accepted),
             Decision::SelfTradePrevented { ticket } => format!("{} #{ticket}", label(L::Prevented)),
             Decision::Shortfall { account, missing, .. } => {
-                let a = &self.plan().accounts[account as usize];
+                let a = &self.plan().accounts[account];
 
                 format!(
                     "{}  {}  {}",
@@ -256,11 +256,11 @@ impl View<'_> {
 
                 if r.amount > 0 {
                     let a = match r.endpoint {
-                        Hire(_) | Purchase(_) => market.institutions.shops[i as usize].worker,
-                        _ => market.institutions.desks[i as usize].lender,
+                        Hire(_) | Purchase(_) => market.institutions.shops[i].worker,
+                        _ => market.institutions.desks[i].lender,
                     };
 
-                    text.push_str(&format!("  {}", self.money(r.amount, self.plan().accounts[a as usize].unit)));
+                    text.push_str(&format!("  {}", self.money(r.amount, self.plan().accounts[a].unit)));
                 }
 
                 result(text, r.accepted)
@@ -274,8 +274,8 @@ impl View<'_> {
                     Service::WriteOff => L::WriteOff,
                 };
 
-                let loan = &self.plan().claims[claim as usize];
-                let unit = self.plan().accounts[loan.from as usize].unit;
+                let loan = &self.plan().claims[claim];
+                let unit = self.plan().accounts[loan.from].unit;
 
                 result(
                     format!(
@@ -295,7 +295,7 @@ impl View<'_> {
                 result(format!("{} {quantity}  #{from} → #{to}", label(L::Move)), accepted)
             }
             Decision::Mark { instrument, price } => {
-                let asset = &market.instruments[instrument as usize];
+                let asset = &market.instruments[instrument];
 
                 format!(
                     "{} {}  {}",
@@ -305,7 +305,7 @@ impl View<'_> {
                 )
             }
             Decision::Conversion { quote, amount, received } => {
-                let q = &market.quotes[quote as usize];
+                let q = &market.quotes[quote];
                 let text = format!("{} {}", label(L::Conversion), self.money(amount, q.base));
 
                 match received {

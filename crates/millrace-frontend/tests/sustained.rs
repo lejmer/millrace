@@ -106,7 +106,7 @@ fn replay(sim: &Simulation, cut: u64, end: u64) {
                     .positions
                     .iter()
                     .zip(&sim.plan.market.positions)
-                    .filter(|(_, p)| p.instrument as usize == i)
+                    .filter(|(_, p)| p.instrument == i)
                     .map(|(p, _)| p.units)
                     .sum();
 
@@ -296,9 +296,9 @@ fn private_metrics_and_independent_daily_accounts() {
         .positions
         .iter()
         .position(|pos| {
-            let instrument = &sim.plan.market.instruments[pos.instrument as usize];
+            let instrument = &sim.plan.market.instruments[pos.instrument];
 
-            pos.account as usize == account("firm.cash") && sim.units[instrument.asset as usize] == "sectors.Bread"
+            pos.account == account("firm.cash") && sim.units[instrument.asset] == "sectors.Bread"
         })
         .unwrap();
 

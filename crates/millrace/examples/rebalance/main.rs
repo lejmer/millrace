@@ -200,7 +200,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     for (pc, (instruction, source)) in program.instructions().iter().zip(program.sources()).enumerate() {
         let expression = plan.steps()[source.step.index()].source;
-        let root = plan.outputs()[source.demand.0 as usize].root;
+        let root = plan.outputs()[source.demand.0].root;
 
         println!("  {pc:02} {expression:?} {root:?} {instruction:?}");
     }

@@ -37,7 +37,7 @@ fn calendar(count: u64, width: u64) -> ModelBuilder {
 
         let at = LogicalInstant {
             second: index / width / 2,
-            batch: ((index / width) % 2) as u64,
+            batch: (index / width) % 2,
         };
 
         let occurrence = OccurrenceId(i);

@@ -41,7 +41,7 @@ impl Worker<'_> {
                 }
                 Op::RequireInteger(i, ..) | Op::RequireRational(i, ..) | Op::RequireBoolean(i, ..) => {
                     let plan = program.plan();
-                    let requirement = &plan.requirements()[i as usize];
+                    let requirement = &plan.requirements()[i];
 
                     let millrace_execution_ir::RequirementCondition::Check { op: comparison, .. } =
                         requirement.condition

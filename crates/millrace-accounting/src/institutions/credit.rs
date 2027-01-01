@@ -38,9 +38,9 @@ impl Changes {
 
         let i = result.endpoint.index();
         let p = &l.plan.market.institutions;
-        let desk = p.desks[i as usize];
-        let borrower = p.mandates[desk.borrower as usize].account;
-        let line = &r.lines[i as usize];
+        let desk = p.desks[i];
+        let borrower = p.mandates[desk.borrower].account;
+        let line = &r.lines[i];
         let generation = result.generation;
 
         let mut edit = Edit {
@@ -82,7 +82,7 @@ impl Changes {
                         return refuse();
                     }
 
-                    if line.loans.len() >= desk.capacity as usize {
+                    if line.loans.len() >= desk.capacity {
                         return Err(Fault::Exhausted);
                     }
 

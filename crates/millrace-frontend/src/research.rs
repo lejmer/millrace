@@ -203,7 +203,7 @@ fn catalogue(w: &Workspace, module: &str, m: &BoundModel, job: &mut Job, site: S
         entries.push(Rule {
             id: format!("code.{}.default.{name}", job.model),
             target: name.clone(),
-            revision: u64::from(at.source().revision),
+            revision: at.source().revision,
             category: "default".into(),
             statement: doc.text()[at.range()].to_owned(),
             origin: module.to_owned(),
@@ -235,7 +235,7 @@ fn catalogue(w: &Workspace, module: &str, m: &BoundModel, job: &mut Job, site: S
         entries.push(Rule {
             id: key.clone(),
             target: key,
-            revision: p.revision.into(),
+            revision: p.revision,
             category: p.category.clone(),
             statement: source.text()[at.range()].trim().to_owned(),
             origin: p.origin.clone().unwrap_or_else(|| module.to_owned()),

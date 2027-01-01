@@ -42,7 +42,7 @@ fn reserve(banks: &mut BytecodeRegisters, ty: ValueType) -> Result<usize, Prepar
 
     bank.vectors = slot.checked_add(1).ok_or(PrepareError::ScratchTooLarge)?;
 
-    Ok(slot as usize)
+    Ok(slot)
 }
 
 impl<'plan> Layout<'plan> {

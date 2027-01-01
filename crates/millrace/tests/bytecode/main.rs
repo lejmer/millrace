@@ -43,7 +43,7 @@ fn broken_source_references_are_rejected_before_inspection() {
         BytecodeProgramError::MissingStep { instruction: 0, step: missing_step }
     );
 
-    let missing_output = BytecodeOutputSlot(plan.outputs().len().try_into().unwrap());
+    let missing_output = BytecodeOutputSlot(plan.outputs().len());
 
     assert_eq!(
         error(&[BytecodeSource {

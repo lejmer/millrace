@@ -41,7 +41,7 @@ fn close_each_day_from_flows_and_replay_the_same_source() {
             while run.step_into(end, &mut vm, &mut commit).unwrap() != Progress::Complete {
                 for record in commit.records() {
                     let (from, to, amount) = match record.outcome {
-                        Outcome::Payment { from, to, amount, accepted: true } => (from as usize, to as usize, amount),
+                        Outcome::Payment { from, to, amount, accepted: true } => (from, to, amount),
                         Outcome::Market(i) => {
                             let Decision::Institution(r) = commit.event(i).unwrap().decision else {
                                 panic!()

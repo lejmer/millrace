@@ -22,6 +22,11 @@ pub struct Search {
     pub evaluations: usize,
 }
 
+struct Information {
+    condition: f64,
+    inverse_information: Option<Vec<Vec<f64>>>,
+}
+
 struct System {
     r: Vec<f64>,
     rhs: Vec<f64>,
@@ -81,12 +86,7 @@ impl System {
         Ok(())
     }
 
-    fn information(
-        &self,
-        width: &[f64],
-        interior: bool,
-        v: &mut [f64],
-    ) -> Result<(f64, Option<Vec<Vec<f64>>>), Failure> {
+    fn information(&self, width: &[f64], interior: bool, v: &mut [f64]) -> Result<Information, Failure> {
         let n = width.len();
         let mut matrix = interior.then(|| vec![vec![0.; n]; n]);
         let norm = self.r.iter().fold(0.0_f64, |acc, &v| acc.hypot(v));
@@ -107,7 +107,10 @@ impl System {
             }
         }
 
-        Ok((check(norm * inverse_norm)?, matrix))
+        Ok(Information {
+            condition: check(norm * inverse_norm)?,
+            inverse_information: matrix,
+        })
     }
 
     fn step(&self, system: &mut Self, blocked: &[bool], damping: f64, scratch: &mut [f64]) -> Result<(), Failure> {
@@ -248,7 +251,8 @@ impl Search {
 
                 let interior = active.iter().all(|a| *a == Active::Interior);
 
-                let (condition, inverse_information) = current.information(&width, interior, &mut step)?;
+                let Information { condition, inverse_information } =
+                    current.information(&width, interior, &mut step)?;
 
                 if condition * rows as f64 * f64::EPSILON >= 1. {
                     return Err(Failure::NonIdentifiable);

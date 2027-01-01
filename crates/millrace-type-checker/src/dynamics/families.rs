@@ -60,12 +60,12 @@ pub fn validate(s: &ScenarioIr, f: &FamiliesIr) -> Result<(), Fault> {
         require(d.count > 0, Fault::Exhausted)?;
 
         require(
-            d.keys.is_empty() || d.keys.len() == d.count as usize && d.keys.windows(2).all(|p| p[0] < p[1]),
+            d.keys.is_empty() || d.keys.len() == d.count && d.keys.windows(2).all(|p| p[0] < p[1]),
             Fault::Duplicate,
         )?;
     }
 
-    let width = |owner| f.domains.get(&owner).map_or(1, |d| d.count as usize);
+    let width = |owner| f.domains.get(&owner).map_or(1, |d| d.count);
     let aligned = |a, b| a == b || !f.domains.contains_key(&a) || !f.domains.contains_key(&b);
 
     let check_handle = |owner, v| {
@@ -177,7 +177,7 @@ pub fn validate(s: &ScenarioIr, f: &FamiliesIr) -> Result<(), Fault> {
 
         if let Some(&lane) = f.ingress.get(&e.id) {
             targeted += 1;
-            require((lane as usize) < width(r.recipient), Fault::Missing)?;
+            require(lane < width(r.recipient), Fault::Missing)?;
         }
 
         for v in e.fields.iter() {

@@ -246,7 +246,7 @@ impl Batch {
 
                         self.market
                             .commands
-                            .push(millrace_markets::Command { delivery: e.id, site: site, op });
+                            .push(millrace_markets::Command { delivery: e.id, site, op });
 
                         continue;
                     }
@@ -313,7 +313,7 @@ impl Batch {
                         };
 
                         self.ledger.requests.push(Request {
-                            site: site,
+                            site,
                             owner: r.recipient,
                             delivery: e.id,
                             from,

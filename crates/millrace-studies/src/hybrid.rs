@@ -167,7 +167,7 @@ impl Feed<'_> {
                 scenario.events.push(Delivery {
                     id,
                     occurrence,
-                    revision: u64::from(fact.revision),
+                    revision: fact.revision,
                     route: self.route,
                     occurred: fact.key.event,
                     at,

@@ -9,7 +9,7 @@ pub(super) fn lower_network(n: NetworkIr, interface: [u8; 32]) -> Box<NetworkPla
     let mut sizes = vec![1usize; count];
 
     for (i, s) in n.subsystems.iter().enumerate().skip(1).rev() {
-        sizes[s.parent.unwrap() as usize] += sizes[i];
+        sizes[s.parent.unwrap()] += sizes[i];
     }
 
     let mut cursors = vec![1; count];
@@ -18,7 +18,7 @@ pub(super) fn lower_network(n: NetworkIr, interface: [u8; 32]) -> Box<NetworkPla
     intervals.push(0..count);
 
     for (i, s) in n.subsystems.iter().enumerate().skip(1) {
-        let parent = s.parent.unwrap() as usize;
+        let parent = s.parent.unwrap();
         let start = cursors[parent];
 
         cursors[parent] += sizes[i];
