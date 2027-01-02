@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Language specification
+    url: https://github.com/lejmer/millrace/blob/main/docs/language/README.md
+    about: Check how a Millrace program should behave in Edition 1.
+  - name: Implementation roadmap
+    url: https://github.com/lejmer/millrace/blob/main/docs/contributing/roadmap.md
+    about: Check planned work before suggesting a feature.
