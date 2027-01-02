@@ -1,0 +1,64 @@
+name: Bug report
+description: Report a problem with the Millrace compiler, runtime, standard library or tools.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Use synthetic data and remove credentials, private paths
+        and confidential research details from examples and logs.
+        Please keep security vulnerabilities out of public issues.
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: |
+        Share the smallest example that reproduces the problem. Include any
+        required inputs. For a simulation, include the seed and time horizon
+        if they affect the result.
+      render: millrace
+    validations:
+      required: true
+
+  - type: textarea
+    id: command
+    attributes:
+      label: Command or steps
+      description: Paste the exact command and arguments, or list the steps you took in your editor or client.
+      render: text
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What should happen? For a numerical result, explain how you obtained the expected value. Link to the specification or documentation if relevant.
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happened instead? Include the output, diagnostic codes or incorrect values. For a crash, include the backtrace if available.
+      render: text
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Millrace version
+      description: Provide the commit for a source build or the output of `millrace --version` for a release.
+    validations:
+      required: true
+
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      description: Include your operating system and CPU architecture. For editor bugs, include the editor and plugin versions.
+    validations:
+      required: true
